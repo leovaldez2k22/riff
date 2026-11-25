@@ -49,7 +49,7 @@ internal class HostContext(
     internal val m4aBackend:M4aBackend?=null,
     internal val blendLookup:(suspend(String)->ProviderHomeCard?)?=null,internal val blendWaitMs:Long=30000,
     internal val djDecoder:PcmDecoderFactory?=null,
-    internal val singModelFactory:((File)->SingInference)?=null,internal val singDecoder:PcmDecoderFactory?=null,internal val singSource:((SongItem)->SingInput?)?=null,internal val singPollMs:Long=2000
+    internal val singModelFactory:((File)->SingInference)?=null,internal val singDecoder:PcmDecoderFactory?=null,internal val singSource:((SongItem)->SingInput?)?=null,internal val singPollMs:Long=2000,internal val singWorkPriority:Int=Thread.MIN_PRIORITY
 ) : AutoCloseable {
     /** The running data import or export, and whether Cancel was pressed (DesktopBackupImport.cancelDataTransfer). */
     @Volatile internal var transferJob:kotlinx.coroutines.Job?=null
@@ -328,7 +328,7 @@ internal class HostContext(
     internal val songEmbeddings=com.musicglass.desktop.automix.SongEmbeddingStore(File(directory,"audio-tags"))
     internal val timedLyrics=com.musicglass.desktop.lyrics.TimedLyricsCache(File(directory,"timed-lyrics"))
     internal val downloadAnalysis=com.musicglass.desktop.automix.DownloadAnalysis(File(directory,"automix"),{snapshot.blendMode to snapshot.skipEndSilence},analyseAhead={snapshot.analyseAhead})
-    internal val sing=SingController(this,singModelFactory,singDecoder,singSource,singPollMs)
+    internal val sing=SingController(this,singModelFactory,singDecoder,singSource,singPollMs,singWorkPriority)
     internal val blend=BlendController(this,blendLookup?:{id->publicCatalogProvider.value.recommendations(id).cards.firstOrNull{it.videoId==id&&it.title.isNotBlank()}},blendWaitMs)
     internal val m4aExport=M4aExportController(this,m4aBackend?:NativeM4aBackend())
     internal val homeFeed=HomeFeedController(this)

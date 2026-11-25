@@ -173,12 +173,18 @@ class KeyboardAndMotionAuditTest {
     /** A loading page's shimmer and the page itself hold still with reduced motion, and move without it. */
     @Test fun reducedMotionHoldsTheLoadingPageStill() {
         fun frames(reduced: Boolean) = workspace(reduced, WorkspaceRoute.Home, prepare = { host ->
+            // 25 November 2026 (lane flake): the host's own Home load could finish after the forced Loading below and
+            // replace it with a still page. Let that load settle first, then hold the page in Loading.
+            host.awaitIdle().get(20, java.util.concurrent.TimeUnit.SECONDS)
+            val deadline = System.nanoTime() + 20_000_000_000
+            while (host.state.value.homeFeed is PageState.Loading && System.nanoTime() < deadline) Thread.sleep(10)
             val context = DesktopHost::class.java.getDeclaredField("context").apply { isAccessible = true }.get(host) as HostContext
             context.mutableState.value = context.snapshot.copy(homeFeed = PageState.Loading)
         }) { ws ->
             val first = ws.scene.render(ws.frame++ * 16_000_000L).use { it.toComposeImageBitmapPixels() }
             ws.frame += 40 // 640 ms on, past a shimmer step
             val later = ws.scene.render(ws.frame * 16_000_000L).use { it.toComposeImageBitmapPixels() }
+            assertIs<PageState.Loading>(ws.host.state.value.homeFeed, "the page stayed in Loading for both frames")
             first.contentEquals(later)
         }
         assertTrue(frames(reduced = true), "with reduced motion the loading page does not move")
