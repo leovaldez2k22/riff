@@ -597,7 +597,9 @@ class NativeAudioIntegrationTest {
             override fun presentedFrames()=presented.get()
             override fun close(){}
         }
-        DesktopDualDeckMixer(outputFactory={tap},onFault={faults+=it;ended.countDown()},onPlaybackState={if(!it.isPlaying&&it.currentTrackId=="last")ended.countDown()}).use{mixer->
+        // A decoder stall reports "not playing" while it buffers; only the real end counts (flaked under load, 25 November 2026).
+        val stalled=java.util.concurrent.atomic.AtomicBoolean()
+        DesktopDualDeckMixer(outputFactory={tap},onFault={faults+=it;ended.countDown()},onBufferingState={stalled.set(it.isBuffering)},onPlaybackState={if(!it.isPlaying&&!stalled.get()&&it.currentTrackId=="last")ended.countDown()}).use{mixer->
             mixer.volume=1f;mixer.configureCanonicalDsp(config,1f,1f);val ids=listOf("first","middle","last");ids.zip(files).forEach{(id,file)->mixer.prepareSource(id,file.path)};mixer.loadQueue(ids);mixer.setPlaying(true)
             assertTrue(ended.await(20,java.util.concurrent.TimeUnit.SECONDS));assertTrue(faults.isEmpty(),"Actual mixer faults: $faults")
             val pcm=synchronized(actual){actual.flatMap{it.asList()}.toFloatArray()};assertEquals(reference.size,pcm.size)
@@ -629,7 +631,9 @@ class NativeAudioIntegrationTest {
             override fun presentedFrames()=presented.get()
             override fun close(){}
         }
-        DesktopDualDeckMixer(outputFactory={tap},decoderFactory=factory,onFault={faults+=it;ended.countDown()},onPlaybackState={if(!it.isPlaying&&it.currentTrackId=="last")ended.countDown()}).use{mixer->
+        // A decoder stall reports "not playing" while it buffers; only the real end counts (flaked under load, 25 November 2026).
+        val stalled=java.util.concurrent.atomic.AtomicBoolean()
+        DesktopDualDeckMixer(outputFactory={tap},decoderFactory=factory,onFault={faults+=it;ended.countDown()},onBufferingState={stalled.set(it.isBuffering)},onPlaybackState={if(!it.isPlaying&&!stalled.get()&&it.currentTrackId=="last")ended.countDown()}).use{mixer->
             mixer.volume=1f;mixer.configureCanonicalDsp(config,1f,1f,true);val ids=listOf("first","middle","last");ids.zip(files).forEach{(id,file)->mixer.prepareSource(id,file.path)};mixer.loadQueue(ids);mixer.setPlaying(true)
             assertTrue(ended.await(20,java.util.concurrent.TimeUnit.SECONDS));assertTrue(faults.isEmpty(),"Actual mixer faults: $faults")
             val pcm=synchronized(actual){actual.flatMap{it.asList()}.toFloatArray()};assertEquals(reference.size,pcm.size)

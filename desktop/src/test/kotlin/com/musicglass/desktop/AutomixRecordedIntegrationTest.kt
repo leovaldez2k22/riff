@@ -16,7 +16,10 @@ class AutomixRecordedIntegrationTest {
     @Test fun actualRecordedBeatAndEchoTransitionsReachMutedWasapiAfterSeek(){
         val root=File(checkNotNull(System.getProperty("riff.recorded.dir")))
         val receipts=mutableListOf<JsonObject>()
-        for((incoming,kind) in listOf("0.head.flac" to "BeatAligned","1.head.flac" to "Echo")){
+        // The Automix overhaul port (Tasks 13.1-13.5, 23 November 2026) blends a song that fades out with a fade, before any
+        // beat alignment (TransitionChoice: echo, then FadeOut -> FADE). Recording 0's tail fades out, so its pair with 0.head
+        // is a fade now (reported as kind Smart, why=fade); real recordings no longer reach BeatAligned (night of 25 November).
+        for((incoming,kind) in listOf("0.head.flac" to "Smart","1.head.flac" to "Echo")){
             val directory=kotlin.io.path.createTempDirectory("riff-wasapi-blend-").toFile()
             val faults=CopyOnWriteArrayList<AudioEvent.Fault>();val transitions=CopyOnWriteArrayList<AudioEvent.TrackTransition>()
             fun awaitPlan(mixer:DesktopDualDeckMixer):JsonObject{
@@ -24,6 +27,7 @@ class AutomixRecordedIntegrationTest {
                 while(state.getValue("blendReason").jsonPrimitive.content!="MODEL_PLAN"&&System.nanoTime()<deadline){Thread.sleep(50);state=mixer.diagnostics()}
                 assertEquals("MODEL_PLAN",state.getValue("blendReason").jsonPrimitive.content,"Real cached/native analysis did not prepare: $state")
                 assertEquals(kind,state.getValue("blendKind").jsonPrimitive.content)
+                if(kind=="Smart")assertEquals("fade",state.getValue("why").jsonPrimitive.content,"A fading tail must take the fade branch: $state")
                 return state
             }
             try{
@@ -64,7 +68,7 @@ class AutomixRecordedIntegrationTest {
         fun digest(file:File)=MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString(""){"%02x".format(it)}
         for(row in manifest.getValue("inputs").jsonArray){val value=row.jsonObject;assertEquals(value.getValue("encodedSha256").jsonPrimitive.content,digest(File(root,value.getValue("encodedFile").jsonPrimitive.content)))}
         data class Case(val mode:BlendMode,val outgoing:String,val incoming:String,val expectedKind:String)
-        val cases=listOf(Case(BlendMode.Smart,"0.tail.flac","0.head.flac","Smart"),Case(BlendMode.Automix,"0.tail.flac","0.head.flac","BeatAligned"),Case(BlendMode.Automix,"0.tail.flac","1.head.flac","Echo"))
+        val cases=listOf(Case(BlendMode.Smart,"0.tail.flac","0.head.flac","Smart"),Case(BlendMode.Automix,"0.tail.flac","0.head.flac","Smart"),Case(BlendMode.Automix,"0.tail.flac","1.head.flac","Echo"))
         val receipts=mutableListOf<JsonObject>()
         for(case in cases){
             val a=File(root,case.outgoing);val b=File(root,case.incoming)
@@ -94,6 +98,8 @@ class AutomixRecordedIntegrationTest {
                     while(state.getValue("blendReason").jsonPrimitive.content!=reason&&System.nanoTime()<deadline){Thread.sleep(50);state=mixer.diagnostics()}
                     assertEquals(reason,state.getValue("blendReason").jsonPrimitive.content,"Actual analysis did not prepare the real pair: $state")
                     assertEquals(case.expectedKind,state.getValue("blendKind").jsonPrimitive.content,"Real recording did not exercise the required transition branch: $state")
+                    // See the note in the WASAPI test above: Automix on this fading tail is a fade.
+                    if(case.mode==BlendMode.Automix&&case.incoming=="0.head.flac")assertEquals("fade",state.getValue("why").jsonPrimitive.content,"A fading tail must take the fade branch: $state")
                     val start=state.getValue("blendStartMs").jsonPrimitive.long;val end=state.getValue("blendEndMs").jsonPrimitive.long
                     val entry=state.getValue("blendIncomingStartMs").jsonPrimitive.long
                     mixer.setPlaying(true);assertTrue(done.await(30,TimeUnit.SECONDS));assertTrue(faults.isEmpty(),faults.toString());assertTrue(peak>.0001f)

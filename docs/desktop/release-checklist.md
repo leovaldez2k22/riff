@@ -33,6 +33,8 @@ PLAN.md Task 11.9. Drafted 20 November 2026 (overnight). Claude does not publish
 
 Run the list on both. Windows 10 (owner, 25 November 2026) needs a Windows 10 22H2 machine or VM; this laptop runs Windows 11 and has no Hyper-V or Sandbox. On Windows 10 also check: square window corners and no Snap Layouts (expected), media keys and the lock-screen media card (SMTC), sign-in with and without the WebView2 runtime, and Wi-Fi sync discovery (DNS-SD).
 
+Read-only check, 25 November 2026 (night, from the package audit of the 0.40.0 image): the eight packaged native libraries import 43 system DLLs, and every one ships with Windows 10 22H2 (Win32 DLLs, the UCRT `api-ms-win-crt-*` sets, and the WinRT core sets, which date from Windows 8). That covers DLLs, not individual functions or WinRT classes: a Windows 11-only call would show only on a real Windows 10 run.
+
 
 - [ ] Install the MSI as a standard user; no admin prompt beyond what MSI requires.
 - [ ] Profile with a non-ASCII user name: data lands in `%LOCALAPPDATA%\Riff\stable\`.
