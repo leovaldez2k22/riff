@@ -72,4 +72,3 @@ Blends are planned more carefully and sound smoother:
 ## Not in this draft yet
 
 - **Wi-Fi sync and remote control with Riff for Windows**, including the laptop watching and editing the phone's queue. The phone's side is built and hidden until the laptop's side passes its checks together with it; its section is written then.
-- **Timing plain English lyrics (Riff+).** Songs with only plain English lyrics get line and word timings worked out on the phone from Sing's vocals. Its section is written once it is in the build.
