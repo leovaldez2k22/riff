@@ -1,6 +1,6 @@
 # Desktop playback startup speed plan
 
-Date: 25 November 2026. Status: approved to start (owner, 25 November: "fix everything you think needs fixing and then start working on the plan"). Phases 0–3 are being implemented now; Phases 4 and 5 wait on the two decisions in section 6.
+Date: 25 November 2026. Status: approved to start (owner, 25 November: "fix everything you think needs fixing and then start working on the plan"). Phases 0–3 are done (25 November, section 7); Phases 4 and 5 wait on the two decisions in section 6.
 
 **Queue placement.** The owner asked for this plan to start on 25 November, ahead of the remaining PLAN.md Phase 13 rows and Tasks 14.5–14.12. Those are untouched by it and resume afterwards.
 
@@ -235,8 +235,8 @@ These figures come from the Android plan. The Phase 0 probe gives the desktop's 
 |---|---|---|---|---|
 | 0 | Done | 3aa0f961 | `PlaybackStartupSpeedTest` 2/2, `StreamingPolicyTest` 4/4, `OriginalAudioPolicyTest` 6/6 | Baseline, `probeDesktopStartup`, 5 runs, medians of runs 2–5 (run 1 warms the JVM): cold lookup 1,640 ms + open 260 ms; mid-session lookup 465 ms + open 420 ms; replay (song on disk) lookup 457 ms + open 112 ms |
 | 1 | Done | a7733d96 | `PlaybackStartupSpeedTest` 3/3 (one connection for two songs), `OriginalAudioPolicyTest` 7/7 (one pass equals the two passes), `OriginalAudioEngineTest` 3/3, `PhaseOneStorageAndRangeTest` 6/6, `StorageAndCacheContractTest` 4/4 | Same probe: cold open 130 ms (was 260; the worker process keeps the connection, so a new provider reuses it too), mid-session open 96 ms (was 420), replay open 87 ms (was 112). Lookups unchanged within noise (cold 1,450, mid 428, replay 377 ms): the lookup goes through Ktor, not the media client |
-| 2 | Pending | — | — | — |
-| 3 | Pending | — | — | — |
+| 2 | Done | d3935282 | `PlaybackStartupSpeedTest` 4/4 (an open below the limit leaves another process's folder; near the limit it still evicts), `DesktopCacheReductionTest` 5/5, `WholeSongLoadingTest` 6/6, `EncodedTransportRecoveryTest` 8/8, `AnalysisSnapshotContractTest` 4/4, `Audit22NovTest` 3/3, `AccountAudioTest` 8/8, `AccountAudioRecoveryTest` 5/5 | Not separable on the probe: its cache holds one song, so the walk it removes is short. The saving grows with the cache's size (one walk per 30 seconds instead of one per song) |
+| 3 | Done | feee3136 | `PlaybackStartupSpeedTest` 8/8 (index bound and scope isolation; whole song with 0 lookups and 0 media requests; first block only: opens before the lookup, looks up once for the missing block, a changed representation fails the read and the next open looks it up; removed blocks fall back), plus the Phase 2 suites, `StreamResolutionBoundaryTest` 8/8, `StreamLookupDeadlineTest` 2/2, `StreamingPolicyTest` 4/4 | Replay of a song on disk: `source=cache_whole`, lookup 0 ms, open 45 ms, decoder 40 ms: about 85 ms in all, against about 640 ms at the baseline (lookup 457 + open 112 + decoder). Cold and mid-session opens as after Phase 1, within network noise |
 | 4 | Pending | — | — | — |
 | 5 | Pending | — | — | — |
 | 6 | Pending | — | — | — |
