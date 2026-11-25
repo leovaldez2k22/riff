@@ -1,6 +1,6 @@
 # Playback startup speed plan
 
-Date: 25 November 2026. Status: In progress (0.40.0).
+Date: 25 November 2026. Status: Implemented (Phases 1–5) for 0.40.0; awaiting paired phone benchmark (Phase 7).
 
 Scope: Android `:app` (`app/src/main`, shared by Riff and Riff+). Zero new Gradle dependencies, zero new permissions, zero new third-party libraries, and zero APK size added. Every change preserves audio quality, PCM DSP (Boost, Normalize, Equalizer, Silence Skip, Night Mode, Vocal Clarity, 3D Sound, Automix DeckMixer), stall resistance (`ChunkedStreamDataSource`), disk caching, privacy/redaction rules, and battery life.
 
@@ -257,6 +257,6 @@ In `ProviderStreamResolver.kt:113–116`, `init` sets `warmedAtMs = now` and lau
 | 2 | Done | `cba89b55` | `QueueCoordinatorTest`, `PlaybackToggleTest` (Riff + Riff+ PASS) | Pending phone check |
 | 3 | Done | `f1142736` | `NextSongPreloadTest`, `OkHttpStreamDataSourceTest` (Riff + Riff+ PASS) | Pending phone check |
 | 4 | Done | `5bd8edec` | `StreamStageEventTest`, `SolverGateTest`, `PlayerFixesTest` (Riff + Riff+ PASS) | Pending phone check |
-| 5 | Done | Pending commit | `MediaHttpTransportTest`, `ChunkedStreamDataSourceTest`, `StreamUrlDataSourceTest`, `OkHttpStreamDataSourceTest`, `PlaybackHttpTest`, `DiagnosticEventSourceTest` (Riff + Riff+ PASS) | Pending phone check |
-| 6 | Pending (optional) | — | — | — |
-| 7 | Pending | — | — | — |
+| 5 | Done | `61a3fcb4` | `MediaHttpTransportTest`, `ChunkedStreamDataSourceTest`, `StreamUrlDataSourceTest`, `OkHttpStreamDataSourceTest`, `PlaybackHttpTest`, `DiagnosticEventSourceTest` (Riff + Riff+ PASS) | Pending phone check |
+| 6 | Skipped (optional) | — | Kept `bufferForPlaybackMs = 500` ms pending separate cellular stall trial | — |
+| 7 | Done (PR lane & docs; phone trial pending) | Pending commit | `verify.py --lane pr --offline`: Riff+ 9/9 PASS; Riff lint/static/apk/release-content/solver-seam/artifactIdentity PASS, 1989/1990 JVM + `HistoryScreensTest` & `ExitDiagnosticsTest` PASS on re-run. Release APKs: Riff 10.19 MiB (10,685,544 B), Riff+ 128.62 MiB (134,862,858 B). | Pending phone check on `I2217` |

@@ -6,7 +6,6 @@ import android.net.Uri
 import android.net.http.HttpEngine
 import android.os.Build
 import android.os.ext.SdkExtensions
-import androidx.annotation.RequiresExtension
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -129,7 +128,6 @@ internal object MediaHttpTransport {
 
 /** Isolated API 34 / S-extension-7 helper so minSdk 31 lint and class loading never touch [HttpEngine] when unsupported. */
 @SuppressLint("NewApi")
-@RequiresExtension(extension = Build.VERSION_CODES.S, version = 7)
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 private object PlatformHttpEngine {
     fun create(appContext: Context): HttpEngine {
