@@ -181,6 +181,28 @@ internal class ProviderLibrary(val token:AccountToken,val revision:Long,private 
         } catch(c:CancellationException){throw c} catch(e:MusicSessionRefused){throw e} catch(e:Exception){failed(e)}
     }
 
+    /**
+     * Parity register, ProviderLibraryRepository.removePlaylistSong: takes one entry (by its setVideoId) out of an editable
+     * YouTube Music playlist. An unknown answer is settled by reading the whole playlist back: the song gone counts as
+     * done; still there (or there twice) is reported unconfirmed rather than sent again.
+     */
+    suspend fun removePlaylistSong(playlistId:String,setVideoId:String,videoId:String):WriteResult = editGate.withLock {
+        try {
+            checkedRemotePlaylist(playlistId); checkOwner(); video(videoId)
+            require(setVideoId.isNotBlank()){"Missing playlist entry identifier"}
+            val outcome=sent{playlistEditOutcome(writer().removePlaylistSong(playlistId,setVideoId,videoId))}
+            checkOwner(); cache.clear()
+            when(outcome) {
+                MutationOutcome.Acknowledged -> WriteResult(true)
+                MutationOutcome.Rejected -> throw AccountMutationRejected()
+                MutationOutcome.Unknown -> {
+                    val back=try{completePlaylist(playlistId)}catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(_:Exception){throw AccountMutationUnconfirmed()}
+                    if(videoId !in back.ids) WriteResult(true) else throw AccountMutationUnconfirmed()
+                }
+            }
+        } catch(c:CancellationException){throw c} catch(e:MusicSessionRefused){throw e} catch(e:Exception){failed(e)}
+    }
+
     /** Task 15.8: saves or unsaves an album on YouTube Music (resolves album playlistId from browse if needed). */
     suspend fun setAlbumSaved(browseId:String,saved:Boolean,knownPlaylistId:String?=null):WriteResult = editGate.withLock {
         try {

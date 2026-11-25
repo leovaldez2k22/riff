@@ -422,6 +422,7 @@ internal class DesktopProvider(
     override suspend fun renamePlaylist(playlist:String,title:String):MutationReply {checkedRemotePlaylist(playlist);require(title.isNotBlank()&&title.length<=150);return mutationReply{tube.renamePlaylist(YouTubeClient.WEB_REMIX,playlist,title)}}
     override suspend fun deletePlaylist(playlist:String):MutationReply {checkedRemotePlaylist(playlist);return mutationReply{tube.deletePlaylist(YouTubeClient.WEB_REMIX,playlist)}}
     override suspend fun movePlaylistSong(playlist:String,setVideoId:String,successorSetVideoId:String?):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.isNotBlank());return mutationReply{tube.movePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,successorSetVideoId.orEmpty())}}
+    override suspend fun removePlaylistSong(playlist:String,setVideoId:String,videoId:String):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.matches(Regex("[A-Za-z0-9_-]{1,200}"))&&videoId.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.removePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,videoId)}}
     override suspend fun saveAlbum(playlistId:String,saved:Boolean):MutationReply {require(playlistId.matches(Regex("[A-Za-z0-9_-]{2,200}")));return mutationReply{if(saved)tube.likePlaylist(YouTubeClient.WEB_REMIX,playlistId)else tube.unlikePlaylist(YouTubeClient.WEB_REMIX,playlistId)}}
     override fun close(){lookupScope.cancel();try{tube.close()}finally{try{client.close()}finally{originalAudioTransport.close()}}}
 }

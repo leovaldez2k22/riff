@@ -48,6 +48,8 @@ internal data class CollectionPageModel(
     val remoteBrowseId:String?=null,val remoteEditable:Boolean=false,
     /** Android CollectionTruncation's label: the list stops short of the whole collection, and says why. */
     val notice:String?=null,
+    /** Each track's YouTube Music playlist entry (setVideoId), by index; what "Remove from playlist" sends. */
+    val remoteEntries:List<String?> = emptyList(),
 )
 
 /**
@@ -385,9 +387,9 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
                 accountToken = snapshot?.accountToken, accountConnected = snapshot?.let { state -> canLikeOnAccount(song, state) } ?: false,
                 accountLiked = snapshot?.accountLikes?.get(song.accountVideoId()),
                 saved = snapshot?.let { state -> state.currentTrack.id == song.id && state.isCurrentTrackSaved }))
-        }.orEmpty()
+        }.orEmpty() + removeFromRemotePlaylistAction(song, model, index, snapshot, dispatch)
     }
-    RiffSongContextMenu(song) {
+    RiffSongContextMenu(song, extraActions = removeFromRemotePlaylistAction(song, model, index, snapshot, dispatch)) {
         Row(Modifier.fillMaxWidth().height(RiffCollection.row).then(if(index in 0 until 12)Modifier.riseIn(4+index) else Modifier).hoverable(interaction)
             .riffSelectableSong(model.keys.getOrNull(index) ?: songSelectionKey(song)) {
                 if (song.available) onPlay(song)
@@ -431,4 +433,15 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
 private fun DeletePlaylistDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     RiffGlassDialog("Delete \"$title\"?", "The playlist leaves this PC; the songs stay in your library.",
         "Delete", style = DialogStyle.Destructive, onConfirm = onConfirm, onDismiss = onDismiss)
+}
+
+/** Android ImmersiveCollection's "Remove from playlist": only on an editable YouTube Music playlist, signed in, for a row with its entry id. */
+internal fun removeFromRemotePlaylistAction(song: SongItem, model: CollectionPageModel, index: Int, snapshot: HostSnapshot?, dispatch: HostCommandSink): List<MenuAction> {
+    val playlist = model.remoteBrowseId?.takeIf { model.kind == "playlist" && model.remoteEditable } ?: return emptyList()
+    val token = snapshot?.accountToken?.takeIf { snapshot.accountState is AccountState.SignedIn } ?: return emptyList()
+    val entry = model.remoteEntries.getOrNull(index) ?: return emptyList()
+    val videoId = song.accountVideoId() ?: return emptyList()
+    return listOf(MenuAction("remove-remote", "Remove from playlist", RiffIcons.Close) {
+        dispatch(DesktopCommand.AccountWrite(AccountWriteAction.RemoveFromRemotePlaylist(playlist, entry, videoId, token)))
+    })
 }

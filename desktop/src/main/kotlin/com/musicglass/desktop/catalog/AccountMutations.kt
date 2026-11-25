@@ -15,6 +15,7 @@ internal interface AccountMutationClient {
     suspend fun renamePlaylist(playlist:String,title:String):MutationReply = MutationReply(501, "")
     suspend fun deletePlaylist(playlist:String):MutationReply = MutationReply(501, "")
     suspend fun movePlaylistSong(playlist:String,setVideoId:String,successorSetVideoId:String?):MutationReply = MutationReply(501, "")
+    suspend fun removePlaylistSong(playlist:String,setVideoId:String,videoId:String):MutationReply = MutationReply(501, "")
     suspend fun saveAlbum(playlistId:String,saved:Boolean):MutationReply = MutationReply(501, "")
 }
 internal data class WriteResult(val success:Boolean,val added:Int=0,val alreadyThere:Int=0,val message:String?=null,val unconfirmed:Boolean=false)
