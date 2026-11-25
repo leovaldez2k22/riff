@@ -186,7 +186,14 @@ class LyricsToolsTest {
         // Bounded by wall time, not a frame count: image preparation runs off the UI thread and is slower under a loaded lane.
         suspend fun until(label:String){val end=System.nanoTime()+20_000_000_000L;while(System.nanoTime()<end){Snapshot.sendApplyNotifications();yield();scene.render(++frame*16_666_667).close();if(scene.renderedText().contains(label))return;Thread.sleep(2)};fail("Missing $label: ${scene.renderedText()}")}
         try{
-            until("Copy image");tap(scene,"Copy image");until("Image copied");assertEquals(1,copies)
+            until("Copy image")
+            // 25 November 2026 (lane flake): the preview loads off the UI thread and pushes the buttons down when it lands.
+            // A tap aimed from a frame drawn before it arrived missed the button, so wait for the preview, then draw once more.
+            val previewEnd=System.nanoTime()+20_000_000_000L
+            while(scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.none{"Lyric card preview" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()}){
+                assertTrue(System.nanoTime()<previewEnd,"The share preview never appeared");Snapshot.sendApplyNotifications();yield();scene.render(++frame*16_666_667).close();Thread.sleep(2)}
+            scene.render(++frame*16_666_667).close()
+            tap(scene,"Copy image");until("Image copied");assertEquals(1,copies)
             scene.render(++frame*16_666_667).use{image->image.encodeToData()!!.use{File("../artifacts/desktop/phase8-complete/share-popup.png").apply{parentFile.mkdirs();writeBytes(it.bytes)}}}
             tap(scene,"Save as…");until("Save cancelled");assertEquals(1,saves)
             failCopy=true;tap(scene,"Copy image");until("Could not copy image. Try again.")
