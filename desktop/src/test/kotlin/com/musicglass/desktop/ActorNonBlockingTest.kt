@@ -128,8 +128,11 @@ class ActorNonBlockingTest {
             // The worker process opens anonymous or account provider streams for a decoder. It runs on the worker's long-operation thread, not in the app.
             "AudioWorkerMain.kt" to 2,
             // A 403 renews the stream URL inside a synchronous byte-source read (worker decoder or download thread, never the actor),
-            // and the provider's command-line probe.
-            "DesktopProvider.kt" to 2,
+            // a song opened from disk asks for its first address the same way (startup plan Phase 3: the decoder's read or the
+            // whole-song fill thread), and the provider's command-line probe.
+            "DesktopProvider.kt" to 3,
+            // Startup plan Phase 0: the timing probe's command-line entry point only.
+            "DesktopStartupTimings.kt" to 1,
             // Shutdown joins in close(), bounded by a timeout.
             "DesktopDownloads.kt" to 1,
             "DesktopLibraryController.kt" to 1,
