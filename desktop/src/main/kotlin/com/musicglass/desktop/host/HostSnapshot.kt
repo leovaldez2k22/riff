@@ -118,6 +118,9 @@ internal sealed interface DesktopCommand {
     data class SetCrossfadeEnabled(val enabled: Boolean) : Playback
     data class OpenAlbumDetail(val albumId: String) : Shell
     data class OpenArtistDetail(val artistId: String) : Shell
+    /** View album / View artist from a song menu: looks the id up when the song came without it (SongLinks.kt). */
+    data class OpenSongAlbum(val song: SongItem) : Shell
+    data class OpenSongArtist(val song: SongItem) : Shell
     data class OpenPlaylistDetail(val playlistId: String) : Shell
     data class Scrobble(val action:ScrobbleAction):Library
     data class PlaylistImport(val action:PlaylistImportAction,val expected:String?=null):Library

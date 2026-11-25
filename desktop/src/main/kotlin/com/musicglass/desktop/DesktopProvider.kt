@@ -238,6 +238,18 @@ internal class DesktopProvider(
             parseDesktopCatalogPage(payload)
         },related={id->catalog(id)},artistSearch={name->searchResults(name).cards})
     }
+    /**
+     * Android albumFor / artistFor: the song's own row in YouTube Music's watch answer names its album and artist. An
+     * artist still unknown is found by searching for the song's artist name, as Android's Artists-filter search does.
+     */
+    suspend fun songLinks(videoId:String,artist:String):Pair<String?,String?> = withinProviderDeadline(30_000){
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
+        val response=tube.next(YouTubeClient.WEB_REMIX,videoId=videoId)
+        if(response.status.value>=400)throw ProviderHttpException(response.status.value,"Song links")
+        val (album,artistId)=songLinksFrom(json.parseToJsonElement(response.bodyAsText()),videoId)
+        album to (artistId ?: artist.substringBefore(" \u2022 ").substringBefore(", ").trim().takeIf(String::isNotBlank)?.let{name->
+            searchResults(name).cards.firstOrNull{it.kind==CatalogKind.Artist&&lyricsNormalize(it.title)==lyricsNormalize(name)}?.browseId})
+    }
     suspend fun artistPhoto(name:String,channel:String?):String?=withTimeoutOrNull(30_000) {
         suspend fun photo(id:String):String? {
             val page=catalog(id)
