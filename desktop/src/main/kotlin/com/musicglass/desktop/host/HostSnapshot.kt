@@ -364,6 +364,8 @@ internal data class HostSnapshot(
     val catalogSubtitle:String="",
     /** Q18-093: the song count the open collection's header states, kept across its later pages. */
     val catalogHeaderSongCount:Int?=null,
+    /** Android CollectionTruncation: why the open album or playlist is not its whole track list; null when it is. */
+    val catalogTruncation:String?=null,
     val catalogSections:List<ProviderHomeSection> = emptyList(),
     val catalogTitle:String="Discover",
     val podcastFeed:PageState<ProviderHomeSection> = PageState.Empty,
