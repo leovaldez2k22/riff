@@ -75,6 +75,24 @@ class PlaybackStartupSpeedTest {
         assertEquals(1, connections.size, "the second song opened a new connection")
     }
 
+    /**
+     * Phase 2: opening a song walks the cache only when its running count is near the limit. A folder another process
+     * added stays until the count is near the limit, and then eviction still removes it.
+     */
+    @Test fun openingASongEvictsOnlyNearTheLimit() {
+        val blocks = File(root, "blocks")
+        var budget = 6L * 1024 * 1024
+        PersistentAudioBlocks(blocks, "representation-a", budgetProvider = { budget }).close()
+        val other = File(blocks, "b".repeat(64)).apply { mkdirs() }
+        File(other, "0.block").writeBytes(ByteArray(3 * 1024 * 1024)); other.setLastModified(0)
+        PersistentAudioBlocks(blocks, "representation-c", budgetProvider = { budget }).close()
+        assertTrue(other.isDirectory, "an open below the limit walked and evicted the cache")
+        budget = 3L * 1024 * 1024
+        PersistentAudioBlocks(blocks, "representation-d", budgetProvider = { budget }).close()
+        assertFalse(other.exists(), "an open near the limit still evicts")
+        PersistentAudioBlocks.forgetCountForTest(blocks)
+    }
+
     @Test fun theWorkerKeepsOnlyTheLastSixteenTimings() {
         repeat(20) { DesktopStartupTimings.record(StartupTiming("network", it.toLong(), 1, 2)) }
         val kept = DesktopStartupTimings.snapshot()

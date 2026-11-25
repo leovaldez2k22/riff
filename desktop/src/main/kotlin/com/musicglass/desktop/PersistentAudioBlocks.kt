@@ -34,7 +34,12 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
             val channel=FileChannel.open(file.toPath(),CREATE_NEW,READ,WRITE)
             try{result=Triple(file,channel,channel.lock())}catch(error:Throwable){channel.close();file.delete();throw error}
             // Audit W8 (22 November 2026): a failed eviction left this lease locked, pinning the folder, with no owner.
-            try{evict()}catch(error:Throwable){result?.third?.runCatching{release()};channel.close();file.delete();throw error}
+            // Startup speed plan Phase 2 (25 November 2026): every song open walked the whole cache here. It now uses
+            // write()'s rule: the running count (walked again every RECOUNT_NANOS), and eviction only near the limit.
+            // The host process's removals are not seen until the next walk; they only make the count too high, so
+            // eviction can start early, never late.
+            try{val used=knownUsed();if(used>budget(used)-4*1024*1024)evict()}
+            catch(error:Throwable){result?.third?.runCatching{release()};channel.close();file.delete();throw error}
         }}
         leaseFile=result!!.first;leaseChannel=result!!.second;lease=result!!.third
     }
@@ -121,5 +126,6 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         /** Each cache root's size and when it was last walked; guarded by [GUARD]. */
         private val counted=HashMap<String,Pair<Long,Long>>()
         private const val RECOUNT_NANOS=30_000_000_000L
+        internal fun forgetCountForTest(root:File)=synchronized(GUARD){counted.remove(root.path);Unit}
     }
 }
