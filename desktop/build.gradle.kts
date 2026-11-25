@@ -340,7 +340,7 @@ tasks.register<JavaExec>("probeDesktopStartup") {
     dependsOn("buildDesktopNative")
     mainClass.set("com.musicglass.desktop.DesktopStartupTimingProbe")
     systemProperty("riff.data.dir", layout.buildDirectory.dir("startup-probe").get().asFile.absolutePath)
-    args("dQw4w9WgXcQ", (findProperty("startupProbeRuns") as String?) ?: "5")
+    args("dQw4w9WgXcQ", (findProperty("startupProbeRuns") as String?) ?: "5", (findProperty("startupProbeCases") as String?) ?: "basic")
 }
 
 
