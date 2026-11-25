@@ -258,7 +258,7 @@ internal class ProviderCommands(private val host: HostContext) {
                         showCatalogNavigation(token, snapshot.catalogTitle,
                             if (page != null) PageState.Ready(existing + page.cards, page.next, true)
                             else if (error is ProviderUnavailableException) PageState.Unsupported(error.message.orEmpty())
-                            else PageState.Failed(if(lease!=null)"Account collection could not be loaded."else error.message?.take(160) ?: "Catalog unavailable", true, offline = isOfflineFailure(error)))
+                            else PageState.Failed(if(lease!=null&&classifyProviderFailure(error)==ProviderFault.Unknown)"Account collection could not be loaded."else providerErrorMessage(error), true, offline = isOfflineFailure(error)))
                     }
                 }
             }

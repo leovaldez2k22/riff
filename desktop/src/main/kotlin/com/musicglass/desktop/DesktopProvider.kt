@@ -182,7 +182,7 @@ internal class DesktopProvider(
     suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withinProviderDeadline(15000){
         require(query.length in 1..100)
         val response=tube.getSearchSuggestions(YouTubeClient.WEB_REMIX,query,false)
-        check(response.status.value==200){"Suggestions HTTP ${response.status.value}"}
+        if(response.status.value!=200)throw ProviderHttpException(response.status.value,"Suggestions")
         val bytes=response.bodyAsChannel().toInputStream().use{it.readNBytes(1_000_001)}
         require(bytes.size<=1_000_000){"Suggestions response exceeds byte limit"}
         parseSearchSuggestions(json.parseToJsonElement(bytes.toString(Charsets.UTF_8)),query)
@@ -200,7 +200,7 @@ internal class DesktopProvider(
         }
         // Android also falls back to mixed search when the provider retires a static Songs filter.
         val response = tube.search(YouTubeClient.WEB_REMIX, query, setLogin = false)
-        check(response.status.value == 200) { "Provider search HTTP ${response.status.value}" }
+        if (response.status.value != 200) throw ProviderHttpException(response.status.value, "Provider search")
         val root = json.parseToJsonElement(response.bodyAsText())
         // Keep the primary endpoint's type: a collection's play button is not a song row.
         val music = try { parseDesktopSearchResult(root) }
@@ -214,7 +214,7 @@ internal class DesktopProvider(
     suspend fun searchPage(query:String,cursor:String?=null):DesktopCatalogPage=withinProviderDeadline(45_000){
         require(query.length in 1..200 && (cursor?.length?:0)<=32768)
         val response=tube.search(YouTubeClient.WEB,query=query,continuation=cursor,setLogin=false)
-        check(response.status.value==200){"Public video search HTTP ${response.status.value}"}
+        if(response.status.value!=200)throw ProviderHttpException(response.status.value,"Public video search")
         val payload=json.parseToJsonElement(response.bodyAsText())
         (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
         parseDesktopCatalogPage(payload)
@@ -232,7 +232,7 @@ internal class DesktopProvider(
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
         resolveRadioPage(videoId,cursor,next={token->
             val response=tube.next(YouTubeClient.WEB_REMIX,videoId=videoId,playlistId="RDAMVM$videoId",params="wAEB",continuation=token)
-            check(response.status.value==200){"Recommendations HTTP ${response.status.value}"}
+            if(response.status.value!=200)throw ProviderHttpException(response.status.value,"Recommendations")
             val payload=json.parseToJsonElement(response.bodyAsText())
             (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
             parseDesktopCatalogPage(payload)
@@ -306,7 +306,9 @@ internal class DesktopProvider(
         val payload=runCatching{json.parseToJsonElement(bytes.toString(Charsets.UTF_8))}.getOrNull()
         val error=(payload as? JsonObject)?.get("error") as? JsonObject
         if(musicSession!=null&&error?.get("status")?.jsonPrimitive?.contentOrNull=="UNAUTHENTICATED")throw MusicSessionRefused()
-        check(response.status.value==200){"Catalog HTTP ${response.status.value}"}
+        if(response.status.value!=200)throw ProviderHttpException(response.status.value,"Catalog")
+        // Android ProviderCatalogRepository: an HTTP 200 whose body is an error envelope is a failure, not an empty page.
+        providerEnvelopeError(payload)?.let{throw it}
         return checkNotNull(payload){"Provider response is not JSON"}
     }
     suspend fun openAudio(videoId:String,download:Boolean=false):CachedByteSource {
