@@ -23,10 +23,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 
-/** R4.19: the six sections on Settings' opening page, in the phone's order. */
+/** PLAN.md Task 13.17 (phone Phase S, 0.40.0): the eight sections on Settings' opening page, in the phone's order. */
 internal enum class SettingsTile(val label: String, val summary: String, val section: SettingsSection, val color: Color,
     val short: String = label) {
     Sound("Sound", "Output, equalizer and volume", SettingsSection.Sound, RiffSettingsHome.sound),
+    Playback("Playback", "Transitions, speed, sleep and silence", SettingsSection.Playback, RiffSettingsHome.playback),
+    Devices("Devices", "Wi-Fi sync, pair a phone and output resume", SettingsSection.WifiSync, RiffSettingsHome.devices),
     Look("Look & feel", "Glass strength, accent and motion", SettingsSection.Appearance, RiffSettingsHome.look, "Look"),
     Lyrics("Lyrics", "Blur and translation", SettingsSection.Lyrics, RiffSettingsHome.lyrics),
     Downloads("Downloads & data", "Storage, transfers and streaming", SettingsSection.Downloads, RiffSettingsHome.downloads, "Downloads"),
@@ -36,28 +38,31 @@ internal enum class SettingsTile(val label: String, val summary: String, val sec
 
 internal data class SettingsTerm(val name: String, val tile: SettingsTile)
 
-/** The terms the search finds, mapped to the tile that holds them. */
+/** The terms the search finds, mapped to the tile that holds them (Task 13.17: Playback and Devices moves). */
 internal val settingsTerms = listOf(
     SettingsTerm("Glass strength", SettingsTile.Look),
     SettingsTerm("Accent colour", SettingsTile.Look), SettingsTerm("App icon", SettingsTile.Look),
     SettingsTerm("Reduce motion", SettingsTile.Look),
     SettingsTerm("Motion pace", SettingsTile.Look), SettingsTerm("Visualizer", SettingsTile.Look),
-    SettingsTerm("Output device", SettingsTile.Sound), SettingsTerm("Crossfade", SettingsTile.Sound),
-    SettingsTerm("Analyse ahead", SettingsTile.Sound),
-    SettingsTerm("Playback speed", SettingsTile.Sound), SettingsTerm("Sleep timer", SettingsTile.Sound),
-    SettingsTerm("Skip silence", SettingsTile.Sound), SettingsTerm("Equalizer", SettingsTile.Sound),
+    SettingsTerm("Output device", SettingsTile.Sound), SettingsTerm("Equalizer", SettingsTile.Sound),
     SettingsTerm("Volume boost", SettingsTile.Sound), SettingsTerm("Normalization", SettingsTile.Sound),
+    SettingsTerm("Night mode", SettingsTile.Sound), SettingsTerm("Vocal clarity", SettingsTile.Sound),
+    SettingsTerm("3D sound", SettingsTile.Sound),
+    SettingsTerm("Crossfade", SettingsTile.Playback), SettingsTerm("Automix", SettingsTile.Playback),
+    SettingsTerm("Analyse ahead", SettingsTile.Playback),
+    SettingsTerm("Playback speed", SettingsTile.Playback), SettingsTerm("Sleep timer", SettingsTile.Playback),
+    SettingsTerm("Skip silence", SettingsTile.Playback), SettingsTerm("Sleep queue", SettingsTile.Playback),
+    SettingsTerm("Pause on mute", SettingsTile.Playback),
+    SettingsTerm("Wi-Fi sync", SettingsTile.Devices), SettingsTerm("Pair a phone", SettingsTile.Devices),
+    SettingsTerm("Resume when the output comes back", SettingsTile.Devices),
     SettingsTerm("Blur other lyric lines", SettingsTile.Lyrics), SettingsTerm("Lyric line in player", SettingsTile.Lyrics),
     SettingsTerm("Lyrics translation", SettingsTile.Lyrics),
     SettingsTerm("Downloads folder", SettingsTile.Downloads), SettingsTerm("Stream quality", SettingsTile.Downloads),
     SettingsTerm("Data saver", SettingsTile.Downloads), SettingsTerm("Stream cache", SettingsTile.Downloads),
-    SettingsTerm("Wi-Fi sync", SettingsTile.Downloads), SettingsTerm("Pair a phone", SettingsTile.Downloads),
     SettingsTerm("Listening history", SettingsTile.Library), SettingsTerm("Blocked songs", SettingsTile.Library),
     SettingsTerm("Search suggestions", SettingsTile.Library), SettingsTerm("Close to tray", SettingsTile.About),
     SettingsTerm("Always on top", SettingsTile.About), SettingsTerm("Global shortcuts", SettingsTile.About),
     SettingsTerm("Audio format line", SettingsTile.About), SettingsTerm("Stats for nerds", SettingsTile.About),
-    SettingsTerm("Night mode", SettingsTile.Sound), SettingsTerm("Vocal clarity", SettingsTile.Sound),
-    SettingsTerm("3D sound", SettingsTile.Sound), SettingsTerm("Sleep queue", SettingsTile.Sound),
     SettingsTerm("Diagnostics", SettingsTile.About),
 )
 
@@ -102,16 +107,18 @@ internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, acc
                 }
             }
         }
-    } else SettingsHome(state, dispatch, account, moods, mood, openSection, modifier)
+    } else SettingsHome(state, dispatch, account, moods, mood, wifiSync, openSection, modifier)
     }
 }
 
 /** The tile a section belongs to, for its header's title. */
 private fun settingsTileFor(section: SettingsSection) = SettingsTile.entries.firstOrNull { it.section == section }
 
-/** Change 4: each tile's own icon. */
+/** Change 4 & Task 13.17: each of the eight tiles has its own distinct icon. */
 internal fun settingsTileIcon(tile: SettingsTile) = when (tile) {
     SettingsTile.Sound -> RiffIcons.Volume
+    SettingsTile.Playback -> RiffIcons.Shuffle
+    SettingsTile.Devices -> RiffIcons.Phone
     SettingsTile.Look -> RiffIcons.Palette
     SettingsTile.Lyrics -> RiffIcons.Lyrics
     SettingsTile.Downloads -> RiffIcons.Download
@@ -121,7 +128,8 @@ internal fun settingsTileIcon(tile: SettingsTile) = when (tile) {
 
 @Composable
 private fun SettingsHome(state: DesktopSettings, dispatch: HostCommandSink, account: AccountState,
-    moods: List<HomeMood>, mood: HomeMood?, onSection: (SettingsSection) -> Unit, modifier: Modifier) {
+    moods: List<HomeMood>, mood: HomeMood?, wifiSync: com.musicglass.desktop.sync.WifiSyncUiState,
+    onSection: (SettingsSection) -> Unit, modifier: Modifier) {
     var query by remember { mutableStateOf("") }
     var keepingMood by remember { mutableStateOf(false) }
     val soundMoods=desktopSoundMoods+state.savedSoundMoods
@@ -205,7 +213,8 @@ private fun SettingsHome(state: DesktopSettings, dispatch: HostCommandSink, acco
             }
         }
         item(key="settings-tiles") { BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns=if(maxWidth>=RiffRevamp.bentoBreak)3 else if(maxWidth>=RiffDesktop.tableDurationWidth*5)2 else 1
+            // Task 13.17: 8 tiles divide evenly at every window width (4x2 wide, 2x4 medium/min, 1x8 narrow).
+            val columns=if(maxWidth>=RiffRevamp.blendMax)4 else if(maxWidth>=RiffDesktop.tableDurationWidth*5)2 else 1
             val tiles = SettingsTile.entries
             Column(verticalArrangement=Arrangement.spacedBy(RiffSettingsHome.tileGap)) {
                 repeat((tiles.size+columns-1)/columns) { row ->
@@ -213,7 +222,7 @@ private fun SettingsHome(state: DesktopSettings, dispatch: HostCommandSink, acco
                         repeat(columns) { column ->
                             val tile = tiles.getOrNull(row * columns + column)
                             Box(Modifier.weight(1f)) {
-                                if (tile != null) SettingsTileCard(tile, state, onSection)
+                                if (tile != null) SettingsTileCard(tile, state, wifiSync, onSection)
                             }
                         }
                     }
@@ -250,7 +259,7 @@ private fun SettingsBadge(tile: SettingsTile, size: androidx.compose.ui.unit.Dp)
 }
 
 @Composable
-private fun SettingsTileCard(tile: SettingsTile, state:DesktopSettings, onOpen: (SettingsSection) -> Unit) {
+private fun SettingsTileCard(tile: SettingsTile, state:DesktopSettings, wifiSync:com.musicglass.desktop.sync.WifiSyncUiState, onOpen: (SettingsSection) -> Unit) {
     Box(Modifier.fillMaxWidth().heightIn(min = RiffSettingsHome.tileMin).testTag("settings_tile:${tile.label}")
         .clip(RoundedCornerShape(RiffRadius.card))
         .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card))
@@ -262,15 +271,22 @@ private fun SettingsTileCard(tile: SettingsTile, state:DesktopSettings, onOpen: 
             SettingsBadge(tile, RiffSettingsHome.badge)
             Column {
                 RiffText(tile.label, style = RiffText.rowTitle)
-                RiffText(settingsTileSummary(tile,state), style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+                RiffText(settingsTileSummary(tile,state,wifiSync), style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
             }
         }
     }
 }
 
-internal fun settingsTileSummary(tile:SettingsTile,state:DesktopSettings):String=when(tile) {
-    SettingsTile.Sound->"${if(state.crossfadeEnabled)state.blendMode.name else "No blend"} · ${if(state.normalizationEnabled)"Even loudness"else "Output & equalizer"}"
-    SettingsTile.Look->"Glass ${(state.glassIntensity*100).toInt()}% · ${if(state.frostedGlass)"Frosted"else "Clear"}"
+internal fun settingsTileSummary(tile:SettingsTile,state:DesktopSettings,wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState()):String=when(tile) {
+    SettingsTile.Sound->"${if(state.volumeBoost)"Boost ${state.boostPercent}%"else if(state.equalizer.enabled)"Equalizer on"else "Output & equalizer"} · ${if(state.normalizationEnabled)"Even loudness"else "Volume"}"
+    SettingsTile.Playback->"${if(state.crossfadeEnabled)state.blendMode.name else "No blend"} · ${if(state.skipAllSilence||state.skipEndSilence)"Skip silence on"else "Speed & sleep timer"}"
+    SettingsTile.Devices->when {
+        wifiSync.enabled&&wifiSync.connectedPhoneIds.isNotEmpty()->"Linked · ${counted(wifiSync.connectedPhoneIds.size,"phone")}"
+        wifiSync.pairedPhones.isNotEmpty()->"${counted(wifiSync.pairedPhones.size,"phone")} paired"
+        state.resumeOutput->"Resume when output returns"
+        else->"Wi-Fi sync & pair a phone"
+    }
+    SettingsTile.Look->"Glass ${(state.glassIntensity*100).toInt()}% · ${accentDisplayName(resolvedDesktopIconPreset(state.accent,state.accentMode,state.customAccentColor))}"
     SettingsTile.Lyrics->"${if(state.lyricsBlur)"Blur on"else "Blur off"} · Translation ${if(state.lyricsTranslation)"on"else "off"}"
     SettingsTile.Downloads->"${if(state.dataSaver)"Data saver on"else "Data saver off"} · Whole songs load ahead"
     SettingsTile.Library->"History, Never play & scrobbling"

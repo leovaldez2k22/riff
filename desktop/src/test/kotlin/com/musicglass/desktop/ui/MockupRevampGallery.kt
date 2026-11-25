@@ -36,8 +36,8 @@ internal object MockupRevampGallery {
         page("Shell-Narrow",IntSize(880,720)){OffscreenGallery.Shell(host,home,IntSize(880,720),glow=glow)}
         val settings=home.copy(currentRoute=WorkspaceRoute.Settings,navigationEntry=home.navigationEntry.copy(route=WorkspaceRoute.Settings))
         page("Shell-Settings"){OffscreenGallery.Shell(host,settings,IntSize(1440,1000),glow=glow)}
-        for(section in listOf(SettingsSection.Appearance,SettingsSection.Sound,SettingsSection.Lyrics,
-            SettingsSection.Downloads,SettingsSection.Privacy,SettingsSection.About)) {
+        for(section in listOf(SettingsSection.Sound,SettingsSection.Playback,SettingsSection.WifiSync,
+            SettingsSection.Appearance,SettingsSection.Lyrics,SettingsSection.Downloads,SettingsSection.Privacy,SettingsSection.About)) {
             page("Settings-${section.name}"){SettingsStage(DesktopSettings(),{},initialSection=section,embedded=true)}
         }
         page("Settings-Look-Narrow",IntSize(640,1000)){SettingsStage(DesktopSettings(),{},initialSection=SettingsSection.Appearance,embedded=true)}

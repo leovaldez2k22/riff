@@ -82,12 +82,16 @@ class WireframeBuildTest {
     }
 
     @Test fun soundShowsTheBlendsChoicesOnlyWhileItIsOn() {
-        val off=settingsText(DesktopSettings(crossfadeEnabled=false),SettingsSection.Sound,shot="sound-off")
+        // Task 13.17 (phone Phase S): transitions, silence, speed, sleep timer and mute behaviour moved from Sound to Playback.
+        val sound=settingsText(DesktopSettings(crossfadeEnabled=false),SettingsSection.Sound,shot="sound-off")
+        assertTrue("Audio output" in sound&&"Equalizer" in sound&&"Volume boost" in sound,"Sound holds output, equalizer and volume: $sound")
+        listOf("Between songs","All silence","End silence","Playback speed","Sleep timer").forEach{assertFalse(it in sound,"$it moved to Playback: $sound")}
+        val off=settingsText(DesktopSettings(crossfadeEnabled=false),SettingsSection.Playback,shot="playback-off")
         assertTrue("Between songs" in off)
         listOf("Crossfade","Smart","Automix (beta)","No crossfade").forEach{assertFalse(it in off,"$it shows while the blend is off: $off")}
-        assertTrue("All silence" in off&&"End silence" in off&&"Streaming" in off&&"Speed and sleep timer" in off,"Silence's switches on the page (owner, 22 November 2026) and the Playback page's cards: $off")
+        assertTrue("All silence" in off&&"End silence" in off&&"Streaming" in off&&"Playback speed" in off&&"Sleep timer" in off,"Playback holds transitions, silence, speed and sleep timer: $off")
         assertFalse(off.any{it.contains("Only the same device")},"misc plan M1: the explanation is a tooltip")
-        val on=settingsText(DesktopSettings(crossfadeEnabled=true),SettingsSection.Sound)
+        val on=settingsText(DesktopSettings(crossfadeEnabled=true),SettingsSection.Playback)
         assertTrue("Smart" in on&&"6 s between songs" in on,"the choices while on: $on")
     }
 

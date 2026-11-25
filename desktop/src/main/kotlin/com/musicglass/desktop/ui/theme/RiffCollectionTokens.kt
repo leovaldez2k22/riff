@@ -91,6 +91,8 @@ internal object RiffSettingsHome {
     val keycapCorner = 4.dp
     val look = androidx.compose.ui.graphics.Color(0xFFFF5EAC)
     val sound = androidx.compose.ui.graphics.Color(0xFF4F7CFF)
+    val playback = androidx.compose.ui.graphics.Color(0xFF8B7CFF)
+    val devices = androidx.compose.ui.graphics.Color(0xFF45B6FE)
     val lyrics = androidx.compose.ui.graphics.Color(0xFFB06CFF)
     val downloads = androidx.compose.ui.graphics.Color(0xFF2FBFB0)
     val library = androidx.compose.ui.graphics.Color(0xFF58B368)
