@@ -320,6 +320,7 @@ internal class HostContext(
     internal val guard = Any()
     private val playback = PlaybackController(this)
     private val queue = QueueCommands(this)
+    internal fun dropTrack(videoId:String)=queue.dropTrack(videoId)
     internal var scrobbling:DesktopScrobbling?=null
     internal val wifiSync:com.musicglass.desktop.sync.DesktopWifiSyncController = com.musicglass.desktop.sync.DesktopWifiSyncController(directory)
     internal val playlistImports=PlaylistImportController(this)
@@ -522,7 +523,7 @@ internal class HostContext(
                 }
             }}
             authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
-            mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
+            mutableState.value = snapshot.copy(initialized=true,isPlaying=false,notInterestedEntries=notInterested.entries())
         }
         scope.launch {
             wifiSync.state.collect { view -> enqueue {

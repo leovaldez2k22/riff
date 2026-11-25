@@ -213,6 +213,8 @@ internal sealed interface DesktopCommand {
 /** Complete snapshot of desktop application state. */
 internal data class HostSnapshot(
     val neverPlayEntries:List<NeverPlayEntry> = emptyList(),
+    /** Android NotInterestedStore.entries, kept here so Home and Settings follow a mark or an Undo at once. */
+    val notInterestedEntries:List<NotInterestedEntry> = emptyList(),
     val neverPlayScope:String="guest",
     val neverPlayOverride:String?=null,
     val protocolMajor: Int = 2,
