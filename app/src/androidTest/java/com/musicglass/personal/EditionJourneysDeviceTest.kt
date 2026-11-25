@@ -129,10 +129,11 @@ class EditionJourneysDeviceTest {
         val effects = Edition.audioEffects(app)
         InstrumentationRegistry.getInstrumentation().runOnMainSync { effects.start() }
         try {
-            // Riff+: Sing, the stem lanes (Automix 4.4) and the equalizer before the boost; the outgoing tail keeps those and the echo.
-            assertEquals(if (Edition.plus) 3 else 0, effects.beforeBoost.size)
+            // Riff+: Sing, vocal clarity, the stem lanes (Automix 4.4), the equalizer, spatial audio and night mode before the
+            // boost (phone plan Phases 2 and 6); the outgoing tail keeps those and adds the echo.
+            assertEquals(if (Edition.plus) 6 else 0, effects.beforeBoost.size)
             val tail = effects.createTail()
-            try { assertEquals(if (Edition.plus) 4 else 0, tail.processors.size) }
+            try { assertEquals(if (Edition.plus) 7 else 0, tail.processors.size) }
             finally { tail.release() }
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync { effects.release() }
