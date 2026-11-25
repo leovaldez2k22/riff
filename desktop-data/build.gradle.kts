@@ -39,3 +39,15 @@ tasks.register<Test>("libraryTableLoadAcceptance") {
     systemProperty("riff.library.table.benchmark",rootProject.file("artifacts/desktop/phase6/library-table-100k.json").absolutePath)
     mustRunAfter(tasks.test,":desktop:test")
 }
+
+// 25 November 2026: the 10 ms warm FTS p95 measured 14 ms in a loaded desktop lane. Like the other wall-clock checks it
+// runs alone, after the unit tests; the limit is unchanged.
+tasks.test { filter { excludeTestsMatching("*.fullText100kBenchmarkHasSeparateColdAndWarmObservations") } }
+tasks.register<Test>("fullTextTimingTest") {
+    testClassesDirs=sourceSets.test.get().output.classesDirs
+    classpath=sourceSets.test.get().runtimeClasspath
+    filter{includeTestsMatching("com.musicglass.data.LibraryIntegrationTest.fullText100kBenchmarkHasSeparateColdAndWarmObservations")}
+    maxParallelForks=1
+    systemProperty("riff.data.benchmark",rootProject.file("artifacts/desktop/phase2/sqlite-100k.json").absolutePath)
+    mustRunAfter(tasks.test,":desktop:test")
+}
