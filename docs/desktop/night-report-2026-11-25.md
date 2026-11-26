@@ -61,7 +61,7 @@ One thing to know: a qemu emulator (`qemu-system-x86_64-headless`, most likely t
 ## Still yours
 
 - 13.11 signed-in check, and the first real call of each account write built tonight or in Tasks 15.7/15.8 (Not interested feedback, remove from playlist and its Undo).
-- Wi-Fi sync cross-device checks; loopback and stems listens; the 5B screen approval.
+- Wi-Fi sync cross-device checks; loopback and stems listens. (The 5B screen, the empty queue card, was already approved on 23 November, D35; listed here by mistake.)
 - A Windows 10 22H2 clean-VM install of the MSI.
 - Signing and update hosts (Tasks 11.1–11.9), which also hold the UpdateInstaller rows.
 - The 8-hour soak (Task 11.8): it needs your OK to pause Windows Update and doesn't fit a night that also runs the lane.
