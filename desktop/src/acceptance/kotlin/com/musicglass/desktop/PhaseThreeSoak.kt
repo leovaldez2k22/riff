@@ -6,13 +6,22 @@ import com.sun.jna.Native
 import com.sun.jna.win32.StdCallLibrary
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
+import com.musicglass.desktop.automix.BlendMode
 
-/** Eight-hour production host + separate worker test. Real encoded files and WASAPI; explicitly muted. */
+/**
+ * Eight-hour production host + separate worker test. Real encoded files and WASAPI; explicitly muted.
+ * Options after the three arguments: `--record-stalls` (JFR in the worker), `--queue-edits` (PLAN.md R1.13 / Task 11.8:
+ * a queue edit every 10 s: add, move, reorder, remove, never the playing entry) and `--blends` (Task 11.8: the blend
+ * cycles Smart, Automix, Crossfade and off every 3 minutes, and every other seek lands 15 s before the end so songs
+ * actually blend into the next).
+ */
 internal object PhaseThreeSoak {
     private const val HEARTBEAT_SECONDS=30L
     private interface Power:StdCallLibrary{fun SetThreadExecutionState(flags:Int):Int}
     @JvmStatic fun main(args:Array<String>)=runBlocking{
-        require(args.size in 3..4);val recordStalls=args.getOrNull(3)=="--record-stalls";require(args.size==3||recordStalls)
+        require(args.size>=3);val options=args.drop(3).toSet()
+        require(options.all{it in setOf("--record-stalls","--queue-edits","--blends")}&&options.size==args.size-3){"Unknown soak option: ${args.drop(3)}"}
+        val recordStalls="--record-stalls" in options;val queueEdits="--queue-edits" in options;val blends="--blends" in options
         val corpus=File(args[0]).canonicalFile
         val output=File(args[1]).canonicalFile.apply{mkdirs()}
         val seconds=args[2].toLong();require(seconds in 60..28800)
@@ -25,6 +34,7 @@ internal object PhaseThreeSoak {
         var heard=0L;var last:AudioEvent.ClockAnchor?=null;var lastProgress=started;var nextSample=started
         var nextSeek=started+17_000_000_000;var nextFade=started+180_000_000_000
         var speedChanges=0;var equalizerChanges=0;var nextSpeed=Long.MAX_VALUE;var nextEqualizer=Long.MAX_VALUE
+        var edits=0;var nextEdit=Long.MAX_VALUE;var blendChanges=0;var transitions=0;var lastEntry:String?=null;var maxQueue=0
         var seeks=0;var maxHostHeap=0L;var maxWorkerHeap=0L;var maxHandles=0;var initialHandles:Int?=null;var finalHandles=0;var underruns=0L
         // Liveness for scripts/desktop/soak-status.py: a RUNNING file is believed only while this exact process
         // (PID plus start time, so a reused PID doesn't count) is alive and the heartbeat is fresh.
@@ -32,7 +42,7 @@ internal object PhaseThreeSoak {
         var nextHeartbeat=Long.MAX_VALUE
         fun writeStatus(status:String,error:String?=null){
             val text=buildJsonObject{
-            put("status",status);put("pid",self.pid());put("processStartMs",processStartMs);put("heartbeatEpochMs",System.currentTimeMillis());put("heartbeatIntervalSeconds",HEARTBEAT_SECONDS);put("recordStalls",recordStalls);put("speedChanges",speedChanges);put("equalizerChanges",equalizerChanges);put("muted",true);put("warmupSeconds",60);put("secondsRequested",seconds);put("elapsedSeconds",(System.nanoTime()-started)/1_000_000_000);put("hardwarePresentedFrames",heard);put("seekActions",seeks);put("workerHeapPeak",maxWorkerHeap);put("hostHeapPeak",maxHostHeap);put("workerHandlePeak",maxHandles);put("workerInitialHandles",initialHandles?:0);put("workerFinalHandles",finalHandles);put("workerUnderruns",underruns);put("protocol",AudioProtocol.BUILD_ID);error?.let{put("error",it)}
+            put("status",status);put("pid",self.pid());put("processStartMs",processStartMs);put("heartbeatEpochMs",System.currentTimeMillis());put("heartbeatIntervalSeconds",HEARTBEAT_SECONDS);put("recordStalls",recordStalls);put("queueEdits",queueEdits);put("blends",blends);put("queueEditActions",edits);put("blendChanges",blendChanges);put("entryTransitions",transitions);put("queuePeak",maxQueue);put("speedChanges",speedChanges);put("equalizerChanges",equalizerChanges);put("muted",true);put("warmupSeconds",60);put("secondsRequested",seconds);put("elapsedSeconds",(System.nanoTime()-started)/1_000_000_000);put("hardwarePresentedFrames",heard);put("seekActions",seeks);put("workerHeapPeak",maxWorkerHeap);put("hostHeapPeak",maxHostHeap);put("workerHandlePeak",maxHandles);put("workerInitialHandles",initialHandles?:0);put("workerFinalHandles",finalHandles);put("workerUnderruns",underruns);put("protocol",AudioProtocol.BUILD_ID);error?.let{put("error",it)}
             }.toString()
             // Replace atomically so a reader never sees half a file.
             val staging=File(output,"result.json.tmp");staging.writeText(text)
@@ -91,6 +101,11 @@ internal object PhaseThreeSoak {
             val playingStarted=System.nanoTime();deadline=playingStarted+seconds*1_000_000_000
             last=host.clockAnchor.value;lastProgress=playingStarted;nextSeek=playingStarted+17_000_000_000;nextFade=playingStarted+180_000_000_000
             nextSpeed=playingStarted+300_000_000_000;nextEqualizer=playingStarted+240_000_000_000
+            if(queueEdits)nextEdit=playingStarted+10_000_000_000
+            // The first blend change comes early, so even a short check run blends in every mode it reaches.
+            if(blends)nextFade=playingStarted+30_000_000_000
+            lastEntry=host.snapshot.currentEntryId
+            val extras=listOf("mp3.mp3","flac24.flac","alac.m4a","opus.opus")
             writeStatus("RUNNING")
             while(System.nanoTime()<deadline){
                 delay(100);val now=System.nanoTime();val anchor=host.clockAnchor.value
@@ -98,8 +113,27 @@ internal object PhaseThreeSoak {
                 if(anchor!=null){val previous=last;if(previous!=null&&previous.timelineEpoch==anchor.timelineEpoch&&anchor.samplesRendered>=previous.samplesRendered){val delta=anchor.samplesRendered-previous.samplesRendered;heard+=delta;if(delta>0)lastProgress=now};last=anchor}
                 check(host.snapshot.notificationMessage?.contains("failed",true)!=true){host.snapshot.notificationMessage.orEmpty()}
                 if(now-lastProgress>=15_000_000_000)progressFailure("No genuine hardware progress for 15 seconds")
-                if(now>=nextSeek&&host.snapshot.isPlaying&&!host.snapshot.busy){host.dispatch(DesktopCommand.SeekTo(1000));trace("seek 1000");seeks++;nextSeek=now+17_000_000_000}
-                if(now>=nextFade&&!host.snapshot.busy){host.dispatch(DesktopCommand.SetCrossfadeEnabled(!host.snapshot.crossfadeEnabled));trace("toggle crossfade");nextFade=now+180_000_000_000}
+                host.snapshot.currentEntryId.let{if(it!=null&&it!=lastEntry){transitions++;lastEntry=it}}
+                maxQueue=maxOf(maxQueue,host.snapshot.queueEntries.size);check(host.snapshot.queueEntries.size<=8){"Queue edits grew the queue past 8"}
+                if(now>=nextSeek&&host.snapshot.isPlaying&&!host.snapshot.busy){
+                    val length=host.snapshot.currentTrack.durationMs
+                    val target=if(blends&&seeks%2==1&&length>40_000)length-15_000 else 1000L
+                    host.dispatch(DesktopCommand.SeekTo(target));trace("seek $target");seeks++;nextSeek=now+17_000_000_000}
+                if(now>=nextFade&&!host.snapshot.busy){
+                    if(blends){
+                        val mode=listOf(BlendMode.Smart,BlendMode.Automix,BlendMode.Crossfade,null)[blendChanges%4]
+                        host.dispatch(DesktopCommand.SetBlend(mode?:BlendMode.Crossfade,6000,mode!=null));trace("blend ${mode?:"off"}");blendChanges++
+                    }else{host.dispatch(DesktopCommand.SetCrossfadeEnabled(!host.snapshot.crossfadeEnabled));trace("toggle crossfade")}
+                    nextFade=now+180_000_000_000}
+                if(now>=nextEdit&&!host.snapshot.busy){
+                    val state=host.snapshot;val others=state.queueEntries.filter{it.queueId!=state.currentEntryId}
+                    when(edits%4){
+                        0->{val name=extras[(edits/4)%extras.size];host.dispatch(DesktopCommand.AddFileToQueue(File(corpus,name)));trace("queue add $name")}
+                        1->others.lastOrNull()?.let{host.dispatch(DesktopCommand.MoveQueueEntryToPosition(it.queueId,0,state.queueRevision));trace("queue move to 0")}
+                        2->others.firstOrNull()?.let{host.dispatch(DesktopCommand.ReorderQueueByEntryId(it.queueId,false,state.queueRevision));trace("queue reorder down")}
+                        else->if(state.queueEntries.size>4)others.lastOrNull()?.let{host.dispatch(DesktopCommand.RemoveQueueEntry(it.queueId));trace("queue remove")}
+                    }
+                    edits++;nextEdit=now+10_000_000_000}
                 if(now>=nextSpeed&&!host.snapshot.busy){
                     val rate=listOf(1.25f,.75f,1.5f,1f)[speedChanges%4]
                     host.dispatch(DesktopCommand.SetPlaybackSpeed(rate));trace("speed $rate");speedChanges++;nextSpeed=now+300_000_000_000
@@ -128,6 +162,8 @@ internal object PhaseThreeSoak {
             check(heard>=seconds*48000*.97){"Hardware playback did not cover the requested elapsed duration"}
             check(finalHandles-(initialHandles?:finalHandles)<64){"Windows handle growth exceeded 64"}
             check(underruns==0L){"Underruns require diagnosis: $underruns frames"}
+            if(queueEdits)check(edits>=seconds/10-2){"Only $edits queue edits in $seconds s"}
+            if(blends)check(transitions>0&&blendChanges>0){"No song blended into the next ($transitions transitions)"}
             host.dispatch(DesktopCommand.SetPlaying(false));host.awaitIdle().get();writeStatus("PASS")
         }}catch(error:Throwable){writeStatus("FAIL",error.message?:error.javaClass.simpleName);throw error}
         finally{power.SetThreadExecutionState(0x80000000.toInt())}
