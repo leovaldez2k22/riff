@@ -37,6 +37,26 @@ class WindowsIntegrationContractTest {
         override fun unregisterAll() {}
         override fun close(){closed=true}
     }
+    @Test fun theOverlaysShuffleAndRepeatButtonsAreShownAndAskTheHost()=runBlocking {
+        val state=MutableStateFlow(HostSnapshot(currentEntryId="one",currentTrack=EmptyDesktopTrack.copy(title="Track",durationMs=60000),isShuffle=true,repeatMode=RepeatMode.One))
+        val clock=MutableStateFlow(PlaybackClock(entryId="one",positionMs=1000))
+        val commands=mutableListOf<DesktopCommand>();val session=Session()
+        val coordinator=DesktopOSCoordinator({commands.add(it)},state,clock,session,Tray(),Power(),Shortcuts(),dispatcher=Dispatchers.Unconfined)
+        try {
+            val shown=session.published.last()
+            assertTrue(shown.shuffle);assertEquals(1,shown.repeat,"repeat one is the overlay's Track")
+            session.events.emit(MediaRequest(MediaAction.Shuffle,0));assertEquals(listOf<DesktopCommand>(DesktopCommand.ToggleShuffle),commands)
+            session.events.emit(MediaRequest(MediaAction.Shuffle,1));assertEquals(1,commands.size,"already on: nothing to change")
+            commands.clear()
+            session.events.emit(MediaRequest(MediaAction.Repeat,0));assertEquals(listOf<DesktopCommand>(DesktopCommand.ToggleRepeat),commands,"One -> Off is one step")
+            commands.clear()
+            session.events.emit(MediaRequest(MediaAction.Repeat,2));assertEquals(2,commands.size,"One -> All is two steps");assertTrue(commands.all{it==DesktopCommand.ToggleRepeat})
+            state.value=state.value.copy(isShuffle=false,repeatMode=RepeatMode.All)
+            val end=System.nanoTime()+2_000_000_000
+            while(session.published.last().let{it.shuffle||it.repeat!=2}){check(System.nanoTime()<end);delay(20)}
+        } finally {coordinator.close()}
+    }
+
     @Test fun buttonsDispatchWithoutOptimisticPlaybackAndCloseReleasesEverything()=runBlocking {
         val state=MutableStateFlow(HostSnapshot(currentEntryId="one",currentTrack=EmptyDesktopTrack.copy(title="Track",durationMs=60000)))
         val clock=MutableStateFlow(PlaybackClock(entryId="one",positionMs=1000))

@@ -45,7 +45,7 @@ object WindowsPlatformAcceptance {
         val collector=launch(Dispatchers.Default,start=CoroutineStart.UNDISPATCHED){session.requests.collect {requests.add(it)}}
         try {
             session.bind(Pointer.nativeValue(window.hwnd))
-            session.publish(WindowsMediaSnapshot(title,"Acceptance artist","Acceptance album",432100,12345,OSPlaybackStatus.PAUSED,generation=1))
+            session.publish(WindowsMediaSnapshot(title,"Acceptance artist","Acceptance album",432100,12345,OSPlaybackStatus.PAUSED,generation=1,shuffle=true,repeat=1))
             session.setArtwork(art,1);session.awaitIdle()
             check(session.capability.value==MediaCapability.Active){session.capability.value.toString()}
             fun observe(name:String,commands:Boolean):JsonObject {
@@ -61,7 +61,12 @@ object WindowsPlatformAcceptance {
             check(observed.getValue("positionMs").jsonPrimitive.long==12345L)
             check(observed.getValue("durationMs").jsonPrimitive.long==432100L)
             check(observed.getValue("thumbnailBytes").jsonPrimitive.long>0)
-            withTimeout(5000){while(requests.size<3)delay(10)}
+            // Parity register, MusicPlaybackService (2): the overlay shows Shuffle on and Repeat one (Track), and its presses reach Riff.
+            check(observed.getValue("shuffle").jsonPrimitive.int==1){"Shuffle not shown: $observed"}
+            check(observed.getValue("repeat").jsonPrimitive.int==1){"Repeat not shown: $observed"}
+            withTimeout(5000){while(requests.size<5)delay(10)}
+            check(requests.any{it.action==MediaAction.Shuffle&&it.positionMs==0L}){"Shuffle press: $requests"}
+            check(requests.any{it.action==MediaAction.Repeat&&it.positionMs==2L}){"Repeat press: $requests"}
             check(requests.any{it.action==MediaAction.Play&&it.generation==1L})
             check(requests.any{it.action==MediaAction.Next&&it.generation==1L})
             check(requests.any{it.action==MediaAction.Seek&&it.positionMs==12345L&&it.generation==1L})

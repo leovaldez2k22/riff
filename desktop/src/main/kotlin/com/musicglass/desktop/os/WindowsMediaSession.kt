@@ -8,7 +8,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.flow.Flow
 
-internal enum class MediaAction { Play, Pause, Toggle, Next, Previous, Stop, Seek }
+/** Shuffle and Repeat carry the overlay's requested value in [MediaRequest.positionMs]: shuffle 0/1, repeat 0 none, 1 track, 2 list. */
+internal enum class MediaAction { Play, Pause, Toggle, Next, Previous, Stop, Seek, Shuffle, Repeat }
 internal data class MediaRequest(val action: MediaAction, val positionMs: Long=0, val generation: Long=-1)
 internal sealed interface MediaCapability {
     data object Unbound : MediaCapability
@@ -19,7 +20,9 @@ internal sealed interface MediaCapability {
 internal data class WindowsMediaSnapshot(
     val title: String, val artist: String, val album: String, val durationMs: Long, val positionMs: Long,
     val status: OSPlaybackStatus, val buffering: Boolean=false, val canSeek: Boolean=true,
-    val canNext: Boolean=true, val canPrevious: Boolean=true, val generation: Long=0
+    val canNext: Boolean=true, val canPrevious: Boolean=true, val generation: Long=0,
+    /** The Windows overlay's Shuffle and Repeat buttons (parity register, MusicPlaybackService (2)): repeat 0 none, 1 track, 2 list. */
+    val shuffle: Boolean=false, val repeat: Int=0
 )
 internal interface WindowsMediaSession : AutoCloseable {
     val requests: Flow<MediaRequest>
@@ -35,6 +38,7 @@ internal class NativeWindowsMediaSession : WindowsMediaSession {
         fun rw_session_create(hwnd: Long, callback: Events, session: LongByReference): Int
         fun rw_session_publish(session: Long,title: WString,artist: WString,album: WString,duration: Long,position: Long,status: Int,seek: Int,next: Int,previous: Int,generation: Long): Int
         fun rw_session_set_art(session: Long,path: WString,generation: Long): Int
+        fun rw_session_set_modes(session: Long,shuffle: Int,repeat: Int): Int
         fun rw_session_close(session: Long): Int
     }
     private interface Events : Callback { fun invoke(command: Int,value: Long,generation: Long) }
@@ -49,11 +53,13 @@ internal class NativeWindowsMediaSession : WindowsMediaSession {
     @Volatile private var latest: WindowsMediaSnapshot?=null
     private val publishQueued=AtomicBoolean()
     private var api: Api?=null
+    private var modes: Pair<Boolean,Int>?=null
+    private var modesSupported=true
     private val closed=AtomicBoolean()
     private val overflowed=AtomicBoolean()
     private val callback=object : Events {
         override fun invoke(command: Int,value: Long,generation: Long) {
-            val action=when(command) {1->MediaAction.Play;2->MediaAction.Pause;3->MediaAction.Toggle;4->MediaAction.Next;5->MediaAction.Previous;6->MediaAction.Stop;7->MediaAction.Seek;else->return}
+            val action=when(command) {1->MediaAction.Play;2->MediaAction.Pause;3->MediaAction.Toggle;4->MediaAction.Next;5->MediaAction.Previous;6->MediaAction.Stop;7->MediaAction.Seek;8->MediaAction.Shuffle;9->MediaAction.Repeat;else->return}
             if(!events.tryEmit(MediaRequest(action,value,generation))&&overflowed.compareAndSet(false,true))submit {
                 if(handle!=0L)checked(library().rw_session_close(handle))
                 handle=0;window=0
@@ -88,7 +94,7 @@ internal class NativeWindowsMediaSession : WindowsMediaSession {
         if(handle!=0L) { checked(library().rw_session_close(handle));handle=0 }
         val result=LongByReference()
         checked(library().rw_session_create(hwnd,callback,result))
-        handle=result.value;window=hwnd
+        handle=result.value;window=hwnd;modes=null
         mutableCapability.value=MediaCapability.Active
         latest?.let(::publishOnOwner)
     }
@@ -104,6 +110,12 @@ internal class NativeWindowsMediaSession : WindowsMediaSession {
         checked(library().rw_session_publish(handle,WString(value.title.take(16384)),WString(value.artist.take(16384)),WString(value.album.take(16384)),
             value.durationMs.coerceIn(0,Long.MAX_VALUE/10000),value.positionMs.coerceIn(0,Long.MAX_VALUE/10000),status,
             if(value.canSeek)1 else 0,if(value.canNext)1 else 0,if(value.canPrevious)1 else 0,value.generation))
+        val wanted=value.shuffle to value.repeat.coerceIn(0,2)
+        if(modesSupported&&modes!=wanted){
+            // An older bridge DLL lacks the export: the overlay keeps working without the two buttons.
+            try{checked(library().rw_session_set_modes(handle,if(wanted.first)1 else 0,wanted.second));modes=wanted}
+            catch(_:UnsatisfiedLinkError){modesSupported=false}
+        }
     }
     override fun setArtwork(file: File?,generation: Long) = submit {
         if(handle!=0L) checked(library().rw_session_set_art(handle,WString(file?.canonicalPath.orEmpty()),generation))
