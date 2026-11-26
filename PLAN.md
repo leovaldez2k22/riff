@@ -1929,6 +1929,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** Run after the last audio change. Use the fixed status from Task 1.6, and disable sleep and Windows Update restarts during the run if the owner agrees, because the last run stopped around an update event. Any later audio change requires a re-run. Include queue edits and blends.
   - **Prepared 26 November 2026:** `PhaseThreeSoak` takes `--queue-edits` (an edit every 10 s: add, move to the top, move down, remove; never the playing entry; queue held at 8 or fewer) and `--blends` (Smart, Automix, Crossfade and off in turn every 3 minutes, the first after 30 s), and `stageSoakRuntime` stages the eight-hour run with both. A 240 s muted check run passed: 23 queue edits, 2 blend changes, 56 song changes, 0 underruns, worker handles 684 → 689. The eight-hour run itself still waits for the owner's OK (sleep and Windows Update).
+  - **Started 26 November 2026, 11:22 (owner's OK):** `runtime-12184231871161027840`, protocol riff-audio/2.25, muted, on AC power, emulator off; due to finish about 19:25. Windows has a restart pending; active hours are 08:00 to 02:00, so the run lies inside them. Check it with `python scripts/desktop/soak-status.py <runtime>/evidence`.
   - **Verification Step:** `PASS`, with 0 unexplained underruns and flat heap and handle trends. The earlier pass was 28,862 s on protocol 2.5.
 
 - **[ ] Task 11.9: Release candidate**
