@@ -55,8 +55,8 @@ One thing to know: a qemu emulator (`qemu-system-x86_64-headless`, most likely t
 ## Questions for you
 
 1. **High-contrast controls.** Android has a "High-contrast controls" switch. The desktop keeps the Solid glass mode it maps to, but the only way to reach it was the Glass quality picker you removed on 22 November. Add a High-contrast switch, or leave it out? **Answered 26 November: leave it out** (SettingsSound row now adapted, owner exception).
-2. **Partial lists.** Android keeps Play all, Download all and Sort off until an album or playlist has fully loaded, and off for one cut at 2,000 songs. The desktop keeps its own design (Q18-093: "Save loaded songs", the count "so far") and plays what has loaded. I kept the desktop design; say if you want Android's rule.
-3. **Account actions when signed out.** Android shows them disabled with a reason ("Sign in to like songs on YouTube Music"); the desktop leaves them out. Kept as is.
+2. **Partial lists.** Android keeps Play all, Download all and Sort off until an album or playlist has fully loaded, and off for one cut at 2,000 songs. The desktop keeps its own design (Q18-093: "Save loaded songs", the count "so far") and plays what has loaded. I kept the desktop design; say if you want Android's rule. **Answered 26 November: keep the desktop design.**
+3. **Account actions when signed out.** Android shows them disabled with a reason ("Sign in to like songs on YouTube Music"); the desktop leaves them out. Kept as is. **Answered 26 November: keep them hidden.**
 
 ## Still yours
 
