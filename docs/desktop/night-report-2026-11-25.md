@@ -69,3 +69,29 @@ One thing to know: a qemu emulator (`qemu-system-x86_64-headless`, most likely t
 ## Parity register
 
 16 unfinished rows, from 19 at the start of the night. Closed tonight as adapted: AppContainer, NotInterested, ProviderContracts. Audited, with each remaining gap named in its row: MusicPlaybackService, SettingsSound, ProviderLibraryRepository, YouTubeMusicProvider. The other twelve need an account, a sign-in, signing or the update hosts: AccountProfile, AccountScreen, AccountSession, AndroidStreamTokenProvider, AndroidTokenRuntime, ProviderCatalogRepository (likedSongsCount, Connected screen), ProviderSessionManager, SignInDesign, SignInFlow, SignInScreens, UpdateInstallUi, UpdateInstaller.
+
+## Follow-up, 26 November (daytime, owner's "fix all issues and gaps")
+
+All local commits on `desktop/foundation`; nothing pushed, installed or sent to an account.
+
+| Commit | What |
+|---|---|
+| c79dd1cd | Network wait (MusicPlaybackService (3)): a streamed song that fails keeps its play intent; offline it says "Connection lost; waiting to reconnect" and reloads the same song once a connection has stayed up 500 ms, so a radio queue is no longer skipped through; online it retries 3 times (0, 1, 3 s) before the old skip-or-pause path. StreamRecoveryTest (6), StreamRecoveryHostTest (2) |
+| 79c69fa8 | Windows overlay Shuffle and Repeat (MusicPlaybackService (2)): new `rw_session_set_modes` export and Shuffle/Repeat events in the bridge DLL. WindowsIntegrationContractTest (7); `:desktop:windowsPlatformAcceptance` PASS, the observer read shuffle on / repeat one and both presses reached Riff |
+| cc1bf0d9 | Soak (Task 11.8): `--queue-edits` and `--blends`, staged for the eight-hour run. A 240 s muted check passed: 23 queue edits, 2 blend changes, 56 song changes, 0 underruns |
+| 6589b180 | Account switch (MusicPlaybackService (1)): the outgoing account's queue is saved paused and taken away; it comes back when that account does. OwnerQueuesTest (3). The MusicPlaybackService row is now adapted |
+| 6d4955f5 | CollectionGridTest tolerates only Compose's "not found in RectList" teardown error (finding 3); the startup probe prints `indexed=N` (finding 4) |
+| 2058fca3 | PlaybackStartupSpeedTest's part-cached case failed once in the first daytime lane: its first open closed while block 0 was still arriving, and a block that never fully arrived is not kept by design. The test now reads block 0 to its end first, as the probe does |
+
+Open findings, rechecked on a quiet machine (no emulator):
+
+1. **Encore load gate:** passes, 9 of 9 reads at 143–211 ms against 300. The miss was the emulator.
+2. **prepared-Next:** passes, 3 of 3 (11, 11, 14 ms against 100). The miss was the emulator.
+3. **CollectionGridTest:** fixed as above.
+4. **Part-cached open:** 6 of 6 opened from disk. Last night's one network open was not reproduced. The probe's first open reads block 0 whole, so it is not the test's race above; the probe now prints `indexed=N`, which tells a missing index entry (an address without `lmt` or length) from anything else if it happens again.
+5. **Paced 60-second play:** 5 of 5 runs with 0 late reads. The emulator was the cause.
+6. **Automix corpus:** still your call (which recording should reach a BeatAligned transition).
+7. **Network wait:** ported (c79dd1cd). Still wanted: a real offline listen.
+8. **Windows overlay:** Shuffle and Repeat ported (79c69fa8); Like stays not applicable.
+
+Parity register: 14 unfinished rows (from 16 this morning: SettingsSound by your High-contrast answer, MusicPlaybackService by the three ports). Desktop lane: PASS_LOCAL on the final code (26 November, second daytime run; the first failed on the test fixed in 2058fca3).
