@@ -128,8 +128,8 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     }
     @Volatile private var session: SyncSession? = null
     @Volatile private var watchingQueue = false
-    /** Phase 7: reverse touch remote (laptop edits phone's queue); off by default until desktop Task 15.10 cross-check. */
-    @Volatile var reverseTouchRemoteEnabled: Boolean = false
+    /** Phase 7: reverse touch remote (laptop watches and edits the phone's queue); on (owner, 26 November 2026). */
+    @Volatile var reverseTouchRemoteEnabled: Boolean = true
     private val nextEditId = AtomicLong(0)
     private var data: PhoneSyncStore? = null
     private fun onMain(block: () -> Unit) {

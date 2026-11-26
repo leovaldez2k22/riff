@@ -2,6 +2,14 @@
 
 **Android 11 or later** (new: 0.30.0 needed Android 12), 64-bit ARM phones. Both editions use the same certificate as 0.20.0 to 0.30.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so either **updates 0.30.0 in place**: downloads, the queue, history and settings are kept. As in 0.30.0, Riff is the lighter everyday player and Riff+ adds Automix, the equalizer, Sing and the features under **New in Riff+**; installing one replaces the other, and Settings → About offers the other edition at the same version.
 
+## Wi-Fi sync and remote control with Riff for Windows
+
+**Settings → Devices → Wi-Fi sync** finds Riff for Windows on the same Wi-Fi and pairs with it once, using the code the laptop shows. **Connect by address** reaches a laptop the phone cannot find by itself. Everything goes straight between your devices, encrypted with a key made at pairing: no server, no cloud account and no outside service.
+
+**Keeping in step.** Riff's own history, playlists, saved lists and Never play stay the same on both. YouTube Music account data already syncs through the account and is not part of this.
+
+**Handoff and remote control.** Move what is playing from one device to the other and carry on where it was. While linked, the phone shows what the laptop is playing and controls it: play, pause, skip, seek, the queue, the sleep timer, and sending songs, albums and playlists to it. Riff for Windows can likewise watch and edit the phone's queue.
+
 ## Storage and cache (cache reduction plan, 22 November 2026)
 
 **Storage page.** Settings → Downloads and data → **Storage** shows how much space downloads, the playback cache, Sing instrumentals (Riff+), lyrics, artwork and other cached files take, with a clear for each that asks first. **Clear songs not played in…** removes cached songs not played for 7, 14 or 30 days and shows what each choice frees first.
@@ -73,12 +81,9 @@ Blends are planned more carefully and sound smoother:
 - An outside survey of the app's code found 1 critical, 16 high, 27 medium and 18 low problems; each was confirmed and fixed with a test, or marked as not a bug ([misc fixes, M3](misc-fixes-0.40.0-2026-11-20.md)).
 - Lyric offsets, partly loaded collections, Sing and Cast, and several stalls in queues and the offline store (Batches A to E).
 
-## Coming later
-
-- **Wi-Fi sync and remote control with Riff for Windows**, including the laptop watching and editing the phone's queue. The phone's side is in this build but hidden; it is turned on in an update once Riff for Windows is released and the two have been checked together.
-
 ## Known limits
 
+- **Wi-Fi sync and remote control need Riff for Windows**, and have been tested against a stand-in laptop on the PC, not yet between a real phone and laptop.
 - **Running mode has not been tried on a real run.** It was built and tested on the PC, and needs the Physical activity permission.
 - **Not yet tried on a phone:** Riff opening again by itself after an in-app update. If Android does not allow it, the **Update installed** notification opens Riff.
 - **Android 11 has been tested on emulators only** (Riff on Android 11, 12, 13 and 16; Riff+ on Android 11 and 16); no Android 11 phone was available. Cast and Bluetooth call detection on Android 11 are untried.

@@ -35,8 +35,8 @@ import org.json.JSONObject
 // Wi-Fi sync, Phase 1 (docs/wifi-sync-and-remote-plan-2026-11-14.md): finding the laptop, pairing once with the code
 // it shows, and connecting again later. The protocol is the shared :riff-sync module; this file is the phone's side.
 
-/** Phase 1 stays hidden until the desktop app can pair (plan, rule 2): debug builds only, from Diagnostics. */
-internal val wifiSyncShown get() = BuildConfig.DEBUG
+/** Shown in every build (owner, 26 November 2026): Wi-Fi sync and the remote, in Settings → Devices. Was debug-only. */
+internal val wifiSyncShown get() = true
 
 internal const val WIFI_SYNC_PREFS = "wifi_sync"
 
