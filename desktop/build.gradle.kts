@@ -447,7 +447,7 @@ tasks.register("stageSoakRuntime") {
         copy{from(layout.buildDirectory.dir("native"));include("riff_audio.dll","avutil-60.dll","swresample-6.dll","avcodec-62.dll","avformat-62.dll","codec-capabilities.json");into(destination.resolve("native"))}
         val evidence=destination.resolve("evidence").apply{mkdirs()}
         fun quote(value:String)="\""+value.replace("\\","\\\\").replace("\"","\\\"")+"\""
-        destination.resolve("launch.args").writeText(listOf(quote("-Driff.native.dir="+destination.resolve("native").absolutePath),"-cp",quote(classes.absolutePath+File.pathSeparator+libraries.absolutePath+"/*"),"com.musicglass.desktop.PhaseThreeSoak",quote(rootProject.file("artifacts/desktop/phase3/corpus").absolutePath),quote(evidence.absolutePath),"28800").joinToString("\n"))
+        destination.resolve("launch.args").writeText(listOf(quote("-Driff.native.dir="+destination.resolve("native").absolutePath),"-cp",quote(classes.absolutePath+File.pathSeparator+libraries.absolutePath+"/*"),"com.musicglass.desktop.PhaseThreeSoak",quote(rootProject.file("artifacts/desktop/phase3/corpus").absolutePath),quote(evidence.absolutePath),"28800","--queue-edits","--blends").joinToString("\n"))
         root.resolve("latest-runtime.txt").writeText(destination.absolutePath)
         destination.resolve("native-sha256.txt").writeText(MessageDigest.getInstance("SHA-256").digest(destination.resolve("native/riff_audio.dll").readBytes()).joinToString(""){"%02x".format(it)})
         destination.resolve("runtime-sha256.txt").writeText(destination.walkTopDown().filter{it.isFile&&it.name!="runtime-sha256.txt"}.sortedBy{it.relativeTo(destination).invariantSeparatorsPath}.joinToString("\n"){file->
