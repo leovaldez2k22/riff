@@ -146,7 +146,9 @@ class PlaybackStartupSpeedTest {
      */
     @Test fun aPartlyCachedSongStartsFromDiskAndLooksUpOnlyWhenItNeedsTheNetwork() = runBlocking {
         val saver = DesktopStreamingPolicy(dataSaver = true) // no duration: the fill stays on the block being played
-        provider(saver).use { provider -> provider.openAudio("abcdefghijk").close() }
+        // Block 0 read to its last byte, so it is whole and kept. A close while it is still arriving keeps nothing, by
+        // design: under the loaded lane of 26 November the bare open-and-close closed first and the next open looked up.
+        provider(saver).use { provider -> provider.openAudio("abcdefghijk").use { it.readAt(262_143, ByteArray(1), 0, 1) } }
         lookups.set(0); mediaRequests.set(0)
         provider(saver).use { provider ->
             provider.openAudio("abcdefghijk").use { source ->
