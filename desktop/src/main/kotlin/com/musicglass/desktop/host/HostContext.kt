@@ -329,6 +329,15 @@ internal class HostContext(
     private val libraryCommands = LibraryCommands(this)
     internal val moodPhotos by lazy{DailyMoodPhotos(File(directory,"mood-photos"))}
     internal val radioContinuation=RadioContinuation(this)
+    /** StreamRecovery.kt: the connection check while a failed stream waits; tests replace it. */
+    internal var streamOnline:()->Boolean={replayNetworkAvailable()}
+    internal val streamRecovery=StreamRecovery(scope,{streamOnline()},{delay(it)},{System.nanoTime()/1_000_000},{block->enqueue(block)},object:StreamRecovery.Host{
+        override fun selected(entry:String)=snapshot.running&&snapshot.currentEntryId==entry
+        override fun waiting(entry:String){mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false,playbackFailure=null,notificationMessage=CONNECTION_LOST_WAITING)}
+        override fun retry(entry:String){syncAudioQueue(true)}
+    })
+    /** A provider song played from the network, not from a download on this computer. */
+    private fun streamed(song:SongItem)=song.playbackSource.startsWith("youtube:")&&downloads?.playbackSourceFor(song)==null
     internal val publicFeeds=PublicFeedController(this)
     internal val encoreMixes=EncoreMixController(this)
     internal val dj=DjController(this,djDecoder)
@@ -614,7 +623,7 @@ internal class HostContext(
                 if(entry!=null&&entry.queueId!=previousEntry&&snapshot.playbackFailure!=null)mutableState.value=snapshot.copy(playbackFailure=null)
                 radioContinuation.maybeExtend()
                 if(previousSleep!=anchor.sleep){outputResume.cancel();persistPlaybackSnapshot()}
-                if(entry!=null&&entry.queueId!=previousEntry)outputResume.cancel()
+                if(entry!=null&&entry.queueId!=previousEntry){outputResume.cancel();streamRecovery.clear()}
                 if(entry!=null&&snapshot.isPlaying&&(previousPresented!=presentedEntry?.queueId||(wasSameEpoch&&presentation==null&&anchor.contentPositionMs+200<previousPosition)))loadLyrics()
             }
         } } }
@@ -629,7 +638,8 @@ internal class HostContext(
                     if(snapshot.repeatMode==RepeatMode.All){advanceNeverPlay(true);return@enqueue}
                     if(plan.stopReason!=null||neverPlayBlocks(snapshot.currentTrack,snapshot.neverPlayEntries))mutableState.value=snapshot.copy(notificationMessage=plan.stopReason?:"Never play: one-time play finished",neverPlayOverride=null)
                 }
-                mutableState.value=snapshot.copy(isPlaying=event.isPlaying,playWhenReady=if(buffering||audioOperationPending||startPending)snapshot.playWhenReady else event.isPlaying,isBuffering=buffering,busy=buffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady),playbackFailure=if(event.isPlaying)null else snapshot.playbackFailure)
+                if(event.isPlaying)streamRecovery.played(snapshot.currentEntryId)
+                mutableState.value=snapshot.copy(isPlaying=event.isPlaying,playWhenReady=if(buffering||audioOperationPending||startPending||streamRecovery.active)snapshot.playWhenReady else event.isPlaying,isBuffering=buffering,busy=buffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady),playbackFailure=if(event.isPlaying)null else snapshot.playbackFailure)
                 if(event.isPlaying)loadLyrics()
                 if(!event.isPlaying){library?.stopped();persistPlaybackSnapshot()}
             }
@@ -669,6 +679,16 @@ internal class HostContext(
             if(fault.errorCode=="NEXT_TRACK_UNAVAILABLE"){
                 if(fault.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(notificationMessage=fault.message)
                 return@enqueue
+            }
+            if(fault.errorCode in RECOVERABLE_STREAM_FAULTS){
+                // Android's PlaybackRecovery: wait for the connection, or retry, before skipping or pausing.
+                val failed=snapshot.queueEntries.firstOrNull{it.queueId==snapshot.currentEntryId}
+                val wanted=snapshot.playWhenReady||snapshot.isPlaying||streamRecoveryPlayIntent
+                if(failed!=null&&streamRecovery.failed(failed.queueId,streamed(failed.song),wanted)){
+                    playRequestSerial++;playRequestPending=false
+                    mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false,playbackFailure=null)
+                    return@enqueue
+                }
             }
             if(fault.errorCode in setOf("SOURCE_UNAVAILABLE","TRACK_UNAVAILABLE","STREAM_UNAVAILABLE")){
                 if(skipUnavailableEntry(snapshot.currentEntryId))return@enqueue
@@ -894,7 +914,7 @@ internal class HostContext(
         // Posted, not queued: it cancels the long operation the lane may be waiting on.
         audioBridge.post(AudioCommand.CancelPendingOperation(audioBridge.nextId()))
         onLane{
-            fun send(command:AudioCommand)=audioBridge.sendCommand(command).also{check(it.success){it.error?:"Audio operation failed"}}
+            fun send(command:AudioCommand)=audioBridge.sendCommand(command).also{if(!it.success)throw AudioSendFailure(audioErrorCode(it),it.error?:"Audio operation failed")}
             try{
                 if(ticket!=audioOperationGeneration.get())return@onLane
                 val descriptors=intended.sourceDescriptors.toMutableMap()
@@ -952,7 +972,12 @@ internal class HostContext(
                     if(snapshot.playWhenReady&&updated.isNotEmpty())audio(AudioCommand.SetPlaying(audioBridge.nextId(),true)){applyPlaybackResult(it,true,owner);settle()}
                     else settle()
                 }
-            }catch(error:Exception){engineView=engineView.copy(engine=EngineQueue.Cold);enqueue{if(ticket==audioOperationGeneration.get()&&snapshot.running){audioOperationPending=false;mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage=error.message?.take(180)?:"Audio queue could not load")}}}
+            }catch(error:Exception){engineView=engineView.copy(engine=EngineQueue.Cold);enqueue{if(ticket==audioOperationGeneration.get()&&snapshot.running){audioOperationPending=false
+                // The load itself could not read a streamed song: the same recovery as a fault during playback.
+                val failed=snapshot.queueEntries.firstOrNull{it.queueId==snapshot.currentEntryId}
+                if(error is AudioSendFailure&&error.code in RECOVERABLE_STREAM_FAULTS&&failed!=null&&streamRecovery.failed(failed.queueId,streamed(failed.song),play)){
+                    mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false);return@enqueue}
+                mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage=error.message?.take(180)?:"Audio queue could not load")}}}
         }
     }
     /** PLAN.md Task 2.10: entry [index] and the ones after it, [AudioProtocol.PREPARE_WINDOW] in all (wrapping for repeat all). */
@@ -1156,6 +1181,7 @@ internal class HostContext(
             secondaryEntryId=if(selected?.queueId==previous)snapshot.secondaryEntryId else null,secondaryPositionMs=if(selected?.queueId==previous)snapshot.secondaryPositionMs else 0,
             playWhenReady=play&&entries.isNotEmpty())
         persist(candidate)
+        if(selected?.queueId!=previous)streamRecovery.clear()
         mutableState.value=candidate
         // PLAN.md Task 2.11: a patch, plus a select when the current entry changed; a reload only where the planner says.
         if(neverPlayPlan().current!=snapshot.currentEntryId)enforceNeverPlay()
@@ -1406,6 +1432,7 @@ internal class HostContext(
      */
     internal fun setPlaying(value:Boolean,deviceRetry:Boolean=false,failed:((String)->Unit)?=null,played:()->Unit={}) {
         if (value) setRemoteTarget(null)
+        streamRecovery.clear()
         val earlierPlayWaiting=playRequestPending
         val request=++playRequestSerial;playRequestPending=false
         // Audit W3 (22 November 2026): a Pause while a Play still waits for sound would queue behind it on the audio lane.
