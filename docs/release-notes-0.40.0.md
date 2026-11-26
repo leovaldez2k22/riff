@@ -81,6 +81,20 @@ Blends are planned more carefully and sound smoother:
 
 - **Running mode has not been tried on a real run.** It was built and tested on the PC, and needs the Physical activity permission.
 - **Not yet tried on a phone:** Riff opening again by itself after an in-app update. If Android does not allow it, the **Update installed** notification opens Riff.
-- **Android 11 has been tested on emulators only** (Android 11, 12, 13 and 16, Riff edition); no Android 11 phone was available. Cast and Bluetooth call detection on Android 11 are untried.
+- **Android 11 has been tested on emulators only** (Riff on Android 11, 12, 13 and 16; Riff+ on Android 11 and 16); no Android 11 phone was available. Cast and Bluetooth call detection on Android 11 are untried.
 - **Riff+ is much larger than Riff** (about 129 MiB against 10 MiB), because it bundles Sing's, Automix's and the sound-tagging models and the headphone profiles.
 - The limits listed for [0.30.0](release-notes-0.30.0.md) still apply; what was Settings → Downloads is now **Downloads and data**.
+
+## Candidate
+
+Built on 26 November 2026 from commit aec48cc5 in a clean worktree with `scripts/build-release-candidate.ps1 -Offline`: unit tests, release lint, both release builds and their content checks passed, and the PR lane on the same commit passed (`pr-rc-0.40.0-20261126T1730`). Signed with the certificate above.
+
+| File | Package, version | Size | SHA-256 |
+|---|---|---:|---|
+| `riff-0.40.0.apk` (Riff) | `com.musicglass.personal`, 0.40.0 (37) | 10,784,004 bytes (10.3 MiB) | `427b7fdb323d59e6eb9d7114c79629a9695f34b33e26eb3ba6b4b7b9edbcb46f` |
+| `riff-plus-0.40.0.apk` (Riff+) | `com.musicglass.personal`, 0.40.0 (37) | 134,967,290 bytes (128.7 MiB) | `a43e2f47fcbb15718a31265267255d9d95a24a3509050e5307baca1e10fc91aa` |
+| `riff-0.40.0-source.zip` | the corresponding source, as tagged `v0.40.0` | | in `SHA256SUMS.txt` (the archive holds these notes, so it cannot list itself) |
+
+## Verifying a package
+
+Check the files against `SHA256SUMS.txt`, and the APK's certificate with `apksigner verify --print-certs` against the value above. The source archive builds with the commands in the [README](../README.md).
