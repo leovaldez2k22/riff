@@ -336,6 +336,25 @@ internal class HostContext(
         override fun waiting(entry:String){mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false,playbackFailure=null,notificationMessage=CONNECTION_LOST_WAITING)}
         override fun retry(entry:String){syncAudioQueue(true)}
     })
+    internal val ownerQueues=OwnerQueues(directory)
+    /** Actor. OwnerQueues.kt: the outgoing account's queue is saved paused, then taken away (Android quiesceForAccountSwitch). */
+    internal fun saveOwnerQueue(owner:String){
+        refreshCheckpoint()
+        try{ownerQueues.save(owner,ownerQueueJson(snapshot))}catch(error:Exception){
+            // Nothing is lost: the queue stays, paused, as before this port.
+            mutableState.value=snapshot.copy(notificationMessage="Could not save the queue");return
+        }
+        streamRecovery.clear()
+        commitQueue(emptyList(),null,0L,false)
+        mutableState.value=snapshot.copy(isShuffle=false,unshuffledOrder=emptyList(),lastRemovedQueueItem=null)
+    }
+    /** Actor. An account that comes back gets its own queue again, paused, unless something is already queued (Android restoreForCurrentOwner). */
+    internal fun restoreOwnerQueue(scope:String){
+        if(snapshot.queueEntries.isNotEmpty()||!ownerQueues.has(scope))return
+        val saved=ownerQueues.take(scope)?.let(::ownerQueueFrom)?:return
+        mutableState.value=snapshot.copy(isShuffle=saved.shuffle,shuffleSeed=saved.seed,unshuffledOrder=saved.unshuffled)
+        commitQueue(saved.entries,saved.current,saved.positionMs,false)
+    }
     /** A provider song played from the network, not from a download on this computer. */
     private fun streamed(song:SongItem)=song.playbackSource.startsWith("youtube:")&&downloads?.playbackSourceFor(song)==null
     internal val publicFeeds=PublicFeedController(this)
@@ -529,8 +548,10 @@ internal class HostContext(
                 }
             }
             musicSessions.quiesce={musicCatalog.close();syncWorkerMusic(clear=true);enqueue{
-                if(snapshot.queueEntries.any{it.song.scope.startsWith("account_")&&it.song.playbackSource.startsWith("youtube:")}){
+                val owner=queueOwner(snapshot.queueEntries)
+                if(owner!=null){
                     engineView=engineView.copy(engine=EngineQueue.Cold);sentSources=emptyMap();mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false)
+                    saveOwnerQueue(owner)
                 }
             }}
             authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
@@ -580,6 +601,7 @@ internal class HostContext(
                     dj.accountChanged()
                     sing.accountChanged()
                     playlistImports.restore()
+                    restoreOwnerQueue(token.scope)
                     lyricsJob?.cancel();lyricsRequestGeneration++;lyricsChoiceMemory.clear();lyricsMemoryKey=null
                     searchJob?.cancel();suggestionsJob?.cancel();searchGeneration.incrementAndGet()
                     mutableState.value=snapshot.copy(searchQuery="",lyricsSearchHits=emptyList(),searchResults=emptyList(),searchCards=emptyList(),searchTopResult=null,suggestions=SearchSuggestions(),searchStatus=null,searchUpdating=false,searchOwner=null,backgroundPanelOpen=false,backgroundTrack=null)
