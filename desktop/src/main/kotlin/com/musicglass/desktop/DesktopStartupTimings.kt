@@ -89,12 +89,15 @@ internal object DesktopStartupTimingProbe {
         repeat(runs) { run ->
             blocks.deleteRecursively()
             DesktopProvider(provider).use { p -> p.openAudio(id).use { s -> val b = ByteArray(1); s.readAt(262_143, b, 0, 1) } } // block 0 whole, so it is kept
+            // 26 November 2026: a part-cached open can only start from disk when the first open could index the stream
+            // (an lmt and a length in its address); `indexed` says whether it could, so a network open is explained.
+            val indexed = java.io.File(DesktopPaths.root, "audio-cache/stream-index-v1.tsv").takeIf { it.isFile }?.readLines()?.count { it.isNotBlank() } ?: 0
             DesktopProvider(provider).use { p ->
                 val source = p.openAudio(id)
                 firstFrames(source).use {
                     val t = last(); val started = System.nanoTime(); val b = ByteArray(4096)
                     source.readAt(source.length() * 8 / 10, b, 0, b.size)
-                    println("RIFF_STARTUP run=${run + 1} case=partial $t far_read_ms=${elapsedMs(started)} lookups=${p.lookupCount.get()}")
+                    println("RIFF_STARTUP run=${run + 1} case=partial $t far_read_ms=${elapsedMs(started)} lookups=${p.lookupCount.get()} indexed=$indexed")
                 }
             }
             blocks.deleteRecursively()

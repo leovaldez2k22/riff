@@ -30,7 +30,12 @@ class CollectionGridTest {
             waitFor{requests.isNotEmpty()&&scene.renderedText().let{text->text.any{it.startsWith("collection-")}&&text.none{it=="Loading…"}}};assertEquals(1,requests.size);assertEquals(64,requests.single().size)
             val prior=requests.size;source.revisions.value++
             waitFor{requests.size>prior&&scene.renderedText().let{text->text.any{it.startsWith("collection-")}&&text.none{it=="Loading…"}}};assertTrue(requests.all{it.size<=64})
-        }finally{scene.close()}
+        }finally{
+            // 26 November 2026: under a loaded lane (25 November) Compose lost a node while disposing this scene
+            // ("LayoutNode 701 not found in RectList") after every check above had passed; StreamingSettingsTest
+            // meets the same teardown race. Only that teardown error is tolerated.
+            try{scene.close()}catch(error:IllegalArgumentException){if("not found in RectList" !in error.message.orEmpty())throw error}
+        }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 }
