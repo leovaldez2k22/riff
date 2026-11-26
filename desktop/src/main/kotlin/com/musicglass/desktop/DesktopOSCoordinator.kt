@@ -63,6 +63,12 @@ internal class DesktopOSCoordinator(
             MediaAction.Previous->sink(DesktopCommand.PreviousTrack)
             MediaAction.Seek->if(state.value.currentTrack.durationMs>0)sink(DesktopCommand.SeekTo(request.positionMs.coerceIn(0,state.value.currentTrack.durationMs)))
             MediaAction.Stop->{sink(DesktopCommand.SetPlaying(false));sink(DesktopCommand.SeekTo(0))}
+            MediaAction.Shuffle->if((request.positionMs!=0L)!=state.value.isShuffle)sink(DesktopCommand.ToggleShuffle)
+            MediaAction.Repeat->{
+                // The host only cycles Off -> All -> One, so the asked-for mode is reached by as many steps.
+                val asked=when(request.positionMs){1L->RepeatMode.One;2L->RepeatMode.All;else->RepeatMode.Off}
+                repeat((asked.ordinal-state.value.repeatMode.ordinal+RepeatMode.entries.size)%RepeatMode.entries.size){sink(DesktopCommand.ToggleRepeat)}
+            }
         }
     }
     @Synchronized private fun publish() {
@@ -78,7 +84,8 @@ internal class DesktopOSCoordinator(
         val playback=if(!hasTrack||!value.running)OSPlaybackStatus.STOPPED else if(audible)OSPlaybackStatus.PLAYING else OSPlaybackStatus.PAUSED
         val snapshot=WindowsMediaSnapshot(if(hasTrack)value.currentTrack.title else "",value.currentTrack.artist,value.currentTrack.album,
             value.currentTrack.durationMs.coerceAtLeast(0),(if(anchor.entryId==value.currentEntryId)anchor.positionAt(System.nanoTime()) else value.playbackPositionMs).coerceAtLeast(0),playback,
-            value.isBuffering,hasTrack&&value.currentTrack.durationMs>0,value.queueEntries.size>1,value.queueEntries.size>1,gen)
+            value.isBuffering,hasTrack&&value.currentTrack.durationMs>0,value.queueEntries.size>1,value.queueEntries.size>1,gen,
+            value.isShuffle,when(value.repeatMode){RepeatMode.Off->0;RepeatMode.One->1;RepeatMode.All->2})
         session.publish(snapshot)
         tray.updatePlaybackStatus(playback)
         tray.updateTooltip(trayTooltip(if(hasTrack) snapshot.title else "", snapshot.artist))

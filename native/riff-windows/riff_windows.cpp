@@ -20,7 +20,7 @@ struct CallbackState { std::mutex mutex; bool active=true; EventCallback callbac
 struct Session {
     DWORD owner=GetCurrentThreadId();
     SystemMediaTransportControls controls{nullptr};
-    event_token buttons{}, seek{};
+    event_token buttons{}, seek{}, shuffle{}, repeat{};
     std::shared_ptr<CallbackState> events;
     int64_t generation=-1;
     int64_t duration=0;
@@ -29,6 +29,8 @@ struct Session {
         if(controls) {
             try { controls.ButtonPressed(buttons); } catch(...) {}
             try { controls.PlaybackPositionChangeRequested(seek); } catch(...) {}
+            try { controls.ShuffleEnabledChangeRequested(shuffle); } catch(...) {}
+            try { controls.AutoRepeatModeChangeRequested(repeat); } catch(...) {}
             try { controls.IsEnabled(false);controls.DisplayUpdater().ClearAll(); } catch(...) {}
         }
     }
@@ -74,6 +76,14 @@ EXPORT int32_t rw_session_create(uint64_t window,EventCallback callback,uint64_t
         session->seek=session->controls.PlaybackPositionChangeRequested([events](auto const&,PlaybackPositionChangeRequestedEventArgs const& args) {
             emit(events,7,args.RequestedPlaybackPosition().count()/10000);
         });
+        // Shuffle 8 (value 0 or 1) and Repeat 9 (0 none, 1 track, 2 list): the overlay's own buttons ask; Riff decides.
+        session->shuffle=session->controls.ShuffleEnabledChangeRequested([events](auto const&,ShuffleEnabledChangeRequestedEventArgs const& args) {
+            emit(events,8,args.RequestedShuffleEnabled()?1:0);
+        });
+        session->repeat=session->controls.AutoRepeatModeChangeRequested([events](auto const&,AutoRepeatModeChangeRequestedEventArgs const& args) {
+            auto mode=args.RequestedAutoRepeatMode();
+            emit(events,9,mode==MediaPlaybackAutoRepeatMode::Track?1:mode==MediaPlaybackAutoRepeatMode::List?2:0);
+        });
         session->controls.IsEnabled(false);
         auto id=nextId.fetch_add(1);
         {std::lock_guard lock(registryMutex);sessions.emplace(id,std::move(session));}
@@ -101,6 +111,16 @@ EXPORT int32_t rw_session_publish(uint64_t id,wchar_t const* title,wchar_t const
         controls.UpdateTimelineProperties(timeline);
         session.generation=generation;session.duration=durationMs;session.events->generation.store(generation);
         display.Update();controls.IsEnabled(*title!=0);return S_OK;
+    } catch(...) {return errorCode();}
+}
+/** Shuffle 0 or 1; repeat 0 none, 1 track, 2 list. Shown by the Windows overlay once set. */
+EXPORT int32_t rw_session_set_modes(uint64_t id,int32_t shuffle,int32_t repeat) noexcept {
+    if(shuffle<0||shuffle>1||repeat<0||repeat>2) return E_INVALIDARG;
+    try {
+        std::lock_guard lock(registryMutex);auto& session=checked(id);
+        session.controls.ShuffleEnabled(shuffle!=0);
+        session.controls.AutoRepeatMode(repeat==1?MediaPlaybackAutoRepeatMode::Track:repeat==2?MediaPlaybackAutoRepeatMode::List:MediaPlaybackAutoRepeatMode::None);
+        return S_OK;
     } catch(...) {return errorCode();}
 }
 EXPORT int32_t rw_session_set_art(uint64_t id,wchar_t const* path,int64_t generation) noexcept {

@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Media.h>
 #include <winrt/Windows.Media.Control.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <cstdio>
@@ -20,16 +21,21 @@ static int observe(std::wstring const& title,bool commands) {
                 auto playback=session.GetPlaybackInfo();
                 uint64_t bytes=0;
                 if(properties.Thumbnail())bytes=properties.Thumbnail().OpenReadAsync().get().Size();
-                bool play=true,next=true,seek=true;
+                // -1 when the session does not offer the button.
+                int shuffle=playback.IsShuffleActive()?(playback.IsShuffleActive().Value()?1:0):-1;
+                int repeat=playback.AutoRepeatMode()?int(playback.AutoRepeatMode().Value()):-1;
+                bool play=true,next=true,seek=true,shuffled=true,repeated=true;
                 if(commands) {
                     play=session.TryPlayAsync().get();
                     next=session.TrySkipNextAsync().get();
                     seek=session.TryChangePlaybackPositionAsync(123450000).get();
+                    shuffled=session.TryChangeShuffleActiveAsync(shuffle!=1).get();
+                    repeated=session.TryChangeAutoRepeatModeAsync(Windows::Media::MediaPlaybackAutoRepeatMode::List).get();
                 }
-                std::printf("{\"observed\":true,\"positionMs\":%lld,\"durationMs\":%lld,\"status\":%d,\"thumbnailBytes\":%llu,\"playAccepted\":%s,\"nextAccepted\":%s,\"seekAccepted\":%s}\n",
+                std::printf("{\"observed\":true,\"positionMs\":%lld,\"durationMs\":%lld,\"status\":%d,\"thumbnailBytes\":%llu,\"playAccepted\":%s,\"nextAccepted\":%s,\"seekAccepted\":%s,\"shuffle\":%d,\"repeat\":%d,\"shuffleAccepted\":%s,\"repeatAccepted\":%s}\n",
                     (long long)(timeline.Position().count()/10000),(long long)(timeline.EndTime().count()/10000),int(playback.PlaybackStatus()),
-                    (unsigned long long)bytes,play?"true":"false",next?"true":"false",seek?"true":"false");
-                return play&&next&&seek?0:3;
+                    (unsigned long long)bytes,play?"true":"false",next?"true":"false",seek?"true":"false",shuffle,repeat,shuffled?"true":"false",repeated?"true":"false");
+                return play&&next&&seek&&shuffled&&repeated?0:3;
             }catch(hresult_error const&) {}
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
