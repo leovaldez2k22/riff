@@ -1396,7 +1396,7 @@
     <string name="wifi_sync_detail">Pair this phone with Riff on your laptop on the same Wi-Fi. Only paired devices can connect, and everything between them is encrypted. Nothing leaves your network.</string>
     <string name="wifi_sync_on_this_wifi">On this Wi-Fi</string>
     <string name="wifi_sync_looking">Looking for Riff on a laptop…</string>
-    <string name="wifi_sync_none_found">No laptop found. Open Riff on your laptop on the same Wi-Fi. Some Wi-Fi at colleges, offices and cafés stops devices talking to each other: try your phone\'s hotspot, or connect by address.</string>
+    <string name="wifi_sync_none_found">No laptop found. Open Riff on your laptop on the same Wi-Fi. Some Wi-Fi at colleges, offices and cafés stops devices talking to each other: try the hotspot on your phone, or connect by address.</string>
     <string name="wifi_sync_by_address">Connect by address</string>
     <string name="wifi_sync_by_address_help">The address the laptop shows under Wi-Fi sync, such as 192.168.1.20 or a Tailscale name.</string>
     <string name="wifi_sync_address">Address</string>
@@ -1445,7 +1445,7 @@
     <string name="wifi_sync_laptop_plays">Playing there: %1$s · %2$s</string>
     <string name="wifi_sync_forget_title">Forget %1$s?</string>
     <string name="wifi_sync_forget_detail">This phone stops connecting to it. To connect again, pair again with a new code.</string>
-    <string name="wifi_sync_unreachable">The laptop did not answer. Check that Riff is open on it and on the same Wi-Fi. Some Wi-Fi at colleges, offices and cafés stops devices talking to each other: try your phone\'s hotspot.</string>
+    <string name="wifi_sync_unreachable">The laptop did not answer. Check that Riff is open on it and on the same Wi-Fi. Some Wi-Fi at colleges, offices and cafés stops devices talking to each other: try the hotspot on your phone.</string>
     <string name="wifi_sync_wrong_code">That code is not the one the laptop shows. Try again.</string>
     <string name="wifi_sync_not_pairing">The laptop is not showing a code. Start pairing on the laptop first.</string>
     <string name="wifi_sync_too_many_tries">Too many wrong codes. The laptop now shows a new one.</string>
@@ -1480,7 +1480,7 @@
     <string name="wifi_sync_handoff_prompt_confirm">Continue</string>
     <string name="wifi_sync_handoff_prompt_dismiss">Keep on phone</string>
     <string name="wifi_sync_sent_play_on">Playing on %1$s</string>
-    <string name="wifi_sync_sent_queue_on">Added %1$d to %2$s\'s queue</string>
+    <string name="wifi_sync_sent_queue_on">Added %1$d to the queue on %2$s</string>
     <string name="wifi_sync_collection_load_failed">Could not load songs to send to %1$s</string>
     <string name="wifi_sync_remote_title">Remote: %1$s</string>
     <string name="wifi_sync_remote_open">Open remote</string>
@@ -1497,7 +1497,7 @@
     <string name="wifi_sync_remote_search_button">Search</string>
     <string name="wifi_sync_remote_search_empty">No songs found.</string>
     <string name="wifi_sync_remote_search_failed">Search failed. Try again.</string>
-    <string name="wifi_sync_remote_added_song">Added %1$s to %2$s\'s queue</string>
+    <string name="wifi_sync_remote_added_song">Added %1$s to the queue on %2$s</string>
     <string name="wifi_sync_remote_playing_now">Playing now</string>
     <string name="wifi_sync_device_bridge">Device bridge</string>
     <string name="wifi_sync_slide_to_move">Slide to move to %1$s</string>
