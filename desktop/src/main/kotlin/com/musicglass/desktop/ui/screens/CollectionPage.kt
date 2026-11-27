@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -140,7 +141,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = lead).testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlay, dispatch, snapshot, Modifier.fillMaxSize(), top = RiffSpace.item, onSortBounds = { sortButton = it })
+                        onPlayCollection, dispatch, snapshot, Modifier.fillMaxSize(), top = RiffSpace.item, onSortBounds = { sortButton = it })
                 }
             } else Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(lead + pageWidth * RiffCollection.coverShare).fillMaxHeight().testTag("collection_cover")) {
@@ -150,7 +151,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlay, dispatch, snapshot, Modifier.fillMaxSize(), top = LocalPageTopInset.current + RiffCollection.listTop,
+                        onPlayCollection, dispatch, snapshot, Modifier.fillMaxSize(), top = LocalPageTopInset.current + RiffCollection.listTop,
                         onSortBounds = { sortButton = it })
                 }
             }
@@ -289,7 +290,7 @@ private fun CollectionPill(label: String, icon: androidx.compose.ui.graphics.vec
 
 @Composable
 private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<SongItem>>, search: String,
-    onSearch: (String) -> Unit, sort: TrackSort, onSort: () -> Unit, onPlay: (SongItem) -> Unit,
+    onSearch: (String) -> Unit, sort: TrackSort, onSort: () -> Unit, onPlayCollection: (List<SongItem>, Int) -> Unit,
     dispatch: HostCommandSink, snapshot: HostSnapshot?, modifier: Modifier, top: androidx.compose.ui.unit.Dp = RiffCollection.listTop,
     onSortBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}) {
     var searching by remember { mutableStateOf(search.isNotEmpty()) }
@@ -339,9 +340,11 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
         Spacer(Modifier.height(RiffSpace.tight))
         RiffLazyColumn(Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = RiffPlayerBar.footprint + RiffSpace.item)) {
-            items(rows, key = { model.keys.getOrNull(it.index)?:"${it.value.scope}:${it.value.id}:${it.index}" }) { row ->
+            itemsIndexed(rows, key = { _, it -> model.keys.getOrNull(it.index)?:"${it.value.scope}:${it.value.id}:${it.index}" }) { position, row ->
+                // The rows as shown (sorted, searched) play from this one on, as the phone's list does.
                 CollectionRow(row.value, model, index = row.index, snapshot = snapshot,
-                    onPlay = onPlay, dispatch = dispatch)
+                    onPlay = { playFromRow(rows.map { it.value }, position)?.let { (tracks, start) -> onPlayCollection(tracks, start) } },
+                    dispatch = dispatch)
             }
             model.notice?.let{notice->item{RiffText(notice,color=RiffColors.muted,modifier=Modifier.padding(RiffCollection.overPad))}}
             model.onLoadMore?.let{load->item{RiffButton("Load more",load,modifier=Modifier.padding(RiffCollection.overPad))}}
@@ -449,4 +452,13 @@ internal fun removeFromRemotePlaylistAction(song: SongItem, model: CollectionPag
     return listOf(MenuAction("remove-remote", "Remove from playlist", RiffIcons.Close) {
         ask(AccountWriteAction.RemoveFromRemotePlaylist(playlist, entry, videoId, token))
     })
+}
+
+/**
+ * A row plays the whole list from that song, as the phone does (owner, 27 November 2026: a playlist song
+ * played alone, with none of the playlist in the queue). Unavailable songs stay out; null for one of them.
+ */
+internal fun playFromRow(tracks: List<SongItem>, index: Int): Pair<List<SongItem>, Int>? {
+    if (tracks.getOrNull(index)?.available != true) return null
+    return tracks.filter { it.available } to tracks.take(index).count { it.available }
 }
