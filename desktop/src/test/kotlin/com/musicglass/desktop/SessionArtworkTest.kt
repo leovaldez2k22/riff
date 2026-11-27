@@ -21,7 +21,9 @@ class SessionArtworkTest {
             val cached=repo.ingest(bytes);keys.add(cached.key)
             val exported=assertNotNull(repo.exportForSession(cached.key))
             assertTrue(exported.canonicalPath.startsWith(File(cache,"media-session").canonicalPath+File.separator))
-            assertContentEquals(File(cached.path).readBytes(),exported.readBytes())
+            assertTrue(exported.name.endsWith(".png"))
+            val decoded=assertNotNull(ImageIO.read(exported))
+            assertEquals(cached.width,decoded.width);assertEquals(cached.height,decoded.height)
             assertTrue(exported.length() in 1..16L*1024*1024)
         }
         assertEquals(4,File(cache,"media-session").listFiles()!!.size)

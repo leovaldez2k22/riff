@@ -82,15 +82,24 @@ class ShellRecompositionTest {
 
             repeat(100) { i ->
                 clock.value = clock.value.copy(positionMs = (i + 1) * 1_000L, anchorNanos = System.nanoTime())
-                val expected=(before["dock-time"]?:0)+i+1
+                val expected=(before["dock-clock"]?:0)+i+1
                 val deadline=System.nanoTime()+2_000_000_000L
-                do {render();yield();check(System.nanoTime()<deadline){"Clock collector did not publish tick ${i+1}"}}while((counts["dock-time"]?:0)<expected)
+                do {render();yield();check(System.nanoTime()<deadline){"Clock collector did not publish tick ${i+1}"}}while((counts["dock-clock"]?:0)<expected)
             }
 
             val extra = regions.associateWith { (counts[it] ?: 0) - (before[it] ?: 0) }
-            assertEquals(100, extra.getValue("dock-time"), "the dock time shows every tick: $extra")
+            assertEquals(100, extra.getValue("dock-clock"), "the dock clock shows every one-second tick: $extra")
+            assertEquals(0, extra.getValue("dock-time"), "the seek bar draws playedPx in draw phase without recomposing: $extra")
             if("player-time" in regions)assertEquals(100,extra.getValue("player-time"))
-            assertEquals(emptyMap(), extra.filterKeys { it !in setOf("dock-time","dock-clock","player-time") }.filterValues { it != 0 }, "extra recompositions: $extra")
+            assertEquals(emptyMap(), extra.filterKeys { it !in setOf("dock-clock","player-time") }.filterValues { it != 0 }, "extra recompositions: $extra")
+            // Lag audit, 27 November 2026: the audio clock ticks every 100 ms; ticks inside one second rebuild nothing.
+            val held = HashMap(counts)
+            repeat(9) { i ->
+                clock.value = clock.value.copy(positionMs = 100_000L + (i + 1) * 100L, anchorNanos = System.nanoTime())
+                repeat(3) { render(); yield() }
+            }
+            val sub = regions.associateWith { (counts[it] ?: 0) - (held[it] ?: 0) }
+            assertEquals(emptyMap(), sub.filterValues { it != 0 }, "sub-second ticks recomposed: $sub")
         } finally {
             scene.close()
         }

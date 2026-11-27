@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.*
@@ -49,7 +50,13 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
     val peak=peakMs?.takeIf{onReplayJump!=null && it in 0 until durationMs}
     Column {
     if(peak!=null && onReplayJump!=null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){ReplayPeakPill(peak,onReplayJump)}
-    val positionMs by position
+    // Lag audit, 27 November 2026: the clock ticks ten times a second, and reading it here rebuilt the whole timeline (and
+    // its glass dock) each tick. The words and the screen-reader value change once a second; the bar redraws only when
+    // the played edge moves a whole pixel ([playedPx], read in the draw).
+    val positionMs by remember(position) { derivedStateOf { position.value / 1000L * 1000L } }
+    var barWidthPx by remember { mutableIntStateOf(0) }
+    val playedPx = remember(position, durationMs) { derivedStateOf {
+        if (durationMs <= 0L || barWidthPx == 0) 0 else ((position.value.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) * barWidthPx).toInt() } }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = if(showTimes) RiffDesktop.smallRadius else RiffDesktop.zero),
         verticalAlignment = Alignment.CenterVertically
@@ -71,9 +78,8 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
         // Owner, 21 November 2026 (the flashing bar): until the song's length is known the bar is empty and still. Dividing
         // by 1 ms made any position fill it, so it flashed full and empty while the song loaded.
         val known = durationMs > 0L
-        val progressFraction = if (isDraggingSeek) dragProgress
-        else if (!known) 0f
-        else (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+        // Only the held thumb reads this; at rest the thumb is hidden and the bar draws from [playedPx].
+        val progressFraction = if (isDraggingSeek) dragProgress else 0f
 
         Box(
             modifier = Modifier
@@ -96,11 +102,11 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                         val stepMs = if (keyEvent.isShiftPressed) SEEK_FAR_MS else SEEK_STEP_MS
                         when (keyEvent.key) {
                             Key.DirectionLeft -> {
-                                onSeek((positionMs - stepMs).coerceAtLeast(0L))
+                                onSeek((position.value - stepMs).coerceAtLeast(0L))
                                 true
                             }
                             Key.DirectionRight -> {
-                                onSeek((positionMs + stepMs).coerceAtMost(durationMs))
+                                onSeek((position.value + stepMs).coerceAtMost(durationMs))
                                 true
                             }
                             Key.MoveHome -> {
@@ -152,15 +158,16 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
             val barHeight by androidx.compose.animation.core.animateDpAsState(
                 if (isDraggingSeek) barHeld else barIdle,
                 GlassMotion.timed(GlassMotion.pressMs, motion), label = "seek bar")
-            Canvas(Modifier.fillMaxWidth().height(barHeight)) {
+            Canvas(Modifier.fillMaxWidth().height(barHeight).onSizeChanged { barWidthPx = it.width }) {
                 val corner = CornerRadius(size.height / 2)
                 drawRoundRect(RiffColors.white.copy(alpha = restAlpha), cornerRadius = corner)
                 // R3.17: the loaded layer, read in the draw lambda so updates redraw without recomposing.
                 val loaded=if(!known)0f else (loadedState?.value?.toFloat()?.div(durationMs.toFloat())?:0f).coerceIn(0f,1f)
                 if(loaded>0f)drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.loaded),size = Size(size.width * loaded, size.height),cornerRadius = corner)
+                val played = if (isDraggingSeek) size.width * dragProgress else if (!known) 0f else playedPx.value.toFloat()
                 drawRoundRect(
                     color = RiffColors.white.copy(alpha = playedAlpha),
-                    size = Size(size.width * progressFraction, size.height),
+                    size = Size(played, size.height),
                     cornerRadius = corner
                 )
             }

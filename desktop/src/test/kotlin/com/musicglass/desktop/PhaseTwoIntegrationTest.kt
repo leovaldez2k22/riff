@@ -50,7 +50,7 @@ class PhaseTwoIntegrationTest {
             val record=repo.obtain(TrackRecord(Scopes.LOCAL,"track","Track",sourcePath=File(music,"actual-source-location.flac").path))
             val key=assertNotNull(record.artworkKey);val bitmap=assertNotNull(repo.bitmap(key))
             assertSame(bitmap,repo.cachedBitmap(key),"Moving between main and Mini-Player should reuse the decoded bitmap")
-            assertTrue(File(directory,"art/$key.png").delete())
+            assertTrue(File(directory,"art/$key.jpg").delete())
             val reopened=ArtworkRepository(File(directory,"art"),File(directory,"incoming"))
             val restored=reopened.obtain(record)
             assertEquals(key,restored.artworkKey);assertNotNull(reopened.bitmap(key))

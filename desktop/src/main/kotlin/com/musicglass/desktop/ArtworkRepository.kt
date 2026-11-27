@@ -19,7 +19,11 @@ data class CachedArtwork(val key:String,val path:String,val width:Int,val height
 
 /** Real bounded image acquisition; immutable content keys keep palettes and bitmaps paired during rapid changes. */
 internal class ArtworkRepository(private val directory:File,private val incoming:File) {
-    private val dispatcher=Dispatchers.IO.limitedParallelism(2)
+    /*
+     * Lag audit, 27 November 2026: two slots for every cover's decode, palette and save kept a page of 30 new covers
+     * waiting about 20 s. Downloads already free their slot while they wait; four slots let preparing overlap too.
+     */
+    private val dispatcher=Dispatchers.IO.limitedParallelism(4)
     private val stripes=Array(32){kotlinx.coroutines.sync.Mutex()}
     private val bitmaps=LinkedHashMap<String,Pair<ImageBitmap,Long>>(16,.75f,true)
     private var memoryBytes=0L
@@ -70,11 +74,13 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         mutex.lock()
         try {
             metadata(digest)?.let{return@withContext it}
+            var keepOriginal=false
             val image=ImageIO.createImageInputStream(ByteArrayInputStream(encoded)).use{stream->
                 val readers=ImageIO.getImageReaders(stream);require(readers.hasNext()){"Unsupported cover image"}
                 val reader=readers.next()
                 try{reader.input=stream;val w=reader.getWidth(0);val h=reader.getHeight(0);require(w>0&&h>0&&w.toLong()*h<=32_000_000){"Cover image dimensions exceed limit"}
-                    val parameter=reader.defaultReadParam;val sample=maxOf(1,(maxOf(w,h)+2047)/2048);parameter.setSourceSubsampling(sample,sample,0,0);reader.read(0,parameter)
+                    val parameter=reader.defaultReadParam;val sample=maxOf(1,(maxOf(w,h)+2047)/2048);parameter.setSourceSubsampling(sample,sample,0,0)
+                    keepOriginal=sample==1&&reader.formatName.lowercase() in setOf("jpeg","jpg");reader.read(0,parameter)
                 }finally{reader.dispose()}
             }
             val opaque=BufferedImage(image.width,image.height,BufferedImage.TYPE_INT_RGB)
@@ -82,9 +88,14 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             val sample=BufferedImage(128,128,BufferedImage.TYPE_INT_RGB)
             sample.createGraphics().useGraphics{g->g.drawImage(opaque,0,0,128,128,null)}
             val pixels=sample.getRGB(0,0,128,128,null,0,128)
-            val result=CachedArtwork(digest,File(directory,"$digest.png").path,opaque.width,opaque.height,dominantArtworkRgb(pixels),deckMesh(meshColors(pixels,128,128)))
+            val result=CachedArtwork(digest,File(directory,"$digest.jpg").path,opaque.width,opaque.height,dominantArtworkRgb(pixels),deckMesh(meshColors(pixels,128,128)))
             val temporary=File(directory,"$digest.${java.util.UUID.randomUUID()}.tmp")
-            try{check(ImageIO.write(opaque,"png",temporary));Files.move(temporary.toPath(),File(result.path).toPath(),ATOMIC_MOVE,REPLACE_EXISTING)}finally{temporary.delete()}
+            /*
+             * Lag audit, 27 November 2026: covers were saved as lossless PNG (median 364 KB), so the 100 MB cache held only
+             * 285 of them and pages fetched the rest again on every visit. A JPEG that arrives at a usable size is kept as
+             * it came; anything else is saved as a high-quality JPEG. About ten times as many covers now fit.
+             */
+            try{if(keepOriginal)temporary.writeBytes(encoded)else writeCoverJpeg(opaque,temporary);Files.move(temporary.toPath(),File(result.path).toPath(),ATOMIC_MOVE,REPLACE_EXISTING)}finally{temporary.delete()}
             val json=buildJsonObject{put("version",1);put("width",result.width);put("height",result.height);put("dominant",result.dominant);put("mesh",JsonArray(result.mesh.map(::JsonPrimitive)))}
             val metaTemp=File(directory,"$digest.meta.tmp")
             try{metaTemp.writeText(json.toString());Files.move(metaTemp.toPath(),File(directory,"$digest.json").toPath(),ATOMIC_MOVE,REPLACE_EXISTING)}finally{metaTemp.delete()}
@@ -105,7 +116,8 @@ internal class ArtworkRepository(private val directory:File,private val incoming
 
     fun metadata(key:String):CachedArtwork? {
         require(key.matches(Regex("[0-9a-f]{64}")))
-        val image=File(directory,"$key.png");val metadata=File(directory,"$key.json")
+        // Covers saved before the lag audit are PNG; newer ones are JPEG.
+        val image=File(directory,"$key.jpg").takeIf{it.isFile}?:File(directory,"$key.png");val metadata=File(directory,"$key.json")
         if(!image.isFile||!metadata.isFile||metadata.length()>8192)return null
         return try{val json=Json.parseToJsonElement(metadata.readText()).jsonObject;require(json.getValue("version").jsonPrimitive.int==1)
             val w=json.getValue("width").jsonPrimitive.int;val h=json.getValue("height").jsonPrimitive.int;require(w in 1..2048&&h in 1..2048)
@@ -123,7 +135,10 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         val target=File(exports,"$key.png")
         if(!target.isFile) {
             val temp=File.createTempFile("art-",".tmp",exports)
-            try { Files.copy(source.toPath(),temp.toPath(),REPLACE_EXISTING);Files.move(temp.toPath(),target.toPath(),REPLACE_EXISTING) }
+            // Windows' media overlay is given a PNG, as before; a JPEG cover is converted for it.
+            try { if(source.name.endsWith(".png"))Files.copy(source.toPath(),temp.toPath(),REPLACE_EXISTING)
+                    else check(ImageIO.write(checkNotNull(ImageIO.read(source)){"Unreadable cover"},"png",temp))
+                  Files.move(temp.toPath(),target.toPath(),REPLACE_EXISTING) }
             finally {temp.delete()}
         }
         target.setLastModified(System.currentTimeMillis())
@@ -182,9 +197,9 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     /** True when [key]'s files were there and are now removed. */
     suspend fun invalidate(key:String):Boolean=withContext(dispatcher){
         if(!key.matches(Regex("[0-9a-f]{64}")))return@withContext false
-        val image=File(directory,"$key.png");if(!image.isFile)return@withContext false
+        val images=listOf(File(directory,"$key.png"),File(directory,"$key.jpg")).filter{it.isFile};if(images.isEmpty())return@withContext false
         synchronized(bitmaps){bitmaps.keys.filter{it==key||it.startsWith("$key@")}.forEach{memoryBytes-=bitmaps.remove(it)!!.second}}
-        image.delete();File(directory,"$key.json").delete();true
+        images.forEach{it.delete()};File(directory,"$key.json").delete();true
     }
     /** Audit W13: a cached cover's width, read on the artwork threads rather than the UI's. */
     suspend fun width(key:String):Int?=withContext(dispatcher){metadata(key)?.width}
@@ -207,7 +222,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         error("Cover redirect limit exceeded")
     }
     @Synchronized private fun evictDisk(keep:String){
-        val images=oldestFirst(directory.listFiles{file->file.name.matches(Regex("[0-9a-f]{64}\\.png"))}.orEmpty())
+        val images=oldestFirst(directory.listFiles{file->file.name.matches(Regex("[0-9a-f]{64}\\.(png|jpg)"))}.orEmpty())
         var total=images.sumOf{it.length()}
         for(image in images){if(total<=ARTWORK_DISK_LIMIT_BYTES)break;if(image.nameWithoutExtension==keep)continue;val size=image.length();if(image.delete()){total-=size;File(directory,image.nameWithoutExtension+".json").delete()}}
     }
@@ -216,11 +231,18 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         synchronized(bitmaps){bitmaps.clear();memoryBytes=0L}
         urlKeys.clear()
         directory.listFiles().orEmpty().forEach{file->
-            if(file.isFile&&(file.name.endsWith(".png")||file.name.endsWith(".json")||file.name.endsWith(".ref")))file.delete()
+            if(file.isFile&&(file.name.endsWith(".png")||file.name.endsWith(".jpg")||file.name.endsWith(".json")||file.name.endsWith(".ref")))file.delete()
         }
     }
 }
 private const val MAX_URL_REFS=4096
+/** A cover saved as JPEG at quality 0.92: no visible loss at the sizes Riff draws, a tenth of a PNG's size. */
+private fun writeCoverJpeg(image:BufferedImage,target:File){
+    val writer=ImageIO.getImageWritersByFormatName("jpeg").next()
+    try{ImageIO.createImageOutputStream(target).use{out->writer.output=out
+        val param=writer.defaultWriteParam.apply{compressionMode=javax.imageio.ImageWriteParam.MODE_EXPLICIT;compressionQuality=.92f}
+        writer.write(null,javax.imageio.IIOImage(image,null,null),param)}}finally{writer.dispose()}
+}
 /**
  * Live audit, 21 November 2026: each downloaded picture used to sort every `.ref` file by date, reading the date inside
  * the comparator (about 12,000 file reads for 1,200 refs), so both artwork workers spent a second or more per picture
