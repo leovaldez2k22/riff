@@ -285,14 +285,15 @@ internal class DesktopProvider(
         }}.awaitAll().filterNotNull()
         uniqueRadioShelves(shelves).also{if(category=="Featured")check(it.isNotEmpty()){"No live stations could be reached"}}
     }
-    suspend fun podcastSections(genre:String="For you"):List<ProviderHomeSection> {
+    suspend fun podcastSections(genre:String="For you",cachedHome:DesktopCatalogPage?=null):List<ProviderHomeSection> {
         // Android parity (audited 23 November 2026): a genre chip searches "<genre> podcasts" with the Podcasts filter.
         if(genre!="For you")return withinProviderDeadline(45_000){
             val response=musicRequest{tube.search(YouTubeClient.WEB_REMIX,"$genre podcasts",params="EgWKAQJQAWoMEA4QChADEAQQCRAF",setLogin=musicSession!=null)}
             val cards=parseDesktopCatalogPage(musicPayload(response)).cards.filter{it.kind in setOf(CatalogKind.Podcast,CatalogKind.Episode)}
             if(cards.isEmpty())emptyList()else listOf(ProviderHomeSection(genre,cards))
         }
-        val home=catalog()
+        // Lag audit Fix 4: reuse the already-loaded Home page instead of issuing a second sequential Home request.
+        val home=cachedHome?.takeIf{it.raw!=null}?:catalog()
         val existing=home.sections.filter(::podcastShelf)
         val root=home.raw?.let{json.parseToJsonElement(it)}
         val endpoint=root?.let{catalogBrowseFilter(it,"Podcasts")}
@@ -310,6 +311,7 @@ internal class DesktopProvider(
         parseDesktopCatalogPage(musicPayload(response))
     }
     override suspend fun readPodcasts(genre:String)=podcastSections(genre)
+    override suspend fun readPodcasts(genre:String,cachedHome:DesktopCatalogPage?)=podcastSections(genre,cachedHome)
     private suspend fun musicRequest(block:suspend ()->io.ktor.client.statement.HttpResponse):io.ktor.client.statement.HttpResponse=try{block()}catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     private suspend fun musicPayload(response:io.ktor.client.statement.HttpResponse):JsonElement {
         if(musicSession!=null&&response.status.value==401)throw MusicSessionRefused()

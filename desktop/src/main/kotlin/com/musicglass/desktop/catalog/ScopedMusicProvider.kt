@@ -9,6 +9,8 @@ internal interface MusicFeedClient:AutoCloseable {
     suspend fun readLibrary(command:DesktopCommand.BrowseProvider):DesktopCatalogPage=readFeed(command)
     /** Android ProviderCatalogRepository.podcastSections: "For you" is the podcast feed; any other chip is that genre's shows. */
     suspend fun readPodcasts(genre:String="For you"):List<ProviderHomeSection>
+    /** Lag audit Fix 4: allows Podcasts "For you" to reuse an already-loaded Home feed instead of fetching Home twice. */
+    suspend fun readPodcasts(genre:String="For you",cachedHome:DesktopCatalogPage?):List<ProviderHomeSection> = readPodcasts(genre)
 }
 /** One active HTTP client; replacing a verified session closes the outgoing client's requests. */
 internal class ScopedMusicProvider(private val sessions:DesktopMusicSessions,private val factory:(MusicSessionLease?)->MusicFeedClient):AutoCloseable {

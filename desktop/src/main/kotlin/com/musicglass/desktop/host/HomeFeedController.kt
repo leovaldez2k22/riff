@@ -48,6 +48,15 @@ internal class HomeFeedController(private val host:HostContext) {
         }
         if(mixes)mixesJob=job else picksJob=job
     }
+    /** Lag audit Fix 4: exposes the cached default Home page for [owner] so Podcasts "For you" does not fetch Home twice. */
+    fun cachedHomePage(owner:String):DesktopCatalogPage? {
+        val key=homeFeedKey(owner,DesktopCommand.BrowseProvider("FEmusic_home",accountScope=owner.takeUnless{it==Scopes.GUEST}))
+        memory.get(key)?.let{return it}
+        val cache=host.library?.store?.let(::CatalogCacheRepository)?:return null
+        return runCatching{cache.get(key.scope,key.request,key.cursor)?.let{row->
+            parseDesktopCatalogPage(Json.parseToJsonElement(row.payload))
+        }}.getOrNull()
+    }
     fun load(cursor:String?,preferCache:Boolean=false)=with(host) {
         requested=true
         if(cursor==null){loadedWindow=feedWindow(clock());watchWindow()}
@@ -72,8 +81,11 @@ internal class HomeFeedController(private val host:HostContext) {
             fun saved():DesktopCatalogPage?=memory.get(key)?:runCatching{cache?.get(key.scope,key.request,key.cursor)?.let{row->
                 parseDesktopCatalogPage(Json.parseToJsonElement(row.payload))
             }}.getOrNull()
+            val cachedPage=if(cursor==null)saved() else null
             try {
-                if(preferCache){saved()?.let{publish(it,true);return@launch}}
+                if(preferCache){cachedPage?.let{publish(it,true);return@launch}}
+                // Lag audit Fix 4: show the saved Home copy immediately and refresh in the background.
+                if(cachedPage!=null&&current())publish(cachedPage,true)
                 if(!current())return@launch
                 val page=catalogGateway?.invoke(command)?:musicCatalog.client(lease).readFeed(command)
                 if(!current())return@launch
@@ -83,7 +95,7 @@ internal class HomeFeedController(private val host:HostContext) {
             catch(error:Exception) {
                 if(!current())return@launch
                 if(error is MusicSessionRefused&&lease!=null)accountRuntime.checkSession(token, forced = true)
-                val page=saved()
+                val page=cachedPage?:saved()
                 if(page!=null)publish(page,true)
                 else enqueue{if(current())mutableState.value=snapshot.copy(homeOffline=isOfflineFailure(error),homeFeed=if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed(providerErrorMessage(error),true,offline=isOfflineFailure(error)))}
             }

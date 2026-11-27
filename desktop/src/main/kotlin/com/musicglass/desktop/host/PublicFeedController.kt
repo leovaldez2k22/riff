@@ -26,18 +26,21 @@ internal class PublicFeedController(private val host:HostContext) {
         jobs[kind]=scope.launch(Dispatchers.IO) {
             val cache=library?.store?.let(::CatalogCacheRepository)
             fun saved():List<ProviderHomeSection>?=memory.get(key)?:runCatching{cache?.get(key.scope,key.request,null)?.payload?.let{decodePublicFeed(Json.parseToJsonElement(it))}}.getOrNull()
+            val cachedSections=saved()
             try {
-                if(preferCache){saved()?.let{publish(if(it.isEmpty())PageState.Empty else PageState.Ready(it,cached=true));return@launch}}
+                if(preferCache){cachedSections?.let{publish(if(it.isEmpty())PageState.Empty else PageState.Ready(it,cached=true));return@launch}}
+                // Lag audit Fix 4: show the saved copy at once and refresh in the background.
+                if(!cachedSections.isNullOrEmpty()&&current())publish(PageState.Ready(cachedSections,cached=true))
                 if(!current())return@launch
                 val sections=catalogGateway?.invoke(DesktopCommand.BrowseProvider(id=key.request,accountScope=lease?.token?.scope))?.sections
-                    ?:if(kind)musicCatalog.client(lease).readPodcasts(genre)else publicCatalogProvider.value.liveStations(command.category)
+                    ?:if(kind)musicCatalog.client(lease).readPodcasts(genre,if(genre=="For you")homeFeed.cachedHomePage(key.scope)else null)else publicCatalogProvider.value.liveStations(command.category)
                 if(!current())return@launch
                 memory.put(key,sections);runCatching{cache?.put(key.scope,key.request,null,encodePublicFeed(sections).toString(),null)}
                 publish(if(sections.isEmpty())PageState.Empty else PageState.Ready(sections))
             }catch(cancel:CancellationException){throw cancel}catch(error:Exception){
                 if(!current())return@launch
                 if(error is MusicSessionRefused&&lease!=null)accountRuntime.checkSession(token, forced = true)
-                val saved=saved()
+                val saved=cachedSections?:saved()
                 publish(if(!saved.isNullOrEmpty())PageState.Ready(saved,cached=true)else if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed("${if(kind)"Podcasts"else"Radio"} unavailable (${error.javaClass.simpleName})",true,offline=isOfflineFailure(error)))
             }
         }
