@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.yield
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import androidx.compose.ui.geometry.Offset
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -100,6 +102,23 @@ class SidebarTest {
         assertFalse("Search shortcut" in text, "the shortcut card is gone: $text")
         assertEquals("Sort playlists", r.node("Sort playlists").config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()?.toString())
         assertEquals("New playlist", r.node("New playlist").config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()?.toString())
+    }
+
+    /** Owner, 27 November 2026: the lens stayed at the top over other rows after Home had scrolled out of the list. */
+    // Library, not Home: Home holds the start focus, and a focused row stays composed off screen.
+    @Test fun theLensLeavesWithItsRowAndComesBackWithIt() = withRig(320, 480, playlists(60), route = WorkspaceRoute.Library) { r ->
+        r.settle(30)
+        val home = r.node("Library").boundsInRoot
+        val shown = assertNotNull(r.lens(), "Library's lens is shown").boundsInRoot
+        assertTrue(kotlin.math.abs(shown.center.y - home.center.y) < 2f, "the lens sits on Library: $shown vs $home")
+        repeat(6) { r.scene.sendPointerEvent(PointerEventType.Scroll, Offset(160f, 300f), scrollDelta = Offset(0f, 400f)); r.settle(30) }
+        val homeLeft = r.nodes().filter { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.toString() == "Library" } }
+        assertTrue(homeLeft.all { it.boundsInRoot.height < 1f }, "Library scrolled out of the list: ${homeLeft.map { it.boundsInRoot }}")
+        val stale = r.lens()
+        assertTrue(stale == null || stale.boundsInRoot.height < 1f, "no lens is left behind over other rows: ${stale?.boundsInRoot}")
+        repeat(10) { r.scene.sendPointerEvent(PointerEventType.Scroll, Offset(160f, 300f), scrollDelta = Offset(0f, -400f)); r.settle(30) }
+        val back = assertNotNull(r.lens(), "the lens returns with Library").boundsInRoot
+        assertTrue(kotlin.math.abs(back.center.y - r.node("Library").boundsInRoot.center.y) < 2f, "the lens is on Library again: $back")
     }
 
     @Test fun theSelectionLensFollowsTheOpenPlaylistAndLibraryCoversItsSubPages() = withRig(320, 1000,
