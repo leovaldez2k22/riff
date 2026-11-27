@@ -39,6 +39,7 @@ import androidx.compose.ui.window.*
 import androidx.compose.foundation.window.WindowDraggableArea
 import java.awt.Dimension
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
@@ -77,7 +78,11 @@ fun main(rawArgs: Array<String>) {
                 }
                 launchPromptsLoaded = true
             }
-            val hostSnapshot by host.state.collectAsState()
+            // Lag audit Fix 6 (27 November 2026): HostSnapshot.encore is only read by acceptance checks (EncoreStage
+            // observes host.observeEncore directly), so 1-second listening-history flushes must not recompose the window.
+            val hostSnapshot by remember(host) {
+                host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b }
+            }.collectAsState(host.snapshot)
             // PLAN.md Task 3.2: the shell never reads the position; the composables that show time take this State.
             val playbackPosition=rememberPlaybackPosition(host.clock)
             // PLAN.md Task 3.3: built off the UI thread by the host, not on each recomposition.

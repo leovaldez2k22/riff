@@ -147,17 +147,46 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                         if(shownEntry.route in FULL_WIDTH_ROUTES)androidx.compose.ui.unit.Dp.Unspecified else resizedConstraints.mainContentMaxWidth,
                         top=if(bannerShown)RiffDesktop.zero else RiffDesktop.titleBarHeight) {
                         when (shownEntry.route) {
-                            WorkspaceRoute.Home -> HomeStage(HomeScreenState(hostSnapshot.homeFeed.withoutNotInterested(hostSnapshot.notInterestedEntries.mapTo(HashSet()){it.key}),hostSnapshot.homeMoods,hostSnapshot.homeMood,
-                                hostSnapshot.speedDialPins.withoutNotInterested(hostSnapshot.notInterestedEntries.mapTo(HashSet()){it.key}),hostSnapshot.moodFiltersEnabled,hostSnapshot.libraryTracks,hostSnapshot.homeFeedScope,hostSnapshot.encoreMixes,hostSnapshot.accountToken?.scope?:"guest",hostSnapshot.initialized,hostSnapshot.homeOffline,
-                                picksRefill=hostSnapshot.homePicksRefill,mixesRefill=hostSnapshot.homeMixesRefill,
-                                accountName=(hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
-                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
-                                account=hostSnapshot.accountState,
-                                avatarKey=remember(hostSnapshot.accountState){
-                                    val url=(hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                            WorkspaceRoute.Home -> {
+                                // Lag audit Fix 6 (27 November 2026): memoize not-interested filtering and HomeScreenState
+                                // so unrelated snapshot updates let HomeStage skip cleanly.
+                                val notInterestedKeys = remember(hostSnapshot.notInterestedEntries) {
+                                    hostSnapshot.notInterestedEntries.mapTo(HashSet()) { it.key }
+                                }
+                                val filteredHomeFeed = remember(hostSnapshot.homeFeed, notInterestedKeys) {
+                                    hostSnapshot.homeFeed.withoutNotInterested(notInterestedKeys)
+                                }
+                                val filteredSpeedPins = remember(hostSnapshot.speedDialPins, notInterestedKeys) {
+                                    hostSnapshot.speedDialPins.withoutNotInterested(notInterestedKeys)
+                                }
+                                val homeAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
+                                val homeAvatarKey = remember(hostSnapshot.accountState) {
+                                    val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let{host.artworkRepository?.cachedKeyForUrl(it)?:it}
-                                }),host::dispatch,host.moodPhotos)
+                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                }
+                                val homeMixOwner = hostSnapshot.accountToken?.scope ?: "guest"
+                                val homeState = remember(
+                                    filteredHomeFeed, hostSnapshot.homeMoods, hostSnapshot.homeMood,
+                                    filteredSpeedPins, hostSnapshot.moodFiltersEnabled, hostSnapshot.libraryTracks,
+                                    hostSnapshot.homeFeedScope, hostSnapshot.encoreMixes, homeMixOwner,
+                                    hostSnapshot.initialized, hostSnapshot.homeOffline, homeAccountName,
+                                    hostSnapshot.accountState, homeAvatarKey, hostSnapshot.homePicksRefill,
+                                    hostSnapshot.homeMixesRefill,
+                                ) {
+                                    HomeScreenState(
+                                        filteredHomeFeed, hostSnapshot.homeMoods, hostSnapshot.homeMood,
+                                        filteredSpeedPins, hostSnapshot.moodFiltersEnabled, hostSnapshot.libraryTracks,
+                                        hostSnapshot.homeFeedScope, hostSnapshot.encoreMixes, homeMixOwner,
+                                        hostSnapshot.initialized, hostSnapshot.homeOffline,
+                                        accountName = homeAccountName, account = hostSnapshot.accountState,
+                                        avatarKey = homeAvatarKey, picksRefill = hostSnapshot.homePicksRefill,
+                                        mixesRefill = hostSnapshot.homeMixesRefill,
+                                    )
+                                }
+                                HomeStage(homeState, host::dispatch, host.moodPhotos)
+                            }
                             WorkspaceRoute.Search -> SearchPage(searchScreenState(host,hostSnapshot,LocalDesktopCatalog.current),host::dispatch)
                             WorkspaceRoute.Discover -> CatalogBrowserStage()
                             WorkspaceRoute.Library -> LibraryStage(LibraryScreenState(LocalDesktopCatalog.current,hostSnapshot.downloads,hostSnapshot.pendingDownloadRemoval,libraryPages,collectionPages,hostSnapshot.accountLibrary,hostSnapshot.accountState is AccountState.SignedIn||hostSnapshot.accountState is AccountState.Expired),host::dispatch,onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }, onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }, onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) })

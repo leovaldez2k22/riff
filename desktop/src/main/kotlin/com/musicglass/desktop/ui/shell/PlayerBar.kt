@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -88,7 +90,11 @@ internal fun PlayerBar(
     BoxWithConstraints(modifier.fillMaxWidth().height(RiffPlayerBar.height).blockInputBehind()
         .onGloballyPositioned { barOrigin = it.boundsInWindow().topLeft; barWidth = it.size.width.toFloat() }) {
     val host = LocalDesktopHost.current
-    val hostSnapshot = host?.state?.collectAsState()?.value
+    // Lag audit Fix 6 (27 November 2026): observe only the two menu fields PlayerBar needs so unrelated HostSnapshot
+    // updates do not recompose the frosted dock.
+    val menuSlice by remember(host) {
+        host?.state?.map { it.sleep to it.showStatsForNerds }?.distinctUntilChanged()
+    }?.collectAsState(host?.snapshot?.let { it.sleep to it.showStatsForNerds }) ?: remember { mutableStateOf(null) }
     val menuDispatch: HostCommandSink = deviceDispatch ?: { cmd -> host?.dispatch(cmd) }
     var menuOpen by remember { mutableStateOf(false) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
@@ -274,8 +280,8 @@ internal fun PlayerBar(
         onDismissMenu = { menuOpen = false },
         dispatch = menuDispatch,
         remoteName = remoteName,
-        sleepText = hostSnapshot?.let { sleepRemainingLabel(it.sleep) },
-        showStatsForNerds = hostSnapshot?.showStatsForNerds ?: true,
+        sleepText = menuSlice?.let { sleepRemainingLabel(it.first) },
+        showStatsForNerds = menuSlice?.second ?: true,
         placement = PopupPlacement.Above,
         clearPlayerBar = true,
     )
@@ -313,12 +319,18 @@ private fun Float.sign(): Float = if (this < 0f) -1f else 1f
 private fun gapPx(density: androidx.compose.ui.unit.Density): Float =
     with(density) { RiffPlayerBar.volumeGap.toPx() }
 
+private data class BarLikeSlice(val saved: Boolean, val accountLike: Boolean, val token: AccountToken?)
+
 @Composable
 private fun BarLikeButton(track: SongItem) {
     val host = LocalDesktopHost.current
-    val state = host?.state?.collectAsState()?.value
-    val saved = state?.isCurrentTrackSaved == true
-    val accountLike = state?.let { canLikeOnAccount(track, it) } == true
+    // Lag audit Fix 6 (27 November 2026): narrow slice so unrelated HostSnapshot updates skip BarLikeButton.
+    val slice by remember(host, track) {
+        host?.state?.map { BarLikeSlice(it.isCurrentTrackSaved, canLikeOnAccount(track, it), it.accountToken) }?.distinctUntilChanged()
+    }?.collectAsState(host?.snapshot?.let { BarLikeSlice(it.isCurrentTrackSaved, canLikeOnAccount(track, it), it.accountToken) })
+        ?: remember { mutableStateOf(null) }
+    val saved = slice?.saved == true
+    val accountLike = slice?.accountLike == true
     val reconnect = track.scope.startsWith("account_") && !accountLike
     val motion = LocalMotionPolicy.current
     val colour by animateColorAsState(if (saved) LocalAccent.current else RiffColors.white.copy(alpha = RiffMotionTokens.iconRestAlpha),
@@ -337,7 +349,7 @@ private fun BarLikeButton(track: SongItem) {
             hover = HoverKind.None,
             onClick = {
                 if (track.id.isNotBlank()) {
-                    val token = state?.accountToken
+                    val token = slice?.token
                     host?.dispatch(if (reconnect) DesktopCommand.SetRoute(WorkspaceRoute.Account)
                     else if (accountLike && token != null) DesktopCommand.AccountWrite(AccountWriteAction.Like(track, !saved, token))
                     else DesktopCommand.ToggleSavedTrack(track))

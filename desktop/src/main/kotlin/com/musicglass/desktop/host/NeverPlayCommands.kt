@@ -35,7 +35,7 @@ internal fun HostContext.changeNeverPlay(entry:NeverPlayEntry,blocked:Boolean,ex
     if(blocked)repo.add(expected.scope,entry.copy(at=System.currentTimeMillis()))else repo.remove(expected.scope,entry.key,entry.artist)
     // Blocking now overrides any earlier deliberate play of the same occurrence.
     if(blocked&&neverPlayBlocks(snapshot.asPresented().currentTrack,listOf(entry))){
-        val shown=snapshot.asPresented();mutableState.value=snapshot.copy(currentEntryId=shown.currentEntryId,currentTrack=shown.currentTrack,playbackPositionMs=shown.playbackPositionMs,presentation=null,secondaryEntryId=null,secondaryPositionMs=0,neverPlayOverride=null)
+        val shown=liveSnapshot.asPresented();mutableState.value=snapshot.copy(currentEntryId=shown.currentEntryId,currentTrack=shown.currentTrack,playbackPositionMs=shown.playbackPositionMs,presentation=null,secondaryEntryId=null,secondaryPositionMs=0,neverPlayOverride=null)
     }
     refreshNeverPlay(false);enforceNeverPlay()
     mutableState.value=snapshot.copy(notificationMessage=if(!snapshot.playWhenReady&&neverPlayPlan().current==null)neverPlayPlan().stopReason else if(blocked)"Never play ${if(entry.artist)"artist"else"song"}: ${entry.name.ifBlank{entry.key}}"else"Removed from Never play: ${entry.name.ifBlank{entry.key}}")
@@ -49,7 +49,7 @@ internal fun HostContext.blockSelection(tracks:List<SongItem>,expected:AccountTo
     val already=entries.count{(it.artist to it.key) in prior}
     val added=repo.addAll(expected.scope,entries.map{it.copy(at=System.currentTimeMillis())})
     if(neverPlayBlocks(snapshot.asPresented().currentTrack,entries)){
-        val shown=snapshot.asPresented();mutableState.value=snapshot.copy(currentEntryId=shown.currentEntryId,currentTrack=shown.currentTrack,playbackPositionMs=shown.playbackPositionMs,presentation=null,secondaryEntryId=null,secondaryPositionMs=0,neverPlayOverride=null)
+        val shown=liveSnapshot.asPresented();mutableState.value=snapshot.copy(currentEntryId=shown.currentEntryId,currentTrack=shown.currentTrack,playbackPositionMs=shown.playbackPositionMs,presentation=null,secondaryEntryId=null,secondaryPositionMs=0,neverPlayOverride=null)
     }
     refreshNeverPlay(false);enforceNeverPlay()
     val unsupported=tracks.count{neverPlayEntries(it).none{entry->!entry.artist}||it.scope !in setOf("local","guest",expected.scope)}

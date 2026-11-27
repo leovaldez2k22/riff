@@ -968,7 +968,8 @@ internal fun phoneZoom(width: Float, height: Float, base: Float, natural: Float,
 @Composable
 private fun PlayerTimes(position: State<Long>, durationMs: Long, zoom: Float) {
     recompositionProbe("player-times")
-    val ms by position
+    // Lag audit Fix 6: quantise displayed time to whole seconds (1 Hz instead of 10 Hz).
+    val ms by remember(position) { derivedStateOf { position.value / 1000L * 1000L } }
     val tone = RiffColors.white.copy(alpha = RiffImmersive.timeAlpha)
     val style = RiffText.subtitle.copy(fontSize = RiffImmersive.timeSize * zoom,
         fontFeatureSettings = "tnum")

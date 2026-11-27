@@ -121,9 +121,18 @@ internal class HostContext(
     /** The entry and position the clock last took from the snapshot, so only the host's own changes move it. */
     internal var clockEntry: String? = initialState.currentEntryId
     internal var clockPosition: Long = initialState.playbackPositionMs
-    /** Actor. Copies the clock's position into the snapshot checkpoint, before a command reads it. */
-    internal fun refreshCheckpoint() {
+    /**
+     * Lag audit Fix 6 (27 November 2026): keep the clock aligned if the host changed the snapshot checkpoint directly,
+     * without copying the live clock position back into [mutableState] on every command (which republished the root
+     * snapshot on every search keystroke, volume step, click, or route change). Commands that need the live position
+     * read [liveSnapshot] or [mutableClock].
+     */
+    internal fun syncClockCheckpoint() {
         if(snapshot.currentEntryId!=clockEntry||snapshot.playbackPositionMs!=clockPosition||snapshot.presentation?.entryId!=mutableClock.value.presentation?.entryId)moveClockToSnapshot()
+    }
+    /** Actor. Copies the clock's position into the snapshot checkpoint when an explicit checkpoint sync is needed. */
+    internal fun refreshCheckpoint() {
+        syncClockCheckpoint()
         val live=snapshot.withClock(mutableClock.value)
         if(live!=snapshot){mutableState.value=live;clockEntry=live.currentEntryId;clockPosition=live.playbackPositionMs}
     }
@@ -339,8 +348,8 @@ internal class HostContext(
     internal val ownerQueues=OwnerQueues(directory)
     /** Actor. OwnerQueues.kt: the outgoing account's queue is saved paused, then taken away (Android quiesceForAccountSwitch). */
     internal fun saveOwnerQueue(owner:String){
-        refreshCheckpoint()
-        try{ownerQueues.save(owner,ownerQueueJson(snapshot))}catch(error:Exception){
+        syncClockCheckpoint()
+        try{ownerQueues.save(owner,ownerQueueJson(liveSnapshot))}catch(error:Exception){
             // Nothing is lost: the queue stays, paused, as before this port.
             mutableState.value=snapshot.copy(notificationMessage="Could not save the queue");return
         }
@@ -384,9 +393,13 @@ internal class HostContext(
                 library=DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{
                     // An in-flight pre-import projection must not overwrite the imported preferences/data.
                     if(snapshot.running&&projection.owner==accounts.token.value.scope&&projection.revision==(library?.store?.revisions?.value?:projection.revision)){
-                        if(projection.playlists!=snapshot.libraryPlaylists)savedStateDirty=true
+                        val tracks=if(projection.tracks==snapshot.libraryTracks)snapshot.libraryTracks else projection.tracks
+                        val playlists=if(projection.playlists==snapshot.libraryPlaylists)snapshot.libraryPlaylists else projection.playlists
+                        val scanIssues=if(projection.scanIssues==snapshot.scanIssues)snapshot.scanIssues else projection.scanIssues
+                        val downloads=if(projection.downloads==snapshot.downloads)snapshot.downloads else projection.downloads
+                        if(playlists!==snapshot.libraryPlaylists)savedStateDirty=true
                         val mixSettingsChanged=projection.privacy!=snapshot.historyPrivacy
-                        mutableState.value=snapshot.copy(libraryTracks=projection.tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=projection.playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=projection.scanIssues,downloads=projection.downloads)
+                        mutableState.value=snapshot.copy(libraryTracks=tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=scanIssues,downloads=downloads)
                         if(mixSettingsChanged&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
                 }}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
@@ -825,7 +838,7 @@ internal class HostContext(
                     if(paused.success&&owner==positionOwner.get()&&snapshot.queueEntries.any{it.queueId==pausedEntry})applyPlaybackResult(paused,false,owner)
                     if(generation!=outputChoiceGeneration)return@enqueue
                     manualAudioRecoveryRequired=false
-                    refreshCheckpoint()
+                    syncClockCheckpoint()
                     workerStartedNanos=System.nanoTime();lastEpoch=0;playbackEventFloor=-1
                     engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
                     audioOperationPending=false
@@ -947,9 +960,10 @@ internal class HostContext(
         positionOwner.incrementAndGet()
         audioOperationPending=true
         selectIntent.set(null)
-        refreshCheckpoint()
-        val intended=snapshot.copy(isPlaying=false,playWhenReady=play&&snapshot.queueEntries.isNotEmpty(),isBuffering=play,busy=true)
+        syncClockCheckpoint()
+        val intended=liveSnapshot.copy(isPlaying=false,playWhenReady=play&&snapshot.queueEntries.isNotEmpty(),isBuffering=play,busy=true)
         mutableState.value=intended
+        clockEntry=intended.currentEntryId;clockPosition=intended.playbackPositionMs
         // Posted, not queued: it cancels the long operation the lane may be waiting on.
         audioBridge.post(AudioCommand.CancelPendingOperation(audioBridge.nextId()))
         onLane{
@@ -1209,10 +1223,10 @@ internal class HostContext(
         return true
     }
 
-    internal fun commitQueue(entries:List<QueueEntry>, current:String?=snapshot.currentEntryId, position:Long=snapshot.playbackPositionMs, play:Boolean=snapshot.playWhenReady) {
+    internal fun commitQueue(entries:List<QueueEntry>, current:String?=snapshot.currentEntryId, position:Long=liveSnapshot.playbackPositionMs, play:Boolean=snapshot.playWhenReady) {
         require(entries.size<=5000 && entries.map{it.queueId}.toSet().size==entries.size){"Queue exceeds the supported size or repeats an occurrence identity"}
         val previous=snapshot.currentEntryId
-        val shown=snapshot.asPresented()
+        val shown=liveSnapshot.asPresented()
         val selected=entries.firstOrNull{it.queueId==current}?:entries.firstOrNull{it.queueId==shown.currentEntryId}?:entries.firstOrNull()
         val candidate=snapshot.copy(unshuffledOrder=if(snapshot.isShuffle)snapshot.unshuffledOrder else entries.map{it.queueId},queueEntries=entries,currentEntryId=selected?.queueId,currentTrack=selected?.song?:EmptyDesktopTrack,
             presentation=snapshot.presentation?.takeIf{selected?.queueId==previous&&entries.any{entry->entry.queueId==it.entryId}},
@@ -1222,6 +1236,7 @@ internal class HostContext(
         persist(candidate)
         if(selected?.queueId!=previous)streamRecovery.clear()
         mutableState.value=candidate
+        if(selected?.queueId==current||selected?.queueId!=previous)moveClockToSnapshot()
         // PLAN.md Task 2.11: a patch, plus a select when the current entry changed; a reload only where the planner says.
         if(neverPlayPlan().current!=snapshot.currentEntryId)enforceNeverPlay()
         else applyQueue(selected?.takeIf{it.queueId!=previous}?.let{SelectIntent(it.queueId,candidate.playbackPositionMs)})
@@ -1239,11 +1254,11 @@ internal class HostContext(
         if(command is DesktopCommand.SetVolume){
             if(pendingVolume.getAndSet(command)==null)enqueue{
                 val latest=pendingVolume.getAndSet(null)
-                if(latest!=null){refreshCheckpoint();try{handle(latest)}finally{if(snapshot.running)saveSettings()}}
+                if(latest!=null){syncClockCheckpoint();try{handle(latest)}finally{if(snapshot.running)saveSettings()}}
             }
             return snapshot
         }
-        enqueue { refreshCheckpoint();try{handle(command)}finally{if(snapshot.running)saveSettings()} };return snapshot
+        enqueue { syncClockCheckpoint();try{handle(command)}finally{if(snapshot.running)saveSettings()} };return snapshot
     }
     /**
      * PLAN.md Task 3.5: settings from `settings.json`, laid over what the session restored. With no file yet, the
@@ -1526,7 +1541,7 @@ internal class HostContext(
             return
         }
         val entry=details?.get("entryId")?.jsonPrimitive?.contentOrNull?.let{id->snapshot.queueEntries.firstOrNull{it.queueId==id}}
-        val primaryPosition=details?.get("positionMs")?.jsonPrimitive?.long?:snapshot.playbackPositionMs
+        val primaryPosition=details?.get("positionMs")?.jsonPrimitive?.long?:liveSnapshot.playbackPositionMs
         val secondaryId=details?.get("secondary")?.jsonPrimitive?.contentOrNull
         val secondaryPosition=details?.get("secondaryPositionMs")?.jsonPrimitive?.long?:0
         val reportedPresentation=details?.get("presentation")?.jsonObject?.let{p->
@@ -1535,7 +1550,7 @@ internal class HostContext(
         }?.takeIf{p->snapshot.queueEntries.any{it.queueId==p.entryId}}
         val shown=reportedPresentation?:snapshot.presentation?.let{p->when{p.secondary&&p.entryId==secondaryId->p.copy(positionMs=secondaryPosition);p.entryId==(entry?.queueId?:snapshot.currentEntryId)->p.copy(positionMs=primaryPosition);else->p}}
         mutableState.value=snapshot.copy(presentation=shown,isPlaying=details?.get("isPlaying")?.jsonPrimitive?.boolean?:fallback,
-            playbackPositionMs=details?.get("positionMs")?.jsonPrimitive?.long?:snapshot.playbackPositionMs,
+            playbackPositionMs=primaryPosition,
             currentEntryId=entry?.queueId?:snapshot.currentEntryId,currentTrack=entry?.song?:snapshot.currentTrack,
             secondaryEntryId=details?.get("secondary")?.jsonPrimitive?.contentOrNull,
             secondaryPositionMs=details?.get("secondaryPositionMs")?.jsonPrimitive?.long?:0,isBuffering=false,busy=false)

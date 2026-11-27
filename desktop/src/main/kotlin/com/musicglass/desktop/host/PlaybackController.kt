@@ -27,7 +27,7 @@ internal class PlaybackController(private val host: HostContext) {
                 is DesktopCommand.SeekTo -> seek(command.positionMs)
                 DesktopCommand.NextTrack -> advance(true)
                 // Owner, 27 November 2026, as the phone (Q18-063): on the first song Previous starts it again instead of stopping.
-                DesktopCommand.PreviousTrack -> if (snapshot.asPresented().playbackPositionMs > 3000 || !hasPreviousEntry()) handle(DesktopCommand.SeekTo(0)) else advance(false)
+                DesktopCommand.PreviousTrack -> if (liveSnapshot.asPresented().playbackPositionMs > 3000 || !hasPreviousEntry()) handle(DesktopCommand.SeekTo(0)) else advance(false)
                 is DesktopCommand.PlayPlaylist -> {
                     val data = checkNotNull(library) { "Library unavailable" }
                     val owner=snapshot.libraryPlaylists.firstOrNull{it.id==command.id}?.scope?:Scopes.LOCAL
@@ -217,6 +217,7 @@ internal class PlaybackController(private val host: HostContext) {
         if (cancelLink) cancelLinkedResolution()
         if(direct)mutableState.value=snapshot.copy(neverPlayOverride=entry.queueId)
         mutableState.value = snapshot.copy(currentEntryId = entry.queueId, currentTrack = entry.song, playbackPositionMs = positionMs, presentation = null, secondaryEntryId = null, secondaryPositionMs = 0, playWhenReady = play)
+        moveClockToSnapshot()
         persistPlaybackSnapshot()
         applyQueue(HostContext.SelectIntent(entry.queueId, positionMs))
     }
@@ -235,6 +236,7 @@ internal class PlaybackController(private val host: HostContext) {
         val target = if (snapshot.currentTrack.durationMs > 0) positionMs.coerceIn(0, snapshot.currentTrack.durationMs) else positionMs.coerceAtLeast(0)
         if (audioOperationPending) {
             mutableState.value = snapshot.copy(playbackPositionMs = target, secondaryEntryId = null, secondaryPositionMs = 0)
+            moveClockToSnapshot()
             persistPlaybackSnapshot()
             syncAudioQueue(snapshot.playWhenReady)
             return
@@ -243,6 +245,7 @@ internal class PlaybackController(private val host: HostContext) {
         val requestedEpoch = lastEpoch + 1
         audioOperationPending = true
         mutableState.value = snapshot.copy(isPlaying = false, busy = true, playbackPositionMs = target, secondaryEntryId = null, secondaryPositionMs = 0)
+        moveClockToSnapshot()
         persistPlaybackSnapshot()
         onLane {
             val result = audioBridge.sendCommand(AudioCommand.Seek(audioBridge.nextId(), target, requestedEpoch))
@@ -253,6 +256,7 @@ internal class PlaybackController(private val host: HostContext) {
                 lastEpoch = maxOf(lastEpoch, result.appliedStateRevision)
                 val actual = result.details?.let { Json.parseToJsonElement(it).jsonObject["positionMs"]?.jsonPrimitive?.long } ?: target
                 mutableState.value = snapshot.copy(playbackPositionMs = actual, secondaryEntryId = null, secondaryPositionMs = 0, busy = false)
+                moveClockToSnapshot()
                 val play = snapshot.playWhenReady
                 val owner = positionOwner.get()
                 audio(AudioCommand.SetPlaying(audioBridge.nextId(), play)) {
