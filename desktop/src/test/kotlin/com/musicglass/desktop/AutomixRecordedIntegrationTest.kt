@@ -18,8 +18,9 @@ class AutomixRecordedIntegrationTest {
         val receipts=mutableListOf<JsonObject>()
         // The Automix overhaul port (Tasks 13.1-13.5, 23 November 2026) blends a song that fades out with a fade, before any
         // beat alignment (TransitionChoice: echo, then FadeOut -> FADE). Recording 0's tail fades out, so its pair with 0.head
-        // is a fade now (reported as kind Smart, why=fade); real recordings no longer reach BeatAligned (night of 25 November).
-        for((incoming,kind) in listOf("0.head.flac" to "Smart","1.head.flac" to "Echo")){
+        // is a fade now (reported as kind Smart, why=fade). Owner, 27 November 2026: Song 2's ending into Give Me Everything
+        // (25.tail -> 21.head, both 130 BPM, no fade) is the pair that reaches BeatAligned.
+        for((outgoing,incoming,kind) in listOf(Triple("0.tail.flac","0.head.flac","Smart"),Triple("0.tail.flac","1.head.flac","Echo"),Triple("25.tail.flac","21.head.flac","BeatAligned"))){
             val directory=kotlin.io.path.createTempDirectory("riff-wasapi-blend-").toFile()
             val faults=CopyOnWriteArrayList<AudioEvent.Fault>();val transitions=CopyOnWriteArrayList<AudioEvent.TrackTransition>()
             fun awaitPlan(mixer:DesktopDualDeckMixer):JsonObject{
@@ -33,7 +34,7 @@ class AutomixRecordedIntegrationTest {
             try{
                 DesktopDualDeckMixer(onFault={faults+=it},onTrackTransition={transitions+=it},analysisDirectory=directory).use{mixer->
                     mixer.volume=0f;mixer.configureCanonicalDsp(EqualizerConfig(),1f,1f);mixer.configureBlend(BlendMode.Automix)
-                    mixer.prepareSource("outgoing",File(root,"0.tail.flac").path);mixer.prepareSource("incoming",File(root,incoming).path)
+                    mixer.prepareSource("outgoing",File(root,outgoing).path);mixer.prepareSource("incoming",File(root,incoming).path)
                     mixer.loadQueue(listOf("outgoing","incoming"),crossfade=true)
                     val plan=awaitPlan(mixer);val start=plan.getValue("blendStartMs").jsonPrimitive.long;val end=plan.getValue("blendEndMs").jsonPrimitive.long
                     assertTrue(start>1000)
@@ -68,7 +69,7 @@ class AutomixRecordedIntegrationTest {
         fun digest(file:File)=MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString(""){"%02x".format(it)}
         for(row in manifest.getValue("inputs").jsonArray){val value=row.jsonObject;assertEquals(value.getValue("encodedSha256").jsonPrimitive.content,digest(File(root,value.getValue("encodedFile").jsonPrimitive.content)))}
         data class Case(val mode:BlendMode,val outgoing:String,val incoming:String,val expectedKind:String)
-        val cases=listOf(Case(BlendMode.Smart,"0.tail.flac","0.head.flac","Smart"),Case(BlendMode.Automix,"0.tail.flac","0.head.flac","Smart"),Case(BlendMode.Automix,"0.tail.flac","1.head.flac","Echo"))
+        val cases=listOf(Case(BlendMode.Smart,"0.tail.flac","0.head.flac","Smart"),Case(BlendMode.Automix,"0.tail.flac","0.head.flac","Smart"),Case(BlendMode.Automix,"0.tail.flac","1.head.flac","Echo"),Case(BlendMode.Automix,"25.tail.flac","21.head.flac","BeatAligned"))
         val receipts=mutableListOf<JsonObject>()
         for(case in cases){
             val a=File(root,case.outgoing);val b=File(root,case.incoming)
