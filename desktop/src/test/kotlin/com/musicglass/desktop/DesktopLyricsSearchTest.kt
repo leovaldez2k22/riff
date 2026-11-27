@@ -99,7 +99,7 @@ class DesktopLyricsSearchTest {
         r.revision.value=1;r.await{r.host.snapshot.lyricsSearchHits.isEmpty() && r.host.snapshot.searchStatus=="No matching downloaded lyrics."}
         runBlocking{r.host.accounts.transitionVerified("UC"+"a".repeat(22))}
         r.await{r.host.snapshot.searchQuery.isEmpty()};assertTrue(r.host.snapshot.lyricsSearchHits.isEmpty())
-        r.query("copper moon");assertEquals(r.host.accounts.token.value.scope,r.searches.last().first)
+        r.query("copper moon");assertEquals(com.musicglass.data.Scopes.GUEST,r.searches.last().first,"downloads are public, whichever account is signed in")
         runBlocking{r.host.accounts.signOut()};r.await{r.host.snapshot.searchQuery.isEmpty()};assertTrue(r.host.snapshot.lyricsSearchHits.isEmpty())
     }
 }
