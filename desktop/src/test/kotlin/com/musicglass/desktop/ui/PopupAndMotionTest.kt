@@ -47,6 +47,32 @@ class PopupAndMotionTest {
         }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
+    /** Lag audit, 27 November 2026: a closed lazy menu builds nothing, however often its state changes. */
+    @Test fun lazyMenuBuildsActionsOnlyWhileOpen() {
+        var builds=0
+        val chosen=mutableListOf<String>()
+        val tick=mutableStateOf(0)
+        val scene=ImageComposeScene(400,300,Density(1f),Dispatchers.Unconfined) {
+            RiffTheme(true) {RiffLazyContextMenu(actions={builds++;tick.value;listOf(MenuAction("a","First"){chosen+="a"},MenuAction("b","Last"){chosen+="b"})}) {Box(Modifier.size(200.dp,150.dp).riffClickable{})}}
+        }
+        try {
+            repeat(4){frame(scene,it*16_000_000L)}
+            repeat(10){tick.value++;frame(scene,70_000_000L+it*16_000_000L)}
+            assertEquals(0,builds,"a closed menu must not build its actions")
+            scene.sendPointerEvent(PointerEventType.Press,Offset(40f,40f),buttons=PointerButtons(isSecondaryPressed=true))
+            scene.sendPointerEvent(PointerEventType.Release,Offset(40f,40f),buttons=PointerButtons())
+            repeat(4){frame(scene,300_000_000L+it*16_000_000L)}
+            assertTrue(builds>0,"an open menu builds its actions")
+            key(scene,Key.DirectionDown);key(scene,Key.Enter)
+            assertEquals(listOf("b"),chosen)
+            repeat(4){frame(scene,400_000_000L+it*16_000_000L)}
+            Thread.sleep(900)
+            repeat(4){frame(scene,2_000_000_000L+it*16_000_000L)}
+            val afterClose=builds
+            repeat(10){tick.value++;frame(scene,3_000_000_000L+it*16_000_000L)}
+            assertEquals(afterClose,builds,"a menu that has folded away builds nothing again")
+        }finally {scene.close()}
+    }
     @Test fun tooltipAppearsOnlyAfterHoverDelayWithoutAWindow() {
         val scene=ImageComposeScene(400,300,Density(1f),Dispatchers.Unconfined) {
             RiffTheme(true){Box(Modifier.fillMaxSize().background(Color.Black)){RiffTooltip("Tooltip label"){Box(Modifier.size(100.dp,40.dp).background(Color.Red))}}}
