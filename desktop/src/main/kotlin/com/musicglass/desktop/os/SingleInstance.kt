@@ -34,7 +34,7 @@ internal class SingleInstance private constructor(private val handle:Long) : Aut
                         while(acceptedIds.size>128)acceptedIds.remove(acceptedIds.first())
                     }
                     api.rw_instance_reply(handle,if(accepted)1 else 0)
-                } else Thread.sleep(10)
+                } else Thread.sleep(250)
             } } finally { api.rw_instance_close(handle);channel.close() }
         }
     },"RiffSingleInstance").apply { isDaemon=true;start() }
