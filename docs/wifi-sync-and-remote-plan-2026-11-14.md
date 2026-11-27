@@ -149,6 +149,8 @@ Cross-device checks for the 0.40.0 gate, on the owner's phone and laptop:
 - the same on a phone hotspot, and the plain message on a network that blocks device-to-device traffic,
 - battery: the link closes when Riff is in the background and not playing.
 
+**Owner, 27 November 2026:** the 24 November live test (pairing, handoff both ways, remote control, lyrics screen, address changes) counts for this gate; the rest of the list is skipped for 0.40.0 and not tested on the two devices.
+
 Never tap the full player blindly during these checks (13 November volume slider incident).
 
 ## Implementation log
