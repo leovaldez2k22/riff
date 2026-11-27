@@ -40,7 +40,7 @@ internal class ShellCommands(private val host: HostContext) {
                 }
                 DesktopCommand.RefreshPage -> when (snapshot.currentRoute) {
                     WorkspaceRoute.Home -> homeFeed.load(null)
-                    WorkspaceRoute.Podcasts -> publicFeeds.load(DesktopCommand.LoadPublicFeed(true))
+                    WorkspaceRoute.Podcasts -> publicFeeds.load(DesktopCommand.LoadPublicFeed(true, snapshot.podcastGenre))
                     WorkspaceRoute.Radio -> publicFeeds.load(DesktopCommand.LoadPublicFeed(false, snapshot.radioCategory))
                     WorkspaceRoute.Library -> providerLibrary.load(true)
                     WorkspaceRoute.Search -> if (snapshot.searchQuery.isNotBlank()) handle(DesktopCommand.SetSearchQuery(snapshot.searchQuery))

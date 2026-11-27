@@ -48,6 +48,11 @@ class SignedInFeedTest {
             f.host.dispatch(DesktopCommand.LoadPublicFeed(true,"Featured"));waitFor{f.podcastTitle()=="guest:public-podcasts"}
             f.host.dispatch(DesktopCommand.LoadPublicFeed(true,"True crime"));waitFor{f.podcastTitle()=="guest:public-podcasts:True crime"}
             f.signIn("account-B");val owner=musicScopeFor("account-B");waitFor{f.podcastTitle()=="$owner:public-podcasts:True crime"}
+            // Owner check, 27 November 2026: the chip went back to For you after the Account page. The host keeps it now.
+            assertEquals("True crime",f.host.snapshot.podcastGenre)
+            f.host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts));f.host.dispatch(DesktopCommand.RefreshPage)
+            waitFor{f.host.snapshot.podcastFeed is PageState.Ready};assertEquals("$owner:public-podcasts:True crime",f.podcastTitle())
+            assertEquals("True crime",f.host.snapshot.podcastGenre)
         }
     }
     @Test fun lateOldAccountResponseCannotReplaceTheNewOwner():Unit=runBlocking {

@@ -7,11 +7,11 @@ import androidx.compose.ui.Modifier
 internal val podcastChips = listOf("For you", "Tech", "True crime", "Politics", "Science", "History", "Comedy",
     "Business", "Health", "Education", "Sports")
 
-@Composable internal fun PodcastsStage(feed:com.musicglass.data.PageState<ProviderHomeSection>,dispatch:HostCommandSink,modifier:Modifier=Modifier,personalized:Boolean=false,owner:String="guest") {
-    var selected by remember { mutableIntStateOf(0) }
+@Composable internal fun PodcastsStage(feed:com.musicglass.data.PageState<ProviderHomeSection>,dispatch:HostCommandSink,modifier:Modifier=Modifier,personalized:Boolean=false,owner:String="guest",genre:String="For you") {
+    // The host keeps the chip, so leaving the page or changing account does not fall back to For you.
+    val selected = podcastChips.indexOf(genre).coerceAtLeast(0)
     CatalogPage(title = "Podcasts", subtitle = "Shows and episodes for you", chips = podcastChips, selected = selected,
         onChip = { index ->
-            selected = index
             dispatch(DesktopCommand.LoadPublicFeed(true, podcastChips[index]))
         },
         feed = feed, dispatch = dispatch, retry = DesktopCommand.LoadPublicFeed(true, podcastChips[selected]), endLink = "Find a podcast",

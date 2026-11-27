@@ -390,6 +390,8 @@ internal data class HostSnapshot(
     /** R3.18: the last Home failure was a network failure, so the error row offers Downloads. */
     val homeOffline:Boolean=false,
     val podcastFeedScope:String="guest",
+    /** The podcast chip last chosen; the page shows it again after another page or an account change. */
+    val podcastGenre:String="For you",
     val moodFiltersEnabled:Boolean=true,
     val savedSoundMoods:List<DesktopSoundMood> = emptyList(),
     val chosenSoundMood:String?=null,
