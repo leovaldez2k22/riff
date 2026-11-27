@@ -70,7 +70,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
     val projection=remember(queueEntries,currentEntryId){queueInspectorProjection(queueEntries,currentEntryId)}
     val shownRows=remember(projection,showHistory){if(showHistory)projection.rows else projection.rows.filterNot{it.earlier}}
     var selectionAnchor by remember {mutableStateOf<String?>(null)}
-    var clickControl by remember {mutableStateOf(false)};var clickShift by remember {mutableStateOf(false)}
+    var clickControl by remember {mutableStateOf(false)};var clickShift by remember {mutableStateOf(false)};var clickSecondary by remember {mutableStateOf(false)}
     val dropHost=LocalDesktopHost.current
     var selectedQueueIds by remember { mutableStateOf(setOf<String>()) }
     var contextMenuEntry by remember { mutableStateOf<QueueEntry?>(null) }
@@ -84,6 +84,11 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
     val latestRevision by rememberUpdatedState(queueRevision)
     // A dragged song that leaves the list (it started playing, or was removed) ends its drag.
     LaunchedEffect(shownRows) { if (draggingEntryId != null && shownRows.none { it.entry.queueId == draggingEntryId }) { draggingEntryId = null; dragOffsetPx = 0f } }
+    // History opens above Up next: show the two most recent played songs and keep Up next in view; hiding it goes back to the top.
+    LaunchedEffect(showHistory) {
+        val played=shownRows.count{it.earlier}
+        listState.scrollToItem(if(showHistory)(played-2).coerceAtLeast(0) else 0)
+    }
     // Task 13.12 (Q18-096): scrolling to the last queue item asks radio for another batch up to RADIO_QUEUE_LIMIT (200).
     LaunchedEffect(listState, shownRows.size) {
         if (shownRows.isEmpty()) return@LaunchedEffect
@@ -134,6 +139,8 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                 val index=row.queueIndex
                 val entry=row.entry
                 if(row.earlier && (displayIndex==0 || !shownRows[displayIndex-1].earlier))RiffText("Played earlier", style=RiffText.rowTitle, color=RiffColors.white,
+                    modifier=Modifier.padding(top=RiffSpace.item,bottom=RiffDesktop.detailGap))
+                if(!row.earlier && displayIndex>0 && shownRows[displayIndex-1].earlier)RiffText("Up next", style=RiffText.rowTitle, color=RiffColors.white,
                     modifier=Modifier.padding(top=RiffSpace.item,bottom=RiffDesktop.detailGap))
                 val track = entry.song
                 val isSelected = entry.queueId in selectedQueueIds
@@ -231,7 +238,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                             awaitPointerEventScope {
                                 while (true) {
                                     val event = awaitPointerEvent()
-                                    if(event.type==PointerEventType.Press){clickControl=event.keyboardModifiers.isCtrlPressed;clickShift=event.keyboardModifiers.isShiftPressed}
+                                    if(event.type==PointerEventType.Press){clickControl=event.keyboardModifiers.isCtrlPressed;clickShift=event.keyboardModifiers.isShiftPressed;clickSecondary=event.button!=null&&event.button!=PointerButton.Primary}
                                     if (event.type == PointerEventType.Press &&
                                         event.button == PointerButton.Secondary) {
                                         val at = event.changes.firstOrNull()?.position
@@ -244,11 +251,13 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                         }
                         .pointerInput(entry.queueId,queueRevision) {
                             detectTapGestures(
+                                // Owner, 27 November 2026: one click plays the song, as a tap does on the phone; Ctrl or
+                                // Shift with the click still selects.
                                 onTap = {
-                                    val picked=selectRows(queueEntries.map{it.queueId},selectedQueueIds,selectionAnchor,entry.queueId,clickControl,clickShift);selectedQueueIds=picked.keys;selectionAnchor=picked.anchor
-                                },
-                                onDoubleTap = {
-                                    onPlayQueueEntry(entry.queueId,queueRevision)
+                                    if(clickSecondary){}
+                                    else if(clickControl||clickShift){
+                                        val picked=selectRows(queueEntries.map{it.queueId},selectedQueueIds,selectionAnchor,entry.queueId,clickControl,clickShift);selectedQueueIds=picked.keys;selectionAnchor=picked.anchor
+                                    }else{selectedQueueIds=emptySet();selectionAnchor=entry.queueId;onPlayQueueEntry(entry.queueId,queueRevision)}
                                 }
                             )
                         }

@@ -7,5 +7,6 @@ internal fun queueInspectorProjection(entries:List<QueueEntry>,currentEntryId:St
     val current=entries.indexOfFirst{it.queueId==currentEntryId}
     val upNext=entries.withIndex().filter{it.index>current}.map{QueueInspectorRow(it.value,it.index,false)}
     val earlier=entries.withIndex().filter{it.index<current}.map{QueueInspectorRow(it.value,it.index,true)}
-    return QueueInspectorProjection(upNext+earlier,upNext.size)
+    // Owner, 27 November 2026, as the phone: History opens the songs already played above those up next, in play order.
+    return QueueInspectorProjection(earlier+upNext,upNext.size)
 }

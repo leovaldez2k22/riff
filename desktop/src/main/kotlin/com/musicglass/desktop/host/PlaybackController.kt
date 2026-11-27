@@ -26,7 +26,8 @@ internal class PlaybackController(private val host: HostContext) {
                 is DesktopCommand.JumpToReplayPeak -> if(snapshot.replayTarget()==command.expected)seek(command.expected.positionMs)
                 is DesktopCommand.SeekTo -> seek(command.positionMs)
                 DesktopCommand.NextTrack -> advance(true)
-                DesktopCommand.PreviousTrack -> if (snapshot.asPresented().playbackPositionMs > 3000) handle(DesktopCommand.SeekTo(0)) else advance(false)
+                // Owner, 27 November 2026, as the phone (Q18-063): on the first song Previous starts it again instead of stopping.
+                DesktopCommand.PreviousTrack -> if (snapshot.asPresented().playbackPositionMs > 3000 || !hasPreviousEntry()) handle(DesktopCommand.SeekTo(0)) else advance(false)
                 is DesktopCommand.PlayPlaylist -> {
                     val data = checkNotNull(library) { "Library unavailable" }
                     val owner=snapshot.libraryPlaylists.firstOrNull{it.id==command.id}?.scope?:Scopes.LOCAL
@@ -265,6 +266,9 @@ internal class PlaybackController(private val host: HostContext) {
             }
         }
     }
+
+    private fun HostContext.hasPreviousEntry(): Boolean =
+        snapshot.repeatMode == RepeatMode.All || snapshot.queueEntries.indexOfFirst { it.queueId == snapshot.asPresented().currentEntryId } > 0
 
     private fun HostContext.advance(next: Boolean) {
         cancelLinkedResolution()

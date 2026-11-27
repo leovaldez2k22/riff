@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.togetherWith
@@ -505,11 +506,18 @@ private fun PlayerColumn(
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
+                        // Owner, 27 November 2026: a two-line title pushed the controls down, so the play button moved
+                        // from song to song. One line, scrolling when it does not fit, as the phone's player title.
+                        val still = LocalMotionPolicy.current.reduced
                         RiffText(state.track.title, style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
-                            color = RiffColors.white, maxLines = 2,
-                            modifier = Modifier.semantics { contentDescription = "Player title" })
+                            color = RiffColors.white, maxLines = 1,
+                            overflow = if (still) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip,
+                            modifier = Modifier.then(if (still) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE,
+                                initialDelayMillis = 1200, repeatDelayMillis = 1200))
+                                .semantics { contentDescription = "Player title" })
                         RiffText(state.track.artist, style = RiffText.body.copy(fontSize = RiffImmersive.artistSize),
-                            color = RiffColors.white.copy(alpha = RiffImmersive.artistAlpha),
+                            color = RiffColors.white.copy(alpha = RiffImmersive.artistAlpha), maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.riffClickable(role = Role.Button, label = "View artist", hover = HoverKind.None) {
                                 // Owner, 21 November 2026: the player gets out of the way, so the artist's page is in front.
                                 onClose()
