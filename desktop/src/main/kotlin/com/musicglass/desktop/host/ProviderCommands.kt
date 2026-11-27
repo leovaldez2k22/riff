@@ -232,13 +232,39 @@ internal class ProviderCommands(private val host: HostContext) {
                     ?: request.radioVideoId?.let { provider.recommendations(it, request.cursor) }
                     ?: provider.catalog(request.id, request.cursor, request.params)
             }
+            // Lag audit Fix 4: show the saved page at once on initial open, then refresh in the background.
+            val initialCached = if (command.cursor == null) runCatching {
+                cache?.get(cacheOwner, key, null)?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload)) }
+            }.getOrNull() else null
+            if (initialCached != null && accounts.isCurrent(token)) {
+                enqueue {
+                    if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
+                        mutableState.value = snapshot.copy(
+                            catalogArtwork = initialCached.artworkUrl ?: snapshot.catalogArtwork,
+                            catalogSubtitle = initialCached.subtitle,
+                            catalogHeaderSongCount = initialCached.headerSongCount,
+                            catalogSections = initialCached.sections,
+                        )
+                        showCatalogNavigation(
+                            token,
+                            initialCached.title.ifBlank { "Discover" },
+                            if (initialCached.cards.isEmpty()) PageState.Empty else PageState.Ready(initialCached.cards, initialCached.next, cached = true),
+                        )
+                    }
+                }
+            }
             try {
                 val page = load(command)
                 if (!accounts.isCurrent(token)) return@launch
                 page.raw?.let { runCatching{cache?.put(cacheOwner, key, command.cursor, it, page.next)} }
                 enqueue {
                     if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
-                        mutableState.value=snapshot.copy(catalogArtwork=page.artworkUrl?:snapshot.catalogArtwork,catalogSubtitle=page.subtitle,catalogHeaderSongCount=if(command.cursor==null)page.headerSongCount else snapshot.catalogHeaderSongCount,catalogSections=mergeHomeSections(snapshot.catalogSections,page.sections))
+                        mutableState.value=snapshot.copy(
+                            catalogArtwork=page.artworkUrl?:snapshot.catalogArtwork,
+                            catalogSubtitle=page.subtitle,
+                            catalogHeaderSongCount=if(command.cursor==null)page.headerSongCount else snapshot.catalogHeaderSongCount,
+                            catalogSections=if(command.cursor==null)page.sections else mergeHomeSections(snapshot.catalogSections,page.sections),
+                        )
                         showCatalogNavigation(token, page.title.ifBlank { "Discover" },
                             if (page.cards.isEmpty() && existing.isEmpty()) PageState.Empty else PageState.Ready(existing + page.cards, page.next))
                     }
@@ -251,11 +277,10 @@ internal class ProviderCommands(private val host: HostContext) {
             } catch (error: Exception) {
                 if (!accounts.isCurrent(token)) return@launch
                 if(error is MusicSessionRefused&&lease!=null)accountRuntime.checkSession(token, forced = true)
-                val saved = cache?.get(cacheOwner, key, command.cursor)
-                val page = saved?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload)) }
+                val page = initialCached ?: runCatching { cache?.get(cacheOwner, key, command.cursor)?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload)) } }.getOrNull()
                 enqueue {
                     if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
-                        showCatalogNavigation(token, snapshot.catalogTitle,
+                        showCatalogNavigation(token, page?.title?.ifBlank { snapshot.catalogTitle } ?: snapshot.catalogTitle,
                             if (page != null) PageState.Ready(existing + page.cards, page.next, true)
                             else if (error is ProviderUnavailableException) PageState.Unsupported(error.message.orEmpty())
                             else PageState.Failed(if(lease!=null&&classifyProviderFailure(error)==ProviderFault.Unknown)"Account collection could not be loaded."else providerErrorMessage(error), true, offline = isOfflineFailure(error)))
