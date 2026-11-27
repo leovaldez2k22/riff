@@ -28,6 +28,7 @@ Dev run with the FPS log (`run2.log`), driven by computer use at 150 %.
 1.2 **Account switch and return mid-song** (46abd89f, last untested part): play a Home song to about 0:40, switch to the other saved account with Switch (no sign-in), switch back; the position and dock time continue and the queue belongs to the right account. Stops if any sign-in page appears.
 1.3 **Keyboard-only journey** (Task 11.6): Tab/Shift+Tab, arrows, Enter, Escape, Shift+F10 through sidebar, Home, Search, Library, the full player, queue and Settings; focus is always visible and nothing traps it. Reduced motion on and off.
 1.4 **Downloaded lyrics** (lines 305–307), network on: download one public song with synced lyrics, check the lyrics without playing, run the disposable-cache cleanup in Settings, then check lyrics and Search → Lyrics phrase search still work. Export it as tagged M4A and read the lyrics tag with a small Python atom reader (no new library). The offline part of 305 is left for the morning.
+1.4b **Offline lyrics** (line 305's offline half; owner's permission, 27 November, to turn Wi-Fi off and on). Run first in the night, while the owner may still be awake. Turning Wi-Fi off also cuts Claude off, so the offline window is one script: it saves the current Wi-Fi profile name, runs `netsh wlan disconnect` (no admin, no setting changed), restarts Riff offline (`--offline` dev run), opens the downloaded song's lyrics with fixed keys, screenshots every 10 s to the scratchpad, and reconnects with `netsh wlan connect` after at most 4 minutes, in a `finally`. A second, separate process reconnects at 6 minutes in case the first dies. Claude reads the screenshots after reconnecting. If Windows reconnects by itself before Riff has opened, the window is retried once, then left to the owner.
 1.5 Two **station display** findings re-checked and screenshotted before the fixes: the full player's `0:00 / -0:00` on a station and the station menu's "Save on this PC".
 
 ## Stage 2 — Station display fixes (00:30–01:30)
@@ -62,7 +63,7 @@ Check `local-fonts/Satoshi-Variable.ttf` against the SHA-256 in `sbom.md`; `:des
 
 ## Left for the owner (not run tonight)
 
-- Offline half of the downloaded-lyrics check (network off).
+- Offline half of the downloaded-lyrics check only if Stage 1.4b could not get a clean offline window.
 - Any Phase 4 / 5.13 / 6–8 screen or listening session Stage 4.2 finds still open.
 - Clean-VM work: file associations (11.2), install helper and rollback (11.5), MSI install, non-ASCII profile, data move, offline first run, Start menu, uninstall.
 - Code-signing certificate and MSI signing, update host and manifest key, revocation policy.
