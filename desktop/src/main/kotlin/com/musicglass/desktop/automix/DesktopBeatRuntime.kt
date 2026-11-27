@@ -6,9 +6,13 @@ import java.security.MessageDigest
 import java.util.concurrent.*
 import kotlinx.coroutines.CancellationException
 
-/** Shared CPU-only options for the two approved Android models. */
+/**
+ * Shared CPU-only options for the two approved Android models. The CPU arena is off: with it on, ONNX Runtime kept
+ * the peak of each run (about 665 MB for a 1,500-frame beat run) until the session closed, which held the audio worker
+ * near 1.05 GB after the first streamed track change. Off, a run adds about 2 MB at the same speed (28 November 2026).
+ */
 internal fun desktopCpuOrtSession(env:OrtEnvironment,threads:Int,load:(OrtSession.SessionOptions)->OrtSession):OrtSession =
-    OrtSession.SessionOptions().use{options->options.setIntraOpNumThreads(threads);options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);load(options)}
+    OrtSession.SessionOptions().use{options->options.setIntraOpNumThreads(threads);options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);options.setCPUArenaAllocator(false);load(options)}
 
 /** Owned, real CPU session using exactly Android's approved model/front end and two inference threads. */
 internal class DesktopBeatRuntime:BeatLogits,AutoCloseable {
