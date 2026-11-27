@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
@@ -116,8 +117,13 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                 }
 
                 // The five destinations, then the divider and every playlist. One lens spans both.
-                Box(Modifier.fillMaxWidth().weight(1f, fill = false).onGloballyPositioned { listOrigin = it.boundsInWindow().topLeft }) {
-                    val target = bounds[selectedKey]?.translate(-listOrigin.x, -listOrigin.y)
+                Box(Modifier.fillMaxWidth().weight(1f, fill = false).clipToBounds().onGloballyPositioned { listOrigin = it.boundsInWindow().topLeft }) {
+                    // Owner, 27 November 2026: the lens stayed behind once its row scrolled out of the list, because a
+                    // row that leaves the list stops reporting its bounds. Its height and place come from the list's own
+                    // layout instead (no lens when the row is not laid out), and the box clips it at the list's edge.
+                    val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == selectedKey }
+                    val target = item?.let { row -> bounds[selectedKey]?.let { seen -> sidebarLensTarget(seen.left - listOrigin.x,
+                        seen.right - listOrigin.x, row.offset, row.size) } }
                     if (target != null) {
                         // While the list scrolls the lens must stay on its row rather than glide after it.
                         RiffSidebarLens(listOf(target), 0, snap = listState.isScrollInProgress)
@@ -198,6 +204,10 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
         }
     }
 }
+
+/** The lens over a laid-out sidebar row: its horizontal edges as last measured, its vertical place from the list. */
+internal fun sidebarLensTarget(left: Float, right: Float, offset: Int, size: Int): Rect =
+    Rect(left, offset.toFloat(), right, (offset + size).toFloat())
 
 /** Library's sub-pages all count as Library; a detail page selects nothing unless its playlist is a sidebar row. */
 private val LIBRARY_PAGES = setOf(WorkspaceRoute.Library, WorkspaceRoute.Downloads, WorkspaceRoute.Encore,
