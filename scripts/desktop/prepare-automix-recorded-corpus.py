@@ -11,7 +11,9 @@ output.mkdir(parents=True, exist_ok=True)
 sdk = next(p for p in (root / ".toolchain/desktop-native/ffmpeg-8.1-lgpl-shared").iterdir() if p.is_dir())
 windows = {row["n"]: row for row in json.loads((source_root / "windows.json").read_text(encoding="utf-8"))}
 manifest = []
-for number, part in ((0, "tail"), (0, "head"), (1, "head")):
+# 25.tail -> 21.head (Song 2 into Give Me Everything, both 130 BPM, no fade): the owner's pick on 27 November 2026 for a
+# beat-aligned Automix blend, since 0.tail fades out and takes the fade branch.
+for number, part in ((0, "tail"), (0, "head"), (1, "head"), (25, "tail"), (21, "head")):
     source = source_root / f"{number}.{part}.pcm"
     data = source.read_bytes()
     if not data or len(data) % 4:
@@ -27,4 +29,4 @@ for number, part in ((0, "tail"), (0, "head"), (1, "head")):
                      "encodedSha256": hashlib.sha256(target.read_bytes()).hexdigest()})
 (output / "manifest.json").write_text(json.dumps({"scope": "Real owner-selected recording excerpts, not full recordings; unshipped acceptance only",
                                                   "rate": 48000, "channels": 2, "inputs": manifest}, indent=2), encoding="utf-8")
-print("Prepared three actual recorded FLAC excerpts with source/encoded SHA-256 provenance")
+print("Prepared five actual recorded FLAC excerpts with source/encoded SHA-256 provenance")
