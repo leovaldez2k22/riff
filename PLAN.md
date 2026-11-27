@@ -1923,7 +1923,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Includes the reference images in `references/manifest.md` and matched Android captures. Physical displays and mixed DPI stay HELD if the equipment isn't available, never waived by inference.
   - **Verification Step:** Each item has evidence or a recorded hold.
 
-- **[ ] Task 11.8: Final soak**
+- **[x] Task 11.8: Final soak**
   - **Goal:** Eight hours on the final protocol.
   - **Files to Create / Modify / Delete:** Modify `docs/desktop/phase-3-status.md`.
   - **Key Classes, Interfaces & Signatures:** None.
@@ -1933,6 +1933,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** `PASS`, with 0 unexplained underruns and flat heap and handle trends. The earlier pass was 28,862 s on protocol 2.5.
   - **Run 1, 26 November 2026:** stopped at 18,169 s (16:24) with "No genuine hardware progress for 15 seconds": Windows reported the audio endpoint unavailable and Riff paused as designed. 0 underruns; handles flat at 726. Evidence kept as `evidence-2026-11-26-fail`.
   - **Run 2, 27 November 2026, 00:43–08:45 (owner's "start the soak again"; Windows Update paused to 28 November):** the full 28,800 s ran. Every audio check passed: 0 underruns, hardware playback covered the run, worker handles 686 → 726 (flat at 724–727 after the first 35 minutes; limit +64), worker heap peak 183 MB (limit 256) with no upward trend, host heap peak 37 MB; 7,597 song changes, 160 blend changes, 1,690 seeks. It still wrote `FAIL: Only 2870 queue edits in 28800 s`, a harness defect: the edit timer re-armed at "now + 10 s", so it drifted about 0.3% behind the 2,878 the check required. Fixed: a fixed 10 s cadence and a 1% allowance. Whether run 2 counts as the pass or needs a re-run is the owner's call.
+  - **Accepted 27 November 2026 (owner: "Yes, accept it"):** run 2 is the Task 11.8 pass on `riff-audio/2.25`. Any later audio change still requires a re-run.
 
 - **[ ] Task 11.9: Release candidate**
   - **Goal:** Everything the owner needs to publish.
