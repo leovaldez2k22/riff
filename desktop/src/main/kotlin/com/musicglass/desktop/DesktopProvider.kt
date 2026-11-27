@@ -76,7 +76,8 @@ internal class DesktopProvider(
     }
     private val store = RemotePlayerConfigStore(client, config)
     private val cipher = YouTubeCipherService(client, store)
-    private val extractor = InnerTubeExtractor(YtConfigParserImpl(client, tube, store), cipher, tube)
+    private val configParser = YtConfigParserImpl(client, tube, store)
+    private val extractor = InnerTubeExtractor(configParser, cipher, tube)
     private fun quality(download:Boolean):AudioQuality{
         val cost=if(download)WindowsNetworkCost.Result(null)else networkCost()
         return policy().checked().quality(cost,download).also{onSelection?.invoke(it,cost,download)}
@@ -360,6 +361,41 @@ internal class DesktopProvider(
                 streamIndex(directory).put(scopeTag,videoId,selectedQuality.name,DesktopCachedStreamEntry(key,length,duration.coerceAtLeast(0),it.loudnessDb))
         }
     }
+    /**
+     * Desktop live streams (owner, 27 November 2026): a station is asked for as the phone asks (live, video allowed, HLS
+     * allowed, no SABR), and its manifest is prepared with the same challenge solver. The song lookup above is unchanged.
+     */
+    suspend fun openLive(videoId:String):CachedByteSource {
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
+        var headers:Map<String,String> = emptyMap()
+        suspend fun audioPlaylist():java.net.URI {
+            val (manifest,sent)=liveManifest(videoId);headers=sent
+            val master=java.net.URI(manifest)
+            return pickLiveAudioPlaylist(master,liveFetch(master,sent,2L*1024*1024).toString(Charsets.UTF_8),saveData=policy().dataSaver)
+        }
+        val first=withContext(Dispatchers.IO){audioPlaylist()}
+        return LiveHlsByteSource(first,{uri,max->liveFetch(uri,headers,max)},renew={audioPlaylist()})
+    }
+    private suspend fun liveManifest(videoId:String):Pair<String,Map<String,String>> = try{withTimeout(60_000){
+        val hints=com.metrolist.innertubex.extraction.ContentHints(wantVideo=true,isLive=true)
+            .withStreamCapabilities(allowHls=true,allowSabr=false,allowBoundedRange=false)
+        prepareCipher()
+        val excluded=desktopSongExclusions(musicSession==null,false)
+        val stream=(if(extractOverride!=null)extractOverride.invoke(videoId,AudioQuality.LOW)
+            else extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=AudioQuality.LOW))
+            ?:throw java.io.IOException("This station is not live right now")
+        val hls=stream.mimeType?.contains("mpegurl",true)==true||stream.audioUrl.contains(".m3u8")
+        System.err.println("RIFF_LIVE_LOOKUP client=${stream.clientName} hls=$hls")
+        if(!hls)throw java.io.IOException("This station is not live right now")
+        prepareLiveManifest(stream.audioUrl){challenge->
+            val config=try{configParser.fetchConfig(videoId,false)}catch(_:IllegalStateException){configParser.fetchEmbeddedConfig(videoId,false)}
+            val challengeUrl="https://manifest.googlevideo.com/videoplayback?n=$challenge"
+            fun n(url:String?)=url?.let{u->java.net.URI(u).rawQuery?.split('&')?.firstOrNull{it.startsWith("n=")}?.removePrefix("n=")}
+            n(cipher.processFormats(config.playerUrl,listOf(com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format(itag=0,url=challengeUrl,mimeType="application/x-mpegURL"))).firstOrNull()?.url)
+                ?.takeIf{it!=challenge}?:n(cipher.processNParameter(config.playerUrl,challengeUrl))
+        } to stream.headers
+    }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(60_000)}
+    catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     private fun streamIndex(directory:File)=DesktopCachedStreamIndex.at(File(directory,"stream-index-v1.tsv"))
     /**
      * Startup speed plan Phase 3 (25 November 2026): a song whose first verified block is on disk opens from disk, before
