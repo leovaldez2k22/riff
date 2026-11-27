@@ -3,7 +3,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.BlendMode
@@ -30,15 +30,25 @@ internal fun edgeFadeStops(peak:Float,color:Color=Color.Black):Array<Pair<Float,
     val x=index/(EDGE_FADE_STOPS-1f);val left=1f-x
     x to color.copy(alpha=peak*left*left*(3f-2f*left))
 }
+private val TOP_EDGE_FADE_STOPS: Array<Pair<Float, Color>> = edgeFadeStops(RiffEdgeFade.topPeak)
+private val BOTTOM_EDGE_FADE_STOPS: Array<Pair<Float, Color>> =
+    edgeFadeStops(RiffEdgeFade.bottomPeak).map { (x, color) -> (1f - x) to color }.reversed().toTypedArray()
+
 /**
  * Fades the content's own alpha at the edges, as the lyrics panel does, so the ambient backdrop shows through. Painting
  * black over the content (before recovery R1.9) left dark bands above and below every scrolling stage.
  */
-internal fun Modifier.riffEdgeFade():Modifier=graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}.drawWithContent {
-    drawContent()
+internal fun Modifier.riffEdgeFade():Modifier=graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}.drawWithCache {
     val top=RiffEdgeFade.topExtra.toPx().coerceAtMost(size.height/4)
     val bottom=RiffEdgeFade.bottomHeight.toPx().coerceAtMost(size.height/4)
-    drawRect(Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak),startY=0f,endY=top),size=androidx.compose.ui.geometry.Size(size.width,top),blendMode=BlendMode.DstOut)
-    drawRect(Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.bottomPeak).map {(x,color)->(1f-x) to color}.reversed().toTypedArray(),startY=size.height-bottom,endY=size.height),
-        topLeft=androidx.compose.ui.geometry.Offset(0f,size.height-bottom),size=androidx.compose.ui.geometry.Size(size.width,bottom),blendMode=BlendMode.DstOut)
+    val topBrush=Brush.verticalGradient(*TOP_EDGE_FADE_STOPS,startY=0f,endY=top)
+    val bottomBrush=Brush.verticalGradient(*BOTTOM_EDGE_FADE_STOPS,startY=size.height-bottom,endY=size.height)
+    val topSize=androidx.compose.ui.geometry.Size(size.width,top)
+    val bottomTopLeft=androidx.compose.ui.geometry.Offset(0f,size.height-bottom)
+    val bottomSize=androidx.compose.ui.geometry.Size(size.width,bottom)
+    onDrawWithContent {
+        drawContent()
+        drawRect(topBrush,size=topSize,blendMode=BlendMode.DstOut)
+        drawRect(bottomBrush,topLeft=bottomTopLeft,size=bottomSize,blendMode=BlendMode.DstOut)
+    }
 }

@@ -76,19 +76,20 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                 .riffClickable(label=card.title,onClick=action)
                 .semantics{contentDescription=card.title}
                 .testTag("tile:${card.title}")) {
-                // The tile's own artwork, recorded for the glass play circle over it.
-                val surfaces=rememberSurfaceBackdrops(1)
+                // Lag audit Fix 5 (27 November 2026): only allocate the surface backdrop while the glass play circle is shown.
+                val needsGlassPlay=(shown||playAlpha>0f)&&card.videoId!=null
+                val surfaces=if(needsGlassPlay)rememberSurfaceBackdrops(1)else null
                 Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
                     .semantics{contentDescription="artwork:${card.title}"}
                     .testTag(if(round) "tile_artwork_round:${card.title}" else "tile_artwork:${card.title}")) {
-                    Box(Modifier.matchParentSize().kyantBackdropSource(surfaces.parts[0])) {
+                    Box(Modifier.matchParentSize().then(if(surfaces!=null)Modifier.kyantBackdropSource(surfaces.parts[0])else Modifier)) {
                         Box(Modifier.matchParentSize().background(RiffColors.white.copy(alpha=RiffHome.placeholder)))
                         Box(Modifier.matchParentSize().trackArtwork(card.song(owner)))
                         if(shown)Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=RiffHome.hoverDarken)))
                     }
                     // R4.13 (G25): a live station or video carries the phone's solid pink LIVE badge.
                     if(card.kind==CatalogKind.Live)RiffLiveBadge(card.title,Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap))
-                    if(playAlpha>0f)Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.item)
+                    if(playAlpha>0f&&surfaces!=null)Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.item)
                         .size(RiffHome.hoverPlay).grafics(playAlpha,playScale)) {
                         RiffTooltip("Play ${card.title}") { CompositionLocalProvider(LocalSurfaceBackdrops provides surfaces) {
                             Box(Modifier.fillMaxSize().clip(CircleShape).riffGlass(RiffGlassRole.Pill,CircleShape)
