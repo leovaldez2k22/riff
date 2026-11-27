@@ -47,13 +47,13 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
     private fun budget(used:Long=used()):Long=(keepFreeBytes?.let{(used+usableSpace()-it).coerceAtLeast(0)}?:budgetProvider?.invoke()?:budget).also{require(it>=0)}
     data class Block(val total:Long,val bytes:ByteArray)
     fun read(index:Long):Block?=synchronized(GUARD){
-        require(index in 0..511)
+        require(index in 0 until MAX_STREAM_BLOCKS)
         val file=File(directory,"$index.block");if(!file.isFile)return null
         try{
             require(file.length() in 89..262232)
             java.io.DataInputStream(file.inputStream().buffered()).use{input->
                 require(input.readInt()==0x52414232);val identity=ByteArray(32);input.readFully(identity);require(MessageDigest.isEqual(identity,representationHash)&&input.readLong()==index)
-                val total=input.readLong();val count=input.readInt();require(total in 1..134217728&&count==minOf(262144L,total-index*262144).toInt()&&count>0)
+                val total=input.readLong();val count=input.readInt();require(total in 1..MAX_STREAM_BYTES&&count==minOf(262144L,total-index*262144).toInt()&&count>0)
                 val hash=ByteArray(32);input.readFully(hash);val data=ByteArray(count);input.readFully(data);require(input.read()==-1)
                 require(MessageDigest.isEqual(hash,MessageDigest.getInstance("SHA-256").digest(data)))
                 file.setLastModified(System.currentTimeMillis());directory.setLastModified(System.currentTimeMillis());Block(total,data)
@@ -61,7 +61,7 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         }catch(_:Exception){file.delete();null}
     }
     fun write(index:Long,total:Long,bytes:ByteArray)=synchronized(GUARD){global{
-        require(index in 0..511&&total in 1..134217728&&bytes.size==minOf(262144L,total-index*262144).toInt())
+        require(index in 0 until MAX_STREAM_BLOCKS&&total in 1..MAX_STREAM_BYTES&&bytes.size==minOf(262144L,total-index*262144).toInt())
         read(index)?.let{check(it.total==total&&it.bytes.contentEquals(bytes)){"Cached media representation changed"};return@global}
         // Audit O1 (22 November 2026): every write walked the whole cache twice. The size is now counted as it grows,
         // walked again every [RECOUNT_NANOS], and eviction runs only when the cache nears its limit.
