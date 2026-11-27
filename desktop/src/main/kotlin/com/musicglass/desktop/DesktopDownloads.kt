@@ -120,6 +120,14 @@ internal class DesktopDownloads(
         exportLeases[key]=(exportLeases[key]?:0)+1
         DownloadExportLease(source){synchronized(guard){val n=(exportLeases[key]?:1)-1;if(n==0)exportLeases.remove(key)else exportLeases[key]=n};wake.trySend(Unit)}
     }
+    /**
+     * Night 27 November 2026: a song saved from a Home tile carries no length, and the lyric lookup skips a song whose
+     * length is 0, so its download never kept lyrics. The stream knows the length; keep it on the record when it is missing.
+     */
+    private fun recordMissingLength(job:DownloadJob,durationMs:Long){
+        if(durationMs<=0L)return
+        runCatching{store.get(job.scope,job.trackId)?.takeIf{it.durationMs<=0L}?.let{store.upsert(it.copy(durationMs=durationMs))}}
+    }
     private fun notifyCompleted(job:DownloadJob){store.get(job.scope,job.trackId)?.let{track->runCatching{completed(track){lease(job.scope to job.trackId)}}}}
     /** False while the job's download folder (an unplugged drive, say) cannot be reached. */
     private fun storageReachable(job:DownloadJob)=locations.folder(job.scope,job.trackId).isDirectory
@@ -172,6 +180,7 @@ internal class DesktopDownloads(
             if(final.exists())Files.delete(final.toPath())
             val source=if(openPlaybackSource!=null&&original.trackId in playbackRoute)openPlaybackSource.invoke(id)else openSource(id)
             val sourceLoudness=validLoudnessDb(source.loudnessDb)
+            val sourceDurationMs=source.durationMs
             source.use { input->runInterruptible(Dispatchers.IO){
                 val total=input.length()
                 if(total>maximumTrackBytes)throw DownloadFailure("TRACK_TOO_LARGE")
@@ -220,6 +229,7 @@ internal class DesktopDownloads(
                 check(repository.change(receipt.copy(state=DownloadState.Complete),setOf(DownloadState.Verifying)))
                 checkpoint(DownloadCheckpoint.AFTER_COMPLETE)
             }
+            recordMissingLength(original,sourceDurationMs)
             notifyCompleted(original)
         }catch(cancel:CancellationException){
             repository.get(original.scope,original.trackId)?.let{job->repository.change(job.copy(state=DownloadState.Paused),setOf(DownloadState.Resolving,DownloadState.Transferring))}
