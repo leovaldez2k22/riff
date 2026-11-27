@@ -172,7 +172,7 @@ class DesktopCacheReductionTest {
         assertEquals(100L * 1024 * 1024, ARTWORK_DISK_LIMIT_BYTES)
         val dataRoot = temp.newFolder("riff-storage-ui")
         File(dataRoot, "lyrics").apply { mkdirs(); File(this, "a.lrc").writeText("[00:01.00]hello") }
-        File(dataRoot, "artwork").apply { mkdirs(); File(this, "cover.png").writeBytes(ByteArray(2048)) }
+        File(dataRoot, "cover-art").apply { mkdirs(); File(this, "cover.png").writeBytes(ByteArray(2048)) }
         val sizes = measureDesktopStorage(dataRoot, downloadCount = 4, downloadBytes = 24_000_000L)
         assertEquals(4, sizes.downloads)
         assertTrue(sizes.lyricsBytes > 0L)

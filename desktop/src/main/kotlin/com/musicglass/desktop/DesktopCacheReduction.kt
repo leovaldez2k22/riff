@@ -204,7 +204,9 @@ internal fun measureDesktopStorage(
     val cacheBytes = entries.sumOf { it.bytes }
     val singBytes = folderBytes(File(root, "sing"))
     val lyricsBytes = folderBytes(File(root, "lyrics"))
-    val artworkBytes = folderBytes(File(root, "artwork"))
+    // Owner pass, 27 November 2026: covers live in "cover-art" (DesktopLibraryController); "artwork" never existed, so
+    // Storage always read 0 B while about 100 MB of covers were kept.
+    val artworkBytes = folderBytes(File(root, "cover-art")) + folderBytes(File(root, "artwork-incoming"))
     val automixBytes = folderBytes(File(root, "automix"))
     val otherBytes = (folderBytes(audioDir) - cacheBytes).coerceAtLeast(0L) + automixBytes
     return DesktopStorageSizes(

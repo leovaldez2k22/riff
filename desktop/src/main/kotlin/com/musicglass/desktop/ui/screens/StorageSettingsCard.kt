@@ -33,7 +33,7 @@ internal fun StorageSettingsCard(
     downloadCount: Int = 0,
     downloadBytes: Long = 0L,
     onOpenDownloads: () -> Unit = {},
-    onClearArtwork: () -> Unit = { File(dataRoot, "artwork").listFiles()?.forEach { if (it.isFile) it.delete() } },
+    onClearArtwork: () -> Unit = { File(dataRoot, "cover-art").listFiles()?.forEach { if (it.isFile) it.delete() } },
     onClearSing: () -> Unit = {},
     onNotice: (String) -> Unit = {},
 ) {

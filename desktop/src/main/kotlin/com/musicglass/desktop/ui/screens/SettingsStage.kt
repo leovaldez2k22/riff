@@ -53,7 +53,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
             if(section==SettingsSection.DataTransfer){DataTransferStage(transfer,dispatch,contentModifier);return}
             if(section==SettingsSection.WifiSync){WifiSyncStage(wifiSync,dispatch,contentModifier,resumeOutput=state.resumeOutput,pauseOnMute=state.pauseOnMute);return}
             // Owner, 22 November 2026: compact, as on the phone: cards beside and under each other, not one per row.
-            RiffStaggeredGrid(RiffRevamp.settingsColumn,contentModifier) {
+            RiffCardColumns(RiffRevamp.settingsColumn,contentModifier) {
                 if(!embedded)wideItem{RiffText(section.label,style=RiffPage.title,modifier=Modifier.riseIn(0))}
                 when(section) {
                     SettingsSection.DataTransfer,SettingsSection.Scrobbling,SettingsSection.WifiSync->Unit
@@ -217,7 +217,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         item{AllSilenceCard(state.skipAllSilence,dispatch)}
                         item{EndSilenceCard(state.skipEndSilence,dispatch)}
                         item{SettingsCard("Playback speed") {PlaybackSpeedControls()}}
-                        item{SettingsCard("Sleep timer") {SleepTimerTools()}}
+                        item{SettingsCard("Sleep timer") {SleepTimerTools(labelled=false)}}
                         item{SettingsCard("Mute behavior") {
                             RiffTooltip("Muting Windows pauses; unmuting resumes") {
                                 RiffSwitchRow("Pause on mute",state.pauseOnMute,{dispatch(DesktopCommand.SetRouteOptions(state.resumeOutput,it))})

@@ -106,8 +106,10 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         RiffSwitchRow("Public search suggestions",state.searchSuggestionsEnabled,{host.dispatch(DesktopCommand.SetSearchSuggestions(it))})
         RiffSwitchRow("Save listening history",prefs.saveHistory,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(saveHistory=it)))})
         val retentions=listOf(30,90,365,0)
-        RiffChipGroup(retentions.map{if(it==0)"Forever"else"$it days"},retentions.indexOf(prefs.retentionDays).coerceAtLeast(0),
-            {host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(retentionDays=retentions[it])))})
+        // Owner pass, 27 November 2026: at 150 % scale the chips ran past the card and hid "Forever"; the segmented
+        // control shares the card's width, as Night mode's does.
+        RiffSegmented(retentions.map{if(it==0)"Forever"else"$it days"},retentions.indexOf(prefs.retentionDays).coerceAtLeast(0),
+            {host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(retentionDays=retentions[it])))},tag="settings-history-retention")
         RiffTooltip("Sends artist names to MusicBrainz on unmetered connections") {
             RiffSwitchRow("Find genres for your artists",prefs.genreLookup,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(genreLookup=it)))})
         }
@@ -133,7 +135,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     }
 }
 
-@Composable internal fun SleepTimerTools(remote: Boolean = false){
+@Composable internal fun SleepTimerTools(remote: Boolean = false, labelled: Boolean = true){
     val host=LocalDesktopHost.current?:return
     val state by host.state.collectAsState()
     var fade by remember{mutableLongStateOf(if(state.sleep.mode==SleepMode.Off)15000L else state.sleep.fadeMs)}
@@ -147,14 +149,16 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween){
             Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)){
-                RiffText("SLEEP TIMER", style=RiffText.subtitle, color=RiffColors.muted)
+                // Owner pass, 27 November 2026: the Settings card already says "Sleep timer"; only the player's menu needs it.
+                if(labelled)RiffText("SLEEP TIMER", style=RiffText.subtitle, color=RiffColors.muted)
                 if (state.sleep.mode == SleepMode.Deadline) {
                     val left = ((state.sleep.deadlineMs - System.currentTimeMillis()).coerceAtLeast(0) + 59999) / 60000
                     RiffText("$left min left", style=RiffText.rowTitle, color=RiffColors.white)
                 }
                 RiffText(when(state.sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(state.sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${counted(state.sleep.songsLeft, "song")} left";SleepMode.Queue->"Stops at the end of this queue"}, style=RiffText.subtitle, color=RiffColors.muted)
             }
-            RiffButton("Turn off",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet,enabled=state.sleep.mode!=SleepMode.Off)
+            // A greyed "Turn off" beside "Off" read as a broken button; it shows only while a timer runs.
+            if(state.sleep.mode!=SleepMode.Off)RiffButton("Turn off",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet)
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
             if (!remote) {
