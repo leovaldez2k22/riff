@@ -335,8 +335,8 @@ Perform these after Phase 3 implementation/headless completion; do not start the
 
 Ported behind fake-provider tests only (`StreamHintsTest`); none of it has been played on a real account.
 
-- [ ] Signed-out song: plays to the end with VISIONOS_SABR excluded (Android: that client's tokenless SABR stops after its first segment).
-- [ ] Signed-in song, Premium account, High quality: after the first 774 or 141 answer, later lookups ask with the Premium hint and still play; a non-Premium account never records Premium.
+- [x] Signed-out song: plays to the end with VISIONOS_SABR excluded (Android: that client's tokenless SABR stops after its first segment). **Passed 27 November 2026:** the owner says every song played; the log showed VISIONOS_SABR excluded on all five signed-out lookups.
+- [ ] Signed-in song, Premium account, High quality: **27 November 2026:** the owner's account is not Premium, and no lookup recorded Premium (the non-Premium half passes); the Premium half needs a Premium account. after the first 774 or 141 answer, later lookups ask with the Premium hint and still play; a non-Premium account never records Premium.
 - [x] Any song: no lookup now picks an HLS answer (desktop has no HLS player, so it could only have failed). **Seen 27 November 2026:** seven live lookups (five signed out, two signed in) all logged `hls=false`.
   - **Live streams stay out of 0.40.0 (owner, 27 November 2026):** adding an HLS player changes the audio path, which would need another 8-hour soak; the owner declined that. Live tracks (shown 0:00) still cannot play on the desktop; the phone plays them. Revisit after 0.40.0.
 - [ ] Android also turns off SABR for signed-in songs and bounded-range answers outside downloads. **Owner, 23 November: the desktop does the same** (PLAN.md D33, Task 13.11). Narrowing them needs a live signed-in check first.
@@ -348,7 +348,7 @@ Ported behind fake-provider tests only (`StreamHintsTest`); none of it has been 
 Each is covered by offscreen or fake-provider tests only.
 
 - [ ] Sign-in while changing account: with a Google session already cached, Riff does not finish by itself; it finishes once Google's account page has loaded in this attempt and YouTube Music's home page follows, or with Continue to Riff (`AccountScreenTest`; unverified on a real account).
-- [ ] Podcasts: each genre chip other than For you shows that genre's shows, and an account change keeps the chosen chip (`SignedInFeedTest`; live results unverified).
+- [ ] Podcasts: each genre chip other than For you shows that genre's shows, and an account change keeps the chosen chip (`SignedInFeedTest`; live results unverified). **27 November 2026:** the owner saw Tech fall back to For you after switching account on the Account page, because the page forgot its chip when it was left and then reloaded For you. The host now keeps the chip (`HostSnapshot.podcastGenre`); recheck on screen.
 - [ ] Radio: an automatic round adds at most 6 recommendations and stops once the queue holds 80 entries, as Android (queue suites; not heard on a long session).
 - [x] Owner screen check (Stage 5B, visual change): an empty queue shows the shared empty card "Nothing up next" with a Show history button in the queue panel, in place of the muted line. **Owner, 23 November: keep the card** (PLAN.md D35).
 - [ ] Owner screen check: page, section and shelf titles are screen-reader headings on the nine main pages (`AccessibilityAuditTest`), so NVDA's H key moves between them. The night's NVDA pass could not drive the window; unattended, NVDA announced "Riff" then "unknown", so nothing has focus at start. **Owner, 23 November:** the first sidebar entry takes focus at start (Task 13.15); the NVDA journey is later and optional (D38).
