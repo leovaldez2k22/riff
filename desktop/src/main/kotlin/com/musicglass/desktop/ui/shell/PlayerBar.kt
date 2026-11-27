@@ -299,7 +299,8 @@ internal fun PlayerBar(
 @Composable
 private fun BarTime(position: State<Long>, durationMs: Long) {
     recompositionProbe("dock-clock")
-    val ms by position
+    // Lag audit, 27 November 2026: the words change once a second, so this recomposes once a second, not ten times.
+    val ms by remember(position) { derivedStateOf { position.value / 1000L * 1000L } }
     RiffText("${formatDuration(ms)} / ${formatDuration(durationMs)}", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
 }
 
