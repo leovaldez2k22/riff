@@ -40,7 +40,8 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
 
     val token=context.accountToken
     val remote=context.accountConnected&&token!=null&&song.accountVideoId()!=null&&!song.isLive&&!song.isEpisode&&song.scope in setOf("local","guest",token.scope)
-    if(remote||song.scope in setOf("local","guest"))add(MenuAction("save",if(remote)if(context.accountLiked==true)"Unlike on YouTube Music"else"Like on YouTube Music"else when(context.saved){true->"Remove local save";false->"Save locally";null->"Save on this PC"},RiffIcons.Library,"Ctrl+L") {
+    // Night 27 November 2026: a live station is not saved on this PC (it has no length and plays only from its stream).
+    if(remote||(song.scope in setOf("local","guest")&&!song.isLive))add(MenuAction("save",if(remote)if(context.accountLiked==true)"Unlike on YouTube Music"else"Like on YouTube Music"else when(context.saved){true->"Remove local save";false->"Save locally";null->"Save on this PC"},RiffIcons.Library,"Ctrl+L") {
         // Overnight wireframe, 22 November 2026: "Toggle saved locally" was cut short beside its shortcut. Unknown state saves only.
         context.dispatch(if(remote)DesktopCommand.AccountWrite(AccountWriteAction.Like(song,context.accountLiked!=true,checkNotNull(token)))else DesktopCommand.ToggleSavedTrack(song,onlySave=context.saved==null))
     })

@@ -136,7 +136,7 @@ internal fun PlayerBar(
                 }
                 BarIcon(RiffIcons.Next, "Next", onNext, RiffPlayerBar.skipGlyph)
                 Spacer(Modifier.width(RiffDesktop.compactGap))
-                BarTime(position, currentTrack.durationMs)
+                BarTime(position, currentTrack.durationMs, currentTrack.isLive)
             }
             // Middle: artwork, title, "artist · album", like and the song's menu, centred in the space left.
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -301,10 +301,15 @@ internal fun PlayerBar(
 }
 }
 
+/** What a live station shows in place of its clock, in the dock and the full player. */
+internal const val LIVE_TIME_LABEL = "LIVE"
+
 /** "position / length", the only part of the left block that reads the clock. */
 @Composable
-private fun BarTime(position: State<Long>, durationMs: Long) {
+private fun BarTime(position: State<Long>, durationMs: Long, live: Boolean = false) {
     recompositionProbe("dock-clock")
+    // Night 27 November 2026: a live station has no length, so the dock says LIVE instead of "0:23 / 0:00".
+    if (live) { RiffText(LIVE_TIME_LABEL, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1); return }
     // Lag audit, 27 November 2026: the words change once a second, so this recomposes once a second, not ten times.
     val ms by remember(position) { derivedStateOf { position.value / 1000L * 1000L } }
     RiffText("${formatDuration(ms)} / ${formatDuration(durationMs)}", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
