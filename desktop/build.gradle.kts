@@ -202,7 +202,14 @@ kotlin.sourceSets.main { kotlin.srcDir(generateAccentPresets) }
 compose.desktop {
     application {
         mainClass = "com.musicglass.desktop.MainKt"
-        jvmArgs("--add-modules=jdk.accessibility", "-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge")
+        // Lag audit Fix 7 (27 November 2026): cap the UI JVM heap at 768 MB and let G1 return idle memory to the OS.
+        jvmArgs(
+            "--add-modules=jdk.accessibility",
+            "-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge",
+            "-Xmx768m",
+            "-XX:+UseG1GC",
+            "-XX:G1PeriodicGCInterval=30000",
+        )
         nativeDistributions {
             packageName = "Riff" // D11: the product name
             packageVersion = riffDesktopVersion
@@ -391,7 +398,11 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         val content = cfg.readText().lineSequence().filterNot { it.startsWith("java-options=-Driff.native.dir=") }.joinToString("\n") + "\njava-options=-Driff.native.dir=$" + "APPDIR/native\n"
         cfg.writeText(content)
         image.resolve("Riff.exe").copyTo(image.resolve("RiffAudioWorker.exe"), overwrite = true)
-        appDir.resolve("RiffAudioWorker.cfg").writeText(content.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.AudioWorkerMain"))
+        // Keep the soaked audio worker launcher untouched by UI heap/GC flags (Lag audit Fix 7).
+        val workerContent = content.lineSequence()
+            .filterNot { it.startsWith("java-options=-Xmx") || it.startsWith("java-options=-XX:+UseG1GC") || it.startsWith("java-options=-XX:G1PeriodicGCInterval=") }
+            .joinToString("\n") + "\n"
+        appDir.resolve("RiffAudioWorker.cfg").writeText(workerContent.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.AudioWorkerMain"))
         if (acceptanceImage) {
             image.resolve("Riff.exe").copyTo(image.resolve("RiffAcceptance.exe"), overwrite = true)
             appDir.resolve("RiffAcceptance.cfg").writeText(content.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.RiffAcceptance"))
