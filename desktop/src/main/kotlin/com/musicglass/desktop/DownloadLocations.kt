@@ -10,7 +10,7 @@ internal class DownloadLocations(private val root:File) {
     private val index=File(root,"locations.json")
     private var selected=root.canonicalPath
     private val folders=linkedMapOf<String,String>()
-    val selectedFolder:String @Synchronized get()=selected
+    val selectedFolder:String @Synchronized get()=target()
     init {
         if(index.isFile) {
             require(index.length()<=2_000_000){"Download location index is too large"}
@@ -19,13 +19,19 @@ internal class DownloadLocations(private val root:File) {
             json.getValue("jobs").jsonObject.forEach{(key,value)->require(key.matches(Regex("[a-f0-9]{64}")));folders[key]=value.jsonPrimitive.content}
             require(folders.size<=2000)
         }
-        // Owner pass, 27 November 2026: the chosen folder was an old preview build's, since deleted, so every download
-        // failed to write and Retry failed again. A chosen folder that is gone falls back to Riff's own.
-        if(!File(selected).isDirectory){selected=root.canonicalPath;try{persist()}catch(_:Exception){}}
     }
+    // Owner pass, 27 November 2026: the chosen folder was an old preview build's, since deleted, so every download failed
+    // to write and Retry failed again. While the chosen folder is missing, new writes go to Riff's own; the choice itself
+    // is kept, so a drive that comes back is used again.
+    private fun target()=selected.takeIf{File(it).isDirectory}?:root.canonicalPath
     private fun key(scope:String,id:String)=com.musicglass.data.SqliteLibraryRepository.digest(scope+"\u0000"+id)
-    // A job's own folder that has since gone (nothing of it is left there) writes to the chosen one instead.
-    @Synchronized fun folder(scope:String,id:String):File{val own=folders[key(scope,id)]?:return File(root.canonicalPath);return File(own.takeIf{File(it).isDirectory}?:selected)}
+    @Synchronized fun folder(scope:String,id:String)=File(folders[key(scope,id)]?:root.canonicalPath)
+    /** Before a transfer writes: a job whose folder is missing (no file of it can be there) moves to the chosen folder. */
+    @Synchronized fun reroute(scope:String,id:String){
+        val key=key(scope,id);val own=folders[key]?:return
+        if(File(own).isDirectory)return
+        val prior=folders.toMap();folders[key]=target();try{persist()}catch(error:Exception){folders.clear();folders.putAll(prior);throw error}
+    }
     @Synchronized fun retain(jobs:Set<Pair<String,String>>) {
         val known=jobs.map{key(it.first,it.second)}.toSet()
         val old=folders.toMap()
@@ -33,7 +39,7 @@ internal class DownloadLocations(private val root:File) {
     }
     @Synchronized fun bind(scope:String,id:String) {
         val key=key(scope,id)
-        if(key !in folders){require(folders.size<2000){"Download location limit reached"};val prior=folders.toMap();folders[key]=selected;try{persist()}catch(error:Exception){folders.clear();folders.putAll(prior);throw error}}
+        if(key !in folders){require(folders.size<2000){"Download location limit reached"};val prior=folders.toMap();folders[key]=target();try{persist()}catch(error:Exception){folders.clear();folders.putAll(prior);throw error}}
     }
     @Synchronized fun select(folder:File) {
         val canonical=folder.canonicalFile

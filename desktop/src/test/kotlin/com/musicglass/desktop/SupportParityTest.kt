@@ -38,8 +38,11 @@ class SupportParityTest {
             gone.deleteRecursively()
             val restored=DownloadLocations(root)
             assertEquals(root.canonicalPath,restored.selectedFolder)
-            assertEquals(root.canonicalFile,restored.folder("guest","song"))
-            assertEquals(root.canonicalPath,DownloadLocations(root).selectedFolder,"the fallback is kept")
+            assertEquals(gone.canonicalFile,restored.folder("guest","song"),"a completed copy on a drive that is away keeps its place")
+            restored.reroute("guest","song")
+            assertEquals(root.canonicalFile,restored.folder("guest","song"),"a transfer writes to Riff's own folder")
+            gone.mkdirs()
+            assertEquals(gone.canonicalPath,DownloadLocations(root).selectedFolder,"the choice is kept for when it comes back")
         }finally{root.deleteRecursively()}
     }
     @Test fun bestSongKeepsExactArtistAndDoesNotDuplicateRecording() {

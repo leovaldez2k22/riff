@@ -29,8 +29,13 @@ internal class DesktopDownloads(
     private val maximumTrackBytes:Long=128L*1024*1024,
     private val verify:(File)->Unit=::verifyDownloadedAudio,
     private val checkpoint:(DownloadCheckpoint)->Unit={},
-    private val completed:(TrackRecord,()->DownloadExportLease)->Unit={_,_->}
+    private val completed:(TrackRecord,()->DownloadExportLease)->Unit={_,_->},
+    /** The playback route, for a song whose download route the provider refuses (HTTP 403) part-way. */
+    private val openPlaybackSource:(suspend (String)->CachedByteSource)?=null
 ):AutoCloseable {
+    // Owner pass, 27 November 2026: the download route's address was refused (403) after about 1 MB, every time, while
+    // the same song played. Such a song is fetched again, from the start, through the playback route.
+    private val playbackRoute=java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String,Boolean>())
     val repository=DownloadRepository(store)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val wake=Channel<Unit>(Channel.CONFLATED)
@@ -153,6 +158,7 @@ internal class DesktopDownloads(
     }
     private suspend fun transfer(original:DownloadJob){
         if(!repository.change(original.copy(state=DownloadState.Resolving,errorCode=null),setOf(DownloadState.Queued)))return
+        try{locations.reroute(original.scope,original.trackId)}catch(_:Exception){}
         val partial=file(original,true)
         try {
             require(original.scope==Scopes.GUEST)
@@ -164,7 +170,7 @@ internal class DesktopDownloads(
                 repository.change(current.copy(state=DownloadState.Complete,errorCode=null),setOf(DownloadState.Resolving));return
             }
             if(final.exists())Files.delete(final.toPath())
-            val source=openSource(id)
+            val source=if(openPlaybackSource!=null&&original.trackId in playbackRoute)openPlaybackSource.invoke(id)else openSource(id)
             val sourceLoudness=validLoudnessDb(source.loudnessDb)
             source.use { input->runInterruptible(Dispatchers.IO){
                 val total=input.length()
@@ -220,7 +226,15 @@ internal class DesktopDownloads(
             throw cancel
         }catch(error:Exception){
             val code=(error as? DownloadFailure)?.code?:if(error is IOException)"TRANSFER_FAILED"else"DECODE_OR_STORAGE_FAILED"
+            // Types and code locations only, never a message (it may hold a URL), as RIFF_AUDIO_FAILURE does.
+            if(error !is DownloadFailure)System.err.println("RIFF_DOWNLOAD_FAILURE code=$code status=${Regex("""^Media range HTTP (\d{3})$""").find(error.message.orEmpty())?.groupValues?.get(1)?:"-"} chain=${generateSequence(error as Throwable){it.cause}.take(6).joinToString(" > "){it.javaClass.simpleName}} at="+
+                error.stackTrace.take(14).joinToString(" < "){"${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"})
             if(code=="REPRESENTATION_CHANGED")try{Files.deleteIfExists(partial.toPath())}catch(_:IOException){}
+            if(openPlaybackSource!=null&&error is IOException&&error.message=="Media range HTTP 403"&&playbackRoute.add(original.trackId)){
+                try{Files.deleteIfExists(partial.toPath())}catch(_:IOException){}
+                repository.get(original.scope,original.trackId)?.let{job->repository.change(job.copy(state=DownloadState.Queued,bytes=0,errorCode=null),setOf(DownloadState.Resolving,DownloadState.Transferring,DownloadState.Verifying))}
+                wake.trySend(Unit);return
+            }
             repository.get(original.scope,original.trackId)?.let{job->repository.change(job.copy(state=DownloadState.Failed,errorCode=code),setOf(DownloadState.Resolving,DownloadState.Transferring,DownloadState.Verifying))}
         }
     }
