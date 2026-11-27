@@ -89,20 +89,25 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
 }
 
 @Composable internal fun RiffSongContextMenu(song:SongItem,extraActions:List<MenuAction> = emptyList(),selectionKey:String=songSelectionKey(song),openRequests:Int=0,requestAnchor:androidx.compose.ui.geometry.Rect?=null,content:@Composable ()->Unit) {
-    val selection=LocalRowSelection.current
-    val selectionActions=if(selection==null)emptyList()else listOf(MenuAction("select",if(selectionKey in selection.selected)"Unselect"else"Select"){selection.toggle(selectionKey)})
     val host=LocalDesktopHost.current
     if(host==null){content();return}
-    val observedToken by host.accounts.token.collectAsState()
-    val snapshot by host.state.collectAsState();val token=snapshot.accountToken?:observedToken;var choosing by remember {mutableStateOf(false)}
-    val eligiblePlaylists=snapshot.libraryPlaylists.filter{!song.scope.startsWith("account_")||it.scope==song.scope}
-    val choose:(()->Unit)?={choosing=true}
+    var choosing by remember {mutableStateOf(false)}
     Box {
-        RiffContextMenu(songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=snapshot.neverPlayEntries,accountToken=token,accountConnected=canLikeOnAccount(song,snapshot),accountLiked=snapshot.accountLikes[song.accountVideoId()]?:if((snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items.orEmpty().any{it.videoId==song.accountVideoId()})true else null,
-            downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},copyText=rememberSongLinkCopy(host::dispatch),saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null,
-            connectedPhones=snapshot.wifiSync.pairedPhones.filter{it.id in snapshot.wifiSync.connectedPhoneIds}))+selectionActions+extraActions,openRequests,requestAnchor,content)
+        // Lag audit, 27 November 2026: the host state is read and the actions built only while this menu is open.
+        RiffLazyContextMenu(openRequests,requestAnchor,{songMenuActions(host,song,extraActions,selectionKey){choosing=true}},content)
         if(choosing)PlaylistChooser(song,{choosing=false},host::dispatch)
     }
+}
+
+@Composable private fun songMenuActions(host:DesktopHost,song:SongItem,extraActions:List<MenuAction>,selectionKey:String,choose:()->Unit):List<MenuAction> {
+    val selection=LocalRowSelection.current
+    val selectionActions=if(selection==null)emptyList()else listOf(MenuAction("select",if(selectionKey in selection.selected)"Unselect"else"Select"){selection.toggle(selectionKey)})
+    val observedToken by host.accounts.token.collectAsState()
+    val snapshot by host.state.collectAsState();val token=snapshot.accountToken?:observedToken
+    val copy=rememberSongLinkCopy(host::dispatch)
+    return songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=snapshot.neverPlayEntries,accountToken=token,accountConnected=canLikeOnAccount(song,snapshot),accountLiked=snapshot.accountLikes[song.accountVideoId()]?:if((snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items.orEmpty().any{it.videoId==song.accountVideoId()})true else null,
+        downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},copyText=copy,saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null,
+        connectedPhones=snapshot.wifiSync.pairedPhones.filter{it.id in snapshot.wifiSync.connectedPhoneIds}))+selectionActions+extraActions
 }
 
 /** Provider collections offer only their working browse operation; tracks use the song menu. */

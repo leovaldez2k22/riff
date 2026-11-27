@@ -89,22 +89,46 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
 private fun Modifier.riffSelectedMenuItem()=this.then(Modifier.menuSelectionBackground())
 private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.White.copy(alpha=RiffOpacity.hover))}
 
-@Composable internal fun RiffContextMenu(actions:List<MenuAction>,openRequests:Int=0,requestAnchor:Rect?=null,content:@Composable ()->Unit) {
+@Composable internal fun RiffContextMenu(actions:List<MenuAction>,openRequests:Int=0,requestAnchor:Rect?=null,content:@Composable ()->Unit) =
+    MenuAnchor(actions.any{it.enabled},openRequests,requestAnchor,content){offset,anchor,button,expanded,dismiss->
+        RiffMenuPopup(actions,offset,anchor=anchor,buttonAnchor=button,expanded=expanded,onDismiss=dismiss)
+    }
+
+/**
+ * Lag audit, 27 November 2026 (1-hour live run): every song row and tile wraps a song menu, and each one read the whole
+ * host state and built its actions on every state change while closed; on the Radio page that topped the profile. This
+ * form builds [actions] only from the moment the menu opens until it has folded away again.
+ */
+@Composable internal fun RiffLazyContextMenu(openRequests:Int=0,requestAnchor:Rect?=null,actions:@Composable ()->List<MenuAction>,content:@Composable ()->Unit) {
+    var built by remember {mutableStateOf(false)}
+    MenuAnchor(true,openRequests,requestAnchor,content){offset,anchor,button,expanded,dismiss->
+        val motion=LocalMotionPolicy.current
+        LaunchedEffect(expanded){
+            if(expanded)built=true
+            else if(built){kotlinx.coroutines.delay(if(motion.reduced)0L else GlassMotion.selectionMs.toLong()+MENU_FOLD_GRACE_MS+100L);built=false}
+        }
+        if(built||expanded)RiffMenuPopup(actions(),offset,anchor=anchor,buttonAnchor=button,expanded=expanded,onDismiss=dismiss)
+    }
+}
+
+@Composable private fun MenuAnchor(canOpen:Boolean,openRequests:Int,requestAnchor:Rect?,content:@Composable ()->Unit,
+    popup:@Composable (IntOffset,Rect?,Rect?,Boolean,()->Unit)->Unit) {
     var expanded by remember {mutableStateOf(false)}
     var offset by remember {mutableStateOf(IntOffset.Zero)}
     var anchor by remember {mutableStateOf<Rect?>(null)}
     var button by remember {mutableStateOf<Rect?>(null)}
     val latestRequestAnchor by rememberUpdatedState(requestAnchor)
+    val openable by rememberUpdatedState(canOpen)
     // A ⋮ button opens the same menu with a left click: each new request opens it at the button (audit S7), whose
     // rectangle the caller passes; a right click keeps the pointer's place.
-    LaunchedEffect(openRequests){if(openRequests>0&&actions.any{it.enabled}){offset=IntOffset.Zero;button=latestRequestAnchor;expanded=true}}
+    LaunchedEffect(openRequests){if(openRequests>0&&openable){offset=IntOffset.Zero;button=latestRequestAnchor;expanded=true}}
     Box(Modifier.onGloballyPositioned{anchor=it.boundsInWindow()}.onPointerEvent(PointerEventType.Press){event->
-        if(event.buttons.isSecondaryPressed && actions.any{it.enabled}) {button=null;event.changes.firstOrNull()?.position?.let{offset=IntOffset(it.x.roundToInt(),it.y.roundToInt())};expanded=true;event.changes.forEach{it.consume()}}
+        if(event.buttons.isSecondaryPressed && openable) {button=null;event.changes.firstOrNull()?.position?.let{offset=IntOffset(it.x.roundToInt(),it.y.roundToInt())};expanded=true;event.changes.forEach{it.consume()}}
     }.onPreviewKeyEvent {event->
-        if(event.type==KeyEventType.KeyDown&&(event.key==Key.Menu||(event.key==Key.F10&&event.isShiftPressed))&&actions.any{it.enabled}) {offset=IntOffset.Zero;button=anchor;expanded=true;true}else false
+        if(event.type==KeyEventType.KeyDown&&(event.key==Key.Menu||(event.key==Key.F10&&event.isShiftPressed))&&openable) {offset=IntOffset.Zero;button=anchor;expanded=true;true}else false
     }) {
         content()
-        RiffMenuPopup(actions,offset,anchor=anchor,buttonAnchor=button,expanded=expanded){expanded=false}
+        popup(offset,anchor,button,expanded){expanded=false}
     }
 }
 
