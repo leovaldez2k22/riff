@@ -26,9 +26,12 @@ internal class DownloadedLyricsWork(
                 ensureActive()
                 val key=job.scope to job.trackId;val sha=checkNotNull(job.sha256)
                 if(attempted[key]==sha)continue
-                attempted[key]=sha
                 val track=store.get(job.scope,job.trackId)?:continue
                 if(track.sourceKind!="youtube"||track.isLive||track.isEpisode)continue
+                // Night 27 November 2026: the lookup skips a song of length 0. Such a song is not marked tried, so it is
+                // looked up once its download records the length.
+                if(track.durationMs<=0L)continue
+                attempted[key]=sha
                 val item=song(track)
                 if(repository.downloaded(item)!=null)continue
                 try{
