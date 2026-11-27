@@ -703,6 +703,10 @@ internal class HostContext(
                 return@enqueue
             }
             if(fault.errorCode in RECOVERABLE_STREAM_FAULTS){
+                // A source fault stops the engine for good (its producer loop ends); every later command was refused with
+                // "Check failed." (owner, offline check, 27 November 2026). A fresh worker waits, paused and empty, for the
+                // retry, the next pick or Play, which load the queue again.
+                restartFailedAudioWorker(false,sync=false)
                 // Android's PlaybackRecovery: wait for the connection, or retry, before skipping or pausing.
                 val failed=snapshot.queueEntries.firstOrNull{it.queueId==snapshot.currentEntryId}
                 val wanted=snapshot.playWhenReady||snapshot.isPlaying||streamRecoveryPlayIntent
@@ -738,7 +742,7 @@ internal class HostContext(
         timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
     }
     /** Actor: automatic retries stay bounded, but an explicit Play may rebuild a failed worker once. */
-    private fun restartFailedAudioWorker(play:Boolean){
+    private fun restartFailedAudioWorker(play:Boolean,sync:Boolean=true){
         manualAudioRecoveryRequired=false
         invalidateOutputWatch();workerStartedNanos=System.nanoTime();lastEpoch=0;playbackEventFloor=-1
         engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
@@ -747,7 +751,7 @@ internal class HostContext(
             catch(error:Exception){enqueue{if(snapshot.running){manualAudioRecoveryRequired=true;mutableState.value=snapshot.copy(notificationMessage="Audio could not restart: ${error.message?.take(160)}")}}}
         }
         audio(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()))
-        syncAudioQueue(play)
+        if(sync)syncAudioQueue(play)
     }
     private var outputChoiceGeneration=0L
     internal fun refreshOutputDevices() {
@@ -1478,6 +1482,8 @@ internal class HostContext(
             if(!deviceRetry)restartFailedAudioWorker(true)
             return
         }
+        // A worker restarted after a fault holds no queue: Play loads it again.
+        if(value&&engineView.engine==EngineQueue.Restarted){syncAudioQueue(true);return}
         if(value&&engineView.engine!=EngineQueue.Loaded&&snapshot.currentTrack.scope.startsWith("account_")&&snapshot.currentTrack.playbackSource.startsWith("youtube:")){syncAudioQueue(true);return}
         mutableState.value=snapshot.copy(playWhenReady=value,busy=value,isBuffering=false)
         val owner=positionOwner.get()

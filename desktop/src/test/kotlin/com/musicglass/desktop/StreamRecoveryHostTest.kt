@@ -63,4 +63,38 @@ class StreamRecoveryHostTest {
             await("the pause") { !context.streamRecovery.active && !host.snapshot.playWhenReady }
         } finally { host.close(); bridge.close(); root.deleteRecursively() }
     }
+
+    /** Owner, offline check, 27 November 2026: the fault stops the engine, and every later command said "Check failed.". */
+    @Test fun anEngineStoppedByASourceFaultIsReplacedBeforeTheRetry() {
+        val root = kotlin.io.path.createTempDirectory("stream-recovery-").toFile()
+        var emit: (AudioEvent) -> Unit = {}
+        val runtimes = java.util.concurrent.CopyOnWriteArrayList<DesktopAudioRuntime>()
+        val bridge = DesktopAudioBridge(runtimeFactory = { sink -> emit = sink; DesktopAudioRuntime(sink, { TestPcmOutput() }, TestDecoderFactory).also { runtimes += it } })
+        val track = FixtureTracks.all.first().copy(id = "youtube:abcdefghijk", sourcePath = null)
+        val host = DesktopHost(audioBridge = bridge, directory = root, executor = Executor { it.run() }, audioExecutor = Executor { it.run() },
+            initialState = HostSnapshot(currentTrack = track, currentEntryId = "e1", queueEntries = listOf(QueueEntry("e1", track)), playWhenReady = true),
+            enableDataLayer = false, describeSource = { key, _ -> DurableAudioSource.Provider(key) }, searchProvider = { emptyList() },
+            catalogGateway = { DesktopCatalogPage(emptyList(), null) })
+        val context = DesktopHost::class.java.getDeclaredField("context").apply { isAccessible = true }.get(host) as HostContext
+        val online = java.util.concurrent.atomic.AtomicBoolean(false)
+        context.streamOnline = { online.get() }
+        try {
+            host.awaitIdle().get(20, TimeUnit.SECONDS)
+            host.dispatch(DesktopCommand.SetPlaying(true))
+            host.awaitIdle().get(20, TimeUnit.SECONDS)
+            val before = runtimes.size
+            // As the mixer's producer loop does: the engine is gone, then the fault is reported.
+            runtimes.last().close()
+            emit(AudioEvent.Fault(10, 0, "SOURCE_IO_FAILED", "The stream could not be read", true))
+            await("a fresh engine") { runtimes.size > before }
+            await("the waiting notice") { host.snapshot.notificationMessage == CONNECTION_LOST_WAITING }
+            assertEquals(EngineQueue.Restarted, context.engineView.engine)
+            online.set(true)
+            await("the retry") { !context.streamRecovery.active }
+            host.awaitIdle().get(20, TimeUnit.SECONDS)
+            // The test source cannot be fetched, so the retry may fail, but on a live engine, not the stopped one.
+            val message = host.snapshot.notificationMessage.orEmpty()
+            assertFalse("Check failed" in message || "Audio engine closed" in message, "no command reached the stopped engine: $message")
+        } finally { host.close(); bridge.close(); root.deleteRecursively() }
+    }
 }
