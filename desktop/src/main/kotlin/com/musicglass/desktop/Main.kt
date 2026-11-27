@@ -412,7 +412,8 @@ fun main(rawArgs: Array<String>) {
                         rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
                             rememberPausedFor(hostSnapshot.playWhenReady),ShownGlassQuality),
                         ShellBackground.of(hostSnapshot.shellBackground)) {
-                    Box(Modifier.fillMaxSize()) {
+                    val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
+                    Box(Modifier.fillMaxSize().padding(overhang)) {
                         val fullPlayerBackdrop = rememberRiffBackdrop()
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
                         // R4.8: the full player is an overlay inside this host, below the gradient and the caption buttons.
@@ -506,4 +507,27 @@ fun main(rawArgs: Array<String>) {
     } finally {
         instance.close()
     }
+}
+
+/**
+ * Owner's pass, 27 November 2026: maximized, the frameless window keeps Windows' hidden resize border, so it reaches
+ * past the work area on every side (7 units at 125 %) and the bottom of the full player's panels sat under the taskbar.
+ * The background still fills the window; the content keeps to the work area. AWT units are Compose dp.
+ */
+internal fun maximizedOverhang(window: java.awt.Frame, maximized: Boolean): androidx.compose.foundation.layout.PaddingValues {
+    if (!maximized) return androidx.compose.foundation.layout.PaddingValues()
+    val config = window.graphicsConfiguration ?: return androidx.compose.foundation.layout.PaddingValues()
+    val screen = config.bounds
+    val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config)
+    val work = java.awt.Rectangle(screen.x + insets.left, screen.y + insets.top,
+        screen.width - insets.left - insets.right, screen.height - insets.top - insets.bottom)
+    return overhangPadding(window.bounds, work)
+}
+
+/** How far [window] reaches past [work] on each side, never negative. */
+internal fun overhangPadding(window: java.awt.Rectangle, work: java.awt.Rectangle): androidx.compose.foundation.layout.PaddingValues {
+    fun side(value: Int) = androidx.compose.ui.unit.Dp(value.coerceIn(0, 32).toFloat())
+    return androidx.compose.foundation.layout.PaddingValues(
+        start = side(work.x - window.x), top = side(work.y - window.y),
+        end = side(window.x + window.width - (work.x + work.width)), bottom = side(window.y + window.height - (work.y + work.height)))
 }
