@@ -17,11 +17,11 @@ PLAN.md Task 11.9. Drafted 20 November 2026 (overnight). Claude does not publish
 
 ## Lanes (Claude can run these)
 
-- [ ] `.\gradlew.bat -PriffDesktop=true :desktop:test` — full suite passes.
-- [ ] `local-fonts/Satoshi-Variable.ttf` is on the build machine with the SHA-256 in `docs/desktop/sbom.md`, and the build log has no "uses Inter" warning (owner, 21 November 2026: the font stays out of git under its licence).
-- [ ] `:desktop:createDistributable`, then `python -I scripts/desktop/audit-phase1-package.py` — 8 native DLLs, system imports only, jar hashes written.
-- [ ] `python scripts/quality/verify.py --lane pr` for the phone editions (Riff and Riff+).
-- [ ] `docs/desktop/sbom.md` inventory regenerated from the final image.
+- [x] `.\gradlew.bat -PriffDesktop=true :desktop:test` — full suite passes. **Passed night of 27–28 November 2026 at e9691834:** 1,798 tests, 0 failures, 1 skipped (Kyant timing spike, by design), with `--rerun-tasks`. The first run's one failure (the actor guard's `runBlocking` count after the live route) was fixed in e9691834. Re-run after any later source change.
+- [x] `local-fonts/Satoshi-Variable.ttf` is on the build machine with the SHA-256 in `docs/desktop/sbom.md`, and the build log has no "uses Inter" warning (owner, 21 November 2026: the font stays out of git under its licence). **Checked night of 27–28 November 2026:** SHA-256 matches; tonight's `createDistributable` log has no "uses Inter" warning.
+- [x] `:desktop:createDistributable`, then `python -I scripts/desktop/audit-phase1-package.py` — 8 native DLLs, system imports only, jar hashes written. **Passed night of 27–28 November 2026 (image at e9691834):** `PACKAGED_PHASE1_AUDIT_PASS 8 native libraries, 90 jars`. Repeat on the release build.
+- [x] `python scripts/quality/verify.py --lane pr` for the phone editions (Riff and Riff+). **PASS_LOCAL night of 27–28 November 2026 on `main` at 0e59f875** (script-tests, static, build, artifactIdentity, jvm, lint, release-content, apk, solver-seam). Re-run if `main` changes or after the desktop merge.
+- [x] `docs/desktop/sbom.md` inventory regenerated from the final image. **Regenerated night of 27–28 November 2026 (39a68908)** from tonight's image; redo it from the release image (`riff_audio.dll`'s hash changes on every rebuild).
 
 ## Owner decisions (D11)
 
