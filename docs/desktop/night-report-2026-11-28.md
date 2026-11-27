@@ -113,8 +113,8 @@ Commit 15587e37, with `LiveStationDisplayTest`. Seen on screen afterwards with t
 5. **Merge `codex/desktop` with `main`** (release item 8), then apply the doc drafts.
 6. **Reconcile the PLAN Phase 4–8 boxes and UI-01 to UI-17** with what the owner sessions saw.
 7. **Clean-install checks, Windows 10** (no machine; the owner's decision is still pending), **signing, the update host and key, the revocation policy, the phone signing password and the GitHub release.**
-8. **Stage 9 offline lyrics:** see below.
+8. **Stage 9 offline lyrics:** passed (below); nothing left for the owner there.
 
 ## Stage 9 — Offline lyrics
 
-Run after this report was committed (see the appended result below).
+Run after this report was committed, at 01:30, because Stages 1–8 had finished early. The Wi-Fi was off from 01:31:04 to about 01:34 (209 s window; the script logged a disconnected state and no reachable host). In that window Riff was restarted from scratch with Gradle offline, came back on the downloaded Borderline (paused), was brought to the front and got Ctrl+Shift+L. Screenshots every 10 s show the lyrics view with the song's synced lines ("Gone a little far…"), the source label "Better Lyrics" and the timing tools. With no network these can only come from the downloaded copy. **The offline half passes.** Romanisation was not exercised (an English song). Wi-Fi reconnected through the script's second reconnect request; the 6-minute watchdog was stopped afterwards, since it was no longer needed. One more sighting before the window: a plain restart of Riff (no account switch) also showed the "Connect the source's Music account to play this track" toast, so that finding is not limited to account switches.
