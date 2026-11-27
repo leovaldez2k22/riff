@@ -338,6 +338,7 @@ Ported behind fake-provider tests only (`StreamHintsTest`); none of it has been 
 - [ ] Signed-out song: plays to the end with VISIONOS_SABR excluded (Android: that client's tokenless SABR stops after its first segment).
 - [ ] Signed-in song, Premium account, High quality: after the first 774 or 141 answer, later lookups ask with the Premium hint and still play; a non-Premium account never records Premium.
 - [ ] Any song: no lookup now picks an HLS answer (desktop has no HLS player, so it could only have failed).
+  - **Live streams stay out of 0.40.0 (owner, 27 November 2026):** adding an HLS player changes the audio path, which would need another 8-hour soak; the owner declined that. Live tracks (shown 0:00) still cannot play on the desktop; the phone plays them. Revisit after 0.40.0.
 - [ ] Android also turns off SABR for signed-in songs and bounded-range answers outside downloads. **Owner, 23 November: the desktop does the same** (PLAN.md D33, Task 13.11). Narrowing them needs a live signed-in check first.
 - [ ] Not ported, no desktop counterpart: the visitor settle before warm-up (Q18-059) and the five-minute re-warm, because desktop has no stream prewarm. Adding one is a new feature for the owner to weigh.
 
