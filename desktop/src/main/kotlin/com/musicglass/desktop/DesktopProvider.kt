@@ -177,6 +177,9 @@ internal class DesktopProvider(
             preferred?:extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=quality)
         })?:throw java.io.IOException("Provider returned no playable source"))
             .also{if(premiumOnlyFormat(it.itag))premium.record(premiumScope)}
+            // Owner's signed-in checks, 27 November 2026: which client and format each lookup got, and what was asked.
+            // No song id, address or account: only the client, format and the hints.
+            .also{System.err.println("RIFF_STREAM_LOOKUP signedIn=${!signedOut} download=$download quality=${quality.name} premiumHint=${premium.confirmed(premiumScope)&&quality==AudioQuality.HIGH} sabrAllowed=${download||signedOut} excluded=${excluded.sorted()} client=${it.clientName} itag=${it.itag} mime=${it.mimeType?.substringBefore(';')} sabr=${it.sabrBootstrap!=null} bounded=${it.requireBoundedRange} hls=${it.mimeType?.contains("mpegurl",true)==true||it.audioUrl.contains(".m3u8")}")}
     }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
     catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withinProviderDeadline(15000){
