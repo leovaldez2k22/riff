@@ -584,7 +584,7 @@ private fun PlayerColumn(
                         seekLyricLine((s?.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == state.track.id }, ms) },
                     barIdle = RiffImmersive.seekIdle * transportZoom, barHeld = RiffImmersive.seekHeld * transportZoom,
                     playedAlpha = RiffImmersive.playedAlpha, restAlpha = RiffImmersive.restAlpha, zoom = transportZoom)
-                PlayerTimes(position, state.track.durationMs, transportZoom)
+                PlayerTimes(position, state.track.durationMs, transportZoom, state.track.isLive)
             }
         }
         group(4) {
@@ -966,7 +966,7 @@ internal fun phoneZoom(width: Float, height: Float, base: Float, natural: Float,
 
 /** Owner, 21 November 2026: elapsed on the left, the quality in the middle and the time left on the right, as on the phone. */
 @Composable
-private fun PlayerTimes(position: State<Long>, durationMs: Long, zoom: Float) {
+private fun PlayerTimes(position: State<Long>, durationMs: Long, zoom: Float, live: Boolean = false) {
     recompositionProbe("player-times")
     // Lag audit Fix 6: quantise displayed time to whole seconds (1 Hz instead of 10 Hz).
     val ms by remember(position) { derivedStateOf { position.value / 1000L * 1000L } }
@@ -974,13 +974,14 @@ private fun PlayerTimes(position: State<Long>, durationMs: Long, zoom: Float) {
     val style = RiffText.subtitle.copy(fontSize = RiffImmersive.timeSize * zoom,
         fontFeatureSettings = "tnum")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        RiffText(formatDuration(ms.coerceIn(0L, durationMs.coerceAtLeast(0L))), style = style, color = tone, maxLines = 1)
+        // Night 27 November 2026: a live station has no length, so LIVE replaces "0:00" and "-0:00".
+        RiffText(if (live) LIVE_TIME_LABEL else formatDuration(ms.coerceIn(0L, durationMs.coerceAtLeast(0L))), style = style, color = tone, maxLines = 1)
         Row(verticalAlignment = Alignment.CenterVertically) {
             RiffIcon(RiffIcons.Headphones, tint = tone, modifier = Modifier.size(RiffImmersive.qualityIcon * zoom))
             Spacer(Modifier.width(RiffDesktop.microInset))
             RiffText("High quality", style = style.copy(fontSize = RiffImmersive.qualitySize * zoom), color = tone, maxLines = 1)
         }
-        RiffText("\u2212" + formatDuration((durationMs - ms).coerceAtLeast(0L)), style = style, color = tone, maxLines = 1)
+        RiffText(if (live) "" else "\u2212" + formatDuration((durationMs - ms).coerceAtLeast(0L)), style = style, color = tone, maxLines = 1)
     }
 }
 
