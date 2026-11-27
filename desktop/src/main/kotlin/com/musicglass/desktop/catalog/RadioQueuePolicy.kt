@@ -13,12 +13,16 @@ internal fun queueRecordingKey(title:String?,artist:String?,videoId:String):Stri
 internal fun radioSeed(entry:QueueEntry):String?=entry.song.playbackSource.removePrefix("youtube:").takeIf{
     entry.song.playbackSource.startsWith("youtube:")&&it.matches(Regex("[A-Za-z0-9_-]{11}"))&&!entry.song.isEpisode
 }
-internal fun radioCandidates(cards:List<ProviderHomeCard>,entries:List<QueueEntry>,blocked:List<com.musicglass.data.NeverPlayEntry> = emptyList(),excluded:Set<String> = emptySet()):List<SongItem> {
+/**
+ * [owner]: the account the radio's songs play under. Owner, 27 November 2026: a signed-in seed's radio was queued as guest
+ * songs, so it played signed out (no Premium, not the account's plays); it now takes the seed's account, as the phone.
+ */
+internal fun radioCandidates(cards:List<ProviderHomeCard>,entries:List<QueueEntry>,blocked:List<com.musicglass.data.NeverPlayEntry> = emptyList(),excluded:Set<String> = emptySet(),owner:String=com.musicglass.data.Scopes.GUEST):List<SongItem> {
     val known=entries.mapNotNull(::radioSeed).toSet()+excluded
     val recordings=entries.map{queueRecordingKey(it.song.title,it.song.artist,radioSeed(it)?:it.song.id)}.toSet()
     fun cardKey(card:ProviderHomeCard)=queueRecordingKey(card.title,card.subtitle,card.videoId.orEmpty())
     return cards.filter{it.kind==CatalogKind.Song&&it.videoId?.matches(Regex("[A-Za-z0-9_-]{11}"))==true&&it.videoId !in known&&cardKey(it) !in recordings}
-        .distinctBy{it.videoId}.distinctBy(::cardKey).map{it.song()}.filterNot{neverPlayBlocks(it,blocked)}
+        .distinctBy{it.videoId}.distinctBy(::cardKey).map{it.song(owner)}.filterNot{neverPlayBlocks(it,blocked)}
 }
 
 /** Android's single-item radio recovery: one next page, related shelf, then the real artist catalogue/search. */
@@ -65,3 +69,6 @@ internal fun radioAdditions(size: Int, onDemand: Boolean = false): Int =
 
 /** How many recommendations an automatic round may add to a queue of [size]: none once it reaches the limit. */
 internal fun radioAutoAdditions(size: Int): Int = radioAdditions(size, onDemand = false)
+
+/** The account a radio seeded by [seed] plays under: the seed's own account, or guest. */
+internal fun radioOwner(seed:QueueEntry?):String=seed?.song?.scope?.takeIf{it.startsWith("account_")}?:com.musicglass.data.Scopes.GUEST

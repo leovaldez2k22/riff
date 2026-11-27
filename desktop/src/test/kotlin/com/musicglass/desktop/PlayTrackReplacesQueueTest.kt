@@ -32,3 +32,22 @@ class PlayTrackReplacesQueueTest {
         } finally { host.close(); bridge.close(); root.deleteRecursively() }
     }
 }
+
+/** Owner, 27 November 2026: a signed-in seed's radio was queued as guest songs and so played signed out. */
+class RadioOwnerTest {
+    private fun card(id: String) = ProviderHomeCard(id, "Artist", null, videoId = id)
+
+    @Test fun aSignedInSeedsRadioPlaysUnderTheSameAccount() {
+        val account = "account_" + "a".repeat(64)
+        val seed = QueueEntry(song = FixtureTracks.all.first().copy(scope = account))
+        assertEquals(account, radioOwner(seed))
+        val songs = radioCandidates(listOf(card("abcdefghijk")), listOf(seed), owner = radioOwner(seed))
+        assertEquals(listOf(account), songs.map { it.scope })
+    }
+
+    @Test fun aGuestSeedsRadioStaysGuest() {
+        val seed = QueueEntry(song = FixtureTracks.all.first().copy(scope = com.musicglass.data.Scopes.GUEST))
+        assertEquals(com.musicglass.data.Scopes.GUEST, radioOwner(seed))
+        assertEquals(com.musicglass.data.Scopes.GUEST, radioCandidates(listOf(card("abcdefghijk")), listOf(seed), owner = radioOwner(seed)).single().scope)
+    }
+}

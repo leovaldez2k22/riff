@@ -22,6 +22,8 @@ internal class RadioContinuation(private val host: HostContext) {
     private var singleSongQueue = true
     private var generation = 0L
     private val candidates = ArrayDeque<SongItem>()
+    /** The account the active radio's songs play under ([radioOwner] of its seed). */
+    private var seedOwner = com.musicglass.data.Scopes.GUEST
 
     /** Called when a new queue replaces the previous one. Only a 1-song queue seeds automatic radio (D34). */
     fun onQueueReplaced(entries: List<QueueEntry>) {
@@ -32,6 +34,7 @@ internal class RadioContinuation(private val host: HostContext) {
             singleSongQueue = true
             activeSeed = radioSeed(entries[0])
             seedEntryId = entries[0].queueId
+            seedOwner = radioOwner(entries[0])
         } else {
             singleSongQueue = false
             activeSeed = null
@@ -50,6 +53,7 @@ internal class RadioContinuation(private val host: HostContext) {
             if (entries.size == 1 && !entries[0].song.isLive) {
                 activeSeed = radioSeed(entries[0])
                 seedEntryId = entries[0].queueId
+                seedOwner = radioOwner(entries[0])
             } else {
                 singleSongQueue = false
             }
@@ -112,6 +116,7 @@ internal class RadioContinuation(private val host: HostContext) {
         val knownSnapshot = entries
         val blockedSnapshot = snapshot.neverPlayEntries
         val skipSnapshot = excluded.toSet()
+        val owner = seedOwner
 
         job = tracked {
             scope.launch(Dispatchers.IO) {
@@ -123,7 +128,7 @@ internal class RadioContinuation(private val host: HostContext) {
                     while (fresh.isEmpty() && pages < 3) {
                         pages++
                         val page = request(seed, currentCursor)
-                        fresh = radioCandidates(page.cards, knownSnapshot, blockedSnapshot, skipSnapshot)
+                        fresh = radioCandidates(page.cards, knownSnapshot, blockedSnapshot, skipSnapshot, owner)
                         val next = page.next?.takeUnless { it == currentCursor }
                         currentCursor = next
                         if (next == null) { hitEnd = true; break }
@@ -167,6 +172,7 @@ internal class RadioContinuation(private val host: HostContext) {
         singleSongQueue = true
         activeSeed = seed
         seedEntryId = entry.queueId
+        seedOwner = radioOwner(entry)
         continuation = null
         ended = false
         candidates.clear()
@@ -179,6 +185,7 @@ internal class RadioContinuation(private val host: HostContext) {
         val known = snapshot.queueEntries
         val blocked = snapshot.neverPlayEntries
         val skip = excluded.toSet()
+        val owner = seedOwner
         val token = accounts.token.value
         val revision = snapshot.queueRevision
         val gen = generation
@@ -192,7 +199,7 @@ internal class RadioContinuation(private val host: HostContext) {
                     while (found.isEmpty() && pages < 3) {
                         pages++
                         val page = request(seed, cursor)
-                        found = radioCandidates(page.cards, known, blocked, skip)
+                        found = radioCandidates(page.cards, known, blocked, skip, owner)
                         val next = page.next?.takeUnless { it == cursor }
                         cursor = next
                         if (next == null) { hitEnd = true; break }
