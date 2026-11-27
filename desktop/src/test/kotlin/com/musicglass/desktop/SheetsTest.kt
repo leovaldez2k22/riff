@@ -57,7 +57,8 @@ class SheetsTest {
         try {
             s.settle(10)
             assertTrue(s.shows("Off"))
-            for (label in listOf("5m", "10m", "15m", "30m", "45m", "60m", "90m", "Turn off", "This song", "2 songs", "3 songs", "5 songs", "Queue end"))
+            assertNull(s.named("Turn off"), "no greyed Turn off while the timer is off (owner pass, 27 November 2026)")
+            for (label in listOf("5m", "10m", "15m", "30m", "45m", "60m", "90m", "This song", "2 songs", "3 songs", "5 songs", "Queue end"))
                 assertNotNull(s.named(label), "the sheet offers \"$label\"")
 
             val before = System.currentTimeMillis()
