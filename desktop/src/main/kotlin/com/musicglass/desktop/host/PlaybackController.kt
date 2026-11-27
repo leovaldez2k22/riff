@@ -47,16 +47,13 @@ internal class PlaybackController(private val host: HostContext) {
                 }
                 is DesktopCommand.PlayTrack -> {
                     cancelLinkedResolution()
-                    val entry = snapshot.queueEntries.firstOrNull { it.song.id == command.track.id && it.song.scope == command.track.scope }
-                    if (entry == null) {
-                        val wasEmpty = snapshot.queueEntries.isEmpty()
-                        val added = QueueEntry(song = command.track)
-                        mutableState.value=snapshot.copy(neverPlayOverride=added.queueId)
-                        if (wasEmpty) radioContinuation.onQueueReplaced(listOf(added))
-                        commitQueue(snapshot.queueEntries + added, added.queueId, 0, true)
-                    } else {
-                        select(entry, cancelLink = false,direct=true)
-                    }
+                    // Owner, 27 November 2026 ("if i play a song from speed dial, why do more songs not come in queue"): a
+                    // tapped song used to join the end of the queue, and radio started only from an empty queue. As the
+                    // phone's playSong, it now replaces the queue and its radio fills it; the song playing just plays on.
+                    val current = snapshot.queueEntries.firstOrNull { it.queueId == snapshot.currentEntryId }
+                    if (current != null && current.song.id == command.track.id && current.song.scope == command.track.scope)
+                        select(current, cancelLink = false, direct = true)
+                    else handle(DesktopCommand.PlayCollection(listOf(command.track)))
                 }
                 is DesktopCommand.PlayCollection -> if (command.tracks.isNotEmpty()) {
                     cancelLinkedResolution()
