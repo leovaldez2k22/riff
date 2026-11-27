@@ -337,9 +337,10 @@ Ported behind fake-provider tests only (`StreamHintsTest`); none of it has been 
 
 - [ ] Signed-out song: plays to the end with VISIONOS_SABR excluded (Android: that client's tokenless SABR stops after its first segment).
 - [ ] Signed-in song, Premium account, High quality: after the first 774 or 141 answer, later lookups ask with the Premium hint and still play; a non-Premium account never records Premium.
-- [ ] Any song: no lookup now picks an HLS answer (desktop has no HLS player, so it could only have failed).
+- [x] Any song: no lookup now picks an HLS answer (desktop has no HLS player, so it could only have failed). **Seen 27 November 2026:** seven live lookups (five signed out, two signed in) all logged `hls=false`.
   - **Live streams stay out of 0.40.0 (owner, 27 November 2026):** adding an HLS player changes the audio path, which would need another 8-hour soak; the owner declined that. Live tracks (shown 0:00) still cannot play on the desktop; the phone plays them. Revisit after 0.40.0.
 - [ ] Android also turns off SABR for signed-in songs and bounded-range answers outside downloads. **Owner, 23 November: the desktop does the same** (PLAN.md D33, Task 13.11). Narrowing them needs a live signed-in check first.
+  - **Log, 27 November 2026:** the signed-in lookups showed `sabrAllowed=false excluded=[]` and got VISIONOS itag 251 with `premiumHint=false`; no 774 or 141 answer appeared, so Premium is still unconfirmed. The signed-out lookups excluded VISIONOS_SABR as intended. Two signed-out itag 140 answers failed at the first block (`Invalid media Content-Range`) and one with a decode fault; the worker restarted and later lookups went to itag 251. The source path was not changed (it is soaked).
 - [ ] Not ported, no desktop counterpart: the visitor settle before warm-up (Q18-059) and the five-minute re-warm, because desktop has no stream prewarm. Adding one is a new feature for the owner to weigh.
 
 ## Other night changes of 23 November 2026 — live checks deferred
