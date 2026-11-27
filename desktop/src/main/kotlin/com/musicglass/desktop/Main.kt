@@ -63,7 +63,7 @@ fun main(rawArgs: Array<String>) {
     DesktopCrashRecorder.install(DesktopProcessRole.App)
     try {
         application {
-            val host = remember { DesktopHost(replayPeaks=ReplayPeaks()) }
+            val host = remember { DesktopHost(replayPeaks=ReplayPeaks()).apply { useWindowsDefaultOutput() } }
             val launchPrompts = remember { DesktopLaunchPrompts(DesktopPaths.root) }
             var releaseCards by remember { mutableStateOf(emptyList<ReleaseNotes>()) }
             var showLinksTip by remember { mutableStateOf(false) }

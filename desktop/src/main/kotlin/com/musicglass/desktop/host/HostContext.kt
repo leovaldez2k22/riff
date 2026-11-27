@@ -783,7 +783,20 @@ internal class HostContext(
             }
         }
     }
+    /**
+     * Owner, 27 November 2026 ("Switch Windows too"): makes a picked device Windows' default; true when Windows took it.
+     * Production sets [WindowsDefaultOutput.set] (DesktopHost.useWindowsDefaultOutput); tests never touch the real setting.
+     */
+    internal var switchWindowsDefault:(String)->Boolean={false}
     internal fun selectOutputDevice(endpointId:String?,keepPlaying:Boolean?=null) {
+        // A pick moves Windows' default there and Riff follows Windows, so the volume keys and the sound menu control what
+        // is heard. If Windows refuses, Riff plays on the pick alone, as before.
+        if(endpointId!=null&&switchWindowsDefault(checkNotNull(checkedOutputDeviceId(endpointId)))){
+            if(snapshot.outputDeviceId!=null)return selectOutputDevice(null,keepPlaying)
+            mutableState.value=snapshot.copy(notificationMessage="Windows audio output changed")
+            refreshOutputDevices()
+            return
+        }
         val selected=checkedOutputDeviceId(endpointId)
         if(snapshot.outputDeviceId==selected)return
         defaultWhenPicked=if(selected==null)null else snapshot.outputDevices.endpoints.firstOrNull{it.isDefault}?.id

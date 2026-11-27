@@ -40,6 +40,8 @@ internal class DesktopHost(
     /** The same flow as the context's; `AsyncControllerContractTest` reaches it by reflection. */
     @Suppress("unused") private val mutableState: MutableStateFlow<HostSnapshot> = context.mutableState
     val state: StateFlow<HostSnapshot> = ProjectedStateFlow(context.state, HostSnapshot::asPresented)
+    /** The real app: a device picked in Riff becomes Windows' default output (owner, 27 November 2026). */
+    fun useWindowsDefaultOutput() { context.switchWindowsDefault = { WindowsDefaultOutput.set(it) } }
     val snapshot: HostSnapshot get() = context.snapshot.asPresented()
     /** PLAN.md Task 3.1: the playing position, apart from [state]. */
     val clock: StateFlow<PlaybackClock> = ProjectedStateFlow(context.clock, PlaybackClock::asPresented)
