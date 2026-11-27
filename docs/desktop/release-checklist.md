@@ -10,7 +10,7 @@ PLAN.md Task 11.9. Drafted 20 November 2026 (overnight). Claude does not publish
 - [ ] Task 11.2 file associations: only accepted codecs, nothing taken over silently; "Open with Riff" reaches the running instance on a clean VM.
   - Build the installer with `:desktop:packageRiffMsi` (output `desktop/build/riff-installer/`), never Compose's `packageMsi`, whose installer lacks the native DLLs and the audio worker.
 - [ ] Task 11.5 install helper and rollback tested with test keys on a clean VM. Updating stays disabled until this passes.
-- [ ] Task 11.6 keyboard-only journey and reduced motion (offscreen audits pass); the NVDA journey is later and optional (owner, 23 November, PLAN.md D38).
+- [ ] Task 11.6 keyboard-only journey and reduced motion (offscreen audits pass); the NVDA journey is dropped (owner, 27 November: it will not happen; earlier optional, PLAN.md D38).
 - [ ] Task 11.7 screen acceptance: UI-01 to UI-17 have evidence or a recorded hold.
 - [ ] Task 11.8 final eight-hour soak after the last audio change: PASS, 0 unexplained underruns, flat heap and handles.
 - [ ] Parity register has no `to do`.
