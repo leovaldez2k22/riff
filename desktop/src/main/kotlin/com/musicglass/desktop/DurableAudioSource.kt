@@ -61,7 +61,8 @@ internal fun sourceFromJson(json:JsonObject):DurableAudioSource {
 internal fun checkedAudioScope(scope:String):String=com.musicglass.data.Scopes.validate(scope).also { require(it=="anonymous"||it.startsWith("account_")) { "Invalid audio owner" } }
 internal fun audioSourceKey(song:SongItem):String=if(song.playbackSource.startsWith("youtube:")&&song.scope.startsWith("account_")) "${checkedAudioScope(song.scope)}|${song.playbackSource}" else song.playbackSource
 internal fun DurableAudioSource.storageKey():String=if(this is DurableAudioSource.Provider&&scope!="anonymous") "$scope|$key" else key
-internal fun audioTicket(song:SongItem):String=if(song.playbackSource.startsWith("youtube:")&&song.scope.startsWith("account_")) "riff-music:${checkedAudioScope(song.scope)}:${song.playbackSource.removePrefix("youtube:")}" else song.playbackSource
+// Desktop live streams (owner, 27 November 2026): a live station gets its own ticket and route; songs are unchanged.
+internal fun audioTicket(song:SongItem):String=if(song.isLive&&song.playbackSource.startsWith("youtube:")) liveTicket(song.playbackSource.removePrefix("youtube:")) else if(song.playbackSource.startsWith("youtube:")&&song.scope.startsWith("account_")) "riff-music:${checkedAudioScope(song.scope)}:${song.playbackSource.removePrefix("youtube:")}" else song.playbackSource
 internal fun accountAudioTicket(value:String):Pair<String,String>? {
     if(!value.startsWith("riff-music:"))return null
     val parts=value.split(':');require(parts.size==3);checkedAudioScope(parts[1]);require(parts[1].startsWith("account_")&&parts[2].matches(Regex("[A-Za-z0-9_-]{11}")))

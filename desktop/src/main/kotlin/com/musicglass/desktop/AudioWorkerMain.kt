@@ -60,7 +60,10 @@ internal object AudioWorkerMain {
                 else -> check(reliable.offer(AudioIpcTransport.IpcMessage.Event(event))) { "Worker event queue full" }
             } }, decoderFactory = PcmDecoderFactory { source ->
                 val account=accountAudioTicket(source)
-                if(account!=null) timedDecoder(sessions.open(account.first,account.second))
+                val live=liveTicketId(source)
+                // Desktop live streams: their own HLS reader feeds the same decoder; the song branches below are unchanged.
+                if(live!=null) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openLive(live) })
+                else if(account!=null) timedDecoder(sessions.open(account.first,account.second))
                 else if(source.startsWith("youtube:")) timedDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
                 else FfmpegPcmDecoder(source)
             },streamingPolicy=streamingPolicy,musicSessions=sessions,songShapes=shapes,lookAhead={ source ->

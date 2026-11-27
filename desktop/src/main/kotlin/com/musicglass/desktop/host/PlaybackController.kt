@@ -27,7 +27,7 @@ internal class PlaybackController(private val host: HostContext) {
                 is DesktopCommand.SeekTo -> seek(command.positionMs)
                 DesktopCommand.NextTrack -> advance(true)
                 // Owner, 27 November 2026, as the phone (Q18-063): on the first song Previous starts it again instead of stopping.
-                DesktopCommand.PreviousTrack -> if (liveSnapshot.asPresented().playbackPositionMs > 3000 || !hasPreviousEntry()) handle(DesktopCommand.SeekTo(0)) else advance(false)
+                DesktopCommand.PreviousTrack -> if (liveSnapshot.asPresented().currentTrack.isLive) { if (hasPreviousEntry()) advance(false) } else if (liveSnapshot.asPresented().playbackPositionMs > 3000 || !hasPreviousEntry()) handle(DesktopCommand.SeekTo(0)) else advance(false)
                 is DesktopCommand.PlayPlaylist -> {
                     val data = checkNotNull(library) { "Library unavailable" }
                     val owner=snapshot.libraryPlaylists.firstOrNull{it.id==command.id}?.scope?:Scopes.LOCAL
@@ -225,6 +225,8 @@ internal class PlaybackController(private val host: HostContext) {
     private fun HostContext.seek(positionMs: Long) {
         check(snapshot.currentEntryId != null) { "Choose a track first" }
         val shown=snapshot.asPresented()
+        // Desktop live streams: a station has no timeline to move along, so a seek (or Previous restarting it) is ignored.
+        if(shown.currentTrack.isLive)return
         if(snapshot.presentation?.secondary==true||shown.currentEntryId!=snapshot.currentEntryId) {
             val entry=snapshot.queueEntries.single{it.queueId==shown.currentEntryId}
             val target=if(entry.song.durationMs>0)positionMs.coerceIn(0,entry.song.durationMs)else positionMs.coerceAtLeast(0)
