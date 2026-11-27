@@ -225,4 +225,21 @@ class LibraryTabsTest {
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
+
+    /** Owner, 27 November 2026: Blend with a friend is on the Playlists tab again, as on the phone. */
+    @Test fun thePlaylistsTabOpensBlendWithAFriend() = withOffscreenUi { ui ->
+        val sent = mutableListOf<DesktopCommand>()
+        val scene = ImageComposeScene(1200, 800, Density(1f), ui) {
+            RiffTheme(true) { LibraryStage(state(), { sent += it }, {}, modifier = Modifier.fillMaxSize(), initialTab = "Playlists") }
+        }
+        val r = Rig(scene, mutableStateOf(state()))
+        try {
+            r.settle()
+            r.click(r.textNode("Blend with a friend") ?: error("no Blend button: ${r.text()}"))
+            r.settle()
+            assertTrue(DesktopCommand.Blend(BlendAction.Open) in sent, "Blend opened: $sent")
+            r.clickChip("Albums")
+            assertEquals(null, r.textNode("Blend with a friend"), "the button belongs to Playlists only")
+        } finally { scene.close() }
+    }
 }
