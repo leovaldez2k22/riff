@@ -42,7 +42,9 @@ internal fun HostContext.searchLyrics(text:String) {
     searchJob=launchLyricsWork{
         try {
             delay(250)
-            val result=source.search(token.scope,query)
+            // Night 27 November 2026: the desktop keeps every download as public (guest) and shows them under every
+            // account, so the downloaded lyrics are searched there; the account's own scope never holds a download.
+            val result=source.search(com.musicglass.data.Scopes.GUEST,query)
             if(current())enqueue {if(current() && source.revisions.value==result.revision)mutableState.value=snapshot.copy(lyricsSearchHits=result.hits,
                 searchStatus=if(result.hits.isEmpty())"No matching downloaded lyrics."else null)}
         }catch(cancel:CancellationException){throw cancel}
