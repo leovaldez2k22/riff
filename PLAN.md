@@ -1157,7 +1157,7 @@ Implementation and automated evidence for the whole phase: [Phase 4 status](docs
 
 Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68 suites / 437 tests, zero failures/skips), real Windows platform acceptance plus production distribution/audit PASS. Full limits are in the Phase 4 status; held owner checks and the stage-level PR gate remain open.
 
-- **[ ] Task 4.1: Remove the media-key hotkey now**
+- **[x] Task 4.1: Remove the media-key hotkey now** — owner check passed 27 November 2026 (another app kept Play/Pause while Riff ran; [acceptance](docs/desktop/unfinished-acceptance.md))
   - **Goal:** Stop likely swallowing Play/Pause system-wide.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopOSCoordinator.kt:57-65`, `$T/WindowsIntegrationContractTest.kt`.
   - **Key Classes, Interfaces & Signatures:** None new.
