@@ -213,7 +213,10 @@ internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):Desk
     val restriction=Regex("YouTube Music isn.t available in your country",RegexOption.IGNORE_CASE).containsMatchIn(root.toString())
     if(restriction)throw ProviderUnavailableException("YouTube Music reports it is unavailable in this network’s country. Local music and public YouTube search remain available.")
     check(catalogRenderer(root,"error")==null){"Provider returned an error envelope"}
-    val header=listOf("musicEditablePlaylistDetailHeaderRenderer","musicResponsiveHeaderRenderer","musicDetailHeaderRenderer","musicImmersiveHeaderRenderer").firstNotNullOfOrNull{catalogRenderer(root,it)}
+    // Android ProviderCatalog.catalogPage's order (owner, 27 November 2026): an owned playlist's editable header wraps a
+    // musicResponsiveHeaderRenderer, and only that inner header carries the title and cover; read first, the wrapper left
+    // the page titled "Discover" with no art.
+    val header=listOf("musicResponsiveHeaderRenderer","musicDetailHeaderRenderer","musicImmersiveHeaderRenderer","musicEditablePlaylistDetailHeaderRenderer").firstNotNullOfOrNull{catalogRenderer(root,it)}
     // An artist's page: its songs without an artist line are that artist's (owner, 20 November).
     val artistPage=albumId==null&&(catalogRenderer(root,"musicImmersiveHeaderRenderer")!=null||catalogRenderer(root,"musicVisualHeaderRenderer")!=null)
     val collection=listOf("musicPlaylistShelfRenderer","musicPlaylistShelfContinuation","musicShelfContinuation").firstNotNullOfOrNull{catalogRenderer(root,it)}

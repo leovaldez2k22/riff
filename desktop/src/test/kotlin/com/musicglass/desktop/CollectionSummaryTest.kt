@@ -39,4 +39,12 @@ class CollectionSummaryTest {
         assertNull(collectionHeaderSongCount(header("2026")))
         assertEquals(1234, parseDesktopCatalogPage(header("1,234 songs")).headerSongCount)
     }
+
+    @Test fun anOwnedPlaylistTakesItsTitleFromTheInnerHeaderNotTheEditWrapper() {
+        // Owner, 27 November 2026: Chill Music showed "Discover" and no art; the edit wrapper's own title is not the playlist's.
+        val body = Json.parseToJsonElement("""{"musicEditablePlaylistDetailHeaderRenderer":{"editHeader":{"musicPlaylistEditHeaderRenderer":{"title":{"runs":[{"text":"Discover"}]}}},"header":{"musicResponsiveHeaderRenderer":{"title":{"runs":[{"text":"Chill Music"}]}}}}}""")
+        val page = parseDesktopCatalogPage(body)
+        assertEquals("Chill Music", page.title)
+        assertTrue(page.editable)
+    }
 }
