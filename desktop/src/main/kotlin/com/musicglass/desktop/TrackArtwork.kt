@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntOffset
@@ -19,10 +20,20 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
  * A draw result carries its content key, so an old asynchronous image cannot paint a new song. Recovery R4.11 (M38):
  * an image fades in over `artworkMs` on top of the dominant-colour placeholder, and snaps under reduced motion.
  */
-@Composable internal fun Modifier.trackArtwork(track:SongItem,requestPixels:Int=2048):Modifier {
-    val image=rememberTrackArtworkBitmap(track,requestPixels)
-    return paintTrackArtwork(image,rememberTrackArtworkOpacity(image),track.dominantColor)
+@Composable internal fun Modifier.trackArtwork(track:SongItem,requestPixels:Int?=null):Modifier {
+    // Owner, 27 November 2026 ("the artwork keeps refreshing"): every tile, queue row and the dock asked for 2048 px, so each
+    // fetched a 1200 px copy (5.8 MB decoded) and the 32 MB picture memory held about five; covers were dropped and faded
+    // in again on every visit. Without a size, a surface now asks for the size it is drawn at, in steps.
+    var drawn by remember{mutableStateOf(0)}
+    val pixels=requestPixels?:if(drawn<=0)0 else artworkRequestPixels(drawn.toFloat())
+    val sized=onSizeChanged{drawn=maxOf(it.width,it.height)}
+    // Before the first layout nothing is asked for. The opacity starts with the size, so a picture already in memory
+    // then shows at once (bug 16) instead of fading in because it came a frame after the surface.
+    if(pixels==0)return sized.paintTrackArtwork(null,NO_OPACITY,track.dominantColor)
+    val image=rememberTrackArtworkBitmap(track,pixels)
+    return sized.paintTrackArtwork(image,rememberTrackArtworkOpacity(image),track.dominantColor)
 }
+private val NO_OPACITY:State<Float> = mutableStateOf(0f)
 
 @Composable internal fun rememberTrackArtworkBitmap(track:SongItem,requestPixels:Int=2048):ImageBitmap? {
     if(track.artworkUrl==LIKED_MUSIC_ART)return remember(requestPixels){likedMusicArt(requestPixels)}
@@ -99,7 +110,11 @@ internal fun sharperArtworkUrl(url:String?,pixels:Int):String? {
     // Owner, 20 November (bug 16): a picture already there when the surface appears (a row scrolled back into view)
     // shows at once; only one that arrives later fades in.
     val first=remember{image}
-    val fade=remember(image){Animatable(if(image!=null&&image===first)1f else 0f)}
+    // Owner, 27 November 2026: a sharper copy replacing a picture already on screen swaps in; it used to fade in from blank.
+    // A new song's picture still fades, since the old one is gone (null) before it arrives.
+    val shown=remember{arrayOfNulls<ImageBitmap>(1)}
+    val fade=remember(image){Animatable(if(image!=null&&(image===first||shown[0]!=null))1f else 0f)}
+    SideEffect{shown[0]=image}
     LaunchedEffect(image){
         if(image!=null){
             if(motion.reduced)fade.snapTo(1f)
