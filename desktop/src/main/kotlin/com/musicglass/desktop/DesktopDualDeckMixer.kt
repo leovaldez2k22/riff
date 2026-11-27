@@ -1155,7 +1155,11 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
             startAck?.completeExceptionally(t)
             val failed=running
             running = false; playing = false
-            if(failed){val causes=generateSequence<Throwable>(t){it.cause}.take(16).toList();val account=causes.filterIsInstance<AccountAudioExpired>().firstOrNull();val failure=account?:causes.filterIsInstance<AudioOperationException>().firstOrNull();onFault(AudioEvent.Fault(sequence.incrementAndGet(),epoch.get(),failure?.code?:"AUDIO_ENGINE_FAILED",failure?.message?:"Audio decoding or output failed; check the file, connection or Windows audio device",true,account?.scope,account?.sessionSequence?:0))}
+            if(failed){val causes=generateSequence<Throwable>(t){it.cause}.take(16).toList();val account=causes.filterIsInstance<AccountAudioExpired>().firstOrNull();val failure=account?:causes.filterIsInstance<AudioOperationException>().firstOrNull()
+                // Owner, 27 November 2026: types and code location only (a message may hold a URL).
+                System.err.println("RIFF_AUDIO_FAULT code=${failure?.code?:"AUDIO_ENGINE_FAILED"} chain=${causes.joinToString(" > "){it.javaClass.simpleName}} at="+
+                    causes.last().stackTrace.take(14).joinToString(" < "){"${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"})
+                onFault(AudioEvent.Fault(sequence.incrementAndGet(),epoch.get(),failure?.code?:"AUDIO_ENGINE_FAILED",failure?.message?:"Audio decoding or output failed; check the file, connection or Windows audio device",true,account?.scope,account?.sessionSequence?:0))}
         } finally {
             try{output?.close()}finally{try{producerScheduling?.close()}finally{deckA?.close();deckB?.close();fadingOut?.close()}}
         }

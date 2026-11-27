@@ -33,7 +33,7 @@ internal class CachedTailByteSource private constructor(
         const val MAX_TAIL_BYTES=32*1024*1024
         /** Android keeps three seconds behind the encoded-run estimate and needs at least ten useful seconds. */
         fun safeWindow(total:Long,durationMs:Long,tailStart:Long):Long {
-            require(total in 1..134217728&&durationMs in 1..86400000&&tailStart in 0 until total)
+            require(total in 1..MAX_STREAM_BYTES&&durationMs in 1..86400000&&tailStart in 0 until total)
             return (durationMs*(total-tailStart)/total-3000).coerceIn(0,45000)
         }
         fun headBytes(total:Long,durationMs:Long):Long=maxOf(HEADER_BYTES.toLong(),(total.toDouble()*minOf(1.0,39500.0/durationMs)).toLong()).coerceIn(1,total)

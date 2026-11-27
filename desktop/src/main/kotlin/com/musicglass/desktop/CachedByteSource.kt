@@ -16,6 +16,14 @@ import kotlinx.coroutines.flow.Flow
 /** The range source's block size; a loaded layer steps in these units. */
 private const val RANGE_BLOCK_BYTES=262144L
 /**
+ * The largest stream Riff plays (owner, 27 November 2026): 2 GiB, so a ten-hour mix or a long podcast plays like any
+ * song instead of failing at the old 128 MiB limit (about two hours of audio). Whole-file analysis snapshots keep their
+ * own 128 MiB limit and are simply skipped above it.
+ */
+internal const val MAX_STREAM_BYTES=2L*1024*1024*1024
+/** Blocks in the largest stream: [MAX_STREAM_BYTES] / 256 KiB. */
+internal const val MAX_STREAM_BLOCKS=MAX_STREAM_BYTES/262144
+/**
  * Startup speed plan Phase 4 (owner, 25 November 2026: Option A): the first block's bytes the source waits for before it
  * opens. FFmpeg needs only the container's opening bytes to start; it waits on the rest of the block as it reads.
  */
@@ -184,7 +192,7 @@ internal class HttpRangeByteSource(
             val range=Regex("bytes (\\d+)-(\\d+)/(\\d+)").matchEntire(response.headers().firstValue("Content-Range").orElse(""))
                 ?: throw IOException("Invalid media Content-Range")
             val actualStart=range.groupValues[1].toLong();val actualEnd=range.groupValues[2].toLong();val total=range.groupValues[3].toLong()
-            require(actualStart==0L&&actualEnd==minOf(262143L,total-1)&&total in 1..134217728L)
+            require(actualStart==0L&&actualEnd==minOf(262143L,total-1)&&total in 1..MAX_STREAM_BYTES){"Media exceeds the stream limit"}
             size=total
             (actualEnd+1).toInt()
         }catch(error:Exception){body.close();throw error}
@@ -293,7 +301,7 @@ internal class HttpRangeByteSource(
                 val range = Regex("bytes (\\d+)-(\\d+)/(\\d+)").matchEntire(response.headers().firstValue("Content-Range").orElse(""))
                     ?: throw IOException("Invalid media Content-Range")
                 val actualStart = range.groupValues[1].toLong(); val actualEnd=range.groupValues[2].toLong();val total=range.groupValues[3].toLong()
-                require(actualStart == start && actualEnd == minOf(end,total-1) && total in 1..134217728L && actualEnd < total)
+                require(actualStart == start && actualEnd == minOf(end,total-1) && total in 1..MAX_STREAM_BYTES && actualEnd < total)
                 if (size >= 0 && size != total) throw IOException("Media representation changed size"); size=total
                 bytes=body.readNBytes((actualEnd-start+2).toInt())
                 // A range that ends early is a broken stream, not the song's end: recovery may retry it.
@@ -495,7 +503,7 @@ internal class GrowingMediaByteSource(directory: File, durationMs: Long, bytes: 
                 val prefix=available;var position=0L
                 try{
                     stream.collect{chunk->
-                        ensureActive();check(position+chunk.size<=134217728L){"Media exceeds cache limit"}
+                        ensureActive();check(position+chunk.size<=MAX_STREAM_BYTES){"Media exceeds the stream limit"}
                         var compared=0
                         while(position+compared<prefix&&compared<chunk.size){
                             val n=minOf(32768L,prefix-position-compared,(chunk.size-compared).toLong()).toInt()
