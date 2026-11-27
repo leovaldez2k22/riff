@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -98,8 +99,16 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                     "Liked songs" -> SongLibraryTable(likedSongs,onPlayTrack,LibraryEmpty("No liked songs yet",
                         "Songs you like on YouTube Music list here once your account library loads.","Search",search))
                     // Owner review, 19 November: the collection tabs are tiles, like Home; artists are round.
-                    "Playlists" -> LibraryTileGrid(playlists,LibraryEmpty("No playlists yet",
-                        "Playlists you make or save show here.","Search",search),onOpen={openTile(it,onOpenPlaylist)})
+                    // Owner, 27 November 2026: Blend with a friend goes back on the Playlists tab, as on the phone's
+                    // playlists screen. The 17 November Library rework (0afbc804) had dropped its only button.
+                    "Playlists" -> Column(Modifier.fillMaxSize()) {
+                        RiffButton("Blend with a friend",{dispatch(DesktopCommand.Blend(BlendAction.Open))},
+                            modifier=Modifier.padding(top=RiffSpace.item).testTag("library-blend"),
+                            tooltip="Swap code images with a friend to make a playlist you both like")
+                        LibraryTileGrid(playlists,LibraryEmpty("No playlists yet",
+                            "Playlists you make or save show here.","Search",search),onOpen={openTile(it,onOpenPlaylist)},
+                            modifier=Modifier.weight(1f))
+                    }
                     "Albums" -> LibraryTileGrid(albums,LibraryEmpty("No albums yet",
                         "Albums in your library show here.","Search",search),onOpen={openTile(it,onOpenAlbum)})
                     "Artists" -> LibraryTileGrid(artists,LibraryEmpty("No artists yet",
