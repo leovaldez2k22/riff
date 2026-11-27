@@ -28,6 +28,20 @@ class SupportParityTest {
             assertEquals(second.canonicalFile,restored.folder("guest","old"))
         }finally{root.deleteRecursively()}
     }
+    /** Owner pass, 27 November 2026: the chosen folder was an old preview build's, since deleted; downloads failed to write. */
+    @Test fun aChosenFolderThatIsGoneFallsBackToRiffsOwn() {
+        val root=Files.createTempDirectory("download-folder").toFile()
+        try {
+            val gone=root.resolve("gone").apply{mkdirs()}
+            val locations=DownloadLocations(root)
+            locations.select(gone);locations.bind("guest","song")
+            gone.deleteRecursively()
+            val restored=DownloadLocations(root)
+            assertEquals(root.canonicalPath,restored.selectedFolder)
+            assertEquals(root.canonicalFile,restored.folder("guest","song"))
+            assertEquals(root.canonicalPath,DownloadLocations(root).selectedFolder,"the fallback is kept")
+        }finally{root.deleteRecursively()}
+    }
     @Test fun bestSongKeepsExactArtistAndDoesNotDuplicateRecording() {
         val artist=ProviderHomeCard("ABBA","",null,browseId="UCabba",kind=CatalogKind.Artist)
         val song=ProviderHomeCard("ABBA song","ABBA",null,videoId="abcdefghijk")

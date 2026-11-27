@@ -19,9 +19,13 @@ internal class DownloadLocations(private val root:File) {
             json.getValue("jobs").jsonObject.forEach{(key,value)->require(key.matches(Regex("[a-f0-9]{64}")));folders[key]=value.jsonPrimitive.content}
             require(folders.size<=2000)
         }
+        // Owner pass, 27 November 2026: the chosen folder was an old preview build's, since deleted, so every download
+        // failed to write and Retry failed again. A chosen folder that is gone falls back to Riff's own.
+        if(!File(selected).isDirectory){selected=root.canonicalPath;try{persist()}catch(_:Exception){}}
     }
     private fun key(scope:String,id:String)=com.musicglass.data.SqliteLibraryRepository.digest(scope+"\u0000"+id)
-    @Synchronized fun folder(scope:String,id:String)=File(folders[key(scope,id)]?:root.canonicalPath)
+    // A job's own folder that has since gone (nothing of it is left there) writes to the chosen one instead.
+    @Synchronized fun folder(scope:String,id:String):File{val own=folders[key(scope,id)]?:return File(root.canonicalPath);return File(own.takeIf{File(it).isDirectory}?:selected)}
     @Synchronized fun retain(jobs:Set<Pair<String,String>>) {
         val known=jobs.map{key(it.first,it.second)}.toSet()
         val old=folders.toMap()
