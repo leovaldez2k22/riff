@@ -187,12 +187,46 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
             emit(read());emitAll(store.revisions.sample(2000).map{read()})
         }
     }.flowOn(Dispatchers.IO)
+    private val refreshLock = Any()
+    private var cachedMetaRevision = -1L
+    private var cachedTrackOffset = -1L
+    private var cachedTracks: List<SongItem> = emptyList()
+    private var cachedTrackCount = 0L
+    private var cachedPlaylists: List<PlaylistItem> = emptyList()
+    private var cachedScanIssues: List<Pair<String, String>> = emptyList()
+    private var cachedDownloads: List<DesktopDownloadItem> = emptyList()
     fun refresh(){
-        val projectionRevision=store.revisions.value
-        val tracks=store.tracks(Scopes.LOCAL,limit,pageOffset).map(::song)
-        val owner=playlistOwner
-        val list=(playlists.list(Scopes.LOCAL)+if(owner==Scopes.LOCAL)emptyList()else playlists.list(owner)).map{p->val key=playlistPresentationId(p.scope,p.id);val selected=selectedPlaylist==key;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)playlistOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(key,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)playlistOffset else 0,p.scope,p.id)}
-        publish(LibraryProjection(tracks,store.count(Scopes.LOCAL),pageOffset,list,history.summary(listOf(Scopes.LOCAL,Scopes.GUEST)),store.privacy(Scopes.LOCAL),store.scanIssues(),DownloadRepository(store).list().mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}},projectionRevision,owner))
+        // Lag audit Fix 6 (27 November 2026): 1-second listening-history flushes bump store.revisions without touching
+        // track metadata; reuse cached track/playlist/download list identities when unchanged so DesktopCatalog and the
+        // root window do not rebuild every second while playing.
+        val projection = synchronized(refreshLock) {
+            val projectionRevision=store.revisions.value
+            val metaRevision=store.metadataRevisions.value
+            val offset=pageOffset
+            val tracks: List<SongItem>
+            val count: Long
+            if(metaRevision==cachedMetaRevision&&offset==cachedTrackOffset){
+                tracks=cachedTracks
+                count=cachedTrackCount
+            }else{
+                val nextTracks=store.tracks(Scopes.LOCAL,limit,offset).map(::song)
+                tracks=if(nextTracks==cachedTracks)cachedTracks else nextTracks
+                count=store.count(Scopes.LOCAL)
+                cachedMetaRevision=metaRevision
+                cachedTrackOffset=offset
+                cachedTracks=tracks
+                cachedTrackCount=count
+            }
+            val owner=playlistOwner
+            val nextList=(playlists.list(Scopes.LOCAL)+if(owner==Scopes.LOCAL)emptyList()else playlists.list(owner)).map{p->val key=playlistPresentationId(p.scope,p.id);val selected=selectedPlaylist==key;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)playlistOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(key,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)playlistOffset else 0,p.scope,p.id)}
+            val list=if(nextList==cachedPlaylists)cachedPlaylists else nextList.also{cachedPlaylists=it}
+            val nextIssues=store.scanIssues()
+            val issues=if(nextIssues==cachedScanIssues)cachedScanIssues else nextIssues.also{cachedScanIssues=it}
+            val nextDownloads=DownloadRepository(store).list().mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}}
+            val downloads=if(nextDownloads==cachedDownloads)cachedDownloads else nextDownloads.also{cachedDownloads=it}
+            LibraryProjection(tracks,count,offset,list,history.summary(listOf(Scopes.LOCAL,Scopes.GUEST)),store.privacy(Scopes.LOCAL),issues,downloads,projectionRevision,owner)
+        }
+        publish(projection)
     }
     override fun close(){flushListening();heardChannel.close();watcher.close();runBlocking{withTimeoutOrNull(5000){historyJob.join();scope.coroutineContext[Job]?.children?.toList()?.let{jobs->jobs.forEach{it.cancel()};jobs.joinAll()};lyricsSearch?.invalidate()}};scope.cancel();genres.close();store.close()}
 }

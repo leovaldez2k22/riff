@@ -58,7 +58,6 @@ internal fun MiniPlayerContent(
     onVolumeChange: (Float) -> Unit = {}, onToggleAlwaysOnTop: () -> Unit = {}, onToggleExpand: () -> Unit,
     onRestoreMain: () -> Unit, onToggleLike: () -> Unit = {}, modifier: Modifier = Modifier,
 ) {
-    val positionMs by position
     val motion = LocalMotionPolicy.current
     val tone by rememberArtworkTone(currentTrack)
     val miniBackdrop = rememberRiffBackdrop()
@@ -80,14 +79,14 @@ internal fun MiniPlayerContent(
                     fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith
                         fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion))
                 }, label = "mini layout") { expanded ->
-                if (expanded) MiniExpanded(currentTrack, isPlaying, position, positionMs, tone, isAlwaysOnTop,
+                if (expanded) MiniExpanded(currentTrack, isPlaying, position, tone, isAlwaysOnTop,
                     isSaved, onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand,
                     onRestoreMain, onToggleLike, onOpenMenu = { anchor -> menuAnchor = anchor; menuOpen = true })
-                else MiniCompact(currentTrack, isPlaying, positionMs, tone, isAlwaysOnTop, isSaved,
+                else MiniCompact(currentTrack, isPlaying, tone, isAlwaysOnTop, isSaved,
                     onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand, onRestoreMain,
                     onToggleLike, onOpenMenu = { anchor -> menuAnchor = anchor; menuOpen = true })
             }
-            MiniTopSeek(positionMs, currentTrack.durationMs, onSeek, Modifier.align(Alignment.TopCenter))
+            MiniTopSeek(position, currentTrack.durationMs, onSeek, Modifier.align(Alignment.TopCenter))
         }
         PlayerSongMenuOverlay(
             song = currentTrack,
@@ -105,7 +104,7 @@ internal fun MiniPlayerContent(
 
 @Composable
 private fun MiniCompact(
-    currentTrack: SongItem, isPlaying: Boolean, positionMs: Long, tone: Color, pinned: Boolean, saved: Boolean,
+    currentTrack: SongItem, isPlaying: Boolean, tone: Color, pinned: Boolean, saved: Boolean,
     onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit,
     onTogglePin: () -> Unit, onToggleExpand: () -> Unit, onRestore: () -> Unit, onToggleLike: () -> Unit,
     onOpenMenu: (Rect?) -> Unit,
@@ -159,7 +158,7 @@ private fun MiniCompact(
 
 @Composable
 private fun MiniExpanded(
-    currentTrack: SongItem, isPlaying: Boolean, position: State<Long>, positionMs: Long,
+    currentTrack: SongItem, isPlaying: Boolean, position: State<Long>,
     tone: Color, pinned: Boolean, saved: Boolean, onTogglePlay: () -> Unit, onNext: () -> Unit,
     onPrevious: () -> Unit, onSeek: (Long) -> Unit, onTogglePin: () -> Unit, onToggleExpand: () -> Unit,
     onRestore: () -> Unit, onToggleLike: () -> Unit, onOpenMenu: (Rect?) -> Unit,
@@ -203,9 +202,7 @@ private fun MiniExpanded(
         Box(Modifier.fillMaxWidth().weight(1f).padding(top = RiffMini.gap)) {
             LyricsView(currentTrack, position, onSeek, surface = LyricsSurface.MiniExpanded)
         }
-        RiffText("${formatDuration(positionMs)} / ${formatDuration(currentTrack.durationMs)}",
-            style = RiffText.subtitle.copy(fontSize = RiffMini.artistSize), color = RiffColors.muted,
-            modifier = Modifier.align(Alignment.End).semantics { contentDescription = "Position" })
+        MiniExpandedTime(position, currentTrack.durationMs, Modifier.align(Alignment.End))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(RiffMini.iconButton))
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -289,10 +286,18 @@ private fun Modifier.miniSurfaceInput(onOpenPlayer: () -> Unit): Modifier = poin
     }
 }
 
-/** The whole top edge is the seek target: tap or drag anywhere on it. */
+/** Lag audit Fix 6: quantised to 1 Hz so expanded mini-player time never recomposes at 10 Hz. */
 @Composable
-private fun MiniTopSeek(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
-    val fraction = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+private fun MiniExpandedTime(position: State<Long>, durationMs: Long, modifier: Modifier = Modifier) {
+    val ms by remember(position) { derivedStateOf { position.value / 1000L * 1000L } }
+    RiffText("${formatDuration(ms)} / ${formatDuration(durationMs)}",
+        style = RiffText.subtitle.copy(fontSize = RiffMini.artistSize), color = RiffColors.muted,
+        modifier = modifier.semantics { contentDescription = "Position" })
+}
+
+/** The whole top edge is the seek target: tap or drag anywhere on it. Reads [position] in draw phase only. */
+@Composable
+private fun MiniTopSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
     Box(modifier.padding(top = RiffMini.resizeEdge).fillMaxWidth().height(RiffMini.topSeekTouch)
         .pointerInput(durationMs) {
             fun seekAt(x: Float) {
@@ -313,6 +318,7 @@ private fun MiniTopSeek(positionMs: Long, durationMs: Long, onSeek: (Long) -> Un
         }
         .semantics { contentDescription = "Seek" }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxWidth().height(RiffMini.seekHeight)) {
+            val fraction = (position.value.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
             val corner = CornerRadius(size.height / 2)
             drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
             drawRoundRect(RiffColors.white, size = Size(size.width * fraction, size.height), cornerRadius = corner)
