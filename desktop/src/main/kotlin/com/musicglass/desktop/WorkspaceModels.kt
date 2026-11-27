@@ -137,12 +137,12 @@ internal data class SongItem(
     override fun hashCode(): Int = 31 * scope.hashCode() + id.hashCode()
 }
 
-/** Formats milliseconds as mm:ss or m:ss with tabular numeral spacing. */
+/** 2:13, or 1:43:39 from an hour up, as the phone's playerClock (owner, 27 November 2026: "615:51" read wrongly). */
 internal fun formatDuration(ms: Long): String {
-    val totalSeconds = (ms.coerceAtLeast(0L) / 1000L)
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return "%d:%02d".format(minutes, seconds)
+    val totalSeconds = ms.coerceAtLeast(0L) / 1000L
+    val hours = totalSeconds / 3600
+    fun two(n: Long) = n.toString().padStart(2, '0')
+    return if (hours > 0) "$hours:${two(totalSeconds % 3600 / 60)}:${two(totalSeconds % 60)}" else "${totalSeconds / 60}:${two(totalSeconds % 60)}"
 }
 
 
