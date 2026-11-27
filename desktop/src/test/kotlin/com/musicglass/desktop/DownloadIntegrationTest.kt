@@ -44,6 +44,23 @@ class DownloadIntegrationTest {
         }}finally{server.stop(0)}
         assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
     }
+    /** Owner pass, 27 November 2026: the download route was refused (403) after about 1 MB while the song played. */
+    @Test fun aDownloadRefusedPartWayIsFetchedAgainThroughThePlaybackRoute()=withStore{dir,store->
+        val refusedOpens=AtomicInteger();val playbackOpens=AtomicInteger()
+        DesktopDownloads(store,File(dir,"downloads"),{
+            refusedOpens.incrementAndGet();val actual=downloadRecording(recording)
+            object:CachedByteSource(0){
+                override fun length()=actual.length()
+                override fun readAt(position:Long,target:ByteArray,offset:Int,count:Int):Int{if(position>=65536)throw java.io.IOException("Media range HTTP 403");return actual.readAt(position,target,offset,count)}
+                override fun close()=actual.close()
+            }
+        },openPlaybackSource={playbackOpens.incrementAndGet();downloadRecording(recording)}).use{manager->
+            manager.request(track)
+            await{manager.repository.get(track.scope,track.id)?.state==DownloadState.Complete}
+            assertContentEquals(recording.readBytes(),File(checkNotNull(manager.playbackSource(track.scope,track.id))).readBytes())
+            assertEquals(1,refusedOpens.get());assertEquals(1,playbackOpens.get())
+        }
+    }
     @Test fun realDownloadsPauseCancelReadsAndRestartWithoutClaimingPartialFilesComplete()=withStore{dir,store->
         val blocked=java.util.concurrent.CountDownLatch(1);val slow=AtomicBoolean(true)
         DesktopDownloads(store,File(dir,"downloads"),{

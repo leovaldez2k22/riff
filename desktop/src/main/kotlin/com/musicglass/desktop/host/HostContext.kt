@@ -393,7 +393,7 @@ internal class HostContext(
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)},completed={track,input->
                     downloadAnalysis.completed(track,input);downloadedLyrics?.completed()
                     scope.launch(Dispatchers.IO){runCatching{cacheStore.remove(CacheRules.ofSongs(cacheStore.entries(),track.scope,setOf(track.id.removePrefix("youtube:"))))}}
-                })
+                },openPlaybackSource={id->downloadProvider.value.openAudio(id,download=false)})
                 scope.launch(Dispatchers.IO){runCatching{
                     val inUse=cacheQualitiesInUse(snapshot.unmeteredQuality,snapshot.meteredQuality)
                     val completedKeys=snapshot.downloads.filter{it.job.state==com.musicglass.data.DownloadState.Complete}.map{it.job.scope to it.job.trackId.removePrefix("youtube:")}.toSet()
