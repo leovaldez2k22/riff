@@ -25,7 +25,7 @@ DJ-style Automix blends, listening stats, liquid-glass controls, and now Wi-Fi s
 
 <br /><br />
 
-<img src="docs/images/readme/showcase.jpg" alt="Riff on a phone: Settings, Home with the artwork wash, and Encore listening stats" width="100%" />
+<img src="docs/images/readme/showcase.webp" alt="Riff on a phone: Settings, Home with the artwork wash, and Encore listening stats" width="100%" />
 
 </div>
 
@@ -65,7 +65,7 @@ DJ-style Automix blends, listening stats, liquid-glass controls, and now Wi-Fi s
 </table>
 
 <div align="center">
-  <img src="docs/images/readme/glass-tabs.gif" alt="Moving between tabs: the glass selection pill glides along the tab bar" width="300" />
+  <img src="docs/images/readme/glass-tabs.webp" alt="Moving between tabs: the glass selection pill glides along the tab bar" width="360" />
   <br />
   <sub>The glass tab bar, recorded on a phone running 0.40.0.</sub>
 </div>
@@ -75,30 +75,30 @@ DJ-style Automix blends, listening stats, liquid-glass controls, and now Wi-Fi s
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="docs/images/readme/phone-home.png" width="230" alt="Home with speed dial and mixes made from your listening" /><br /><sub><b>Home</b></sub></td>
-    <td align="center"><img src="docs/images/readme/phone-player.png" width="230" alt="Now playing with the cover filling the player" /><br /><sub><b>Now playing</b></sub></td>
-    <td align="center"><img src="docs/images/readme/phone-queue.png" width="230" alt="The queue with the time left" /><br /><sub><b>Queue</b></sub></td>
+    <td align="center"><img src="docs/images/readme/phone-home.webp" width="230" alt="Home with speed dial and mixes made from your listening" /><br /><sub><b>Home</b></sub></td>
+    <td align="center"><img src="docs/images/readme/phone-player.webp" width="230" alt="Now playing with the cover filling the player" /><br /><sub><b>Now playing</b></sub></td>
+    <td align="center"><img src="docs/images/readme/phone-queue.webp" width="230" alt="The queue with the time left" /><br /><sub><b>Queue</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/readme/phone-settings.png" width="230" alt="Settings in eight sections, with the artwork wash behind" /><br /><sub><b>Settings</b>, eight sections</sub></td>
-    <td align="center"><img src="docs/images/readme/phone-look.png" width="230" alt="Look and feel: background, glass and frost" /><br /><sub><b>Look &amp; feel</b>, Artwork wash</sub></td>
-    <td align="center"><img src="docs/images/readme/phone-sound.png" width="230" alt="Sound: booster, equalizer, Night mode and Vocal clarity" /><br /><sub><b>Sound</b>, Night mode</sub></td>
+    <td align="center"><img src="docs/images/readme/phone-settings.webp" width="230" alt="Settings in eight sections, with the artwork wash behind" /><br /><sub><b>Settings</b>, eight sections</sub></td>
+    <td align="center"><img src="docs/images/readme/phone-look.webp" width="230" alt="Look and feel: background, glass and frost" /><br /><sub><b>Look &amp; feel</b>, Artwork wash</sub></td>
+    <td align="center"><img src="docs/images/readme/phone-sound.webp" width="230" alt="Sound: booster, equalizer, Night mode and Vocal clarity" /><br /><sub><b>Sound</b>, Night mode</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/images/readme/phone-encore.png" width="230" alt="Encore: listening time for the week" /><br /><sub><b>Encore</b> stats</sub></td>
-    <td align="center"><img src="docs/images/readme/phone-encore-charts.png" width="230" alt="Encore charts: listening over time and peak hours" /><br /><sub><b>Encore</b> charts</sub></td>
-    <td align="center"><img src="docs/images/readme/phone-appearance.png" width="230" alt="Appearance: 16 accent colours" /><br /><sub><b>16 colours</b> (Riff+)</sub></td>
+    <td align="center"><img src="docs/images/readme/phone-encore.webp" width="230" alt="Encore: listening time for the week" /><br /><sub><b>Encore</b> stats</sub></td>
+    <td align="center"><img src="docs/images/readme/phone-encore-charts.webp" width="230" alt="Encore charts: listening over time and peak hours" /><br /><sub><b>Encore</b> charts</sub></td>
+    <td align="center"><img src="docs/images/readme/phone-appearance.webp" width="230" alt="Appearance: 16 accent colours" /><br /><sub><b>16 colours</b> (Riff+)</sub></td>
   </tr>
 </table>
 </div>
 
 ## 🖥️ Riff for Windows
 
-<img src="docs/images/readme/windows-home.png" alt="Riff for Windows: Home with mood chips, speed dial and the player bar" width="100%" />
+<img src="docs/images/readme/windows-home.webp" alt="Riff for Windows: Home with mood chips, speed dial and the player bar" width="100%" />
 
 <table>
   <tr>
-    <td width="55%"><img src="docs/images/readme/windows-player.png" alt="Riff for Windows: the full player with a turntable" /></td>
+    <td width="55%"><img src="docs/images/readme/windows-player.webp" alt="Riff for Windows: the full player with a turntable" /></td>
     <td valign="top">
       <b>New with 0.40.0.</b> The desktop app shares Riff's look and pairs with the phone over the same Wi-Fi, with no cloud account involved.
       <br /><br />
