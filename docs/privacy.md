@@ -151,6 +151,15 @@ Desktop history records actual presented audio time. The default is on with 90-d
 Save offline is explicit public-provider download intent, separate from opportunistic streaming cache and imported files. The same provider resolves the selected video ID. No account writes are made; private-account downloads are unavailable without a verified authentication contract. Signed playback URLs and transport headers are not stored in download records. SQLite stores scope/track identity, state, byte counts, SHA-256 and bounded failure codes; audio is stored under hashed names in the app's download directory. Defaults are a separate 2 GiB audio budget, 128 MiB per track and a four-hour decoded-duration bound. Partial copies are retained for checked resume; mismatched resume bytes force a fresh copy. Complete requires actual decode and digest validation. Removing deletes owned partial/complete audio after Undo expires; Windows file locks can defer final deletion. Quitting before Undo expires retains the completed copy. These features do not enable new lyrics destinations or change the owner's existing automatic-lookup choice.
 
 
+### Windows live stations (27 November 2026)
+
+Playing a live station asks YouTube Music for the station's live playlist, the same way the phone does. Riff then fetches its segments from the provider's media hosts while the station plays. Nothing is saved on the PC beyond a small in-memory window, about 16 MB. Live stations are not recorded as downloads and cannot be exported.
+
+### Windows downloaded lyrics search (27 November 2026)
+
+Downloads on the desktop always belong to the guest scope. Searching by lyrics therefore searches the downloaded lyrics whichever account is signed in. Nothing is sent anywhere; the search runs on the PC's own library database.
+
+
 ### Windows local Encore and saves (3 November 2026)
 
 Encore's music statistics are derived from real presented-time history in the local SQLite database. Its daily/hour/lifetime rollups follow history clearing and the existing retention/keep-totals preference; episodes are excluded from music statistics. Local CSV, JSON and PNG exports are written only to the destination chosen in the app. They do not upload history, images or audio. Story-seen markers are local session settings and clear with Encore. The desktop heart saves to “Saved locally”; it does not write to a YouTube Music account. Public provider entries in local playlists can reuse their verified guest offline download identity; private scopes cannot use that anonymous route. Desktop genre lookup defaults off. When explicitly enabled and Windows reports an unmetered connection, up to 200 retained artist names per refresh can be queried through HTTPS to musicbrainz.org. Requests carry the artist name and application User-Agent, never audio, account tokens or playback URLs. Ambiguous/fuzzy names receive no genre assignment. Scoped results are cached for 90 days with a 1,000-artist bound per scope; clear removes them, disabling hides them and fences pending writes. Windows unknown/metered/roaming/congested cost defers lookup. No telemetry is sent.

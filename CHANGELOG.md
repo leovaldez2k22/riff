@@ -2,6 +2,24 @@
 
 Newest first. Release candidates before 0.9.0-rc16 were recorded only in the README; their text is kept here unchanged. Detailed implementation and verification records are in `docs/`.
 
+## 0.40.0 (code 37) — not yet published
+
+Phone: the release notes are `docs/release-notes-0.40.0.md` (Android 11 or later, signed rc2 candidates of 28 November 2026). The desktop app ships with it.
+
+### Riff for Windows 0.40.0 (first release)
+
+- Riff for Windows 10 22H2 and Windows 11: Home, Search, Library, Radio, Podcasts, Encore, the full player, the queue and Settings, in Riff's glass look. Signed out, or signed in to one or more YouTube Music accounts.
+- Audio in its own worker process (FFmpeg decode, WASAPI shared output). Crossfade and Automix, the equalizer, speed and pitch. A pick of output device in Riff also becomes Windows' default, and Riff follows Windows.
+- Live stations play on their own route: Riff follows the station's live playlist. The dock and the full player read LIVE, a station cannot be saved on this PC, and seeking is ignored.
+- Save offline: downloads keep their lyrics without first being played. You can search those lyrics by phrase, and a download can be exported as a tagged M4A, with the lyrics if you want them.
+- Lyrics from the same sources as the phone, with word sweep, timing offset, romanisation, translations and share cards.
+- Wi-Fi sync with Riff on the phone: pairing, library and history sync, moving playback between devices, and the phone as a remote.
+- The audio worker gives back the Automix beat model's working memory after each analysis, so it stays under about 450 MB while playing streamed songs.
+- Known in 0.40.0:
+  - Premium audio (itags 774/141) is never chosen, because nothing records the account as Premium (owner, 27 November). The phone has the same gap.
+  - After switching accounts, the dock may ask to connect the source's Music account. Retry plays the song.
+  - Screen reader (NVDA) use is not tested.
+
 ## 0.30.0 (code 36) — published 9 November 2026
 
 Release notes: `docs/release-notes-0.30.0.md`. Signed candidates built on 9 November 2026. Record: the implementation log of `docs/feature-implementation-plan-0.30.0-2026-11-07.md` and the split log of `docs/riff-plus-split-plan-2026-11-07.md`. Android 12 (API 31) or later. Same certificate as 0.21.0. The "What's new" sheet is written for version code 36, with different cards in each edition.
