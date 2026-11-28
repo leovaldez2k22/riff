@@ -56,7 +56,7 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     val backdrop = LocalRiffBackdrop.current
     val density = LocalDensity.current.density
     if (usesLightweightGlass(role, style.quality)) {
-        val fill = tint ?: spec.tint?.copy(alpha = spec.tintAlpha) ?: spec.solid.copy(alpha = 0.72f)
+        val fill = tint ?: RiffGlassRoles.lightweightFill(spec)
         return this.clip(shape).background(fill, shape).border(spec.rimWidth, spec.rim, shape)
     }
     // At Full, any floating surface with readPage=true bends the live page; at Frost/Reduced only Popup records the
