@@ -31,9 +31,22 @@ class VisualizerTest {
   val frames=CopyOnWriteArrayList<AudioEvent.VisualizerFrame>()
   DesktopVisualizer(frames::add).use{v->
    Thread.sleep(80);assertTrue(frames.isEmpty());assertFalse(v.tap.active)
-   v.configure(AudioCommand.SetVisualizer(1,1,true));waitFor{frames.size>=2};v.configure(AudioCommand.SetVisualizer(2,2,false));val n=frames.size
+   v.configure(AudioCommand.SetVisualizer(1,1,true));waitFor{frames.isNotEmpty()};v.configure(AudioCommand.SetVisualizer(2,2,false));val n=frames.size
    assertFalse(v.tap.active);v.configure(AudioCommand.SetVisualizer(3,1,true));Thread.sleep(100);assertEquals(n,frames.size);assertFalse(v.tap.active)
    assertTrue(frames.all{it.levels.size==24&&it.levels.all{it==0f}})
+  }
+ }
+ @Test fun silentVisualizerPausesTimerAndResumesWhenNewAudioArrives(){
+  val frames=CopyOnWriteArrayList<AudioEvent.VisualizerFrame>()
+  DesktopVisualizer(frames::add).use{v->
+   v.configure(AudioCommand.SetVisualizer(1,1,true))
+   waitFor{frames.isNotEmpty()}
+   Thread.sleep(160)
+   val silentCount=frames.size
+   assertEquals(1,silentCount,"silent visualizer emits one settled-zero frame then pauses its timer")
+   v.tap.feed(FloatArray(4096){(.8*sin(2*PI*1000*(it/2)/48000)).toFloat()},0,2048)
+   waitFor{frames.size>silentCount&&frames.last().levels.max()>.5f}
+   v.configure(AudioCommand.SetVisualizer(2,2,false))
   }
  }
  @Test fun framesAreCappedAndFallWhenNoNewAudioComes(){

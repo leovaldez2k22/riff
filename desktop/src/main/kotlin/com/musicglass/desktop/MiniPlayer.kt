@@ -295,30 +295,41 @@ private fun MiniExpandedTime(position: State<Long>, durationMs: Long, modifier: 
         modifier = modifier.semantics { contentDescription = "Position" })
 }
 
-/** The whole top edge is the seek target: tap or drag anywhere on it. Reads [position] in draw phase only. */
+/** The whole top edge is the seek target: tap or drag anywhere on it; commits on release (DESK-ROOT-4-02). */
 @Composable
 private fun MiniTopSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+    var dragFraction by remember(durationMs) { mutableStateOf<Float?>(null) }
+    val latestOnSeek by rememberUpdatedState(onSeek)
     Box(modifier.padding(top = RiffMini.resizeEdge).fillMaxWidth().height(RiffMini.topSeekTouch)
         .pointerInput(durationMs) {
-            fun seekAt(x: Float) {
-                onSeek((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f).times(durationMs).toLong())
-            }
+            fun fractionAt(x: Float): Float = (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                seekAt(down.position.x)
                 down.consume()
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-                    seekAt(change.position.x)
-                    change.consume()
+                var lastFraction = fractionAt(down.position.x)
+                dragFraction = lastFraction
+                var released = false
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        lastFraction = fractionAt(change.position.x)
+                        dragFraction = lastFraction
+                        change.consume()
+                        if (!change.pressed) {
+                            released = true
+                            break
+                        }
+                    }
+                } finally {
+                    dragFraction = null
                 }
+                if (released) latestOnSeek((lastFraction * durationMs).toLong())
             }
         }
         .semantics { contentDescription = "Seek" }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxWidth().height(RiffMini.seekHeight)) {
-            val fraction = (position.value.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+            val fraction = dragFraction ?: (position.value.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
             val corner = CornerRadius(size.height / 2)
             drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
             drawRoundRect(RiffColors.white, size = Size(size.width * fraction, size.height), cornerRadius = corner)
