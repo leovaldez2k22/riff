@@ -1,22 +1,22 @@
-# Phone plan after 0.40.0: Riff+ features, appearance and fixes
+# Phone plan (moved into 0.40.0 except lyric timing)
 
-24 November 2026, on the owner's word. This is the phone's plan for the version after 0.40.0 (its number is not set yet). The desktop's matching plan is Phase 15 of the desktop app's `PLAN.md` (branch `desktop/foundation`). Sizes, work estimates and the reasoning for each feature come from [the Riff+ viability report](riff-plus-feature-viability-2026-11-24.md), which this plan follows.
+24 November 2026 (updated 26 November 2026). Originally written as the phone's plan for the version after 0.40.0, **every phase here except Phase 4 (timing plain English lyrics) now ships in 0.40.0 (version code 37)** on the owner's decision of 25–26 November 2026. Phase 4's engine is wired behind the unbundled model and stays inactive/left out of 0.40.0 after the 25 November trial failed. The desktop's matching plan is Phase 15 of the desktop app's `PLAN.md` (branch `desktop/foundation`). Sizes, work estimates and the reasoning for each feature come from [the Riff+ viability report](riff-plus-feature-viability-2026-11-24.md), which this plan follows.
 
 ## Scope
 
-| Phase | What | Editions | Size added |
-|---|---|---|---|
-| S | Settings in eight sections (**ships in 0.40.0**) | Riff and Riff+ | 0 |
-| 0 | Set as ringtone fails on Opus downloads | Riff and Riff+ | 0 |
-| 1 | Riff opens again after it updates itself | Riff and Riff+ | 0 |
-| 1b | Remove the 1-minute mobile-data loading cap (load whole songs on mobile data too) | Riff and Riff+ | 0 |
-| 2 | Night mode (18), vocal clarity (9), sleep queue (19), ringtone and clip maker (20) | Riff+ | 0 |
-| 3 | More colours, icon styles and tiles; Match artwork and Custom accents | Riff+ | under 1 MiB |
-| 4 | Timing plain English lyrics on the phone (1) | Riff+ | about 90 MiB |
-| 5 | "Sounds like this" radio and mood tags (3) | Riff+ | 0 to 5 MiB |
-| 6 | 3D sound from stems (10), running mode (14) | Riff+ | about 1 MiB |
-| 7 | The laptop edits the phone's queue (the touch remote reversed) | Riff and Riff+ | 0 |
-| 8 | One full PR lane, sizes and the release | both | none |
+| Phase | What | Editions | Size added | Status / target |
+|---|---|---|---|---|
+| S | Settings in eight sections | Riff and Riff+ | 0 | **Ships in 0.40.0** |
+| 0 | Set as ringtone fails on Opus downloads | Riff and Riff+ | 0 | **Ships in 0.40.0** |
+| 1 | Riff opens again after it updates itself | Riff and Riff+ | 0 | **Ships in 0.40.0** |
+| 1b | Remove the 1-minute mobile-data loading cap (load whole songs on mobile data too) | Riff and Riff+ | 0 | **Ships in 0.40.0** |
+| 2 | Night mode (18), vocal clarity (9), sleep queue (19), ringtone and clip maker (20) | Riff+ | 0 | **Ships in 0.40.0** |
+| 3 | More colours, icon styles and tiles; Match artwork and Custom accents | Riff+ | under 1 MiB | **Ships in 0.40.0** |
+| 4 | Timing plain English lyrics on the phone (1) | Riff+ | about 90 MiB | **Excluded from 0.40.0** (deferred; engine wired, model unbundled) |
+| 5 | "Sounds like this" radio and mood tags (3) | Riff+ | 4.75 MiB (YAMNet int8 ONNX) | **Ships in 0.40.0** |
+| 6 | 3D sound from stems (10), running mode (14) | Riff+ | under 1 MiB | **Ships in 0.40.0** |
+| 7 | The laptop edits the phone's queue (the touch remote reversed) | Riff and Riff+ | 0 | **Built into 0.40.0** (inactive/hidden behind `wifiSyncShown` and `reverseTouchRemoteEnabled` until desktop ships) |
+| 8 | One full PR lane, sizes and the release | both | none | **Done for 0.40.0** |
 
 Dropped by the owner on 24 November: the stem mixer (2) and lyric translation (16). Do not plan or resume them.
 
@@ -128,26 +128,23 @@ Dropped by the owner on 24 November: the stem mixer (2) and lyric translation (1
 
 **Work.** 2–3 days.
 
-**Release.** It is a shared fix in `app/src/main`, so it can also go into 0.40.0 as a misc fix. That is the owner's call (see the open decisions).
+**Release.** Ships in 0.40.0 (documented under Fixes in [the 0.40.0 notes](release-notes-0.40.0.md)).
 
 ## Phase 1: Riff opens again after it updates itself
 
-**State.** Built on 24 November and left uncommitted in the working tree at the owner's word:
+**State.** Built on 24 November and included in 0.40.0:
 - `UpdateInstaller.sessionResult` returns true for Riff's own finished install.
 - `UpdateInstallReceiver` then calls `reopenAfterUpdate`, which starts `MainActivity` and posts an "Update installed" notice. `MainActivity` removes the notice as it opens.
 - Strings: `update_installed_*`.
 - Tests: two in `UpdateInstallerTest`. With them, the update tests pass (28) and Riff+ compiles.
-- There is also a release-notes entry in the 0.40.0 draft.
+- Recorded under Updates in [the 0.40.0 notes](release-notes-0.40.0.md).
 
 **Left.**
-- Compile Riff on its own.
 - **Device test:**
   - Install test package version N, then update it from inside the app to N+1, built locally with a raised version code.
   - Check that the success broadcast reaches the new process and that `MainActivity` opens.
   - If the phone blocks the start, check that the notice is shown and opens Riff.
   - Repeat with the screen locked: then only the notice should appear.
-- **Commit.**
-- Move the release-notes line to the version this ships in, if not 0.40.0.
 
 **Work.** 1 day.
 
@@ -170,7 +167,7 @@ Dropped by the owner on 24 November: the stem mixer (2) and lyric translation (1
 
 **Work.** Half a day.
 
-**Release.** Shared change in `app/src/main` (0 bytes), so like Phase 0 it can ship either in 0.40.0 or with this plan (owner's call).
+**Release.** Shared change in `app/src/main` (0 bytes); ships in 0.40.0.
 
 ## Phase 2: Quick wins (Riff+, no size)
 
@@ -307,16 +304,17 @@ The report has the mockup colour values.
 ## Phase 8: Lane, sizes and release
 
 - Run one full PR lane for both editions.
-- Measure the APK sizes against the plan: Riff unchanged; Riff+ about +96 MiB with all phases.
-- Write the release notes, after the release gates in [the 0.20.0 handover](handover-0.20.0.md). Publishing and pushing keep the owner's gate.
+- Measure the APK sizes against the plan: Riff unchanged (~10.19 MiB); Riff+ ~+5 MiB over 0.30.0 (128.62 MiB with YAMNet, 256 icons and Phases 2–7; Phase 4's ~90 MiB `wav2vec2` model is left out of 0.40.0).
+- Write the release notes ([release-notes-0.40.0.md](release-notes-0.40.0.md)), after the release gates in [the 0.20.0 handover](handover-0.20.0.md). Publishing and pushing keep the owner's gate.
 
-## Open decisions for the owner
+## Decisions resolved for 0.40.0 (25–26 November 2026)
 
-1. **Phase 0 and Phase 1b:** ship the ringtone fix and the removal of the 1-minute mobile-data cap in 0.40.0, or with this plan?
-2. **Phase 3:** one design picker for styles and tiles, or two?
-3. **Phase 5:** a small model, or none?
-4. **Phase 6.2:** is the Physical activity permission acceptable?
-5. **Version:** the number for this release.
+1. **Phases 0, 1, 1b, 2, 3, 5, 6 and 7:** all ship in **0.40.0 (code 37)** (Phase 7 stays hidden/inactive alongside Wi-Fi sync until Riff for Windows ships and cross-device checks pass).
+2. **Phase 3:** one design picker for all 16 designs (styles and tiles together).
+3. **Phase 4 (plain-English lyric timing):** excluded from 0.40.0 after the 25 November trial failed; the engine remains wired behind the unbundled model (`LyricTimingModel.present == false`).
+4. **Phase 5:** bundled 4.75 MiB Apache-2.0 YAMNet int8 ONNX model (`assets/audio/yamnet-int8.onnx`).
+5. **Phase 6.2:** `ACTIVITY_RECOGNITION` approved for Riff+ only (25 November), requested only when Running mode is first turned on.
+6. **Version:** **0.40.0** (version code **37**).
 
 ## Implementation log
 

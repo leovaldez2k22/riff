@@ -2,6 +2,8 @@
 
 23 November 2026. Item 34 of [the Wi-Fi sync plan](wifi-sync-and-remote-plan-2026-11-14.md), marked tentative there: the phone shows the laptop's queue on a larger remote screen, edits it, and adds songs to it.
 
+**26 November 2026 (owner):** the 0.40.0 phone release is held until Riff for Windows is fully built. Wi-Fi sync is now shown in every build (`wifiSyncShown` = true) and the reverse touch remote is on (`reverseTouchRemoteEnabled` = true); the rebuilt APKs carry both. Cross-device checks still wait for the desktop.
+
 ## Owner's decision (23 November 2026)
 
 - **Build it into 0.40.0, inactive.**
@@ -27,7 +29,7 @@
 - `onQueueWatch` answers false, so the session sends `queue_unavailable`.
 - `onQueueEdit` answers `off`.
 
-Nothing on the phone or the laptop overrides them yet.
+On the phone, `PhoneQueueServer.kt` (Phase 7 of [the phone plan](phone-plan-after-0.40.0-2026-11-24.md)) is wired into `PhoneSyncHandler`/`WifiSyncLink` behind the default-off `reverseTouchRemoteEnabled` switch (included in 0.40.0, hidden behind `wifiSyncShown` along with Wi-Fi sync until Riff for Windows ships and cross-device checks pass).
 
 Tests (`SyncSessionTest`, 21 of 21 in `:riff-sync`):
 - the off state refuses both a watch and an edit, and remote control still works;
@@ -73,5 +75,4 @@ Each step stays hidden behind `wifiSyncShown`, adds no library, and keeps its en
 
 ## Left to the owner
 
-- Whether to turn it on, and in which version.
-- When on: whether the laptop can also watch and edit the phone's queue (the messages work both ways; the plan above covers the phone watching the laptop only).
+- Whether to turn it on, and in which version once Riff for Windows ships and cross-device checks pass (phone-side watch/edit of the laptop's queue and reverse watch/edit of the phone's queue via `PhoneQueueServer` are both built into 0.40.0, off and hidden).

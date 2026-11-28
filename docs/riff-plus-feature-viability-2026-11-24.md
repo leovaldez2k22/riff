@@ -1,8 +1,11 @@
 # Riff+ feature ideas: viability, work and size
 
-24 November 2026. The owner picked ten ideas for Riff+ from a longer list (1, 2, 3, 9, 10, 14, 16, 18, 19, 20) and asked how viable each is, how much work each takes and how much each adds to the app. Nothing here is built.
+24 November 2026 (updated 26 November 2026). The owner picked ten ideas for Riff+ from a longer list (1, 2, 3, 9, 10, 14, 16, 18, 19, 20) and asked how viable each is, how much work each takes and how much each adds to the app.
 
-**Owner's update (24 November 2026):** the stem mixer (2) is dropped and lyric timing (1) is English only; later the same day, lyric translation (16) was dropped too. This report now covers the other eight; 9 and 10 stay on Sing's 2-stem model.
+**Owner's updates (24–26 November 2026):**
+- Dropped on 24 November: the stem mixer (2) and lyric translation (16); 9 and 10 stay on Sing's 2-stem model.
+- **Shipping in 0.40.0:** Night mode (18), Vocal clarity (9), Sleep queue (19), Ringtone and clip maker (20), "Sounds like this" and mood tags (3, using the bundled 4.75 MiB Apache-2.0 YAMNet int8 ONNX model), 3D sound from stems (10, owner listened and approved), Running mode (14, owner approved `ACTIVITY_RECOGNITION`), and the 16-colour / 16-design / Match artwork / Custom appearance update (see [the implementation plan](phone-plan-after-0.40.0-2026-11-24.md)).
+- **Left out of 0.40.0:** Timing plain English lyrics (1): its 25 November trial failed, so `wav2vec2` stays unbundled and the engine stays inactive.
 
 ## How to read the numbers
 
@@ -157,8 +160,11 @@ The owner chose these from two mockups and a checklist. They extend Riff+'s Feat
 3. **3:** it makes 19 and the DJ order smarter.
 4. **14 and 10:** after a check that enough songs have a tempo (14) and an owner listen (10).
 
-## Decisions for the owner
+## Decisions (resolved 25 November 2026)
 
-1. **3:** a small model (about 5 MiB), or none?
-2. **14:** is the Physical activity permission acceptable?
-3. **Licences:** the report leaves out every non-commercial model (MMS, Essentia's). Keep that rule?
+1. **3 ("Sounds like this"):** bundled Apache-2.0 YAMNet int8 ONNX (4.75 MiB); ships in 0.40.0.
+2. **14 (Running mode):** `ACTIVITY_RECOGNITION` approved for Riff+ only; ships in 0.40.0.
+3. **10 (3D sound):** owner listened and approved; ships in 0.40.0.
+4. **1 (Timing plain lyrics):** left out of 0.40.0 after the 25 November trial failed.
+5. **Appearance:** one combined 16-design picker alongside the 16 colours, Match artwork and Custom; ships in 0.40.0.
+6. **Licences:** non-commercial models remain excluded.
