@@ -33,6 +33,15 @@ class StorageScreenTest {
         assertEquals(0, cacheMaxAgeDays(context))
     }
 
+    @Test fun `the downloads and cache rows show a song count and a size`() {
+        // 0.40.0 passed the count twice, so the size slot showed the count again ("2 songs · 2").
+        val label = "0 songs · ${storageLabel(0L)}"
+        compose.setContent { MaterialTheme { Column { StorageScreen(ShellModel(), 0.dp) {} } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(label, useUnmergedTree = true).fetchSemanticsNodes().size >= 2 }
+        assertEquals("1 song · 1.0 MB", quantity(R.plurals.n_songs_n, 1, storageLabel(1024L * 1024)))
+        assertEquals("3 days", quantity(R.plurals.n_days, 3))
+    }
+
     @Test fun `clearing lyrics asks first, Cancel keeps them, and the clear reports it`() {
         val lyrics = File(context.cacheDir, LYRICS_DIR).apply { mkdirs() }
         val saved = File(lyrics, "song.json").apply { writeText("lyrics") }
