@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 440" width="1280" height="440" role="img" aria-label="Riff 0.40.0: a music player for Android and Windows">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a0612"/>
+      <stop offset="0.55" stop-color="#120716"/>
+      <stop offset="1" stop-color="#07040c"/>
+    </linearGradient>
+    <radialGradient id="pink" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff5eac" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ff5eac" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violet" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8b5cf6" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="amber" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffb86b" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#ffb86b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="word" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffd1e6"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#ff5eac"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1280" height="440" rx="28"/></clipPath>
+    <style>
+      .blob { transform-box: fill-box; transform-origin: center; }
+      .b1 { animation: drift1 14s ease-in-out infinite alternate; }
+      .b2 { animation: drift2 17s ease-in-out infinite alternate; }
+      .b3 { animation: drift3 11s ease-in-out infinite alternate; }
+      @keyframes drift1 { from { transform: translate(0,0) scale(1); } to { transform: translate(140px,40px) scale(1.25); } }
+      @keyframes drift2 { from { transform: translate(0,0) scale(1.1); } to { transform: translate(-160px,-30px) scale(0.9); } }
+      @keyframes drift3 { from { transform: translate(0,0) scale(0.9); } to { transform: translate(-60px,50px) scale(1.2); } }
+      .eq rect { transform-box: fill-box; transform-origin: bottom; animation: eq 1.2s ease-in-out infinite alternate; }
+      @keyframes eq { 0% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } 100% { transform: scaleY(0.45); } }
+      .logo { animation: pulse 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+      @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+      .shine { animation: shine 6s ease-in-out infinite; }
+      @keyframes shine { 0% { transform: translateX(-400px); } 60%,100% { transform: translateX(1500px); } }
+      .t { font-family: 'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+      @media (prefers-reduced-motion: reduce) { .b1, .b2, .b3, .eq rect, .logo, .shine { animation: none; } }
+    </style>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="440" fill="url(#bg)"/>
+    <ellipse class="blob b1" cx="260" cy="120" rx="360" ry="260" fill="url(#pink)"/>
+    <ellipse class="blob b2" cx="1060" cy="330" rx="420" ry="280" fill="url(#violet)"/>
+    <ellipse class="blob b3" cx="820" cy="40" rx="260" ry="180" fill="url(#amber)"/>
+
+    <!-- glass card -->
+    <rect x="64" y="64" width="1152" height="312" rx="32" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.18"/>
+    <rect class="shine" x="0" y="64" width="160" height="312" fill="#ffffff" opacity="0.05" transform="skewX(-20)"/>
+
+    <!-- logo glyph from the launcher icon -->
+    <g transform="translate(108 112) scale(2.1)">
+      <g class="logo">
+        <path fill="#ff5eac" d="M27,49 C37,57 43,41 51,34 C61,25 71,30 78,41 C66,34 61,43 53,51 C43,61 34,60 27,49 Z M29,64 C41,73 47,59 55,52 C66,41 76,46 81,56 C68,49 64,63 56,70 C46,80 36,76 29,64 Z"/>
+      </g>
+    </g>
+
+    <text class="t" x="310" y="214" font-size="120" font-weight="800" letter-spacing="-4" fill="url(#word)">Riff</text>
+    <text class="t" x="314" y="262" font-size="28" font-weight="500" fill="#f5d7e6" fill-opacity="0.9">Your music, on your phone and your PC.</text>
+
+    <!-- pills -->
+    <g class="t" font-size="18" font-weight="600">
+      <rect x="314" y="296" width="118" height="40" rx="20" fill="#ff5eac"/>
+      <text x="373" y="322" text-anchor="middle" fill="#1a0612">v0.40.0</text>
+      <rect x="444" y="296" width="148" height="40" rx="20" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.25"/>
+      <text x="518" y="322" text-anchor="middle" fill="#ffffff">Android 11+</text>
+      <rect x="604" y="296" width="132" height="40" rx="20" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.25"/>
+      <text x="670" y="322" text-anchor="middle" fill="#ffffff">Windows</text>
+      <rect x="748" y="296" width="132" height="40" rx="20" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.25"/>
+      <text x="814" y="322" text-anchor="middle" fill="#ffffff">Wi-Fi sync</text>
+    </g>
+
+    <!-- equalizer -->
+    <g class="eq" transform="translate(940 120)">
+      <rect x="0"   y="0" width="18" height="200" rx="9" fill="url(#bar)" style="animation-delay:-0.1s"/>
+      <rect x="30"  y="0" width="18" height="200" rx="9" fill="url(#bar)" style="animation-delay:-0.7s"/>
+      <rect x="60"  y="0" width="18" height="200" rx="9" fill="url(#bar)" style="animation-delay:-0.3s"/>
+      <rect x="90"  y="0" width="18" height="200" rx="9" fill="url(#bar)" style="animation-delay:-1.0s"/>
+      <rect x="120" y="0" width="18" height="200" rx="9" fill="url(#bar)" style="animation-delay:-0.5s"/>
+      <rect x="150" y="0" width="18" height="200" rx="9" fill="url(#bar)" style="animation-delay:-0.2s"/>
+      <rect x="180" y="0" width="18" height="200" rx="9" fill="url(#bar)" style="animation-delay:-0.9s"/>
+      <rect x="210" y="0" width="18" height="200" rx="9" fill="url(#bar)" style="animation-delay:-0.4s"/>
+    </g>
+  </g>
+</svg>
