@@ -81,10 +81,10 @@ private enum class StoreClear { Cache, Lyrics, Artwork }
     SettingsPage(model, bottom, string(R.string.storage)) {
         item {
             BentoTile(Modifier.fillMaxWidth()) {
-                SettingsLinkRow(string(R.string.storage_downloads), s?.let { quantity(R.plurals.n_songs_n, it.downloads, it.downloads, storageLabel(it.downloadsBytes)) },
+                SettingsLinkRow(string(R.string.storage_downloads), s?.let { quantity(R.plurals.n_songs_n, it.downloads, storageLabel(it.downloadsBytes)) },
                     Icons.Rounded.DownloadDone, "storage_downloads") { model.push(Route.Downloads) }
                 SettingsDivider()
-                SettingsLinkRow(string(R.string.clear_playback_cache), s?.let { quantity(R.plurals.n_songs_n, it.cacheSongs, it.cacheSongs, storageLabel(it.cacheBytes)) },
+                SettingsLinkRow(string(R.string.clear_playback_cache), s?.let { quantity(R.plurals.n_songs_n, it.cacheSongs, storageLabel(it.cacheBytes)) },
                     Icons.Rounded.CleaningServices, "settings_clear_cache") { failure = null; asking = StoreClear.Cache }
                 SettingsDivider()
                 SettingsLinkRow(string(R.string.storage_clear_unplayed), null, Icons.Rounded.History, "storage_clear_unplayed") {
@@ -99,7 +99,7 @@ private enum class StoreClear { Cache, Lyrics, Artwork }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                         CACHE_AGE_CHOICES.forEach { days ->
                             FilterChip(maxAge == days, { uiHaptic(); setCacheMaxAgeDays(context, days); maxAge = days },
-                                { Text(if (days == 0) string(R.string.storage_never) else quantity(R.plurals.n_days, days, days)) },
+                                { Text(if (days == 0) string(R.string.storage_never) else quantity(R.plurals.n_days, days)) },
                                 modifier = Modifier.testTag("storage_age_${days}"))
                         }
                     }
@@ -157,7 +157,7 @@ private enum class StoreClear { Cache, Lyrics, Artwork }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                         MANUAL_CLEAR_DAYS.forEach { days ->
                             FilterChip(chosen == days, { uiHaptic(); chosen = days },
-                                { Text(string(R.string.storage_frees, quantity(R.plurals.n_days, days, days), storageLabel(freed[days] ?: 0))) },
+                                { Text(string(R.string.storage_frees, quantity(R.plurals.n_days, days), storageLabel(freed[days] ?: 0))) },
                                 modifier = Modifier.testTag("storage_unplayed_$days"))
                         }
                     }
