@@ -7,9 +7,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import java.lang.ref.WeakReference
 
 internal const val SEARCH_HISTORY_LIMIT=30
 
@@ -45,12 +47,20 @@ internal fun legacySearchCount(context:Context):Int =
  * test, and SharedPreferences.edit() waits for that read.
  */
 internal class SearchHistory internal constructor(context:Context,private val disk:CoroutineDispatcher) {
+    private val appRef=WeakReference(context.applicationContext)
     companion object {
         @Volatile private var shared:SearchHistory?=null
         // One lane keeps saves, and a clear that follows them, in the order they were asked for.
         @OptIn(ExperimentalCoroutinesApi::class)
-        fun get(context:Context):SearchHistory=shared ?: synchronized(this) {
-            shared ?: SearchHistory(context.applicationContext,Dispatchers.IO.limitedParallelism(1)).also {shared=it}
+        fun get(context:Context):SearchHistory {
+            val app=context.applicationContext
+            shared?.takeIf {it.appRef.get()===app}?.let {return it}
+            return synchronized(this) {
+                shared?.takeIf {it.appRef.get()===app} ?: run {
+                    shared?.scope?.cancel()
+                    SearchHistory(app,Dispatchers.IO.limitedParallelism(1)).also {shared=it}
+                }
+            }
         }
     }
     private val prefs=context.applicationContext.getSharedPreferences(SEARCH_PREFS,Context.MODE_PRIVATE)
