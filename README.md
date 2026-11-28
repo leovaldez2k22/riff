@@ -6,6 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/leovaldez2k22/riff?style=for-the-badge&color=ff5eac&labelColor=1a0612&label=release)](https://github.com/leovaldez2k22/riff/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leovaldez2k22/riff/total?style=for-the-badge&color=8b5cf6&labelColor=1a0612)](https://github.com/leovaldez2k22/riff/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/leovaldez2k22/riff/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white&labelColor=1a0612)](https://github.com/leovaldez2k22/riff/actions/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white&labelColor=1a0612)](#-install)
 [![Windows](https://img.shields.io/badge/Windows-10%2B-0078D4?style=for-the-badge&logo=windows11&logoColor=white&labelColor=1a0612)](#%EF%B8%8F-riff-for-windows)
 [![License](https://img.shields.io/badge/license-GPL--3.0-ffb86b?style=for-the-badge&labelColor=1a0612)](LICENSE)
