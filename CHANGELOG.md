@@ -19,6 +19,8 @@ Phone: the release notes are `docs/release-notes-0.40.0.md` (Android 11 or later
   - Premium audio (itags 774/141) is never chosen, because nothing records the account as Premium (owner, 27 November). The phone has the same gap.
   - After switching accounts, the dock may ask to connect the source's Music account. Retry plays the song.
   - Screen reader (NVDA) use is not tested.
+  - The installer is unsigned (SmartScreen warns on install) and the app does not update itself (owner, 28 November 2026).
+  - Not checked: a clean-PC or Windows 10 install, Open with Riff, and some screen and listening checks.
 
 ## 0.30.0 (code 36) — published 9 November 2026
 
