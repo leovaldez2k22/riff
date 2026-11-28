@@ -111,6 +111,19 @@ internal class DesktopSyncStore(
     override fun current(kind: String, account: String, id: String): SyncRecord? =
         log.current(kind, account, id)?.toRecord()
 
+    /**
+     * DESK-SYNC-02: refresh from live SQLite inside the store lock before comparing incoming records, so a newer
+     * desktop edit that has not yet been swept into the change log can never be overwritten by an older peer record.
+     */
+    @Synchronized
+    override fun merge(records: List<SyncRecord>): List<SyncRecord> {
+        if (records.isEmpty()) return emptyList()
+        refresh()
+        val winners = records.filter { incoming -> incoming.beats(current(incoming.kind, incoming.account, incoming.id)) }
+        if (winners.isNotEmpty()) apply(winners)
+        return winners
+    }
+
     @Synchronized
     override fun apply(records: List<SyncRecord>) {
         if (records.isEmpty()) return
