@@ -103,12 +103,13 @@ Blends are planned more carefully and sound smoother:
 
 ## Candidate
 
-Built on 28 November 2026 (rc2) from commit c41d00c4 on branch `phone-0.40.0-rc2` in a clean worktree with `scripts/build-release-candidate.ps1 -Offline`. That branch merges the desktop work (`desktop/foundation`, merge 2029e330) and fixes the flaky search-history test. Unit tests, release lint, both release builds and their content checks passed. The PR lane passed on the same code (`pr-20261128T122807Z`, run before the test fix was committed) and on the merge alone (`pr-rc2-0.40.0-20261128T1631`). Signed with the certificate above. This replaces the 26 November candidate from aec48cc5, which kept Wi-Fi sync hidden.
+Built on 28 November 2026 (rc2) from commit c41d00c4 on branch `phone-0.40.0-rc2` in a clean worktree with `scripts/build-release-candidate.ps1 -Offline`. That branch merges the desktop work (`desktop/foundation`, merge 2029e330) and fixes the flaky search-history test. Unit tests, release lint, both release builds and their content checks passed. The PR lane passed on the same code (`pr-20261128T122807Z`, run before the test fix was committed) and on the merge alone (`pr-rc2-0.40.0-20261128T1631`). Signed with the certificate above. This replaces the 26 November candidate from aec48cc5, which kept Wi-Fi sync hidden. The Windows installer was built on 28 November 2026 from 3795d170 on the same branch with `:desktop:packageRiffMsi` (desktop lane and package audit passed); the commits after c41d00c4 change only the desktop app and documents, never the phone app. The source archive is made from the tagged release commit.
 
 | File | Package, version | Size | SHA-256 |
 |---|---|---:|---|
 | `riff-0.40.0.apk` (Riff) | `com.musicglass.personal`, 0.40.0 (37) | 10,869,348 bytes (10.4 MiB) | `11a4a257c73e29dadde180820f8fc57e12e1a4aca61a033d9101e717a126ab12` |
 | `riff-plus-0.40.0.apk` (Riff+) | `com.musicglass.personal`, 0.40.0 (37) | 135,052,634 bytes (128.8 MiB) | `0c8ea766db4d851d0dbc4873cdc8853cd549b1e46ac29fe5809bbf99afdfefd7` |
+| `Riff-0.40.0.msi` (Riff for Windows, unsigned) | Riff 0.40.0, per-user MSI, Windows 10 22H2 / 11 x64 | 287,835,526 bytes (274.5 MiB) | `418694b9c4a5970b72f571148630749839954f49950f934909c587c904e57aa0` |
 | `riff-0.40.0-source.zip` | the corresponding source, as tagged `v0.40.0` | | in `SHA256SUMS.txt` (the archive holds these notes, so it cannot list itself) |
 
 ## Verifying a package
