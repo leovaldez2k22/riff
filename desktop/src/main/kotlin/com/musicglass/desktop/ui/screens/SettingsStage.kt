@@ -134,11 +134,8 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffSegmentedRow("Calm transitions",MotionPace.entries.map{it.key.replaceFirstChar{c->c.uppercase()}},
                                 MotionPace.entries.indexOf(motionPaceFrom(state.motionPace)),{dispatch(DesktopCommand.SetMotionPace(MotionPace.entries[it].key))},"motion_pace")
                         }}
-                        item{SettingsCard("Visualizer") {
+                        item{SettingsCard("Display & home") {
                             RiffSwitchRow("Show visualizer",state.visualizerShown,{dispatch(DesktopCommand.SetVisualizerShown(it))})
-                        }}
-                        // Owner, 22 November 2026: the Glass quality picker went (its four choices looked the same).
-                        item{SettingsCard("Home") {
                             RiffSwitchRow("Mood filters",state.moodFiltersEnabled,{dispatch(DesktopCommand.SetMoodFilters(it))})
                         }}
                     }
@@ -147,19 +144,12 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffSwitchRow("Blur other lyric lines",state.lyricsBlur,{dispatch(DesktopCommand.SetLyricsBlur(it))})
                             RiffSwitchRow("Lyric line in player",state.playerLyricLine,{dispatch(DesktopCommand.SetPlayerLyricLine(it))})
                         }}
-                        item{SettingsCard("Translation") {
+                        item{SettingsCard("Translation & sources") {
                             RiffSwitchRow("Lyrics translation",state.lyricsTranslation,{dispatch(DesktopCommand.SetLyricsTranslation(it))})
-                        }}
-                        item{SettingsCard("Sources and romanisation") {
                             RiffButton("Open lyrics",{dispatch(DesktopCommand.OpenPlayerPanel(PlayerPanel.Lyrics))})
                         }}
                     }
                     SettingsSection.Downloads->{
-                        item{SettingsCard("On this PC") {
-                            val folder=collectHostSlice<String?>(null){it.downloadFolder}
-                            RiffText(folder?.takeIf{it.isNotBlank()}?:"Choose a folder from Downloads to keep songs offline.",color=RiffColors.muted,maxLines=3)
-                            RiffButton("Open Downloads",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},icon=RiffIcons.Download)
-                        }}
                         wideItem{
                             val dlStats=collectHostSlice(0 to 0L){s->
                                 val done=s.downloads.filter{it.job.state==com.musicglass.data.DownloadState.Complete}
@@ -173,10 +163,15 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                 onClearSing={dispatch(DesktopCommand.OpenSing)},
                             )
                         }
-                        item{StreamingSettingsCard(state,dispatch)}
-                        item{SettingsCard("Backup") {
-                            RiffLink("Import & export backup",{selectSection(SettingsSection.DataTransfer)})
+                        item{SettingsCard("Offline & backup") {
+                            val folder=collectHostSlice<String?>(null){it.downloadFolder}
+                            RiffText(folder?.takeIf{it.isNotBlank()}?:"Choose a folder from Downloads to keep songs offline.",color=RiffColors.muted,maxLines=3)
+                            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
+                                RiffButton("Open Downloads",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},icon=RiffIcons.Download)
+                                RiffLink("Import & export backup",{selectSection(SettingsSection.DataTransfer)})
+                            }
                         }}
+                        item{StreamingSettingsCard(state,dispatch)}
                     }
                     SettingsSection.Sound->{
                         // Task 13.17 (phone Phase S): Sound holds audio output, equalizer, volume and sound-shaping extras.
@@ -260,7 +255,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         // The Search card went: it was a second switch for "Public search suggestions" in the history card.
                         item{SettingsLinkCard("Blocked songs",if(neverPlay.isEmpty())"None" else "${neverPlay.size}"){selectSection(SettingsSection.Library)}}
                         item{SettingsLinkCard("Scrobbling",scrobbling.services.filter{it.connected&&it.enabled}.joinToString{scrobbleServiceName(it.service)}.ifEmpty{"Off"}){selectSection(SettingsSection.Scrobbling)}}
-                        item{SettingsCard("Listening history") {HistoryPrivacyTools()}}
+                        wideItem{SettingsCard("Listening history") {HistoryPrivacyTools()}}
                         wideItem{RiffText("Mood photos send mood words to Openverse and Wikimedia; lyrics send track details to lyrics services.",color=RiffColors.muted,maxLines=3)}
                     }
                     SettingsSection.Desktop->{
@@ -290,15 +285,15 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                 }
                             }
                         }}
-                        item{SettingsCard("On this desktop") {
+                        item{SettingsLinkCard("Keyboard shortcuts",counted(ShortcutRegistry.helpRows().size,"shortcut")){selectSection(SettingsSection.Shortcuts)}}
+                        item{SettingsLinkCard("Diagnostics","Audio now and a report"){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))}}
+                        wideItem{SettingsCard("On this desktop") {
                             RiffSwitchRow("Close to tray",state.closeToTray,{dispatch(DesktopCommand.SetCloseToTray(it))})
                             RiffSwitchRow("Always on top",state.alwaysOnTop,{dispatch(DesktopCommand.SetAlwaysOnTop(it))})
                             RiffSwitchRow("Global shortcuts",state.globalShortcutsEnabled,{dispatch(DesktopCommand.SetGlobalShortcuts(it))})
                             RiffSwitchRow("Audio format line in player",state.playerStats,{dispatch(DesktopCommand.SetPlayerStats(it))})
                             RiffSwitchRow("Show stats for nerds",state.showStatsForNerds,{dispatch(DesktopCommand.SetShowStatsForNerds(it))})
                         }}
-                        item{SettingsLinkCard("Keyboard shortcuts",counted(ShortcutRegistry.helpRows().size,"shortcut")){selectSection(SettingsSection.Shortcuts)}}
-                        item{SettingsLinkCard("Diagnostics","Audio now and a report"){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))}}
                         wideItem{WhatsNew()}
                     }
                 }

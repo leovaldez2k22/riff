@@ -37,12 +37,12 @@ internal fun cardColumnCount(width: Float, minColumn: Float, gap: Float): Int =
     ((width + gap) / (minColumn + gap)).toInt().coerceAtLeast(1)
 
 /**
- * A short page of cards side by side and under each other, in one plain scroll. Settings used a lazy staggered grid;
- * at 150 % scale scrolling Downloads & data to its end emptied it until the page was opened again (owner pass,
- * 27 November 2026). A settings page holds a few dozen cards at most, so nothing here needs to be lazy.
+ * A short page of cards in a balanced 2-column row-aligned grid (or centered single column at narrow widths), in one
+ * plain scroll. Replaces the jagged masonry layout and eliminates blank trailing columns: an odd trailing card spans
+ * the full row width.
  */
 @Composable internal fun RiffCardColumns(minColumn: Dp, modifier: Modifier = Modifier, gap: Dp = RiffSpace.block,
-    content: RiffCardColumnsScope.() -> Unit) {
+    maxColumns: Int = 2, content: RiffCardColumnsScope.() -> Unit) {
     val clearance = LocalPageBottomClearance.current
     val entries = RiffCardColumnsScope().apply(content).entries
     // Runs of one-column cards between the wide ones.
@@ -51,35 +51,41 @@ internal fun cardColumnCount(width: Float, minColumn: Float, gap: Float): Int =
         if (entry.wide || runs.isEmpty() || runs.last().first().wide) runs += listOf(entry) else runs[runs.lastIndex] = runs.last() + entry
     }
     BoxWithConstraints(modifier) {
-        val columns = cardColumnCount(maxWidth.value, minColumn.value, gap.value)
+        val columns = cardColumnCount(maxWidth.value, minColumn.value, gap.value).coerceAtMost(maxColumns)
         CompositionLocalProvider(LocalPageBottomClearance provides RiffDesktop.zero) {
             Column(Modifier.fillMaxSize().riffEdgeFade().riffVerticalScroll(rememberScrollState()).padding(bottom = clearance)) {
                 runs.forEachIndexed { index, run ->
                     if (index > 0) Spacer(Modifier.height(gap))
                     if (run.first().wide) key(run.first().key ?: "wide:$index") { Box(Modifier.fillMaxWidth()) { run.first().content() } }
-                    else CardMasonry(run, columns, gap)
+                    else BalancedCardGrid(run, columns, gap)
                 }
             }
         }
     }
 }
 
-@Composable private fun CardMasonry(run: List<RiffCardColumnsScope.Entry>, columns: Int, gap: Dp) {
+@Composable private fun BalancedCardGrid(run: List<RiffCardColumnsScope.Entry>, columns: Int, gap: Dp) {
     Layout(content = { run.forEachIndexed { index, entry -> key(entry.key ?: "card:$index") { Box { entry.content() } } } },
         modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
         val gapPx = gap.roundToPx()
         val width = constraints.maxWidth
-        val columnWidth = ((width - gapPx * (columns - 1)) / columns).coerceAtLeast(0)
-        val heights = IntArray(columns)
-        val placed = measurables.map { measurable ->
-            // Each card goes under the shortest column, as the staggered grid placed them.
-            val column = heights.indices.minBy { heights[it] }
-            val placeable = measurable.measure(Constraints.fixedWidth(columnWidth))
-            val y = heights[column]
-            heights[column] += placeable.height + gapPx
-            Triple(placeable, column * (columnWidth + gapPx), y)
+        val placed = mutableListOf<Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
+        var y = 0
+        var i = 0
+        while (i < measurables.size) {
+            val remaining = measurables.size - i
+            val rowCount = if (columns == 1 || remaining == 1) 1 else columns
+            val colWidth = ((width - gapPx * (rowCount - 1)) / rowCount).coerceAtLeast(0)
+            var rowHeight = 0
+            for (col in 0 until rowCount) {
+                val placeable = measurables[i + col].measure(Constraints.fixedWidth(colWidth))
+                placed += Triple(placeable, col * (colWidth + gapPx), y)
+                if (placeable.height > rowHeight) rowHeight = placeable.height
+            }
+            y += rowHeight + gapPx
+            i += rowCount
         }
-        val height = ((heights.maxOrNull() ?: 0) - gapPx).coerceAtLeast(0)
-        layout(width, height) { placed.forEach { (placeable, x, y) -> placeable.place(x, y) } }
+        val totalHeight = (y - gapPx).coerceAtLeast(0)
+        layout(width, totalHeight) { placed.forEach { (placeable, x, py) -> placeable.place(x, py) } }
     }
 }

@@ -214,15 +214,15 @@ private fun SettingsHome(state: DesktopSettings, dispatch: HostCommandSink, acco
             }
         }
         item(key="settings-tiles") { BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // Task 13.17: 8 tiles divide evenly at every window width (4x2 wide, 2x4 medium/min, 1x8 narrow).
+            // 8 tiles divide evenly at every window width (4x2 wide, 2x4 compact, 1x8 very narrow) with equalized row heights.
             val columns=if(maxWidth>=RiffRevamp.blendMax)4 else if(maxWidth>=RiffDesktop.tableDurationWidth*5)2 else 1
             val tiles = SettingsTile.entries
             Column(verticalArrangement=Arrangement.spacedBy(RiffSettingsHome.tileGap)) {
                 repeat((tiles.size+columns-1)/columns) { row ->
-                    Row(Modifier.fillMaxWidth().riseIn(3 + row), horizontalArrangement = Arrangement.spacedBy(RiffSettingsHome.tileGap)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).riseIn(3 + row), horizontalArrangement = Arrangement.spacedBy(RiffSettingsHome.tileGap)) {
                         repeat(columns) { column ->
                             val tile = tiles.getOrNull(row * columns + column)
-                            Box(Modifier.weight(1f)) {
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
                                 if (tile != null) SettingsTileCard(tile, state, wifiSync, onSection)
                             }
                         }
@@ -261,7 +261,7 @@ private fun SettingsBadge(tile: SettingsTile, size: androidx.compose.ui.unit.Dp)
 
 @Composable
 private fun SettingsTileCard(tile: SettingsTile, state:DesktopSettings, wifiSync:com.musicglass.desktop.sync.WifiSyncUiState, onOpen: (SettingsSection) -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = RiffSettingsHome.tileMin).testTag("settings_tile:${tile.label}")
+    Box(Modifier.fillMaxWidth().fillMaxHeight().heightIn(min = RiffSettingsHome.tileMin).testTag("settings_tile:${tile.label}")
         .clip(RoundedCornerShape(RiffRadius.card))
         .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card))
         .riffClickable(role = Role.Button, label = tile.label) { onOpen(tile.section) }) {
@@ -272,7 +272,7 @@ private fun SettingsTileCard(tile: SettingsTile, state:DesktopSettings, wifiSync
             SettingsBadge(tile, RiffSettingsHome.badge)
             Column {
                 RiffText(tile.label, style = RiffText.rowTitle)
-                RiffText(settingsTileSummary(tile,state,wifiSync), style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+                RiffText(settingsTileSummary(tile,state,wifiSync), style = RiffText.subtitle, color = RiffColors.muted, maxLines = 2)
             }
         }
     }
