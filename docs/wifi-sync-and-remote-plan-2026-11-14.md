@@ -1,10 +1,12 @@
 # Wi-Fi sync and remote control plan
 
-14 November 2026. Status: feature list accepted by the owner on 14 November; Phase 1 started on the owner's word on 22 November and implemented on the phone side the same day (hidden in release builds until the desktop app can pair), see the log.
+14 November 2026. Status: feature list accepted by the owner on 14 November; Phase 1 started on the owner's word on 22 November and implemented on the phone side the same day, see the log. **Released in 0.40.0 on 28 November 2026**, together with the first Riff for Windows, shown in every build.
 
 **26 November 2026 (owner):** the 0.40.0 phone release is held until Riff for Windows is fully built. Wi-Fi sync is now shown in every build (`wifiSyncShown` = true) and the reverse touch remote is on (`reverseTouchRemoteEnabled` = true); the rebuilt APKs carry both. Cross-device checks still wait for the desktop.
 
-**Version: 0.40.0 (phone ships ahead of Riff for Windows, owner 25 November 2026).** Originally planned to release together with the Riff desktop (laptop) app. The phone's Phases 1–4 and reverse touch remote (Phase 7) are built into 0.40.0 behind `wifiSyncShown` / `reverseTouchRemoteEnabled`, and stay hidden in the 0.40.0 phone release until Riff for Windows finishes and both pass the cross-device checks together.
+**27–28 November 2026 (owner):** the 24 November live test counts for 14.3 and 14.9–14.11; the other cross-device checks are skipped for 0.40.0 and are not asked again. 0.40.0 was published on 28 November with the phone and the laptop together.
+
+**Version: 0.40.0, released 28 November 2026 with Riff for Windows.** The 25 November plan to ship the phone first was dropped on 26 November, when the owner held the release for the Windows app; Phases 1–4 and the reverse touch remote (Phase 7) are on in every build (`wifiSyncShown`, `reverseTouchRemoteEnabled`).
 
 **When it starts:** after the Automix overhaul ([plan](automix-audit-and-improvement-plan-2026-11-13.md)) and then the [cache reduction plan](cache-reduction-plan-2026-11-13.md) are finished (owner, 14 November: cache reduction first). Each phase below starts only on the owner's word.
 

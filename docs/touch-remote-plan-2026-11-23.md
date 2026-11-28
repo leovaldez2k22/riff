@@ -29,7 +29,7 @@
 - `onQueueWatch` answers false, so the session sends `queue_unavailable`.
 - `onQueueEdit` answers `off`.
 
-On the phone, `PhoneQueueServer.kt` (Phase 7 of [the phone plan](phone-plan-after-0.40.0-2026-11-24.md)) is wired into `PhoneSyncHandler`/`WifiSyncLink` behind the default-off `reverseTouchRemoteEnabled` switch (included in 0.40.0, hidden behind `wifiSyncShown` along with Wi-Fi sync until Riff for Windows ships and cross-device checks pass).
+On the phone, `PhoneQueueServer.kt` (Phase 7 of [the phone plan](phone-plan-after-0.40.0-2026-11-24.md)) is wired into `PhoneSyncHandler`/`WifiSyncLink` behind the `reverseTouchRemoteEnabled` switch, on (`true`) since 26 November and shipped in 0.40.0 on 28 November with Wi-Fi sync shown.
 
 Tests (`SyncSessionTest`, 21 of 21 in `:riff-sync`):
 - the off state refuses both a watch and an edit, and remote control still works;
@@ -48,7 +48,7 @@ Tests (`SyncSessionTest`, 21 of 21 in `:riff-sync`):
   - against the phone's stand-in, with the switch both off and on;
   - one test for a queue edited on the laptop and the phone at the same moment.
 
-## Phone side (implemented 23 November 2026 on owner's word; hidden behind `wifiSyncShown` and `acceptedOnce`)
+## Phone side (implemented 23 November 2026 on owner's word; shown in 0.40.0, released 28 November, once the laptop accepts a watch, `acceptedOnce`)
 
 Each step stays hidden behind `wifiSyncShown`, adds no library, and keeps its entry point hidden until the laptop accepts a queue watch once.
 
@@ -75,4 +75,4 @@ Each step stays hidden behind `wifiSyncShown`, adds no library, and keeps its en
 
 ## Left to the owner
 
-- Whether to turn it on, and in which version once Riff for Windows ships and cross-device checks pass (phone-side watch/edit of the laptop's queue and reverse watch/edit of the phone's queue via `PhoneQueueServer` are both built into 0.40.0, off and hidden).
+- Nothing: the owner turned both directions on for 0.40.0 on 26 November (`wifiSyncShown`, `reverseTouchRemoteEnabled`), and it was published on 28 November.

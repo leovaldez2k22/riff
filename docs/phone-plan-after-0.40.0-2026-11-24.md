@@ -15,7 +15,7 @@
 | 4 | Timing plain English lyrics on the phone (1) | Riff+ | about 90 MiB | **Excluded from 0.40.0** (deferred; engine wired, model unbundled) |
 | 5 | "Sounds like this" radio and mood tags (3) | Riff+ | 4.75 MiB (YAMNet int8 ONNX) | **Ships in 0.40.0** |
 | 6 | 3D sound from stems (10), running mode (14) | Riff+ | under 1 MiB | **Ships in 0.40.0** |
-| 7 | The laptop edits the phone's queue (the touch remote reversed) | Riff and Riff+ | 0 | **Built into 0.40.0** (inactive/hidden behind `wifiSyncShown` and `reverseTouchRemoteEnabled` until desktop ships) |
+| 7 | The laptop edits the phone's queue (the touch remote reversed) | Riff and Riff+ | 0 | **Ships in 0.40.0** (`wifiSyncShown` and `reverseTouchRemoteEnabled` turned on 26 November) |
 | 8 | One full PR lane, sizes and the release | both | none | **Done for 0.40.0** |
 
 Dropped by the owner on 24 November: the stem mixer (2) and lyric translation (16). Do not plan or resume them.
@@ -309,7 +309,7 @@ The report has the mockup colour values.
 
 ## Decisions resolved for 0.40.0 (25–26 November 2026)
 
-1. **Phases 0, 1, 1b, 2, 3, 5, 6 and 7:** all ship in **0.40.0 (code 37)** (Phase 7 stays hidden/inactive alongside Wi-Fi sync until Riff for Windows ships and cross-device checks pass).
+1. **Phases 0, 1, 1b, 2, 3, 5, 6 and 7:** all ship in **0.40.0 (code 37)** (Phase 7 was turned on with Wi-Fi sync on 26 November; 0.40.0 was published on 28 November).
 2. **Phase 3:** one design picker for all 16 designs (styles and tiles together).
 3. **Phase 4 (plain-English lyric timing):** excluded from 0.40.0 after the 25 November trial failed; the engine remains wired behind the unbundled model (`LyricTimingModel.present == false`).
 4. **Phase 5:** bundled 4.75 MiB Apache-2.0 YAMNet int8 ONNX model (`assets/audio/yamnet-int8.onnx`).
