@@ -100,7 +100,12 @@ internal object RiffGlassRoles {
     private val hairlineRim = Color.White.copy(alpha = .10f)
     /** A card's dark film (see [RiffGlassRole.Card]). */
     const val CARD_FILM = .45f
+    /** Translucent fill alpha for lightweight tinted+rimmed surfaces when a role has no explicit tint. */
+    const val LIGHTWEIGHT_FILL_ALPHA = .72f
     private val fieldRim = Color.White.copy(alpha = .08f)
+
+    fun lightweightFill(spec: RiffGlassRoleSpec): Color =
+        spec.tint?.copy(alpha = spec.tintAlpha) ?: spec.solid.copy(alpha = LIGHTWEIGHT_FILL_ALPHA)
 
     fun of(role: RiffGlassRole): RiffGlassRoleSpec = when (role) {
         RiffGlassRole.Chrome -> RiffGlassRoleSpec(1f, 0f, rim = hairlineRim, rimWidth = RiffDesktop.hairline,

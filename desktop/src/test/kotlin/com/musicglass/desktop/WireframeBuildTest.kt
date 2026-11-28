@@ -98,7 +98,9 @@ class WireframeBuildTest {
     @Test fun lookAndFeelSaysBackgroundOnceAndPreviewsTheGlass() {
         val text=settingsText(DesktopSettings(),SettingsSection.Appearance,shot="look")
         assertEquals(1,text.count{it=="Background"},"Background once: $text")
-        assertFalse(text.any{it.contains("Frost")},"no frost (owner, 22 November 2026): $text");assertTrue("Glass intensity" in text)
+        assertTrue("Glass quality" in text && "Full" in text && "Frost" in text && "Solid" in text,"Glass quality picker shown: $text")
+        assertFalse(text.any{it.contains("Frosted glass")||it.contains("Frost intensity")},"old frost slider/switch stay gone: $text")
+        assertTrue("Glass intensity" in text)
         assertFalse(text.any{it.contains("artwork wash spreads")||it.contains("How much the glass")||it.contains("Colours actions")})
     }
 
