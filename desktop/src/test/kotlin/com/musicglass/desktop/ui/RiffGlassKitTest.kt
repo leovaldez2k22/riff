@@ -25,14 +25,14 @@ class RiffGlassKitTest {
         frost: Float = .1f) = GlassStyle(intensity, frosted, frost, quality)
 
     /** The reader counts while a role is composed, as (shell readers, page readers); both are 0 after it leaves. */
-    private fun readersAfterComposing(role: RiffGlassRole, quality: GlassQuality): Pair<Int, Int> {
+    private fun readersAfterComposing(role: RiffGlassRole, quality: GlassQuality, readPage: Boolean = false): Pair<Int, Int> {
         var backdrop: RiffBackdrop? = null
         val scene = ImageComposeScene(200, 200, Density(1f), Dispatchers.Unconfined) {
             RiffTheme(false) {
                 val b = rememberRiffBackdrop()
                 backdrop = b
                 CompositionLocalProvider(LocalRiffBackdrop provides b, LocalGlassStyle provides desktopGlassStyle(quality)) {
-                    RiffGlassSurface(role, Modifier.size(100.dp), content = {})
+                    RiffGlassSurface(role, Modifier.size(100.dp), readPage = readPage, content = {})
                 }
             }
         }
@@ -68,6 +68,19 @@ class RiffGlassKitTest {
                 "$role at Full reads its backdrop (a pop-up reads the page and the background, owner 20 November)")
             assertEquals(0 to 0, readersAfterComposing(role, GlassQuality.Solid), "$role at Solid reads nothing")
         }
+    }
+
+    @Test fun frostUsesLightweightSurfacesForHighCountRolesAndSkipsDockPageRecording() {
+        for (role in listOf(RiffGlassRole.Card, RiffGlassRole.Chip, RiffGlassRole.Pill, RiffGlassRole.Field, RiffGlassRole.Control)) {
+            assertTrue(usesLightweightGlass(role, GlassQuality.Frost), "$role should use lightweight glass at Frost")
+            assertEquals(0 to 0, readersAfterComposing(role, GlassQuality.Frost), "$role at Frost registers zero backdrop readers")
+        }
+        assertEquals(1 to 0, readersAfterComposing(RiffGlassRole.Dock, GlassQuality.Frost, readPage = true),
+            "Dock at Frost reads shell backdrop only so the stage is not re-recorded every frame")
+        assertEquals(1 to 1, readersAfterComposing(RiffGlassRole.Dock, GlassQuality.Full, readPage = true),
+            "Dock at Full still reads both shell and live page")
+        assertEquals(1 to 1, readersAfterComposing(RiffGlassRole.Popup, GlassQuality.Frost),
+            "Popup at Frost still blurs the live page behind it")
     }
 
     @Test fun theLensFollowsTheRoleAndTheQuality() {

@@ -44,11 +44,11 @@ internal fun trayPanelPosition(point:Point,work:Rectangle,width:Int,height:Int)=
             onDispose{window.removeWindowFocusListener(listener)}
         }
         CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
-            LocalDesktopWindow provides window,LocalGlassStyle provides desktopGlassStyle(ShownGlassQuality,state.glassIntensity,frosted=false,frost=ShownFrost)) {
+            LocalDesktopWindow provides window,LocalGlassStyle provides desktopGlassStyle(state.glassQuality,state.glassIntensity,frosted=false,frost=ShownFrost)) {
             RiffTheme(state.reducedMotion,motionPaceFrom(state.motionPace)) {
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(RiffMenu.corner))) {
                     val glow=remember { mutableStateOf(LivingGlow(plumGlow,RiffOpacity.opaque)) }
-                    RiffShellSurface({state.currentTrack},ShownGlassQuality,glow) {
+                    RiffShellSurface({state.currentTrack},state.glassQuality,glow) {
                         RiffTrayContent(state,host::dispatch,onOpen,onQuit,onMini)
                     }
                 }

@@ -73,6 +73,10 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             }
                         }}
                         item{SettingsCard("Glass") {
+                            val qualityChoices = listOf(GlassQuality.Full, GlassQuality.Frost, GlassQuality.Solid)
+                            val qualityIndex = qualityChoices.indexOf(if (state.glassQuality == GlassQuality.Reduced) GlassQuality.Frost else state.glassQuality).coerceAtLeast(0)
+                            RiffSegmentedRow("Glass quality", listOf("Full", "Frost", "Solid"), qualityIndex,
+                                { dispatch(DesktopCommand.SetGlassQuality(qualityChoices[it])) }, "settings_glass_quality")
                             GlassPreview()
                             RiffSlider("Glass intensity",state.glassIntensity,0f..1.5f,{dispatch(DesktopCommand.SetGlassIntensity(it))},
                                 Modifier.fillMaxWidth(),step=.05f,valueText={"${(it*100).roundToInt()} %"})

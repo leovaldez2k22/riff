@@ -40,6 +40,7 @@ internal data class SettingsTerm(val name: String, val tile: SettingsTile)
 
 /** The terms the search finds, mapped to the tile that holds them (Task 13.17: Playback and Devices moves). */
 internal val settingsTerms = listOf(
+    SettingsTerm("Glass quality", SettingsTile.Look),
     SettingsTerm("Glass strength", SettingsTile.Look),
     SettingsTerm("Accent colour", SettingsTile.Look), SettingsTerm("App icon", SettingsTile.Look),
     SettingsTerm("Reduce motion", SettingsTile.Look),
