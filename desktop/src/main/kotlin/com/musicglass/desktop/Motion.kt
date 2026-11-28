@@ -2,17 +2,14 @@ package com.musicglass.desktop
 import androidx.compose.animation.core.*
 internal data class MotionPolicy(val reduced: Boolean, val scale: Float)
 internal object GlassMotion {
-    const val pressMs = 130
-    const val selectionMs = 260
-    const val screenMs = 420
-    const val sheetMs = 450
-    const val playerMs = 520
-    /**
-     * The full-screen player opening and closing, slower at the owner's request (phone checks 29 Oct, item 18). Closing
-     * is not a quarter quicker here, and [playerEasing] starts gently and lands softly, so nothing jumps.
-     */
-    const val playerOpenMs = 700
-    const val playerCloseMs = 600
+    const val pressMs = 110
+    const val selectionMs = 160
+    const val screenMs = 200
+    const val sheetMs = 220
+    const val playerMs = 280
+    /** Desktop full-screen player open/close durations (~260–300 ms, scaled by Calm/Quick and snapped when reduced). */
+    const val playerOpenMs = 300
+    const val playerCloseMs = 260
     val playerEasing = CubicBezierEasing(.32f, 0f, .12f, 1f)
     fun <T> player(open: Boolean, policy: MotionPolicy): FiniteAnimationSpec<T> =
         if (policy.reduced) snap() else tween(((if (open) playerOpenMs else playerCloseMs) * policy.scale).toInt().coerceAtLeast(1),
@@ -21,8 +18,8 @@ internal object GlassMotion {
     fun <T> playerSettle(policy: MotionPolicy): FiniteAnimationSpec<T> =
         if (policy.reduced) snap() else spring(dampingRatio = 1f,
             stiffness = Spring.StiffnessLow / (policy.scale * policy.scale).coerceAtLeast(.01f))
-    const val artworkMs = 520
-    const val ambientMs = 1200
+    const val artworkMs = 300
+    const val ambientMs = 900
 
     /** Material 3 "standard": starts promptly and spends longer settling, which is what reads as calm. */
     val calmEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
