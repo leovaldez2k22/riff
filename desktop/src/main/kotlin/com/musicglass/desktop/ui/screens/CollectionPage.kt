@@ -58,6 +58,12 @@ internal data class CollectionPageModel(
  * fade into the artwork's readable colour, everything over the cover's bottom, and the song list on that colour. The
  * cover stays put; only the list scrolls. A narrow page stacks like the phone.
  */
+private data class CollectionHeaderSlice(
+    val saved: Boolean,
+    val accountToken: AccountToken?,
+    val albumSavedOnAccount: Boolean,
+)
+
 @Composable
 internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSink,
     onPlay: (SongItem) -> Unit, onPlayCollection: (List<SongItem>, Int) -> Unit,
@@ -65,8 +71,17 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
     val motion = LocalMotionPolicy.current
     val cover=model.artwork?:model.tracks.firstOrNull()?:EmptyDesktopTrack.copy(dominantColor=model.color)
     val tone by rememberArtworkTone(cover)
-    val host = LocalDesktopHost.current
-    val snapshot = host?.state?.collectAsState()?.value
+    val firstTrackId = model.tracks.firstOrNull()?.id
+    val remoteId = model.remoteBrowseId
+    val headerSlice = collectHostSlice(firstTrackId to remoteId, CollectionHeaderSlice(false, null, false)) { snapshot ->
+        CollectionHeaderSlice(
+            saved = firstTrackId != null && snapshot.currentTrack.id == firstTrackId && snapshot.isCurrentTrackSaved,
+            accountToken = snapshot.accountToken?.takeIf { snapshot.accountState is AccountState.SignedIn },
+            albumSavedOnAccount = remoteId != null && (snapshot.savedAccountAlbums[remoteId]
+                ?: (snapshot.accountLibrary.pages[AccountLibraryKind.Albums] as? com.musicglass.data.PageState.Ready)
+                    ?.items.orEmpty().any { it.browseId == remoteId }),
+        )
+    }
     var search by remember(model.kind, model.title) { mutableStateOf(initialSearch) }
     var sorting by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
@@ -96,12 +111,9 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
     // It used formatDuration, a song's m:ss, so a 5 h 42 min playlist read "342:00".
     val details = (if (model.kind == "album") "Album" else "Playlist") + " \u00b7 " +
         (collectionSummary(model.headerSongCount, model.tracks.map { it.durationMs }, model.onLoadMore == null, model.count) ?: counted(model.count, "song"))
-    val saved = snapshot?.currentTrack?.id == model.tracks.firstOrNull()?.id && snapshot?.isCurrentTrackSaved == true
-    val accountToken = snapshot?.accountToken?.takeIf { snapshot.accountState is AccountState.SignedIn }
-    val remoteId = model.remoteBrowseId
-    val albumSavedOnAccount = remoteId != null && (snapshot?.savedAccountAlbums?.get(remoteId)
-        ?: (snapshot?.accountLibrary?.pages?.get(AccountLibraryKind.Albums) as? com.musicglass.data.PageState.Ready)
-            ?.items.orEmpty().any { it.browseId == remoteId })
+    val saved = headerSlice.saved
+    val accountToken = headerSlice.accountToken
+    val albumSavedOnAccount = headerSlice.albumSavedOnAccount
     val canEditRemotePlaylist = model.kind == "playlist" && model.remoteEditable && remoteId != null && accountToken != null
     val actions = buildList {
         if (model.ownPlaylist || canEditRemotePlaylist) {
@@ -141,7 +153,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = lead).testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlayCollection, dispatch, snapshot, Modifier.fillMaxSize(), top = RiffSpace.item, onSortBounds = { sortButton = it })
+                        onPlayCollection, dispatch, Modifier.fillMaxSize(), top = RiffSpace.item, onSortBounds = { sortButton = it })
                 }
             } else Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(lead + pageWidth * RiffCollection.coverShare).fillMaxHeight().testTag("collection_cover")) {
@@ -151,7 +163,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlayCollection, dispatch, snapshot, Modifier.fillMaxSize(), top = LocalPageTopInset.current + RiffCollection.listTop,
+                        onPlayCollection, dispatch, Modifier.fillMaxSize(), top = LocalPageTopInset.current + RiffCollection.listTop,
                         onSortBounds = { sortButton = it })
                 }
             }
@@ -223,10 +235,10 @@ private fun CollectionOverTitle(model: CollectionPageModel, details: String, sav
     /** The floating dock's clearance: the words start this far further in, while the cover runs under the dock. */
     lead: androidx.compose.ui.unit.Dp = RiffDesktop.zero) {
     var saving by remember{mutableStateOf(false)}
-    val snapshot=LocalDesktopHost.current?.state?.collectAsState()?.value
+    val accountToken=collectHostSlice<AccountToken?>(null){it.accountToken}
     val partial=model.tracks.size.toLong()<model.count||model.onLoadMore!=null
     if(saving)NameDialog(if(partial)"Save ${model.tracks.size} loaded songs on this PC"else"Save as a playlist on this PC",model.title,{saving=false}) { name->
-        dispatch(DesktopCommand.CreatePlaylistFromTracks(name,model.tracks,snapshot?.accountToken));saving=false
+        dispatch(DesktopCommand.CreatePlaylistFromTracks(name,model.tracks,accountToken));saving=false
     }
     // Owner review, 19 November: everything sits above the player bar, which overlays the page.
     Column(modifier.fillMaxWidth().padding(start = lead + RiffCollection.overPad, end = RiffCollection.overPad,
@@ -291,7 +303,7 @@ private fun CollectionPill(label: String, icon: androidx.compose.ui.graphics.vec
 @Composable
 private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<SongItem>>, search: String,
     onSearch: (String) -> Unit, sort: TrackSort, onSort: () -> Unit, onPlayCollection: (List<SongItem>, Int) -> Unit,
-    dispatch: HostCommandSink, snapshot: HostSnapshot?, modifier: Modifier, top: androidx.compose.ui.unit.Dp = RiffCollection.listTop,
+    dispatch: HostCommandSink, modifier: Modifier, top: androidx.compose.ui.unit.Dp = RiffCollection.listTop,
     onSortBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}) {
     var searching by remember { mutableStateOf(search.isNotEmpty()) }
     val selection = LocalRowSelection.current
@@ -342,7 +354,7 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
             contentPadding = PaddingValues(bottom = RiffPlayerBar.footprint + RiffSpace.item)) {
             itemsIndexed(rows, key = { _, it -> model.keys.getOrNull(it.index)?:"${it.value.scope}:${it.value.id}:${it.index}" }) { position, row ->
                 // The rows as shown (sorted, searched) play from this one on, as the phone's list does.
-                CollectionRow(row.value, model, index = row.index, snapshot = snapshot,
+                CollectionRow(row.value, model, index = row.index,
                     onPlay = { playFromRow(rows.map { it.value }, position)?.let { (tracks, start) -> onPlayCollection(tracks, start) } },
                     dispatch = dispatch)
             }
@@ -374,29 +386,29 @@ private fun HeaderIcon(label: String, icon: androidx.compose.ui.graphics.vector.
 }
 
 @Composable
-private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int, snapshot: HostSnapshot?,
+private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int,
     onPlay: (SongItem) -> Unit, dispatch: HostCommandSink) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val playing = snapshot?.currentTrack?.let { it.id == song.id && it.scope == song.scope } == true
-    val liked = snapshot?.accountLikes?.get(song.accountVideoId()) == true ||
-        (snapshot?.currentTrack?.id == song.id && snapshot.isCurrentTrackSaved)
+    val rowSlice = collectHostSlice(song.id to song.scope, false to false) { snapshot ->
+        val playing = snapshot.currentTrack.id == song.id && snapshot.currentTrack.scope == song.scope
+        val liked = snapshot.accountLikes[song.accountVideoId()] == true ||
+            (snapshot.currentTrack.id == song.id && snapshot.isCurrentTrackSaved)
+        playing to liked
+    }
+    val playing = rowSlice.first
+    val liked = rowSlice.second
     var menu by remember { mutableStateOf(false) }
     var menuButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val host = LocalDesktopHost.current
     var confirmRemove by remember { mutableStateOf<AccountWriteAction.RemoveFromRemotePlaylist?>(null) }
-    val actions = remember(song, snapshot) {
-        host?.let {
-            songActions(song, ActionContext(it::dispatch, neverPlay = snapshot?.neverPlayEntries.orEmpty(),
-                accountToken = snapshot?.accountToken, accountConnected = snapshot?.let { state -> canLikeOnAccount(song, state) } ?: false,
-                accountLiked = snapshot?.accountLikes?.get(song.accountVideoId()),
-                saved = snapshot?.let { state -> state.currentTrack.id == song.id && state.isCurrentTrackSaved }))
-        }.orEmpty() + removeFromRemotePlaylistAction(song, model, index, snapshot) { confirmRemove = it }
-    }
+    val removeExtra = if (model.kind == "playlist" && model.remoteEditable && model.remoteBrowseId != null) {
+        removeFromRemotePlaylistAction(song, model, index, host?.snapshot) { confirmRemove = it }
+    } else emptyList()
     // Android asks first: "Remove from playlist?" with the song's name.
     confirmRemove?.let { ask -> RiffGlassDialog("Remove from playlist?", song.title, "Remove", style = DialogStyle.Destructive,
         onConfirm = { dispatch(DesktopCommand.AccountWrite(ask)); confirmRemove = null }, onDismiss = { confirmRemove = null }) }
-    RiffSongContextMenu(song, extraActions = removeFromRemotePlaylistAction(song, model, index, snapshot) { confirmRemove = it }) {
+    RiffSongContextMenu(song, extraActions = removeExtra) {
         Row(Modifier.fillMaxWidth().height(RiffCollection.row).then(if(index in 0 until 12)Modifier.riseIn(4+index) else Modifier).hoverable(interaction)
             .riffSelectableSong(model.keys.getOrNull(index) ?: songSelectionKey(song)) {
                 if (song.available) onPlay(song)
@@ -430,7 +442,16 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
                     .semantics { contentDescription = "More for ${song.title}" }, contentAlignment = Alignment.Center) {
                     RiffIcon(RiffIcons.More, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.playGlyph))
                 }
-                if (actions.isNotEmpty()) RiffMenuPopup(actions, buttonAnchor = menuButton, expanded = menu, onDismiss = { menu = false })
+                if (menu) {
+                    val snapshot = host?.snapshot
+                    val actions = host?.let {
+                        songActions(song, ActionContext(it::dispatch, neverPlay = snapshot?.neverPlayEntries.orEmpty(),
+                            accountToken = snapshot?.accountToken, accountConnected = snapshot?.let { state -> canLikeOnAccount(song, state) } ?: false,
+                            accountLiked = snapshot?.accountLikes?.get(song.accountVideoId()),
+                            saved = snapshot?.let { state -> state.currentTrack.id == song.id && state.isCurrentTrackSaved }))
+                    }.orEmpty() + removeFromRemotePlaylistAction(song, model, index, snapshot) { confirmRemove = it }
+                    if (actions.isNotEmpty()) RiffMenuPopup(actions, buttonAnchor = menuButton, expanded = true, onDismiss = { menu = false })
+                }
             }
         }
     }

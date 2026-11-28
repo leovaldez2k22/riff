@@ -398,15 +398,6 @@ internal fun searchSongLine(line:String):String {
         label="search play")
     var menu by remember{mutableStateOf(false)}
     val host=LocalDesktopHost.current
-    val snapshot=host?.state?.collectAsState()?.value
-    val actions=remember(song,snapshot){host?.let{host->
-        songActions(song,ActionContext(host::dispatch,neverPlay=snapshot?.neverPlayEntries.orEmpty(),
-            accountToken=snapshot?.accountToken,accountConnected=snapshot?.let{canLikeOnAccount(song,it)}?:false,
-            accountLiked=snapshot?.accountLikes?.get(song.accountVideoId()),
-            saved=if(snapshot?.currentTrack?.id==song.id&&snapshot.currentTrack.scope==song.scope)
-                snapshot.isCurrentTrackSaved else null,
-            downloaded=snapshot?.downloads?.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id}==true))
-    }.orEmpty()}
     RiffSongContextMenu(song) {
     Row(Modifier.fillMaxWidth().height(RiffSearch.songRow).hoverable(interaction)
         .riffClickable(label=song.title,onClick={dispatch(DesktopCommand.PlayTrack(song))})
@@ -430,11 +421,20 @@ internal fun searchSongLine(line:String):String {
         Box {
             Box(Modifier.size(RiffSearch.more).clip(CircleShape)
                 .riffClickable(focusShape=CircleShape,role=Role.Button,label="More for ${song.title}",hover=HoverKind.None,
-                    onClick={if(actions.isNotEmpty())menu=true})
+                    onClick={if(host!=null)menu=true})
                 .semantics{contentDescription="More for ${song.title}"},contentAlignment=Alignment.Center) {
                 RiffIcon(RiffIcons.More,tint=RiffColors.muted,modifier=Modifier.size(RiffDesktop.largeArtworkRadius))
             }
-            if(actions.isNotEmpty())RiffMenuPopup(actions,expanded=menu,onDismiss={menu=false})
+            if(menu&&host!=null){
+                val snapshot=host.snapshot
+                val actions=songActions(song,ActionContext(host::dispatch,neverPlay=snapshot.neverPlayEntries,
+                    accountToken=snapshot.accountToken,accountConnected=canLikeOnAccount(song,snapshot),
+                    accountLiked=snapshot.accountLikes[song.accountVideoId()],
+                    saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)
+                        snapshot.isCurrentTrackSaved else null,
+                    downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id}))
+                if(actions.isNotEmpty())RiffMenuPopup(actions,expanded=true,onDismiss={menu=false})
+            }
         }
     }
     }

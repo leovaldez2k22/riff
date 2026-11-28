@@ -13,17 +13,19 @@ import androidx.compose.ui.window.*
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.ROOT,"%.2f",value).trimEnd('0').trimEnd('.')+"×"
+private data class SpeedSlice(val currentEntryId:String?,val currentTrack:SongItem,val rate:Float,val pitch:Int)
 @Composable internal fun PlaybackSpeedControls(){
-    val host=LocalDesktopHost.current?:return;val state by host.state.collectAsState()
-    val rate=effectivePlaybackSpeed(state)
-    var draft by remember(state.currentEntryId){mutableFloatStateOf(rate)}
-    var sent by remember(state.currentEntryId){mutableFloatStateOf(rate)}
+    val host=LocalDesktopHost.current?:return
+    val slice by host.collectSlice{SpeedSlice(it.currentEntryId,it.currentTrack,effectivePlaybackSpeed(it),effectivePitchSteps(it))}
+    val rate=slice.rate
+    var draft by remember(slice.currentEntryId){mutableFloatStateOf(rate)}
+    var sent by remember(slice.currentEntryId){mutableFloatStateOf(rate)}
     LaunchedEffect(rate){if(draft==sent)draft=rate}
-    LaunchedEffect(draft,state.currentEntryId){delay(RiffMotionTokens.playbackDebounceMs);if(draft!=rate){sent=draft;host.dispatch(DesktopCommand.SetPlaybackSpeed(draft,state.currentEntryId))}}
-    if(state.currentTrack.durationMs>14400000L){
+    LaunchedEffect(draft,slice.currentEntryId){delay(RiffMotionTokens.playbackDebounceMs);if(draft!=rate){sent=draft;host.dispatch(DesktopCommand.SetPlaybackSpeed(draft,slice.currentEntryId))}}
+    if(slice.currentTrack.durationMs>14400000L){
         RiffText("Playback speed · 1×", style=RiffText.rowTitle, color=RiffColors.white)
         RiffText("This recording exceeds the four-hour pitch-preserving limit. It plays at 1×.", style=RiffText.subtitle, color=RiffColors.muted)
-        PitchControls(state.currentTrack,effectivePitchSteps(state)){}
+        PitchControls(slice.currentTrack,slice.pitch){}
         return
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
@@ -31,15 +33,17 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
         CanonicalEqAxis(draft,.5f,2f,false,"Playback speed",{(it*20).roundToInt()/20f}){draft=it}
         val speeds=listOf(.75f,1f,1.25f,1.5f,2f)
         RiffSegmented(speeds.map(::speedLabel), speeds.indexOfFirst{it==draft}.coerceAtLeast(0), {index->
-            val speed=speeds[index];draft=speed;sent=speed;host.dispatch(DesktopCommand.SetPlaybackSpeed(speed,state.currentEntryId))
+            val speed=speeds[index];draft=speed;sent=speed;host.dispatch(DesktopCommand.SetPlaybackSpeed(speed,slice.currentEntryId))
         }, "playback-speed")
-        PitchControls(state.currentTrack,effectivePitchSteps(state)){host.dispatch(DesktopCommand.SetPitch(it,state.currentEntryId))}
+        PitchControls(slice.currentTrack,slice.pitch){host.dispatch(DesktopCommand.SetPitch(it,slice.currentEntryId))}
     }
 }
 @Composable internal fun PlaybackSpeedChip(){
-    val host=LocalDesktopHost.current?:return;val state by host.state.collectAsState();val rate=effectivePlaybackSpeed(state)
-    val pitch=effectivePitchSteps(state)
-    if(rate==1f&&pitch==0&&!state.currentTrack.isEpisode)return
+    val host=LocalDesktopHost.current?:return
+    val slice by host.collectSlice{Triple(effectivePlaybackSpeed(it),effectivePitchSteps(it),it.currentTrack.isEpisode)}
+    val rate=slice.first
+    val pitch=slice.second
+    if(rate==1f&&pitch==0&&!slice.third)return
     var open by remember{mutableStateOf(false)}
     Box{
         Box(Modifier.riffClickable{open=true}.padding(vertical=RiffDesktop.detailGap)){RiffText(if(pitch==0)speedLabel(rate)else "${speedLabel(rate)} · ${pitchLabel(pitch)} st", style=RiffText.subtitle, color=LocalAccent.current)}
