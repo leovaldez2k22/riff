@@ -47,3 +47,15 @@ Quality documents (`quality/`):
 ## Historical records
 
 Earlier plans, phase reviews, release candidates 0.9.0-rc1 to rc20 and the 0.10.0-rc1 notes, dated fixes and verification reports: `app-revamp-*`, `phase-*`, `release-notes-0.9.0-*`, `release-notes-0.10.0-rc1`, `update-2026-10-06`, `improvement-plan-*`, `remediation-plan-*`, `stress-test-*`, `overnight-*`, `motion-*`, `animation-*`, `lyrics-upgrade`, `playback-fix-*`, `sign-in-crossfade-fixes-*`, `downloads-crossfade-verification-*`, `artwork-fix-*`, `ui-polish-*`, `no-demo-update-*`, `spotify-feasibility-*`, `youtube-music-playback-check-*`, and at the top of the repository `MUSIC_APP_IMPLEMENTATION_PLAN.md` and `YTMUSIC_INTEGRATION_AGENT_GUIDE.md`. They describe the builds of their time and may name the project's earlier account or its earlier name, YouTube Music Glass.
+
+Windows desktop OS integration: [Phase 4 evidence and held acceptance](desktop/phase-4-status.md), [SMTC bridge decision](desktop/adr-002-smtc-bridge.md).
+
+Windows desktop everyday screens: [Phase 6 implementation and verification](desktop/phase-6-status.md), [Android/desktop parity register](desktop/parity-register.md).
+
+Windows desktop listening: [current R1.13 supervised session and baseline](desktop/r1-13-listening-session-2026-11-14.md), [explicit audio recovery after repeated failures](desktop/audio-recovery-retry-status.md).
+
+Windows desktop audio features: [Phase 7 implementation and unfinished acceptance](desktop/phase-7-status.md), [R2.30 transition integration](desktop/transition-integration-status.md), [approved native track-metadata decision](desktop/transition-native-metadata-proposal.md).
+
+Windows desktop lyrics: [Phase 8 implementation and unfinished acceptance](desktop/phase-8-status.md), [R2.31 downloaded lyrics and cache lifecycle](desktop/downloaded-lyrics-status.md).
+
+Windows desktop design shell: [Phase 5 implementation and acceptance](desktop/phase-5-status.md), [unfinished acceptance ledger](desktop/unfinished-acceptance.md).

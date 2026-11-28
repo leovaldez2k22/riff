@@ -11,6 +11,7 @@ One entry point, `scripts/quality/verify.py` (or `scripts/quality/verify.ps1` on
 | Physical device | `verify.py --lane device --allow-install --serial <id> --tier R\|L` | the same pair, on the named phone | locally, on an authorized test phone |
 | Benchmarks | `verify.py --lane benchmark --allow-install --serial <id> --tier R\|L` | the benchmark build (its own package id) | locally, on a phone of that tier |
 | Packaging | `verify.py --lane packaging --allow-install --previous-apk artifacts/release/riff-0.21.0.apk --probe-apk artifacts/quality/packaging-probe/edition-switch-probe.apk` | signed 0.21.0, both candidates and signed test probe on a fresh disposable emulator | locally, for a candidate |
+| Desktop | `verify.py --lane desktop` | nothing | CI on Windows when desktop files change (`desktop.yml`, not yet pushed), and locally |
 
 What each lane holds:
 
@@ -19,6 +20,7 @@ What each lane holds:
 - **Physical device.** The same suite on a phone named by `--serial`. A phone is never picked automatically, even when it is the only one connected. `--mode live` only labels the run: any account on the phone stays there, and nothing here supplies credentials.
 - **Benchmarks.** `:benchmark:connectedBenchmarkReleaseAndroidTest` on a tier R or L phone, read by `check_performance.py summary`. An emulator is refused: hosted or emulator timings are not evidence (Q14).
 - **Packaging.** One source ZIP checked for forbidden/duplicate/unsafe entries and exact current APK fingerprint inputs, a matching release source identity and pinned certificate, and both APK checksums. The emulator-only installation gates use the signed platform-API probe for 0.21.0 → Plus → Riff → Plus and compare saved settings, Encore, queue, download, analysis and rendered widget state. Existing Riff installations are refused. An unsigned APK, absent previous release or absent probe stays blocked as appropriate; a refused install or changed data fails and is never repaired by uninstalling. See [the packaging procedure](testing.md#edition-packaging-trial).
+- **Desktop.** The Windows app (`desktop/`, `desktop-data/`, built with `-PriffDesktop=true`): `compile` (main and test sources), `unit` (`:desktop:test` and `:desktop-data:test` with `--continue`, read case by case from their JUnit XML, which is cleared first so an old result cannot pass; the counts and failed names go to `desktop-unit.json`) and `provider-jvm` (`:desktop:verifyProviderJvm`: no Android AAR in the provider graph). It opens no window and plays no audio. The tests the build files keep out of `test` (`DESKTOP_EXCLUDED_TESTS` in `verify.py`, among them `NativeAudioIntegrationTest.actualDualDeckPipelineReachesWindowsLoopback`) and any test that skipped itself are listed in the summary with their reasons; `test_desktop_lane.py` fails if that table and the build files disagree. The pull-request lane does not include it.
 
 ## Results
 
@@ -44,11 +46,13 @@ In this order:
 - JDK: `JAVA_HOME`, then `.toolchain/jdk-*`.
 - Gradle's cache: `GRADLE_USER_HOME`, then `.toolchain/gradle-user-home`.
 
+In a git worktree, which has no `.toolchain` of its own, the main checkout's `.toolchain` is used.
+
 `verify.py --tools` prints what was found. Paths are taken from the script's own location, so the project can be anywhere.
 
 ## CI
 
-`ci.yml` runs the pull-request lane on pushes to `main`, `fix/**` and `codex/**`, and on pull requests. `emulator.yml` runs the emulator lane on API 31, 33 and 36 after a push to `main` or `codex/**`, and on request. Both:
+`ci.yml` runs the pull-request lane on pushes to `main`, `fix/**` and `codex/**`, and on pull requests. `emulator.yml` runs the emulator lane on API 31, 33 and 36 after a push to `main` or `codex/**`, and on request. `desktop.yml` runs the desktop lane on `windows-latest` with JDK 21 (job `desktop-unit`, no Android SDK) on pushes to `main`, `fix/**`, `codex/**` and `desktop/**` and on pull requests, but only when the desktop projects, the Gradle files, `scripts/quality` or the workflow itself change. It runs unit tests only: the native, codec, Automix corpus and load tests need local files and the audio device, and stay in the local lanes. `test_desktop_lane.py` checks that it runs the whole lane, needs no secret and pins the same action commits as `ci.yml`. All three:
 - cancel a superseded run of the same branch;
 - use a read-only token and no secret;
 - pin each action to a reviewed commit;

@@ -1,0 +1,86 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+package com.musicglass.desktop
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
+
+/*
+ * Owner, 20 November 2026: no scrollbars anywhere. Lists and pages scroll with the wheel, the touchpad and the keyboard;
+ * nothing is drawn at their edge and no edge strip takes a press.
+ */
+
+@Composable internal fun RiffLazyColumn(
+    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
+    reverseLayout:Boolean=false,verticalArrangement:Arrangement.Vertical=Arrangement.Top,
+    horizontalAlignment:Alignment.Horizontal=Alignment.Start,userScrollEnabled:Boolean=true,onUserScroll:(()->Unit)?=null,edgeFade:Boolean=true,
+    wrapHeight:Boolean=false,content:LazyListScope.()->Unit
+) {
+    // [wrapHeight]: the list is only as tall as its rows, up to the space it is given (the sidebar card, 21 November 2026).
+    // Owner, 21 November 2026: a page's list ends at least the player bar's height above the window's bottom, so its last
+    // rows can scroll clear of the bar. The lists inside it (and their pop-ups) get no clearance of their own.
+    val clearance=LocalPageBottomClearance.current
+    val direction=androidx.compose.ui.platform.LocalLayoutDirection.current
+    val padding=if(clearance>RiffDesktop.zero&&contentPadding.calculateBottomPadding()<clearance)PaddingValues(
+        start=contentPadding.calculateStartPadding(direction),top=contentPadding.calculateTopPadding(),
+        end=contentPadding.calculateEndPadding(direction),bottom=clearance) else contentPadding
+    Box(modifier) {
+        CompositionLocalProvider(LocalPageBottomClearance provides RiffDesktop.zero) {
+        LazyColumn((if(wrapHeight)Modifier.fillMaxWidth() else Modifier.fillMaxSize()).then(if(edgeFade)Modifier.riffEdgeFade()else Modifier),state,padding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content=content)
+        }
+    }
+}
+@Composable internal fun RiffLazyRow(
+    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
+    reverseLayout:Boolean=false,horizontalArrangement:Arrangement.Horizontal=Arrangement.Start,
+    verticalAlignment:Alignment.Vertical=Alignment.Top,userScrollEnabled:Boolean=true,scrollbar:Boolean=true,content:LazyListScope.()->Unit
+) {
+    Box(modifier) {
+        LazyRow(Modifier.fillMaxSize(),state,contentPadding,reverseLayout,horizontalArrangement,verticalAlignment,userScrollEnabled=userScrollEnabled,content=content)
+    }
+}
+
+/**
+ * Owner, 22 November 2026: cards of mixed heights in as many columns of at least [minColumn] as fit, each card under
+ * the one above it in its column, so a page of small cards no longer stretches each across the window. A full-width
+ * item uses [wideItem]. Keeps [RiffLazyColumn]'s clearance above the player bar and its edge fade.
+ */
+@Composable internal fun RiffStaggeredGrid(minColumn:androidx.compose.ui.unit.Dp,modifier:Modifier=Modifier,gap:androidx.compose.ui.unit.Dp=RiffSpace.block,
+    content:androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope.()->Unit) {
+    val clearance=LocalPageBottomClearance.current
+    Box(modifier) {
+        CompositionLocalProvider(LocalPageBottomClearance provides RiffDesktop.zero) {
+            androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
+                androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Adaptive(minColumn),
+                Modifier.fillMaxSize().riffEdgeFade(),contentPadding=PaddingValues(bottom=clearance),
+                verticalItemSpacing=gap,horizontalArrangement=Arrangement.spacedBy(gap),content=content)
+        }
+    }
+}
+
+/** A [RiffStaggeredGrid] item across every column. */
+internal fun androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope.wideItem(key:Any?=null,content:@Composable ()->Unit)=
+    item(key=key,span=androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine){content()}
+
+/** ScrollState surfaces: plain scrolling, with no scrollbar (owner, 20 November 2026). */
+internal fun Modifier.riffVerticalScroll(state:ScrollState):Modifier=verticalScroll(state)
+internal fun Modifier.riffHorizontalScroll(state:ScrollState):Modifier=horizontalScroll(state)

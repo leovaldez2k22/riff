@@ -1,0 +1,264 @@
+package com.musicglass.desktop
+
+import kotlinx.coroutines.launch
+
+import kotlinx.serialization.json.*
+
+/**
+ * PLAN.md Task 3.6: the window, navigation, the inspector and appearance, plus dismissing a notice. Moved from
+ * `DesktopHost.handle` without a behaviour change.
+ */
+internal class ShellCommands(private val host: HostContext) {
+    fun handle(command: DesktopCommand.Shell) {
+        with(host) {
+            when (command) {
+                DesktopCommand.OpenSing -> sing.open()
+                is DesktopCommand.Sing -> if((command.expected==null||accounts.isCurrent(command.expected))&&(command.expectedKey==null||command.expectedKey==snapshot.sing.key))sing.handle(command.action)
+                is DesktopCommand.SetRemoteTarget -> setRemoteTarget(command.peerId)
+                is DesktopCommand.OpenRemotePlayer -> if (setRemoteTarget(command.peerId)) {
+                    mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel)
+                }
+                is DesktopCommand.WifiSync -> {
+                    val action = command.action
+                    when (action) {
+                        is com.musicglass.desktop.sync.WifiSyncAction.HandOffToPhone -> {
+                            if (!wifiSync.handOffToPhone(action.phoneId)) {
+                                mutableState.value = snapshot.copy(notificationMessage = "Choose a song that can be played on the phone.")
+                            }
+                        }
+                        is com.musicglass.desktop.sync.WifiSyncAction.ProjectLyricsToPhone -> {
+                            val phoneName = snapshot.wifiSync.pairedPhones.firstOrNull { it.id == action.phoneId }?.name ?: "phone"
+                            if (projectLyricsToPhone(action.phoneId)) {
+                                mutableState.value = snapshot.copy(notificationMessage = "Projecting lyrics to $phoneName")
+                            } else {
+                                mutableState.value = snapshot.copy(notificationMessage = "Choose a song that can project lyrics to $phoneName.")
+                            }
+                        }
+                        else -> wifiSync.handle(action)
+                    }
+                    mutableState.value = snapshot.copy(wifiSync = wifiSync.state.value)
+                }
+                DesktopCommand.RefreshPage -> when (snapshot.currentRoute) {
+                    WorkspaceRoute.Home -> homeFeed.load(null)
+                    WorkspaceRoute.Podcasts -> publicFeeds.load(DesktopCommand.LoadPublicFeed(true, snapshot.podcastGenre))
+                    WorkspaceRoute.Radio -> publicFeeds.load(DesktopCommand.LoadPublicFeed(false, snapshot.radioCategory))
+                    WorkspaceRoute.Library -> providerLibrary.load(true)
+                    WorkspaceRoute.Search -> if (snapshot.searchQuery.isNotBlank()) handle(DesktopCommand.SetSearchQuery(snapshot.searchQuery))
+                    WorkspaceRoute.Encore -> encoreMixes.load()
+                    WorkspaceRoute.Diagnostics -> handle(DesktopCommand.RefreshDiagnostics)
+                    else -> Unit
+                }
+                DesktopCommand.RefreshDiagnostics -> {
+                    mutableState.value=snapshot.copy(diagnosticsStatus="Reading audio diagnostics…")
+                    audio(AudioCommand.QueryDiagnostics(audioBridge.nextId()),failed={message->mutableState.value=snapshot.copy(diagnosticsStatus=message.take(200))}) {result->
+                        val raw=result.details.orEmpty()
+                        val parsed=if(raw.length<=1_000_000)runCatching{Json.parseToJsonElement(raw) as? JsonObject}.getOrNull()else null
+                        mutableState.value=snapshot.copy(diagnostics=parsed?:JsonObject(emptyMap()),diagnosticsStatus=if(parsed==null)"Audio diagnostics unavailable"else null)
+                    }
+                }
+                DesktopCommand.ReadAudioFormat -> audio(AudioCommand.QueryDiagnostics(audioBridge.nextId()),failed={}) {result->
+                    val raw=result.details.orEmpty()
+                    val parsed=if(raw.length<=1_000_000)runCatching{Json.parseToJsonElement(raw) as? JsonObject}.getOrNull()else null
+                    val line=parsed?.let(::audioFormatLine)
+                    if(line!=null&&line!=snapshot.audioFormat)mutableState.value=snapshot.copy(audioFormat=line)
+                }
+                is DesktopCommand.PinHomeCard -> {
+                    val clean=decodeSpeedDialPins(encodeSpeedDialPins(listOf(command.card))).singleOrNull()?:error("This card cannot be pinned")
+                    val previous=snapshot.speedDialPins.filterNot{it.key()==clean.key()}
+                    require(!command.pinned||previous.size<SPEED_DIAL_SIZE){"Speed dial has 27 pins"}
+                    mutableState.value=snapshot.copy(speedDialPins=if(command.pinned)previous+clean else previous)
+                }
+                is DesktopCommand.ApplySoundMood -> {
+                    val mood=command.mood
+                    require(mood in desktopSoundMoods+snapshot.savedSoundMoods)
+                    host.handle(DesktopCommand.SetBlend(mood.mode,mood.durationMs,mood.blend))
+                    mood.boost?.let{host.handle(DesktopCommand.SetBoostPercent(it))}
+                    host.handle(DesktopCommand.SetVolumeBoost(mood.boost!=null))
+                    host.handle(DesktopCommand.SetNormalization(mood.normalize))
+                    mood.dataSaver?.let{host.handle(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy.from(snapshot).copy(dataSaver=it)))}
+                    mutableState.value=snapshot.copy(chosenSoundMood=mood.name)
+                }
+                is DesktopCommand.KeepSoundMood -> {
+                    val name=command.name.trim().take(80)
+                    require(name.isNotBlank()&&!name.any(Char::isISOControl)&&desktopSoundMoods.none{it.name==name})
+                    val kept=snapshot.savedSoundMoods.filterNot{it.name==name}
+                    require(kept.size<20){"Keep up to 20 moods"}
+                    val mood=currentSoundMood(DesktopSettings.from(snapshot),name)
+                    mutableState.value=snapshot.copy(savedSoundMoods=kept+mood,chosenSoundMood=name)
+                }
+                is DesktopCommand.RemoveSoundMood -> mutableState.value=snapshot.copy(savedSoundMoods=snapshot.savedSoundMoods.filterNot{it.name==command.name})
+                is DesktopCommand.SetMoodFilters -> {
+                    mutableState.value=snapshot.copy(moodFiltersEnabled=command.enabled)
+                    if(!command.enabled){mutableState.value=snapshot.copy(homeMood=null);homeFeed.load(null)}
+                }
+                DesktopCommand.ShowMain -> showMain()
+                is DesktopCommand.SetCloseToTray -> mutableState.value=snapshot.copy(closeToTray=command.enabled)
+                is DesktopCommand.SetShowStatsForNerds -> mutableState.value=snapshot.copy(showStatsForNerds=command.enabled)
+                is DesktopCommand.SetGlobalShortcuts -> mutableState.value=snapshot.copy(globalShortcutsEnabled=command.enabled)
+                is DesktopCommand.OsCapabilityNotice -> mutableState.value=snapshot.copy(notificationMessage=command.message.take(250))
+                is DesktopCommand.SetWindowMode -> setWindowMode(command.mode)
+                is DesktopCommand.SetRoute -> if (command.route == WorkspaceRoute.FocusedPlayer) mutableState.value = snapshot.copy(playerOpen = true)
+                    else navigate(command.route)
+                is DesktopCommand.SetSettingsSection -> if (snapshot.currentRoute == WorkspaceRoute.Settings) {
+                    navigate(WorkspaceRoute.Settings, RouteArgs(settingsSection = command.section))
+                }
+                DesktopCommand.NavigateBack -> if(snapshot.blend.phase!=BlendPhase.Idle)host.handle(DesktopCommand.Blend(BlendAction.Close))
+                    else if (snapshot.playerOpen) mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
+                    else if (navigation.back()) publishNavigation(loadContent = true)
+                DesktopCommand.NavigateForward -> if (navigation.forward()) publishNavigation(loadContent = true)
+                is DesktopCommand.OpenAlbumDetail -> if(command.albumId.startsWith("MPRE")||command.albumId.startsWith("VL"))handle(DesktopCommand.BrowseProvider(command.albumId))else navigate(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = command.albumId))
+                is DesktopCommand.OpenArtistDetail -> if(command.artistId.startsWith("UC"))handle(DesktopCommand.BrowseProvider(command.artistId))else navigate(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = command.artistId))
+                is DesktopCommand.OpenSongAlbum -> openSongLink(command.song, album = true)
+                is DesktopCommand.OpenSongArtist -> openSongLink(command.song, album = false)
+                is DesktopCommand.OpenPlaylistDetail -> navigate(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = command.playlistId))
+                DesktopCommand.OpenFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = true)
+                DesktopCommand.CloseFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
+                is DesktopCommand.SetPlayerPanel -> if (allowsPlayerPanel(command.panel)) {
+                    val leavingProjected = snapshot.projectedLyricsPeerId != null && command.panel != PlayerPanel.Lyrics
+                    val keepOpen = !leavingProjected || snapshot.remoteTargetPeerId != null || snapshot.currentTrack.id.isNotBlank()
+                    mutableState.value = snapshot.copy(
+                        playerPanel = command.panel,
+                        projectedLyricsPeerId = if (leavingProjected) null else snapshot.projectedLyricsPeerId,
+                        playerOpen = snapshot.playerOpen && keepOpen,
+                    )
+                }
+                is DesktopCommand.OpenPlayerPanel -> if (allowsPlayerPanel(command.panel)) {
+                    mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel, projectedLyricsPeerId = null)
+                }
+                DesktopCommand.CloseSongBackground -> mutableState.value=snapshot.copy(backgroundPanelOpen=false,backgroundTrack=null)
+                is DesktopCommand.OpenSongBackground -> {
+                    showMain()
+                    mutableState.value=snapshot.copy(backgroundPanelOpen=true,backgroundTrack=command.track)
+                }
+                is DesktopCommand.ToggleInspector -> {
+                    // R4.9: the inspector column is gone. Queue and Lyrics open the full player's own panels; the
+                    // background tab has no surface yet (its About this song row is the … menu's).
+                    when (command.tab) {
+                        InspectorTab.Queue -> if (allowsPlayerPanel(PlayerPanel.Queue)) {
+                            mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Queue, projectedLyricsPeerId = null)
+                        }
+                        InspectorTab.Lyrics -> {
+                            mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Lyrics, projectedLyricsPeerId = null)
+                            if (snapshot.remoteTargetPeerId == null) loadLyrics()
+                        }
+                        else -> mutableState.value = snapshot.copy(notificationMessage = "About this song is in the player's … menu")
+                    }
+                }
+                is DesktopCommand.SetLyricsBlur -> mutableState.value=snapshot.copy(lyricsBlur=command.enabled)
+                is DesktopCommand.SetVisualizerShown -> mutableState.value=snapshot.copy(visualizerShown=command.enabled)
+                is DesktopCommand.SetReducedMotion -> mutableState.value = snapshot.copy(reducedMotion = command.enabled)
+                is DesktopCommand.SetMotionPace -> mutableState.value = snapshot.copy(motionPace = motionPaceFrom(command.pace).key)
+                is DesktopCommand.SetSidebarPlaylistSort -> mutableState.value = snapshot.copy(sidebarPlaylistSort = SidebarSort.of(command.sort).key)
+                is DesktopCommand.SetGlassQuality -> mutableState.value = snapshot.copy(glassQuality = command.quality)
+                is DesktopCommand.SetGlassIntensity -> mutableState.value = snapshot.copy(glassIntensity = checkedGlassIntensity(command.value))
+                is DesktopCommand.SetFrostedGlass -> mutableState.value = snapshot.copy(frostedGlass = command.enabled)
+                is DesktopCommand.SetFrostIntensity -> mutableState.value = snapshot.copy(frostIntensity = checkedGlassIntensity(command.value))
+                is DesktopCommand.SetAccent -> mutableState.value = snapshot.copy(
+                    accent = AccentPreset.of(command.key).key,
+                    accentTint = command.tint,
+                    accentMode = AccentMode.of(command.mode).key,
+                    customAccentColor = checkedCustomAccentColor(command.customColor),
+                )
+                is DesktopCommand.SetIconStyle -> mutableState.value = snapshot.copy(iconStyle = IconDesign.of(command.key).key)
+                is DesktopCommand.SetPlayerLyricLine -> mutableState.value = snapshot.copy(playerLyricLine = command.enabled)
+                is DesktopCommand.SetPlayerStats -> mutableState.value = snapshot.copy(playerStats = command.enabled)
+                is DesktopCommand.SetAnalyseAhead -> mutableState.value = snapshot.copy(analyseAhead = command.enabled)
+                is DesktopCommand.SetNightMode -> {
+                    val preset = com.musicglass.desktop.audio.NightModePreset.of(command.key)
+                    com.musicglass.desktop.audio.DesktopSoundEffects.nightMode = preset
+                    mutableState.value = snapshot.copy(nightMode = preset.key)
+                }
+                is DesktopCommand.SetVocalClarity -> {
+                    val level = com.musicglass.desktop.audio.VocalClarityLevel.of(command.key)
+                    com.musicglass.desktop.audio.DesktopSoundEffects.vocalClarity = level
+                    mutableState.value = snapshot.copy(vocalClarity = level.key)
+                }
+                is DesktopCommand.SetSpatialAudio -> {
+                    com.musicglass.desktop.audio.DesktopSoundEffects.spatialAudioEnabled = command.enabled
+                    mutableState.value = snapshot.copy(spatialAudioEnabled = command.enabled)
+                }
+                DesktopCommand.StartCalmSleepQueue -> {
+                    val pool = (snapshot.libraryTracks + snapshot.downloads.filter { it.job.state == com.musicglass.data.DownloadState.Complete }.map { it.song }).distinctBy { it.id }
+                    val candidates = pool.map { song ->
+                        val profile = songEmbeddings.read(song.id)
+                        com.musicglass.desktop.audio.CalmCandidate(
+                            track = song,
+                            energy = profile?.energy,
+                            moodTags = profile?.moodTags.orEmpty(),
+                        )
+                    }
+                    val ranked = com.musicglass.desktop.audio.rankCalmSongs(candidates, limit = 25).map { it.track }
+                    if (ranked.isNotEmpty()) {
+                        handle(DesktopCommand.PlayCollection(ranked, 0))
+                        if (snapshot.sleep.mode == SleepMode.Off) {
+                            handle(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline, System.currentTimeMillis() + 30 * 60_000L)))
+                        }
+                        mutableState.value = snapshot.copy(notificationMessage = "Calm sleep queue started (${ranked.size} songs)")
+                    } else {
+                        mutableState.value = snapshot.copy(notificationMessage = "No local or downloaded songs available for Sleep queue")
+                    }
+                }
+                is DesktopCommand.SoundsLikeThis -> {
+                    val pool = (snapshot.libraryTracks + snapshot.downloads.filter { it.job.state == com.musicglass.data.DownloadState.Complete }.map { it.song }).distinctBy { it.id }
+                    val queue = com.musicglass.desktop.automix.buildSimilarSongQueue(command.track, pool, songEmbeddings, limit = 25)
+                    if (queue.size > 1) {
+                        handle(DesktopCommand.PlayCollection(queue, 0))
+                        mutableState.value = snapshot.copy(notificationMessage = "Playing songs like ${command.track.title}")
+                    } else {
+                        mutableState.value = snapshot.copy(notificationMessage = "Analyse more songs on this PC for Sounds like this")
+                    }
+                }
+                is DesktopCommand.SaveClip -> {
+                    val lease = downloads?.exportSource(command.track)
+                    if (lease == null) {
+                        mutableState.value = snapshot.copy(notificationMessage = "Download this song first to save a clip")
+                    } else {
+                        tracked {
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val res = runCatching { lease.use { l -> ClipExporter.export(l.file, command.destination, command.cut, command.fade) } }
+                                enqueue {
+                                    if (snapshot.running) mutableState.value = snapshot.copy(
+                                        notificationMessage = if (res.isSuccess) "Saved clip to ${command.destination.name}" else "Could not save clip: ${res.exceptionOrNull()?.message?.take(120) ?: "error"}",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                is DesktopCommand.SetShellBackground -> mutableState.value = snapshot.copy(shellBackground = ShellBackground.of(command.key).key)
+                is DesktopCommand.SetAlwaysOnTop -> mutableState.value = snapshot.copy(isAlwaysOnTop = command.enabled)
+                is DesktopCommand.SetSidebarWidth -> mutableState.value = snapshot.copy(sidebarWidthDp = command.widthDp.coerceIn(WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH.toFloat(), WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH.toFloat()))
+                is DesktopCommand.SetInspectorWidth -> mutableState.value = snapshot.copy(inspectorWidthDp = command.widthDp.coerceIn(WorkspaceLayoutCalculator.INSPECTOR_MIN_WIDTH.toFloat(), WorkspaceLayoutCalculator.INSPECTOR_MAX_WIDTH.toFloat()))
+                is DesktopCommand.DismissNotification -> {
+                    // A download removal waiting on its undo notice is carried out when the notice goes.
+                    snapshot.pendingDownloadRemoval?.let { downloads?.remove(it.first, it.second) }
+                    downloadRemovalGeneration++
+                    // Feature 26: the offer ends with its notice; a removed queue row or cleared searches stay removed.
+                    mutableState.value = snapshot.copy(notificationMessage = null, pendingDownloadRemoval = null,playlistUndoAvailable=false,djUndoAvailable=false,
+                        undoMessage = null, lastRemovedQueueItem = null, clearedSearches = null)
+                }
+            }
+        }
+    }
+    private fun HostContext.showMain() {
+        if (snapshot.windowMode == WindowMode.Main) return
+        navigation.restoreAfterMini()
+        mutableState.value = snapshot.copy(windowMode = WindowMode.Main, inspectorTab = snapshot.savedInspectorTabBeforeMini)
+        publishNavigation(loadContent = true)
+    }
+
+    private fun HostContext.setWindowMode(mode: WindowMode) {
+        if (mode == snapshot.windowMode) return
+        if (mode == WindowMode.Main) {
+            showMain()
+        } else {
+            if (snapshot.windowMode == WindowMode.Main) {
+                navigation.saveBeforeMini()
+                mutableState.value = snapshot.copy(savedRouteBeforeMini = snapshot.currentRoute, savedInspectorTabBeforeMini = snapshot.inspectorTab)
+            }
+            mutableState.value = snapshot.copy(windowMode = mode)
+            publishNavigation()
+        }
+    }
+
+}

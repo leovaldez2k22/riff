@@ -1,0 +1,510 @@
+package com.musicglass.desktop
+
+import com.metrolist.innertubex.InnerTube
+import com.metrolist.innertubex.cipher.PlayerConfigRepository
+import com.metrolist.innertubex.cipher.RemotePlayerConfigStore
+import com.metrolist.innertubex.cipher.YouTubeCipherService
+import com.metrolist.innertubex.extraction.*
+import com.metrolist.innertubex.models.YouTubeClient
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.client.request.*
+import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.utils.io.jvm.javaio.toInputStream
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
+import java.io.File
+
+/** Isolated public or verified Music read session. Feed reads never mutate the account. */
+internal class DesktopProvider(
+    private val configDirectory:File,
+    private val policy:()->DesktopStreamingPolicy={DesktopStreamingPolicy()},
+    private val networkCost:()->WindowsNetworkCost.Result=WindowsNetworkCost::current,
+    private val onSelection:((AudioQuality,WindowsNetworkCost.Result,Boolean)->Unit)?=null,
+    /** Explicit test backend; production always uses the real extractor below. */
+    private val extractOverride:(suspend (String,AudioQuality)->ExtractedStream?)?=null,
+    /** Test seam: the hints and excluded clients each lookup asks with. */
+    private val onLookup:((ContentHints,Set<String>)->Unit)?=null,
+    private val musicSession:MusicSession?=null,
+    engine:io.ktor.client.engine.HttpClientEngine?=null,
+    private val lookupDeadlineMs:Long=STREAM_LOOKUP_DEADLINE_MS,
+    onRotatedCookies: (MusicCookieRotation) -> Unit = {}
+) : MusicFeedClient,AccountMutationClient {
+    private val json = Json { ignoreUnknownKeys = true;encodeDefaults=true }
+    private val originalAudioTransport=DesktopOriginalAudioTransport(engine?:CIO.create{})
+    private val client = HttpClient(originalAudioTransport) {
+        followRedirects=musicSession==null
+        if (musicSession != null) install(musicCookieRotationPlugin(musicSession, onRotatedCookies))
+        install(HttpTimeout) { requestTimeoutMillis = 45_000; connectTimeoutMillis = 15_000; socketTimeoutMillis = 30_000 }
+        install(ContentNegotiation) { json(json) }
+    }
+    private val tube = InnerTube(client)
+    init{musicSession?.let{tube.replaceSession(it.cookie,it.visitor,it.syncId,it.accountIndex,true)}}
+    val localeDescription get()=tube.locale.toString()
+    val originalAudioCounts get()=originalAudioTransport.compressedPresent.get() to originalAudioTransport.compressedRemoved.get()
+    private val config = object : PlayerConfigRepository {
+        private val prefs = java.util.Properties().apply {
+            val f = File(configDirectory, "player-config.properties")
+            if (f.isFile) f.inputStream().use { load(it) }
+        }
+        private fun save() {
+            configDirectory.mkdirs()
+            val f = File(configDirectory, "player-config.properties")
+            val temp = File(configDirectory, "player-config.properties.tmp")
+            temp.outputStream().use { prefs.store(it, "Provider player configuration; no credentials") }
+            java.nio.file.Files.move(temp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+        override val enabled = true
+        override val sourceUrl = "https://raw.githubusercontent.com/ZemerTeam/zemer-cipher/master/library/src/main/assets/player_configs.json"
+        override val defaultSourceUrl get() = sourceUrl
+        override var cachedJson: String
+            get() = prefs.getProperty("json", "")
+            set(v) { prefs.setProperty("json", v); save() }
+        override var cachedAtMs: Long
+            get() = prefs.getProperty("at", "0").toLongOrNull() ?: 0
+            set(v) { prefs.setProperty("at", v.toString()); save() }
+        override var cachedSourceUrl: String
+            get() = prefs.getProperty("source", "")
+            set(v) { prefs.setProperty("source", v); save() }
+        override var cachedEtag: String
+            get() = prefs.getProperty("etag", "")
+            set(v) { prefs.setProperty("etag", v); save() }
+    }
+    private val store = RemotePlayerConfigStore(client, config)
+    private val cipher = YouTubeCipherService(client, store)
+    private val configParser = YtConfigParserImpl(client, tube, store)
+    private val extractor = InnerTubeExtractor(configParser, cipher, tube)
+    private fun quality(download:Boolean):AudioQuality{
+        val cost=if(download)WindowsNetworkCost.Result(null)else networkCost()
+        return policy().checked().quality(cost,download).also{onSelection?.invoke(it,cost,download)}
+    }
+    suspend fun resolve(videoId:String,download:Boolean=false):ExtractedStream = resolveAtQuality(videoId,quality(download),download)
+    /*
+     * Startup speed plan Phase 5 (owner, 25 November 2026: look-ahead even on metered connections; only Data Saver stops
+     * it). Looked-up addresses stay in memory, never on disk, for this provider, which serves one account and is closed
+     * when the account changes. One lookup serves every caller asking for the same song while it runs, so a look-ahead
+     * and a skip to that song share it. An address is used until 60 s before it expires; a refused session forgets them
+     * all, and a renewal (an address the server rejected) replaces that song's.
+     */
+    private data class LookupKey(val videoId:String,val quality:AudioQuality,val download:Boolean)
+    private class Lookup(val generation:Long,val result:Deferred<ExtractedStream>){@Volatile var completedAtMs=0L}
+    private val lookups=java.util.concurrent.ConcurrentHashMap<LookupKey,Lookup>()
+    private val lookupScope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+    @Volatile private var lookupGeneration=0L
+    /** Lookups started, for tests. */
+    internal val lookupCount=java.util.concurrent.atomic.AtomicInteger()
+    private fun forgetLookups(){lookupGeneration++;lookups.clear()}
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun reusable(entry:Lookup?):Boolean{
+        if(entry==null||entry.generation!=lookupGeneration||entry.result.isCancelled)return false
+        if(!entry.result.isCompleted)return true
+        val stream=runCatching{entry.result.getCompleted()}.getOrNull()?:return false
+        val expire=runCatching{java.net.URI(stream.audioUrl).rawQuery?.split('&')?.firstOrNull{it.startsWith("expire=")}?.substringAfter('=')?.toLong()}.getOrNull()
+        val expiresAtMs=stream.expiresAt?.toEpochMilliseconds()?:expire?.times(1000)?:(entry.completedAtMs+LOOKUP_UNDATED_REUSE_MS)
+        return expiresAtMs-System.currentTimeMillis()>60_000L
+    }
+    private suspend fun lookUp(videoId:String,quality:AudioQuality,download:Boolean):ExtractedStream{
+        val key=LookupKey(videoId,quality,download)
+        var created:Lookup?=null
+        val entry=lookups.compute(key){_,old->
+            if(reusable(old))old
+            else Lookup(lookupGeneration,lookupScope.async(start=CoroutineStart.LAZY){lookupCount.incrementAndGet();resolveAtQuality(videoId,quality,download)}).also{created=it}
+        }!!
+        // Registered and started outside compute: a handler that runs at once must not touch the map inside it.
+        created?.let{fresh->fresh.result.invokeOnCompletion{failure->if(failure!=null)lookups.remove(key,fresh)else fresh.completedAtMs=System.currentTimeMillis()};fresh.result.start()}
+        val stream=try{entry.result.await()}catch(refused:MusicSessionRefused){forgetLookups();throw refused}
+        // A SABR bootstrap starts one session; it is not handed out twice.
+        if(stream.sabrBootstrap!=null)lookups.remove(key,entry)
+        return stream
+    }
+    /** A renewal asks again; the song's remembered address was rejected and is replaced. */
+    private suspend fun renewLookup(videoId:String,quality:AudioQuality,download:Boolean):ExtractedStream{
+        lookups.remove(LookupKey(videoId,quality,download))
+        return lookUp(videoId,quality,download)
+    }
+    /**
+     * Phase 5: looks up the next song while this one plays and resolves its media host's name, so a skip or the next
+     * song starts without either. Nothing for a song that opens from disk; nothing with Data Saver on.
+     */
+    fun lookAhead(videoId:String){
+        if(!videoId.matches(Regex("[A-Za-z0-9_-]{11}")))return
+        // Called from the mixer: everything, the network cost check included, runs on the provider's threads.
+        lookupScope.launch{
+            try{
+                val policy=policy().checked()
+                if(policy.dataSaver)return@launch
+                val quality=policy.quality(networkCost(),false)
+                val directory=File(DesktopPaths.root,"audio-cache")
+                val scopeTag=musicSession?.let{musicScopeFor(it.syncId)}?:"guest"
+                streamIndex(directory).get(scopeTag,videoId,quality.name)?.let{entry->
+                    val folder=File(directory,"verified-blocks/"+com.musicglass.data.SqliteLibraryRepository.digest(entry.representationKey))
+                    if(File(folder,"0.block").isFile)return@launch
+                }
+                val stream=lookUp(videoId,quality,false)
+                if(stream.sabrBootstrap==null)java.net.URI(stream.audioUrl).host?.let{java.net.InetAddress.getAllByName(it)}
+            }catch(c:CancellationException){throw c}catch(_:Exception){}
+        }
+    }
+    @Volatile private var preparedPlayersAttached=false
+    /** PreprocessedPlayerCache parity: the prepared player script is read from disk instead of prepared again. */
+    private suspend fun prepareCipher() {
+        if(!preparedPlayersAttached){
+            cipher.setPreprocessedPlayerCache({sharedPreparedPlayers.read(it)},{key,value->sharedPreparedPlayers.write(key,value)})
+            preparedPlayersAttached=true
+        }
+        cipher.initialize()
+    }
+    private val premium=PremiumConfirmations(configDirectory)
+    private val premiumScope get()=musicSession?.let{musicScopeFor(it.syncId)}
+    private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality,download:Boolean=false):ExtractedStream=try{withTimeout(lookupDeadlineMs){
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
+        // ProviderStreamResolver parity (Task 13.11 / D33): HLS never asked, SABR/bounded-range narrowed as Android,
+        // Premium once confirmed, signed out never VISIONOS's tokenless SABR, and WEB_REMIX preferred for downloads.
+        val signedOut=musicSession==null
+        val hints=desktopStreamHints(download,quality,premium.confirmed(premiumScope),signedOut=signedOut)
+        val excluded=desktopSongExclusions(signedOut,download)
+        onLookup?.invoke(hints,excluded)
+        ((if(extractOverride!=null)extractOverride.invoke(videoId,quality)else{
+            prepareCipher()
+            val preferred=desktopDownloadClientOverride(download,excluded)?.let{client->
+                try{extractor.extract(videoId,hints=hints.copy(playbackClientOverrideId=client),excludedClients=excluded,audioQuality=quality)}
+                catch(c:CancellationException){throw c}
+                catch(_:Exception){null}
+            }
+            preferred?:extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=quality)
+        })?:throw java.io.IOException("Provider returned no playable source"))
+            .also{if(premiumOnlyFormat(it.itag))premium.record(premiumScope)}
+            // Owner's signed-in checks, 27 November 2026: which client and format each lookup got, and what was asked.
+            // No song id, address or account: only the client, format and the hints.
+            .also{System.err.println("RIFF_STREAM_LOOKUP signedIn=${!signedOut} download=$download quality=${quality.name} premiumHint=${premium.confirmed(premiumScope)&&quality==AudioQuality.HIGH} sabrAllowed=${download||signedOut} excluded=${excluded.sorted()} client=${it.clientName} itag=${it.itag} mime=${it.mimeType?.substringBefore(';')} sabr=${it.sabrBootstrap!=null} bounded=${it.requireBoundedRange} hls=${it.mimeType?.contains("mpegurl",true)==true||it.audioUrl.contains(".m3u8")}")}
+    }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
+    catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
+    suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withinProviderDeadline(15000){
+        require(query.length in 1..100)
+        val response=tube.getSearchSuggestions(YouTubeClient.WEB_REMIX,query,false)
+        if(response.status.value!=200)throw ProviderHttpException(response.status.value,"Suggestions")
+        val bytes=response.bodyAsChannel().toInputStream().use{it.readNBytes(1_000_001)}
+        require(bytes.size<=1_000_000){"Suggestions response exceeds byte limit"}
+        parseSearchSuggestions(json.parseToJsonElement(bytes.toString(Charsets.UTF_8)),query)
+    }}
+    suspend fun search(query: String): List<SongItem> = searchResults(query).tracks
+    suspend fun searchResults(query: String): DesktopSearchResult = withinProviderDeadline(45_000) { kotlinx.coroutines.coroutineScope {
+        require(query.length in 1..200)
+        // Owner, 21 November 2026 (search was slow): the Songs-filtered search starts alongside the main one instead of
+        // after it, and is dropped when the main one already has a strong song match.
+        val filteredSongs = async {
+            try {
+                val filtered=tube.search(YouTubeClient.WEB_REMIX,query,params="EgWKAQIIAWoMEA4QChADEAQQCRAF",setLogin=false)
+                if(filtered.status.value==200)parseDesktopCatalogPage(json.parseToJsonElement(filtered.bodyAsText())).cards else emptyList()
+            }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){emptyList()}
+        }
+        // Android also falls back to mixed search when the provider retires a static Songs filter.
+        val response = tube.search(YouTubeClient.WEB_REMIX, query, setLogin = false)
+        if (response.status.value != 200) throw ProviderHttpException(response.status.value, "Provider search")
+        val root = json.parseToJsonElement(response.bodyAsText())
+        // Keep the primary endpoint's type: a collection's play button is not a song row.
+        val music = try { parseDesktopSearchResult(root) }
+            catch (_: ProviderUnavailableException) { DesktopSearchResult(emptyList()) }
+        val songs=if(hasStrongSongMatch(music.cards,query)){filteredSongs.cancel();emptyList()} else filteredSongs.await()
+        val best=searchWithBestSong(music.cards,songs,query)
+        val merged=music.copy(cards=best,topResult=music.topResult?.takeIf{best.firstOrNull()?.key()==it.key()})
+        if (merged.tracks.isNotEmpty()) merged else merged.copy(cards=(merged.cards+searchPage(query).cards).distinctBy{it.key()})
+    } }
+
+    suspend fun searchPage(query:String,cursor:String?=null):DesktopCatalogPage=withinProviderDeadline(45_000){
+        require(query.length in 1..200 && (cursor?.length?:0)<=32768)
+        val response=tube.search(YouTubeClient.WEB,query=query,continuation=cursor,setLogin=false)
+        if(response.status.value!=200)throw ProviderHttpException(response.status.value,"Public video search")
+        val payload=json.parseToJsonElement(response.bodyAsText())
+        (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
+        parseDesktopCatalogPage(payload)
+    }
+    suspend fun catalog(browseId:String="FEmusic_home",cursor:String?=null,params:String?=null):DesktopCatalogPage=withinProviderDeadline(45_000){
+        require(browseId.length in 1..300 && (cursor?.length?:0)<=32768)
+        val response=musicRequest{tube.browse(YouTubeClient.WEB_REMIX,browseId=if(cursor==null)browseId else null,params=if(cursor==null)params else null,continuation=cursor,setLogin=musicSession!=null)}
+        val payload=musicPayload(response)
+        (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
+        parseDesktopCatalogPage(payload,browseId.takeIf{it.startsWith("MPRE")}).let{page->
+            if(browseId in LIKED_MUSIC_IDS&&cursor==null)page.copy(artworkUrl=LIKED_MUSIC_ART)else page
+        }
+    }
+    suspend fun recommendations(videoId:String,cursor:String?=null):DesktopCatalogPage=withinProviderDeadline(45_000){
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
+        resolveRadioPage(videoId,cursor,next={token->
+            val response=tube.next(YouTubeClient.WEB_REMIX,videoId=videoId,playlistId="RDAMVM$videoId",params="wAEB",continuation=token)
+            if(response.status.value!=200)throw ProviderHttpException(response.status.value,"Recommendations")
+            val payload=json.parseToJsonElement(response.bodyAsText())
+            (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
+            parseDesktopCatalogPage(payload)
+        },related={id->catalog(id)},artistSearch={name->searchResults(name).cards})
+    }
+    /**
+     * Android albumFor / artistFor: the song's own row in YouTube Music's watch answer names its album and artist. An
+     * artist still unknown is found by searching for the song's artist name, as Android's Artists-filter search does.
+     */
+    suspend fun songLinks(videoId:String,artist:String):Pair<String?,String?> = withinProviderDeadline(30_000){
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
+        val response=tube.next(YouTubeClient.WEB_REMIX,videoId=videoId)
+        if(response.status.value>=400)throw ProviderHttpException(response.status.value,"Song links")
+        val (album,artistId)=songLinksFrom(json.parseToJsonElement(response.bodyAsText()),videoId)
+        album to (artistId ?: artist.substringBefore(" \u2022 ").substringBefore(", ").trim().takeIf(String::isNotBlank)?.let{name->
+            searchResults(name).cards.firstOrNull{it.kind==CatalogKind.Artist&&lyricsNormalize(it.title)==lyricsNormalize(name)}?.browseId})
+    }
+    suspend fun artistPhoto(name:String,channel:String?):String?=withTimeoutOrNull(30_000) {
+        suspend fun photo(id:String):String? {
+            val page=catalog(id)
+            val root=page.raw?.let{json.parseToJsonElement(it)}?:return null
+            val header=listOf("musicImmersiveHeaderRenderer","musicVisualHeaderRenderer","musicDetailHeaderRenderer").firstNotNullOfOrNull{catalogRenderer(root,it)}
+            return providerThumbnail(header?.get("thumbnail"))?:providerThumbnail(header?.get("foregroundThumbnail"))
+        }
+        suspend fun optional(id:String):String?=try{photo(id)}catch(cancel:CancellationException){throw cancel}catch(_:Exception){null}
+        channel?.takeIf{it.matches(Regex("UC[A-Za-z0-9_-]{22}"))}?.let{optional(it)}?.let{return@withTimeoutOrNull it}
+        val id=searchResults(name).cards.firstOrNull{it.kind==CatalogKind.Artist&&lyricsNormalize(it.title)==lyricsNormalize(name)}?.browseId?:return@withTimeoutOrNull null
+        optional(id)
+    }
+    private val radioGate=kotlinx.coroutines.sync.Semaphore(3)
+    suspend fun liveStations(category:String="Featured"):List<ProviderHomeSection> = coroutineScope {
+        require(category in radioCategories)
+        val shelves=channelsForRadio(category).map{channel->async(Dispatchers.IO){
+            radioGate.acquire()
+            try{withTimeoutOrNull(18_000){
+                val response=client.get("https://www.youtube.com/@${channel.handle}/streams") {
+                    header("User-Agent","Mozilla/5.0");header("Accept-Language","en-US,en;q=0.9")
+                }
+                if(response.status.value!=200)null else {
+                    val bytes=response.bodyAsChannel().toInputStream().use{it.readNBytes(5_000_001)}
+                    require(bytes.size<=5_000_000)
+                    val root=youtubeInitialData(bytes.toString(Charsets.UTF_8))
+                    val cards=root?.let(::parseCatalogCards).orEmpty().filter{it.kind==CatalogKind.Live&&it.videoId!=null}.map{it.copy(subtitle=channel.name)}
+                    cards.takeIf{it.isNotEmpty()}?.let{ProviderHomeSection(channel.name,it)}
+                }
+            }}catch(cancel:CancellationException){throw cancel}catch(_:Exception){null}finally{radioGate.release()}
+        }}.awaitAll().filterNotNull()
+        uniqueRadioShelves(shelves).also{if(category=="Featured")check(it.isNotEmpty()){"No live stations could be reached"}}
+    }
+    suspend fun podcastSections(genre:String="For you",cachedHome:DesktopCatalogPage?=null):List<ProviderHomeSection> {
+        // Android parity (audited 23 November 2026): a genre chip searches "<genre> podcasts" with the Podcasts filter.
+        if(genre!="For you")return withinProviderDeadline(45_000){
+            val response=musicRequest{tube.search(YouTubeClient.WEB_REMIX,"$genre podcasts",params="EgWKAQJQAWoMEA4QChADEAQQCRAF",setLogin=musicSession!=null)}
+            val cards=parseDesktopCatalogPage(musicPayload(response)).cards.filter{it.kind in setOf(CatalogKind.Podcast,CatalogKind.Episode)}
+            if(cards.isEmpty())emptyList()else listOf(ProviderHomeSection(genre,cards))
+        }
+        // Lag audit Fix 4: reuse the already-loaded Home page instead of issuing a second sequential Home request.
+        val home=cachedHome?.takeIf{it.raw!=null}?:catalog()
+        val existing=home.sections.filter(::podcastShelf)
+        val root=home.raw?.let{json.parseToJsonElement(it)}
+        val endpoint=root?.let{catalogBrowseFilter(it,"Podcasts")}
+        val dedicated=endpoint?.let{try{catalog(it.first,params=it.second).sections}catch(cancel:CancellationException){throw cancel}catch(auth:MusicSessionRefused){throw auth}catch(_:Exception){emptyList()}}.orEmpty()
+        if((dedicated+existing).isNotEmpty())return(dedicated+existing).distinctBy{it.title}
+        val response=musicRequest{tube.search(YouTubeClient.WEB_REMIX,"podcasts",params="EgWKAQJQAWoMEA4QChADEAQQCRAF",setLogin=musicSession!=null)}
+        val cards=parseDesktopCatalogPage(musicPayload(response)).cards.filter{it.kind in setOf(CatalogKind.Podcast,CatalogKind.Episode)}
+        return if(cards.isEmpty())emptyList()else listOf(ProviderHomeSection("Discover shows",cards))
+    }
+
+    override suspend fun readFeed(command:DesktopCommand.BrowseProvider)=catalog(command.id,command.cursor,command.params)
+    override suspend fun readLibrary(command:DesktopCommand.BrowseProvider):DesktopCatalogPage=withinProviderDeadline(45000){
+        check(musicSession!=null){"Connect a Music account to read its library"}
+        val response=musicRequest{tube.browse(YouTubeClient.WEB_REMIX,browseId=command.id,continuation=command.cursor,params=command.params,setLogin=true)}
+        parseDesktopCatalogPage(musicPayload(response))
+    }
+    override suspend fun readPodcasts(genre:String)=podcastSections(genre)
+    override suspend fun readPodcasts(genre:String,cachedHome:DesktopCatalogPage?)=podcastSections(genre,cachedHome)
+    private suspend fun musicRequest(block:suspend ()->io.ktor.client.statement.HttpResponse):io.ktor.client.statement.HttpResponse=try{block()}catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
+    private suspend fun musicPayload(response:io.ktor.client.statement.HttpResponse):JsonElement {
+        if(musicSession!=null&&response.status.value==401)throw MusicSessionRefused()
+        // An error answer's body is capped at 64 KiB; a successful page keeps its own 4 MiB limit.
+        val ok=response.status.value in 200..299
+        val limit=if(ok)4*1024*1024 else MAX_ERROR_BODY_BYTES
+        val bytes=response.bodyAsChannel().toInputStream().use{it.readAtMost(limit)}
+        if(ok)require(bytes.size<=limit){"Provider response exceeds byte limit"}
+        val payload=runCatching{json.parseToJsonElement(bytes.toString(Charsets.UTF_8))}.getOrNull()
+        val error=(payload as? JsonObject)?.get("error") as? JsonObject
+        if(musicSession!=null&&error?.get("status")?.jsonPrimitive?.contentOrNull=="UNAUTHENTICATED")throw MusicSessionRefused()
+        if(response.status.value!=200)throw ProviderHttpException(response.status.value,"Catalog")
+        // Android ProviderCatalogRepository: an HTTP 200 whose body is an error envelope is a failure, not an empty page.
+        providerEnvelopeError(payload)?.let{throw it}
+        return checkNotNull(payload){"Provider response is not JSON"}
+    }
+    suspend fun openAudio(videoId:String,download:Boolean=false):CachedByteSource {
+        val selectedQuality=quality(download)
+        val directory = File(DesktopPaths.root, "audio-cache")
+        val scopeTag = musicSession?.let { musicScopeFor(it.syncId) } ?: "guest"
+        if(!download)openFromDisk(videoId,selectedQuality,directory,scopeTag)?.let{return it}
+        val started=System.nanoTime()
+        val stream=lookUp(videoId,selectedQuality,download)
+        val resolved=System.nanoTime()
+        val duration = (stream.mediaMetadata?.durationSeconds ?: 0) * 1000L
+        return (stream.sabrBootstrap?.let { bootstrap ->
+            GrowingMediaByteSource(directory, duration, com.metrolist.innertubex.sabr.SabrAudioStream(client, bootstrap).bytes(),reconnect={
+                val renewed=renewLookup(videoId,selectedQuality,download)
+                check(renewed.itag==stream.itag&&renewed.codecs==stream.codecs&&renewed.mimeType==stream.mimeType){"Media representation changed during reconnect"}
+                com.metrolist.innertubex.sabr.SabrAudioStream(client,checkNotNull(renewed.sabrBootstrap){"Media transport changed during reconnect"}).bytes()
+            })
+        } ?: HttpRangeByteSource(java.net.URI(stream.audioUrl), stream.headers, directory, duration,representationKey=representation(stream,selectedQuality),cacheBudgetBytes={policy().checked().cacheSizeBytes},
+            cacheKeepFreeBytes=CACHE_KEEP_FREE_BYTES,loadWholeSong=!download,
+            aheadLimitMs={desktopAheadLimitMs(policy().dataSaver,!networkCost().unmetered)},
+            entryTag=CacheEntryTag(scopeTag,videoId,selectedQuality.name),
+            refreshLease={
+            // Audit W5 (22 November 2026): renewed at the quality it opened with, not one picked again under today's network.
+            val renewed=runBlocking{renewLookup(videoId,selectedQuality,download)}
+            check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
+            MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation(renewed,selectedQuality))
+        })).also{
+            it.loudnessDb=validLoudnessDb(stream.loudnessDb);it.startupTiming=StartupTiming("network",elapsedMs(started,resolved),elapsedMs(resolved))
+            val key=representation(stream,selectedQuality)
+            val length=stream.contentLengthBytes
+            if(!download&&it is HttpRangeByteSource&&key!=null&&length!=null&&key.matches(DesktopCachedStreamEntry.KEY)&&length in 1..134_217_728L)
+                streamIndex(directory).put(scopeTag,videoId,selectedQuality.name,DesktopCachedStreamEntry(key,length,duration.coerceAtLeast(0),it.loudnessDb))
+        }
+    }
+    /**
+     * Desktop live streams (owner, 27 November 2026): a station is asked for as the phone asks (live, video allowed, HLS
+     * allowed, no SABR), and its manifest is prepared with the same challenge solver. The song lookup above is unchanged.
+     */
+    suspend fun openLive(videoId:String):CachedByteSource {
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
+        var headers:Map<String,String> = emptyMap()
+        suspend fun audioPlaylist():java.net.URI {
+            val (manifest,sent)=liveManifest(videoId);headers=sent
+            val master=java.net.URI(manifest)
+            return pickLiveAudioPlaylist(master,liveFetch(master,sent,2L*1024*1024).toString(Charsets.UTF_8),saveData=policy().dataSaver)
+        }
+        val first=withContext(Dispatchers.IO){audioPlaylist()}
+        return LiveHlsByteSource(first,{uri,max->liveFetch(uri,headers,max)},renew={audioPlaylist()})
+    }
+    private suspend fun liveManifest(videoId:String):Pair<String,Map<String,String>> = try{withTimeout(60_000){
+        val hints=com.metrolist.innertubex.extraction.ContentHints(wantVideo=true,isLive=true)
+            .withStreamCapabilities(allowHls=true,allowSabr=false,allowBoundedRange=false)
+        prepareCipher()
+        val excluded=desktopSongExclusions(musicSession==null,false)
+        val stream=(if(extractOverride!=null)extractOverride.invoke(videoId,AudioQuality.LOW)
+            else extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=AudioQuality.LOW))
+            ?:throw java.io.IOException("This station is not live right now")
+        val hls=stream.mimeType?.contains("mpegurl",true)==true||stream.audioUrl.contains(".m3u8")
+        System.err.println("RIFF_LIVE_LOOKUP client=${stream.clientName} hls=$hls")
+        if(!hls)throw java.io.IOException("This station is not live right now")
+        prepareLiveManifest(stream.audioUrl){challenge->
+            val config=try{configParser.fetchConfig(videoId,false)}catch(_:IllegalStateException){configParser.fetchEmbeddedConfig(videoId,false)}
+            val challengeUrl="https://manifest.googlevideo.com/videoplayback?n=$challenge"
+            fun n(url:String?)=url?.let{u->java.net.URI(u).rawQuery?.split('&')?.firstOrNull{it.startsWith("n=")}?.removePrefix("n=")}
+            n(cipher.processFormats(config.playerUrl,listOf(com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format(itag=0,url=challengeUrl,mimeType="application/x-mpegURL"))).firstOrNull()?.url)
+                ?.takeIf{it!=challenge}?:n(cipher.processNParameter(config.playerUrl,challengeUrl))
+        } to stream.headers
+    }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(60_000)}
+    catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
+    private fun streamIndex(directory:File)=DesktopCachedStreamIndex.at(File(directory,"stream-index-v1.tsv"))
+    /**
+     * Startup speed plan Phase 3 (25 November 2026): a song whose first verified block is on disk opens from disk, before
+     * any network lookup (offline too, when the whole song is there). The address is asked for only when a block is
+     * missing, and must name the same representation; anything else drops the index entry and the song is looked up.
+     */
+    private fun openFromDisk(videoId:String,quality:AudioQuality,directory:File,scopeTag:String):CachedByteSource? {
+        val index=streamIndex(directory)
+        val entry=index.get(scopeTag,videoId,quality.name)?:return null
+        val folder=File(directory,"verified-blocks/"+com.musicglass.data.SqliteLibraryRepository.digest(entry.representationKey))
+        if(!File(folder,"0.block").isFile){index.remove(scopeTag,videoId,quality.name);return null}
+        val whole=(0..(entry.contentLength-1)/262144).all{File(folder,"$it.block").isFile}
+        val started=System.nanoTime()
+        return try{
+            HttpRangeByteSource(null,emptyMap(),directory,entry.durationMs,representationKey=entry.representationKey,cacheBudgetBytes={policy().checked().cacheSizeBytes},
+                cacheKeepFreeBytes=CACHE_KEEP_FREE_BYTES,loadWholeSong=true,
+                aheadLimitMs={desktopAheadLimitMs(policy().dataSaver,!networkCost().unmetered)},
+                entryTag=CacheEntryTag(scopeTag,videoId,quality.name),
+                refreshLease={
+                    val renewed=runBlocking{renewLookup(videoId,quality,false)}
+                    check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
+                    val representation=representation(renewed,quality)
+                    if(representation!=entry.representationKey)index.remove(scopeTag,videoId,quality.name)
+                    MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation)
+                }).also{source->
+                if(source.length()!=entry.contentLength){source.close();throw java.io.IOException("Cached representation size changed")}
+                source.loudnessDb=entry.loudnessDb
+                source.startupTiming=StartupTiming(if(whole)"cache_whole" else "cache_start",0,elapsedMs(started))
+            }
+        }catch(c:CancellationException){throw c}catch(_:Exception){index.remove(scopeTag,videoId,quality.name);null}
+    }
+    internal fun representation(stream:ExtractedStream,quality:AudioQuality):String? {
+        val uri=java.net.URI(stream.audioUrl)
+        val parameters=uri.rawQuery.orEmpty().split('&').mapNotNull{val pair=it.split('=',limit=2);if(pair.size==2)pair[0] to java.net.URLDecoder.decode(pair[1],Charsets.UTF_8)else null}.groupBy({it.first},{it.second})
+        val modified=parameters["lmt"]?.singleOrNull()?.takeIf{it.matches(Regex("[0-9]{1,24}"))}?:return null
+        val length=stream.contentLengthBytes?.takeIf{it>0}?:return null
+        return com.musicglass.data.SqliteLibraryRepository.digest("original-v1:${musicSession?.let{musicScopeFor(it.syncId)}?:"anonymous"}:direct:${quality.name}:${stream.videoId}:${stream.itag}:${stream.mimeType}:${stream.codecs}:${stream.bitrate}:$length:$modified")
+    }
+    suspend fun captureResolvedStream(stream: ExtractedStream, destination: File): Long = withinProviderDeadline(150_000) {
+        destination.parentFile.mkdirs()
+        var bytes = 0L
+        destination.outputStream().use { output ->
+            val bootstrap = stream.sabrBootstrap
+            if (bootstrap != null) {
+                com.metrolist.innertubex.sabr.SabrAudioStream(client, bootstrap).bytes().collect { chunk ->
+                    bytes += chunk.size
+                    check(bytes <= 64L * 1024 * 1024) { "Provider probe exceeds capture limit" }
+                    output.write(chunk)
+                }
+            } else withContext(Dispatchers.IO) {
+                val request = java.net.http.HttpRequest.newBuilder(java.net.URI(stream.audioUrl)).timeout(java.time.Duration.ofSeconds(120))
+                stream.headers.forEach { (k,v) -> request.header(k,v) }
+                val response = DesktopMediaHttp.client.send(request.GET().build(), java.net.http.HttpResponse.BodyHandlers.ofInputStream())
+                check(response.statusCode() in 200..299) { "Provider media HTTP ${response.statusCode()}" }
+                response.body().use { input -> val buffer=ByteArray(65536); while(true) { val n=input.read(buffer); if(n<0) break; bytes+=n; check(bytes<=64L*1024*1024); output.write(buffer,0,n) } }
+            }
+        }
+        bytes
+    }
+
+    private suspend fun mutationReply(call:suspend()->io.ktor.client.statement.HttpResponse):MutationReply {
+        check(musicSession!=null){"Connect a Music account first"}
+        val response=try{musicRequest(call)}catch(e:com.metrolist.innertubex.InnerTubeHttpException){if(e.status.value==401)throw MusicSessionRefused();return MutationReply(e.status.value,"")}
+        val bytes=response.bodyAsChannel().toInputStream().use{it.readNBytes(1_000_001)};require(bytes.size<=1_000_000){"Account response exceeds limit"}
+        val body=bytes.toString(Charsets.UTF_8)
+        val error=runCatching{Json.parseToJsonElement(body).jsonObject["error"]?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull}.getOrNull()
+        if(response.status.value==401||error=="UNAUTHENTICATED")throw MusicSessionRefused()
+        return MutationReply(response.status.value,body)
+    }
+    override suspend fun rating(id:String):Boolean? {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));val reply=mutationReply{tube.next(YouTubeClient.WEB_REMIX,videoId=id)};check(reply.status in 200..299){"Song rating unavailable"};return parseAccountRating(json.parseToJsonElement(reply.body))}
+    override suspend fun rate(id:String,liked:Boolean):MutationReply {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{if(liked)tube.likeVideo(YouTubeClient.WEB_REMIX,id)else tube.unlikeVideo(YouTubeClient.WEB_REMIX,id)}}
+    override suspend fun append(playlist:String,id:String):MutationReply {checkedRemotePlaylist(playlist);require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.addToPlaylist(YouTubeClient.WEB_REMIX,playlist,id)}}
+    override suspend fun create(title:String):MutationReply {require(title.isNotBlank()&&title.length<=150);return mutationReply{tube.createPlaylist(YouTubeClient.WEB_REMIX,title)}}
+    override suspend fun dislike(id:String):MutationReply {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.dislikeVideo(YouTubeClient.WEB_REMIX,id)}}
+    override suspend fun feedback(tokens:List<String>):MutationReply {require(tokens.isNotEmpty());return mutationReply{tube.feedback(YouTubeClient.WEB_REMIX,tokens)}}
+    override suspend fun nextForFeedback(id:String):MutationReply {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.next(YouTubeClient.WEB_REMIX,videoId=id,playlistId="RDAMVM$id")}}
+    override suspend fun renamePlaylist(playlist:String,title:String):MutationReply {checkedRemotePlaylist(playlist);require(title.isNotBlank()&&title.length<=150);return mutationReply{tube.renamePlaylist(YouTubeClient.WEB_REMIX,playlist,title)}}
+    override suspend fun deletePlaylist(playlist:String):MutationReply {checkedRemotePlaylist(playlist);return mutationReply{tube.deletePlaylist(YouTubeClient.WEB_REMIX,playlist)}}
+    override suspend fun movePlaylistSong(playlist:String,setVideoId:String,successorSetVideoId:String?):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.isNotBlank());return mutationReply{tube.movePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,successorSetVideoId.orEmpty())}}
+    override suspend fun removePlaylistSong(playlist:String,setVideoId:String,videoId:String):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.matches(Regex("[A-Za-z0-9_-]{1,200}"))&&videoId.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.removePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,videoId)}}
+    override suspend fun saveAlbum(playlistId:String,saved:Boolean):MutationReply {require(playlistId.matches(Regex("[A-Za-z0-9_-]{2,200}")));return mutationReply{if(saved)tube.likePlaylist(YouTubeClient.WEB_REMIX,playlistId)else tube.unlikePlaylist(YouTubeClient.WEB_REMIX,playlistId)}}
+    override fun close(){lookupScope.cancel();try{tube.close()}finally{try{client.close()}finally{originalAudioTransport.close()}}}
+}
+
+/** Explicit read-only diagnostic; prints capabilities, never signed URLs or credentials. */
+internal object DesktopProviderProbe {
+    @JvmStatic fun main(args: Array<String>) = runBlocking {
+        require(args.size == 2) { "Arguments: isolated state directory, video ID" }
+        DesktopProvider(File(args[0])).use { provider ->
+            val start = System.nanoTime()
+            val stream = provider.resolve(args[1])
+            println("RIFF_PROVIDER_RESOLVED codec=${stream.codecs} mime=${stream.mimeType} bytes=${stream.contentLengthBytes} sabr=${stream.sabrBootstrap != null} profile=${stream.profileId} elapsedMs=${(System.nanoTime()-start)/1_000_000}")
+            val destination = File(args[0], "actual-provider-audio.webm")
+            val count = provider.captureResolvedStream(stream, destination)
+            println("RIFF_PROVIDER_CAPTURED bytes=$count")
+        }
+    }
+}
+/** The phone's rules (owner, 9 and 19 November 2026): the audio cache has no size cap but leaves 2 GB free on the drive. */
+internal const val CACHE_KEEP_FREE_BYTES = 2L * 1024 * 1024 * 1024
+/** Data saver loads at most this far ahead of the play position, as the phone does. */
+internal const val DATA_SAVER_AHEAD_MS = 60_000L
+
+internal const val STREAM_LOOKUP_DEADLINE_MS=90_000L
+/** Startup plan Phase 5: how long a looked-up address with no expiry in it is used again. */
+internal const val LOOKUP_UNDATED_REUSE_MS=5*60_000L
+/**
+ * Parity with Android's ProviderStreamResolver (Q18-103, audited 22 November 2026): a lookup past its deadline is a
+ * network failure. withTimeout ends in a CancellationException, which every caller takes for its own release and
+ * passes on silently, so a lookup that hung offline left the song loading for good.
+ */
+internal class StreamLookupTimeoutException(ms:Long):java.io.IOException("Stream lookup took longer than $ms ms")

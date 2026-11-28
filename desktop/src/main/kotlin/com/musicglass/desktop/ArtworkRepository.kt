@@ -1,0 +1,259 @@
+package com.musicglass.desktop
+
+import kotlinx.coroutines.future.await
+import com.musicglass.data.TrackRecord
+import androidx.compose.ui.graphics.ImageBitmap
+import java.io.File
+import java.io.ByteArrayInputStream
+import java.awt.image.BufferedImage
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.*
+import java.net.URI
+import java.net.http.*
+import java.time.Duration
+import javax.imageio.ImageIO
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.*
+
+data class CachedArtwork(val key:String,val path:String,val width:Int,val height:Int,val dominant:Int,val mesh:IntArray)
+
+/** Real bounded image acquisition; immutable content keys keep palettes and bitmaps paired during rapid changes. */
+internal class ArtworkRepository(private val directory:File,private val incoming:File) {
+    /*
+     * Lag audit, 27 November 2026: two slots for every cover's decode, palette and save kept a page of 30 new covers
+     * waiting about 20 s. Downloads already free their slot while they wait; four slots let preparing overlap too.
+     */
+    private val dispatcher=Dispatchers.IO.limitedParallelism(4)
+    private val stripes=Array(32){kotlinx.coroutines.sync.Mutex()}
+    private val bitmaps=LinkedHashMap<String,Pair<ImageBitmap,Long>>(16,.75f,true)
+    private var memoryBytes=0L
+    private val sessionExportLock=Any()
+    val networkFetches=java.util.concurrent.atomic.AtomicLong()
+    private val http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()
+    init{check(directory.mkdirs()||directory.isDirectory)}
+    /**
+     * Owner, 20 November (bug 16): which cache key each web picture became, so a row that scrolls back into view finds
+     * its decoded picture at once instead of blanking while the lookup runs again.
+     */
+    private val urlKeys=java.util.concurrent.ConcurrentHashMap<String,String>()
+    fun knownKey(url:String?):String?=url?.let(urlKeys::get)
+    suspend fun obtain(track:TrackRecord):TrackRecord=obtainUncached(track).also{found->
+        val url=track.artworkUrl;val key=found.artworkKey
+        if(url!=null&&key!=null&&url.startsWith("https://")){if(urlKeys.size>4096)urlKeys.clear();urlKeys[url]=key}
+    }
+    private suspend fun obtainUncached(track:TrackRecord):TrackRecord=withContext(dispatcher){
+        track.artworkKey?.let{if(metadata(it)!=null)return@withContext track}
+        val artworkUrl=track.artworkUrl
+        if(artworkUrl?.startsWith("https://")==true){
+            val ref=File(directory,com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$artworkUrl")+".ref")
+            if(ref.isFile&&ref.length()<=128){
+                val key=ref.readText().trim()
+                if(key.matches(Regex("[0-9a-f]{64}"))&&metadata(key)!=null)return@withContext track.copy(artworkKey=key)
+            }
+        }
+        val raw=when {
+            artworkUrl?.startsWith("incoming:")==true->{val file=File(checkNotNull(artworkUrl).removePrefix("incoming:")).canonicalFile;require(file.toPath().startsWith(incoming.canonicalFile.toPath()));boundedFile(file)}
+            artworkUrl?.startsWith("https://")==true->download(URI(artworkUrl))
+            track.sourcePath!=null->{val parent=File(track.sourcePath).parentFile;listOf("cover.jpg","cover.png","folder.jpg","folder.png","front.jpg").map{File(parent,it)}.firstOrNull{it.isFile}?.let(::boundedFile)}
+            else->null
+        }?:return@withContext track
+        val result=ingest(raw)
+        if(artworkUrl?.startsWith("https://")==true){
+            val ref=File(directory,com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$artworkUrl")+".ref")
+            val temp=File(directory,"${ref.name}.${java.util.UUID.randomUUID()}.tmp")
+            try{temp.writeText(result.key);Files.move(temp.toPath(),ref.toPath(),ATOMIC_MOVE,REPLACE_EXISTING)}finally{temp.delete()}
+            pruneArtworkRefs(directory,MAX_URL_REFS)
+        }
+        track.copy(artworkKey=result.key,artworkUrl=track.artworkUrl?.takeUnless{it.startsWith("incoming:")})
+    }
+    suspend fun ingest(encoded:ByteArray):CachedArtwork=withContext(dispatcher){
+        require(encoded.size in 1..16*1024*1024)
+        val key=com.musicglass.data.SqliteLibraryRepository.digest("riff-art-v1:")+":"+java.security.MessageDigest.getInstance("SHA-256").digest(encoded).joinToString(""){"%02x".format(it)}
+        val digest=com.musicglass.data.SqliteLibraryRepository.digest(key)
+        val mutex=stripes[(digest.hashCode() and Int.MAX_VALUE)%stripes.size]
+        mutex.lock()
+        try {
+            metadata(digest)?.let{return@withContext it}
+            var keepOriginal=false
+            val image=ImageIO.createImageInputStream(ByteArrayInputStream(encoded)).use{stream->
+                val readers=ImageIO.getImageReaders(stream);require(readers.hasNext()){"Unsupported cover image"}
+                val reader=readers.next()
+                try{reader.input=stream;val w=reader.getWidth(0);val h=reader.getHeight(0);require(w>0&&h>0&&w.toLong()*h<=32_000_000){"Cover image dimensions exceed limit"}
+                    val parameter=reader.defaultReadParam;val sample=maxOf(1,(maxOf(w,h)+2047)/2048);parameter.setSourceSubsampling(sample,sample,0,0)
+                    keepOriginal=sample==1&&reader.formatName.lowercase() in setOf("jpeg","jpg");reader.read(0,parameter)
+                }finally{reader.dispose()}
+            }
+            val opaque=BufferedImage(image.width,image.height,BufferedImage.TYPE_INT_RGB)
+            opaque.createGraphics().useGraphics{g->g.color=RiffSurfaceColors.audioFallback;g.fillRect(0,0,opaque.width,opaque.height);g.drawImage(image,0,0,null)}
+            val sample=BufferedImage(128,128,BufferedImage.TYPE_INT_RGB)
+            sample.createGraphics().useGraphics{g->g.drawImage(opaque,0,0,128,128,null)}
+            val pixels=sample.getRGB(0,0,128,128,null,0,128)
+            val result=CachedArtwork(digest,File(directory,"$digest.jpg").path,opaque.width,opaque.height,dominantArtworkRgb(pixels),deckMesh(meshColors(pixels,128,128)))
+            val temporary=File(directory,"$digest.${java.util.UUID.randomUUID()}.tmp")
+            /*
+             * Lag audit, 27 November 2026: covers were saved as lossless PNG (median 364 KB), so the 100 MB cache held only
+             * 285 of them and pages fetched the rest again on every visit. A JPEG that arrives at a usable size is kept as
+             * it came; anything else is saved as a high-quality JPEG. About ten times as many covers now fit.
+             */
+            try{if(keepOriginal)temporary.writeBytes(encoded)else writeCoverJpeg(opaque,temporary);Files.move(temporary.toPath(),File(result.path).toPath(),ATOMIC_MOVE,REPLACE_EXISTING)}finally{temporary.delete()}
+            val json=buildJsonObject{put("version",1);put("width",result.width);put("height",result.height);put("dominant",result.dominant);put("mesh",JsonArray(result.mesh.map(::JsonPrimitive)))}
+            val metaTemp=File(directory,"$digest.meta.tmp")
+            try{metaTemp.writeText(json.toString());Files.move(metaTemp.toPath(),File(directory,"$digest.json").toPath(),ATOMIC_MOVE,REPLACE_EXISTING)}finally{metaTemp.delete()}
+            evictDisk(digest);result
+        }finally{mutex.unlock()}
+    }
+    /**
+     * Owner fix 6: the artwork key for an account avatar URL only if it is already cached (no request). The avatar is
+     * obtained through the same artwork cache when the account signs in; the sidebar never fetches.
+     */
+    fun cachedKeyForUrl(url: String): String? {
+        if (!url.startsWith("https://")) return null
+        val ref = File(directory, com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$url") + ".ref")
+        if (!ref.isFile || ref.length() > 128) return null
+        val key = try { ref.readText().trim() } catch (_: Exception) { return null }
+        return key.takeIf { it.matches(Regex("[0-9a-f]{64}")) && metadata(it) != null }
+    }
+
+    fun metadata(key:String):CachedArtwork? {
+        require(key.matches(Regex("[0-9a-f]{64}")))
+        // Covers saved before the lag audit are PNG; newer ones are JPEG.
+        val image=File(directory,"$key.jpg").takeIf{it.isFile}?:File(directory,"$key.png");val metadata=File(directory,"$key.json")
+        if(!image.isFile||!metadata.isFile||metadata.length()>8192)return null
+        return try{val json=Json.parseToJsonElement(metadata.readText()).jsonObject;require(json.getValue("version").jsonPrimitive.int==1)
+            val w=json.getValue("width").jsonPrimitive.int;val h=json.getValue("height").jsonPrimitive.int;require(w in 1..2048&&h in 1..2048)
+            val mesh=json.getValue("mesh").jsonArray.map{it.jsonPrimitive.int}.toIntArray();require(mesh.size==36)
+            CachedArtwork(key,image.path,w,h,json.getValue("dominant").jsonPrimitive.int,mesh)
+        }catch(_:Exception){null}
+    }
+    /** SMTC receives a bounded app-owned PNG, never an artwork/provider URL. */
+    suspend fun exportForSession(key: String): File? = withContext(dispatcher) { synchronized(sessionExportLock) {
+        val cached=metadata(key) ?: return@withContext null
+        val source=File(cached.path).canonicalFile
+        require(source.toPath().startsWith(directory.canonicalFile.toPath()) && source.length() in 1..16L*1024*1024)
+        val exports=File(directory,"media-session").apply { mkdirs() }.canonicalFile
+        require(exports.toPath().startsWith(directory.canonicalFile.toPath()))
+        val target=File(exports,"$key.png")
+        if(!target.isFile) {
+            val temp=File.createTempFile("art-",".tmp",exports)
+            // Windows' media overlay is given a PNG, as before; a JPEG cover is converted for it.
+            try { if(source.name.endsWith(".png"))Files.copy(source.toPath(),temp.toPath(),REPLACE_EXISTING)
+                    else check(ImageIO.write(checkNotNull(ImageIO.read(source)){"Unreadable cover"},"png",temp))
+                  Files.move(temp.toPath(),target.toPath(),REPLACE_EXISTING) }
+            finally {temp.delete()}
+        }
+        target.setLastModified(System.currentTimeMillis())
+        exports.listFiles { file->file.name.endsWith(".png") }.orEmpty().filter { it!=target }.sortedByDescending { it.lastModified() }.drop(3).forEach { it.delete() }
+        target
+    }}
+    /** Memory-only fast path for moving the same artwork between desktop surfaces. */
+    fun cachedBitmap(key:String):ImageBitmap?=synchronized(bitmaps){bitmaps[key]?.first}
+    /** The cover at full size; a cached file that will not decode is removed (audit W12), so it can be fetched again. */
+    suspend fun bitmap(key:String):ImageBitmap?=checkedDecode(key){decodeBitmap(key)}
+    private suspend fun decodeBitmap(key:String):ImageBitmap?=withContext(dispatcher){
+        synchronized(bitmaps){bitmaps[key]?.let{return@withContext it.first}}
+        val metadata=metadata(key)?:return@withContext null
+        val image=ImageIO.createImageInputStream(File(metadata.path)).use{stream->
+            val readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())return@withContext null
+            val reader=readers.next();try{reader.input=stream;require(reader.getWidth(0)==metadata.width&&reader.getHeight(0)==metadata.height){"Cached cover dimensions changed"};reader.read(0)}finally{reader.dispose()}
+        }.let{read->require(read.width==metadata.width&&read.height==metadata.height);read.withoutLetterbox()}
+        val pixels=image.getRGB(0,0,image.width,image.height,null,0,image.width).also{values->values.indices.forEach{values[it]=values[it] or 0xff000000.toInt()}}
+        val bitmap=opaqueArtworkBitmap(pixels,image.width,image.height);val bytes=image.width.toLong()*image.height*4
+        synchronized(bitmaps){while(memoryBytes+bytes>32L*1024*1024&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(key,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
+        File(metadata.path).setLastModified(System.currentTimeMillis());bitmap
+    }
+    /** A decoded size is part of the memory key; high-resolution player art cannot reuse a thumbnail. */
+    fun cachedBitmap(key:String,pixels:Int):ImageBitmap?=synchronized(bitmaps){bitmaps["$key@$pixels"]?.first}
+    suspend fun bitmap(key:String,pixels:Int):ImageBitmap?=checkedDecode(key){decodeBitmap(key,pixels)}
+    private suspend fun decodeBitmap(key:String,pixels:Int):ImageBitmap?=withContext(dispatcher){
+        require(pixels in 64..2048)
+        val cacheKey="$key@$pixels"
+        synchronized(bitmaps){bitmaps[cacheKey]?.let{return@withContext it.first}}
+        val metadata=metadata(key)?:return@withContext null
+        val decoded=ImageIO.createImageInputStream(File(metadata.path)).use{stream->
+            val readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())return@withContext null
+            val reader=readers.next()
+            try{reader.input=stream;require(reader.getWidth(0)==metadata.width&&reader.getHeight(0)==metadata.height)
+                val params=reader.defaultReadParam;val sample=maxOf(1,maxOf(metadata.width,metadata.height)/pixels)
+                params.setSourceSubsampling(sample,sample,0,0);reader.read(0,params)
+            }finally{reader.dispose()}
+        }.withoutLetterbox()
+        val ratio=minOf(1.0,pixels.toDouble()/maxOf(decoded.width,decoded.height))
+        val width=(decoded.width*ratio).toInt().coerceAtLeast(1);val height=(decoded.height*ratio).toInt().coerceAtLeast(1)
+        val image=BufferedImage(width,height,BufferedImage.TYPE_INT_RGB)
+        image.createGraphics().useGraphics{g->g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(decoded,0,0,width,height,null)}
+        val bitmap=opaqueArtworkBitmap(image.getRGB(0,0,width,height,null,0,width),width,height);val bytes=width.toLong()*height*4
+        synchronized(bitmaps){while(memoryBytes+bytes>32L*1024*1024&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(cacheKey,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
+        bitmap
+    }
+    /*
+     * Audit W12 (22 November 2026): a damaged cover file counted as cached forever: its decode failed on every visit and
+     * nothing replaced it. A decode that fails (with the file there) now removes the entry, and the next obtain fetches it.
+     */
+    private suspend fun checkedDecode(key:String,decode:suspend()->ImageBitmap?):ImageBitmap? {
+        val image=try{decode()}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){invalidate(key);throw error}
+        if(image==null)invalidate(key)
+        return image
+    }
+    /** True when [key]'s files were there and are now removed. */
+    suspend fun invalidate(key:String):Boolean=withContext(dispatcher){
+        if(!key.matches(Regex("[0-9a-f]{64}")))return@withContext false
+        val images=listOf(File(directory,"$key.png"),File(directory,"$key.jpg")).filter{it.isFile};if(images.isEmpty())return@withContext false
+        synchronized(bitmaps){bitmaps.keys.filter{it==key||it.startsWith("$key@")}.forEach{memoryBytes-=bitmaps.remove(it)!!.second}}
+        images.forEach{it.delete()};File(directory,"$key.json").delete();true
+    }
+    /** Audit W13: a cached cover's width, read on the artwork threads rather than the UI's. */
+    suspend fun width(key:String):Int?=withContext(dispatcher){metadata(key)?.width}
+    private fun boundedFile(file:File):ByteArray{require(file.length() in 1..16L*1024*1024);return file.inputStream().use{it.readNBytes(16*1024*1024+1)}.also{require(it.size<=16*1024*1024)}}
+    /*
+     * Audit W10 (22 November 2026): the cover request was waited for with a blocking get, which cancelling the screen
+     * could not stop, so two covers already scrolled away held both artwork slots for up to 25 s. The wait now suspends
+     * (freeing its slot) and a cancelled wait cancels the request.
+     */
+    private suspend fun download(initial:URI):ByteArray {
+        networkFetches.incrementAndGet()
+        var uri=initial
+        repeat(5){
+            val host=uri.host?.lowercase().orEmpty();require(uri.scheme=="https"&&uri.userInfo==null&&listOf("ytimg.com","ggpht.com","googleusercontent.com").any{host==it||host.endsWith(".$it")}){"Unsupported artwork host"}
+            val exchange=http.sendAsync(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).GET().build(),HttpResponse.BodyHandler<ByteArray>{BoundedMediaBody(16L*1024*1024)})
+            val response=try{withinProviderDeadline(25_000){exchange.await()}}catch(error:Throwable){exchange.cancel(true);throw error}
+            if(response.statusCode() in 300..399){uri=uri.resolve(response.headers().firstValue("Location").orElseThrow());return@repeat}
+            check(response.statusCode()==200){"Cover request failed (${response.statusCode()})"};return response.body()
+        }
+        error("Cover redirect limit exceeded")
+    }
+    @Synchronized private fun evictDisk(keep:String){
+        val images=oldestFirst(directory.listFiles{file->file.name.matches(Regex("[0-9a-f]{64}\\.(png|jpg)"))}.orEmpty())
+        var total=images.sumOf{it.length()}
+        for(image in images){if(total<=ARTWORK_DISK_LIMIT_BYTES)break;if(image.nameWithoutExtension==keep)continue;val size=image.length();if(image.delete()){total-=size;File(directory,image.nameWithoutExtension+".json").delete()}}
+    }
+    /** Task 13.6 (stage 5 & 6): clears cached artwork files and in-memory bitmaps. */
+    @Synchronized fun clear(){
+        synchronized(bitmaps){bitmaps.clear();memoryBytes=0L}
+        urlKeys.clear()
+        directory.listFiles().orEmpty().forEach{file->
+            if(file.isFile&&(file.name.endsWith(".png")||file.name.endsWith(".jpg")||file.name.endsWith(".json")||file.name.endsWith(".ref")))file.delete()
+        }
+    }
+}
+private const val MAX_URL_REFS=4096
+/** A cover saved as JPEG at quality 0.92: no visible loss at the sizes Riff draws, a tenth of a PNG's size. */
+private fun writeCoverJpeg(image:BufferedImage,target:File){
+    val writer=ImageIO.getImageWritersByFormatName("jpeg").next()
+    try{ImageIO.createImageOutputStream(target).use{out->writer.output=out
+        val param=writer.defaultWriteParam.apply{compressionMode=javax.imageio.ImageWriteParam.MODE_EXPLICIT;compressionQuality=.92f}
+        writer.write(null,javax.imageio.IIOImage(image,null,null),param)}}finally{writer.dispose()}
+}
+/**
+ * Live audit, 21 November 2026: each downloaded picture used to sort every `.ref` file by date, reading the date inside
+ * the comparator (about 12,000 file reads for 1,200 refs), so both artwork workers spent a second or more per picture
+ * and Home's later shelves stayed grey for over a minute. Now nothing is sorted until there are more refs than [limit],
+ * and each file's date is read once. Returns how many refs it deleted.
+ */
+internal fun pruneArtworkRefs(directory:File,limit:Int):Int{
+    val refs=directory.listFiles{file->file.name.endsWith(".ref")}.orEmpty()
+    if(refs.size<=limit)return 0
+    return oldestFirst(refs).take(refs.size-limit).count{it.delete()}
+}
+/** Files oldest first, each date read once (a date read in the comparator costs a file-system call per comparison). */
+internal fun oldestFirst(files:Array<out File>):List<File> = files.map{it to it.lastModified()}.sortedBy{it.second}.map{it.first}
+private inline fun java.awt.Graphics2D.useGraphics(action:(java.awt.Graphics2D)->Unit){try{action(this)}finally{dispose()}}

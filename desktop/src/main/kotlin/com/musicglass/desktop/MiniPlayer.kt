@@ -1,0 +1,351 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+package com.musicglass.desktop
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private fun Color.darker(factor: Float) = Color(red * factor, green * factor, blue * factor)
+
+/**
+ * Recovery R4.10 (vision 1.5): the mini player. Its own colour backdrop (the artwork's readable tone, M9), the artwork
+ * fading into it, the compact row of Pill-glass controls with the seek bar and times, and the expanded lyrics view. The
+ * two contents cross-fade (M29); the title rolls on a song change (M16). The window itself is the main window resized -
+ * the G1 note records that.
+ */
+/**
+ * Audit F2 (owner, 20 November): the mini-player is dragged from its empty space. The window supplies the drag surface
+ * (it needs the window's scope); renders and tests leave it null. It sits under every control, so clicks on the
+ * transport, seek line and corner buttons still reach them.
+ */
+internal val LocalWindowDragArea = staticCompositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
+
+@Composable
+internal fun MiniPlayerContent(
+    currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>,
+    volume: Float, isExpanded: Boolean, isAlwaysOnTop: Boolean = false, isSaved: Boolean = false,
+    onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit = {},
+    onVolumeChange: (Float) -> Unit = {}, onToggleAlwaysOnTop: () -> Unit = {}, onToggleExpand: () -> Unit,
+    onRestoreMain: () -> Unit, onToggleLike: () -> Unit = {}, modifier: Modifier = Modifier,
+) {
+    val motion = LocalMotionPolicy.current
+    val tone by rememberArtworkTone(currentTrack)
+    val miniBackdrop = rememberRiffBackdrop()
+    val host = LocalDesktopHost.current
+    val menuDispatch: HostCommandSink = { cmd -> host?.dispatch(cmd) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    CompositionLocalProvider(
+        LocalRiffBackdrop provides miniBackdrop,
+        LocalPageBackdrop provides miniBackdrop,
+    ) {
+    Box(modifier.fillMaxSize().miniSurfaceInput(onRestoreMain)) {
+        Box(Modifier.matchParentSize().kyantBackdropSource(miniBackdrop)
+            .background(Brush.verticalGradient(listOf(tone, tone.darker(RiffMini.shelf), RiffMini.ink))))
+        LocalWindowDragArea.current?.invoke(Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().kyantPageSource(miniBackdrop)) {
+            AnimatedContent(targetState = isExpanded,
+                transitionSpec = {
+                    fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith
+                        fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion))
+                }, label = "mini layout") { expanded ->
+                if (expanded) MiniExpanded(currentTrack, isPlaying, position, tone, isAlwaysOnTop,
+                    isSaved, onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand,
+                    onRestoreMain, onToggleLike, onOpenMenu = { anchor -> menuAnchor = anchor; menuOpen = true })
+                else MiniCompact(currentTrack, isPlaying, tone, isAlwaysOnTop, isSaved,
+                    onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand, onRestoreMain,
+                    onToggleLike, onOpenMenu = { anchor -> menuAnchor = anchor; menuOpen = true })
+            }
+            MiniTopSeek(position, currentTrack.durationMs, onSeek, Modifier.align(Alignment.TopCenter))
+        }
+        PlayerSongMenuOverlay(
+            song = currentTrack,
+            menuOpen = menuOpen,
+            menuAnchor = menuAnchor,
+            onDismissMenu = { menuOpen = false },
+            dispatch = menuDispatch,
+            placement = PopupPlacement.Below,
+            clearPlayerBar = false,
+            onNavigateAway = onRestoreMain,
+        )
+    }
+    }
+}
+
+@Composable
+private fun MiniCompact(
+    currentTrack: SongItem, isPlaying: Boolean, tone: Color, pinned: Boolean, saved: Boolean,
+    onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit,
+    onTogglePin: () -> Unit, onToggleExpand: () -> Unit, onRestore: () -> Unit, onToggleLike: () -> Unit,
+    onOpenMenu: (Rect?) -> Unit,
+) {
+    val motion = LocalMotionPolicy.current
+    var artBounds by remember { mutableStateOf<Rect?>(null) }
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().padding(RiffMini.pad), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(RiffMini.artwork).clip(RoundedCornerShape(RiffMini.artworkCorner))
+                .onGloballyPositioned { artBounds = it.boundsInWindow() }
+                .onPointerEvent(PointerEventType.Press) { event ->
+                    if (event.buttons.isSecondaryPressed && currentTrack.id.isNotBlank()) {
+                        onOpenMenu(artBounds)
+                        event.changes.forEach { it.consume() }
+                    }
+                }) {
+                Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color.Transparent, tone), startX = 0f)))
+            }
+            Spacer(Modifier.width(RiffMini.pad))
+            Column(Modifier.weight(1f)) {
+                AnimatedContent(targetState = currentTrack,
+                    transitionSpec = {
+                        fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
+                            fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
+                    }, label = "mini title") { song ->
+                    RiffText(song.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
+                        color = RiffColors.white, maxLines = 1, modifier = Modifier.padding(end = RiffMini.cornerReserve))
+                }
+                RiffText(if (isPlaying) currentTrack.artist else "Paused",
+                    style = RiffText.subtitle.copy(fontSize = RiffMini.artistSize),
+                    color = RiffColors.muted, maxLines = 1, modifier = Modifier.padding(end = RiffMini.cornerReserve))
+                Spacer(Modifier.height(RiffMini.gap))
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                    MiniCircle("Previous", RiffIcons.Previous, onPrevious)
+                    MiniPlay(isPlaying, onTogglePlay)
+                    MiniCircle("Next", RiffIcons.Next, onNext)
+                    MiniLike(saved, onToggleLike)
+                }
+            }
+        }
+        Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch, end = RiffMini.pad), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
+            // Owner, 20 November 2026: no Lyrics (Sing) button on the mini player.
+            MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
+            MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
+        }
+    }
+}
+
+@Composable
+private fun MiniExpanded(
+    currentTrack: SongItem, isPlaying: Boolean, position: State<Long>,
+    tone: Color, pinned: Boolean, saved: Boolean, onTogglePlay: () -> Unit, onNext: () -> Unit,
+    onPrevious: () -> Unit, onSeek: (Long) -> Unit, onTogglePin: () -> Unit, onToggleExpand: () -> Unit,
+    onRestore: () -> Unit, onToggleLike: () -> Unit, onOpenMenu: (Rect?) -> Unit,
+) {
+    // Overnight wireframe, 22 November 2026: the window's top edge cut the cover off, and the window buttons sat on it.
+    // The cover now sits whole beside the song and artist, with the window buttons in that row; the times sit over the
+    // controls (the window's top edge stays the seek strip).
+    val motion = LocalMotionPolicy.current
+    var artBounds by remember { mutableStateOf<Rect?>(null) }
+    Column(Modifier.fillMaxSize().padding(start = RiffMini.pad, end = RiffMini.pad, bottom = RiffMini.pad,
+        top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(RiffMini.artwork).clip(RoundedCornerShape(RiffMini.artworkCorner))
+                .onGloballyPositioned { artBounds = it.boundsInWindow() }
+                .onPointerEvent(PointerEventType.Press) { event ->
+                    if (event.buttons.isSecondaryPressed && currentTrack.id.isNotBlank()) {
+                        onOpenMenu(artBounds)
+                        event.changes.forEach { it.consume() }
+                    }
+                }) {
+                Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
+            }
+            Spacer(Modifier.width(RiffMini.pad))
+            Column(Modifier.weight(1f)) {
+                AnimatedContent(targetState = currentTrack,
+                    transitionSpec = {
+                        fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
+                            fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
+                    }, label = "mini expanded title") { song ->
+                    RiffText(song.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
+                        color = RiffColors.white, maxLines = 2)
+                }
+                RiffText(if (isPlaying) currentTrack.artist else "Paused",
+                    style = RiffText.subtitle.copy(fontSize = RiffMini.artistSize), color = RiffColors.muted, maxLines = 1)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
+                MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
+                MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
+            }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f).padding(top = RiffMini.gap)) {
+            LyricsView(currentTrack, position, onSeek, surface = LyricsSurface.MiniExpanded)
+        }
+        MiniExpandedTime(position, currentTrack.durationMs, Modifier.align(Alignment.End))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(RiffMini.iconButton))
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                MiniCircle("Previous", RiffIcons.Previous, onPrevious)
+                Spacer(Modifier.width(RiffSpace.block))
+                MiniPlay(isPlaying, onTogglePlay)
+                Spacer(Modifier.width(RiffSpace.block))
+                MiniCircle("Next", RiffIcons.Next, onNext)
+                Spacer(Modifier.width(RiffSpace.item))
+                MiniLike(saved, onToggleLike)
+            }
+            MiniIconButton("Compact", RiffIcons.ArrowDown, onToggleExpand)
+        }
+    }
+}
+
+@Composable
+private fun MiniCircle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Box(Modifier.size(RiffMini.circle)
+        .riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffMini.skipGlyph))
+    }
+}
+
+@Composable
+private fun MiniIconButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit,
+    onArtwork: Boolean = false) {
+    Box(Modifier.size(RiffMini.iconButton).then(if (onArtwork) Modifier.playerCornerButton() else Modifier.clip(CircleShape))
+        .riffClickable(focusShape=CircleShape,role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        RiffIcon(icon, tint = RiffColors.white.copy(alpha = RiffOpacity.nearOpaque),
+            modifier = Modifier.size(RiffMini.smallGlyph))
+    }
+}
+
+@Composable
+private fun MiniPlay(isPlaying: Boolean, onClick: () -> Unit) {
+    // As the full player: a plain white Play or Pause, no disc behind it.
+    Box(Modifier.size(RiffMini.playCircle).clip(CircleShape)
+        .riffClickable(focusShape=CircleShape,role = Role.Button, label = if (isPlaying) "Pause" else "Play", hover = HoverKind.None, onClick = onClick)
+        .semantics { contentDescription = if (isPlaying) "Pause" else "Play" }, contentAlignment = Alignment.Center) {
+        RiffIcon(if (isPlaying) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.white,
+            modifier = Modifier.size(RiffMini.playGlyph))
+    }
+}
+
+@Composable
+private fun MiniLike(saved: Boolean, onClick: () -> Unit) {
+    val motion = LocalMotionPolicy.current
+    val tint by animateColorAsState(if (saved) LocalAccent.current else RiffColors.white,
+        GlassMotion.timed(GlassMotion.selectionMs, motion), label = "mini like")
+    Box(Modifier.size(RiffMini.circle)
+        .riffClickable(role = Role.Button, label = if (saved) "Unlike" else "Like", hover = HoverKind.Icon, onClick = onClick)
+        .semantics { contentDescription = if (saved) "Unlike" else "Like" }, contentAlignment = Alignment.Center) {
+        RiffLikeIcon(saved, tint, Modifier.size(RiffMini.glyph))
+    }
+}
+
+/**
+ * Owner, 20 November 2026: the mini player takes every click on it, so nothing under it reacts; a click on its empty
+ * space (not on a control, and not the end of a window drag) opens the full player in the main window.
+ */
+private fun Modifier.miniSurfaceInput(onOpenPlayer: () -> Unit): Modifier = pointerInput(onOpenPlayer) {
+    fun screen(): java.awt.Point? = runCatching { java.awt.MouseInfo.getPointerInfo()?.location }.getOrNull()
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val start = screen()
+        val startedOnControl = down.isConsumed
+        var up: androidx.compose.ui.input.pointer.PointerInputChange? = null
+        while (up == null) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) up = change
+        }
+        val end = screen()
+        val moved = if (start != null && end != null) start.distance(end) > RiffMini.TAP_SLOP_PX
+            else up != null && (up.position - down.position).getDistance() > RiffMini.TAP_SLOP_PX
+        if (up != null && !startedOnControl && !up.isConsumed && !moved) onOpenPlayer()
+        up?.consume()
+    }
+}
+
+/** Lag audit Fix 6: quantised to 1 Hz so expanded mini-player time never recomposes at 10 Hz. */
+@Composable
+private fun MiniExpandedTime(position: State<Long>, durationMs: Long, modifier: Modifier = Modifier) {
+    val ms by remember(position) { derivedStateOf { position.value / 1000L * 1000L } }
+    RiffText("${formatDuration(ms)} / ${formatDuration(durationMs)}",
+        style = RiffText.subtitle.copy(fontSize = RiffMini.artistSize), color = RiffColors.muted,
+        modifier = modifier.semantics { contentDescription = "Position" })
+}
+
+/** The whole top edge is the seek target: tap or drag anywhere on it. Reads [position] in draw phase only. */
+@Composable
+private fun MiniTopSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.padding(top = RiffMini.resizeEdge).fillMaxWidth().height(RiffMini.topSeekTouch)
+        .pointerInput(durationMs) {
+            fun seekAt(x: Float) {
+                onSeek((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f).times(durationMs).toLong())
+            }
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                seekAt(down.position.x)
+                down.consume()
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    seekAt(change.position.x)
+                    change.consume()
+                }
+            }
+        }
+        .semantics { contentDescription = "Seek" }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxWidth().height(RiffMini.seekHeight)) {
+            val fraction = (position.value.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+            val corner = CornerRadius(size.height / 2)
+            drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
+            drawRoundRect(RiffColors.white, size = Size(size.width * fraction, size.height), cornerRadius = corner)
+        }
+    }
+}
+
+/** Plain documents have no timed current line; respect the shared document offset and romanization. */
+internal fun miniLyricText(loaded: LyricsLoadState.Loaded?, presentedMs: Long, lines: List<LyricLine> = loaded?.document?.lines.orEmpty()): String? {
+    if (loaded?.document?.timed != true) return null
+    val line = lines.getOrNull(activeLyricLine(lines, presentedMs + loaded.offsetMs)) ?: return null
+    if (line.gap) return "Instrumental"
+    val roman = line.romanized?.let { it + if (line.romanizedAuto) " \u00b7 Auto" else "" }
+    return when (loaded.romanMode) {
+        LyricsRomanMode.Original -> line.text
+        LyricsRomanMode.Romanized -> roman ?: line.text
+        LyricsRomanMode.Both -> if (roman == null) line.text else line.text + "\n" + roman
+    }
+}
+
+/** The tray's tooltip, cut to Windows' 127-character limit with an ellipsis. */
+internal fun trayTooltip(title: String, artist: String): String {
+    val text = if (title.isBlank()) "Riff" else "Riff \u00b7 $title \u2014 $artist"
+    return if (text.length <= 127) text else text.take(126) + "\u2026"
+}
+
+/** Audit F9: the expanded mini-player's artwork height in a [height]-tall window, after the controls and lyrics. */
+internal fun miniExpandedArtworkHeight(height: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    minOf(height * RiffMini.expandedArtworkShare, height - RiffMini.expandedControls - RiffMini.lyricsMin)
+        .coerceAtLeast(RiffMini.none)

@@ -1,0 +1,187 @@
+package com.musicglass.desktop
+
+import kotlinx.serialization.json.*
+
+/** One command implementation shared by the actual worker and explicitly injected test runtimes. */
+internal class DesktopAudioRuntime(
+    emit: (AudioEvent) -> Unit,
+    outputFactory: (() -> PcmOutput)? = null,
+    decoderFactory: PcmDecoderFactory = PcmDecoderFactory { FfmpegPcmDecoder(it) },
+    /** PLAN.md Task 2.12 test seam: production tempo is native SoundTouch. */
+    tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) },
+    analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix"),
+    private val streamingPolicy:DesktopStreamingPolicyState=DesktopStreamingPolicyState(),
+    private val endpointEnumerator:()->List<AudioEndpoint> = {NativeAudio.listEndpoints()},
+    private val deviceOutputFactory:((String?)->PcmOutput)?=null,
+    private val routeMonitorFactory:OutputRouteMonitorFactory?=null,
+    private val musicSessions:WorkerMusicSessions=WorkerMusicSessions({ _, _ -> throw IllegalStateException("Account audio client unavailable") }),
+    pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)},
+    songShapes:com.musicglass.desktop.automix.SongShapeRecorder?=null,
+    /** Startup plan Phase 5: given the next entry's source when an entry starts playing; it must not block. */
+    private val lookAhead:(String)->Unit={},
+) : AutoCloseable {
+    private val injectedOutput=outputFactory!=null||deviceOutputFactory!=null
+    private val decoderFactory = decoderFactory
+    private var routeMonitor:AutoCloseable?=null
+    private var routeFloor=0L
+    private var closed=false
+    private var routePolicy:AudioCommand.WatchOutput?=null
+    private val routeEmit=emit
+    @Synchronized private fun watch(command:AudioCommand.WatchOutput){
+        check(!closed);require(command.generation>0)
+        if(command.generation<routeFloor)return
+        routeFloor=command.generation
+        if(routePolicy?.let{it.generation==command.generation&&it.enabled==command.enabled}==true)return
+        routeMonitor?.close();routeMonitor=null;routePolicy=command
+        if(command.enabled){val factory=routeMonitorFactory?:run{check(!injectedOutput){"Injected outputs need an injected route monitor"};OutputRouteMonitorFactory{endpoint,generation,send,failed->NativeOutputRouteMonitor(endpoint,generation,send,failed)}}
+        routeMonitor=factory.open(if(injectedOutput)outputDeviceId else effectiveOutputId(),command.generation,routeEmit){routeEmit(AudioEvent.Fault(command.generation,0,"OUTPUT_MONITOR_FAILED","Windows output monitoring failed; toggle the route controls off and on to retry",false))}}
+    }
+
+    private val singKeys=java.util.concurrent.ConcurrentHashMap<String,String>()
+    @Volatile private var singEnabled=false
+    private val singRevision=java.util.concurrent.atomic.AtomicLong()
+    private var singGeneration=0L
+    private val singRoot=java.io.File(analysisDirectory.parentFile,"sing/instrumentals")
+    private val singStaging=java.io.File(analysisDirectory.parentFile,"sing/staging")
+    @Synchronized private fun configureSing(command:AudioCommand.SetSing){require(command.generation>0);if(command.generation<=singGeneration)return;singGeneration=command.generation;singEnabled=command.enabled;singRevision.incrementAndGet()}
+    @Volatile private var outputDeviceId:String?=null
+    /**
+     * Owner, 20 November (bug 7, "follow Windows"): a device picked in Riff that is not connected is not an error; Riff
+     * plays on the Windows default instead, and watches that.
+     */
+    private fun effectiveOutputId():String?=outputDeviceId?.takeIf{id->runCatching{endpointEnumerator().any{it.id==id}}.getOrDefault(false)}
+    private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:effectiveOutputId().let{id->if(id==null)windowsDefaultFollowingOutput()else windowsPinnedOutput(id)}}, decoderFactory,
+        onClockAnchor = emit, onTrackTransition = {emit(it);lookAheadNext()},
+        onBufferingState = emit, onFault = emit, onPlaybackState = {emit(it);if(it.isPlaying)lookAheadNext()}, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor,singDecoder={entry,decoder->singKeys[entry]?.let{ref->SingPcmDecoder(decoder,singStoreFor(singRoot,ref),singStoreId(ref),{singEnabled},{singRevision.get()})}?:decoder},songShapes=songShapes)
+    private val visualizer=DesktopVisualizer(emit,{mixer.getTimelineEpoch()},mixer.visualizerTap)
+    @Volatile private var lookedAhead:String?=null
+    /** Once per next source: a look-ahead failing or being skipped never affects playback. */
+    private fun lookAheadNext(){
+        val next=runCatching{mixer.nextSource()}.getOrNull()?:return
+        if(next==lookedAhead)return
+        lookedAhead=next
+        runCatching{lookAhead(next)}
+    }
+    fun execute(command: AudioCommand): AudioResult = try {
+        var details: String? = null
+        when (command) {
+            is AudioCommand.SetSing -> configureSing(command)
+            is AudioCommand.AcquireSingSource -> {val transfer=SingTransfer(singStaging,command.transfer);details=if(mixer.exportSingSource(command.entryId,transfer))"ready"else"loading"}
+            is AudioCommand.SetVisualizer -> visualizer.configure(command)
+            is AudioCommand.WatchOutput -> watch(command)
+            is AudioCommand.MusicSessionUpdate -> {
+                // Cancel and release prepared private decoders before acknowledging a credential change.
+                if(musicSessions.update(command)){singKeys.clear();mixer.retireAccountSources()}
+            }
+
+            is AudioCommand.Handshake -> {
+                require(command.clientBuild == AudioProtocol.BUILD_ID) { "Incompatible worker protocol" }
+                details = AudioProtocol.BUILD_ID
+            }
+            is AudioCommand.LoadQueue -> {
+                singKeys.keys.retainAll(command.trackIds.toSet())
+                mixer.loadQueue(command.trackIds, command.startIndex, command.startPositionMs, command.secondaryPositionMs, command.crossfadeEnabled, command.repeatMode,command.incomingPresented)
+                details = buildJsonObject { put("durationMs", mixer.getDurationMs());put("codec",mixer.getCodecName()) }.toString()
+            }
+            is AudioCommand.SetPlaying -> {
+                mixer.setPlaying(command.isPlaying)
+                details=playingDetails()
+            }
+            is AudioCommand.Seek -> {mixer.seek(command.positionMs, command.timelineEpoch);details=buildJsonObject{put("positionMs",mixer.getCurrentPositionMs())}.toString()}
+            is AudioCommand.SetSleepTimer -> mixer.configureSleep(command.plan)
+            is AudioCommand.SetVolume -> mixer.volume = command.volume
+            is AudioCommand.SetCanonicalDSP -> mixer.configureCanonicalDsp(command.equalizer,command.boost,command.trim,command.normalize)
+            is AudioCommand.PrepareSource -> {
+                command.singReference?.let{singKeys[command.trackId]=checkedSingReference(it)!!}?:singKeys.remove(command.trackId)
+                mixer.prepareSource(command.trackId,command.streamUrl,command.playbackRate,command.transitionHints,command.pitchSemitones)
+            }
+            is AudioCommand.PrepareSources -> {command.sources.forEach{source->source.singReference?.let{singKeys[source.entryId]=checkedSingReference(it)!!}?:singKeys.remove(source.entryId)}; mixer.prepareSources(command.sources)}
+            is AudioCommand.SetEntryRate -> mixer.setEntryRate(command.entryId, command.rate,command.pitchSemitones)
+            is AudioCommand.CancelPendingOperation -> mixer.cancelPendingOperation()
+            is AudioCommand.QueryDiagnostics -> {
+                val policy=streamingPolicy.value;val selected=streamingPolicy.lastSelection
+                details=JsonObject(mixer.diagnostics()+mapOf("outputDeviceId" to (outputDeviceId?.let(::JsonPrimitive)?:JsonNull),"unmeteredQuality" to JsonPrimitive(policy.unmeteredQuality.key),
+                    "meteredQuality" to JsonPrimitive(policy.meteredQuality.key),"dataSaver" to JsonPrimitive(policy.dataSaver),"streamCacheSizeBytes" to JsonPrimitive(policy.cacheSizeBytes),
+                    "lastRequestedQuality" to (selected?.quality?.name?.let(::JsonPrimitive)?:JsonNull),
+                    "lastNetworkCostFlags" to (selected?.costFlags?.let(::JsonPrimitive)?:JsonNull),
+                    "lastResolutionPurpose" to (selected?.let{JsonPrimitive(if(it.download)"download"else"stream")}?:JsonNull),
+                    "startupTimings" to DesktopStartupTimings.json())).toString()
+            }
+            is AudioCommand.ProbeMedia -> {
+                require(!command.source.startsWith("youtube:")){"Probe requires a local file"}
+                decoderFactory.open(command.source).use{decoder->
+                    val first=FloatArray(2048);check(decoder.read(first,1024)>0){"Audio has no frames"}
+                    val bytes=decoder.artworkBytes
+                    val art=bytes?.let{encoded->
+                        require(encoded.size<=16*1024*1024)
+                        val key=java.security.MessageDigest.getInstance("SHA-256").digest(encoded).joinToString(""){"%02x".format(it)}
+                        val directory=java.io.File(DesktopPaths.root,"artwork-incoming").apply{mkdirs()}
+                        val target=java.io.File(directory,"$key.encoded")
+                        if(!target.exists()) {
+                            val temporary=java.io.File(directory,"$key.${java.util.UUID.randomUUID()}.tmp")
+                            try{temporary.writeBytes(encoded);java.nio.file.Files.move(temporary.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE)}finally{temporary.delete()}
+                        }
+                        target.path
+                    }
+                    details=buildJsonObject{put("durationMs",decoder.durationMs);put("codec",decoder.codecName);decoder.trackNumber?.let{put("trackNumber",it)};put("title",decoder.tags.getOrNull(0));put("artist",decoder.tags.getOrNull(1));put("album",decoder.tags.getOrNull(2));put("artworkFile",art)}.toString()
+                }
+            }
+            is AudioCommand.Shutdown -> mixer.setPlaying(false)
+            // Protocol 2.8 commands exist on the wire before the engine applies them (PLAN.md Task 2.3).
+            is AudioCommand.SetRepeatMode -> mixer.setRepeatMode(command.mode)
+            is AudioCommand.ListOutputDevices -> {details=encodeAudioEndpoints(endpointEnumerator())}
+            is AudioCommand.SetOutputDevice -> {
+                val selected=checkedOutputDeviceId(command.endpointId)
+                if(selected!=outputDeviceId){mixer.configureUnopenedOutput{outputDeviceId=selected};val policy=routePolicy;routePolicy=null;if(policy!=null)watch(policy)}
+            }
+            is AudioCommand.SetStreamingPolicy -> streamingPolicy.update(command.policy)
+            is AudioCommand.SetSkipAllSilence -> mixer.configureSkipAllSilence(command.enabled)
+            is AudioCommand.SetSkipEndSilence -> mixer.configureSkipEndSilence(command.enabled)
+            is AudioCommand.SetBlend -> {checkedQueueCommand(command);mixer.configureBlend(command.mode,command.durationMs,command.enabled)}
+            is AudioCommand.SetCrossfade -> mixer.setCrossfade(command.enabled,command.durationMs)
+            is AudioCommand.PatchQueue -> {
+                // PLAN.md Task 2.5. A stale revision succeeds without changing anything; "applied" says which happened.
+                val applied=mixer.patchQueue(command.revision,command.entryIds,command.currentEntryId)
+                if(applied)singKeys.keys.retainAll(command.entryIds.toSet())
+                details=buildJsonObject{put("applied",applied);put("queueRevision",mixer.queueRevision())}.toString()
+            }
+            is AudioCommand.SelectEntry -> {
+                // PLAN.md Task 2.8. A stale revision succeeds without changing anything; "applied" says which happened.
+                val selection=mixer.selectEntry(command.revision,command.entryId,command.positionMs)
+                details=buildJsonObject{put("applied",selection.applied);put("reusedNext",selection.reusedNext);put("queueRevision",mixer.queueRevision())}.toString()
+            }
+        }
+        AudioResult(command.requestId, true, mixer.getTimelineEpoch(), details = details)
+    } catch (t: Throwable) { failed(command,t) }
+    private fun failed(command: AudioCommand, t: Throwable): AudioResult {
+        if(t is VirtualMachineError || t is ThreadDeath)throw t
+        val causes=generateSequence<Throwable>(t){it.cause}.toList()
+        val failure=causes.filterIsInstance<AudioOperationException>().firstOrNull()
+        val cause=causes.last()
+        if(cause is java.util.concurrent.TimeoutException)mixer.signalTimeout()
+        val code=failure?.code?:when(cause){is java.util.concurrent.TimeoutException->"ENGINE_TIMEOUT";is LinkageError->"NATIVE_DEPENDENCY_UNAVAILABLE";is java.io.IOException->"SOURCE_IO_FAILED";is InterruptedException->"CANCELLED";else->"AUDIO_COMMAND_REJECTED"}
+        val message=failure?.message?:"${cause.javaClass.simpleName}: ${if(cause is IllegalArgumentException || cause is IllegalStateException)cause.message.orEmpty().take(160) else "Audio source or output operation failed"}"
+        // Owner, 27 November 2026: "IllegalStateException: Check failed." reached the dock with nothing saying where.
+        // A failure that is not one of our coded ones logs its type and code location only (no message: it may hold a URL).
+        if(failure==null||code=="SOURCE_IO_FAILED")
+            System.err.println("RIFF_AUDIO_FAILURE command=${command.javaClass.simpleName} code=$code chain=${causes.joinToString(" > "){it.javaClass.simpleName}} at="+
+                cause.stackTrace.take(14).joinToString(" < "){"${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"})
+        return AudioResult(command.requestId,false,mixer.getTimelineEpoch(),message,
+            buildJsonObject{put("errorCode",code);put("retryable",code in setOf("AUDIO_DEVICE_LOST","SOURCE_IO_FAILED"))}.toString())
+    }
+    private fun playingDetails():String=buildJsonObject{
+                    // Read before the state below: every event at or under it is older than this answer (25 November 2026).
+                    put("eventSequence",mixer.eventSequence())
+                    put("isPlaying",mixer.isPlaying());put("positionMs",mixer.getCurrentPositionMs())
+                    val anchor=mixer.checkpoint()
+                    anchor?.presentation?.let{p->put("presentation",buildJsonObject{put("entryId",p.entryId);put("positionMs",p.positionMs);put("rate",p.playbackRate);put("cycle",p.cycle);put("startedAtFrame",p.startedAtFrame);put("secondary",p.secondary)})}
+                    put("entryId",anchor?.currentEntryId);put("secondary",anchor?.secondaryEntryId);put("secondaryPositionMs",anchor?.secondaryPositionMs?:0)
+    }.toString()
+    /** Audit W3: the SetPlaying intent now, and its wait for sound as a separate step the worker runs off its reader. */
+    fun beginSetPlaying(command: AudioCommand.SetPlaying): () -> AudioResult = try {
+        val ack=mixer.requestPlaying(command.isPlaying)
+        ({ try { mixer.finishPlaying(ack); AudioResult(command.requestId,true,mixer.getTimelineEpoch(),details=playingDetails()) } catch (t: Throwable) { failed(command,t) } })
+    } catch (t: Throwable) { val result=failed(command,t); ({ result }) }
+
+    @Synchronized override fun close() {if(closed)return;closed=true;try{routeMonitor?.close();routeMonitor=null}finally{try{visualizer.close();mixer.close()}finally{musicSessions.close()}}}
+}

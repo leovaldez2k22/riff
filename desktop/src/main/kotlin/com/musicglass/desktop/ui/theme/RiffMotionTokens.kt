@@ -1,0 +1,37 @@
+package com.musicglass.desktop
+
+import androidx.compose.ui.unit.dp
+
+/**
+ * Recovery R4.1: the numbers every animated moment reads, so no screen writes its own. Durations live in [GlassMotion];
+ * these are the distances, fractions and delays the motion catalogue names.
+ */
+internal object RiffMotionTokens {
+    /** How far a page's sections rise as they arrive (the phone's `RiffSettings.enterRise`). */
+    val enterRise = 18.dp
+    /** The white hover wash on rows and tiles, 6 %. */
+    const val hoverWash = 0.06f
+    /** A pressed surface's scale. */
+    const val pressScale = 0.985f
+    /** An icon's resting alpha, lifted to 1 while hovered. */
+    const val iconRestAlpha = 0.72f
+    /** M23/M25: the full player's panels rise this far. */
+    val panelRise = 12.dp
+    /** M46: a menu's contents rise this far as it unfolds. */
+    val menuRise = 4.dp
+    /** M54: a notice travels this much of its own height. */
+    const val noticeTravelFraction = 1f / 6f
+    /** M2: a deeper page slides this much of the width. */
+    const val pageSlideFraction = 1f / 12f
+    const val tooltipDelayMs = 500
+    /** M22: the volume pill waits this long after the pointer leaves both the icon and the pill. */
+    const val volumeCloseDelayMs = 250
+    /** R4.1: the living glow rechecks its band every minute. */
+    const val ambientTickMs = 60_000L
+    /** R4.21: typing the playback speed settles before one command is sent. */
+    const val playbackDebounceMs = 120L
+    const val noticeMs = 4000
+    const val noticeUndoMs = 6000
+    /** M58: the placeholder shimmer sweeps every 1600 ms. */
+    const val shimmerMs = 1600
+}

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Full Player Before After</title>
+<style>
+:root{--bg:#f6f4f7;--fg:#1b1820;--muted:#625c69;--card:#fff;--line:#e2dde6;--chip:#f3e5ec}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230}}
+:root[data-theme="dark"]{--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1320px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:36px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+p.lead{color:var(--muted);margin:0 0 12px}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.row.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:820px){.row,.row.two{grid-template-columns:1fr}}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}
+figure img{width:100%;height:auto;display:block;border-radius:6px}
+figcaption{font-size:12px;color:var(--muted);margin-top:6px}
+ul,ol{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px 12px 36px;margin:12px 0 0}
+li{margin:4px 0}
+.note{background:var(--chip);border-radius:10px;padding:10px 14px;margin:12px 0}
+</style>
+</head>
+<body><main>
+<h1>Full player, part 1: guide, before, after</h1>
+<p class="lead">Rendered off-screen with the review's made-up songs (no window opened, nothing played). Not committed yet: it waits for your OK.</p>
+
+<h2>1440×900</h2>
+<div class="row">
+<figure><img src="img/phone-player.jpg" alt="Phone player"><figcaption>Guide: the phone's player (controls); your turntable picks for the left</figcaption></figure>
+<figure><img src="img/12-Full-Player-1440x900-1.0.jpg" alt="Before"><figcaption>Before</figcaption></figure>
+<figure><img src="player/after-12-Full-Player.jpg" alt="After"><figcaption>After</figcaption></figure>
+</div>
+<ol>
+<li><b>The record</b> spins in the empty space above the controls, at the top right. The artwork stays on the left as before.
+  <ul>
+  <li>The song's artwork is the label, with the title and artist printed round it.</li>
+  <li>Two light bands stay still while the record turns, so the grooves seem to turn under the light.</li>
+  <li>Fine grooves, a raised edge, the platter's mat and soft shadows, with light from the top left.</li>
+  </ul></li>
+<li><b>The straight tonearm</b> shows the song's progress: the needle moves from the outer edge inward. It has a polished tube, a pivot with screws, a knurled counterweight, a headshell with a finger lift, a black cartridge, an arm rest and a cueing lever.</li>
+<li><b>What you can do with it</b> (each has a test):
+  <ul>
+  <li>Drag the tonearm and drop it on the record to jump there. Lift it off the record to pause.</li>
+  <li>Turn the record to scrub, about 8 seconds per turn. The scratch sound waits for the listening hold.</li>
+  <li>Flick it sideways to skip. It slides out, and the next record slides in, also when you use the skip buttons.</li>
+  <li>Click the label to play or pause: the record slows to a stop and spins back up. Double-click it to like, and a heart rises.</li>
+  <li>With reduced motion on, the record doesn't spin or slide; everything else works.</li>
+  </ul></li>
+<li><b>Queue and lyrics:</b> they take the right column, so the record goes away with the controls and comes back when they close. The artwork on the left never moves.</li>
+<li><b>Top bar:</b> while the player is open, only the window's minimise, maximise and close buttons show. The logo, back and forward arrows, search field and account button are hidden.</li>
+<li><b>Fixes from the review:</b>
+  <ul>
+  <li>"This PC", with a PC icon. It opens the list of Windows sound outputs; the old button only refreshed the list.</li>
+  <li>A heart instead of the star.</li>
+  <li>The time on the right counts down (−2:24), as on the phone.</li>
+  <li>Bigger controls, with play the strongest.</li>
+  <li>The lone ▾ is now a round close button.</li>
+  <li>The mini-player button is in the bottom row.</li>
+  </ul></li>
+<li><b>"Play while playing"</b> was the review data, not the app: the made-up song was marked playing, but not "play when ready". The data is fixed, and the player shows Pause.</li>
+</ol>
+
+<h2>Close-up (from the 1920×1080 render, actual size)</h2>
+<div class="row two">
+<figure><img src="player/closeup-record.jpg" alt="Record close-up"><figcaption>For your look at the realism: grooves, sheen, label, spindle and arm</figcaption></figure>
+<figure><img src="player/after-16-Full-Player-1920.jpg" alt="1920"><figcaption>1920×1080</figcaption></figure>
+</div>
+
+<h2>Small window, 960×720</h2>
+<div class="row two">
+<figure><img src="player/after-17-Full-Player-Narrow.jpg" alt="Narrow"><figcaption>The record and its label text shrink with the column</figcaption></figure>
+</div>
+
+<h2>Still to come</h2>
+<ul>
+<li><b>Part 2 (needs new data plumbing, no sound):</b>
+  <ul>
+  <li>Section rings you can click (6).</li>
+  <li>Spin speed that follows the tempo (8).</li>
+  <li>Two decks during an Automix blend (10).</li>
+  </ul>
+  The desktop measures tempo inside Automix but doesn't pass it to the screen yet, and it has no song sections yet.</li>
+<li><b>After the listening hold:</b> the DJ scratch sound (2), the sound slowing and speeding up with the record (4), and Vinyl sound with dust specks (12). The dust is already drawn, but stays off until that setting exists.</li>
+<li>Pictures of the queue and lyrics panels with real content come with Part 2.</li>
+</ul>
+<div class="note">Tests: the 5 full-player tests that were failing now pass. Two were updated for your decisions: no Cast on the desktop, and the record goes away with the queue while the artwork stays put. Five new record tests and a top-bar test pass.</div>
+</main></body></html>

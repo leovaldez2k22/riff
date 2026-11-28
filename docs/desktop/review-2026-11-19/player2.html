@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Full Player Part Two</title>
+<style>
+:root{--bg:#f6f4f7;--fg:#1b1820;--muted:#625c69;--card:#fff;--line:#e2dde6;--chip:#f3e5ec}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230}}
+:root[data-theme="dark"]{--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1320px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:36px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+p.lead{color:var(--muted);margin:0 0 12px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+@media (max-width:820px){.row{grid-template-columns:1fr}}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}
+figure img{width:100%;height:auto;display:block;border-radius:6px}
+figcaption{font-size:12px;color:var(--muted);margin-top:6px}
+ul,ol{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px 12px 36px;margin:12px 0 0}
+li{margin:4px 0}
+.note{background:var(--chip);border-radius:10px;padding:10px 14px;margin:12px 0}
+</style>
+</head>
+<body><main>
+<h1>Full player, part 2: section rings, tempo spin, two decks</h1>
+<p class="lead">Rendered off-screen with made-up songs (no window opened, nothing played). Before is part 1 (<a href="player.html">player.html</a>). Not committed yet: it waits for your OK.</p>
+
+<h2>Section rings (6)</h2>
+<div class="row">
+<figure><img src="player/closeup-record.jpg" alt="Before"><figcaption>Before: even grooves, no parts</figcaption></figure>
+<figure><img src="player2/closeup-rings.jpg" alt="After"><figcaption>After: a made-up pop song, with the pointer over the chorus's ring</figcaption></figure>
+</div>
+<ol>
+<li><b>A new silent measurement per song.</b> Once a song has fully loaded, the audio worker measures it once in the background, at the lowest priority:
+  <ul>
+  <li>its loudness, second by second</li>
+  <li>its tempo, when the beat is clear</li>
+  <li>where its loudness clearly steps up or down</li>
+  </ul>
+  Your own files are measured straight away. A streamed song is measured after its last part is downloaded; a song skipped before then is measured next time. The result is a small file per song in the data folder's <code>song-shapes</code>. Nothing here touches the sound.</li>
+<li><b>Rings:</b> each part after the first starts at a smooth, glossy band, like the gaps between tracks on an LP. It sits where the needle will be when that part begins.</li>
+<li><b>Names are a best guess</b> from place and loudness:
+  <ul>
+  <li>a quiet or short opening is the Intro, and a quiet or short ending is the Outro</li>
+  <li>louder parts are the Chorus</li>
+  <li>the quietest part late in the song is the Bridge</li>
+  <li>the rest are Verses</li>
+  </ul>
+  A song with no clear changes gets no rings.</li>
+<li><b>Hover a ring</b> to see its name and start time; <b>click it</b> to jump there. While you hold the tonearm over the record, the tag names the part you'd drop into. Screen readers get a "Jump to Chorus at 0:54" action for each ring.</li>
+<li><b>Grooves</b> crowd together where the song is loud and spread out where it is quiet, as on a real cut. It is subtle, like on a real record.</li>
+</ol>
+
+<h2>Spin follows the tempo (8)</h2>
+<ul>
+<li>The record turns once a bar of four beats: a 120 BPM song spins at 30 rpm and a 140 BPM song at 35. The speed stays between 20 and 45 rpm.</li>
+<li>Until the tempo is known, or when the beat isn't clear, it spins at 33⅓ rpm as before.</li>
+<li>Pause and play still slow it to a stop and spin it back up.</li>
+</ul>
+
+<h2>Two decks during an Automix blend (10)</h2>
+<div class="row">
+<figure><img src="player2/after-12-Full-Player.jpg" alt="One deck"><figcaption>Normal play: one record</figcaption></figure>
+<figure><img src="player2/after-18-Blend.jpg" alt="Blend"><figcaption>Half-way through a 6-second blend: the song playing out on the left, the next one coming in on the right</figcaption></figure>
+</div>
+<ul>
+<li>When a blend starts, the record moves left and the next song's record opens beside it. Both spin, each with its own arm and its own rings.</li>
+<li>A crossfader under them slides from left to right over the blend length set in Settings.</li>
+<li>When the blend ends, the old record closes and the new one takes the whole deck, without the skip slide.</li>
+<li>This needed no engine change: the engine already tells the screen which second song is playing during a blend. Nothing about the sound changes.</li>
+<li>The incoming record's label plays or pauses like the main one. Its other gestures are off, so you can't seek or like the wrong song.</li>
+</ul>
+
+<h2>Other sizes</h2>
+<div class="row">
+<figure><img src="player2/after-16-Full-Player-1920.jpg" alt="1920"><figcaption>1920×1080 with rings</figcaption></figure>
+<figure><img src="player2/after-17-Narrow.jpg" alt="Narrow"><figcaption>960×720</figcaption></figure>
+</div>
+
+<h2>Still to come</h2>
+<ul>
+<li><b>After the listening hold:</b>
+  <ul>
+  <li>the DJ scratch sound (2)</li>
+  <li>the sound slowing and speeding up with the record (4)</li>
+  <li>Vinyl sound with dust specks (12)</li>
+  </ul></li>
+<li>Rings on real songs show up only once a song has fully loaded once. I haven't checked the measurement on real music (no audio under the hold); the tests use made-up loudness and a generated tone.</li>
+</ul>
+<div class="note">Tests: 6 new song-shape tests (parts and names, a song without changes, rpm, matching file names, file round trip, measuring a decoded tone) and 4 new record tests (ring click, screen-reader actions, groove crowding, two decks with a crossfader). The full desktop suite result is in my message.</div>
+</main></body></html>

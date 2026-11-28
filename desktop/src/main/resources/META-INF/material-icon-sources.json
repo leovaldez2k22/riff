@@ -1,0 +1,102 @@
+{
+  "Play": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/av/play_arrow/materialiconsround/24px.svg",
+    "sha256": "0d301d26b3fb2a480b8031d681e6854d4160cf5ba5b0505fe0ff32b24eb32abb"
+  },
+  "Pause": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/av/pause/materialiconsround/24px.svg",
+    "sha256": "7c9efd0ded1d510ef3a2d9150f94c97652e46644f0b2486311aadc606a980f23"
+  },
+  "Next": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/av/skip_next/materialiconsround/24px.svg",
+    "sha256": "129e42bb039f8c038b1e3ffbcda9fc7b54c0c209760c303a1e2ac5e23f0224a8"
+  },
+  "Previous": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/av/skip_previous/materialiconsround/24px.svg",
+    "sha256": "61518b7bfbd2e603b8b41cbf57fe531aa34a97f4f63ccf7714fb225152a12f9a"
+  },
+  "Volume": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/av/volume_up/materialiconsround/24px.svg",
+    "sha256": "0f6524fec9a2ddd04de1094082656779754df3e906691d2f9e4346835048d8f7"
+  },
+  "Queue": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/av/queue_music/materialiconsround/24px.svg",
+    "sha256": "89c80dc0da38386a3936518cbfbe5033a6b62ec74d17c8ab0760fc96ff37fdec"
+  },
+  "Lyrics": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/av/lyrics/materialiconsround/24px.svg",
+    "sha256": "3153861ea124100e86c3ce7c24d3c097e5d143c03a4dad398c77ade598dee48c"
+  },
+  "Close": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/navigation/close/materialiconsround/24px.svg",
+    "sha256": "6fb01baa102914c6905e73f1adcd78a4409a0d8ea7873d6c23a573707231a837"
+  },
+  "Home": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/action/home/materialiconsround/24px.svg",
+    "sha256": "f23b0d3af5857e4754dd2621201e3f71db1037754aacb28f4b32b8557f465f82"
+  },
+  "Search": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/action/search/materialiconsround/24px.svg",
+    "sha256": "5232ac9f70e85eb937491da68e4364f0e4b419603315084d728b554753ce4173"
+  },
+  "Library": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/av/library_music/materialiconsround/24px.svg",
+    "sha256": "caed3163ca284a981be1397a28fc450cf361b4856697d568130dad23b62c5f00"
+  },
+  "Radio": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/av/radio/materialiconsround/24px.svg",
+    "sha256": "b4d98204d3aca6b5305bc54553b103ed261b737914d2868063a6d784ab17cf89"
+  },
+  "Settings": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/action/settings/materialiconsround/24px.svg",
+    "sha256": "eb96a784975ee5908f123ee3cefc9707f7f1b150c764fda77aaa6a2e144034ce"
+  },
+  "Encore": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/image/auto_awesome/materialiconsround/24px.svg",
+    "sha256": "920925b40ca20aeb30072237f4be1c9dd32c811b048e9bf9f568f533026dce6a"
+  },
+  "More": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/navigation/more_vert/materialiconsround/24px.svg",
+    "sha256": "a7ea30a533f717f1e472fab3c3547ede0ec3c27d0a1f5f36af201db59dbfe432"
+  },
+  "Download": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/file/file_download/materialiconsround/24px.svg",
+    "sha256": "578bd3f4bd3e86d55d063fed8066a97e5fe96fae5f92f72b3944e8568b89a16a"
+  },
+  "Open": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/action/open_in_new/materialiconsround/24px.svg",
+    "sha256": "b6c38504fdee2e789b80279216153487b8c9dff21a354dc510120251b0800b92"
+  },
+  "Add": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/content/add/materialiconsround/24px.svg",
+    "sha256": "a311382c00e237f57d27f61cfa440607d0a2acacd6cf0babfa6da230637b4f7a"
+  },
+  "Back": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/navigation/arrow_back/materialiconsround/24px.svg",
+    "sha256": "7a1e043518c090ca955c282d46416d69e2988c38bcc780a714174dfc4f258a51"
+  },
+  "Maximize": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/navigation/fullscreen/materialiconsround/24px.svg",
+    "sha256": "b466c1f822f98ac959353ac43ed6563ec7ef48867473b974820113a9d3c9c756"
+  },
+  "Restore": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/navigation/fullscreen_exit/materialiconsround/24px.svg",
+    "sha256": "55fec6be6fe5871788347562e5f1d86835f55915d69e87b3caf3a0a8ae9a9a48"
+  },
+  "Podcasts": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/av/mic/materialiconsround/24px.svg",
+    "sha256": "b5459f661300d55b0c137c777470e9d767b4076ce3a52606efc38bf9082d265c"
+  },
+  "Mini": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/action/picture_in_picture_alt/materialiconsround/24px.svg",
+    "sha256": "1c1a11fd85d4999223d14601707c06e1a08bf65962479beef2e98091e8188e70"
+  },
+  "Minimize": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/action/minimize/materialiconsround/24px.svg",
+    "sha256": "3e1a08c726268556b51a821b4d810a030f6a788e5676111e836c2187f55fc28a"
+  },
+  "Check": {
+    "url": "https://raw.githubusercontent.com/google/material-design-icons/master/src/navigation/check/materialiconsround/24px.svg",
+    "sha256": "cf161a591c0e58fc7248ef0b74c08c53abb8805f519f4023658a4811b397b250"
+  }
+}

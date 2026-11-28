@@ -1,0 +1,65 @@
+package com.musicglass.desktop
+
+import androidx.compose.ui.input.key.*
+
+internal data class KeyCombo(val key:Key,val ctrl:Boolean=false,val shift:Boolean=false,val alt:Boolean=false)
+internal data class Shortcut(val id:String,val keys:KeyCombo,val label:String,val whenTyping:Boolean=false)
+internal object ShortcutRegistry {
+    val all=listOf(
+        Shortcut("play",KeyCombo(Key.Spacebar),"Play or pause"),Shortcut("save",KeyCombo(Key.L,ctrl=true),"Like or save locally"),
+        Shortcut("next",KeyCombo(Key.DirectionRight,ctrl=true),"Next track"),Shortcut("previous",KeyCombo(Key.DirectionLeft,ctrl=true),"Previous track"),
+        Shortcut("search",KeyCombo(Key.K,ctrl=true),"Search",true),Shortcut("seek-back",KeyCombo(Key.DirectionLeft),"Seek back 5 seconds"),
+        Shortcut("seek-forward",KeyCombo(Key.DirectionRight),"Seek forward 5 seconds"),Shortcut("seek-back-far",KeyCombo(Key.DirectionLeft,shift=true),"Seek back 30 seconds"),
+        Shortcut("seek-forward-far",KeyCombo(Key.DirectionRight,shift=true),"Seek forward 30 seconds"),
+        Shortcut("open",KeyCombo(Key.O,ctrl=true),"Open audio file",true),Shortcut("volume-up",KeyCombo(Key.DirectionUp,ctrl=true),"Volume up 5%"),
+        Shortcut("volume-down",KeyCombo(Key.DirectionDown,ctrl=true),"Volume down 5%"),Shortcut("mini",KeyCombo(Key.M,ctrl=true),"Mini player",true),
+        Shortcut("mute",KeyCombo(Key.M,ctrl=true,shift=true),"Mute or restore volume"),Shortcut("settings",KeyCombo(Key.Comma,ctrl=true),"Settings",true),
+        Shortcut("shuffle",KeyCombo(Key.S,ctrl=true),"Toggle shuffle"),Shortcut("quit",KeyCombo(Key.Q,ctrl=true),"Quit",true),
+        Shortcut("repeat",KeyCombo(Key.R,ctrl=true),"Cycle repeat"),Shortcut("back",KeyCombo(Key.DirectionLeft,alt=true),"Back",true),
+        Shortcut("forward",KeyCombo(Key.DirectionRight,alt=true),"Forward",true),Shortcut("queue",KeyCombo(Key.J,ctrl=true),"Toggle queue"),
+        Shortcut("escape",KeyCombo(Key.Escape),"Close overlay, then back",true),Shortcut("lyrics",KeyCombo(Key.L,ctrl=true,shift=true),"Toggle lyrics"),
+        Shortcut("lyrics-offset-down",KeyCombo(Key.LeftBracket,alt=true),"Decrease lyric offset by 0.1s"),Shortcut("lyrics-offset-up",KeyCombo(Key.RightBracket,alt=true),"Increase lyric offset by 0.1s"),
+        Shortcut("replay-peak",KeyCombo(Key.R,ctrl=true,alt=true),"Jump to most replayed"),
+        Shortcut("refresh",KeyCombo(Key.F5),"Refresh"),
+        Shortcut("search-find",KeyCombo(Key.F,ctrl=true),"Search",true),
+        Shortcut("search-slash",KeyCombo(Key.Slash),"Search"),
+        Shortcut("help",KeyCombo(Key.F1),"Keyboard shortcuts",true)
+    )
+    fun find(keys:KeyCombo,typing:Boolean)=all.firstOrNull{it.keys==keys&&(!typing||it.whenTyping)}
+    /** One help row per action, its combinations together: "Search  Ctrl+K, Ctrl+F, /". */
+    fun helpRows():List<Pair<String, String>> = all.groupBy{it.label}.map{(label,rows)->label to rows.joinToString(", "){describe(it)}}
+    fun describe(shortcut:Shortcut):String=buildList {
+        if(shortcut.keys.ctrl)add("Ctrl");if(shortcut.keys.alt)add("Alt");if(shortcut.keys.shift)add("Shift")
+        add(when(shortcut.keys.key){Key.DirectionLeft->"Left";Key.DirectionRight->"Right";Key.DirectionUp->"Up";Key.DirectionDown->"Down";Key.Spacebar->"Space";Key.Escape->"Esc";Key.Comma->",";Key.Slash->"/";else->shortcut.keys.key.toString().removePrefix("Key: ")})
+    }.joinToString("+")
+    fun match(event:KeyEvent,typing:Boolean):Shortcut?=if(event.type!=KeyEventType.KeyDown)null else find(KeyCombo(event.key,event.isCtrlPressed,event.isShiftPressed,event.isAltPressed),typing)
+    fun execute(id:String,s:HostSnapshot,position:Long,dispatch:(DesktopCommand)->Unit,onSearch:()->Unit={},onOpen:()->Unit={},onQuit:()->Unit={dispatch(DesktopCommand.Quit)},onHelp:()->Unit={}):Boolean {
+        fun seek(delta:Long)=dispatch(DesktopCommand.SeekTo((position+delta).coerceIn(0,s.currentTrack.durationMs.coerceAtLeast(0))))
+        when(id) {
+            "lyrics-offset-down","lyrics-offset-up"->{val loaded=s.lyricsState as? LyricsLoadState.Loaded?:return false;if(s.lyricsTrackId!=s.currentTrack.id||s.lyricsTrackScope!=s.currentTrack.scope)return false;dispatch(lyricsNudgeCommand(s.currentTrack,loaded,if(id=="lyrics-offset-up")100 else -100))}
+            "replay-peak"->{val peak=s.replayTarget()?:return false;dispatch(DesktopCommand.JumpToReplayPeak(peak))}
+            "refresh"->dispatch(DesktopCommand.RefreshPage)
+            "play"->dispatch(DesktopCommand.TogglePlayPause);"save"->dispatch(if(canLikeOnAccount(s.currentTrack,s)&&s.accountToken!=null)DesktopCommand.AccountWrite(AccountWriteAction.Like(s.currentTrack,s.accountLikes[s.currentTrack.accountVideoId()]!=true,s.accountToken))else if(s.currentTrack.scope.startsWith("account_"))DesktopCommand.SetRoute(WorkspaceRoute.Account)else DesktopCommand.ToggleSavedTrack(s.currentTrack))
+            "next"->dispatch(DesktopCommand.NextTrack);"previous"->dispatch(DesktopCommand.PreviousTrack)
+            "search"->onSearch();"search-find"->onSearch();"search-slash"->onSearch();"open"->onOpen();"quit"->onQuit();"help"->onHelp()
+            "seek-back"->seek(-SEEK_STEP_MS);"seek-forward"->seek(SEEK_STEP_MS);"seek-back-far"->seek(-SEEK_FAR_MS);"seek-forward-far"->seek(SEEK_FAR_MS)
+            "volume-up"->dispatch(DesktopCommand.SetVolume((s.volume+.05f).coerceAtMost(1f)))
+            "volume-down"->dispatch(DesktopCommand.SetVolume((s.volume-.05f).coerceAtLeast(0f)))
+            "mute"->dispatch(DesktopCommand.SetVolume(if(s.volume>0)s.volume.let{0f}else .8f))
+            "mini"->dispatch(DesktopCommand.SetWindowMode(if(s.windowMode==WindowMode.Main)WindowMode.MiniCompact else WindowMode.Main))
+            "settings"->dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings));"shuffle"->dispatch(DesktopCommand.ToggleShuffle)
+            "repeat"->dispatch(DesktopCommand.ToggleRepeat);"queue"->dispatch(DesktopCommand.ToggleInspector(InspectorTab.Queue));"lyrics"->dispatch(DesktopCommand.ToggleInspector(InspectorTab.Lyrics))
+            "back"->if(s.canNavigateBack)dispatch(DesktopCommand.NavigateBack)else return false
+            "forward"->if(s.canNavigateForward)dispatch(DesktopCommand.NavigateForward)else return false
+            "escape"->when {
+                s.notificationMessage!=null->dispatch(DesktopCommand.DismissNotification())
+                s.inspectorTab!=InspectorTab.None->dispatch(DesktopCommand.ToggleInspector(s.inspectorTab))
+                s.canNavigateBack->dispatch(DesktopCommand.NavigateBack)
+                s.currentRoute==WorkspaceRoute.Discover->dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home))
+                else->return false
+            }
+            else->return false
+        }
+        return true
+    }
+}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit Batch One</title>
+<style>
+:root{--bg:#f6f4f7;--fg:#1b1820;--muted:#625c69;--card:#fff;--line:#e2dde6;--chip:#f3e5ec}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230}}
+:root[data-theme="dark"]{--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:32px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+p.lead{color:var(--muted);margin:0 0 12px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:700px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.card b.tag{display:block;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+ul{margin:8px 0 0;padding-left:20px}li{margin:4px 0}
+code{font-size:13px}
+.note{background:var(--chip);border-radius:10px;padding:10px 14px;margin:16px 0}
+</style>
+</head>
+<body><main>
+<h1>UI audit, batch 1: controls you could not reach</h1>
+<p class="lead">This batch covers the first group from your audit's repair order: places where a click or drag went to the wrong control or the wrong song. There are no pictures because nothing changes in how these screens look. Each fix is checked by a test, without opening a window. Not committed yet: it waits for your OK. The numbered list of all 50 findings is in <code>docs/desktop/ui-audit-2026-11-19.md</code>.</p>
+
+<h2>F1. The full player stayed over the mini-player</h2>
+<div class="grid">
+<div class="card"><b class="tag">Before</b>Clicking Mini-player in the full player shrank the window, but the full player kept drawing on top. Its artwork and controls covered the mini transport, Pin and Restore.</div>
+<div class="card"><b class="tag">After</b>The full player belongs to the main window only. It is gone on the very first frame of the mini-player, with no closing animation over the small window. Restore still brings it back open, as before.</div>
+</div>
+<p class="lead"><code>FullPlayer.kt</code> (RiffPlayerHost). Test: the overlay disappears the frame the mode changes and returns on Restore.</p>
+
+<h2>F2. The mini-player kept the main title bar's drag areas</h2>
+<div class="grid">
+<div class="card"><b class="tag">Before</b>Windows still treated where the main title bar used to be as a title bar. A click near the top of the mini-player could start a window drag, and the rest of its empty space could not be dragged.</div>
+<div class="card"><b class="tag">After</b>Those areas are cleared when the window leaves the main view, and the title bar sets them again when it returns. The mini-player is now dragged from any empty space. Its buttons, seek line and artwork still take their own clicks.</div>
+</div>
+<p class="lead"><code>Main.kt</code>, <code>WindowsChrome.kt</code>, <code>MiniPlayer.kt</code>. Test: in both mini sizes, the old title-bar spot no longer counts as a drag or maximize area. The drag itself needs a real window, so I haven't tried it under the screen hold.</p>
+
+<h2>F5. Collapsing the sidebar removed the handle to open it again</h2>
+<div class="grid">
+<div class="card"><b class="tag">Before</b>Dragging the sidebar to its minimum turned it into the 72 dp rail and removed the divider with it. The divider was the only way to widen the sidebar, by mouse or keyboard. If the drag crossed the minimum, the divider vanished under the pointer.</div>
+<div class="card"><b class="tag">After</b>In a window wide enough for the sidebar, the divider stays beside the rail. Dragging it right, pressing the Right arrow, or Enter opens the sidebar again. While you drag, the sidebar stops at its minimum; it becomes the rail only when you let go. Windows narrower than 900 dp still get the rail with no divider, as before.</div>
+</div>
+<p class="lead"><code>DesktopWorkspace.kt</code>, <code>WorkspaceLayout.kt</code>. Test: a small widening reopens the rail, and a drag collapses it only on release.</p>
+
+<h2>F6. A dragged queue song could land several rows off</h2>
+<div class="grid">
+<div class="card"><b class="tag">Before</b>The drop counted the drag distance in fixed 48 dp steps. Real rows are taller, with 8 dp gaps between them, and the "Earlier in queue" heading makes one row taller still. The longer the drag, the further the song landed from where you let go.</div>
+<div class="card"><b class="tag">After</b>The song lands on the row under the dragged row's centre, using where each row actually is on screen. Dragging past either end puts it first or last.</div>
+</div>
+<p class="lead"><code>QueuePanel.kt</code>. Test: with rows of mixed heights, each drop lands on the row under the pointer.</p>
+
+<div class="note"><b>Next batches</b>, in the audit's own order:
+<ul>
+<li><b>2.</b> The last item of a page hidden behind the player bar (Library songs, Home, Search, Downloads, Artist). The notice pill and menus still using the old 88 dp bar height. Menus opening away from the button you clicked.</li>
+<li><b>3.</b> Slider geometry: the volume thumb moving the wrong way, Settings sliders, EQ knobs. The dock's seek strip moving down when a replay peak shows. The slim Queue/Lyrics strip losing its seek bar.</li>
+<li><b>4.</b> The visible grid: Minimize sitting 8 dp low, Back and Forward drawn differently, the flattened Sort button, table headings, chips that shift when selected.</li>
+</ul>
+Tests: 4 new, and the existing queue, sidebar, layout, mini-player and player tests pass. The full desktop suite result is in my message.</div>
+</main></body></html>
