@@ -71,6 +71,18 @@ class UpdateNoticeTest {
         assertNull(checker().available)
     }
 
+    @Test fun desktopOnlyReleaseWithoutMatchingAndroidApkIsSkipped() = runBlocking {
+        val desktopOnly = """{"tag_name":"v0.50.0","html_url":"https://github.com/example/riff/releases/tag/v0.50.0","prerelease":false,"draft":false,"body":"Windows only.","assets":[{"name":"Riff-0.50.0.msi","size":120000000}]}"""
+        answer = { reply(it, 200, "[$desktopOnly,${entry("v0.10.0")}]") }
+        assertEquals(UpdateResult.Current(ReleaseVersion(0, 10, 0, null)), checker(installed = "0.10.0").checkNow())
+        assertNull(checker(installed = "0.10.0").available)
+
+        // When an older Android release is still newer than installed, it is offered while skipping the desktop-only tag.
+        answer = { reply(it, 200, "[$desktopOnly,${entry("v0.11.0")}]") }
+        val newer = checker(installed = "0.10.0").checkNow() as UpdateResult.Newer
+        assertEquals("0.11.0", newer.release.version.toString())
+    }
+
     @Test fun aPrereleaseCountsOnlyForAPrereleaseInstall() = runBlocking {
         answer = { reply(it, 200, "[${entry("v0.11.0-rc1", prerelease = true)},${entry("v0.12.0", draft = true)}]") }
         assertEquals(UpdateResult.Current(null), checker(installed = "0.10.0").checkNow())
