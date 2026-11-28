@@ -1,6 +1,6 @@
 # Draft text for the desktop 0.40.0 release docs
 
-Drafted night of 27–28 November 2026 for the owner to review. **Nothing here is applied yet.** `README.md`, `CHANGELOG.md` and `docs/privacy.md` also changed on `main` (the phone's 0.40.0), and `codex/desktop` has diverged from `main`, so these paragraphs go in after the merge (release checklist item 8). Each block names its target file and where it goes.
+Drafted night of 27–28 November 2026 for the owner to review. **Nothing here is applied yet.** `README.md`, `CHANGELOG.md` and `docs/privacy.md` also changed on `main` (the phone's 0.40.0), and `desktop/foundation` (the desktop branch) has diverged from `main`, so these paragraphs go in after the merge (release checklist item 8). Each block names its target file and where it goes.
 
 ## CHANGELOG.md — new desktop section under the 0.40.0 entry
 
