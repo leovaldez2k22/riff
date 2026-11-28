@@ -61,6 +61,16 @@ Commit 15587e37, with `LiveStationDisplayTest`. Seen on screen afterwards with t
 
 **Recommendation:** add `options.setCPUArenaAllocator(false)` in `desktopCpuOrtSession` (`automix/DesktopBeatRuntime.kt:11`). It should bring the worker from about 1.05 GB to about 330 MB while playing, at the same speed after the first run. The same helper serves the second approved model. This is in the worker, so it was not changed tonight. Under the soak rule, an audio change needs a soak re-run, so the owner decides whether it goes in 0.40.0 and with what run.
 
+**Done 28 November 2026 (owner: "turn that memory setting off now and re-run the soak"):** 78819694 turns the arena off. The probe now stays at 153 MB after four runs (826 MB before). Soak run 3 passed all eight hours (50bee06b). The same check in the app, with the same songs as on 27 November:
+
+| State | Arena on (27 Nov) | Arena off (28 Nov) |
+| --- | ---: | ---: |
+| Idle | 267 MB | 376 MB |
+| Streamed song, first minute | 281 MB | 393 MB |
+| After the first streamed track change, next 5 minutes every 30–35 s | 995–1,060 MB | 441–453 MB, one reading of 779 MB that was back to 449 MB 35 s later |
+
+With the arena off, a beat run's peak is given back as soon as the run ends, and the worker stays near 445 MB. Idle was about 110 MB higher than the night before; that is not explained by this change and was not looked into.
+
 ## Stage 4 — Paper checks
 
 - **Acceptance:**
@@ -106,7 +116,7 @@ Commit 15587e37, with `LiveStationDisplayTest`. Seen on screen afterwards with t
 
 ## For the owner
 
-1. **Worker memory:** whether to turn off ONNX Runtime's arena now, which needs a soak re-run, or after 0.40.0.
+1. **Worker memory:** done 28 November: the arena is off (78819694) and soak run 3 passed (50bee06b).
 2. **Guest-scope lyrics search** (a67d233e): keep it or reverse it.
 3. **Songs table rows:** fill the Library (scan a folder) and look at rows, covers, hover and double click.
 4. **The account-switch dock message** and the three missing focus rings: fix them for 0.40.0 or not.
