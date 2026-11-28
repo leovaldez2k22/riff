@@ -249,18 +249,9 @@ private fun ArtistSongRow(song: SongItem, index: Int, all: List<SongItem>, dispa
     val playAlpha by animateFloatAsState(if (hovered) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion),
         label = "artist song play")
     val host = LocalDesktopHost.current
-    val snapshot = host?.state?.collectAsState()?.value
-    val playing = snapshot?.currentTrack?.let { it.id == song.id && it.scope == song.scope } == true
+    val playing = collectHostSlice(song.id, false) { it.currentTrack.id == song.id && it.currentTrack.scope == song.scope }
     var menu by remember { mutableStateOf(false) }
     var menuButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    val actions = remember(song, snapshot) {
-        host?.let {
-            songActions(song, ActionContext(it::dispatch, neverPlay = snapshot?.neverPlayEntries.orEmpty(),
-                accountToken = snapshot?.accountToken, accountConnected = snapshot?.let { s -> canLikeOnAccount(song, s) } ?: false,
-                accountLiked = snapshot?.accountLikes?.get(song.accountVideoId()),
-                saved = if (playing) snapshot?.isCurrentTrackSaved else null))
-        }.orEmpty()
-    }
     val play = { dispatch(DesktopCommand.PlayCollection(all, index)) }
     RiffSongContextMenu(song) {
         Row(modifier.fillMaxWidth().height(RiffCollection.row).clip(RoundedCornerShape(RiffRadius.artwork)).hoverable(interaction)
@@ -287,11 +278,18 @@ private fun ArtistSongRow(song: SongItem, index: Int, all: List<SongItem>, dispa
             Box {
                 Box(Modifier.size(RiffCollection.more).onGloballyPositioned { menuButton = it.boundsInWindow() }.clip(CircleShape)
                     .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${song.title}",
-                        hover = HoverKind.None) { if (actions.isNotEmpty()) menu = true }
+                        hover = HoverKind.None) { if (host != null) menu = true }
                     .semantics { contentDescription = "More for ${song.title}" }, contentAlignment = Alignment.Center) {
                     RiffIcon(RiffIcons.More, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.playGlyph))
                 }
-                if (actions.isNotEmpty()) RiffMenuPopup(actions, buttonAnchor = menuButton, expanded = menu, onDismiss = { menu = false })
+                if (menu && host != null) {
+                    val snapshot = host.snapshot
+                    val actions = songActions(song, ActionContext(host::dispatch, neverPlay = snapshot.neverPlayEntries,
+                        accountToken = snapshot.accountToken, accountConnected = canLikeOnAccount(song, snapshot),
+                        accountLiked = snapshot.accountLikes[song.accountVideoId()],
+                        saved = if (playing) snapshot.isCurrentTrackSaved else null))
+                    if (actions.isNotEmpty()) RiffMenuPopup(actions, buttonAnchor = menuButton, expanded = true, onDismiss = { menu = false })
+                }
             }
         }
     }

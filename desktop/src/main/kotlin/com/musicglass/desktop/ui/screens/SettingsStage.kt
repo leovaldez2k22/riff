@@ -37,7 +37,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
 @Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState(),initialSection:SettingsSection=SettingsSection.Appearance,embedded:Boolean=false,wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState(),onSection:((SettingsSection)->Unit)?=null) {
     val host=LocalDesktopHost.current
     val token=host?.accounts?.token?.collectAsState()?.value?:neverPlayToken
-    val hidden=host?.state?.collectAsState()?.value?.notInterestedEntries.orEmpty()
+    val hidden=collectHostSlice(emptyList<NotInterestedEntry>()){it.notInterestedEntries}
     val reducedMotion=state.reducedMotion
     var standaloneSection by remember(initialSection) { mutableStateOf(initialSection) }
     val section = if (onSection == null) standaloneSection else initialSection
@@ -152,14 +152,18 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                     }
                     SettingsSection.Downloads->{
                         item{SettingsCard("On this PC") {
-                            RiffText(host?.state?.collectAsState()?.value?.downloadFolder?.takeIf{it.isNotBlank()}?:"Choose a folder from Downloads to keep songs offline.",color=RiffColors.muted,maxLines=3)
+                            val folder=collectHostSlice<String?>(null){it.downloadFolder}
+                            RiffText(folder?.takeIf{it.isNotBlank()}?:"Choose a folder from Downloads to keep songs offline.",color=RiffColors.muted,maxLines=3)
                             RiffButton("Open Downloads",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},icon=RiffIcons.Download)
                         }}
                         wideItem{
-                            val snap=host?.state?.collectAsState()?.value
+                            val dlStats=collectHostSlice(0 to 0L){s->
+                                val done=s.downloads.filter{it.job.state==com.musicglass.data.DownloadState.Complete}
+                                done.size to done.sumOf{it.job.bytes}
+                            }
                             StorageSettingsCard(
-                                downloadCount=snap?.downloads?.count{it.job.state==com.musicglass.data.DownloadState.Complete}?:0,
-                                downloadBytes=snap?.downloads?.filter{it.job.state==com.musicglass.data.DownloadState.Complete}?.sumOf{it.job.bytes}?:0L,
+                                downloadCount=dlStats.first,
+                                downloadBytes=dlStats.second,
                                 onOpenDownloads={dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},
                                 onClearArtwork={host?.artworkRepository?.clear()},
                                 onClearSing={dispatch(DesktopCommand.OpenSing)},
@@ -400,8 +404,7 @@ private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleS
 
 /** A glass pill over the playing song's artwork and the accent colours, drawn with the settings above it. */
 @Composable private fun GlassPreview() {
-    val host=LocalDesktopHost.current
-    val track=host?.state?.collectAsState()?.value?.currentTrack
+    val track=collectHostSlice<SongItem?>(null){it.currentTrack}
     val surfaces=rememberSurfaceBackdrops(1)
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)
     Box(Modifier.fillMaxWidth().height(RiffRevamp.glassPreviewHeight).clip(shape).testTag("glass_preview"),contentAlignment=Alignment.Center) {

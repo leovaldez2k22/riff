@@ -78,8 +78,9 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
     var message by remember(selection){mutableStateOf<String?>(null)}
     var choosing by remember(selection){mutableStateOf(false)}
     var creating by remember(selection){mutableStateOf(false)}
-    val current=host?.state?.collectAsState()?.value
-    val playlists=current?.libraryPlaylists.orEmpty()
+    val selectionSlice=collectHostSlice<Pair<List<PlaylistItem>,Boolean>>(emptyList<PlaylistItem>() to false){it.libraryPlaylists to (it.accountState is AccountState.SignedIn)}
+    val playlists=selectionSlice.first
+    val signedIn=selectionSlice.second
     val sink=dispatch?:host?.let{{command:DesktopCommand->it.dispatch(command);Unit}}
     fun act(kind:String,id:String?=null){
         val keys=selection.picks.toList()
@@ -114,7 +115,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
         }.onFocusChanged{rootFocused=it.isFocused}.focusable()){
             Box(Modifier.fillMaxSize()){content()}
             if(selection.selected.isNotEmpty())Popup(alignment=Alignment.BottomCenter,properties=PopupProperties(focusable=false)){
-                SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("queue")},{act("download")},{choosing=true},{act("never")},onAccountPlaylist=if(current?.accountState is AccountState.SignedIn)({act("account")})else null,
+                SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("queue")},{act("download")},{choosing=true},{act("never")},onAccountPlaylist=if(signedIn)({act("account")})else null,
                     modifier=Modifier.padding(bottom=RiffDesktop.dockHeight+RiffDesktop.panelRadius))
                 if(choosing){
                     RiffMenuPopup(listOf(MenuAction("new","New playlist",RiffIcons.Add){choosing=false;creating=true})+

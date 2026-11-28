@@ -210,20 +210,11 @@ private fun DownloadRow(item: DesktopDownloadItem, dispatch: HostCommandSink, on
     val playAlpha by animateFloatAsState(if (hovered) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion),
         label = "download play")
     val host = LocalDesktopHost.current
-    val snapshot = host?.state?.collectAsState()?.value
-    val playing = snapshot?.currentTrack?.let { it.id == song.id && it.scope == song.scope } == true
+    val playing = collectHostSlice(song.id, false) { it.currentTrack.id == song.id && it.currentTrack.scope == song.scope }
     var menu by remember { mutableStateOf(false) }
     var menuButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val remove = MenuAction("remove-download", "Remove download", RiffIcons.Close) {
         dispatch(DesktopCommand.RemoveDownload(job.scope, job.trackId)) }
-    val actions = remember(song, snapshot, job.state) {
-        host?.let {
-            songActions(song, ActionContext(it::dispatch, neverPlay = snapshot?.neverPlayEntries.orEmpty(),
-                accountToken = snapshot?.accountToken, accountConnected = snapshot?.let { s -> canLikeOnAccount(song, s) } ?: false,
-                accountLiked = snapshot?.accountLikes?.get(song.accountVideoId()),
-                downloaded = job.state == DownloadState.Complete)).filter { action -> action.id != "download" }
-        }.orEmpty() + remove
-    }
     RiffSongContextMenu(song) {
         Row(Modifier.fillMaxWidth().height(RiffCollection.row).clip(RoundedCornerShape(RiffRadius.artwork)).hoverable(interaction)
             .riffClickable(role = Role.Button, label = song.title, onClick = onPlay)
@@ -277,7 +268,16 @@ private fun DownloadRow(item: DesktopDownloadItem, dispatch: HostCommandSink, on
                     .semantics { contentDescription = "More for ${song.title}" }, contentAlignment = Alignment.Center) {
                     RiffIcon(RiffIcons.More, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.playGlyph))
                 }
-                RiffMenuPopup(actions, buttonAnchor = menuButton, expanded = menu, onDismiss = { menu = false })
+                if (menu) {
+                    val snapshot = host?.snapshot
+                    val actions = host?.let {
+                        songActions(song, ActionContext(it::dispatch, neverPlay = snapshot?.neverPlayEntries.orEmpty(),
+                            accountToken = snapshot?.accountToken, accountConnected = snapshot?.let { s -> canLikeOnAccount(song, s) } ?: false,
+                            accountLiked = snapshot?.accountLikes?.get(song.accountVideoId()),
+                            downloaded = job.state == DownloadState.Complete)).filter { action -> action.id != "download" }
+                    }.orEmpty() + remove
+                    RiffMenuPopup(actions, buttonAnchor = menuButton, expanded = true, onDismiss = { menu = false })
+                }
             }
         }
     }

@@ -32,21 +32,50 @@ import androidx.compose.ui.unit.dp
 /** The end inset a panel's header keeps so its buttons never sit under the full player's corner button. */
 internal val LocalPlayerCornerInset = staticCompositionLocalOf { RiffDesktop.zero }
 
+private data class QueuePanelSlice(
+    val remoteTargetPeerId: String?,
+    val remoteQueue: com.musicglass.sync.QueueSnapshot?,
+    val phoneQueueNotice: String?,
+    val isShuffle: Boolean,
+    val repeatMode: RepeatMode,
+    val queueSourceName: String?,
+    val queueEntries: List<QueueEntry>,
+    val currentEntryId: String?,
+    val currentTrack: SongItem,
+    val queueRevision: Long,
+    val lastRemovedQueueItem: Pair<Int, QueueEntry>?,
+)
+
 @Composable
 internal fun PlayerQueuePanel(
     state: FullPlayerState, position: State<Long>, dispatch: HostCommandSink, onPanel: (PlayerPanel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val host = LocalDesktopHost.current ?: return
-    val snapshot by host.state.collectAsState()
-    val remotePeerId = snapshot.remoteTargetPeerId?.takeIf { state.remoteName != null }
-    val remoteQueue = remotePeerId?.let { snapshot.wifiSync.queueForPhone(it) }
+    val slice by host.collectSlice(state.remoteName) { snapshot ->
+        val peerId = snapshot.remoteTargetPeerId?.takeIf { state.remoteName != null }
+        QueuePanelSlice(
+            remoteTargetPeerId = peerId,
+            remoteQueue = peerId?.let { snapshot.wifiSync.queueForPhone(it) },
+            phoneQueueNotice = snapshot.wifiSync.phoneQueueNotice,
+            isShuffle = snapshot.isShuffle,
+            repeatMode = snapshot.repeatMode,
+            queueSourceName = snapshot.queueSourcePlaylistId?.let { id -> snapshot.libraryPlaylists.firstOrNull { it.id == id }?.name },
+            queueEntries = snapshot.queueEntries,
+            currentEntryId = snapshot.currentEntryId,
+            currentTrack = snapshot.currentTrack,
+            queueRevision = snapshot.queueRevision,
+            lastRemovedQueueItem = snapshot.lastRemovedQueueItem,
+        )
+    }
+    val remotePeerId = slice.remoteTargetPeerId
+    val remoteQueue = slice.remoteQueue
     if (remotePeerId != null && remoteQueue != null) {
         RemotePhoneQueuePanel(
             peerId = remotePeerId,
             phoneName = state.remoteName ?: "Phone",
             queue = remoteQueue,
-            notice = snapshot.wifiSync.phoneQueueNotice,
+            notice = slice.phoneQueueNotice,
             dispatch = dispatch,
             onClose = { onPanel(PlayerPanel.Controls) },
             modifier = modifier,
@@ -59,11 +88,11 @@ internal fun PlayerQueuePanel(
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            QueuePill(RiffIcons.Shuffle, if (snapshot.isShuffle) "Shuffle on" else "Shuffle off", snapshot.isShuffle,
+            QueuePill(RiffIcons.Shuffle, if (slice.isShuffle) "Shuffle on" else "Shuffle off", slice.isShuffle,
                 Modifier.weight(1f)) { dispatch(DesktopCommand.ToggleShuffle) }
-            QueuePill(if (snapshot.repeatMode == RepeatMode.One) RiffIcons.RepeatOne else RiffIcons.Repeat,
-                when (snapshot.repeatMode) { RepeatMode.One -> "Repeat one"; RepeatMode.Off -> "Repeat off"; else -> "Repeat all" },
-                snapshot.repeatMode != RepeatMode.Off, Modifier.weight(1f)) { dispatch(DesktopCommand.ToggleRepeat) }
+            QueuePill(if (slice.repeatMode == RepeatMode.One) RiffIcons.RepeatOne else RiffIcons.Repeat,
+                when (slice.repeatMode) { RepeatMode.One -> "Repeat one"; RepeatMode.Off -> "Repeat off"; else -> "Repeat all" },
+                slice.repeatMode != RepeatMode.Off, Modifier.weight(1f)) { dispatch(DesktopCommand.ToggleRepeat) }
             QueuePill(RiffIcons.Refresh, "Refresh suggestions", false, Modifier.weight(1f)) {
                 dispatch(DesktopCommand.RefreshSuggestions)
             }
@@ -75,19 +104,19 @@ internal fun PlayerQueuePanel(
             Column(Modifier.weight(1f)) {
                 RiffText("Continue playing", style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
                     color = RiffColors.white, maxLines = 1)
-                val source = snapshot.queueSourcePlaylistId?.let { id -> snapshot.libraryPlaylists.firstOrNull { it.id == id }?.name }
-                val left = queueTimeLeftText(snapshot.queueEntries, snapshot.currentEntryId, snapshot.currentTrack, position)
+                val source = slice.queueSourceName
+                val left = queueTimeLeftText(slice.queueEntries, slice.currentEntryId, slice.currentTrack, position)
                 RiffText(listOfNotNull(source?.let { "From $it" }, left).joinToString(" · ").ifBlank { "From your queue" },
                     style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1, modifier = Modifier.testTag("queue_time_left"))
             }
-            if (snapshot.isShuffle) RiffButton("Reshuffle", { dispatch(DesktopCommand.ReshuffleQueue) }, emphasis = ButtonEmphasis.Quiet)
+            if (slice.isShuffle) RiffButton("Reshuffle", { dispatch(DesktopCommand.ReshuffleQueue) }, emphasis = ButtonEmphasis.Quiet)
             RiffButton(if (history) "Hide history" else "History", { history = !history }, emphasis = ButtonEmphasis.Quiet)
         }
         Spacer(Modifier.height(RiffSpace.item))
         Box(Modifier.weight(1f)) {
-            QueueView(currentTrack = snapshot.currentTrack, queueEntries = snapshot.queueEntries,
-                queueRevision = snapshot.queueRevision, currentEntryId = snapshot.currentEntryId,
-                lastRemovedItem = snapshot.lastRemovedQueueItem, position = position,
+            QueueView(currentTrack = slice.currentTrack, queueEntries = slice.queueEntries,
+                queueRevision = slice.queueRevision, currentEntryId = slice.currentEntryId,
+                lastRemovedItem = slice.lastRemovedQueueItem, position = position,
                 onPlayQueueEntry = { id, rev -> dispatch(DesktopCommand.PlayQueueEntry(id, rev)) },
                 onReorder = { from, to -> dispatch(DesktopCommand.ReorderQueue(from, to)) },
                 onReorderEntry = { id, up, rev -> dispatch(DesktopCommand.ReorderQueueByEntryId(id, up, rev)) },
@@ -199,7 +228,7 @@ private fun QueuePill(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 @Composable
 internal fun PlayerDjPanel(dispatch: HostCommandSink, onPanel: (PlayerPanel) -> Unit, modifier: Modifier = Modifier) {
     val host = LocalDesktopHost.current ?: return
-    val snapshot by host.state.collectAsState()
+    val djSlice by host.collectSlice { it.dj to it.djMode }
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current), verticalAlignment = Alignment.CenterVertically) {
             // Overnight wireframe, 22 November 2026: a back arrow to the queue beside the title, as on the phone's sheet.
@@ -214,7 +243,7 @@ internal fun PlayerDjPanel(dispatch: HostCommandSink, onPanel: (PlayerPanel) -> 
                 onPanel(PlayerPanel.Queue)
             }
         }
-        Box(Modifier.weight(1f)) { DjOrderPanel(snapshot.dj, snapshot.djMode, dispatch, embedded = true) }
+        Box(Modifier.weight(1f)) { DjOrderPanel(djSlice.first, djSlice.second, dispatch, embedded = true) }
     }
 }
 

@@ -15,12 +15,13 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
 
 @Composable internal fun NowPlayingStage(state:NowPlayingState,position:State<Long>,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     val host=LocalDesktopHost.current
-    val visualizerShown=host?.state?.collectAsState()?.value?.visualizerShown?:false
+    val npSlice=collectHostSlice(false to emptyList<com.musicglass.data.NeverPlayEntry>()){it.visualizerShown to it.neverPlayEntries}
+    val visualizerShown=npSlice.first
     val singAction=MenuAction("sing","Sing",RiffIcons.More){dispatch(DesktopCommand.OpenSing)}
     val visualizerAction=MenuAction("visualizer",if(visualizerShown)"Hide visualizer"else"Show visualizer",RiffIcons.More){dispatch(DesktopCommand.SetVisualizerShown(!visualizerShown))}
     val copyLink=rememberSongLinkCopy(dispatch)
     val token=host?.accounts?.token?.collectAsState()?.value
-    val blocked=host?.state?.collectAsState()?.value?.neverPlayEntries.orEmpty()
+    val blocked=npSlice.second
     recompositionProbe("stage")
     if(state.track.id.isBlank()){StageStateView("Nothing playing","Choose music from Home, Search or your library.");return}
     RiffSongContextMenu(state.track,extraActions=listOf(singAction,visualizerAction)) {
@@ -75,7 +76,7 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
             }
             Box(Modifier.align(Alignment.CenterEnd)){PlaybackSpeedChip()}
         }
-        val shown=LocalDesktopHost.current?.state?.collectAsState()?.value?.visualizerShown?:false
+        val shown=collectHostSlice(false){it.visualizerShown}
         val lyricHost=LocalDesktopHost.current
         VisualizerStrip(shown)
         PlayerTimeline(position,state.track.durationMs,{dispatch(DesktopCommand.SeekTo(it))},state.replay?.positionMs,

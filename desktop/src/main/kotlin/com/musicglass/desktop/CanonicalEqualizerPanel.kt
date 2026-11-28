@@ -23,8 +23,9 @@ import kotlin.math.roundToInt
 
 /** Canonical seven-fader / tone-pad controls using existing Riff surfaces, typography and glass segments. */
 @Composable internal fun CanonicalEqualizerPanel(){
-    val host=LocalDesktopHost.current?:return;val state by host.state.collectAsState()
-    CanonicalEqualizerControls(state.equalizerConfig,state.headphoneProfile,{host.dispatch(DesktopCommand.SetEqualizer(it))},{host.dispatch(DesktopCommand.ApplyHeadphoneProfile(it))},{host.dispatch(DesktopCommand.RevertHeadphoneProfile)})
+    val host=LocalDesktopHost.current?:return
+    val eqSlice by host.collectSlice{it.equalizerConfig to it.headphoneProfile}
+    CanonicalEqualizerControls(eqSlice.first,eqSlice.second,{host.dispatch(DesktopCommand.SetEqualizer(it))},{host.dispatch(DesktopCommand.ApplyHeadphoneProfile(it))},{host.dispatch(DesktopCommand.RevertHeadphoneProfile)})
 }
 @Composable internal fun CanonicalEqualizerControls(config:EqualizerConfig,profile:HeadphoneProfileState?,change:(EqualizerConfig)->Unit,applyProfile:(AutoEqFit)->Unit,revertProfile:()->Unit,profileQuery:String="") {
     fun update(value:EqualizerConfig){if(value!=config)change(value)}

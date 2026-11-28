@@ -25,13 +25,38 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import com.musicglass.data.*
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
+
+/** Collects a narrow derived slice of [DesktopHost.state], avoiding recomposition on unrelated snapshot changes. */
+@Composable
+internal fun <T> DesktopHost.collectSlice(selector:(HostSnapshot)->T):State<T> =
+    remember(this){state.map(selector).distinctUntilChanged()}.collectAsState(selector(snapshot))
+
+@Composable
+internal fun <T> DesktopHost.collectSlice(key1:Any?,selector:(HostSnapshot)->T):State<T> =
+    remember(this,key1){state.map(selector).distinctUntilChanged()}.collectAsState(selector(snapshot))
+
+@Composable
+internal fun <T> DesktopHost.collectSlice(key1:Any?,key2:Any?,selector:(HostSnapshot)->T):State<T> =
+    remember(this,key1,key2){state.map(selector).distinctUntilChanged()}.collectAsState(selector(snapshot))
+
+@Composable
+internal fun <T> collectHostSlice(default:T,selector:(HostSnapshot)->T):T =
+    LocalDesktopHost.current?.collectSlice(selector)?.value?:default
+
+@Composable
+internal fun <T> collectHostSlice(key1:Any?,default:T,selector:(HostSnapshot)->T):T =
+    LocalDesktopHost.current?.collectSlice(key1,selector)?.value?:default
+
+private data class LibraryToolsSlice(val libraryOffset:Long,val libraryTrackCount:Int,val libraryCount:Long,val scanStatus:String?,val scanIssues:List<Pair<String,String>>)
 
 @Composable internal fun LibraryTools(){
     val host=LocalDesktopHost.current?:return
     val dialogOwner=LocalDesktopWindow.current
-    val state by host.state.collectAsState()
+    val state by host.collectSlice{LibraryToolsSlice(it.libraryOffset,it.libraryTracks.size,it.libraryCount,it.scanStatus,it.scanIssues)}
     var creating by remember{mutableStateOf(false)}
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius),horizontalAlignment=Alignment.End){
         // Recovery R3.6: the tools live in the Library header now, so they wrap rather than overflow at a narrow width.
@@ -40,7 +65,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
             RiffLink("Import playlist",{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist))})
             RiffButton("New playlist",{creating=true})
             if(state.libraryOffset>0)RiffButton("Previous 500",{host.dispatch(DesktopCommand.PreviousLibraryPage)})
-            if(state.libraryOffset+state.libraryTracks.size<state.libraryCount)RiffButton("Next 500 (${state.libraryOffset+state.libraryTracks.size}/${state.libraryCount})",{host.dispatch(DesktopCommand.LoadMoreLibrary)})
+            if(state.libraryOffset+state.libraryTrackCount<state.libraryCount)RiffButton("Next 500 (${state.libraryOffset+state.libraryTrackCount}/${state.libraryCount})",{host.dispatch(DesktopCommand.LoadMoreLibrary)})
         }
         state.scanStatus?.let{RiffText(it, style=RiffText.subtitle, color=RiffColors.muted)}
         state.scanIssues.take(10).forEach{(path,reason)->RiffText("${java.io.File(path).name}: $reason", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)}
@@ -74,9 +99,9 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
 }
 @Composable internal fun PlaylistEditTools(playlist:PlaylistItem,dispatch:HostCommandSink){
     var rename by remember{mutableStateOf(false)}
-    val copyState=LocalDesktopHost.current?.state?.collectAsState()?.value
+    val copyAccount=collectHostSlice<Pair<Boolean,AccountToken?>>(false to null){(it.accountState is AccountState.SignedIn) to it.accountToken}
     Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-        if(copyState?.accountState is AccountState.SignedIn&&playlist.scope in setOf("local","guest",copyState.accountToken?.scope))RiffButton("Copy to YouTube Music",{copyState.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Copy(playlist.scope,playlist.storageId,it)))}})
+        if(copyAccount.first&&playlist.scope in setOf("local","guest",copyAccount.second?.scope))RiffButton("Copy to YouTube Music",{copyAccount.second?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Copy(playlist.scope,playlist.storageId,it)))}})
         RiffButton("Rename",{rename=true})
         var sorting by remember{mutableStateOf(false)}
         RiffButton("Sort",{sorting=true})
@@ -93,7 +118,8 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
 }
 @Composable internal fun HistoryPrivacyTools(){
     val host=LocalDesktopHost.current?:return
-    val state by host.state.collectAsState();val prefs=state.historyPrivacy
+    val privacySlice by host.collectSlice{it.historyPrivacy to it.searchSuggestionsEnabled}
+    val prefs=privacySlice.first;val searchSuggestionsEnabled=privacySlice.second
     val owner by host.accounts.token.collectAsState()
     var clearing by remember(owner){mutableStateOf(false)}
     if(clearing)RiffGlassDialog("Clear history and Encore on this PC?",
@@ -103,7 +129,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         onDismiss={clearing=false})
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
         // Overnight wireframe, 22 November 2026: the card's title already says this; no second heading in capitals.
-        RiffSwitchRow("Public search suggestions",state.searchSuggestionsEnabled,{host.dispatch(DesktopCommand.SetSearchSuggestions(it))})
+        RiffSwitchRow("Public search suggestions",searchSuggestionsEnabled,{host.dispatch(DesktopCommand.SetSearchSuggestions(it))})
         RiffSwitchRow("Save listening history",prefs.saveHistory,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(saveHistory=it)))})
         val retentions=listOf(30,90,365,0)
         // Owner pass, 27 November 2026: at 150 % scale the chips ran past the card and hid "Forever"; the segmented
@@ -137,8 +163,8 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
 
 @Composable internal fun SleepTimerTools(remote: Boolean = false, labelled: Boolean = true){
     val host=LocalDesktopHost.current?:return
-    val state by host.state.collectAsState()
-    var fade by remember{mutableLongStateOf(if(state.sleep.mode==SleepMode.Off)15000L else state.sleep.fadeMs)}
+    val sleep by host.collectSlice{it.sleep}
+    var fade by remember{mutableLongStateOf(if(sleep.mode==SleepMode.Off)15000L else sleep.fadeMs)}
     var customText by remember{mutableStateOf("")}
     val customMinutes=customText.toIntOrNull()?.takeIf{it in 1..1440}
     fun applyCustomMinutes(){
@@ -151,14 +177,14 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
             Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)){
                 // Owner pass, 27 November 2026: the Settings card already says "Sleep timer"; only the player's menu needs it.
                 if(labelled)RiffText("SLEEP TIMER", style=RiffText.subtitle, color=RiffColors.muted)
-                if (state.sleep.mode == SleepMode.Deadline) {
-                    val left = ((state.sleep.deadlineMs - System.currentTimeMillis()).coerceAtLeast(0) + 59999) / 60000
+                if (sleep.mode == SleepMode.Deadline) {
+                    val left = ((sleep.deadlineMs - System.currentTimeMillis()).coerceAtLeast(0) + 59999) / 60000
                     RiffText("$left min left", style=RiffText.rowTitle, color=RiffColors.white)
                 }
-                RiffText(when(state.sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(state.sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${counted(state.sleep.songsLeft, "song")} left";SleepMode.Queue->"Stops at the end of this queue"}, style=RiffText.subtitle, color=RiffColors.muted)
+                RiffText(when(sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${counted(sleep.songsLeft, "song")} left";SleepMode.Queue->"Stops at the end of this queue"}, style=RiffText.subtitle, color=RiffColors.muted)
             }
             // A greyed "Turn off" beside "Off" read as a broken button; it shows only while a timer runs.
-            if(state.sleep.mode!=SleepMode.Off)RiffButton("Turn off",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet)
+            if(sleep.mode!=SleepMode.Off)RiffButton("Turn off",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet)
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
             if (!remote) {
@@ -193,7 +219,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
             RiffText("Fade out", style=RiffText.subtitle, color=RiffColors.muted)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-                for(seconds in listOf(0,5,15,30,60))RiffChip("Fade ${seconds}s",fade==seconds*1000L,{fade=seconds*1000L;if(state.sleep.mode!=SleepMode.Off)host.dispatch(DesktopCommand.SetSleepTimer(state.sleep.copy(fadeMs=fade)))})
+                for(seconds in listOf(0,5,15,30,60))RiffChip("Fade ${seconds}s",fade==seconds*1000L,{fade=seconds*1000L;if(sleep.mode!=SleepMode.Off)host.dispatch(DesktopCommand.SetSleepTimer(sleep.copy(fadeMs=fade)))})
             }
         }
     }

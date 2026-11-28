@@ -100,15 +100,36 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     }
 }
 
+private data class SongMenuSlice(
+    val accountToken:AccountToken?,
+    val neverPlay:List<com.musicglass.data.NeverPlayEntry>,
+    val accountConnected:Boolean,
+    val accountLiked:Boolean?,
+    val downloaded:Boolean,
+    val saved:Boolean?,
+    val connectedPhones:List<com.musicglass.desktop.sync.PairedPhoneRecord>,
+)
+
 @Composable private fun songMenuActions(host:DesktopHost,song:SongItem,extraActions:List<MenuAction>,selectionKey:String,choose:()->Unit):List<MenuAction> {
     val selection=LocalRowSelection.current
     val selectionActions=if(selection==null)emptyList()else listOf(MenuAction("select",if(selectionKey in selection.selected)"Unselect"else"Select"){selection.toggle(selectionKey)})
     val observedToken by host.accounts.token.collectAsState()
-    val snapshot by host.state.collectAsState();val token=snapshot.accountToken?:observedToken
+    val menuSlice by host.collectSlice(song.id,song.scope) { snapshot ->
+        val videoId=song.accountVideoId()
+        SongMenuSlice(
+            accountToken=snapshot.accountToken,
+            neverPlay=snapshot.neverPlayEntries,
+            accountConnected=canLikeOnAccount(song,snapshot),
+            accountLiked=snapshot.accountLikes[videoId]?:if((snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items.orEmpty().any{it.videoId==videoId})true else null,
+            downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},
+            saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null,
+            connectedPhones=snapshot.wifiSync.pairedPhones.filter{it.id in snapshot.wifiSync.connectedPhoneIds},
+        )
+    }
+    val token=menuSlice.accountToken?:observedToken
     val copy=rememberSongLinkCopy(host::dispatch)
-    return songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=snapshot.neverPlayEntries,accountToken=token,accountConnected=canLikeOnAccount(song,snapshot),accountLiked=snapshot.accountLikes[song.accountVideoId()]?:if((snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items.orEmpty().any{it.videoId==song.accountVideoId()})true else null,
-        downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},copyText=copy,saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null,
-        connectedPhones=snapshot.wifiSync.pairedPhones.filter{it.id in snapshot.wifiSync.connectedPhoneIds}))+selectionActions+extraActions
+    return songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=menuSlice.neverPlay,accountToken=token,accountConnected=menuSlice.accountConnected,accountLiked=menuSlice.accountLiked,
+        downloaded=menuSlice.downloaded,copyText=copy,saved=menuSlice.saved,connectedPhones=menuSlice.connectedPhones))+selectionActions+extraActions
 }
 
 /** Provider collections offer only their working browse operation; tracks use the song menu. */

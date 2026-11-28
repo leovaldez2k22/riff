@@ -321,10 +321,10 @@ internal fun PlayerSongMenuOverlay(
     var menuAddingTo by remember { mutableStateOf(false) }
     val copyLink = rememberSongLinkCopy(dispatch)
     val host = LocalDesktopHost.current
-    val hostSnapshot = host?.state?.collectAsState()?.value
-    val effectiveSleepText = sleepText ?: hostSnapshot?.let { sleepRemainingLabel(it.sleep) }
-    val effectiveShowStats = if (hostSnapshot != null) hostSnapshot.showStatsForNerds else showStatsForNerds
+    val effectiveSleepText = sleepText ?: collectHostSlice<String?>(null) { sleepRemainingLabel(it.sleep) }
+    val effectiveShowStats = collectHostSlice(showStatsForNerds) { it.showStatsForNerds }
     if (menuOpen) {
+        val hostSnapshot = host?.snapshot
         val videoId = publicSongId(song)
         val downloadKey = com.musicglass.data.Scopes.GUEST to song.id
         val isDownloaded = hostSnapshot?.downloads?.any {
@@ -442,9 +442,9 @@ internal fun PlayerSongMenuOverlay(
                     SongBackgroundPanel(song)
                 }
                 "stats" -> {
-                    val current = LocalDesktopHost.current?.state?.collectAsState()?.value
+                    val current = collectHostSlice<Pair<kotlinx.serialization.json.JsonObject, String?>?>(null) { it.diagnostics to it.diagnosticsStatus }
                     if (current != null) Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight)) {
-                        DiagnosticsStage(current.diagnostics, current.diagnosticsStatus, dispatch)
+                        DiagnosticsStage(current.first, current.second, dispatch)
                     }
                 }
             }
@@ -541,7 +541,7 @@ private fun PlayerColumn(
                         // Owner, 20 November (bug 8): the phone's rules; with no lyrics the row keeps its height and stays empty.
                         val (row, lyricOffset) = currentLyricRow(state.track.id, position)
                         val swept = (row as? PlayerLyricRow.Line)?.takeIf { !it.past && it.parts.isNotEmpty() }
-                        val entryId = LocalDesktopHost.current?.state?.collectAsState()?.value?.currentEntryId
+                        val entryId = collectHostSlice<String?>(null) { it.currentEntryId }
                         val sweepClock = rememberPlayerLyricClock(entryId, state.playing, swept != null, position, state.track.durationMs, lyricOffset)
                         Box(Modifier.weight(1f).heightIn(min = RiffImmersive.lyricRowHeight), contentAlignment = Alignment.CenterStart) {
                             when {
@@ -641,8 +641,14 @@ private fun PlayerColumn(
                         modifier = Modifier.padding(horizontal = RiffDesktop.microInset))
                 }
                 if (outputs) OutputChooser(outputAnchor, dispatch) { outputs = false }
-                val remotePeerId = if (state.remoteName != null) LocalDesktopHost.current?.state?.collectAsState()?.value?.remoteTargetPeerId else null
-                val remoteQueue = remotePeerId?.let { id -> LocalDesktopHost.current?.state?.collectAsState()?.value?.wifiSync?.queueForPhone(id) }
+                val remotePair = if (state.remoteName != null) {
+                    collectHostSlice<Pair<String?, com.musicglass.sync.QueueSnapshot?>>(null to null) { s ->
+                        val peerId = s.remoteTargetPeerId
+                        peerId to peerId?.let { s.wifiSync.queueForPhone(it) }
+                    }
+                } else null to null
+                val remotePeerId = remotePair.first
+                val remoteQueue = remotePair.second
                 LaunchedEffect(remotePeerId) {
                     if (remotePeerId != null) {
                         dispatch(DesktopCommand.WifiSync(WifiSyncAction.WatchPhoneQueue(remotePeerId, true)))
@@ -721,10 +727,21 @@ private fun PlayerColumn(
  * 2) Tactile "Slide to move / pull music" transfer slider for explicit handoff
  * 3) Project lyrics shortcut + local Windows audio output endpoints
  */
+private data class OutputChooserSlice(
+    val wifiSync: com.musicglass.desktop.sync.WifiSyncUiState,
+    val remoteTargetPeerId: String?,
+    val currentTrack: SongItem,
+    val isPlaying: Boolean,
+    val playWhenReady: Boolean,
+    val outputDevices: OutputDeviceState,
+    val outputDeviceId: String?,
+)
+
 @Composable
 internal fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: () -> Unit) {
-    val host = LocalDesktopHost.current
-    val snapshot = host?.state?.collectAsState()?.value
+    val snapshot = collectHostSlice<OutputChooserSlice?>(null) {
+        OutputChooserSlice(it.wifiSync, it.remoteTargetPeerId, it.currentTrack, it.isPlaying, it.playWhenReady, it.outputDevices, it.outputDeviceId)
+    }
     // Live audit (21 November 2026): at the 290 dp menu width "This PC (Windows default)" and device names such as
     // "Headphones (Google …)" were cut mid-word.
     RiffGlassPopup(expanded = true, onDismissRequest = onDismiss, anchor = anchor, placement = PopupPlacement.End,
@@ -928,8 +945,9 @@ private fun SlideToMoveBar(
 @Composable
 private fun currentLyricRow(trackId: String, position: State<Long>): Pair<PlayerLyricRow?, Long> {
     val host = LocalDesktopHost.current ?: return null to 0L
-    val state by host.state.collectAsState()
-    val loaded = (state.lyricsState as? LyricsLoadState.Loaded)?.takeIf { state.lyricsTrackId == trackId }
+    val loaded by host.collectSlice(trackId) { state ->
+        (state.lyricsState as? LyricsLoadState.Loaded)?.takeIf { state.lyricsTrackId == trackId }
+    }
     val prepared = remember(loaded?.document) { PlayerLyrics.of(loaded?.document) } ?: return null to 0L
     // Only a change of row recomposes what shows it.
     val row by remember(prepared, loaded?.offsetMs) { derivedStateOf { prepared.rowAt(position.value + (loaded?.offsetMs ?: 0L)) } }
@@ -1079,20 +1097,28 @@ private fun PlayerIconToggle(icon: androidx.compose.ui.graphics.vector.ImageVect
     }
 }
 
+private data class PlaylistChooserSlice(
+    val libraryPlaylists: List<PlaylistItem>,
+    val accountToken: AccountToken?,
+    val canLike: Boolean,
+)
+
 @Composable
 internal fun PlaylistChooser(song: SongItem, onDismiss: () -> Unit, dispatch: HostCommandSink) {
     val host=LocalDesktopHost.current?:return
-    val snapshot by host.state.collectAsState()
-    val eligible=snapshot.libraryPlaylists.filter{!song.scope.startsWith("account_")||it.scope==song.scope}
+    val slice by host.collectSlice(song.id, song.scope) {
+        PlaylistChooserSlice(it.libraryPlaylists, it.accountToken, canLikeOnAccount(song, it))
+    }
+    val eligible=slice.libraryPlaylists.filter{!song.scope.startsWith("account_")||it.scope==song.scope}
     var creating by remember{mutableStateOf(false)}
     if(creating) {
         NameDialog("New playlist","",{creating=false;onDismiss()}) { title->
-            dispatch(DesktopCommand.CreatePlaylistFromTracks(title,listOf(song),snapshot.accountToken));creating=false;onDismiss()
+            dispatch(DesktopCommand.CreatePlaylistFromTracks(title,listOf(song),slice.accountToken));creating=false;onDismiss()
         }
     }else RiffGlassPopup(true,onDismiss,anchor=null,veil=true,paneTitle="Add to playlist") {
         RiffGlassMenuTitle("Add to playlist")
-        if(canLikeOnAccount(song,snapshot))RiffGlassMenuRow("Add to playlist (account)",RiffIcons.Account){
-            snapshot.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(song),it)))};onDismiss()
+        if(slice.canLike)RiffGlassMenuRow("Add to playlist (account)",RiffIcons.Account){
+            slice.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(song),it)))};onDismiss()
         }
         if(canDownloadSong(song))RiffGlassMenuRow("Save offline",RiffIcons.Download){
             dispatch(DesktopCommand.DownloadTrack(song));onDismiss()

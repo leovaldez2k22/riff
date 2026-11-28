@@ -20,7 +20,7 @@ internal fun recentImports(playlists:List<PlaylistItem>):List<PlaylistItem> =
 /** Mockup 20: a real drop target, a review of every match, then the saved playlist's actions. */
 @Composable internal fun ImportStage(state:PlaylistImportState,dispatch:HostCommandSink,modifier:Modifier=Modifier,chooseFile:(()->File?)?=null) {
     val window=LocalDesktopWindow.current
-    val recent=recentImports(LocalDesktopHost.current?.state?.collectAsState()?.value?.libraryPlaylists.orEmpty())
+    val recent=collectHostSlice(emptyList<PlaylistItem>()){recentImports(it.libraryPlaylists)}
     var name by remember(state.id,state.owner,state.picked){mutableStateOf(state.name)}
     fun act(action:PlaylistImportAction){dispatch(DesktopCommand.PlaylistImport(action,state.id))}
     val keep=state.matches.count{it.chosen!=null}
@@ -99,12 +99,12 @@ internal fun recentImports(playlists:List<PlaylistItem>):List<PlaylistItem> =
             }
         }
         if(state.saved&&state.id.isNotBlank())item{
-            val account=LocalDesktopHost.current?.state?.collectAsState()?.value
+            val account=collectHostSlice<Pair<Boolean,AccountToken?>>(false to null){(it.accountState is AccountState.SignedIn) to it.accountToken}
             RiffSectionCard("Saved on this PC",tint=RiffSettingsHome.library) {
                 RiffText(state.name,style=RiffText.rowTitle)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
                     RiffButton("Open playlist",{dispatch(DesktopCommand.OpenPlaylistDetail(state.id))})
-                    if(account?.accountState is AccountState.SignedIn&&state.owner in setOf("guest",account.accountToken?.scope))RiffButton("Copy to YouTube Music",{account.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Copy(state.owner,state.id,it)))}})
+                    if(account.first&&state.owner in setOf("guest",account.second?.scope))RiffButton("Copy to YouTube Music",{account.second?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Copy(state.owner,state.id,it)))}})
                 }
             }
         }
