@@ -83,12 +83,15 @@ class WifiSyncEndToEndTest {
         private val socket = ServerSocket(0, 4, InetAddress.getLoopbackAddress())
         val port get() = socket.localPort
         private val sync = LaptopSync(SyncIdentity("laptop-e2e", "Desk"), window, phones, sessionFactory)
-        init {
-            thread(isDaemon = true) {
-                while (!socket.isClosed) runCatching { socket.accept() }.getOrNull()?.let { s -> thread(isDaemon = true) { serve(s) } }
+        @Volatile private var stopped = false
+        private val acceptor = thread(isDaemon = true) {
+            while (!socket.isClosed) runCatching { socket.accept() }.getOrNull()?.let { s ->
+                // On Linux a close() does not cancel an accept() already waiting, which can still take the next
+                // connection; a laptop that has stopped refuses it, as a real one that is gone would.
+                if (stopped) s.close() else thread(isDaemon = true) { serve(s) }
             }
         }
-        fun stop() = socket.close()
+        fun stop() { stopped = true; socket.close(); acceptor.join(2_000) }
 
         private fun serve(s: Socket) = s.use {
             val input = DataInputStream(s.getInputStream()); val output = s.getOutputStream()

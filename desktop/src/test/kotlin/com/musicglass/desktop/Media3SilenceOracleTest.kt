@@ -17,9 +17,13 @@ class Media3SilenceOracleTest {
  @Test fun realCachedMedia3BytecodeMatchesCountsAndPcmWithinOnePcm16Step(){
   val root=kotlin.io.path.createTempDirectory("riff-media3-oracle-").toFile()
   try{
+   // The desktop build resolves both AARs for this test (media3Oracle); the Gradle cache is the fallback for an IDE run.
+   val resolved=System.getProperty("riff.test.media3.aars").orEmpty().split(File.pathSeparator).filter(String::isNotBlank).map(::File)
    val cache=File(System.getenv("GRADLE_USER_HOME")?:File(System.getProperty("user.home"),".gradle").path,"caches/modules-2/files-2.1/androidx.media3")
    fun jar(module:String):File{
-    val aar=File(cache,"$module/1.11.1").walkTopDown().first{it.name=="$module-1.11.1.aar"}
+    val aar=resolved.firstOrNull{it.name=="$module-1.11.1.aar"}
+     ?:File(cache,"$module/1.11.1").walkTopDown().firstOrNull{it.name=="$module-1.11.1.aar"}
+     ?:fail("$module-1.11.1.aar was not resolved by the desktop build (media3Oracle) or found in the Gradle cache")
     val expected=if(module=="media3-exoplayer")"588592baec110837c33ce0c82bb76464203e6b0621177bbe5d88779001a6f1ed" else "50813cf219c7c93ed8a32a750891ca6d1280729ecf7a90c49567adacd67ef31b"
     assertEquals(expected,java.security.MessageDigest.getInstance("SHA-256").digest(aar.readBytes()).joinToString(""){"%02x".format(it)},"Use exactly the existing Gradle-pinned Android reference")
     val target=File(root,"$module.jar");ZipFile(aar).use{z->z.getInputStream(z.getEntry("classes.jar")).use{input->target.outputStream().use{input.copyTo(it)}}};return target

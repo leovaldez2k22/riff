@@ -299,6 +299,25 @@ tasks.register("verifyProviderJvm") {
     }
 }
 
+// Media3SilenceOracleTest runs Android's own silence-skipping bytecode as the reference. Its two AARs are resolved
+// here, test-only and non-transitive, so the test does not depend on the Android build having filled the Gradle cache
+// first (the desktop CI job never builds Android). Nothing from this configuration reaches the desktop app.
+val media3Oracle = configurations.create("media3Oracle") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+dependencies {
+    val media3 = libs.versions.media3.get()
+    add(media3Oracle.name, "androidx.media3:media3-exoplayer:$media3@aar")
+    add(media3Oracle.name, "androidx.media3:media3-common:$media3@aar")
+}
+tasks.test {
+    val aars = media3Oracle
+    inputs.files(aars).withPropertyName("media3OracleAars").withNormalizer(ClasspathNormalizer::class)
+    doFirst { systemProperty("riff.test.media3.aars", aars.files.joinToString(File.pathSeparator) { it.absolutePath }) }
+}
+
 
 
 sqldelight {
