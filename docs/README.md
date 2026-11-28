@@ -1,6 +1,6 @@
 # Documentation
 
-Updated 26 November 2026. Published release: 0.30.0 (36), Riff and Riff+, 9 November 2026. Working Android source: unreleased 0.40.0 (37), Android 11+ (API 30), shipping ahead of Riff for Windows with Wi-Fi sync hidden until the desktop app passes cross-device checks. Anything not listed under "Current" is a historical record, kept as written and marked as such at its top.
+Updated 28 November 2026. Published release: 0.40.0 (37), Riff, Riff+ and the first Riff for Windows (unsigned MSI), 28 November 2026, on Android 11+ (API 30), with Wi-Fi sync shown. Anything not listed under "Current" is a historical record, kept as written and marked as such at its top.
 
 ## Current
 
@@ -8,7 +8,7 @@ For people using Riff:
 
 - [Features and behavior](features.md)
 - [Privacy and permissions](privacy.md)
-- [Release notes for 0.30.0](release-notes-0.30.0.md) (published on GitHub, 9 November 2026), [for 0.21.0](release-notes-0.21.0.md) (published on GitHub, 6 November 2026), [for 0.20.0](release-notes-0.20.0.md) (published on GitHub, 31 October 2026), [for 0.10.0](release-notes-0.10.0.md) (published on GitHub, 24 October 2026) and the [changelog](../CHANGELOG.md)
+- [Release notes for 0.40.0](release-notes-0.40.0.md) (published on GitHub, 28 November 2026), [for 0.30.0](release-notes-0.30.0.md) (published on GitHub, 9 November 2026), [for 0.21.0](release-notes-0.21.0.md) (published on GitHub, 6 November 2026), [for 0.20.0](release-notes-0.20.0.md) (published on GitHub, 31 October 2026), [for 0.10.0](release-notes-0.10.0.md) (published on GitHub, 24 October 2026) and the [changelog](../CHANGELOG.md)
 - [Security policy](../SECURITY.md)
 
 For people building or changing it:
@@ -16,10 +16,10 @@ For people building or changing it:
 - [README](../README.md): build, phones, check lanes
 - [Contributing](../CONTRIBUTING.md), [release signing](release-signing.md), [0.20.0 handover](handover-0.20.0.md) (moved to another laptop on 30 October 2026; 0.20.0 was published on 31 October, and its laptop setup notes still apply)
 - [Dependency license inventory](dependency-license-inventory.md) and its [CSV](dependency-license-audit.csv); [third-party notices](../NOTICE.md); [asset provenance](../licenses/placeholder-art.md)
-- **0.40.0, the active work** (Automix overhaul → cache reduction → Wi-Fi sync [built, hidden for phone-first release] → misc fixes M1–M3 → startup speed → Android 11 support → Riff+ features, appearance, ringtone fix, auto-reopen and mobile-data loading):
+- **0.40.0, released 28 November** (Automix overhaul → cache reduction → Wi-Fi sync → misc fixes M1–M3 → startup speed → Android 11 support → Riff+ features, appearance, ringtone fix, auto-reopen and mobile-data loading):
   - [Automix audit and improvement plan](automix-audit-and-improvement-plan-2026-11-13.md) (13 November): closed for 0.40.0; 4.3 deferred, 4.4 accepted on 23 November. [Mixer design note](automix-mixer-design-note-2026-11-20.md) for 4.2
   - [Cache reduction plan](cache-reduction-plan-2026-11-13.md) (13 November): every stage committed and checked on the phone, 23 November (Stage 4's mobile-data cap reversed in Phase 1b, 24 November)
-  - [Wi-Fi sync and remote control plan](wifi-sync-and-remote-plan-2026-11-14.md) (14 November): phone Phases 1 to 4 committed, hidden until Riff for Windows finishes; the cross-device checks wait for the desktop's Tasks 14.1 to 14.4. [Touch remote plan](touch-remote-plan-2026-11-23.md) (23 November): both directions built into the protocol, inactive
+  - [Wi-Fi sync and remote control plan](wifi-sync-and-remote-plan-2026-11-14.md) (14 November): phone Phases 1 to 4 and the laptop side ship in 0.40.0, shown in every build; the 24 November live test stands for the cross-device checks (owner, 27 November). [Touch remote plan](touch-remote-plan-2026-11-23.md) (23 November): both directions built into the protocol, inactive
   - [Riff+ feature ideas: viability, work and size](riff-plus-feature-viability-2026-11-24.md) (24 November): eight surviving ideas plus appearance; all except plain-English lyric timing (#1) were approved and ship in 0.40.0
   - [Phone plan (moved into 0.40.0 except lyric timing)](phone-plan-after-0.40.0-2026-11-24.md) (24 November, updated 26 November): Phases S, 0, 1, 1b, 2, 3, 5, 6 and 7 (inactive) all ship in 0.40.0; only Phase 4 (plain-English lyric timing) stays out
   - [Misc fixes for 0.40.0](misc-fixes-0.40.0-2026-11-20.md): M1 to M3, closed and approved on 23 November; M3's source is the [mobile bug survey](quality/mobile-bug-survey-2026-11-20.md)
