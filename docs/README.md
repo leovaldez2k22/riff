@@ -1,6 +1,6 @@
 # Documentation
 
-Updated 7 November 2026. Published release: 0.21.0 (35). Working Android source: unreleased 0.30.0 (36). Anything not listed under "Current" is a historical record, kept as written and marked as such at its top.
+Updated 26 November 2026. Published release: 0.30.0 (36), Riff and Riff+, 9 November 2026. Working Android source: unreleased 0.40.0 (37), Android 11+ (API 30), shipping ahead of Riff for Windows with Wi-Fi sync hidden until the desktop app passes cross-device checks. Anything not listed under "Current" is a historical record, kept as written and marked as such at its top.
 
 ## Current
 
@@ -8,7 +8,7 @@ For people using Riff:
 
 - [Features and behavior](features.md)
 - [Privacy and permissions](privacy.md)
-- [Release notes for 0.21.0](release-notes-0.21.0.md) (published on GitHub, 6 November 2026), [for 0.20.0](release-notes-0.20.0.md) (published on GitHub, 31 October 2026), [for 0.10.0](release-notes-0.10.0.md) (published on GitHub, 24 October 2026) and the [changelog](../CHANGELOG.md)
+- [Release notes for 0.30.0](release-notes-0.30.0.md) (published on GitHub, 9 November 2026), [for 0.21.0](release-notes-0.21.0.md) (published on GitHub, 6 November 2026), [for 0.20.0](release-notes-0.20.0.md) (published on GitHub, 31 October 2026), [for 0.10.0](release-notes-0.10.0.md) (published on GitHub, 24 October 2026) and the [changelog](../CHANGELOG.md)
 - [Security policy](../SECURITY.md)
 
 For people building or changing it:
@@ -16,14 +16,23 @@ For people building or changing it:
 - [README](../README.md): build, phones, check lanes
 - [Contributing](../CONTRIBUTING.md), [release signing](release-signing.md), [0.20.0 handover](handover-0.20.0.md) (moved to another laptop on 30 October 2026; 0.20.0 was published on 31 October, and its laptop setup notes still apply)
 - [Dependency license inventory](dependency-license-inventory.md) and its [CSV](dependency-license-audit.csv); [third-party notices](../NOTICE.md); [asset provenance](../licenses/placeholder-art.md)
-- The active Android plan: [0.30.0 feature implementation](feature-implementation-plan-0.30.0-2026-11-07.md). The [excellence plan](RIFF_EXCELLENCE_IMPLEMENTATION_PLAN.md) is an earlier implementation record.
+- **0.40.0, the active work** (Automix overhaul → cache reduction → Wi-Fi sync [built, hidden for phone-first release] → misc fixes M1–M3 → startup speed → Android 11 support → Riff+ features, appearance, ringtone fix, auto-reopen and mobile-data loading):
+  - [Automix audit and improvement plan](automix-audit-and-improvement-plan-2026-11-13.md) (13 November): closed for 0.40.0; 4.3 deferred, 4.4 accepted on 23 November. [Mixer design note](automix-mixer-design-note-2026-11-20.md) for 4.2
+  - [Cache reduction plan](cache-reduction-plan-2026-11-13.md) (13 November): every stage committed and checked on the phone, 23 November (Stage 4's mobile-data cap reversed in Phase 1b, 24 November)
+  - [Wi-Fi sync and remote control plan](wifi-sync-and-remote-plan-2026-11-14.md) (14 November): phone Phases 1 to 4 committed, hidden until Riff for Windows finishes; the cross-device checks wait for the desktop's Tasks 14.1 to 14.4. [Touch remote plan](touch-remote-plan-2026-11-23.md) (23 November): both directions built into the protocol, inactive
+  - [Riff+ feature ideas: viability, work and size](riff-plus-feature-viability-2026-11-24.md) (24 November): eight surviving ideas plus appearance; all except plain-English lyric timing (#1) were approved and ship in 0.40.0
+  - [Phone plan (moved into 0.40.0 except lyric timing)](phone-plan-after-0.40.0-2026-11-24.md) (24 November, updated 26 November): Phases S, 0, 1, 1b, 2, 3, 5, 6 and 7 (inactive) all ship in 0.40.0; only Phase 4 (plain-English lyric timing) stays out
+  - [Misc fixes for 0.40.0](misc-fixes-0.40.0-2026-11-20.md): M1 to M3, closed and approved on 23 November; M3's source is the [mobile bug survey](quality/mobile-bug-survey-2026-11-20.md)
+  - [Playback startup speed plan](playback-startup-speed-plan-2026-11-25.md) (25 November): Phases 1–5 implemented for 0.40.0 (including HTTP/3 streaming on Android 12+)
+  - [Android 11 support handoff](handoff-android-11-2026-11-06.md) (6 November, updated 25–26 November): API 30 support back in 0.40.0, emulator lanes passing on API 30, 31, 33 and 36 for both editions
+  - [Kyant liquid glass analysis](kyant-liquid-glass-integration-analysis-2026-11-11.md) and the [consolidated audit and roadmap](consolidated-audit-and-implementation-roadmap-2026-11-11.md) (11 November); [5.7 proposals](proposals-5.7-2026-11-12.md)
+  - [0.40.0 release notes](release-notes-0.40.0.md)
+  - The desktop app's plan is `PLAN.md` on branch `desktop/foundation` (worktree `.claude/worktrees/desktop`), with its 0.40.0 plan at `docs/desktop/release-0.40.0-plan-2026-11-14.md` there
+- Records of 0.30.0 (released): [0.30.0 feature implementation](feature-implementation-plan-0.30.0-2026-11-07.md). The [excellence plan](RIFF_EXCELLENCE_IMPLEMENTATION_PLAN.md) is an earlier implementation record.
 - [Riff and Riff+: the split plan](riff-plus-split-plan-2026-11-07.md): two editions from one codebase, what goes where, switching, release and checks, in stages; implementation and gate evidence are recorded in its log. Decisions behind it: [feature picks, 6 November](feature-picks-2026-11-06.md)
 - [Riff 0.30.0 feature implementation plan](feature-implementation-plan-0.30.0-2026-11-07.md): Phase 0 split prerequisite, 24 feature designs, owner decisions and phased verification.
 - [Implementation handoff](handoff-0.30.0-implementation-2026-11-07.md), with the implementation logs taking precedence after work resumed
-- [Unreleased 0.30.0 development notes](release-notes-0.30.0.md)
 - [Handoff for the feature plans of 0.30.0](handoff-feature-plans-2026-11-07.md): everything decided on 6–7 November, for the AI that writes the next plan
-- [Cache reduction plan](cache-reduction-plan-2026-11-13.md) (13 November 2026): the owner's ten picks for keeping less cached audio and artwork, in stages; plan only, not started
-- [Wi-Fi sync and remote control plan](wifi-sync-and-remote-plan-2026-11-14.md) (14 November 2026): phone and laptop pair on the same Wi-Fi to sync Riff's data, hand off playback and control each other; ships in 0.40.0 with the desktop app; queued after the Automix overhaul and cache reduction, not started
 - [Idle playback investigation and implementation plan](idle-playback-investigation-plan-2026-11-01.md): signed-in mini-player resume after ten minutes, evidence, staged fixes and device acceptance
 - [Owner's bug batch, 5 November](quality/owner-bug-batch-2026-11-05.md): search, Encore artists and pill, adaptive fade, sleep timer, guest-title lyrics, QQ's heading.
 - [Android startup and warm-resume audit/fixes](quality/playback-startup-warm-resume-2026-11-04.md): pipeline, reference research, hypothesis verdicts, implementation and verification
