@@ -96,7 +96,9 @@ class OwnerFeaturesDeviceTest {
             val again = SpeedDialPins(app)
             assertEquals(listOf("fxpinsong01", "fxpinepis01", "MPREb_fxpin01"), again.cards.map { it.key() })
 
-            val feed = (1..4).map { ProviderHomeCard("Feed Song $it", "Fixture Artist", null, videoId = "fxfeedsng0$it") }
+            // Six tiles: one page even on a narrow (< 340 dp) screen, where the speed dial has two columns (CI's default
+            // emulator); a seventh would sit on page two, which the pager does not compose.
+            val feed = (1..3).map { ProviderHomeCard("Feed Song $it", "Fixture Artist", null, videoId = "fxfeedsng0$it") }
             val cards = withSpeedDialPins(again.cards, listOf(feed[0], song) + feed.drop(1))
             compose.setContent { RiffTheme { Box(Modifier.fillMaxSize().background(Color.Black)) {
                 HomeSpeedDial(cards, again.cards.mapTo(HashSet()) { it.key() }) {}
@@ -108,7 +110,7 @@ class OwnerFeaturesDeviceTest {
             fun place(title: String) = compose.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().single()
                 .boundsInRoot.let { it.top to it.left }
             val order = (listOf(song, episode, album) + feed).map { it.title }.sortedWith(compareBy({ place(it).first }, { place(it).second }))
-            assertEquals(listOf("Pinned Song", "Pinned Episode", "Pinned Album", "Feed Song 1", "Feed Song 2", "Feed Song 3", "Feed Song 4"), order)
+            assertEquals(listOf("Pinned Song", "Pinned Episode", "Pinned Album", "Feed Song 1", "Feed Song 2", "Feed Song 3"), order)
 
             (1..SPEED_DIAL_PIN_LIMIT - 3).forEach { assertTrue(again.pin(ProviderHomeCard("Fill $it", "", null, videoId = "fxpinfill%02d".format(it)))) }
             assertFalse("every tile is pinned", again.pin(ProviderHomeCard("One more", "", null, videoId = "fxpinmore01")))
