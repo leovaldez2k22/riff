@@ -12,6 +12,8 @@ Riff is an independent personal project and is not affiliated with Google or You
 
 **Riff 0.30.0** (version code 36) is the latest release, published on 9 November 2026: [download it from GitHub Releases](https://github.com/leovaldez2k22/riff/releases/tag/v0.30.0) and read the [release notes](docs/release-notes-0.30.0.md). It comes in two free editions, `riff-0.30.0.apk` (**Riff**, about 10 MB) and `riff-plus-0.30.0.apk` (**Riff+**, about 123 MB, with Automix, the app equalizer, Sing and more); installing one replaces the other. Android 12 or later, 64-bit ARM. Both are signed with the same certificate as 0.20.0 and 0.21.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so either **updates 0.20.0 or 0.21.0 in place** and keeps downloads, the queue and settings. If you use Automix or the equalizer, choose Riff+. Neither installs over 0.10.0 or earlier, which used an older certificate: uninstall the old app first. From 0.10.0, Backup on this phone keeps your data in Documents/Riff Backup and Riff offers to restore it; downloads are lost. Earlier releases: [0.21.0](docs/release-notes-0.21.0.md) (6 November 2026), [0.20.0](docs/release-notes-0.20.0.md) (31 October 2026) and 0.10.0 (24 October 2026).
 
+**Riff for Windows** (first release with 0.40.0): the desktop app, for Windows 10 22H2 or later on x64. It installs per user from the MSI on the GitHub release and keeps its data in `%LOCALAPPDATA%\Riff\stable\`. It pairs with the phone over the same Wi-Fi; no cloud account is involved.
+
 This repository continues the project under **leovaldez2k22** with its Git history. Older documents may name earlier accounts.
 
 ## The two editions
