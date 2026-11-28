@@ -2,6 +2,10 @@ import java.util.Base64
 import java.nio.file.Files
 import java.io.File
 import java.security.MessageDigest
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 plugins {
     kotlin("jvm")
     alias(libs.plugins.compose.compiler)
@@ -396,15 +400,66 @@ tasks.register<JavaExec>("windowsPlatformAcceptance") {
 }
 
 tasks.named("nativeAudioTest") { dependsOn(buildDesktopNative) }
+// App size prep (Track 4): strip debug symbols, headers, man pages and use zip-9 compression in jlink.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
+    freeArgs.addAll("--strip-debug", "--no-header-files", "--no-man-pages", "--compress=zip-9")
+}
 tasks.matching { it.name == "createDistributable" }.configureEach {
     dependsOn(buildDesktopNative,buildWindowsNative)
     // A release image and a test image share one output folder, so switching kinds must rebuild it.
     inputs.property("riffAcceptanceImage", acceptanceImage)
+    inputs.property("stripNonWinX64Jars", true)
     inputs.dir(layout.buildDirectory.dir("native"))
     inputs.files(rootProject.file("licenses/CPPWINRT-MIT.txt"),rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"),rootProject.file("LICENSE"),rootProject.file("native/riff-audio/README.md"),rootProject.file("native/riff-audio/dependencies.json"))
     doLast {
         val image = layout.buildDirectory.dir("compose/binaries/main/app/Riff").get().asFile
         val appDir = image.resolve("app")
+        // App size prep (Track 4): strip non-Windows-x64 native binaries from onnxruntime, sqlite-jdbc, and jna JARs.
+        fun stripJarEntries(jar: File, keep: (String) -> Boolean, requiredEntry: String) {
+            val tmp = File(jar.parentFile, jar.name + ".stripped.tmp")
+            var keptRequired = false
+            ZipFile(jar).use { src ->
+                ZipOutputStream(tmp.outputStream().buffered()).use { dst ->
+                    dst.setLevel(Deflater.BEST_COMPRESSION)
+                    val entries = src.entries()
+                    while (entries.hasMoreElements()) {
+                        val e = entries.nextElement()
+                        val name = e.name
+                        if (!keep(name)) continue
+                        if (name == requiredEntry) keptRequired = true
+                        val outEntry = ZipEntry(name).apply { time = e.time }
+                        dst.putNextEntry(outEntry)
+                        if (!e.isDirectory) src.getInputStream(e).use { it.copyTo(dst) }
+                        dst.closeEntry()
+                    }
+                }
+            }
+            check(keptRequired) { "Expected Windows-x64 native entry '$requiredEntry' missing after stripping ${jar.name}" }
+            if (!jar.delete() || !tmp.renameTo(jar)) {
+                tmp.copyTo(jar, overwrite = true)
+                tmp.delete()
+            }
+        }
+        val jnaNativeDir = Regex("^com/sun/jna/(?:win32|darwin|linux|sunos|freebsd|openbsd|dragonflybsd|aix|netbsd)[^/]*/.*")
+        appDir.listFiles { f -> f.isFile && f.extension == "jar" }?.forEach { jar ->
+            when {
+                jar.name.startsWith("onnxruntime-") -> stripJarEntries(
+                    jar,
+                    keep = { name -> !name.startsWith("ai/onnxruntime/native/") || name.startsWith("ai/onnxruntime/native/win-x64/") },
+                    requiredEntry = "ai/onnxruntime/native/win-x64/onnxruntime.dll",
+                )
+                jar.name.startsWith("sqlite-jdbc-") -> stripJarEntries(
+                    jar,
+                    keep = { name -> !name.startsWith("org/sqlite/native/") || name.startsWith("org/sqlite/native/Windows/x86_64/") },
+                    requiredEntry = "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll",
+                )
+                jar.name.startsWith("jna-") && !jar.name.startsWith("jna-platform-") -> stripJarEntries(
+                    jar,
+                    keep = { name -> !jnaNativeDir.matches(name) || name.startsWith("com/sun/jna/win32-x86-64/") },
+                    requiredEntry = "com/sun/jna/win32-x86-64/jnidispatch.dll",
+                )
+            }
+        }
         copy {
             from(layout.buildDirectory.dir("native"))
             include("riff_webview.dll", "WebView2Loader.dll", "riff_windows.dll", "riff_audio.dll", "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll")
