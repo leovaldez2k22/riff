@@ -92,12 +92,12 @@ Blends are planned more carefully and sound smoother:
 
 ## Candidate
 
-Built on 26 November 2026 from commit aec48cc5 in a clean worktree with `scripts/build-release-candidate.ps1 -Offline`: unit tests, release lint, both release builds and their content checks passed, and the PR lane on the same commit passed (`pr-rc-0.40.0-20261126T1730`). Signed with the certificate above.
+Built on 28 November 2026 (rc2) from commit c41d00c4 on branch `phone-0.40.0-rc2` in a clean worktree with `scripts/build-release-candidate.ps1 -Offline`. That branch merges the desktop work (`desktop/foundation`, merge 2029e330) and fixes the flaky search-history test. Unit tests, release lint, both release builds and their content checks passed. The PR lane passed on the same code (`pr-20261128T122807Z`, run before the test fix was committed) and on the merge alone (`pr-rc2-0.40.0-20261128T1631`). Signed with the certificate above. This replaces the 26 November candidate from aec48cc5, which kept Wi-Fi sync hidden.
 
 | File | Package, version | Size | SHA-256 |
 |---|---|---:|---|
-| `riff-0.40.0.apk` (Riff) | `com.musicglass.personal`, 0.40.0 (37) | 10,784,004 bytes (10.3 MiB) | `427b7fdb323d59e6eb9d7114c79629a9695f34b33e26eb3ba6b4b7b9edbcb46f` |
-| `riff-plus-0.40.0.apk` (Riff+) | `com.musicglass.personal`, 0.40.0 (37) | 134,967,290 bytes (128.7 MiB) | `a43e2f47fcbb15718a31265267255d9d95a24a3509050e5307baca1e10fc91aa` |
+| `riff-0.40.0.apk` (Riff) | `com.musicglass.personal`, 0.40.0 (37) | 10,869,348 bytes (10.4 MiB) | `11a4a257c73e29dadde180820f8fc57e12e1a4aca61a033d9101e717a126ab12` |
+| `riff-plus-0.40.0.apk` (Riff+) | `com.musicglass.personal`, 0.40.0 (37) | 135,052,634 bytes (128.8 MiB) | `0c8ea766db4d851d0dbc4873cdc8853cd549b1e46ac29fe5809bbf99afdfefd7` |
 | `riff-0.40.0-source.zip` | the corresponding source, as tagged `v0.40.0` | | in `SHA256SUMS.txt` (the archive holds these notes, so it cannot list itself) |
 
 ## Verifying a package
