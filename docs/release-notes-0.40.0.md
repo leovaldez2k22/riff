@@ -83,7 +83,7 @@ Blends are planned more carefully and sound smoother:
 
 ## Known limits
 
-- **Wi-Fi sync and remote control need Riff for Windows**, and have been tested against a stand-in laptop on the PC, not yet between a real phone and laptop.
+- **Wi-Fi sync and remote control need Riff for Windows**, and were tested live between a phone and a laptop on 24 November 2026 (pairing, moving playback, remote control and lyrics). Forgetting and re-pairing, backup and restore, and phone hotspots were not checked for this release.
 - **Running mode has not been tried on a real run.** It was built and tested on the PC, and needs the Physical activity permission.
 - **Not yet tried on a phone:** Riff opening again by itself after an in-app update. If Android does not allow it, the **Update installed** notification opens Riff.
 - **Android 11 has been tested on emulators only** (Riff on Android 11, 12, 13 and 16; Riff+ on Android 11 and 16); no Android 11 phone was available. Cast and Bluetooth call detection on Android 11 are untried.
