@@ -1,0 +1,122 @@
+package com.musicglass.desktop
+
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Box
+import com.musicglass.desktop.sync.toSyncSong
+
+internal data class ActionContext(
+    val dispatch:(DesktopCommand)->Unit,
+    val queueEntryId:String?=null,val queueRevision:Long=0,
+    val onChoosePlaylist:(()->Unit)?=null,
+    val saved:Boolean?=null,
+    val neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),val accountToken:AccountToken?=null,
+    val copyText:((String)->Unit)?=null,
+    val accountConnected:Boolean=false,val accountLiked:Boolean?=null,val downloaded:Boolean=false,
+    val connectedPhones:List<com.musicglass.desktop.sync.PairedPhoneRecord> = emptyList(),
+)
+
+/**
+ * Only actions backed by a real, scoped host operation are offered. "Add to queue" plays next, as
+ * Android's single-song action does (`enqueueNext`): after the current song and earlier picks (QueueOrder.nextSlot).
+ */
+internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> = buildList {
+    if(song.available) {
+        add(MenuAction("play","Play",RiffIcons.Play,"Enter") {
+            context.dispatch(context.queueEntryId?.let{DesktopCommand.PlayQueueEntry(it,context.queueRevision)}?:DesktopCommand.PlayTrack(song))
+        })
+        add(MenuAction("queue","Add to queue",RiffIcons.Queue){context.dispatch(DesktopCommand.AddTrackToQueue(song))})
+        val syncSong = song.toSyncSong()
+        if (syncSong != null && context.connectedPhones.isNotEmpty()) {
+            context.connectedPhones.forEach { phone ->
+                add(MenuAction("play-on:${phone.id}", "Play on ${phone.name}", RiffIcons.Play) {
+                    context.dispatch(DesktopCommand.WifiSync(com.musicglass.desktop.sync.WifiSyncAction.SendRemote(phone.id, com.musicglass.sync.RemoteCommand.PlayOn(listOf(syncSong)))))
+                })
+                add(MenuAction("queue-on:${phone.id}", "Add to ${phone.name}'s queue", RiffIcons.Queue) {
+                    context.dispatch(DesktopCommand.WifiSync(com.musicglass.desktop.sync.WifiSyncAction.SendRemote(phone.id, com.musicglass.sync.RemoteCommand.AddToQueue(listOf(syncSong)))))
+                })
+            }
+        }
+    }
+
+    val token=context.accountToken
+    val remote=context.accountConnected&&token!=null&&song.accountVideoId()!=null&&!song.isLive&&!song.isEpisode&&song.scope in setOf("local","guest",token.scope)
+    // Night 27 November 2026: a live station is not saved on this PC (it has no length and plays only from its stream).
+    if(remote||(song.scope in setOf("local","guest")&&!song.isLive))add(MenuAction("save",if(remote)if(context.accountLiked==true)"Unlike on YouTube Music"else"Like on YouTube Music"else when(context.saved){true->"Remove local save";false->"Save locally";null->"Save on this PC"},RiffIcons.Library,"Ctrl+L") {
+        // Overnight wireframe, 22 November 2026: "Toggle saved locally" was cut short beside its shortcut. Unknown state saves only.
+        context.dispatch(if(remote)DesktopCommand.AccountWrite(AccountWriteAction.Like(song,context.accountLiked!=true,checkNotNull(token)))else DesktopCommand.ToggleSavedTrack(song,onlySave=context.saved==null))
+    })
+    if(remote)add(MenuAction("account-playlist","Add to playlist (account)",RiffIcons.Add){context.dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(song),checkNotNull(token))))})
+    context.onChoosePlaylist?.takeIf{!song.scope.startsWith("account_")||context.accountToken?.scope==song.scope}?.let {choose->add(MenuAction("playlist","Add to playlist",RiffIcons.Add,run=choose))}
+    if(canDownloadSong(song))
+        add(MenuAction("download","Download song",RiffIcons.Download){context.dispatch(DesktopCommand.DownloadTrack(song))})
+    if(context.downloaded&&!song.isEpisode&&!song.isLive&&song.scope in setOf("local","guest")){
+        add(MenuAction("m4a","Export as M4A",RiffIcons.Download){context.dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))})
+        add(MenuAction("save-clip","Save a clip",RiffIcons.Download){
+            val cut = clipFirstCut(song.durationMs)
+            val suggested = clipFileName(song.title, song.artist, cut, "m4a")
+            javax.swing.SwingUtilities.invokeLater {
+                val chooser = javax.swing.JFileChooser().apply {
+                    dialogTitle = "Save audio clip"
+                    selectedFile = java.io.File(suggested)
+                }
+                if (chooser.showSaveDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                    context.dispatch(DesktopCommand.SaveClip(song, chooser.selectedFile, cut, fade = false))
+                }
+            }
+        })
+    }
+    if(!song.isEpisode&&!song.isLive&&(context.downloaded||song.sourcePath!=null)){
+        add(MenuAction("sounds-like","Sounds like this",RiffIcons.GraphicEq){context.dispatch(DesktopCommand.SoundsLikeThis(song))})
+    }
+    if(song.album.isNotBlank())add(MenuAction("album","View album",RiffIcons.Library){context.dispatch(DesktopCommand.OpenSongAlbum(song))})
+    if(song.artist.isNotBlank())add(MenuAction("artist","View artist",RiffIcons.Podcasts){context.dispatch(DesktopCommand.OpenSongArtist(song))})
+    if(song.title.isNotBlank() && song.artist.isNotBlank())add(MenuAction("background","About this song",RiffIcons.Open){context.dispatch(DesktopCommand.OpenSongBackground(song))})
+    addAll(songLinkActions(song,context.copyText))
+    val ytId = song.accountVideoId()
+    if (ytId != null && !song.isLive) {
+        add(MenuAction("not-interested", "Not interested", RiffIcons.RemoveCircle) {
+            context.dispatch(
+                DesktopCommand.AccountWrite(
+                    AccountWriteAction.NotInterested(
+                        entry = NotInterestedEntry(key = ytId, title = song.title, subtitle = song.artist, artworkUrl = song.artworkUrl, song = true),
+                        expected = context.accountToken,
+                    ),
+                ),
+            )
+        })
+    }
+    addAll(neverPlayActions(song,context.neverPlay,context.accountToken,context.dispatch))
+    context.queueEntryId?.let {id->add(MenuAction("remove","Remove from queue",RiffIcons.Close,"Delete"){context.dispatch(DesktopCommand.RemoveQueueEntry(id))})}
+}
+
+@Composable internal fun RiffSongContextMenu(song:SongItem,extraActions:List<MenuAction> = emptyList(),selectionKey:String=songSelectionKey(song),openRequests:Int=0,requestAnchor:androidx.compose.ui.geometry.Rect?=null,content:@Composable ()->Unit) {
+    val host=LocalDesktopHost.current
+    if(host==null){content();return}
+    var choosing by remember {mutableStateOf(false)}
+    Box {
+        // Lag audit, 27 November 2026: the host state is read and the actions built only while this menu is open.
+        RiffLazyContextMenu(openRequests,requestAnchor,{songMenuActions(host,song,extraActions,selectionKey){choosing=true}},content)
+        if(choosing)PlaylistChooser(song,{choosing=false},host::dispatch)
+    }
+}
+
+@Composable private fun songMenuActions(host:DesktopHost,song:SongItem,extraActions:List<MenuAction>,selectionKey:String,choose:()->Unit):List<MenuAction> {
+    val selection=LocalRowSelection.current
+    val selectionActions=if(selection==null)emptyList()else listOf(MenuAction("select",if(selectionKey in selection.selected)"Unselect"else"Select"){selection.toggle(selectionKey)})
+    val observedToken by host.accounts.token.collectAsState()
+    val snapshot by host.state.collectAsState();val token=snapshot.accountToken?:observedToken
+    val copy=rememberSongLinkCopy(host::dispatch)
+    return songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=snapshot.neverPlayEntries,accountToken=token,accountConnected=canLikeOnAccount(song,snapshot),accountLiked=snapshot.accountLikes[song.accountVideoId()]?:if((snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items.orEmpty().any{it.videoId==song.accountVideoId()})true else null,
+        downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},copyText=copy,saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null,
+        connectedPhones=snapshot.wifiSync.pairedPhones.filter{it.id in snapshot.wifiSync.connectedPhoneIds}))+selectionActions+extraActions
+}
+
+/** Provider collections offer only their working browse operation; tracks use the song menu. */
+@Composable internal fun RiffProviderCardContextMenu(card:ProviderHomeCard,extraActions:List<MenuAction> = emptyList(),owner:String=com.musicglass.data.Scopes.GUEST,content:@Composable ()->Unit) {
+    val host=LocalDesktopHost.current
+    if(host==null){content();return}
+    if(card.videoId!=null)RiffSongContextMenu(card.song(owner),extraActions,content=content)
+    else RiffContextMenu(listOfNotNull(card.browseId?.let {id->
+        MenuAction("open","Open collection",RiffIcons.Open){host.dispatch(DesktopCommand.BrowseProvider(id,accountScope=owner.takeIf{it.startsWith("account_")}))}
+    })+extraActions,content=content)
+}

@@ -1,0 +1,43 @@
+package com.musicglass.desktop
+
+import com.musicglass.data.*
+import com.musicglass.data.encore.*
+import java.time.*
+import kotlinx.coroutines.*
+
+/** Derived lists only: ranking runs on a separate read-only snapshot, never the playback writer. */
+internal class EncoreMixController(private val host:HostContext) {
+    private val cache=EncoreMixCache()
+    private var job:Job?=null
+    private var generation=0L
+    fun accountChanged(){job?.cancel();generation++;cache.clear();host.mutableState.value=host.snapshot.copy(encoreMixes=emptyList())}
+    fun load():Unit=with(host){
+        val authority=library?:return
+        job?.cancel();val ticket=++generation;val token=accounts.token.value
+        val blocks=snapshot.neverPlayEntries.toList();val privacy=snapshot.historyPrivacy
+        val scopes=listOf(token.scope,Scopes.LOCAL).distinct()
+        fun current()=snapshot.running&&accounts.isCurrent(token)&&ticket==generation&&snapshot.neverPlayEntries==blocks&&snapshot.historyPrivacy==privacy
+        job=scope.launch(Dispatchers.IO){
+            try {
+                val zone=ZoneId.systemDefault();val now=ZonedDateTime.now(zone)
+                val genresOn=privacy.genreLookup
+                val value=EncoreRepository(EncoreReadDatabase(authority.store)).use{repository->
+                    repository.database().snapshot {
+                        val key=EncoreMixKey(scopes,now.toLocalDate(),DayPart.of(now.hour),zone,repository.historyStart(scopes),genresOn,
+                            scopes.map{owner->repository.database().read("SELECT epoch FROM history_epoch WHERE scope=?",arrayOf(owner)){c->if(c.moveToFirst())c.getLong(0)else 0L}},blocks)
+                        ensureActive()
+                        cache.load(key){
+                            EncoreMixer(repository.database(),scopes,now.toLocalDate(),now.hour,zone,
+                                {names->if(genresOn)authority.genres.cached(scopes,names)else emptyMap()},
+                                {song->neverPlayBlocks(song,blocks)},
+                                {id->scopes.firstNotNullOfOrNull{authority.store.get(it,id)}?.takeIf{it.sourceKind=="youtube"&&it.id.startsWith("youtube:")&&!it.isEpisode&&it.available}?.let(authority::song)?.takeIf{neverPlayVideoId(it)?.matches(Regex("[A-Za-z0-9_-]{11}"))==true}}
+                            ).build().also{ensureActive()}
+                        }
+                    }
+                }
+                enqueue{if(current())mutableState.value=snapshot.copy(encoreMixes=value)}
+            }catch(cancel:CancellationException){throw cancel}
+            catch(_:Exception){enqueue{if(current())mutableState.value=snapshot.copy(encoreMixes=emptyList())}}
+        }
+    }
+}

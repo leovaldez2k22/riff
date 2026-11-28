@@ -1,0 +1,231 @@
+package com.musicglass.desktop
+
+import kotlinx.coroutines.*
+
+/**
+ * Task 13.12 (D34): radio keeps ONE seed for a single-song queue and extends it strictly with that seed's
+ * continuation tokens (never reseeding from the tail), buffers surplus candidates across rounds, supports on-demand
+ * scroll-to-end extension up to [RADIO_QUEUE_LIMIT] (Q18-096), and announces [NO_MORE_RECOMMENDATIONS] at the last page.
+ */
+internal class RadioContinuation(private val host: HostContext) {
+    private var job: Job? = null
+    private var lastKey: String? = null
+    private var attemptedAt = 0L
+    /** Video ids Refresh suggestions took out; later rounds do not bring them back. */
+    private val excluded = mutableSetOf<String>()
+    /** The single seed video id for the active radio queue, or null if this queue is not a single-song radio. */
+    internal var activeSeed: String? = null
+        private set
+    private var seedEntryId: String? = null
+    private var continuation: String? = null
+    private var ended = false
+    private var singleSongQueue = true
+    private var generation = 0L
+    private val candidates = ArrayDeque<SongItem>()
+    /** The account the active radio's songs play under ([radioOwner] of its seed). */
+    private var seedOwner = com.musicglass.data.Scopes.GUEST
+
+    /** Called when a new queue replaces the previous one. Only a 1-song queue seeds automatic radio (D34). */
+    fun onQueueReplaced(entries: List<QueueEntry>) {
+        generation++
+        job?.cancel(); job = null; lastKey = null; attemptedAt = 0L
+        excluded.clear(); candidates.clear(); continuation = null; ended = false
+        if (entries.size == 1 && !entries[0].song.isLive) {
+            singleSongQueue = true
+            activeSeed = radioSeed(entries[0])
+            seedEntryId = entries[0].queueId
+            seedOwner = radioOwner(entries[0])
+        } else {
+            singleSongQueue = false
+            activeSeed = null
+            seedEntryId = null
+        }
+    }
+
+    fun maybeExtend() = extend(onDemand = false)
+
+    /** Q18-096: called when the listener scrolls to the end of the queue; extends up to [RADIO_QUEUE_LIMIT]. */
+    fun extendOnDemand() = extend(onDemand = true)
+
+    private fun ensureInitialSeed(entries: List<QueueEntry>) {
+        if (!singleSongQueue) return
+        if (activeSeed == null) {
+            if (entries.size == 1 && !entries[0].song.isLive) {
+                activeSeed = radioSeed(entries[0])
+                seedEntryId = entries[0].queueId
+                seedOwner = radioOwner(entries[0])
+            } else {
+                singleSongQueue = false
+            }
+            return
+        }
+        // If the original single-song seed entry left the queue completely, stop extending the old radio.
+        val id = seedEntryId
+        if (id != null && entries.none { it.queueId == id }) {
+            activeSeed = null; seedEntryId = null; continuation = null; ended = false; candidates.clear(); singleSongQueue = false
+        }
+    }
+
+    private fun drainBuffered(entries: List<QueueEntry>, blocked: List<com.musicglass.data.NeverPlayEntry>, wanted: Int): List<QueueEntry> {
+        if (wanted <= 0 || candidates.isEmpty()) return emptyList()
+        val knownIds = entries.mapNotNull(::radioSeed).toMutableSet().apply { addAll(excluded) }
+        val knownRecordings = entries.map { queueRecordingKey(it.song.title, it.song.artist, radioSeed(it) ?: it.song.id) }.toMutableSet()
+        val picked = mutableListOf<QueueEntry>()
+        while (picked.size < wanted && candidates.isNotEmpty()) {
+            val song = candidates.removeFirst()
+            val vid = song.playbackSource.removePrefix("youtube:")
+            val recKey = queueRecordingKey(song.title, song.artist, vid)
+            if (vid in knownIds || recKey in knownRecordings || neverPlayBlocks(song, blocked)) continue
+            knownIds += vid; knownRecordings += recKey
+            picked += QueueEntry(song = song, automatic = true)
+        }
+        return picked
+    }
+
+    private fun extend(onDemand: Boolean): Unit = with(host) {
+        if (!snapshot.running) return
+        if (!onDemand && snapshot.repeatMode != RepeatMode.Off) return
+        val entries = snapshot.queueEntries
+        ensureInitialSeed(entries)
+        val seed = activeSeed ?: return
+        val index = entries.indexOfFirst { it.queueId == snapshot.currentEntryId }
+        val remaining = if (index < 0) entries.size else entries.lastIndex - index
+        if (!radioShouldExtend(onDemand, ready = index >= 0, playing = snapshot.playWhenReady, remaining = remaining, size = entries.size, busy = job?.isActive == true)) return
+        val wanted = radioAdditions(entries.size, onDemand)
+        if (wanted <= 0) return
+
+        // Serve from buffered candidates first without a network round-trip.
+        val buffered = drainBuffered(entries, snapshot.neverPlayEntries, wanted)
+        if (buffered.isNotEmpty()) {
+            commitQueue(entries + buffered)
+            return
+        }
+        if (ended) {
+            if (onDemand) mutableState.value = snapshot.copy(notificationMessage = NO_MORE_RECOMMENDATIONS)
+            return
+        }
+
+        val token = accounts.token.value
+        val revision = snapshot.queueRevision
+        val gen = generation
+        val cursor = continuation
+        val key = "${token.scope}:$seed:${cursor.orEmpty()}:$revision:$onDemand"
+        if (!onDemand && lastKey == key && System.currentTimeMillis() - attemptedAt < 60_000) return
+        lastKey = key; attemptedAt = System.currentTimeMillis()
+
+        val knownSnapshot = entries
+        val blockedSnapshot = snapshot.neverPlayEntries
+        val skipSnapshot = excluded.toSet()
+        val owner = seedOwner
+
+        job = tracked {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    var currentCursor = cursor
+                    var pages = 0
+                    var fresh = emptyList<SongItem>()
+                    var hitEnd = false
+                    while (fresh.isEmpty() && pages < 3) {
+                        pages++
+                        val page = request(seed, currentCursor)
+                        fresh = radioCandidates(page.cards, knownSnapshot, blockedSnapshot, skipSnapshot, owner)
+                        val next = page.next?.takeUnless { it == currentCursor }
+                        currentCursor = next
+                        if (next == null) { hitEnd = true; break }
+                    }
+                    enqueue {
+                        if (!snapshot.running || gen != generation || !accounts.isCurrent(token) || snapshot.queueRevision != revision) return@enqueue
+                        continuation = currentCursor
+                        candidates.addAll(fresh)
+                        val additions = drainBuffered(snapshot.queueEntries, snapshot.neverPlayEntries, radioAdditions(snapshot.queueEntries.size, onDemand))
+                        if (additions.isNotEmpty()) {
+                            if (hitEnd && candidates.isEmpty()) ended = true
+                            commitQueue(snapshot.queueEntries + additions)
+                        } else if (hitEnd) {
+                            ended = true
+                            mutableState.value = snapshot.copy(notificationMessage = NO_MORE_RECOMMENDATIONS)
+                        }
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    /**
+     * Owner, 13 Nov: the queue's refresh button. The autoplay entries after the song playing go; the ones the user
+     * chose stay where they are. A fresh batch follows, seeded by the song playing now, keeping its continuation.
+     */
+    fun refresh(): Unit = with(host) {
+        if (!snapshot.running) return
+        val entries = snapshot.queueEntries
+        val current = entries.indexOfFirst { it.queueId == snapshot.asPresented().currentEntryId }
+        if (current < 0) return
+        val entry = entries[current]
+        if (entry.song.isLive) return
+        val seed = radioSeed(entry) ?: return
+        if (seed != activeSeed) excluded.clear()
+        generation++
+        job?.cancel(); job = null; lastKey = null; attemptedAt = 0L
+        singleSongQueue = true
+        activeSeed = seed
+        seedEntryId = entry.queueId
+        seedOwner = radioOwner(entry)
+        continuation = null
+        ended = false
+        candidates.clear()
+
+        val removed = entries.drop(current + 1).filter { it.automatic }
+        removed.forEach { song -> radioSeed(song)?.let(excluded::add) }
+        val kept = entries.take(current + 1) + entries.drop(current + 1).filterNot { it.automatic }
+        if (removed.isNotEmpty()) commitQueue(kept)
+
+        val known = snapshot.queueEntries
+        val blocked = snapshot.neverPlayEntries
+        val skip = excluded.toSet()
+        val owner = seedOwner
+        val token = accounts.token.value
+        val revision = snapshot.queueRevision
+        val gen = generation
+        job = tracked {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    var cursor: String? = null
+                    var pages = 0
+                    var found = emptyList<SongItem>()
+                    var hitEnd = false
+                    while (found.isEmpty() && pages < 3) {
+                        pages++
+                        val page = request(seed, cursor)
+                        found = radioCandidates(page.cards, known, blocked, skip, owner)
+                        val next = page.next?.takeUnless { it == cursor }
+                        cursor = next
+                        if (next == null) { hitEnd = true; break }
+                    }
+                    enqueue {
+                        if (!snapshot.running || gen != generation || !accounts.isCurrent(token) || snapshot.queueRevision != revision) return@enqueue
+                        continuation = cursor
+                        candidates.addAll(found)
+                        val additions = drainBuffered(snapshot.queueEntries, snapshot.neverPlayEntries, radioAdditions(snapshot.queueEntries.size, onDemand = true))
+                        if (additions.isNotEmpty()) {
+                            if (hitEnd && candidates.isEmpty()) ended = true
+                            commitQueue(snapshot.queueEntries + additions)
+                        } else {
+                            if (hitEnd) ended = true
+                            mutableState.value = snapshot.copy(notificationMessage = NO_MORE_RECOMMENDATIONS)
+                        }
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    private suspend fun HostContext.request(seed: String, cursor: String?): DesktopCatalogPage =
+        catalogGateway?.invoke(DesktopCommand.BrowseProvider(radioVideoId = seed, cursor = cursor))
+            ?: publicCatalogProvider.value.recommendations(seed, cursor)
+}

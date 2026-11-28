@@ -1,0 +1,1 @@
+Sanitized subset of the real anonymous WEB_REMIX recommendation response recorded by PhaseSixCatalogProbe on 8 November 2026 with InnerTubeX 0.11.2. Only the seed row identity, title, byline and length remain; response tracking, menus and tokens are removed. It exposed the need for Android’s single-item continuation/related/artist fallback. This fixture is test-only.

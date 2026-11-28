@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS provider_library_snapshot (scope TEXT NOT NULL PRIMARY KEY,revision INTEGER NOT NULL,updated_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS provider_library_entry (scope TEXT NOT NULL,kind TEXT NOT NULL,id TEXT NOT NULL,position INTEGER NOT NULL,payload TEXT NOT NULL,
+ PRIMARY KEY(scope,kind,id),UNIQUE(scope,kind,position),FOREIGN KEY(scope) REFERENCES provider_library_snapshot(scope) ON DELETE CASCADE);

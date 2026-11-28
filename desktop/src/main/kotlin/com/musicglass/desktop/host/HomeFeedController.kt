@@ -1,0 +1,104 @@
+package com.musicglass.desktop
+import com.musicglass.data.*
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.Json
+
+/** Account-scoped raw and memory caches; request and owner fences cover both publication and saving. */
+internal class HomeFeedController(private val host:HostContext) {
+    private var job:Job?=null
+    @Volatile private var generation=0L
+    private val memory=ScopedFeedMemory<DesktopCatalogPage>()
+    private var requested=false
+    private var picksJob:Job?=null
+    private var mixesJob:Job?=null
+    // Android PageMemoryCache's twice-daily window: the window the shown feed was loaded in, and the watch for the next.
+    internal var clock:()->java.time.ZonedDateTime={java.time.ZonedDateTime.now()}
+    private var loadedWindow:java.time.Instant?=null
+    private var windowWatch:Job?=null
+    /** Home is shown again: a feed from an earlier window is replaced, as the phone's cache is cleared at 06:00 and 18:00. */
+    fun shown(){if(requested&&loadedWindow!=null&&loadedWindow!=feedWindow(clock()))load(null)}
+    private fun watchWindow():Unit=with(host){
+        if(windowWatch?.isActive==true)return@with
+        windowWatch=scope.launch{while(isActive){
+            val now=clock()
+            delay(java.time.Duration.between(now.toInstant(),nextFeedRefresh(now)).toMillis().coerceIn(1,60_000))
+            // Not under the listener's eyes: a Home that is open waits for its next showing ([shown]).
+            enqueue{if(snapshot.running&&snapshot.currentRoute!=WorkspaceRoute.Home)shown()}
+        }}
+    }
+    fun accountChanged()=with(host){job?.cancel();generation++;mutableState.value=snapshot.copy(homeFeed=PageState.Empty,homeMood=null,homeMoods=emptyList());if(requested)load(null,true)}
+    /**
+     * Owner, 22 November 2026: when speed dial has taken Quick picks' songs, the shelf is topped up from the radio of
+     * its first song (read-only, the same request the queue's radio uses). One request per seed; a failure leaves the
+     * shelf as it is.
+     */
+    /** Tops up Quick picks, or Song mixes with [mixes], from [seed]'s radio; each shelf has its own slot. */
+    fun refillPicks(seed:String,mixes:Boolean=false):Unit=with(host) {
+        fun slot()=if(mixes)snapshot.homeMixesRefill else snapshot.homePicksRefill
+        fun put(value:HomePicksRefill)=snapshot.copy(homePicksRefill=if(mixes)snapshot.homePicksRefill else value,homeMixesRefill=if(mixes)value else snapshot.homeMixesRefill)
+        if(!seed.matches(Regex("[A-Za-z0-9_-]{11}"))||slot().seed==seed)return@with
+        (if(mixes)mixesJob else picksJob)?.cancel()
+        mutableState.value=put(HomePicksRefill(seed))
+        val job=scope.launch(Dispatchers.IO) {
+            try {
+                val page=catalogGateway?.invoke(DesktopCommand.BrowseProvider(radioVideoId=seed))?:publicCatalogProvider.value.recommendations(seed)
+                val cards=page.cards.filter{it.kind==CatalogKind.Song&&it.videoId!=null&&it.videoId!=seed&&!it.podcastLike()}.distinctBy{it.videoId}
+                enqueue{if(slot().seed==seed)mutableState.value=put(HomePicksRefill(seed,cards))}
+            }catch(cancel:CancellationException){throw cancel}catch(_:Exception){}
+        }
+        if(mixes)mixesJob=job else picksJob=job
+    }
+    /** Lag audit Fix 4: exposes the cached default Home page for [owner] so Podcasts "For you" does not fetch Home twice. */
+    fun cachedHomePage(owner:String):DesktopCatalogPage? {
+        val key=homeFeedKey(owner,DesktopCommand.BrowseProvider("FEmusic_home",accountScope=owner.takeUnless{it==Scopes.GUEST}))
+        memory.get(key)?.let{return it}
+        val cache=host.library?.store?.let(::CatalogCacheRepository)?:return null
+        return runCatching{cache.get(key.scope,key.request,key.cursor)?.let{row->
+            parseDesktopCatalogPage(Json.parseToJsonElement(row.payload))
+        }}.getOrNull()
+    }
+    fun load(cursor:String?,preferCache:Boolean=false)=with(host) {
+        requested=true
+        if(cursor==null){loadedWindow=feedWindow(clock());watchWindow()}
+        require((cursor?.length?:0)<=32768)
+        job?.cancel();val ticket=++generation;val token=accounts.token.value;val mood=snapshot.homeMood;val accountState=accounts.state.value
+        val lease=musicSessions.lease(token);val owner=lease?.token?.scope?:Scopes.GUEST
+        val previous=if(cursor!=null&&snapshot.homeFeedScope==owner)(snapshot.homeFeed as? PageState.Ready)?.items.orEmpty()else emptyList()
+        val command=DesktopCommand.BrowseProvider(mood?.browseId?:"FEmusic_home",cursor,mood?.params,accountScope=lease?.token?.scope)
+        val key=homeFeedKey(owner,command)
+        if(cursor==null)mutableState.value=snapshot.copy(homeFeed=PageState.Loading,homeFeedScope=owner,homeMoods=if(snapshot.homeFeedScope==owner)snapshot.homeMoods else emptyList())
+        job=scope.launch(Dispatchers.IO) {
+            val cache=library?.store?.let(::CatalogCacheRepository)
+            fun current()=ticket==generation&&accounts.isCurrent(token)&&snapshot.running&&snapshot.homeMood==mood&&accounts.state.value==accountState&&!(accountState is AccountState.SignedIn&&lease==null)&&(lease==null||musicSessions.accepts(lease))
+            fun publish(page:DesktopCatalogPage,cached:Boolean) {enqueue {
+                if(current())mutableState.value=snapshot.copy(homeOffline=false,homeFeedScope=owner,homeMoods=when {
+                        page.moods.isEmpty()->snapshot.homeMoods
+                        mood!=null||cursor!=null->(snapshot.homeMoods+page.moods).distinctBy{it.title}
+                        else->page.moods
+                    },
+                    homeFeed=if(page.sections.isEmpty()&&previous.isEmpty())PageState.Empty else PageState.Ready(mergeHomeSections(previous,page.sections),page.next,cached))
+            }}
+            fun saved():DesktopCatalogPage?=memory.get(key)?:runCatching{cache?.get(key.scope,key.request,key.cursor)?.let{row->
+                parseDesktopCatalogPage(Json.parseToJsonElement(row.payload))
+            }}.getOrNull()
+            val cachedPage=if(cursor==null)saved() else null
+            try {
+                if(preferCache){cachedPage?.let{publish(it,true);return@launch}}
+                // Lag audit Fix 4: show the saved Home copy immediately and refresh in the background.
+                if(cachedPage!=null&&current())publish(cachedPage,true)
+                if(!current())return@launch
+                val page=catalogGateway?.invoke(command)?:musicCatalog.client(lease).readFeed(command)
+                if(!current())return@launch
+                memory.put(key,page);page.raw?.let{runCatching{cache?.put(key.scope,key.request,key.cursor,it,page.next)}}
+                publish(page,false)
+            }catch(cancel:CancellationException){throw cancel}
+            catch(error:Exception) {
+                if(!current())return@launch
+                if(error is MusicSessionRefused&&lease!=null)accountRuntime.checkSession(token, forced = true)
+                val page=cachedPage?:saved()
+                if(page!=null)publish(page,true)
+                else enqueue{if(current())mutableState.value=snapshot.copy(homeOffline=isOfflineFailure(error),homeFeed=if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed(providerErrorMessage(error),true,offline=isOfflineFailure(error)))}
+            }
+        }
+    }
+}

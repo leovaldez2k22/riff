@@ -103,4 +103,32 @@ class WifiSyncPlaybackTest {
         assertEquals("There", handler.laptopPlaying?.title)
         handler.onClosed(null); assertNull(handler.laptopPlaying)
     }
+
+    @Test fun `reconnect falls back to mDNS when saved laptop IP changes`() = kotlinx.coroutines.runBlocking {
+        val laptop = PairedLaptop("lap-1", "Desk", "192.168.1.10", 48231, 0L, 0L, 0L)
+        val attempts = mutableListOf<Pair<String?, Int?>>()
+        var discovered = 0
+        val ok = connectWithMdnsFallback(
+            laptop = laptop,
+            onWifi = true,
+            tryConnect = { host, port ->
+                attempts += host to port
+                host == "10.0.0.42" && port == 48232
+            },
+            discover = {
+                discovered++
+                FoundLaptop("Riff-Desk", "lap-1", "Desk", "10.0.0.42", 48232)
+            },
+        )
+        assertTrue(ok)
+        assertEquals(1, discovered)
+        assertEquals(listOf(null to null, "10.0.0.42" to 48232), attempts)
+        // Does not run mDNS when saved address succeeds.
+        discovered = 0
+        assertTrue(connectWithMdnsFallback(laptop, onWifi = true, tryConnect = { _, _ -> true }, discover = { discovered++; null }))
+        assertEquals(0, discovered)
+        // Does not run mDNS when off Wi-Fi.
+        assertFalse(connectWithMdnsFallback(laptop, onWifi = false, tryConnect = { _, _ -> false }, discover = { discovered++; null }))
+        assertEquals(0, discovered)
+    }
 }

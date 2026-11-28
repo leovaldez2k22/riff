@@ -1,0 +1,234 @@
+package com.musicglass.desktop
+
+import com.musicglass.data.*
+import java.io.File
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import androidx.compose.ui.graphics.Color
+
+internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val offset:Long,val playlists:List<PlaylistItem>,val encore:EncoreSummary,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0,val owner:String=Scopes.GUEST)
+
+/** The relational store is production authority. There is no fixture or file-store fallback. */
+/** History retention runs at start and then once a day (owner, 23 November 2026), as on the phone. */
+internal const val HISTORY_RETAIN_EVERY_MS=24L*60*60*1000
+
+internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge,private val publish:(LibraryProjection)->Unit,private val progress:(String)->Unit):AutoCloseable {
+    val store=SqliteLibraryRepository(File(directory,"library"))
+    val artwork=ArtworkRepository(File(directory,"cover-art"),File(directory,"artwork-incoming"))
+    val accountCache=ProviderLibraryCache(store)
+    val playlists=PlaylistRepository(store)
+    val history=HistoryRepository(store)
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+    private var lyricsSearch:LyricsSearchSource?=null
+    internal fun ownLyricsSearch(source:LyricsSearchSource){lyricsSearch=source}
+    internal fun launchLyricsWork(block:suspend CoroutineScope.()->Unit):Job=scope.launch(block=block)
+    val genres=DesktopEncoreGenres(store)
+    private var genreJob:Job?=null
+    private var lastGenreCheck=0L
+    private val probe=DesktopMediaProbe(bridge)
+    private val scanLock=kotlinx.coroutines.sync.Mutex()
+    @Volatile private var pageOffset=0L
+    private val limit=500
+    @Volatile private var selectedPlaylist:String?=null
+    @Volatile private var playlistOffset=0L
+    fun selectPlaylist(id:String,offset:Long=0){require(offset>=0);selectedPlaylist=id;playlistOffset=offset;scope.launch{refresh()}}
+    @Volatile internal var playlistOwner:String=Scopes.GUEST;private set
+    fun setPlaylistOwner(owner:String){Scopes.validate(owner);playlistOwner=owner;scope.launch{refresh()}}
+    private var priorAnchor:AudioEvent.ClockAnchor?=null
+    private var pendingHeard=0L
+    private var pendingSong:SongItem?=null
+    private var pendingOccurrence:String?=null
+    private var pendingStarted=0L
+    private var pendingHistoryEpoch=0L
+    private data class HeardOccurrence(val epoch:Long,val entry:String,val cycle:Long)
+    private var priorSong:SongItem?=null
+    private val listeningOccurrences=object:LinkedHashMap<HeardOccurrence,String>(32,0.75f,true){
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<HeardOccurrence,String>?)=size>256
+    }
+    private lateinit var historyJob:Job
+    private val heardChannel=kotlinx.coroutines.channels.Channel<Triple<SongItem,ListeningSpan,Long>>(512)
+    /** Credit each hardware frame once, to the displayed occurrence; overlapping decks do not double time. */
+    fun presented(anchor:AudioEvent.ClockAnchor,song:SongItem){
+        val prior=priorAnchor;val previousSong=priorSong
+        if(anchor.sampleRate<=0||(prior!=null&&prior.timelineEpoch==anchor.timelineEpoch&&anchor.samplesRendered<prior.samplesRendered))return
+        priorAnchor=anchor;priorSong=song
+        fun presentation(value:AudioEvent.ClockAnchor)=value.presentation?:value.currentEntryId?.let{
+            AudioPresentation(it,value.contentPositionMs,value.playbackRate,0,0)
+        }
+        val current=presentation(anchor)?:return
+        val key=HeardOccurrence(anchor.timelineEpoch,current.entryId,current.cycle)
+        if(prior==null||previousSong==null||anchor.timelineEpoch!=prior.timelineEpoch||anchor.sampleRate!=prior.sampleRate){flushListening();return}
+        val previous=presentation(prior)?:return
+        val previousKey=HeardOccurrence(prior.timelineEpoch,previous.entryId,previous.cycle)
+        if(anchor.presentation==null&&prior.contentPositionMs>anchor.contentPositionMs+200){
+            flushListening();listeningOccurrences.remove(key);return
+        }
+        val frames=anchor.samplesRendered-prior.samplesRendered
+        if(frames<=0||frames>anchor.sampleRate*5L)return
+        val totalMs=anchor.samplesRendered*1000/anchor.sampleRate-prior.samplesRendered*1000/anchor.sampleRate
+        val wallStart=System.currentTimeMillis()-totalMs
+        val boundary=if(key==previousKey)anchor.samplesRendered else current.startedAtFrame.coerceIn(prior.samplesRendered,anchor.samplesRendered)
+        fun credit(from:Long,until:Long,track:SongItem,occurrence:HeardOccurrence){
+            val ms=until*1000/anchor.sampleRate-from*1000/anchor.sampleRate
+            if(ms<=0)return
+            val identity=listeningOccurrences.getOrPut(occurrence){java.util.UUID.randomUUID().toString()}
+            if(pendingSong?.id!=track.id||pendingSong?.scope!=track.scope||pendingOccurrence!=identity)flushListening()
+            if(pendingHeard==0L){
+                pendingStarted=wallStart+(from-prior.samplesRendered)*1000/anchor.sampleRate
+                pendingSong=track;pendingOccurrence=identity;pendingHistoryEpoch=history.epoch(track.scope)
+            }
+            pendingHeard+=ms
+            if(pendingHeard>=1000)flushListening()
+        }
+        credit(prior.samplesRendered,boundary,previousSong,previousKey)
+        credit(boundary,anchor.samplesRendered,song,key)
+    }
+    private fun flushListening(){
+        val song=pendingSong;val occurrence=pendingOccurrence;val ms=pendingHeard
+        if(song!=null&&occurrence!=null&&ms>0){
+            var remaining=ms;var started=pendingStarted
+            while(remaining>0){
+                val heard=minOf(remaining,5000)
+                val span=ListeningSpan(song.scope,java.util.UUID.randomUUID().toString(),occurrence,song.id,started,heard)
+                check(heardChannel.trySend(Triple(song,span,pendingHistoryEpoch)).isSuccess){"Listening history writer is overloaded"}
+                started+=heard;remaining-=heard
+            }
+        }
+        pendingHeard=0;pendingSong=null;pendingOccurrence=null
+    }
+    private val scanner=LibraryScanner(store,probe::probe){record->decorate(record)}
+    private val watcher=DirectoryWatchCoordinator(store::roots){root->scan(root)}
+    init {
+        scope.launch {store.revisions.debounce(100).collect{refresh()}}
+        // Owner, 23 November 2026: the history settings reach every scope, signed-in accounts included, as on the phone.
+        // Account scopes kept the defaults (save on, 90 days) before; they now take the choice made in Settings.
+        applyChosenPrivacy()
+        retainAll()
+        historyJob=scope.launch{for((song,span,epoch) in heardChannel){if(chosenPrivacy(song.scope).saveHistory){if(store.get(song.scope,song.id)==null)store.upsert(song.record());history.record(span,epoch)}}}
+        scope.launch{while(isActive){delay(HISTORY_RETAIN_EVERY_MS);runCatching{retainAll()}.onFailure{progress("History retention: ${it.message?.take(100)}")}}}
+    }
+    /** The choice made in Settings (kept on the local scope), copied onto [scope] first if that scope differs. */
+    private fun chosenPrivacy(scope:String):PrivacyPreferences{
+        val chosen=store.privacy(Scopes.LOCAL)
+        if(store.privacy(scope)!=chosen)store.setPrivacy(scope,chosen)
+        return chosen
+    }
+    private fun applyChosenPrivacy(){val chosen=store.privacy(Scopes.LOCAL);store.transaction(durable=true){history.scopes().forEach{if(privacy(it)!=chosen)setPrivacy(it,chosen)}}}
+    /** Applies retention to every scope; at start, then once a day while the app runs. */
+    private fun retainAll()=history.scopes().forEach(history::retain)
+    fun stopped(){flushListening();priorAnchor=null;priorSong=null}
+    private fun resetListening(){pendingHeard=0;pendingSong=null;pendingOccurrence=null;priorAnchor=null;priorSong=null;listeningOccurrences.clear()}
+    fun clearHistory(){
+        resetListening()
+        store.transaction(durable=true){history.scopes().forEach(history::clear)}
+    }
+    fun setHistoryPrivacy(preferences:PrivacyPreferences){
+        if(store.privacy(Scopes.LOCAL).genreLookup!=preferences.genreLookup){genres.invalidate();genreJob?.cancel();lastGenreCheck=0L}
+        resetListening()
+        store.transaction(durable=true){(history.scopes()+Scopes.LOCAL).distinct().forEach{setPrivacy(it,preferences)}}
+        retainAll()
+    }
+    suspend fun decorate(record:TrackRecord):TrackRecord=try{artwork.obtain(record)}catch(cancel:CancellationException){throw cancel}catch(error:Exception){progress("Cover unavailable for ${record.title}: ${error.message?.take(100)}");record.copy(artworkUrl=record.artworkUrl?.takeUnless{it.startsWith("incoming:")})}
+    fun migrate(snapshot:String,tracks:List<SongItem>){
+        if(tracks.isNotEmpty())LegacyDesktopStoreReader(store).importVerifiedSnapshot(snapshot,tracks.map{it.record()})
+    }
+    fun importLegacy(directory:File){
+        val files=listOf(File(directory,"library-state.db"),File(directory,"library-state.db-wal")).filter{it.isFile}
+        if(files.isEmpty())return
+        val reader=LegacyDesktopStoreReader(store)
+        // Every original is independently backed up and audited before any new authority is used.
+        val schema=files.firstOrNull{it.name=="library-state.db"&&it.length()<=32L*1024*1024}?.bufferedReader()?.use{it.readLine()?.removePrefix("SCHEMA|")?.toIntOrNull()}
+        files.forEach{file->val result=reader.importFile(file,expectedSchema=schema);progress("Legacy import: ${result.imported} adopted, ${result.quarantined} quarantined. Report: ${result.reportPath}")}
+    }
+    fun start(){watcher.reconcileAll();scope.launch{refresh()}}
+    fun loadMore(){pageOffset=(pageOffset+limit).coerceAtMost(((store.count(Scopes.LOCAL)-1).coerceAtLeast(0)/limit)*limit);scope.launch{refresh()}}
+    fun previousPage(){pageOffset=(pageOffset-limit).coerceAtLeast(0);scope.launch{refresh()}}
+    fun register(directory:File){scope.launch{try{
+        val canonical=directory.canonicalPath
+        val root=LocalRoot(SqliteLibraryRepository.digest(canonical),canonical,true)
+        store.registerRoot(root);watcher.register(root);scan(root);watcher.register(root)
+    }catch(cancel:CancellationException){throw cancel}catch(error:Exception){progress("Library scan failed: ${error.message?.take(160)}")}}}
+    private suspend fun scan(root:LocalRoot){scanLock.lock();try{scanner.scan(root).collect{state->progress(state.error?:if(state.complete)"Library: ${state.imported} imported, ${state.rejected} rejected" else "Scanning: ${state.imported}/${state.discovered}, ${state.rejected} rejected")}}catch(cancel:CancellationException){throw cancel}catch(error:Exception){progress("Library scan failed: ${error.message?.take(160)}")}finally{scanLock.unlock()}}
+    suspend fun inspectImportedAudio(file:File):TrackRecord=runInterruptible(Dispatchers.IO){probe.probe(file)}
+    suspend fun import(file:File):SongItem {
+        val record=decorate(runInterruptible(Dispatchers.IO){probe.probe(file)})
+        val existing=record.fileIdentity?.let(store::byIdentity)
+        val actual=record.copy(id=existing?.id?:record.id)
+        store.transaction(durable=true){
+            upsert(actual)
+            val attrs=java.nio.file.Files.readAttributes(file.toPath(),java.nio.file.attribute.BasicFileAttributes::class.java)
+            recordLocation(file.canonicalPath,null,actual.id,checkNotNull(actual.fileIdentity),attrs.lastModifiedTime().toMillis(),attrs.size(),0)
+        }
+        return song(checkNotNull(store.get(actual.scope,actual.id)))
+    }
+    fun search(query:String):List<SongItem> =(store.search(Scopes.LOCAL,query)+store.search(Scopes.GUEST,query)).map(::song)
+    suspend fun saveProvider(tracks:List<SongItem>,isCurrent:()->Boolean={true}):List<SongItem> =withContext(Dispatchers.IO){tracks.map{item->
+        val record=decorate(item.record().copy(scope=Scopes.GUEST,sourceKind="youtube",sourcePath=null))
+        if(!isCurrent())throw CancellationException("Account changed while loading")
+        store.upsert(record);song(checkNotNull(store.get(record.scope,record.id)))
+    }}
+    fun song(record:TrackRecord):SongItem {
+        val art=record.artworkKey?.let(artwork::metadata)
+        return SongItem(record.id,record.title,record.artist,record.album,record.durationMs,Color(art?.dominant?:0xFF181A22.toInt()),art?.mesh?:IntArray(36){0xFF181A22.toInt()},emptyList(),record.scope,record.sourcePath,record.artworkKey,record.albumId,record.artistId,record.available,record.artworkUrl,record.isEpisode,record.isLive,record.isVideo,record.trackNumber)
+    }
+    fun observeEncore(period:com.musicglass.data.encore.EncorePeriod):Flow<com.musicglass.data.encore.EncoreSummary> = flow {
+        val scopes=listOf(Scopes.LOCAL,Scopes.GUEST)
+        com.musicglass.data.encore.EncoreRepository(com.musicglass.data.encore.EncoreReadDatabase(store),genres={names->genres.cached(scopes,names)}).use{repository->
+            fun read():com.musicglass.data.encore.EncoreSummary {
+                val actual=if(period.range==com.musicglass.data.encore.EncoreRange.All)
+                    com.musicglass.data.encore.EncorePeriod.containing(period.range,period.end.minusDays(1),com.musicglass.data.encore.EncorePeriod.firstDayOfWeek(),repository.historyStart(scopes))else period
+                val value=repository.summary(scopes,actual,System.currentTimeMillis())
+                if(scopes.any{store.privacy(it).genreLookup}&&genreJob?.isActive!=true&&System.currentTimeMillis()-lastGenreCheck>=60000){
+                    val candidates=repository.genreArtists(scopes);lastGenreCheck=System.currentTimeMillis()
+                    genreJob=this@DesktopLibraryController.scope.launch{genres.refresh(candidates)}
+                }
+                return value
+            }
+            emit(read());emitAll(store.revisions.sample(2000).map{read()})
+        }
+    }.flowOn(Dispatchers.IO)
+    private val refreshLock = Any()
+    private var cachedMetaRevision = -1L
+    private var cachedTrackOffset = -1L
+    private var cachedTracks: List<SongItem> = emptyList()
+    private var cachedTrackCount = 0L
+    private var cachedPlaylists: List<PlaylistItem> = emptyList()
+    private var cachedScanIssues: List<Pair<String, String>> = emptyList()
+    private var cachedDownloads: List<DesktopDownloadItem> = emptyList()
+    fun refresh(){
+        // Lag audit Fix 6 (27 November 2026): 1-second listening-history flushes bump store.revisions without touching
+        // track metadata; reuse cached track/playlist/download list identities when unchanged so DesktopCatalog and the
+        // root window do not rebuild every second while playing.
+        val projection = synchronized(refreshLock) {
+            val projectionRevision=store.revisions.value
+            val metaRevision=store.metadataRevisions.value
+            val offset=pageOffset
+            val tracks: List<SongItem>
+            val count: Long
+            if(metaRevision==cachedMetaRevision&&offset==cachedTrackOffset){
+                tracks=cachedTracks
+                count=cachedTrackCount
+            }else{
+                val nextTracks=store.tracks(Scopes.LOCAL,limit,offset).map(::song)
+                tracks=if(nextTracks==cachedTracks)cachedTracks else nextTracks
+                count=store.count(Scopes.LOCAL)
+                cachedMetaRevision=metaRevision
+                cachedTrackOffset=offset
+                cachedTracks=tracks
+                cachedTrackCount=count
+            }
+            val owner=playlistOwner
+            val nextList=(playlists.list(Scopes.LOCAL)+if(owner==Scopes.LOCAL)emptyList()else playlists.list(owner)).map{p->val key=playlistPresentationId(p.scope,p.id);val selected=selectedPlaylist==key;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)playlistOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(key,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)playlistOffset else 0,p.scope,p.id)}
+            val list=if(nextList==cachedPlaylists)cachedPlaylists else nextList.also{cachedPlaylists=it}
+            val nextIssues=store.scanIssues()
+            val issues=if(nextIssues==cachedScanIssues)cachedScanIssues else nextIssues.also{cachedScanIssues=it}
+            val nextDownloads=DownloadRepository(store).list().mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}}
+            val downloads=if(nextDownloads==cachedDownloads)cachedDownloads else nextDownloads.also{cachedDownloads=it}
+            LibraryProjection(tracks,count,offset,list,history.summary(listOf(Scopes.LOCAL,Scopes.GUEST)),store.privacy(Scopes.LOCAL),issues,downloads,projectionRevision,owner)
+        }
+        publish(projection)
+    }
+    override fun close(){flushListening();heardChannel.close();watcher.close();runBlocking{withTimeoutOrNull(5000){historyJob.join();scope.coroutineContext[Job]?.children?.toList()?.let{jobs->jobs.forEach{it.cancel()};jobs.joinAll()};lyricsSearch?.invalidate()}};scope.cancel();genres.close();store.close()}
+}
+
+internal fun SongItem.record()=TrackRecord(scope,id,title,artist,album,durationMs,if(playbackSource.startsWith("youtube:")||playbackSource.startsWith("yt:"))"youtube"else"local",sourcePath?:id.takeIf{File(it).isAbsolute},artistId=artistId,albumId=albumId,artworkKey=artworkKey,artworkUrl=artworkUrl,available=available,isEpisode=isEpisode,isLive=isLive,isVideo=isVideo,trackNumber=trackNumber)

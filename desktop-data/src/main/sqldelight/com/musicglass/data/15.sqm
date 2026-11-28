@@ -1,0 +1,32 @@
+CREATE TABLE downloaded_lyrics (
+ scope TEXT NOT NULL,track_id TEXT NOT NULL,audio_sha256 TEXT NOT NULL,payload TEXT NOT NULL,fetched_ms INTEGER NOT NULL,
+ PRIMARY KEY(scope,track_id),FOREIGN KEY(scope,track_id) REFERENCES download_job(scope,track_id) ON DELETE CASCADE
+);
+CREATE TABLE lyrics_preferences (
+ scope TEXT NOT NULL,track_id TEXT NOT NULL,offset_ms INTEGER NOT NULL,roman_mode TEXT NOT NULL,
+ PRIMARY KEY(scope,track_id),CHECK(offset_ms BETWEEN -5000 AND 5000),CHECK(roman_mode IN ('Original','Romanized','Both'))
+);
+CREATE TABLE lyrics_retry (
+ scope TEXT NOT NULL,track_id TEXT NOT NULL,recording_key TEXT NOT NULL,checked_ms INTEGER NOT NULL,
+ PRIMARY KEY(scope,track_id)
+);
+CREATE INDEX lyrics_cache_age ON lyrics_cache(scope,fetched_ms DESC,track_id);
+
+-- Preserve the existing scoped complete-download association before trimming the disposable network cache.
+INSERT INTO downloaded_lyrics
+ SELECT l.scope,l.track_id,d.sha256,l.payload,l.fetched_ms FROM lyrics_cache l
+ JOIN download_job d ON d.scope=l.scope AND d.track_id=l.track_id
+ WHERE d.state='Complete' AND length(d.sha256)=64 AND d.sha256 NOT GLOB '*[^0-9a-f]*'
+ AND length(CAST(l.payload AS BLOB))<=2097152;
+-- Preferences outlive network documents. Invalid legacy JSON keeps neutral defaults.
+INSERT INTO lyrics_preferences
+ SELECT scope,track_id,
+ CASE WHEN json_valid(payload) AND json_type(payload,'$.offset')='integer'
+  THEN min(5000,max(-5000,CAST(json_extract(payload,'$.offset') AS INTEGER))) ELSE 200 END,
+ CASE WHEN json_valid(payload) THEN CASE
+  WHEN json_extract(payload,'$.romanMode') IN ('Original','Romanized','Both') THEN json_extract(payload,'$.romanMode')
+  WHEN json_extract(payload,'$.romanized')=1 THEN 'Romanized' ELSE 'Original' END ELSE 'Original' END
+ FROM lyrics_cache;
+DELETE FROM lyrics_cache WHERE length(CAST(payload AS BLOB))>2097152;
+DELETE FROM lyrics_cache WHERE rowid NOT IN
+ (SELECT l.rowid FROM lyrics_cache l WHERE l.scope=lyrics_cache.scope ORDER BY l.fetched_ms DESC,l.track_id LIMIT 80);

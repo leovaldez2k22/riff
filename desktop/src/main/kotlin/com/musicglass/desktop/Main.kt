@@ -1,0 +1,538 @@
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+
+package com.musicglass.desktop
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.*
+import androidx.compose.foundation.window.WindowDraggableArea
+import java.awt.Dimension
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+
+fun main(rawArgs: Array<String>) {
+    val args=WindowsLaunchArguments.recover(rawArgs)
+    if (args.contentEquals(arrayOf("--desktop-build-identity"))) {
+        val version = DesktopBuildIdentity.version()
+        println("RIFF_DESKTOP_IDENTITY ${version ?: "CONFIGURATION_ERROR"} UPDATES_DISABLED CONFIGURATION_ERROR")
+        kotlin.system.exitProcess(if (version == null) 2 else 0)
+    }
+    val dataArgument=args.indexOf("--data-dir")
+    if(dataArgument>=0)System.setProperty("riff.data.dir",java.io.File(args.getOrElse(dataArgument+1){error("Missing data directory")}).canonicalPath)
+    val launchValues=args.filterIndexed { index,value -> (dataArgument<0 || (index!=dataArgument && index!=dataArgument+1)) && !value.startsWith("--") }
+    // Task 11.1: the preview's data folder moves to the release channel's before anything opens it.
+    if(System.getProperty("riff.data.dir")==null) {
+        val local=System.getenv("LOCALAPPDATA");val home=System.getProperty("user.home")
+        val legacy=DesktopPaths.legacyRoot(local,home)
+        if(migrateDesktopData(legacy,DesktopPaths.defaultRoot(local,home))==DataMigration.KeptLegacy)
+            System.setProperty("riff.data.dir",legacy.canonicalPath)
+    }
+    val instance=SingleInstance.acquire(DesktopPaths.root,launchValues) ?: return
+    DesktopCrashRecorder.install(DesktopProcessRole.App)
+    try {
+        application {
+            val host = remember { DesktopHost(replayPeaks=ReplayPeaks()).apply { useWindowsDefaultOutput() } }
+            val launchPrompts = remember { DesktopLaunchPrompts(DesktopPaths.root) }
+            var releaseCards by remember { mutableStateOf(emptyList<ReleaseNotes>()) }
+            var showLinksTip by remember { mutableStateOf(false) }
+            var launchPromptsLoaded by remember { mutableStateOf(false) }
+            var linksTipTaken by remember { mutableStateOf(false) }
+            LaunchedEffect(launchPrompts) {
+                releaseCards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        launchPrompts.takeReleaseCards(DesktopBuildIdentity.version(), desktopReleaseNotes())
+                    }.getOrDefault(emptyList())
+                }
+                launchPromptsLoaded = true
+            }
+            // Lag audit Fix 6 (27 November 2026): HostSnapshot.encore is only read by acceptance checks (EncoreStage
+            // observes host.observeEncore directly), so 1-second listening-history flushes must not recompose the window.
+            val hostSnapshot by remember(host) {
+                host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b }
+            }.collectAsState(host.snapshot)
+            // PLAN.md Task 3.2: the shell never reads the position; the composables that show time take this State.
+            val playbackPosition=rememberPlaybackPosition(host.clock)
+            // PLAN.md Task 3.3: built off the UI thread by the host, not on each recomposition.
+            val desktopCatalog by host.catalog.collectAsState()
+            LaunchedEffect(hostSnapshot.running) { if(!hostSnapshot.running) exitApplication() }
+            val windowStateManager = remember { DesktopWindowStateManager() }
+            val restoredState = remember { windowStateManager.loadState() }
+
+            var savedMainWindowSize by remember {
+                mutableStateOf(DpSize(restoredState.mainWidth.dp, restoredState.mainHeight.dp))
+            }
+
+            val initialPosition = remember {
+                if (restoredState.mainX != null && restoredState.mainY != null) {
+                    WindowPosition(restoredState.mainX.dp, restoredState.mainY.dp)
+                } else WindowPosition.PlatformDefault
+            }
+
+            var savedMainWindowPosition by remember { mutableStateOf(initialPosition) }
+            var savedMainWindowPlacement by remember { mutableStateOf(if(restoredState.isMaximized)WindowPlacement.Maximized else WindowPlacement.Floating) }
+            var appliedWindowMode by remember { mutableStateOf<WindowMode?>(null) }
+            // Audit F4: the mini-player's last place and each mini mode's last size, kept apart from the main window's.
+            var miniGeometry by remember { mutableStateOf(restoredState) }
+
+            val windowState = rememberWindowState(
+                placement = if (restoredState.isMaximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+                position = initialPosition,
+                size = DpSize(restoredState.mainWidth.dp, restoredState.mainHeight.dp)
+            )
+
+            val saveWindowState: () -> Unit = {
+                val size = windowState.size
+                val pos = if(hostSnapshot.windowMode==WindowMode.Main)windowState.position else savedMainWindowPosition
+                val x = if (pos is WindowPosition.Absolute) pos.x.value else null
+                val y = if (pos is WindowPosition.Absolute) pos.y.value else null
+                val isMax = (if(hostSnapshot.windowMode==WindowMode.Main)windowState.placement else savedMainWindowPlacement) == WindowPlacement.Maximized
+                val mini = if (hostSnapshot.windowMode != WindowMode.Main) {
+                    val at = windowState.position as? WindowPosition.Absolute
+                    miniGeometry.withMini(hostSnapshot.windowMode, at?.x?.value, at?.y?.value, size.width.value, size.height.value)
+                } else miniGeometry
+                windowStateManager.saveState(
+                    mini.copy(
+                        mainWidth = if (hostSnapshot.windowMode == WindowMode.Main) size.width.value else savedMainWindowSize.width.value,
+                        mainHeight = if (hostSnapshot.windowMode == WindowMode.Main) size.height.value else savedMainWindowSize.height.value,
+                        mainX = x,
+                        mainY = y,
+                        isMaximized = isMax,
+                        isAlwaysOnTop = hostSnapshot.isAlwaysOnTop,
+                        lastMode = hostSnapshot.windowMode,
+                        sidebarWidthDp = hostSnapshot.sidebarWidthDp,
+                        inspectorWidthDp = hostSnapshot.inspectorWidthDp
+                    )
+                )
+            }
+
+            val quit: () -> Unit = {
+                saveWindowState()
+                host.dispatch(DesktopCommand.Quit)
+            }
+
+            LaunchedEffect(Unit) {
+                host.dispatch(DesktopCommand.SetSidebarWidth(restoredState.sidebarWidthDp))
+                host.dispatch(DesktopCommand.SetInspectorWidth(restoredState.inspectorWidthDp))
+                host.dispatch(DesktopCommand.SetAlwaysOnTop(restoredState.isAlwaysOnTop))
+                if (restoredState.lastMode != WindowMode.Main) {
+                    host.dispatch(DesktopCommand.SetWindowMode(restoredState.lastMode))
+                }
+            }
+
+            var windowVisible by remember { mutableStateOf(true) }
+            val canShowLaunchPrompt = windowVisible && !windowState.isMinimized &&
+                hostSnapshot.initialized && hostSnapshot.windowMode == WindowMode.Main
+            LaunchedEffect(launchPromptsLoaded, canShowLaunchPrompt, releaseCards.isEmpty()) {
+                if (launchPromptsLoaded && canShowLaunchPrompt && releaseCards.isEmpty() && !linksTipTaken) {
+                    linksTipTaken = true
+                    showLinksTip = runCatching { launchPrompts.takeLinksTip() }.getOrDefault(false)
+                }
+            }
+            var trayMenuPoint by remember { mutableStateOf<java.awt.Point?>(null) }
+            var restoreGeneration by remember { mutableIntStateOf(0) }
+            val currentQuit by rememberUpdatedState(quit)
+            val osCoordinator = remember {
+                DesktopOSCoordinator(host::dispatch, host.state, host.clock, artwork=host.artworkRepository,
+                    onRestoreRequested={ java.awt.EventQueue.invokeLater { windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain) } },
+                    onQuitRequested={ java.awt.EventQueue.invokeLater { currentQuit() } },
+                    onTrayMenuRequested={x,y->java.awt.EventQueue.invokeLater{trayMenuPoint=java.awt.Point(x,y)}})
+            }
+            DisposableEffect(Unit) { onDispose { osCoordinator.close() } }
+            LaunchedEffect(host) {
+                host.state.first { it.initialized }
+                fun acceptLaunch(values:List<String>) {
+                    values.forEach { value -> if(parseYouTubeLink(value)!=null)host.dispatch(DesktopCommand.OpenYouTubeLink(value)) else host.dispatch(DesktopCommand.AddFileToQueue(java.io.File(value))) }
+                }
+                acceptLaunch(launchValues)
+                instance.incoming.collect { values ->
+                    acceptLaunch(values)
+                    windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain)
+                }
+            }
+
+            trayMenuPoint?.let{point->
+                RiffTrayWindow(host,hostSnapshot,point,{trayMenuPoint=null},
+                    onOpen={trayMenuPoint=null;windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain)},
+                    onMini={trayMenuPoint=null;windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact))},
+                    onQuit={trayMenuPoint=null;currentQuit()})
+            }
+
+            val requestClose:()->Unit={
+                if(shouldHideOnClose(hostSnapshot.closeToTray,osCoordinator.tray)){saveWindowState();windowVisible=false}else quit()
+            }
+            val windowKeyHandler=remember{java.util.concurrent.atomic.AtomicReference<(KeyEvent)->Boolean>({false})}
+            val iconDesign = IconDesign.of(hostSnapshot.iconStyle)
+            val iconPreset = resolvedDesktopIconPreset(hostSnapshot.accent, hostSnapshot.accentMode, hostSnapshot.customAccentColor)
+            val windowIcon = remember(iconDesign, iconPreset) { AppIcon.painter(iconDesign, iconPreset, 256) }
+            Window(
+                onCloseRequest = requestClose,
+                visible = windowVisible,
+                onKeyEvent = {windowKeyHandler.get().invoke(it)},
+                state = windowState,
+                title = DesktopBuildIdentity.displayName,
+                icon = windowIcon,
+                alwaysOnTop = hostSnapshot.isAlwaysOnTop,
+                undecorated = true
+            ) {
+                LaunchedEffect(iconDesign, iconPreset) {
+                    window.iconImages = AppIcon.windowImages(iconDesign, iconPreset)
+                }
+                LaunchedEffect(restoreGeneration) {
+                    if(restoreGeneration>0) {withFrameNanos { };window.toFront();window.requestFocus()}
+                }
+                LaunchedEffect(hostSnapshot.windowMode) {
+                    val mode=hostSnapshot.windowMode
+                    val leaving=appliedWindowMode
+                    if(leaving!=null&&leaving!=WindowMode.Main&&leaving!=mode){
+                        val at=windowState.position as? WindowPosition.Absolute
+                        miniGeometry=miniGeometry.withMini(leaving,at?.x?.value,at?.y?.value,windowState.size.width.value,windowState.size.height.value)
+                    }
+                    if(appliedWindowMode==WindowMode.Main && mode!=WindowMode.Main){
+                        savedMainWindowSize=windowState.size
+                        savedMainWindowPosition=windowState.position
+                        savedMainWindowPlacement=windowState.placement
+                    }
+                    val minimum=when(mode){
+                        WindowMode.Main->Dimension(800,600)
+                        WindowMode.MiniCompact->Dimension(360,160)
+                        WindowMode.MiniExpanded->Dimension(360,460)
+                    }
+                    if(mode==WindowMode.Main){
+                        windowState.size=savedMainWindowSize
+                        if(leaving!=null&&leaving!=WindowMode.Main){
+                            // Growing the AWT minimum first exposes an intermediate minimum-size frame.
+                            // Resize the floating peer directly to the saved bounds before raising its minimum.
+                            window.setSize(savedMainWindowSize.width.value.roundToInt().coerceAtLeast(minimum.width),
+                                savedMainWindowSize.height.value.roundToInt().coerceAtLeast(minimum.height))
+                        }
+                        window.minimumSize=minimum
+                        windowState.position=savedMainWindowPosition
+                        windowState.placement=savedMainWindowPlacement
+                    }else{
+                        // Clear the old main minimum before requesting the smaller floating frame.
+                        window.minimumSize=minimum
+                        windowState.placement=WindowPlacement.Floating
+                        withFrameNanos { }
+                        val (miniWidth,miniHeight)=miniSizeFor(miniGeometry,mode)!!
+                        // Coming from the main window, the mini-player returns to where it was last left, kept on screen.
+                        // Audit W15 (22 November 2026): its size is kept on screen too; it used to keep only the position.
+                        val miniX=miniGeometry.miniX;val miniY=miniGeometry.miniY
+                        if((leaving==WindowMode.Main||leaving==null)&&miniX!=null&&miniY!=null){
+                            val place=windowStateManager.clampToScreenWorkArea(miniX.toInt(),miniY.toInt(),miniWidth.toInt(),miniHeight.toInt())
+                            windowState.size=DpSize(place.width.dp,place.height.dp)
+                            windowState.position=WindowPosition(place.x.dp,place.y.dp)
+                        }else windowState.size=DpSize(miniWidth.dp,miniHeight.dp)
+                    }
+                    appliedWindowMode=mode
+                }
+
+                DisposableEffect(window, host) {
+                    val listener = object : java.awt.event.WindowAdapter() {
+                        override fun windowGainedFocus(event: java.awt.event.WindowEvent) {
+                            host.checkMusicSessionOnReturn()
+                        }
+                    }
+                    window.addWindowFocusListener(listener)
+                    onDispose { window.removeWindowFocusListener(listener) }
+                }
+
+                // Native Win32 custom chrome integration
+                val captionBounds = remember { java.util.concurrent.atomic.AtomicReference(java.awt.Rectangle()) }
+                val maximizeBounds = remember { java.util.concurrent.atomic.AtomicReference(java.awt.Rectangle()) }
+                var nativeChrome by remember { mutableStateOf<WindowsChrome?>(null) }
+
+                DisposableEffect(window) {
+                    // Cover areas the native window exposes before Compose paints its next resized frame.
+                    window.background = java.awt.Color.BLACK
+                    window.contentPane.background = java.awt.Color.BLACK
+                    var disposed = false
+                    var chrome: WindowsChrome? = null
+                    javax.swing.SwingUtilities.invokeLater {
+                        if (!disposed && window.isDisplayable && System.getProperty("os.name").startsWith("Windows")) {
+                            chrome = WindowsChrome(window,osCoordinator::onAppCommand,onMaximizeClick={
+                                windowState.placement = if (windowState.placement == WindowPlacement.Maximized) WindowPlacement.Floating else WindowPlacement.Maximized
+                            }).also {
+                                it.maximizeBounds = maximizeBounds.get()
+                                it.captionBounds = captionBounds.get()
+                            }
+                            nativeChrome = chrome
+                            osCoordinator.bind(com.sun.jna.Pointer.nativeValue(com.sun.jna.Native.getWindowPointer(window)))
+                        }
+                    }
+                    onDispose { disposed = true; chrome?.close(); nativeChrome = null }
+                }
+
+                // Audit F2: leaving the main window drops the title bar's native regions; the title bar reports them
+                // again when it returns.
+                LaunchedEffect(hostSnapshot.windowMode, nativeChrome) {
+                    val (caption, maximize) = chromeRegionsFor(hostSnapshot.windowMode, captionBounds.get(), maximizeBounds.get())
+                    captionBounds.set(caption); maximizeBounds.set(maximize)
+                    nativeChrome?.captionBounds = caption; nativeChrome?.maximizeBounds = maximize
+                }
+
+                // Automated Smoke Test Diagnostic
+                LaunchedEffect(Unit) {
+                    if ("--smoke-test" in args) {
+                        val chrome = if (System.getProperty("os.name").startsWith("Windows")) {
+                            kotlinx.coroutines.withTimeout(10_000) { snapshotFlow { nativeChrome }.filterNotNull().first() }
+                        } else null
+                        withFrameNanos { }
+                        if (chrome != null) {
+                            check(chrome.verifyInstalled()) { "Native frame hook/style did not survive AWT initialization" }
+                        }
+                        println("RIFF_FIRST_COMPOSE_FRAME wallTimeMs=${System.currentTimeMillis()} uiScale=${window.graphicsConfiguration.defaultTransform.scaleX} heapBytes=${Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()}")
+                        kotlinx.coroutines.delay(1000)
+                        quit()
+                    }
+                }
+
+                LaunchedEffect(nativeChrome) { withFrameNanos { }; nativeChrome?.refreshChildren() }
+                LaunchedEffect(nativeChrome, hostSnapshot.windowMode) {
+                    nativeChrome?.setRounded(hostSnapshot.windowMode == WindowMode.Main)
+                }
+
+                // Playback clock is authoritatively driven by DesktopAudioBridge and DesktopDualDeckMixer,
+                // completely decoupled from the Compose UI frame loop.
+
+                val searchFocusRequester = remember { FocusRequester() }
+                var searchFocusGeneration by remember { mutableIntStateOf(0) }
+                val typing=remember {TypingState()}
+                val topBarTone=remember {TopBarTone()}
+                var showShortcuts by remember {mutableStateOf(false)}
+                var lastAudibleVolume by remember {mutableFloatStateOf(.8f)}
+                SideEffect {windowKeyHandler.set {event->
+                    val shortcut=ShortcutRegistry.match(event,typing.active)
+                    if(shortcut==null)false else if(shortcut.id=="help"&&showShortcuts){showShortcuts=false;true}
+                    else if(shortcut.id=="escape"&&showShortcuts){showShortcuts=false;true}
+                    else if(shortcut.id=="mute") {
+                        if(hostSnapshot.volume>0){lastAudibleVolume=hostSnapshot.volume;host.dispatch(DesktopCommand.SetVolume(0f))}
+                        else host.dispatch(DesktopCommand.SetVolume(lastAudibleVolume))
+                        true
+                    }else ShortcutRegistry.execute(shortcut.id,hostSnapshot,host.clock.value.positionAt(System.nanoTime()),host::dispatch,
+                        onSearch={host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));searchFocusGeneration++},
+                        onQuit=quit,onHelp={showShortcuts=true},onOpen={java.awt.EventQueue.invokeLater {
+                            val picker=java.awt.FileDialog(window,"Import audio",java.awt.FileDialog.LOAD)
+                            try {picker.isMultipleMode=true;picker.isVisible=true;picker.files.forEach {host.dispatch(DesktopCommand.AddFileToQueue(it))}}finally {picker.dispose()}
+                        }})
+                }}
+
+
+
+                DisposableEffect(window) {
+                    val dropTarget = object : java.awt.dnd.DropTarget() {
+                        @Synchronized
+                        override fun drop(evt: java.awt.dnd.DropTargetDropEvent) {
+                            try {
+                                evt.acceptDrop(java.awt.dnd.DnDConstants.ACTION_COPY)
+                                val transferable = evt.transferable
+                                if (transferable.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) {
+                                    @Suppress("UNCHECKED_CAST")
+                                    val files = transferable.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as? List<java.io.File>
+                                    files?.forEach { file ->
+                                        host.dispatch(desktopDroppedFile(file,host.snapshot.blend.phase!=BlendPhase.Idle))
+                                    }
+                                }
+                                if (!transferable.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) {
+                                    val image=blendTransferImage(transferable)
+                                    host.dispatch(DesktopCommand.Blend(if(image==null)BlendAction.ImageProblem else BlendAction.Read(image)))
+                                }
+                                evt.dropComplete(true)
+                            } catch (_: Exception) {
+                                evt.dropComplete(false)
+                            }
+                        }
+                    }
+                    window.dropTarget = dropTarget
+                    onDispose {
+                        window.dropTarget = null
+                    }
+                }
+
+                val constraints = remember(windowState.size.width, windowState.size.height, hostSnapshot.inspectorTab,hostSnapshot.sidebarWidthDp,hostSnapshot.inspectorWidthDp) {
+                    WorkspaceLayoutCalculator.calculate(
+                        windowWidth = windowState.size.width,
+                        windowHeight = windowState.size.height,
+                        desiredInspectorTab = hostSnapshot.inspectorTab,
+                        userSidebarWidth = hostSnapshot.sidebarWidthDp.dp,
+                        userInspectorWidth = hostSnapshot.inspectorWidthDp.dp
+                    )
+                }
+
+
+                val lyricsRefreshRate=remember(windowState.position){window.graphicsConfiguration?.device?.displayMode?.refreshRate?.toFloat()?.takeIf{it>0}?:60f}
+                val liveAccent = resolvedDesktopAccent(
+                    accent = hostSnapshot.accent,
+                    accentTint = hostSnapshot.accentTint,
+                    accentMode = hostSnapshot.accentMode,
+                    customAccentColor = hostSnapshot.customAccentColor,
+                    artworkColor = hostSnapshot.currentTrack.takeIf { it.id.isNotBlank() }?.dominantColor,
+                )
+                CompositionLocalProvider(
+                    LocalLyricsVisible provides (windowVisible&&!windowState.isMinimized),
+                    LocalUiRefreshRate provides lyricsRefreshRate,
+                    LocalTypingState provides typing,
+                    LocalDesktopHost provides host,
+                    LocalDesktopWindow provides window,
+                    LocalArtworkRepository provides host.artworkRepository,
+                    LocalDesktopCatalog provides desktopCatalog,
+                    LocalGlassStyle provides desktopGlassStyle(ShownGlassQuality,hostSnapshot.glassIntensity,frosted=false,frost=ShownFrost),
+                    LocalAccent provides liveAccent,
+                    LocalTopBarTone provides topBarTone
+                ) {
+                    RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
+                    RiffShellSurface({hostSnapshot.currentTrack},ShownGlassQuality,
+                        rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
+                            rememberPausedFor(hostSnapshot.playWhenReady),ShownGlassQuality),
+                        ShellBackground.of(hostSnapshot.shellBackground)) {
+                    val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
+                    Box(Modifier.fillMaxSize().padding(overhang)) {
+                        val fullPlayerBackdrop = rememberRiffBackdrop()
+                        // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
+                        // R4.8: the full player is an overlay inside this host, below the gradient and the caption buttons.
+                        CompositionLocalProvider(LocalWindowDragArea provides { m -> WindowDraggableArea(m) { Box(Modifier.fillMaxSize()) } }) {
+                        RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop) {
+                        Column(Modifier.fillMaxSize()) {
+                            // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
+                            DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
+                        }
+                        }
+                        }
+                        val activeBackdrop = if (hostSnapshot.playerOpen && hostSnapshot.windowMode == WindowMode.Main) {
+                            fullPlayerBackdrop
+                        } else {
+                            LocalRiffBackdrop.current
+                        }
+                        CompositionLocalProvider(
+                            LocalRiffBackdrop provides activeBackdrop,
+                            LocalPageBackdrop provides activeBackdrop,
+                        ) {
+                        // G5: the always-black gradient and title bar belong to the main window only; the mini-player
+                        // fills its own window with the song's tone, so no black band or caption bar sits over it.
+                        if (hostSnapshot.windowMode == WindowMode.Main) {
+                        // Owner, 20 November: on album, playlist and artist pages there is no band at all; the page runs
+                        // under the top bar. Elsewhere, and over the full player, the black band stays.
+                        val pageUnder = topBarTone.color != null && !hostSnapshot.playerOpen
+                        val barTone by androidx.compose.animation.animateColorAsState(
+                            if (pageUnder) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black,
+                            GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "top bar band")
+                        Box(
+                            Modifier.fillMaxWidth().height((if (hostSnapshot.playerOpen || pageUnder) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra)
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak, barTone)))
+                        )
+                        TitleBar(
+                            TitleBarState(hostSnapshot.windowMode != WindowMode.Main,
+                                windowState.placement == WindowPlacement.Maximized,
+                                canGoBack = hostSnapshot.canNavigateBack, canGoForward = hostSnapshot.canNavigateForward,
+                                playerOpen = hostSnapshot.playerOpen, pageUnder = pageUnder),
+                            onCaption = { action -> when (action) {
+                                CaptionAction.RestoreMain -> host.dispatch(DesktopCommand.ShowMain)
+                                CaptionAction.Minimize -> windowState.isMinimized = true
+                                CaptionAction.Maximize -> windowState.placement = if (windowState.placement == WindowPlacement.Maximized) WindowPlacement.Floating else WindowPlacement.Maximized
+                                CaptionAction.Close -> requestClose()
+                                CaptionAction.Back -> host.dispatch(DesktopCommand.NavigateBack)
+                                CaptionAction.Forward -> host.dispatch(DesktopCommand.NavigateForward)
+                                CaptionAction.Refresh -> host.dispatch(DesktopCommand.RefreshPage)
+                                CaptionAction.Home -> host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home))
+                            } },
+                            onCaptionBounds = { rect -> captionBounds.set(rect); nativeChrome?.captionBounds = rect },
+                            onMaximizeBounds = { rect -> maximizeBounds.set(rect); nativeChrome?.maximizeBounds = rect },
+                            dragArea = { modifier, content -> WindowDraggableArea(modifier, content) },
+                            account = hostSnapshot.accountState,
+                            accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
+                            accountColor = LocalAccent.current,
+                            avatarKey = remember(hostSnapshot.accountState) {
+                                val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                                url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                            },
+                            onAccount = { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                            search = { modifier -> TopBarSearch(searchScreenState(host, hostSnapshot, desktopCatalog),
+                                hostSnapshot.currentRoute, host::dispatch, searchFocusRequester, searchFocusGeneration, modifier) })
+                        }
+                        if (showShortcuts) RiffShortcutHelp { showShortcuts = false }
+                        if (canShowLaunchPrompt && (releaseCards.isNotEmpty() || showLinksTip)) {
+                            LaunchPrompt(releaseCards) {
+                                if (releaseCards.isNotEmpty()) {
+                                    releaseCards = emptyList()
+                                } else {
+                                    runCatching { launchPrompts.dismissLinksTip() }
+                                    showLinksTip = false
+                                }
+                            }
+                        }
+                        // R4.21: one glass notice pill above the player bar, with Undo when one is available.
+                        val undo = noticeUndo(hostSnapshot, host::dispatch)
+                        RiffNotice(hostSnapshot.notificationMessage,
+                            undoLabel = if (undo != null) "Undo" else null,
+                            onUndo = undo,
+                            onDismiss = { host.dispatch(DesktopCommand.DismissNotification()) },
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(
+                                bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, hostSnapshot.windowMode == WindowMode.Main) + RiffDesktop.rowInset))
+                        }
+                    }
+                    }
+                    }
+                }
+            }
+        }
+    } finally {
+        instance.close()
+    }
+}
+
+/**
+ * Owner's pass, 27 November 2026: maximized, the frameless window keeps Windows' hidden resize border, so it reaches
+ * past the work area on every side (7 units at 125 %) and the bottom of the full player's panels sat under the taskbar.
+ * The background still fills the window; the content keeps to the work area. AWT units are Compose dp.
+ */
+internal fun maximizedOverhang(window: java.awt.Frame, maximized: Boolean): androidx.compose.foundation.layout.PaddingValues {
+    if (!maximized) return androidx.compose.foundation.layout.PaddingValues()
+    val config = window.graphicsConfiguration ?: return androidx.compose.foundation.layout.PaddingValues()
+    val screen = config.bounds
+    val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config)
+    val work = java.awt.Rectangle(screen.x + insets.left, screen.y + insets.top,
+        screen.width - insets.left - insets.right, screen.height - insets.top - insets.bottom)
+    return overhangPadding(window.bounds, work)
+}
+
+/** How far [window] reaches past [work] on each side, never negative. */
+internal fun overhangPadding(window: java.awt.Rectangle, work: java.awt.Rectangle): androidx.compose.foundation.layout.PaddingValues {
+    fun side(value: Int) = androidx.compose.ui.unit.Dp(value.coerceIn(0, 32).toFloat())
+    return androidx.compose.foundation.layout.PaddingValues(
+        start = side(work.x - window.x), top = side(work.y - window.y),
+        end = side(window.x + window.width - (work.x + work.width)), bottom = side(window.y + window.height - (work.y + work.height)))
+}
