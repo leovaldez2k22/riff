@@ -286,23 +286,28 @@ internal class DesktopWifiSyncController(
         }
     }
 
-    fun forgetPhone(phoneId: String) = synchronized(lock) {
-        activeSessions.remove(phoneId)?.let { runCatching { it.close() } }
-        listener?.disconnectPeer(phoneId)
-        connectedIds.remove(phoneId)
+    fun forgetPhone(phoneId: String) {
+        val removedSession: SyncSession?
+        val activeListener: SyncListener?
         synchronized(lock) {
+            removedSession = activeSessions.remove(phoneId)
+            activeListener = listener
+            connectedIds.remove(phoneId)
             playingByPhone.remove(phoneId)
             playingReceivedNanos.remove(phoneId)
             phoneQueues.remove(phoneId)
             phoneQueueUnavailable.remove(phoneId)
+            syncStore?.forgetPeer(phoneId)
+            backups.deletePhoneBackups(phoneId)
+            val name = phones.list().firstOrNull { it.id == phoneId }?.name
+            if (phones.forget(phoneId)) {
+                statusNotice = name?.let { "Forgot $it" } ?: "Forgot device"
+            }
+            publishLocked()
         }
-        syncStore?.forgetPeer(phoneId)
-        backups.deletePhoneBackups(phoneId)
-        val name = phones.list().firstOrNull { it.id == phoneId }?.name
-        if (phones.forget(phoneId)) {
-            statusNotice = name?.let { "Forgot $it" } ?: "Forgot device"
-        }
-        publishLocked()
+        // DESK-SYNC-04: close network sockets outside the controller state lock.
+        removedSession?.let { runCatching { it.close() } }
+        activeListener?.disconnectPeer(phoneId)
     }
 
     fun setPhoneSyncEnabled(phoneId: String, enabled: Boolean) = synchronized(lock) {
@@ -662,7 +667,7 @@ internal class DesktopWifiSyncController(
                         }
                     }
                     if (result.status == QueueEditResult.Status.GONE || result.status == QueueEditResult.Status.REFUSED) {
-                        runCatching { session.watchQueue(true) }
+                        runCatching { session?.watchQueue(true) }
                     }
                     delegate?.onQueueEditResult(result)
                 }

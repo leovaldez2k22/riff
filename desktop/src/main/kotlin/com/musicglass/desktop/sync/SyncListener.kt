@@ -5,6 +5,7 @@ import com.musicglass.sync.LaptopSync
 import com.musicglass.sync.PairedPeer
 import com.musicglass.sync.SYNC_DEFAULT_PORT
 import com.musicglass.sync.SYNC_MAX_FRAME
+import com.musicglass.sync.SYNC_MAX_QUEUED_BYTES
 import com.musicglass.sync.SYNC_PATH
 import com.musicglass.sync.SYNC_STEP_TIMEOUT_MS
 import com.musicglass.sync.SyncFailure
@@ -118,6 +119,7 @@ internal class WebSocketFrameLink(
     private val onClose: () -> Unit = {},
 ) : FrameLink {
     private val inbox = LinkedBlockingQueue<Any>()
+    private val queuedBytes = java.util.concurrent.atomic.AtomicInteger(0)
     private val sendLock = Any()
     private val closed = AtomicBoolean(false)
     private object End
@@ -128,7 +130,7 @@ internal class WebSocketFrameLink(
                 when (frame) {
                     is Frame.Binary -> {
                         val bytes = frame.data
-                        if (bytes.size > SYNC_MAX_FRAME) {
+                        if (bytes.size > SYNC_MAX_FRAME || queuedBytes.addAndGet(bytes.size) > SYNC_MAX_QUEUED_BYTES) {
                             runCatching { session.close(CloseReason(CloseReason.Codes.TOO_BIG, "frame too large")) }
                             break
                         }
@@ -154,10 +156,20 @@ internal class WebSocketFrameLink(
         synchronized(sendLock) {
             if (closed.get()) throw SyncFailure.Closed()
             try {
-                runBlocking {
-                    session.send(Frame.Binary(fin = true, data = frame))
-                    session.flush()
+                // DESK-SYNC-04: bounded write timeout so a stalled peer can never block a sender indefinitely.
+                val sent = runBlocking {
+                    withTimeoutOrNull(SYNC_STEP_TIMEOUT_MS) {
+                        session.send(Frame.Binary(fin = true, data = frame))
+                        session.flush()
+                        true
+                    }
                 }
+                if (sent != true) {
+                    signalClosed()
+                    throw SyncFailure.Timeout()
+                }
+            } catch (timeout: SyncFailure.Timeout) {
+                throw timeout
             } catch (_: Throwable) {
                 signalClosed()
                 throw SyncFailure.Closed()
@@ -172,7 +184,11 @@ internal class WebSocketFrameLink(
                 inbox.put(End)
                 throw SyncFailure.Closed()
             }
-            else -> next as ByteArray
+            else -> {
+                val bytes = next as ByteArray
+                queuedBytes.addAndGet(-bytes.size)
+                bytes
+            }
         }
 
     override fun close() {

@@ -556,7 +556,7 @@ internal class HostContext(
                         applyHandoff = ::applyIncomingHandoff,
                     )
                 }
-                scope.launch {
+                scope.launch(Dispatchers.IO) {
                     combine(state, clock, wifiSync.state.map { it.connectedPhoneIds }.distinctUntilChanged()) { s, c, _ ->
                         s to c
                     }.collect { (s, c) ->
@@ -569,7 +569,8 @@ internal class HostContext(
                     state.map { s ->
                         listOf(
                             s.libraryPlaylists, s.libraryCount, s.encore, s.historyPrivacy,
-                            s.isCurrentTrackSaved, s.neverPlayEntries, s.speedDialPins, s.recentSearches,
+                            s.isCurrentTrackSaved, s.neverPlayEntries, s.notInterestedEntries,
+                            s.accountLikes, s.speedDialPins, s.recentSearches,
                         )
                     }.distinctUntilChanged().drop(1).collectLatest {
                         if (snapshot.running && wifiSync.phones.isEnabled() && wifiSync.state.value.connectedPhoneIds.isNotEmpty()) {

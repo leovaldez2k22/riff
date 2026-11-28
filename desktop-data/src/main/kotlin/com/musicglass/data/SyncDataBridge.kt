@@ -136,12 +136,7 @@ class SyncDataBridge(
                                 t.artistId?.takeIf { it.matches(idRegex) }?.let { put("artistId", it) }
                             }
                         }
-                        val body = buildJsonObject {
-                            put("name", p.title.take(300))
-                            put("at", p.updatedMs.coerceAtLeast(0L))
-                            put("songs", buildJsonArray { songs.forEach(::add) })
-                        }.toString()
-                        out[Triple("playlist", account, p.id)] = body.toByteArray(Charsets.UTF_8)
+                        out[Triple("playlist", account, p.id)] = encodeBoundedPlaylist(p.title.take(300), p.updatedMs.coerceAtLeast(0L), songs)
                     }
                     // Play history
                     store.forEachRow(
@@ -417,25 +412,42 @@ class SyncDataBridge(
                 )
             }
         }
-        val canonicalSongs = buildJsonArray {
-            tracks.forEach { t ->
-                val vid = t.id.removePrefix("youtube:")
-                add(
-                    buildJsonObject {
-                        put("t", "phone_song")
-                        put("pid", id)
-                        put("id", vid)
-                        put("title", t.title.take(180))
-                        put("artist", t.artist.take(180))
-                        t.artistId?.takeIf { it.matches(idRegex) }?.let { put("artistId", it) }
-                    },
-                )
+        val canonicalSongObjects = tracks.map { t ->
+            val vid = t.id.removePrefix("youtube:")
+            buildJsonObject {
+                put("t", "phone_song")
+                put("pid", id)
+                put("id", vid)
+                put("title", t.title.take(180))
+                put("artist", t.artist.take(180))
+                t.artistId?.takeIf { it.matches(idRegex) }?.let { put("artistId", it) }
             }
+        }
+        return encodeBoundedPlaylist(name, at, canonicalSongObjects)
+    }
+
+    /**
+     * DESK-DATA-02: bounds serialized playlist payloads well below the 1 MiB sync frame limit so a large playlist
+     * never overflows `SYNC_MAX_FRAME` and silently kills desktop->phone sync.
+     */
+    private fun encodeBoundedPlaylist(name: String, at: Long, songs: List<JsonObject>, maxBytes: Int = MAX_SYNC_PLAYLIST_BYTES): ByteArray {
+        val headerOverhead = buildJsonObject {
+            put("name", name)
+            put("at", at)
+            put("songs", JsonArray(emptyList()))
+        }.toString().toByteArray(Charsets.UTF_8).size
+        val kept = mutableListOf<JsonObject>()
+        var bytes = headerOverhead
+        for (song in songs) {
+            val songBytes = song.toString().toByteArray(Charsets.UTF_8).size + 1
+            if (bytes + songBytes > maxBytes) break
+            kept += song
+            bytes += songBytes
         }
         return buildJsonObject {
             put("name", name)
             put("at", at)
-            put("songs", canonicalSongs)
+            put("songs", buildJsonArray { kept.forEach(::add) })
         }.toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -473,5 +485,7 @@ class SyncDataBridge(
     companion object {
         const val ACCOUNT_DEVICE = "device"
         const val ACCOUNT_GUEST = "guest"
+        /** Safe per-playlist payload ceiling below the 1 MiB encrypted sync frame limit. */
+        const val MAX_SYNC_PLAYLIST_BYTES: Int = 700 * 1024
     }
 }
