@@ -31,6 +31,8 @@ PLAN.md Task 11.9. Drafted 20 November 2026 (overnight). Claude does not publish
 
 ## Clean-VM install (Windows 10 22H2 x64 and Windows 11 x64)
 
+**Owner, 28 November 2026:** the Windows 10 checks are skipped for 0.40.0; Riff for Windows still supports Windows 10 22H2 (D40 unchanged). Its only evidence is the read-only import check below. The Windows 11 list still applies.
+
 Run the list on both. Windows 10 (owner, 25 November 2026) needs a Windows 10 22H2 machine or VM; this laptop runs Windows 11 and has no Hyper-V or Sandbox. On Windows 10 also check: square window corners and no Snap Layouts (expected), media keys and the lock-screen media card (SMTC), sign-in with and without the WebView2 runtime, and Wi-Fi sync discovery (DNS-SD).
 
 Read-only check, 25 November 2026 (night, from the package audit of the 0.40.0 image): the eight packaged native libraries import 43 system DLLs, and every one ships with Windows 10 22H2 (Win32 DLLs, the UCRT `api-ms-win-crt-*` sets, and the WinRT core sets, which date from Windows 8). That covers DLLs, not individual functions or WinRT classes: a Windows 11-only call would show only on a real Windows 10 run.
