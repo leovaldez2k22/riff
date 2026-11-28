@@ -52,4 +52,4 @@ Read-only check, 25 November 2026 (night, from the package audit of the 0.40.0 i
 
 - [x] Sign the MSI; confirm `signtool verify /pa` and the publisher pin match. **Not done: ships unsigned (owner, 28 November 2026).**
 - [x] Update `README.md`, `CHANGELOG.md`, `docs/desktop/capability-matrix.md`, `docs/privacy.md`. **Done 28 November 2026 (0a2bfcfc)** from the drafts; the README's 0.30.0 Availability paragraph is rewritten at publish.
-- [ ] Create the GitHub release with Riff, Riff+ and the desktop installer.
+- [x] Create the GitHub release with Riff, Riff+ and the desktop installer. **Published by the owner on 28 November 2026 at 20:11 IST** (v0.40.0 at f3c61008, five files, marked latest).
