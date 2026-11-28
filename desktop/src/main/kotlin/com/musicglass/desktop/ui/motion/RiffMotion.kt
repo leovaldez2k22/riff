@@ -49,29 +49,11 @@ internal fun motionRamp(progress: Float, start: Float, end: Float): Float {
 }
 
 /**
- * Fades and rises into place, [order] steps after the page opens; once only per page visit, not again as a list scrolls
- * back (the phone's `bentoEnter`).
+ * Desktop pages already animate via [RouteHost] / `AnimatedContent`; stacking per-item `riseIn` stagger coroutines
+ * and `graphicsLayer` passes on top of page transitions added latency and GPU churn, so `riseIn` is a no-op here.
  */
-@Composable internal fun Modifier.riseIn(order: Int, key: Any = Unit): Modifier {
-    val motion = LocalMotionPolicy.current
-    var arrived by rememberSaveable(key) { mutableStateOf(motion.reduced) }
-    val progress = remember(key) { Animatable(if (arrived) 1f else 0f) }
-    LaunchedEffect(key) {
-        if (arrived) return@LaunchedEffect
-        kotlinx.coroutines.delay(stagger(order, motion))
-        progress.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, motion))
-        arrived = true
-    }
-    val rise = with(LocalDensity.current) { RiffMotionTokens.enterRise.toPx() }
-    return graphicsLayer {
-        val p = progress.value
-        alpha = p
-        translationY = (1f - p) * rise
-        val grow = .96f + .04f * p
-        scaleX = grow
-        scaleY = grow
-    }
-}
+@Suppress("UNUSED_PARAMETER")
+@Composable internal fun Modifier.riseIn(order: Int, key: Any = Unit): Modifier = this
 
 /** A counting number for Encore (M39): 0 → [target] over the ambient duration, once per [key], instantly when reduced. */
 @Composable internal fun animateCountUp(target: Long, key: Any): State<Long> {
