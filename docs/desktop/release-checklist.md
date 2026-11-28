@@ -5,6 +5,8 @@ PLAN.md Task 11.9. Drafted 20 November 2026 (overnight). Claude does not publish
 
 ## Before the candidate
 
+**Owner, 28 November 2026:** the open items in this section and under Clean-VM install are skipped for 0.40.0 and listed as untested in the release notes (the owner is not a developer and asked Claude to handle the release; publication still waits for the owner's yes).
+
 - [x] Automix overhaul, cache reduction, Wi-Fi sync and misc updates merged, in that order (0.40.0 scope, 14 November). **Paper check, night of 27 November 2026:** the four phone pieces are on `main` (0.40.0 notes, final PR lane 480be4c4, Android 11 00403a78, sync shown 0e59f875). `desktop/foundation` and `main` have diverged: 52 `main` commits are not on the desktop branch and 585 desktop commits are not on `main`. (Corrected 28 November: the desktop branch is `desktop/foundation`; `codex/desktop` is the phone branch, `main` plus 0e59f875.) Seven phone commits (23–25 November, including 171cc0f1 raw TCP sync) exist only on `desktop/foundation`, so the signed phone candidates from 0e59f875 lack them and must be rebuilt after the merge. Open until the owner merges them (no merge was made tonight). **Done 28 November 2026:** merged on `phone-0.40.0-rc2` (2029e330, then 465205c2 for the last four desktop commits); the rc2 APKs were rebuilt from c41d00c4, and 465205c2 changed no `app/` file.
 - [ ] Phases 6–8 owner screen and listening sessions done; Phase 4 and Task 5.13 physical checks done. **Paper check, night of 27 November 2026 (PLAN.md):** still unticked there: Phase 4 Tasks 4.3, 4.5, 4.7, 4.9, 4.10, 4.12 (overlay, keys/headset, WM_APPCOMMAND keep-or-delete, Explorer restart, visible close-to-tray, powercfg); Task 5.13 (Snap hover and Win+Z **passed 27 November** in `unfinished-acceptance.md`, so only the real HWND lifecycle note is left); Phase 6 Tasks 6.1–6.17, Phase 7 Tasks 7.1–7.10, Phase 8 Tasks 8.1–8.7, each held on a screen, Native or listening acceptance (7.9 output switching **passed 27 November**; 7.6 loopback correlation needs the machine alone). Many of these were seen in the 22–27 November owner sessions but the PLAN boxes were never ticked against them; reconciling them is a morning job with the owner.
 - [ ] Task 11.2 file associations: only accepted codecs, nothing taken over silently; "Open with Riff" reaches the running instance on a clean VM.
@@ -26,9 +28,9 @@ PLAN.md Task 11.9. Drafted 20 November 2026 (overnight). Claude does not publish
 
 ## Owner decisions (D11)
 
-- [ ] Code-signing certificate and who holds it; its SHA-256 recorded as the publisher pin (plus the next one during a rotation).
-- [ ] Update host(s) for the allow-list, and the update-manifest signing key (kept off this laptop's repo).
-- [ ] Revocation policy for installs: `Online` is the default.
+- [x] Code-signing certificate and who holds it; its SHA-256 recorded as the publisher pin (plus the next one during a rotation). **Owner, 28 November 2026: 0.40.0 ships unsigned.** There is no certificate, so there is no publisher pin; Windows shows SmartScreen's "Windows protected your PC" warning on install (More info → Run anyway).
+- [x] Update host(s) for the allow-list, and the update-manifest signing key (kept off this laptop's repo). **Owner, 28 November 2026: in-app updates stay off in 0.40.0.** `DesktopUpdateClient` is constructed nowhere, so no update host is contacted; new versions come from GitHub Releases by hand. Task 11.5 waits for a later version.
+- [x] Revocation policy for installs: `Online` is the default. **Not applicable in 0.40.0** (no signature and no updater).
 
 ## Clean-VM install (Windows 10 22H2 x64 and Windows 11 x64)
 
@@ -48,6 +50,6 @@ Read-only check, 25 November 2026 (night, from the package audit of the 0.40.0 i
 
 ## Publish (owner only)
 
-- [ ] Sign the MSI; confirm `signtool verify /pa` and the publisher pin match.
+- [x] Sign the MSI; confirm `signtool verify /pa` and the publisher pin match. **Not done: ships unsigned (owner, 28 November 2026).**
 - [x] Update `README.md`, `CHANGELOG.md`, `docs/desktop/capability-matrix.md`, `docs/privacy.md`. **Done 28 November 2026 (0a2bfcfc)** from the drafts; the README's 0.30.0 Availability paragraph is rewritten at publish.
 - [ ] Create the GitHub release with Riff, Riff+ and the desktop installer.

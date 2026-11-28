@@ -2,6 +2,16 @@
 
 **Android 11 or later** (new: 0.30.0 needed Android 12), 64-bit ARM phones. Both editions use the same certificate as 0.20.0 to 0.30.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so either **updates 0.30.0 in place**: downloads, the queue, history and settings are kept. As in 0.30.0, Riff is the lighter everyday player and Riff+ adds Automix, the equalizer, Sing and the features under **New in Riff+**; installing one replaces the other, and Settings → About offers the other edition at the same version.
 
+## Riff for Windows (first release)
+
+Riff now has a desktop app for **Windows 10 (22H2) or Windows 11**, 64-bit. Download `Riff-0.40.0.msi` from this release and open it. It installs for your Windows account only and keeps its data in `%LOCALAPPDATA%\Riff\stable\`.
+
+**The installer is not signed**, so Windows shows a blue **Windows protected your PC** box the first time. Choose **More info**, then **Run anyway**. Check the file against `SHA256SUMS.txt` first if you want to be sure it is the one published here.
+
+It has Home, Search, Library, Radio, Podcasts, Encore, the full player, the queue and Settings in Riff's glass look, signed out or with one or more YouTube Music accounts. It also has crossfade and Automix, the equalizer, word-synced lyrics with translations, live stations, downloads with lyrics search and M4A export, and Wi-Fi sync with the phone (below).
+
+**No automatic updates yet.** Riff for Windows does not update itself in 0.40.0: download the next version from GitHub Releases when it comes out.
+
 ## Wi-Fi sync and remote control with Riff for Windows
 
 **Settings → Devices → Wi-Fi sync** finds Riff for Windows on the same Wi-Fi and pairs with it once, using the code the laptop shows. **Connect by address** reaches a laptop the phone cannot find by itself. Everything goes straight between your devices, encrypted with a key made at pairing: no server, no cloud account and no outside service.
@@ -88,6 +98,7 @@ Blends are planned more carefully and sound smoother:
 - **Not yet tried on a phone:** Riff opening again by itself after an in-app update. If Android does not allow it, the **Update installed** notification opens Riff.
 - **Android 11 has been tested on emulators only** (Riff on Android 11, 12, 13 and 16; Riff+ on Android 11 and 16); no Android 11 phone was available. Cast and Bluetooth call detection on Android 11 are untried.
 - **Riff+ is much larger than Riff** (about 129 MiB against 10 MiB), because it bundles Sing's, Automix's and the sound-tagging models and the headphone profiles.
+- **Riff for Windows, not yet checked:** installing on a fresh PC or on Windows 10, "Open with Riff" for audio files, a screen reader (NVDA), and some screen and listening checks of the full app. Premium-quality audio is never picked, on the phone too, and after switching accounts the player may ask to connect the account again; Retry plays the song.
 - The limits listed for [0.30.0](release-notes-0.30.0.md) still apply; what was Settings → Downloads is now **Downloads and data**.
 
 ## Candidate
