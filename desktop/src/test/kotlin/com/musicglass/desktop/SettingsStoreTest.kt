@@ -22,7 +22,7 @@ class SettingsStoreTest {
     private val preset = EQ_PRESETS.keys.first { it != "Flat" }
     private val changed = DesktopSettings(
         singEnabled=true,visualizerShown=true,djMode=com.musicglass.desktop.automix.DjMode.BuildUp,resumeOutput=true,pauseOnMute=true,
-        glassQuality = GlassQuality.Frost, glassIntensity = 0.8f, frostedGlass = false, frostIntensity = 0.4f, accent = "violet", accentTint = false, accentMode = AccentMode.Custom.key, customAccentColor = 0xFF42C8F5, iconStyle = IconDesign.Duotone.key, playerLyricLine = false, playerStats = true, analyseAhead = false, nightMode = com.musicglass.desktop.audio.NightModePreset.Medium.key, vocalClarity = com.musicglass.desktop.audio.VocalClarityLevel.Plus6.key, spatialAudioEnabled = true, shellBackground = "glow", reducedMotion = true, motionPace = "quick", sidebarPlaylistSort = "title", lyricsBlur=false, lyricsTranslation=true, closeToTray = true, globalShortcutsEnabled = true, sidebarWidthDp = 300f, inspectorWidthDp = 300f,
+        glassQuality = GlassQuality.Full, glassIntensity = 0.8f, frostedGlass = false, frostIntensity = 0.4f, accent = "violet", accentTint = false, accentMode = AccentMode.Custom.key, customAccentColor = 0xFF42C8F5, iconStyle = IconDesign.Duotone.key, playerLyricLine = false, playerStats = true, analyseAhead = false, nightMode = com.musicglass.desktop.audio.NightModePreset.Medium.key, vocalClarity = com.musicglass.desktop.audio.VocalClarityLevel.Plus6.key, spatialAudioEnabled = true, shellBackground = "glow", reducedMotion = true, motionPace = "quick", sidebarPlaylistSort = "title", lyricsBlur=false, lyricsTranslation=true, closeToTray = true, globalShortcutsEnabled = true, sidebarWidthDp = 300f, inspectorWidthDp = 300f,
         outputDeviceId="{stable-endpoint}",alwaysOnTop = true, crossfadeEnabled = true,skipAllSilence=true,skipEndSilence=true,unmeteredQuality=StreamQuality.High,meteredQuality=StreamQuality.Low,dataSaver=true,cacheSizeBytes=512L*1024*1024,blendMode=com.musicglass.desktop.automix.BlendMode.Smart,blendLengthMs=9000,
         equalizer = EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = EQ_PRESETS.getValue(preset), preset = preset),
         eqPreset = preset, volumeBoost = true,boostPercent=250, normalizationEnabled = true, episodePlaybackRate = 1.5f,
@@ -133,7 +133,7 @@ class SettingsStoreTest {
         hosts.create(directory).use { host ->
             val s = host.state.value
             assertTrue(s.crossfadeEnabled); assertTrue(s.volumeBoost); assertEquals(preset, s.eqPreset)
-            assertEquals(GlassQuality.Full, s.glassQuality, "the session never held glass quality")
+            assertEquals(GlassQuality.Frost, s.glassQuality, "the session never held glass quality")
         }
         val file = (SettingsStore(directory).load() as SettingsLoad.Loaded).settings
         assertTrue(file.crossfadeEnabled && file.volumeBoost && file.eqPreset == preset, "the import became the settings file: $file")

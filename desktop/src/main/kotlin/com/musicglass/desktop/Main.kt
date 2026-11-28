@@ -408,14 +408,14 @@ fun main(rawArgs: Array<String>) {
                     LocalDesktopWindow provides window,
                     LocalArtworkRepository provides host.artworkRepository,
                     LocalDesktopCatalog provides desktopCatalog,
-                    LocalGlassStyle provides desktopGlassStyle(ShownGlassQuality,hostSnapshot.glassIntensity,frosted=false,frost=ShownFrost),
+                    LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=false,frost=ShownFrost),
                     LocalAccent provides liveAccent,
                     LocalTopBarTone provides topBarTone
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
-                    RiffShellSurface({hostSnapshot.currentTrack},ShownGlassQuality,
+                    RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
                         rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
-                            rememberPausedFor(hostSnapshot.playWhenReady),ShownGlassQuality),
+                            rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality),
                         ShellBackground.of(hostSnapshot.shellBackground)) {
                     val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
                     Box(Modifier.fillMaxSize().padding(overhang)) {

@@ -1,6 +1,7 @@
 package com.musicglass.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,12 +19,28 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 
+private val LIGHTWEIGHT_GLASS_ROLES = setOf(
+    RiffGlassRole.Card,
+    RiffGlassRole.Chip,
+    RiffGlassRole.Pill,
+    RiffGlassRole.Field,
+    RiffGlassRole.Control,
+)
+
+/**
+ * Lag fix #8: under Frost / Reduced, high-count cards, chips, pills, fields and controls use lightweight
+ * tinted + rimmed surfaces instead of per-node backdrop blur/lens shaders. Dock, Popup and Chrome keep backdrop glass.
+ */
+internal fun usesLightweightGlass(role: RiffGlassRole, quality: GlassQuality): Boolean =
+    (quality == GlassQuality.Frost || quality == GlassQuality.Reduced) && role in LIGHTWEIGHT_GLASS_ROLES
+
 /**
  * Recovery R4.2: the one glass family every surface uses. The role decides the lens, blur, tint, rim and corner (see
  * [RiffGlassRoles]); the user's quality decides how much of it is drawn:
  *
- * - Full: bend with the colour fringe, vibrancy, blur and Kyant's highlight.
- * - Frost (and Reduced): no lens; blur and tint stay.
+ * - Full: bend with the colour fringe, vibrancy, blur and Kyant's highlight on every role.
+ * - Frost (and Reduced): backdrop blur on Dock, Popup and Chrome (only Popup records the live page); lightweight
+ *   tinted + rimmed surfaces on high-count Cards, Chips, Pills, Fields and Controls.
  * - Solid: an opaque surface with the same rim and corner, and no Kyant reader at all.
  *
  * When there is no Kyant backdrop (a surface outside the shell, such as a bare test), it falls back to Solid.
@@ -38,8 +55,14 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     val spec = RiffGlassRoles.of(role)
     val backdrop = LocalRiffBackdrop.current
     val density = LocalDensity.current.density
-    // A pop-up, and any surface floating over the page, bends the page under it as well as the shell's background.
-    val readsPage = (role == RiffGlassRole.Popup || readPage) && backdrop?.page != null
+    if (usesLightweightGlass(role, style.quality)) {
+        val fill = tint ?: spec.tint?.copy(alpha = spec.tintAlpha) ?: spec.solid.copy(alpha = 0.72f)
+        return this.clip(shape).background(fill, shape).border(spec.rimWidth, spec.rim, shape)
+    }
+    // At Full, any floating surface with readPage=true bends the live page; at Frost/Reduced only Popup records the
+    // live page so scrolling/hovering the main stage does not re-record a full-window offscreen layer every frame.
+    val allowPageRead = role == RiffGlassRole.Popup || (readPage && style.quality == GlassQuality.Full)
+    val readsPage = allowPageRead && backdrop?.page != null
     // Owner, 20 November 2026 ("make sure the background updates"): glass over the page bends the live page AND the
     // window's background under it, both re-recorded every frame, so scrolling content and a new song's colour move
     // through the glass. It used to read one layer or the other, so a pop-up lost the background and the sidebar the page.

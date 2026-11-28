@@ -238,7 +238,7 @@ internal data class HostSnapshot(
     /** R4.6: the sidebar's playlist order (SidebarSort.key). */
     val sidebarPlaylistSort: String = "original",
     val lyricsBlur:Boolean=true,
-    val glassQuality: GlassQuality = GlassQuality.Full,
+    val glassQuality: GlassQuality = GlassQuality.Frost,
     /** R3.4: the phone's 0.30.0 defaults (AccessibilitySettings): glass 150 %, frosted on, frost 10 %. */
     val glassIntensity: Float = 1.5f,
     val frostedGlass: Boolean = true,
