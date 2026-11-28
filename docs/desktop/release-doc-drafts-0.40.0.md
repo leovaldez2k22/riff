@@ -12,7 +12,7 @@ Drafted night of 27–28 November 2026 for the owner to review. **Nothing here i
 > - Save offline: downloads keep their lyrics without first being played. You can search those lyrics by phrase, and a download can be exported as a tagged M4A, with the lyrics if you want them.
 > - Lyrics from the same sources as the phone, with word sweep, timing offset, romanisation, translations and share cards.
 > - Wi-Fi sync with Riff on the phone: pairing, library and history sync, moving playback between devices, and the phone as a remote.
-> - The audio worker gives back the Automix beat model's working memory after each analysis, so it stays under about 450 MB while playing streamed songs (it held about 1 GB before 28 November).
+> - The audio worker gives back the Automix beat model's working memory after each analysis, so it stays under about 450 MB while playing streamed songs.
 > - Known in 0.40.0:
 >   - Premium audio (itags 774/141) is never chosen, because nothing records the account as Premium (owner, 27 November). The phone has the same gap.
 >   - After switching accounts, the dock may ask to connect the source's Music account. Retry plays the song.
