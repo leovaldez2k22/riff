@@ -91,10 +91,20 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                     return@AnimatedContent
                 }
                 Box(Modifier.fillMaxSize().then(edge)) { when(tab) {
-                    "Songs" -> {
-                        val pages=state.pages
-                        if(pages!=null)LibraryTable(pages,dispatch,Modifier.fillMaxSize())
-                        else RiffLazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)){items(catalog.all){track->TrackListRow(track=track){onPlayTrack(track)}}}
+                    // 28 November 2026: the 17 November Library rework (0afbc804) had also dropped "Add music folder",
+                    // the only way to add songs on this PC; it comes back on the Songs tab, as Blend did on Playlists.
+                    "Songs" -> Column(Modifier.fillMaxSize()) {
+                        val dialogOwner=com.musicglass.desktop.LocalDesktopWindow.current
+                        RiffButton("Add music folder",{javax.swing.SwingUtilities.invokeLater{
+                            val chooser=javax.swing.JFileChooser().apply{fileSelectionMode=javax.swing.JFileChooser.DIRECTORIES_ONLY;dialogTitle="Add music folder"}
+                            if(chooser.showOpenDialog(dialogOwner)==javax.swing.JFileChooser.APPROVE_OPTION)dispatch(DesktopCommand.RegisterLibraryRoot(chooser.selectedFile))
+                        }},modifier=Modifier.padding(top=RiffSpace.item).testTag("library-add-folder"),
+                            tooltip="Pick a folder of music on this PC; Riff keeps watching it for new songs")
+                        Box(Modifier.weight(1f)) {
+                            val pages=state.pages
+                            if(pages!=null)LibraryTable(pages,dispatch,Modifier.fillMaxSize())
+                            else RiffLazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)){items(catalog.all){track->TrackListRow(track=track){onPlayTrack(track)}}}
+                        }
                     }
                     "Liked songs" -> SongLibraryTable(likedSongs,onPlayTrack,LibraryEmpty("No liked songs yet",
                         "Songs you like on YouTube Music list here once your account library loads.","Search",search))

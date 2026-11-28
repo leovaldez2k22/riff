@@ -78,7 +78,7 @@ With the arena off, a beat run's peak is given back as soon as the run ends, and
   - SABR-off-signed-in entry ticked: the 27 November signed-in songs played with `sabrAllowed=false`.
   - The not-ported prewarm entry is no longer a 0.40.0 checkbox.
 - **Release checklist items 8, 9, 14 and 16** (all still open, with details in the checklist):
-  - 8: `codex/desktop` and `main` have diverged (52 and 585 commits), so a merge is needed.
+  - 8: `desktop/foundation` and `main` have diverged (52 and 585 commits), so a merge is needed. (Corrected 28 November: the desktop branch is `desktop/foundation`; `codex/desktop` is the phone branch, `main` plus 0e59f875.)
   - 9: many PLAN Phase 4, 6, 7 and 8 boxes are unticked although several were seen in owner sessions; reconcile them together.
   - 14: there is no per-ID receipt for UI-01 to UI-17.
   - 16: 14 parity rows are still `to do`, for account and sign-in, tokens, the provider and the updater.
@@ -117,10 +117,10 @@ With the arena off, a beat run's peak is given back as soon as the run ends, and
 ## For the owner
 
 1. **Worker memory:** done 28 November: the arena is off (78819694) and soak run 3 passed (50bee06b).
-2. **Guest-scope lyrics search** (a67d233e): keep it or reverse it.
+2. **Guest-scope lyrics search** (a67d233e): kept (owner, 28 November).
 3. **Songs table rows:** fill the Library (scan a folder) and look at rows, covers, hover and double click.
 4. **The account-switch dock message** and the three missing focus rings: fix them for 0.40.0 or not.
-5. **Merge `codex/desktop` with `main`** (release item 8), then apply the doc drafts.
+5. **Merge `desktop/foundation` with `main`** (release item 8), then apply the doc drafts. Seven phone commits from 23–25 November (171cc0f1 raw TCP sync and the live-test fixes) are only on `desktop/foundation`, so the signed phone APKs from 0e59f875 lack them: rebuild after the merge.
 6. **Reconcile the PLAN Phase 4–8 boxes and UI-01 to UI-17** with what the owner sessions saw.
 7. **Clean-install checks, Windows 10** (no machine; the owner's decision is still pending), **signing, the update host and key, the revocation policy, the phone signing password and the GitHub release.**
 8. **Stage 9 offline lyrics:** passed (below); nothing left for the owner there.
