@@ -40,4 +40,4 @@ And add to the Tagged M4A export row's evidence: "Plain lyrics atom seen in an e
 >
 > Downloads on the desktop always belong to the guest scope. Searching by lyrics therefore searches the downloaded lyrics whichever account is signed in. Nothing is sent anywhere; the search runs on the PC's own library database.
 
-**Owner to confirm before applying:** the guest-scope lyrics search (a67d233e) can be reversed. If it is, drop the second privacy paragraph.
+**Owner, 28 November 2026:** keep the guest-scope lyrics search (a67d233e), so both privacy paragraphs go in.
