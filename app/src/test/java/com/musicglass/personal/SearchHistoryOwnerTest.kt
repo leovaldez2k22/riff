@@ -105,4 +105,16 @@ class SearchHistoryOwnerTest {
         assertTrue(searches.deleteLegacy())
         assertEquals(0, legacySearchCount(context)); assertEquals(1, searches.count("owner-a"))
     }
+
+    @Test fun sharedSingletonFollowsApplicationContextIdentity() {
+        val first = SearchHistory.get(context)
+        assertSame(first, SearchHistory.get(context))
+        val otherApp = object : android.content.ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+        }
+        val second = SearchHistory.get(otherApp)
+        assertNotSame("A new Application context must not reuse an earlier test's SearchHistory", first, second)
+        assertSame(second, SearchHistory.get(otherApp))
+        assertNotSame(second, SearchHistory.get(context))
+    }
 }

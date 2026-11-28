@@ -41,7 +41,7 @@ class HistoryScreensTest {
     private val notices = mutableListOf<String>()
     private val restoreRequests = mutableListOf<Unit>()
     private var container: AppContainer? = null
-    @After fun close() { container?.let { it.existingProvider()?.close(); it.libraryState.close() } }
+    @After fun close() { container?.let { runBlocking { it.cancelStateWork() }; it.close() } }
 
     private fun runtime() = RuntimeDependencies(
         networkConditions = { NetworkConditions(false, false, false) },
@@ -205,7 +205,6 @@ class HistoryScreensTest {
 
     @Test fun earlierSearchesAreImportedOrDeletedOnlyWhenTheUserSaysSo() {
         context.getSharedPreferences("search_history", Context.MODE_PRIVATE).edit().putString("queries", "[\"mixed one\",\"mixed two\"]").commit()
-        SearchHistory::class.java.getDeclaredField("shared").apply { isAccessible = true }.set(null, null)
         val process = start()
         val owner = process.provider.storageScopeKey()
         assertEquals(UnassignedInventory(searches = 2), process.legacyState.inventory())
@@ -225,7 +224,6 @@ class HistoryScreensTest {
 
     @Test fun earlierSearchesCanBeDeletedWithoutImporting() {
         context.getSharedPreferences("search_history", Context.MODE_PRIVATE).edit().putString("queries", "[\"mixed one\"]").commit()
-        SearchHistory::class.java.getDeclaredField("shared").apply { isAccessible = true }.set(null, null)
         val process = start(syncId = null)
         earlier(process)
         awaitTag("earlier_delete_searches")

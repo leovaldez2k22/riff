@@ -10,9 +10,12 @@ import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.Call
@@ -185,6 +188,11 @@ internal class AppContainer(context: Context, val runtime: RuntimeDependencies =
     /** Feature 3: downloads and installs an update or the other edition, only when the user asks. */
     val installer: UpdateInstaller by lazy { UpdateInstaller.android(app, runtime, stateScope, eventLog::append) }
     private val stateScope = CoroutineScope(SupervisorJob() + runtime.dispatchers.io)
+
+    /** Cancels and drains background state work (backups, pruning, prefetch) before a test tears the container down. */
+    internal suspend fun cancelStateWork() { stateScope.coroutineContext[Job]?.cancelAndJoin() }
+    /** Releases container-owned resources in tests; production containers live for the process. */
+    internal fun close() { stateScope.cancel(); existingProvider()?.close(); libraryState.close() }
 
     /**
      * Asks for Home's fresh feed as the app opens rather than when the logo hands over to it 0.74 s later (Q18-014).
