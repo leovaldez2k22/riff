@@ -13,9 +13,13 @@ internal class DesktopVisualizerTap {
         @Volatile var written=0L
     }
     @Volatile private var ring:Ring?=null
+    @Volatile private var sleeping=false
+    @Volatile internal var onWake:(()->Unit)?=null
     val active get()=ring!=null
-    fun start(){ring=Ring()}
-    fun stop(){ring=null}
+    internal val writtenFrames get()=ring?.written?:0L
+    fun start(){sleeping=false;ring=Ring()}
+    fun stop(){sleeping=false;ring=null}
+    internal fun sleep(){sleeping=true}
     /** Reads only the accepted, post-mix stereo frames. No locks or allocations on the mixer thread. */
     fun feed(pcm:FloatArray,offsetFrames:Int,frames:Int){
         val target=ring?:return
@@ -28,6 +32,10 @@ internal class DesktopVisualizerTap {
         }
         target.written+=frames
         target.stamp++
+        if(sleeping&&frames>0){
+            sleeping=false
+            onWake?.invoke()
+        }
     }
     /** A copy is accepted only if the writer stayed outside it. Stale/torn windows are dropped. */
     fun latest(out:FloatArray):Long{
@@ -89,12 +97,21 @@ internal class DesktopVisualizer(private val emit:(AudioEvent.VisualizerFrame)->
     private var bars:DesktopSpectrumBars?=null
     private var window:FloatArray?=null
     private var shown:FloatArray?=null
+    private var emittedSilent=false
+    init {
+        tap.onWake={if(!closed&&enabled){try{worker.execute{resumeIfIdle()}}catch(_:Exception){}}}
+    }
+    @Synchronized private fun resumeIfIdle(){
+        if(!enabled||closed||task!=null)return
+        emittedSilent=false
+        task=worker.scheduleWithFixedDelay({tick()},0,34,TimeUnit.MILLISECONDS)
+    }
     @Synchronized fun configure(value:AudioCommand.SetVisualizer){
         require(value.generation>0);check(!closed)
         if(value.generation<generation)return
         if(value.generation==generation&&value.enabled==enabled)return
         task?.cancel(false);task=null;tap.stop()
-        bars=null;window=null;shown=null;seen=0
+        bars=null;window=null;shown=null;seen=0;emittedSilent=false
         generation=value.generation;enabled=value.enabled
         if(enabled){
             bars=DesktopSpectrumBars();window=FloatArray(1024);shown=FloatArray(24);tap.start()
@@ -104,15 +121,37 @@ internal class DesktopVisualizer(private val emit:(AudioEvent.VisualizerFrame)->
     @Synchronized private fun tick(){
         if(!enabled||closed)return
         val count=tap.latest(checkNotNull(window))
-        val target=if(count>0&&count!=seen)checkNotNull(bars).compute(checkNotNull(window))else null
+        val hasNewAudio=count>0&&count!=seen
+        val target=if(hasNewAudio)checkNotNull(bars).compute(checkNotNull(window))else null
         if(count>0)seen=count
         val values=checkNotNull(shown)
-        for(i in values.indices)values[i]=maxOf(target?.get(i)?:0f,values[i]*.85f)
+        var anyNonZero=false
+        for(i in values.indices){
+            val next=maxOf(target?.get(i)?:0f,values[i]*.85f)
+            val clamped=if(next<1e-4f)0f else next
+            values[i]=clamped
+            if(clamped>0f)anyNonZero=true
+        }
+        if(!hasNewAudio&&!anyNonZero){
+            if(!emittedSilent){
+                emittedSilent=true
+                emit(AudioEvent.VisualizerFrame(++sequence,epoch(),generation,values.toList()))
+            }
+            // C3-03: pause the 34 ms timer while silent/paused; tap.feed() wakes it with zero allocation.
+            task?.cancel(false);task=null
+            tap.sleep()
+            if(tap.writtenFrames!=seen){
+                emittedSilent=false
+                task=worker.scheduleWithFixedDelay({tick()},34,34,TimeUnit.MILLISECONDS)
+            }
+            return
+        }
+        emittedSilent=false
         emit(AudioEvent.VisualizerFrame(++sequence,epoch(),generation,values.toList()))
     }
     @Synchronized override fun close(){
         if(closed)return
-        closed=true;enabled=false;task?.cancel(false);task=null;tap.stop();bars=null;window=null;shown=null
+        closed=true;enabled=false;tap.onWake=null;task?.cancel(false);task=null;tap.stop();bars=null;window=null;shown=null
         worker.shutdownNow()
     }
 }

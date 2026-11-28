@@ -27,18 +27,19 @@ internal class EncoreRollup(private val store:SqliteLibraryRepository,private va
         }
         store.execute("INSERT OR REPLACE INTO encore_rollup_version VALUES(?,1)",scope)
     }
+    private fun rollupRows(track:TrackRecord):List<List<Any?>> = buildList {
+        add(listOf("song",track.id,track.title,track.artist,track.artworkKey?:track.artworkUrl))
+        if(track.album.isNotBlank())add(listOf("album",track.albumId?:"name:"+track.album.lowercase(Locale.ROOT)+"\u0000"+track.artist.lowercase(Locale.ROOT),track.album,track.artist,track.artworkKey?:track.artworkUrl))
+        val artists=track.artist.takeUnless{it=="Unknown artist"}.orEmpty().split(", "," & "," feat. "," ft. "," x "," X "," with ").map(String::trim).filter(String::isNotEmpty).distinct()
+        artists.forEachIndexed{index,name->
+            // Locally derived composite-credit IDs must not alias the first artist with the whole string.
+            val id=track.artistId?.takeUnless{it.startsWith("local-artist:")}
+            add(listOf("artist",if(index==0&&id!=null)"id:$id" else "name:"+name.lowercase(Locale.ROOT),name,"",null))
+        }
+    }
     fun add(track:TrackRecord,started:Long,heard:Long,playStarted:Long?){
         if(track.isEpisode)return
-        val rows=buildList {
-            add(listOf("song",track.id,track.title,track.artist,track.artworkKey?:track.artworkUrl))
-            if(track.album.isNotBlank())add(listOf("album",track.albumId?:"name:"+track.album.lowercase(Locale.ROOT)+"\u0000"+track.artist.lowercase(Locale.ROOT),track.album,track.artist,track.artworkKey?:track.artworkUrl))
-            val artists=track.artist.takeUnless{it=="Unknown artist"}.orEmpty().split(", "," & "," feat. "," ft. "," x "," X "," with ").map(String::trim).filter(String::isNotEmpty).distinct()
-            artists.forEachIndexed{index,name->
-                // Locally derived composite-credit IDs must not alias the first artist with the whole string.
-                val id=track.artistId?.takeUnless{it.startsWith("local-artist:")}
-                add(listOf("artist",if(index==0&&id!=null)"id:$id" else "name:"+name.lowercase(Locale.ROOT),name,"",null))
-            }
-        }
+        val rows=rollupRows(track)
         fun daily(day:String,plays:Int,ms:Long){rows.forEach{row->store.execute("""INSERT INTO encore_daily VALUES(?,?,?,?,?,?,?,?,?)
             ON CONFLICT(scope,day,kind,key) DO UPDATE SET plays=plays+excluded.plays,listened_ms=listened_ms+excluded.listened_ms,
             title=excluded.title,subtitle=excluded.subtitle,artwork=COALESCE(excluded.artwork,artwork)""",track.scope,day,row[0],row[1],row[2],row[3],row[4],plays,ms)
@@ -50,6 +51,32 @@ internal class EncoreRollup(private val store:SqliteLibraryRepository,private va
         historyHourParts(started,heard,zone).forEach{part->
             daily(part.day,0,part.listenedMs)
             store.execute("INSERT INTO encore_hourly VALUES(?,?,?,?) ON CONFLICT(scope,day,hour) DO UPDATE SET listened_ms=listened_ms+excluded.listened_ms",track.scope,part.day,part.hour,part.listenedMs)
+        }
+    }
+    /** DESK-DATA-01: incremental removal so retention/cap eviction stays O(removed) instead of full rebuild. */
+    fun remove(track:TrackRecord,started:Long,heard:Long,playStarted:Long?){
+        if(track.isEpisode)return
+        val rows=rollupRows(track)
+        val touchedKeys=linkedSetOf<Pair<String,String>>()
+        fun subtractDaily(day:String,plays:Int,ms:Long){rows.forEach{row->
+            val kind=row[0] as String;val key=row[1] as String
+            touchedKeys+=kind to key
+            store.execute("UPDATE encore_daily SET plays=max(0,plays-?),listened_ms=max(0,listened_ms-?) WHERE scope=? AND day=? AND kind=? AND key=?",plays,ms,track.scope,day,kind,key)
+            store.execute("DELETE FROM encore_daily WHERE scope=? AND day=? AND kind=? AND key=? AND plays<=0 AND listened_ms<=0",track.scope,day,kind,key)
+            store.execute("UPDATE encore_lifetime SET plays=max(0,plays-?),listened_ms=max(0,listened_ms-?) WHERE scope=? AND kind=? AND key=?",plays,ms,track.scope,kind,key)
+            store.execute("DELETE FROM encore_lifetime WHERE scope=? AND kind=? AND key=? AND plays<=0 AND listened_ms<=0",track.scope,kind,key)
+        }}
+        if(playStarted!=null)subtractDaily(Instant.ofEpochMilli(playStarted).atZone(zone).toLocalDate().toString(),1,0)
+        historyHourParts(started,heard,zone).forEach{part->
+            subtractDaily(part.day,0,part.listenedMs)
+            store.execute("UPDATE encore_hourly SET listened_ms=max(0,listened_ms-?) WHERE scope=? AND day=? AND hour=?",part.listenedMs,track.scope,part.day,part.hour)
+            store.execute("DELETE FROM encore_hourly WHERE scope=? AND day=? AND hour=? AND listened_ms<=0",track.scope,part.day,part.hour)
+        }
+        touchedKeys.forEach{(kind,key)->
+            val bounds=store.query("SELECT min(day),max(day) FROM encore_daily WHERE scope=? AND kind=? AND key=?",track.scope,kind,key){it.getString(1) to it.getString(2)}.singleOrNull()
+            if(bounds?.first!=null&&bounds.second!=null){
+                store.execute("UPDATE encore_lifetime SET first_day=?,last_day=? WHERE scope=? AND kind=? AND key=?",bounds.first,bounds.second,track.scope,kind,key)
+            }
         }
     }
 }

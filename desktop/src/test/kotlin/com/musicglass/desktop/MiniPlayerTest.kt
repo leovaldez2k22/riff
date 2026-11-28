@@ -118,6 +118,26 @@ class MiniPlayerTest {
         assertTrue("Unlike" in r.descriptions(), "saved reads Unlike: ${r.descriptions()}")
     }
 
+    @Test fun miniTopSeekCommitsOnlyOnceOnRelease() = withMini(expanded = false) { r ->
+        r.settle()
+        val seekNode = r.nodes().first {
+            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.toString() == "Seek" }
+        }
+        val bounds = seekNode.boundsInRoot
+        val y = bounds.center.y
+        r.scene.sendPointerEvent(PointerEventType.Press, androidx.compose.ui.geometry.Offset(bounds.left + 20f, y), buttons = PointerButtons(isPrimaryPressed = true))
+        r.settle(2)
+        assertEquals(0, r.calls.count { it == "seek" }, "press alone must not dispatch a seek")
+        for (x in listOf(60f, 120f, 180f, 240f)) {
+            r.scene.sendPointerEvent(PointerEventType.Move, androidx.compose.ui.geometry.Offset(bounds.left + x, y), buttons = PointerButtons(isPrimaryPressed = true))
+            r.settle(1)
+        }
+        assertEquals(0, r.calls.count { it == "seek" }, "dragging must not dispatch seeks on every pointer move")
+        r.scene.sendPointerEvent(PointerEventType.Release, androidx.compose.ui.geometry.Offset(bounds.left + 240f, y), buttons = PointerButtons())
+        r.settle(2)
+        assertEquals(1, r.calls.count { it == "seek" }, "releasing the drag commits exactly one seek")
+    }
+
     @Test fun theTrayTooltipIsTheSongAndIsCutToOneHundredAndTwentySevenCharacters() {
         assertEquals("Riff \u00b7 Cinnamon Girl \u2014 Lana Del Rey", trayTooltip("Cinnamon Girl", "Lana Del Rey"))
         assertEquals("Riff", trayTooltip("", ""))

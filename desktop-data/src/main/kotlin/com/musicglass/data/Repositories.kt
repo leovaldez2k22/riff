@@ -178,14 +178,83 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
     fun retain(scope:String,now:Long=System.currentTimeMillis())=store.transaction {
         Scopes.validate(scope);ensureDaily(scope);encore.ensure(scope)
         val prefs=privacy(scope);val cutoff=now-prefs.retentionDays*86_400_000L
-        var removed=if(prefs.retentionDays>0)execute("DELETE FROM history_span WHERE scope=? AND started_ms<?",scope,cutoff)else 0
-        execute("DELETE FROM history_occurrence WHERE scope=? AND NOT EXISTS(SELECT 1 FROM history_span s WHERE s.scope=history_occurrence.scope AND s.occurrence=history_occurrence.occurrence)",scope)
-        if(removed>0)execute("""UPDATE history_occurrence SET (listened_ms,started_ms,updated_ms,completed)=
-            (SELECT sum(s.listened_ms),min(s.started_ms),max(s.started_ms+s.listened_ms),max(s.completed) FROM history_span s WHERE s.scope=history_occurrence.scope AND s.occurrence=history_occurrence.occurrence)
-            WHERE scope=? AND started_ms<?""",scope,cutoff)
+        fun subtractDailySpan(startedMs:Long,listenedMs:Long){
+            historyDayParts(startedMs,listenedMs,zone).forEach{(day,heard)->
+                execute("UPDATE daily_total SET listened_ms=max(0,listened_ms-?) WHERE scope=? AND day=?",heard,scope,day)
+                execute("DELETE FROM daily_total WHERE scope=? AND day=? AND listened_ms<=0",scope,day)
+            }
+        }
+        val trackCache=mutableMapOf<String,TrackRecord?>()
+        fun cachedTrack(trackId:String):TrackRecord?=trackCache.getOrPut(trackId){get(scope,trackId)}
+
+        if(prefs.retentionDays>0){
+            val agedSpans=if(!prefs.keepTotals)query("SELECT occurrence,track_id,started_ms,listened_ms FROM history_span WHERE scope=? AND started_ms<?",scope,cutoff){
+                listOf(it.getString(1),it.getString(2),it.getLong(3),it.getLong(4))
+            }else emptyList()
+            val agedOccurrences=if(!prefs.keepTotals&&agedSpans.isNotEmpty()){
+                agedSpans.map{it[0] as String}.distinct().associateWith{occ->
+                    query("SELECT track_id,started_ms,listened_ms,estimated FROM history_occurrence WHERE scope=? AND occurrence=?",scope,occ){
+                        listOf(it.getString(1),it.getLong(2),it.getLong(3),it.getInt(4))
+                    }.singleOrNull()
+                }
+            }else emptyMap()
+            val removedAged=execute("DELETE FROM history_span WHERE scope=? AND started_ms<?",scope,cutoff)
+            execute("DELETE FROM history_occurrence WHERE scope=? AND NOT EXISTS(SELECT 1 FROM history_span s WHERE s.scope=history_occurrence.scope AND s.occurrence=history_occurrence.occurrence)",scope)
+            if(removedAged>0)execute("""UPDATE history_occurrence SET (listened_ms,started_ms,updated_ms,completed)=
+                (SELECT sum(s.listened_ms),min(s.started_ms),max(s.started_ms+s.listened_ms),max(s.completed) FROM history_span s WHERE s.scope=history_occurrence.scope AND s.occurrence=history_occurrence.occurrence)
+                WHERE scope=? AND started_ms<?""",scope,cutoff)
+            if(!prefs.keepTotals&&agedSpans.isNotEmpty()){
+                agedSpans.forEach{row->
+                    val trackId=row[1] as String;val started=row[2] as Long;val heard=row[3] as Long
+                    subtractDailySpan(started,heard)
+                    cachedTrack(trackId)?.let{encore.remove(it,started,heard,null)}
+                }
+                agedOccurrences.forEach{(occ,before)->
+                    if(before==null)return@forEach
+                    val trackId=before[0] as String;val oldStarted=before[1] as Long;val oldHeard=before[2] as Long;val oldEstimated=before[3] as Int
+                    val wasCounted=oldEstimated==1||oldHeard>=5000L
+                    if(!wasCounted)return@forEach
+                    val after=query("SELECT started_ms,listened_ms,estimated FROM history_occurrence WHERE scope=? AND occurrence=?",scope,occ){
+                        Triple(it.getLong(1),it.getLong(2),it.getInt(3))
+                    }.singleOrNull()
+                    val stillCounted=after!=null&&(after.third==1||after.second>=5000L)
+                    val track=cachedTrack(trackId)?:return@forEach
+                    if(!stillCounted){
+                        encore.remove(track,oldStarted,0L,oldStarted)
+                    }else if(after!=null){
+                        val oldDay=Instant.ofEpochMilli(oldStarted).atZone(zone).toLocalDate()
+                        val newDay=Instant.ofEpochMilli(after.first).atZone(zone).toLocalDate()
+                        if(oldDay!=newDay){
+                            encore.remove(track,oldStarted,0L,oldStarted)
+                            encore.add(track,after.first,0L,after.first)
+                        }
+                    }
+                }
+            }
+        }
         val overflow=query("SELECT occurrence FROM history_occurrence WHERE scope=? ORDER BY updated_ms DESC,occurrence LIMIT -1 OFFSET ?",scope,maximumOccurrences){it.getString(1)}
-        overflow.forEach{id->removed+=execute("DELETE FROM history_span WHERE scope=? AND occurrence=?",scope,id);execute("DELETE FROM history_occurrence WHERE scope=? AND occurrence=?",scope,id)}
-        if(removed>0&&!prefs.keepTotals){rebuildDaily(scope);encore.rebuild(scope)}
+        overflow.forEach{id->
+            if(!prefs.keepTotals){
+                val occ=query("SELECT track_id,started_ms,listened_ms,estimated FROM history_occurrence WHERE scope=? AND occurrence=?",scope,id){
+                    listOf(it.getString(1),it.getLong(2),it.getLong(3),it.getInt(4))
+                }.singleOrNull()
+                val spans=query("SELECT started_ms,listened_ms FROM history_span WHERE scope=? AND occurrence=?",scope,id){it.getLong(1) to it.getLong(2)}
+                execute("DELETE FROM history_span WHERE scope=? AND occurrence=?",scope,id)
+                execute("DELETE FROM history_occurrence WHERE scope=? AND occurrence=?",scope,id)
+                val track=occ?.let{cachedTrack(it[0] as String)}
+                spans.forEach{(started,heard)->
+                    subtractDailySpan(started,heard)
+                    track?.let{encore.remove(it,started,heard,null)}
+                }
+                if(occ!=null&&track!=null){
+                    val started=occ[1] as Long;val heard=occ[2] as Long;val estimated=occ[3] as Int
+                    if(estimated==1||heard>=5000L)encore.remove(track,started,0L,started)
+                }
+            }else{
+                execute("DELETE FROM history_span WHERE scope=? AND occurrence=?",scope,id)
+                execute("DELETE FROM history_occurrence WHERE scope=? AND occurrence=?",scope,id)
+            }
+        }
     }
     fun summary(scope:String,from:Long=0,until:Long=Long.MAX_VALUE):EncoreSummary=summary(listOf(scope),from,until)
     fun summary(scopes:List<String>,from:Long=0,until:Long=Long.MAX_VALUE):EncoreSummary {
