@@ -447,4 +447,70 @@ class SyncSessionTest {
         assertTrue(older.size in 3..5)
         assertFalse(today.minusDays(35) in kept)
     }
+
+    @Test fun `SHARED-SYNC-10 oversized seal fails before advancing frame counter and push clears inFlight on send error`() {
+        val mine = SecureChannel(ByteArray(32) { 3 }, ByteArray(32) { 4 }, "a".toByteArray(), "b".toByteArray())
+        val theirs = SecureChannel(ByteArray(32) { 4 }, ByteArray(32) { 3 }, "b".toByteArray(), "a".toByteArray())
+        // Encoded message fits SYNC_MAX_FRAME on its own, but exceeds SYNC_MAX_FRAME once 8-byte seq + 16-byte GCM tag are added.
+        val nearLimit = SyncMessage("changes", mapOf("blob" to ByteArray(SYNC_MAX_FRAME - 40)))
+        assertTrue(nearLimit.encode().size <= SYNC_MAX_FRAME)
+        assertTrue(nearLimit.encode().size + 24 > SYNC_MAX_FRAME)
+        try {
+            mine.seal(nearLimit)
+            fail("expected seal to reject message whose sealed frame exceeds SYNC_MAX_FRAME")
+        } catch (_: SyncFailure.BadMessage) {
+            // Expected.
+        }
+        // Frame counter must NOT have advanced: the next valid message still opens cleanly as frame #1.
+        val valid = mine.seal(SyncMessage.of("ping", "ok" to "1"))
+        assertEquals("ping", theirs.open(valid).type)
+
+        // SyncSession.push() must clear inFlight if send throws (so it is not permanently wedged).
+        val store = MemorySyncStore().apply {
+            change(record(SyncKind.Saved, "s1", 100, "phone-1", "a"))
+            change(record(SyncKind.Saved, "s2", 101, "phone-1", "b"))
+        }
+        var sendAttempts = 0
+        val failingLink = object : FrameLink {
+            override fun send(frame: ByteArray) {
+                sendAttempts++
+                throw SyncFailure.BadMessage("transient send error")
+            }
+            override fun receive(timeoutMs: Long): ByteArray = throw SyncFailure.Closed()
+            override fun close() {}
+        }
+        val failingSession = SyncSession(
+            "laptop-1",
+            SecureChannel(ByteArray(32) { 5 }, ByteArray(32) { 6 }, "a".toByteArray(), "b".toByteArray()),
+            failingLink,
+            store,
+            Recorder(),
+        )
+        try { failingSession.push(); fail("expected push to throw") } catch (_: SyncFailure.BadMessage) {}
+        assertTrue("inFlight must be cleared after failed send", failingSession.settled(0L))
+        try { failingSession.push(); fail("expected second push attempt") } catch (_: SyncFailure.BadMessage) {}
+        assertEquals(2, sendAttempts)
+
+        // Clean session reports exact acknowledged count and kinds via onSent.
+        val link2 = rawLink()
+        val mine2 = SecureChannel(ByteArray(32) { 7 }, ByteArray(32) { 8 }, "a".toByteArray(), "b".toByteArray())
+        val theirs2 = SecureChannel(ByteArray(32) { 8 }, ByteArray(32) { 7 }, "b".toByteArray(), "a".toByteArray())
+        val sentTotal = java.util.concurrent.atomic.AtomicInteger(0)
+        val sentKinds = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val session = SyncSession("laptop-1", mine2, link2, store, object : SyncPeerHandler {
+            override fun onSent(count: Int, kinds: List<String>) {
+                sentTotal.addAndGet(count)
+                sentKinds.addAll(kinds)
+            }
+        })
+        val runner = thread { session.run() }
+        val msg = theirs2.open(link2.fromSession.poll(5, TimeUnit.SECONDS)!!)
+        assertEquals("changes", msg.type)
+        link2.toSession.put(theirs2.seal(SyncMessage.of("ack", "upto" to msg.text("upto"))))
+        waitFor("onSent fired") { sentTotal.get() == 2 }
+        link2.toSession.put(theirs2.seal(SyncMessage.of("bye")))
+        runner.join(5_000)
+        assertEquals(2, sentTotal.get())
+        assertEquals(listOf(SyncKind.Saved.key, SyncKind.Saved.key), sentKinds.toList())
+    }
 }

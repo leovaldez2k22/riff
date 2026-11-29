@@ -4,6 +4,8 @@ package com.musicglass.sync
 interface SyncPeerHandler {
     /** Records taken from the other device ([applied] of them won the merge). */
     fun onSynced(applied: List<SyncRecord>) {}
+    /** Records this device sent that the other device just acknowledged. */
+    fun onSent(count: Int, kinds: List<String>) {}
     /**
      * The other device sent changes but has no store to keep them in (per-device sync is off there). Nothing was
      * applied and nothing was acknowledged, so it sends the same batch on the next connection.
@@ -50,6 +52,9 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
     @Volatile private var inFlight = false
     /** The highest cursor this device has actually put on the wire; a peer may only acknowledge up to it. */
     @Volatile private var sentUpto = 0L
+    /** Exact record count and kinds in the currently in-flight batch, reported on ack. */
+    private var inFlightCount = 0
+    private var inFlightKinds: List<String> = emptyList()
     /** Only the reader thread ([run]) touches it. */
     private val queueParts = QueueAssembler()
     @Volatile var open = true; private set
@@ -88,10 +93,24 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
                 limit = (limit + 1) / 2
                 next = store.changesSince(cursor, limit)
             }
-            next.takeIf { it.records.isNotEmpty() }?.also { inFlight = true; sentUpto = it.upto } ?: return
+            next.takeIf { it.records.isNotEmpty() }?.also {
+                inFlight = true
+                sentUpto = it.upto
+                inFlightCount = it.records.size
+                inFlightKinds = it.records.map { r -> r.kind }
+            } ?: return
         }
-        send(SyncMessage("changes", mapOf("records" to SyncCodec.records(batch.records), "upto" to batch.upto.toString().utf8(),
-            "more" to batch.more.toString().utf8())))
+        try {
+            send(SyncMessage("changes", mapOf("records" to SyncCodec.records(batch.records), "upto" to batch.upto.toString().utf8(),
+                "more" to batch.more.toString().utf8())))
+        } catch (e: Throwable) {
+            synchronized(this) {
+                inFlight = false
+                inFlightCount = 0
+                inFlightKinds = emptyList()
+            }
+            throw e
+        }
     }
 
     fun copySettings(values: Map<String, String>) = send(CopiedSettings.toMessage(values))
@@ -127,8 +146,19 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
                 // SHARED-SYNC-02: only what this device actually sent may be acknowledged. Trusting the number let a
                 // stale or hostile peer move the cursor past changes that were never delivered, so they stopped coming.
                 val upto = m.long("upto")
-                if (upto in 1..sentUpto) store?.setCursor(peer, upto)
-                synchronized(this) { inFlight = false }
+                val (ackCount, ackKinds) = synchronized(this) {
+                    val accepted = upto in 1..sentUpto
+                    val count = if (accepted) inFlightCount else 0
+                    val kinds = if (accepted) inFlightKinds else emptyList()
+                    inFlight = false
+                    inFlightCount = 0
+                    inFlightKinds = emptyList()
+                    count to kinds
+                }
+                if (upto in 1..sentUpto) {
+                    store?.setCursor(peer, upto)
+                    if (ackCount > 0) handler.onSent(ackCount, ackKinds)
+                }
                 push()
             }
             // The other device has no store to keep our changes in: it acknowledged nothing, so they go again later.

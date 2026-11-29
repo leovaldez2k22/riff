@@ -30,13 +30,14 @@ internal const val SYNC_HISTORY_SETTING_ID = "history"
 internal interface DesktopSyncHostBridge {
     fun extraScopes(): Collection<String> = emptyList()
     fun speedDialPins(): List<ProviderHomeCard> = emptyList()
-    fun applyPin(card: ProviderHomeCard) {}
-    fun removePin(key: String) {}
+    /** Applies [card] and returns true only once the host state has committed it (before sync ack). */
+    fun applyPin(card: ProviderHomeCard): Boolean = true
+    fun removePin(key: String): Boolean = true
     fun recentSearches(scope: String): List<String> = emptyList()
-    fun applySearch(scope: String, query: String) {}
-    fun removeSearch(scope: String, queryLower: String) {}
+    fun applySearch(scope: String, query: String): Boolean = true
+    fun removeSearch(scope: String, queryLower: String): Boolean = true
     fun historyPrivacy(): PrivacyPreferences = PrivacyPreferences()
-    fun applyHistoryPrivacy(enabled: Boolean, retentionDays: Int?) {}
+    fun applyHistoryPrivacy(enabled: Boolean, retentionDays: Int?): Boolean = true
     fun onRecordsApplied(records: List<SyncRecord>) {}
 }
 
@@ -127,24 +128,22 @@ internal class DesktopSyncStore(
     @Synchronized
     override fun apply(records: List<SyncRecord>) {
         if (records.isEmpty()) return
-        val logged = records.map { r ->
+        val logged = ArrayList<SyncLogRow>(records.size)
+        for (r in records) {
             val scope = bridge.scopeForAccount(r.account)
             if (scope == null) {
                 // Unknown account format: still keep in change log to relay without corrupting local stores.
-                r.toRow()
+                logged += r.toRow()
             } else if (r.deleted) {
-                applyDeletion(r, scope)
-                r.toRow()
+                if (applyDeletion(r, scope)) logged += r.toRow()
             } else {
                 val canonical = applyAddition(r, scope)
                 if (canonical != null) {
-                    SyncRecord(r.kind, r.account, r.id, r.changedAt, r.device, false, canonical).toRow()
-                } else {
-                    r.toRow()
+                    logged += SyncRecord(r.kind, r.account, r.id, r.changedAt, r.device, false, canonical).toRow()
                 }
             }
         }
-        log.apply(logged)
+        if (logged.isNotEmpty()) log.apply(logged)
         hostBridge.onRecordsApplied(records)
     }
 
@@ -165,8 +164,7 @@ internal class DesktopSyncStore(
             bridge.applySqlRecord(record.kind, scope, record.id, record.body)
         SyncKind.Pin -> if (scope == Scopes.LOCAL) {
             decodePin(record.body)?.let { card ->
-                hostBridge.applyPin(card)
-                encodePin(card)
+                if (hostBridge.applyPin(card)) encodePin(card) else null
             }
         } else null
         SyncKind.Search -> if (scope != Scopes.LOCAL) {
@@ -174,8 +172,9 @@ internal class DesktopSyncStore(
                 Json.parseToJsonElement(String(record.body, Charsets.UTF_8)).jsonObject["q"]?.jsonPrimitive?.contentOrNull
             }.getOrNull()?.trim()?.take(160)?.takeIf(String::isNotBlank)
             q?.let {
-                hostBridge.applySearch(scope, it)
-                buildJsonObject { put("t", "search"); put("q", it) }.toString().toByteArray(Charsets.UTF_8)
+                if (hostBridge.applySearch(scope, it)) {
+                    buildJsonObject { put("t", "search"); put("q", it) }.toString().toByteArray(Charsets.UTF_8)
+                } else null
             }
         } else null
         SyncKind.Setting -> if (scope == Scopes.LOCAL && record.id == SYNC_HISTORY_SETTING_ID) {
@@ -186,22 +185,21 @@ internal class DesktopSyncStore(
                 // default, which was then pushed back and pruned both devices' history. A record without `days` is not
                 // applied rather than guessed at.
                 val days = obj["days"]?.jsonPrimitive?.intOrNull?.coerceAtLeast(0) ?: return null
-                hostBridge.applyHistoryPrivacy(enabled, days)
-                encodeHistorySetting(enabled, days)
+                if (hostBridge.applyHistoryPrivacy(enabled, days)) encodeHistorySetting(enabled, days) else null
             }.getOrNull()
         } else null
         null -> null
     }
 
-    private fun applyDeletion(record: SyncRecord, scope: String) {
-        when (SyncKind.of(record.kind)) {
-            SyncKind.Playlist, SyncKind.Saved, SyncKind.NeverPlay, SyncKind.Hidden ->
-                bridge.deleteSqlRecord(record.kind, scope, record.id)
-            SyncKind.Pin -> if (scope == Scopes.LOCAL) hostBridge.removePin(record.id)
-            SyncKind.Search -> if (scope != Scopes.LOCAL) hostBridge.removeSearch(scope, record.id)
-            // History plays and history settings are never deleted by sync.
-            SyncKind.History, SyncKind.Setting, null -> Unit
+    private fun applyDeletion(record: SyncRecord, scope: String): Boolean = when (SyncKind.of(record.kind)) {
+        SyncKind.Playlist, SyncKind.Saved, SyncKind.NeverPlay, SyncKind.Hidden -> {
+            bridge.deleteSqlRecord(record.kind, scope, record.id)
+            true
         }
+        SyncKind.Pin -> if (scope == Scopes.LOCAL) hostBridge.removePin(record.id) else true
+        SyncKind.Search -> if (scope != Scopes.LOCAL) hostBridge.removeSearch(scope, record.id) else true
+        // History plays and history settings are never deleted by sync.
+        SyncKind.History, SyncKind.Setting, null -> true
     }
 
     private fun SyncRecord.toRow() = SyncLogRow(kind, account, id, 0L, changedAt, device, deleted, body)
