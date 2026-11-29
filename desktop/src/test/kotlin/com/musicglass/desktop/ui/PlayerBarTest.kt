@@ -182,4 +182,21 @@ class PlayerBarTest {
             assertEquals(listOf("player"), calls, "upper area of Expand the player must trigger on first click")
         } finally { scene.close() }
     }
+
+    @Test fun singleClickWithSlightMouseMovementStillFiresOnPlayerBar() = withBar { r ->
+        r.settle()
+        val expand = r.node("Expand the player").boundsInRoot.center
+        r.scene.sendPointerEvent(PointerEventType.Press, expand, buttons = PointerButtons(isPrimaryPressed = true))
+        r.scene.sendPointerEvent(PointerEventType.Move, expand + Offset(2f, 1.5f), buttons = PointerButtons(isPrimaryPressed = true))
+        r.scene.sendPointerEvent(PointerEventType.Release, expand + Offset(2f, 1.5f), buttons = PointerButtons())
+        r.settle(2)
+        assertEquals(listOf("player"), r.calls, "blockInputBehind must not consume Move and cancel a single click with mouse jitter")
+
+        val play = r.node("Play").boundsInRoot.center
+        r.scene.sendPointerEvent(PointerEventType.Press, play, buttons = PointerButtons(isPrimaryPressed = true))
+        r.scene.sendPointerEvent(PointerEventType.Move, play + Offset(-2f, 2f), buttons = PointerButtons(isPrimaryPressed = true))
+        r.scene.sendPointerEvent(PointerEventType.Release, play + Offset(-2f, 2f), buttons = PointerButtons())
+        r.settle(2)
+        assertEquals(listOf("player", "play"), r.calls, "Play button must also respond to single click with slight mouse movement")
+    }
 }

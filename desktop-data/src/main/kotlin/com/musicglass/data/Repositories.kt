@@ -69,6 +69,14 @@ class PlaylistRepository(private val store:SqliteLibraryRepository) {
         added to (tracks.size-added)
     }
     fun count(scope:String,playlist:String):Long=store.query("SELECT count(*) FROM playlist_entry WHERE scope=? AND playlist_id=?",Scopes.validate(scope),playlist){it.getLong(1)}.single()
+    /** Instant SQLite lookup of all local/scoped playlist IDs that already contain [trackId]. */
+    fun playlistsContaining(scopes:Collection<String>,trackId:String):Set<String> {
+        val valid=scopes.map(Scopes::validate).distinct()
+        if(valid.isEmpty()||trackId.isBlank())return emptySet()
+        val placeholders=valid.joinToString(","){ "?" }
+        val args=valid.toTypedArray<Any>()+trackId
+        return store.query("SELECT DISTINCT playlist_id FROM playlist_entry WHERE scope IN ($placeholders) AND track_id=?",*args){it.getString(1)}.toHashSet()
+    }
     fun moveBy(scope:String,playlist:String,entry:String,up:Boolean)=store.transaction(durable=true){
         Scopes.validate(scope)
         val ordinal=query("SELECT ordinal FROM playlist_entry WHERE scope=? AND playlist_id=? AND entry_id=?",scope,playlist,entry){it.getLong(1)}.singleOrNull()?:return@transaction

@@ -82,6 +82,18 @@ internal class DesktopHost(
     override suspend fun encoreTrack(id: String): SongItem? = context.encoreTrack(id)
     override fun observeEncore(period: com.musicglass.data.encore.EncorePeriod): Flow<com.musicglass.data.encore.EncoreSummary?> = context.observeEncore(period)
 
+    /** Instant SQLite lookup of local/scoped playlists already containing [track]. */
+    suspend fun playlistsContainingTrack(track: SongItem): Set<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val data = context.library ?: return@withContext emptySet()
+        if (track.id.isBlank()) return@withContext emptySet()
+        val scopes = buildList {
+            add(com.musicglass.data.Scopes.LOCAL)
+            add(com.musicglass.data.Scopes.GUEST)
+            if (track.scope.isNotBlank()) add(track.scope)
+        }.distinct()
+        runCatching { data.playlists.playlistsContaining(scopes, track.id) }.getOrDefault(emptySet())
+    }
+
     fun dispatch(command: DesktopCommand): HostSnapshot = context.dispatch(command).asPresented()
     fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> = context.awaitIdle().thenApply(HostSnapshot::asPresented)
     /** Tests whose audio lane is held: the actor has run what was queued, worker calls may still be out. */

@@ -7,10 +7,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.*
 
 /** HTTP 200 can still contain a failed edit. Never report an unacknowledged save. */
@@ -59,14 +62,49 @@ internal suspend fun addTrackToPlaylist(reader:ProviderCatalogReader,mutations:P
             else -> mutations.addPlaylistSong(id,track.videoId)
         }
     },onFailure={Result.failure(it)})
+internal const val PLAYLIST_SCAN_CONCURRENCY = 4
+
+/**
+ * Cache-first, bounded-parallel scan of [playlistIds] for [targetVideoIds]. Calls [onPlaylistScanned] progressively
+ * as each playlist resolves (cached playlists resolve immediately; uncached ones run at most [concurrency] in flight).
+ */
+internal suspend fun scanPlaylistsForTracks(
+    playlistIds: List<String>,
+    targetVideoIds: Set<String>,
+    concurrency: Int = PLAYLIST_SCAN_CONCURRENCY,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    loadPlaylist: suspend (String) -> Result<CatalogPage>,
+    onPlaylistScanned: (playlistId: String, matchedCount: Int) -> Unit,
+) = coroutineScope {
+    if (playlistIds.isEmpty() || targetVideoIds.isEmpty()) return@coroutineScope
+    val gate = Semaphore(concurrency.coerceAtLeast(1))
+    val callerContext = currentCoroutineContext()
+    playlistIds.map { id ->
+        async(dispatcher) {
+            gate.withPermit {
+                loadPlaylist(id).onSuccess { page ->
+                    val existing = page.albumTracks.mapTo(HashSet(page.albumTracks.size * 2)) { it.videoId }
+                    val matched = targetVideoIds.count { it in existing }
+                    withContext(callerContext) {
+                        onPlaylistScanned(id, matched)
+                    }
+                }
+            }
+        }
+    }.awaitAll()
+}
+
 @Composable internal fun PlaylistPicker(track:ProviderTrack,onDismiss:()->Unit,onNotice:(String)->Unit)=PlaylistPicker(listOf(track),onDismiss,onNotice)
-/** Feature 22: [tracks] in the order picked, to every playlist chosen; songs already in a playlist are left alone. */
+/** Feature 22: [tracks] in the order picked, to every playlist chosen; songs already in a playlist are greyed out and left alone. */
 @Composable internal fun PlaylistPicker(tracks:List<ProviderTrack>,onDismiss:()->Unit,onNotice:(String)->Unit) {
     val track=tracks.firstOrNull() ?: run { LaunchedEffect(Unit) { onDismiss() }; return }
+    val targetIds=remember(tracks) {tracks.map {it.videoId}.filter {it.isNotBlank()}.toSet()}
     val provider=YouTubeMusicProvider.shared(LocalContext.current)
     val scope=rememberCoroutineScope()
     var pages by remember {mutableStateOf<List<ProviderHomeCard>>(emptyList())}
     var selected by remember(provider.authRevision) {mutableStateOf(setOf<String>())}
+    var matchedCounts by remember(provider.authRevision, targetIds) {mutableStateOf<Map<String,Int>>(emptyMap())}
+    var scanning by remember(provider.authRevision, targetIds) {mutableStateOf(false)}
     var loading by remember {mutableStateOf(true)};var busy by remember {mutableStateOf(false)}
     var error by remember {mutableStateOf<String?>(null)};var progress by remember {mutableStateOf("")}
     var retry by remember {mutableIntStateOf(0)}
@@ -86,18 +124,55 @@ internal suspend fun addTrackToPlaylist(reader:ProviderCatalogReader,mutations:P
         loading=true;error=null
         provider.editablePlaylists().fold(onSuccess={pages=it},onFailure={error=it.message});loading=false
     }
+    LaunchedEffect(pages, targetIds, provider.authRevision) {
+        val ids=pages.mapNotNull {it.browseId}
+        if(ids.isEmpty() || targetIds.isEmpty()) { scanning=false; return@LaunchedEffect }
+        scanning=true
+        try {
+            scanPlaylistsForTracks(
+                playlistIds = ids,
+                targetVideoIds = targetIds,
+                loadPlaylist = { id -> provider.completeCollection(id) },
+                onPlaylistScanned = { id, count ->
+                    matchedCounts = matchedCounts + (id to count)
+                    if(count >= targetIds.size) selected = selected - id
+                },
+            )
+        } finally {
+            scanning=false
+        }
+    }
     FrostedAlertDialog(onDismissRequest={if(!busy) onDismiss()},title={Text(string(R.string.add_to_playlists))},
         text={Column(Modifier.testTag("playlist_picker")) {
             Text(if(tracks.size==1) track.title else string(R.string.selection_songs,tracks.size),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if(loading || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(loading || busy || scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(busy) Text(progress)
             error?.let {Text(it,color=Pink);if(pages.isEmpty()) TextButton({retry++}) {Text(string(R.string.retry))}}
             if(!loading && error==null && pages.isEmpty() && !naming) Text(string(R.string.no_playlists_yet_make_one))
             LazyColumn(Modifier.heightIn(max=360.dp)) {items(pages,key={it.key()}) {card->
                 val id=card.browseId?:return@items
-                Row(Modifier.fillMaxWidth().clickable(enabled=!busy) {selected=if(id in selected) selected-id else selected+id;uiHaptic(HapticCue.Selection)}.padding(vertical=6.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(id in selected,onCheckedChange=if(busy) null else {value->selected=if(value) selected+id else selected-id;uiHaptic(HapticCue.Selection)})
-                    Text(card.title,maxLines=2,modifier=Modifier.weight(1f),overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                val matched=matchedCounts[id]?:0
+                val alreadyIn=targetIds.isNotEmpty() && matched>=targetIds.size
+                val rowEnabled=!busy && !alreadyIn
+                Row(
+                    Modifier.fillMaxWidth()
+                        .alpha(if(alreadyIn) 0.45f else 1f)
+                        .clickable(enabled=rowEnabled) {selected=if(id in selected) selected-id else selected+id;uiHaptic(HapticCue.Selection)}
+                        .padding(vertical=6.dp),
+                    verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = alreadyIn || (id in selected),
+                        enabled = rowEnabled,
+                        onCheckedChange = if(!rowEnabled) null else {value->selected=if(value) selected+id else selected-id;uiHaptic(HapticCue.Selection)},
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(card.title,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        when {
+                            alreadyIn -> Text("Already in playlist",style=MaterialTheme.typography.bodySmall,color=Muted,maxLines=1)
+                            matched>0 -> Text("$matched of ${targetIds.size} already in playlist",style=MaterialTheme.typography.bodySmall,color=Muted,maxLines=1)
+                        }
+                    }
                 }
             }}
             if(!loading && provider.signedIn) {

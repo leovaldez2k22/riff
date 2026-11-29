@@ -35,6 +35,13 @@ class BlockInputBehindTest {
             scene.render().close()
             click(Offset(100f, 100f)); assertEquals(0, page, "an empty part of the cover swallows the click")
             click(Offset(20f, 20f)); assertEquals(1, front, "the cover's own buttons still work"); assertEquals(0, page)
+            // Single click with slight mouse movement between press and release must still fire the front button.
+            scene.sendPointerEvent(PointerEventType.Press, Offset(20f, 20f), buttons = PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Move, Offset(22f, 21f), buttons = PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, Offset(22f, 21f), buttons = PointerButtons())
+            scene.render().close()
+            assertEquals(2, front, "front button must still fire on single click with slight mouse movement")
+            assertEquals(0, page)
             click(Offset(180f, 180f)); assertEquals(1, page, "outside the cover the page works")
         } finally { scene.close() }
     }

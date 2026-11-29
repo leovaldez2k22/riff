@@ -532,12 +532,17 @@ internal fun maximizedOverhang(window: java.awt.Frame, maximized: Boolean): andr
 
 @Composable
 private fun TopBarFadeBand(playerOpen: Boolean, pageUnder: Boolean) {
+    val motion = LocalMotionPolicy.current
     val barTone by androidx.compose.animation.animateColorAsState(
         if (pageUnder) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black,
-        GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "top bar band",
+        GlassMotion.timed(GlassMotion.artworkMs, motion), label = "top bar band",
+    )
+    val bandHeight by androidx.compose.animation.core.animateDpAsState(
+        (if (playerOpen || pageUnder) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra,
+        GlassMotion.player(open = playerOpen, policy = motion), label = "top bar band height",
     )
     Box(
-        Modifier.fillMaxWidth().height((if (playerOpen || pageUnder) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra)
+        Modifier.fillMaxWidth().height(bandHeight)
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak, barTone)))
     )
 }

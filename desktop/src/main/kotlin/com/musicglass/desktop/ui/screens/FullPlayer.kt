@@ -184,9 +184,14 @@ internal fun RiffFullPlayer(
     // M23/M24: reduced motion is a plain cross-fade; otherwise read progress only in draw/graphicsLayer for 120fps.
     val carry: () -> Float = { if (motion.reduced) 1f else activeProgress.value.coerceIn(0f, 1f) }
     // Flips once when the open/close flight lands so heavy per-frame offscreen FBOs (Kyant backdrop recording,
-    // DstIn edge-fade mask, turntable spin/bitmaps) stay bypassed while the artwork is flying.
+    // turntable spin/bitmaps) stay bypassed while the artwork is flying.
     val settled by remember(motion.reduced, activeProgress) {
         derivedStateOf { motion.reduced || activeProgress.value >= 0.995f }
+    }
+    // Enable the right-edge feather layer smoothly during the landing third (0.60 -> 1.0) so the feathered gradient
+    // dissolves in gradually with zero binary snap at t = 1.0 and zero offscreen FBO cost during the fast flight.
+    val featherLayerActive by remember(motion.reduced, activeProgress) {
+        derivedStateOf { motion.reduced || activeProgress.value >= 0.60f }
     }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     var square by remember { mutableStateOf(Rect.Zero) }
@@ -253,7 +258,9 @@ internal fun RiffFullPlayer(
                             }
                         }
                         .semantics { contentDescription = "Player artwork" }
-                        .then(if (stacked || !settled) Modifier else Modifier.playerArtworkEdgeFade())
+                        .then(if (stacked || !featherLayerActive) Modifier else Modifier.playerArtworkEdgeFade {
+                            if (motion.reduced) 1f else motionRamp(carry(), 0.60f, 1f)
+                        })
                         .paintTrackArtwork(artwork, coverOpacity, targetTone))
                 }
                 // Record the player's foreground (turntable, controls, lyrics, queue) into overlayBackdrop.page
@@ -1156,6 +1163,9 @@ internal fun PlaylistChooser(song: SongItem, onDismiss: () -> Unit, dispatch: Ho
         PlaylistChooserSlice(it.libraryPlaylists, it.accountToken, canLikeOnAccount(song, it))
     }
     val eligible=slice.libraryPlaylists.filter{!song.scope.startsWith("account_")||it.scope==song.scope}
+    val alreadyIn by produceState(initialValue = emptySet<String>(), song.id, song.scope, eligible) {
+        value = host.playlistsContainingTrack(song)
+    }
     var creating by remember{mutableStateOf(false)}
     if(creating) {
         NameDialog("New playlist","",{creating=false;onDismiss()}) { title->
@@ -1172,7 +1182,9 @@ internal fun PlaylistChooser(song: SongItem, onDismiss: () -> Unit, dispatch: Ho
         RiffGlassMenuRow("New playlist",RiffIcons.Add){creating=true}
         if(eligible.isNotEmpty())RiffGlassMenuDivider()
         eligible.forEach { playlist->
-            RiffGlassMenuRow(playlist.name,RiffIcons.Library,detail="${counted(playlist.trackCount, "song")}") {
+            val present = playlist.id in alreadyIn
+            val detail = if (present) "Already in playlist · ${counted(playlist.trackCount, "song")}" else counted(playlist.trackCount, "song")
+            RiffGlassMenuRow(playlist.name,RiffIcons.Library,detail=detail,enabled=!present) {
                 dispatch(DesktopCommand.AddToPlaylist(playlist.id,song));onDismiss()
             }
         }
@@ -1189,19 +1201,32 @@ private fun RiffMenuGroupLabel(text: String, compact: Boolean = false) {
         ))
 }
 
-/** Feather only the sharp cover; the blurred artwork stays continuous underneath it. */
-internal fun Modifier.playerArtworkEdgeFade(): Modifier =
+/** Feather only the sharp cover; the blurred artwork stays continuous underneath it. [strength] eases 0 -> 1 cleanly. */
+internal fun Modifier.playerArtworkEdgeFade(strength: () -> Float = { 1f }): Modifier =
     graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithCache {
-            val stops = Array(EDGE_FADE_STOPS) { index ->
+            val fadeStart = size.width * (1f - RiffImmersive.sideFade)
+            val fadeWidth = (size.width - fadeStart).coerceAtLeast(1f)
+            val fullStops = Array(EDGE_FADE_STOPS) { index ->
                 val x = index / (EDGE_FADE_STOPS - 1f)
                 x to Color.Black.copy(alpha = smoothFade(x))
             }
-            val mask = Brush.horizontalGradient(*stops,
-                startX = size.width * (1f - RiffImmersive.sideFade), endX = size.width)
+            val fullMask = Brush.horizontalGradient(*fullStops, startX = fadeStart, endX = size.width)
             onDrawWithContent {
                 drawContent()
-                drawRect(mask, blendMode = BlendMode.DstIn)
+                val s = strength().coerceIn(0f, 1f)
+                if (s <= 0.001f) return@onDrawWithContent
+                val mask = if (s >= 0.999f) {
+                    fullMask
+                } else {
+                    val easedStops = Array(EDGE_FADE_STOPS) { index ->
+                        val x = index / (EDGE_FADE_STOPS - 1f)
+                        val a = 1f - s * (1f - smoothFade(x))
+                        x to Color.Black.copy(alpha = a)
+                    }
+                    Brush.horizontalGradient(*easedStops, startX = fadeStart, endX = size.width)
+                }
+                drawRect(mask, topLeft = Offset(fadeStart, 0f), size = Size(fadeWidth, size.height), blendMode = BlendMode.DstIn)
             }
         }
 

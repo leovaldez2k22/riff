@@ -85,11 +85,18 @@ internal fun Modifier.riffClickable(
 }
 
 /**
- * Owner, 20 November (bug 11): a surface over the page (the full player, the bottom bar) takes every pointer event that
- * lands on it, so nothing behind it hovers, clicks or scrolls. Its own children still get them first (the Main pass runs child to parent).
+ * Owner, 20 November (bug 11): a surface over the page (the full player, the bottom bar) blocks pointer input from
+ * reaching siblings behind it. Its own children run first on the Main pass (child -> parent); we intentionally do NOT
+ * consume Move events here because Compose's waitForUpOrCancellation checks change.isConsumed on Final and would
+ * cancel any child button click whenever the pointer moves even 1px between press and release.
  */
 internal fun Modifier.blockInputBehind(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
-        while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main).changes.forEach { it.consume() }
+        while (true) {
+            val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main)
+            if (event.type == PointerEventType.Press || event.type == PointerEventType.Scroll) {
+                event.changes.forEach { it.consume() }
+            }
+        }
     }
 }

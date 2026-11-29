@@ -61,7 +61,7 @@ internal class WindowsChrome(
         val packed=Pointer.nativeValue(lp)
         val x=(packed and 0xffff).toShort().toInt()-rect.left
         val y=((packed ushr 16) and 0xffff).toShort().toInt()-rect.top
-        val edge=(8*window.graphicsConfiguration.defaultTransform.scaleX).toInt().coerceAtLeast(4)
+        val edge=resizeBorderPx(window.graphicsConfiguration.defaultTransform.scaleX)
         return chromeHitTest(x,y,rect.right-rect.left,rect.bottom-rect.top,edge,
             api.IsZoomed(hwnd),captionBounds,maximizeBounds,controlsBounds)
     }
@@ -129,6 +129,9 @@ internal class WindowsChrome(
         api.SetWindowLongPtrW(hwnd,-16,oldStyle)
     }
 }
+
+/** Crisp 4–6 px outer resize rim so the resize cursor stays strictly on the window border and never invades app controls. */
+internal fun resizeBorderPx(scaleX:Double):Int = (4.0 * scaleX.coerceAtLeast(1.0)).toInt().coerceIn(4, 6)
 
 /** Edge/corner resize takes precedence over caption drag, while top-right window controls reach all the way to y = 0. */
 internal fun chromeHitTest(x:Int,y:Int,width:Int,height:Int,edge:Int,maximized:Boolean,

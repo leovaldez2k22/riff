@@ -86,4 +86,43 @@ class PlaylistManageTest {
         assertTrue(out.provider.deletePlaylist(id).isFailure)
         assertEquals(0,out.calls.size)
     }
+
+    @Test fun parallelPlaylistScanFindsDuplicatesAndBoundsConcurrency() = runBlocking {
+        val inFlight = java.util.concurrent.atomic.AtomicInteger(0)
+        val peak = java.util.concurrent.atomic.AtomicInteger(0)
+        val pages = mapOf(
+            "VLPL1" to CatalogPage(emptyList(), title = "One", albumTracks = listOf(
+                ProviderHomeCard("A", "Art", null, videoId = "vidA"),
+                ProviderHomeCard("B", "Art", null, videoId = "vidB"),
+            )),
+            "VLPL2" to CatalogPage(emptyList(), title = "Two", albumTracks = listOf(
+                ProviderHomeCard("C", "Art", null, videoId = "vidC"),
+            )),
+            "VLPL3" to CatalogPage(emptyList(), title = "Three", albumTracks = listOf(
+                ProviderHomeCard("A", "Art", null, videoId = "vidA"),
+            )),
+        )
+        val results = mutableMapOf<String, Int>()
+        scanPlaylistsForTracks(
+            playlistIds = listOf("VLPL1", "VLPL2", "VLPL3", "VLPL_FAIL"),
+            targetVideoIds = setOf("vidA", "vidB"),
+            concurrency = 2,
+            loadPlaylist = { pid ->
+                val cur = inFlight.incrementAndGet()
+                peak.accumulateAndGet(cur, ::maxOf)
+                try {
+                    kotlinx.coroutines.delay(25)
+                    pages[pid]?.let { Result.success(it) } ?: Result.failure(IllegalStateException("network"))
+                } finally {
+                    inFlight.decrementAndGet()
+                }
+            },
+            onPlaylistScanned = { pid, count -> results[pid] = count },
+        )
+        assertEquals(2, results["VLPL1"])
+        assertEquals(0, results["VLPL2"])
+        assertEquals(1, results["VLPL3"])
+        assertTrue("failed playlist omitted cleanly", "VLPL_FAIL" !in results)
+        assertTrue("concurrency capped at 2 (was ${peak.get()})", peak.get() in 1..2)
+    }
 }
