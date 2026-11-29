@@ -264,4 +264,62 @@ class DesktopSyncEndToEndIntegrationTest {
             assertEquals(false, store.current(SyncKind.Pin.key, "device", pinId)?.deleted)
         }
     }
+
+    @Test
+    fun `C6-01 signed-in account syncs bidirectionally between Android s2 wire key and desktop account scope`() {
+        val dir = temp.newFolder("e2e-c601-alias")
+        val now = AtomicLong(1_732_900_000_000L)
+        val stableId = "108456789012345678901"
+        val desktopScope = com.musicglass.desktop.musicScopeFor(stableId)
+        val androidWire = SyncDataBridge.androidWireAccountForStableId(stableId)
+        val otherAndroidWire = "s2_" + "e".repeat(64)
+        SqliteLibraryRepository(dir).use { db ->
+            val playlists = PlaylistRepository(db)
+            val deskPlId = playlists.create(desktopScope, "Desktop Signed-In List")
+            val syncStore = DesktopSyncStore(db, deviceId = "laptop-c601", clock = now::get)
+            assertEquals(androidWire, syncStore.bridge.registerVerifiedAccount(stableId, desktopScope))
+
+            val controller = DesktopWifiSyncController(
+                directory = dir,
+                port = 0,
+                addressProvider = { listOf(InetAddress.getLoopbackAddress()) },
+                clock = now::get,
+            )
+            controller.syncStore = syncStore
+            try {
+                controller.requestEnable()
+                val port = checkNotNull(controller.state.value.boundPort)
+                val code = checkNotNull(controller.openPairing())
+                val phoneId = SyncIdentity("phone-c601", "Pixel")
+                val (pairLink, _) = openClientLink(port)
+                val pairedLaptop = PhoneSync.pair(pairLink, phoneId, code)
+                pairLink.close()
+
+                val phoneStore = MemorySyncStore()
+                val phonePlBody = """{"name":"Phone Signed-In List","at":${now.get()},"songs":[]}""".toByteArray(Charsets.UTF_8)
+                phoneStore.apply(listOf(SyncRecord(SyncKind.Playlist.key, androidWire, "phone-signed-pl", now.get(), phoneId.id, false, phonePlBody)))
+                val otherBody = """{"name":"Other Account List","at":${now.get()},"songs":[]}""".toByteArray(Charsets.UTF_8)
+                phoneStore.apply(listOf(SyncRecord(SyncKind.Playlist.key, otherAndroidWire, "other-acct-pl", now.get(), phoneId.id, false, otherBody)))
+
+                val (link, _) = openClientLink(port)
+                val (channel, _) = PhoneSync.connect(link, phoneId, pairedLaptop)
+                val phoneSession = SyncSession(pairedLaptop.id, channel, link, phoneStore, object : SyncPeerHandler {})
+                val thread = Thread({ phoneSession.run() }, "phone-c601-session").apply { isDaemon = true; start() }
+
+                // Desktop's existing signed-in playlist arrives on phone under Android's s2_* key.
+                waitUntil { phoneStore.current(SyncKind.Playlist.key, androidWire, deskPlId)?.deleted == false }
+                // Phone's signed-in playlist merges directly into desktop's real signed-in scope (not orphaned account_android_*).
+                waitUntil { playlists.list(desktopScope).any { it.id == "phone-signed-pl" && it.title == "Phone Signed-In List" } }
+                // Unrelated second account stays isolated and never leaks into desktopScope.
+                assertTrue(playlists.list(desktopScope).none { it.id == "other-acct-pl" })
+                // Original desktop playlist stays intact in desktopScope.
+                assertTrue(playlists.list(desktopScope).any { it.id == deskPlId && it.title == "Desktop Signed-In List" })
+
+                phoneSession.close()
+                thread.join(3_000L)
+            } finally {
+                controller.close()
+            }
+        }
+    }
 }

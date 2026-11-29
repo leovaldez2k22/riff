@@ -191,4 +191,36 @@ class SyncLogRepository(private val store: SqliteLibraryRepository) {
             execute("DELETE FROM sync_hidden_item WHERE key=?", key)
         }
     }
+
+    /**
+     * C6-01 / C6-02: non-destructive mapping between Android's wire account key (`s2_<sha256>`) and desktop's
+     * existing verified local Music scope (`account_<sha256>`), preserving all pre-existing desktop SQLite rows.
+     */
+    fun registerAccountAlias(wireAccount: String, localScope: String, now: Long) {
+        require(wireAccount.matches(Regex("s2_[0-9a-f]{64}"))) { "Invalid wire account key" }
+        Scopes.validate(localScope)
+        require(localScope.startsWith("account_")) { "Alias target must be a provider account scope" }
+        store.transaction(durable = true) {
+            execute("DELETE FROM sync_account_alias WHERE local_scope=? AND wire_account!=?", localScope, wireAccount)
+            execute(
+                "INSERT INTO sync_account_alias(wire_account, local_scope, updated_ms) VALUES(?,?,?) " +
+                    "ON CONFLICT(wire_account) DO UPDATE SET local_scope=excluded.local_scope, updated_ms=excluded.updated_ms",
+                wireAccount,
+                localScope,
+                now,
+            )
+        }
+    }
+
+    fun wireAccountForScope(localScope: String): String? =
+        store.query("SELECT wire_account FROM sync_account_alias WHERE local_scope=?", localScope) { it.getString(1) }
+            .singleOrNull()
+
+    fun localScopeForWireAccount(wireAccount: String): String? =
+        store.query("SELECT local_scope FROM sync_account_alias WHERE wire_account=?", wireAccount) { it.getString(1) }
+            .singleOrNull()
+
+    fun listAccountAliases(): Map<String, String> =
+        store.query("SELECT wire_account, local_scope FROM sync_account_alias") { it.getString(1) to it.getString(2) }
+            .toMap()
 }
