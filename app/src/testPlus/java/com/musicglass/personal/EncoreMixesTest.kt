@@ -115,12 +115,25 @@ class EncoreMixesTest {
         assertEquals(DayPart.Night, DayPart.of(4)); assertEquals(DayPart.Morning, DayPart.of(5)); assertEquals(DayPart.Evening, DayPart.of(23))
     }
 
-    @Test fun theCacheIsKeyedByOwnerDayPartAndHistory() {
-        val a = EncoreMixCache.cacheKey(listOf("owner"), today, DayPart.Morning, today.minusDays(3), false)
+    @Test fun theCacheIsKeyedByOwnerDayPartHistoryAndNeverPlayRevision() {
+        val a = EncoreMixCache.cacheKey(listOf("owner"), today, DayPart.Morning, today.minusDays(3), false, neverRevision = 1)
         EncoreMixCache.put(a, emptyList()); assertNotNull(EncoreMixCache.get(a))
-        assertNull(EncoreMixCache.get(EncoreMixCache.cacheKey(listOf("owner"), today, DayPart.Morning, null, false)))
-        assertNull(EncoreMixCache.get(EncoreMixCache.cacheKey(listOf("other"), today, DayPart.Morning, today.minusDays(3), false)))
-        assertNull(EncoreMixCache.get(EncoreMixCache.cacheKey(listOf("owner"), today.plusDays(1), DayPart.Morning, today.minusDays(3), false)))
+        assertNull(EncoreMixCache.get(EncoreMixCache.cacheKey(listOf("owner"), today, DayPart.Morning, null, false, neverRevision = 1)))
+        assertNull(EncoreMixCache.get(EncoreMixCache.cacheKey(listOf("other"), today, DayPart.Morning, today.minusDays(3), false, neverRevision = 1)))
+        assertNull(EncoreMixCache.get(EncoreMixCache.cacheKey(listOf("owner"), today.plusDays(1), DayPart.Morning, today.minusDays(3), false, neverRevision = 1)))
+        // AND-LIBRARY-4-02: changing the NeverPlay blocklist revision must invalidate the cached mixes.
+        assertNull(EncoreMixCache.get(EncoreMixCache.cacheKey(listOf("owner"), today, DayPart.Morning, today.minusDays(3), false, neverRevision = 2)))
         EncoreMixCache.clear()
+    }
+
+    @Test fun encoreMixBlockingMatchesBlockedArtistNamesEvenWhenStatsRowLacksArtistId() {
+        // AND-LIBRARY-4-01: Encore stats rows have no artist channel ID; blocked artists must still filter mix tracks.
+        val blockedEntry = NeverPlayEntry(key = "UC1234567890123456789012", artist = true, name = "Blocked Band")
+        val neverSet = NeverPlaySet(listOf(blockedEntry))
+        val blockedNames = setOf("blocked band")
+        val collabTrack = ProviderTrack("dQw4w9WgXcQ", "Song", "Other Artist, Blocked Band", artistId = null)
+        val cleanTrack = ProviderTrack("aBcDeFgHiJk", "Clean Song", "Allowed Artist", artistId = null)
+        assertTrue(isEncoreMixTrackBlocked(collabTrack, neverSet, blockedNames))
+        assertFalse(isEncoreMixTrackBlocked(cleanTrack, neverSet, blockedNames))
     }
 }

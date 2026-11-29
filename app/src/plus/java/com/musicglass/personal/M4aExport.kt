@@ -252,10 +252,13 @@ private sealed interface ExportState {
     data class Working(val progress: Float) : ExportState
 }
 
-/** The menu's "Export as M4A": the dialog, the picker and the export, one at a time. */
-@Composable internal fun rememberM4aExport(track: ProviderTrack, scope: String, durationMs: Long, onNotice: (String) -> Unit): () -> Unit {
+/** The menu's "Export as M4A": one screen-owned dialog, picker, and export job above the list (AND-UI-PLAYER-4-01). */
+@Composable internal fun rememberM4aExport(onNotice: (String) -> Unit): (ProviderTrack, String, Long) -> Unit {
     val context = LocalContext.current
     val work = rememberCoroutineScope()
+    var activeTrack by remember { mutableStateOf<ProviderTrack?>(null) }
+    var activeScope by remember { mutableStateOf("") }
+    var activeDurationMs by remember { mutableStateOf(0L) }
     var state by remember { mutableStateOf<ExportState?>(null) }
     var convert by remember { mutableStateOf<Boolean?>(null) }
     var lyrics by remember { mutableStateOf(false) }
@@ -263,7 +266,10 @@ private sealed interface ExportState {
     var job by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/mp4")) { uri: Uri? ->
-        if (uri == null) { state = null; return@rememberLauncherForActivityResult }
+        val track = activeTrack
+        val scope = activeScope
+        val durationMs = activeDurationMs
+        if (uri == null || track == null) { state = null; return@rememberLauncherForActivityResult }
         if (!exportGate.tryLock()) { state = null; onNotice(string(R.string.m4a_busy)); return@rememberLauncherForActivityResult }
         state = ExportState.Working(0f); progress = 0f
         // Atomic: the gate taken above is given back even if the screen goes before the export starts.
@@ -300,6 +306,7 @@ private sealed interface ExportState {
                 if (hasLyrics) SettingsToggleRow(string(R.string.m4a_lyrics), lyrics, { lyrics = it }, Icons.Rounded.Lyrics, "m4a_lyrics")
             } },
             confirmButton = { TextButton(enabled = convert != null, modifier = Modifier.testTag("m4a_choose"), onClick = {
+                val track = activeTrack ?: return@TextButton
                 uiHaptic(); runCatching { pick.launch(m4aFileName(track)) }.onFailure { state = null; onNotice(string(R.string.m4a_no_picker)) }
             }) { Text(string(if (convert == true) R.string.m4a_convert_choose else R.string.m4a_choose)) } },
             dismissButton = { TextButton({ state = null }) { Text(string(R.string.cancel)) } })
@@ -310,7 +317,8 @@ private sealed interface ExportState {
             } },
             confirmButton = { TextButton({ job?.cancel() }, modifier = Modifier.testTag("m4a_cancel")) { Text(string(R.string.cancel)) } })
     }
-    return {
+    return { track, scope, durationMs ->
+        activeTrack = track; activeScope = scope; activeDurationMs = durationMs
         state = ExportState.Asking; convert = null; lyrics = false
         work.launch {
             val (needs, words) = withContext(Dispatchers.IO) {
