@@ -90,6 +90,21 @@ fun main(rawArgs: Array<String>) {
             LaunchedEffect(hostSnapshot.running) { if(!hostSnapshot.running) exitApplication() }
             val windowStateManager = remember { DesktopWindowStateManager() }
             val restoredState = remember { windowStateManager.loadState() }
+            val initialSettings = remember {
+                runCatching { (SettingsStore(DesktopPaths.root).load() as? SettingsLoad.Loaded)?.settings }.getOrNull()
+            }
+            val initialStartupLook = remember(initialSettings) {
+                if (initialSettings != null) {
+                    desktopStartupLook(initialSettings.iconStyle, initialSettings.accent, initialSettings.accentMode, initialSettings.customAccentColor)
+                } else {
+                    desktopStartupLook(hostSnapshot.iconStyle, hostSnapshot.accent, hostSnapshot.accentMode, hostSnapshot.customAccentColor)
+                }
+            }
+            val smokeMode = remember(args) { "--smoke-test" in args }
+            var showStartupOverlay by remember {
+                mutableStateOf(!smokeMode && !(initialSettings?.reducedMotion ?: false))
+            }
+            var startupPreviewLook by remember { mutableStateOf<DesktopStartupLook?>(null) }
 
             var savedMainWindowSize by remember {
                 mutableStateOf(DpSize(restoredState.mainWidth.dp, restoredState.mainHeight.dp))
@@ -427,7 +442,16 @@ fun main(rawArgs: Array<String>) {
                     LocalDesktopCatalog provides desktopCatalog,
                     LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=false,frost=ShownFrost),
                     LocalAccent provides liveAccent,
-                    LocalTopBarTone provides topBarTone
+                    LocalTopBarTone provides topBarTone,
+                    LocalStartupPreview provides {
+                        startupPreviewLook = desktopStartupLook(
+                            hostSnapshot.iconStyle,
+                            hostSnapshot.accent,
+                            hostSnapshot.accentMode,
+                            hostSnapshot.customAccentColor,
+                        )
+                        showStartupOverlay = true
+                    },
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
@@ -518,6 +542,14 @@ fun main(rawArgs: Array<String>) {
                             modifier = Modifier.align(Alignment.BottomCenter).padding(
                                 bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, hostSnapshot.windowMode == WindowMode.Main) + RiffDesktop.rowInset))
                         }
+                        DesktopStartupOverlay(
+                            visible = showStartupOverlay && hostSnapshot.windowMode == WindowMode.Main,
+                            look = startupPreviewLook ?: initialStartupLook,
+                            onFinished = {
+                                showStartupOverlay = false
+                                startupPreviewLook = null
+                            },
+                        )
                     }
                     }
                     }

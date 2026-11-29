@@ -111,11 +111,41 @@ internal interface EditionFeatures {
     fun beatAnalysis(context: Context): BeatAnalysis?
 }
 
+/** The 16 startup animation variants matching Riff's 16 launcher icon designs. */
+internal enum class StartupStyle(val key: String) {
+    Classic("a"), Filled("c"), Crossed("d"), Outline("e"), Light("f"), Duo("h"), Ink("i"),
+    Split("split"), Horizon("horizon"), Deep("deep"), Pastel("pastel"),
+    Stripes("stripes"), Dots("dots"), Duotone("duotone"), Corner("corner"), Ring("ring");
+
+    companion object {
+        fun of(key: String?): StartupStyle = entries.firstOrNull { it.key == key } ?: Classic
+    }
+}
+
+/** Linearly blends two opaque ARGB colours by [t] in 0..1. */
+internal fun blendStartupArgb(a: Long, b: Long, t: Float): Long {
+    val u = t.coerceIn(0f, 1f)
+    fun ch(shift: Int): Long {
+        val ca = (a shr shift) and 0xFFL
+        val cb = (b shr shift) and 0xFFL
+        return (ca + ((cb - ca) * u)).toLong().coerceIn(0L, 255L)
+    }
+    return 0xFF000000L or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+}
+
 /**
- * The startup logo's colours: [ribbons] in front; [partner] for the crossing pair of style D; [tile] under the
- * ribbons for style C. Riff's is its pink ribbons.
+ * The startup logo's colours and bespoke animation style: [ribbons] in front; [partner] for two-colour/crossing/split
+ * designs; [tile] under the ribbons; [style] selects the choreographed animation matching the chosen icon design;
+ * [accent] and [glowSecondary] drive the sweeping ambient radial glows behind the logo.
  */
-internal data class StartupLook(val ribbons: Long = 0xFFF45B9A, val partner: Long? = null, val tile: Long? = null)
+internal data class StartupLook(
+    val ribbons: Long = 0xFFF45B9A,
+    val partner: Long? = null,
+    val tile: Long? = null,
+    val style: StartupStyle = StartupStyle.Classic,
+    val accent: Long = ribbons,
+    val glowSecondary: Long = partner ?: 0xFF8B6CF2,
+)
 
 /** A decoded window can be analysed without exposing a native runtime to shared playback. */
 internal fun interface BeatAnalysis {

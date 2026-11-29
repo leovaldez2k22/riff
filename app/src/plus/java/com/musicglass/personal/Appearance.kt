@@ -98,11 +98,62 @@ internal data class AppearanceChoice(
         else -> accent.ui
     }
     val tints get() = tint && (mode != AccentMode.Preset || accent != AccentPreset.Rose)
-    fun startupLook() = when (style) {
-        IconStyle.C, IconStyle.Split, IconStyle.Pastel, IconStyle.Duotone -> StartupLook(0xFF09090B, tile = iconAccent.icon)
-        IconStyle.D, IconStyle.H -> StartupLook(iconAccent.icon, partner = iconAccent.partner)
-        IconStyle.F -> StartupLook(iconAccent.icon, tile = 0xFFF5F4F8)
-        else -> StartupLook(iconAccent.icon)
+    fun startupLook(): StartupLook {
+        val base = if (mode == AccentMode.Custom) (customColor or 0xFF000000L) else iconAccent.icon
+        val partner = iconAccent.partner
+        val dark = 0xFF09090BL
+        val light = 0xFFF5F4F8L
+        val white = 0xFFFFFFFFL
+        return when (style) {
+            IconStyle.A -> StartupLook(base, style = StartupStyle.Classic, accent = base, glowSecondary = partner)
+            IconStyle.C -> StartupLook(dark, tile = base, style = StartupStyle.Filled, accent = base, glowSecondary = partner)
+            IconStyle.D -> StartupLook(base, partner = partner, style = StartupStyle.Crossed, accent = base, glowSecondary = partner)
+            IconStyle.E -> StartupLook(base, style = StartupStyle.Outline, accent = base, glowSecondary = partner)
+            IconStyle.F -> StartupLook(base, tile = light, style = StartupStyle.Light, accent = base, glowSecondary = partner)
+            IconStyle.H -> StartupLook(base, partner = partner, style = StartupStyle.Duo, accent = base, glowSecondary = partner)
+            IconStyle.I -> StartupLook(
+                ribbons = blendStartupArgb(base, white, 0.42f),
+                tile = blendStartupArgb(dark, base, 0.18f),
+                style = StartupStyle.Ink,
+                accent = base,
+                glowSecondary = partner,
+            )
+            IconStyle.Split -> StartupLook(
+                ribbons = dark,
+                partner = blendStartupArgb(base, dark, 0.32f),
+                tile = base,
+                style = StartupStyle.Split,
+                accent = base,
+                glowSecondary = partner,
+            )
+            IconStyle.Horizon -> StartupLook(
+                ribbons = light,
+                partner = blendStartupArgb(dark, base, 0.14f),
+                tile = base,
+                style = StartupStyle.Horizon,
+                accent = base,
+                glowSecondary = partner,
+            )
+            IconStyle.Deep -> StartupLook(
+                ribbons = blendStartupArgb(base, white, 0.28f),
+                tile = blendStartupArgb(dark, base, 0.36f),
+                style = StartupStyle.Deep,
+                accent = base,
+                glowSecondary = partner,
+            )
+            IconStyle.Pastel -> StartupLook(
+                ribbons = dark,
+                tile = blendStartupArgb(white, base, 0.30f),
+                style = StartupStyle.Pastel,
+                accent = base,
+                glowSecondary = partner,
+            )
+            IconStyle.Stripes -> StartupLook(base, tile = dark, style = StartupStyle.Stripes, accent = base, glowSecondary = partner)
+            IconStyle.Dots -> StartupLook(base, tile = dark, style = StartupStyle.Dots, accent = base, glowSecondary = partner)
+            IconStyle.Duotone -> StartupLook(dark, partner = partner, tile = base, style = StartupStyle.Duotone, accent = base, glowSecondary = partner)
+            IconStyle.Corner -> StartupLook(light, partner = base, tile = dark, style = StartupStyle.Corner, accent = base, glowSecondary = partner)
+            IconStyle.Ring -> StartupLook(base, partner = base, tile = dark, style = StartupStyle.Ring, accent = base, glowSecondary = partner)
+        }
     }
 }
 
