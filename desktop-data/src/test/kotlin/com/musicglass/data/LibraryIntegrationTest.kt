@@ -78,7 +78,8 @@ class LibraryIntegrationTest {
             val classpath=checkNotNull(System.getProperty("riff.data.testClasspath"))
             fun quoted(value:String)="\""+value.replace("\\","\\\\").replace("\"","\\\"")+"\""
             argumentFile.writeText(listOf("-cp",quoted(classpath),"com.musicglass.data.ImportCrashChild",quoted(store.directory.path),quoted(source.path),quoted(boundary)).joinToString("\n"))
-            val javaBinary=File(System.getProperty("java.home"),"bin/java.exe")
+            val javaName = if (System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)) "bin/java.exe" else "bin/java"
+            val javaBinary=File(System.getProperty("java.home"),javaName)
             val child=ProcessBuilder(javaBinary.path,"@${argumentFile.path}").redirectErrorStream(true).redirectOutput(File(store.directory,"child.log")).start()
             assertTrue(child.waitFor(20,java.util.concurrent.TimeUnit.SECONDS),"Import child timed out at $boundary")
             assertEquals(86,child.exitValue(),File(store.directory,"child.log").readText())
