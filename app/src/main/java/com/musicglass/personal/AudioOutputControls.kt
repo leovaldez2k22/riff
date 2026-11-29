@@ -117,12 +117,12 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
     val largeText = LocalDensity.current.fontScale >= 1.6f
     val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val router = remember(context) { MediaRouter2.getInstance(context) }
-    val maxVolume = remember(audio) { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    var volume by remember(audio) { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+    var maxVolume by remember(audio) { mutableIntStateOf(15) }
+    var volume by remember(audio) { mutableIntStateOf(8) }
     var routeName by remember { mutableStateOf(string(R.string.this_phone)) }
     var routeKind by remember { mutableStateOf(OutputKind.Phone) }
     // Feature 19: speakers on the Wi-Fi, where Google Play services are on the phone.
-    val canCast = remember(context) { castAvailable(context) }
+    var canCast by remember(context) { mutableStateOf(false) }
     var castName by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     var outputBounds by remember { mutableStateOf<androidx.compose.ui.unit.IntRect?>(null) }
@@ -135,6 +135,18 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build() }
     // The slider sets the volume itself while it is dragged; the observer then leaves it alone, so the thumb does not jump.
     var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(audio, context) {
+        val (maxV, curV, castOk) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            Triple(
+                audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
+                audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+                castAvailable(context),
+            )
+        }
+        maxVolume = maxV
+        if (!dragging) volume = curV
+        canCast = castOk
+    }
     // Read once, then again only when the system says something changed (3.4.4): no binder calls on a timer while the
     // player is open. Every listener is removed when the controls leave the screen.
     DisposableEffect(audio, router, canCast) {
@@ -168,9 +180,11 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
         // An empty, passive preference: told of changes the system already knows, without starting a scan.
         router.registerRouteCallback(main, routes, android.media.RouteDiscoveryPreference.Builder(emptyList(), false).build())
         router.registerControllerCallback(main, controls); router.registerTransferCallback(main, transfers)
-        val stopCast = if (canCast) watchCastSessions(context) { readRoute() } else null
-        readVolume(); readRoute()
+        var disposed = false
+        val stopCast = if (canCast) watchCastSessions(context) { if (!disposed) readRoute() } else null
+        handler.post { if (!disposed) { readVolume(); readRoute() } }
         onDispose {
+            disposed = true
             audio.unregisterAudioDeviceCallback(devices); context.contentResolver.unregisterContentObserver(volumes)
             router.unregisterRouteCallback(routes); router.unregisterControllerCallback(controls); router.unregisterTransferCallback(transfers)
             stopCast?.invoke()

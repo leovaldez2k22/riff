@@ -108,7 +108,7 @@ class MusicPlaybackService : MediaLibraryService() {
         }
     }
     private var recoverySignal = RecoverySignal()
-    private val sabrHttp = HttpClient(OkHttp) { engine { sharePlaybackConnections() } }
+    private val sabrHttp by lazy { HttpClient(OkHttp) { engine { sharePlaybackConnections() } } }
     private val offline by lazy {OfflineMusicStore.get(this)}
     private var listeningId=""
     /** Feature 12: listened time per play for Encore, serialized off the main thread (M3 H15). */

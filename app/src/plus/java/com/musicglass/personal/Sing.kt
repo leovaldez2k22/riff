@@ -66,7 +66,8 @@ internal class SingModel private constructor(context: Context) : SpectrogramMask
         // Mapped from the uncompressed asset: ONNX Runtime reads the model from a direct buffer, without a 79 MB copy on the heap.
         fd.createInputStream().use { stream ->
             OrtSession.SessionOptions().use { opts ->
-                opts.setIntraOpNumThreads(4)
+                opts.setCPUArenaAllocator(false)
+                opts.setIntraOpNumThreads(2)
                 opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                 env.createSession(stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength), opts)
             }
@@ -397,7 +398,8 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
         mediaId = ids.firstOrNull()
         val rate = inputAudioFormat.sampleRate
         frame = if (rate > 0) (streamMetadata.positionOffsetUs.coerceAtLeast(0) * rate + 500_000) / 1_000_000 else 0
-        wanted = ids; prepare()
+        wanted = ids
+        if (SingSwitch.on || VocalClaritySettings.current != VocalClarityLevel.Off) prepare()
         mix = if (SingSwitch.on && usable() != null) 1f else 0f
         clarityMix = if (!SingSwitch.on && VocalClaritySettings.current != VocalClarityLevel.Off && usable() != null) 1f else 0f
     }
@@ -445,7 +447,11 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
     private fun usable(): SingTrack? {
         val id = mediaId ?: return null
         val s = store() ?: return null
-        if (s.generation.value != openedGeneration) prepare()
+        if (s.generation.value != openedGeneration ||
+            ((SingSwitch.on || VocalClaritySettings.current != VocalClarityLevel.Off) &&
+                !opened.containsKey(id) && id !in missing && !loading.containsKey(id))) {
+            prepare()
+        }
         return opened[id]?.takeIf { it.rate == inputAudioFormat.sampleRate && it.channels == inputAudioFormat.channelCount }
     }
 

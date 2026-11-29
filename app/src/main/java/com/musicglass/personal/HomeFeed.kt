@@ -102,14 +102,22 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
     fun open(card: ProviderHomeCard) { openCatalogCard(model,card) { track ->
         scope.launch { playRealTrack(provider,playback,track,onNotice) }
     } }
-    val recent = if(feedReady && mood.isBlank()) collections.onlineHistory.map(ProviderTrack::homeCard) else emptyList()
     val photoContext=androidx.compose.ui.platform.LocalContext.current
     val hidden = remember(photoContext) { NotInterestedStore.get(photoContext) }
-    val musicShelves = shelves.filterNot(::podcastShelf).withoutNotInterestedCards(hidden)
-    // Pins are stored on the phone, so they show with the feed or, when the feed cannot load, on their own (All only).
     val pins = remember(photoContext) { SpeedDialPins.get(photoContext) }
-    val pinned = if(mood.isBlank() && (feedReady || error != null)) pins.cards.withoutNotInterested(hidden) else emptyList()
-    val speed = withSpeedDialPins(pinned, if(feedReady) homeSpeedDialCandidates(recent,musicShelves).withoutNotInterested(hidden) else emptyList())
+    val hiddenKeys = hidden.keys
+    val recent = remember(feedReady, mood, collections.onlineHistory) {
+        if (feedReady && mood.isBlank()) collections.onlineHistory.map(ProviderTrack::homeCard) else emptyList()
+    }
+    val musicShelves = remember(shelves, hiddenKeys) { shelves.filterNot(::podcastShelf).withoutNotInterestedCards(hidden) }
+    // Pins are stored on the phone, so they show with the feed or, when the feed cannot load, on their own (All only).
+    val pinned = remember(mood, feedReady, error, pins.cards, hiddenKeys) {
+        if (mood.isBlank() && (feedReady || error != null)) pins.cards.withoutNotInterested(hidden) else emptyList()
+    }
+    val pinnedKeys = remember(pinned) { pinned.mapTo(HashSet()) { it.key() } }
+    val speed = remember(pinned, feedReady, recent, musicShelves, hiddenKeys) {
+        withSpeedDialPins(pinned, if (feedReady) homeSpeedDialCandidates(recent, musicShelves).withoutNotInterested(hidden) else emptyList())
+    }
     val photoRepository=remember(photoContext) {MoodPhotos.get(photoContext)}
     val photos by photoRepository.photos.collectAsStateWithLifecycle()
     var photoCredits by remember {mutableStateOf(false)}
@@ -179,7 +187,7 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
                 HomeHeading(string(R.string.speed_dial))
             }
             Spacer(Modifier.height(16.dp))
-            HomeSpeedDial(speed, pinned.mapTo(HashSet()) { it.key() }, ::open)
+            HomeSpeedDial(speed, pinnedKeys, ::open)
         }
         // Feature 13 (Riff+): mixes from Encore, below speed dial on All; Riff draws nothing.
         if (Edition.plus && mood.isBlank() && (feedReady || error != null)) item(key = "encore_mixes") { Edition.HomeMixes(provider, playback) }
@@ -254,7 +262,7 @@ internal fun HomeSpeedDial(cards: List<ProviderHomeCard>, pinned: Set<String>, o
                                 if (card != null) {
                                     HomeArtwork(card.artworkUrl,card.key(), Modifier.fillMaxSize())
                                     Box(Modifier.fillMaxWidth().height(SPEED_DIAL_SCRIM_DP.dp)
-                                        .background(Brush.verticalGradient(*speedDialScrim))
+                                        .background(speedDialScrimBrush)
                                         .align(Alignment.BottomCenter))
                                     if (card.key() in pinned) Icon(Icons.Rounded.PushPin, string(R.string.pinned), tint = White,
                                         modifier = Modifier.align(Alignment.TopEnd).padding(RiffSpace.tight).size(RiffSpace.icon).clip(CircleShape)
@@ -286,19 +294,22 @@ private fun HomeArtwork(url:String?,key:String,modifier:Modifier=Modifier) {
     CatalogArtwork(url,key,modifier)
 }
 
+private val speedDialScrimBrush = Brush.verticalGradient(*speedDialScrim)
+
 @Composable
 internal fun HomeRowShelf(title: String, cards: List<ProviderHomeCard>,
     onOpen: (ProviderHomeCard) -> Unit, emptyMessage: String = string(R.string.loading_from_youtube_music),
     action: (() -> Unit)? = null, actionLabel: String = string(R.string.play_all)) {
+    val columns = remember(cards) { cards.chunked(4) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.padding(horizontal = 20.dp)) {
             HomeHeading(title, action.takeIf { cards.isNotEmpty() }, actionLabel)
         }
         if (cards.isEmpty()) Text(emptyMessage, color = Muted, fontSize = 13.sp,
             modifier = Modifier.padding(end = 20.dp))
-        else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=20.dp),
+        else LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            cards.chunked(4).forEach { group ->
+            itemsIndexed(columns, key = { index, group -> "${group.firstOrNull()?.key().orEmpty()}:$index" }, contentType = { _, _ -> "row_column" }) { _, group ->
                 Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     group.forEach { card ->
                         Row(Modifier.fillMaxWidth().cardPeek(card, 12.dp) { onOpen(card) },

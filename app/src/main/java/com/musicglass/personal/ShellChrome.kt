@@ -91,7 +91,6 @@ internal fun ChromeBar(model: ShellModel, compact: Boolean, playback: PlaybackGa
     /** Feature 30: false on a wide window, where the rail has the tabs; [showMini] false where the pane has the player. */
     tabs: Boolean = true, showMini: Boolean = model.miniVisible, output: PlaybackGateway = playback) {
     val accessibility = LocalAccessibilitySettings.current
-    val miniProgress = miniMorph()
     val navHeight = if (compact) 64.dp else 58.dp
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)
         .padding(bottom = (bottomInset + 10f).dp),
@@ -101,8 +100,8 @@ internal fun ChromeBar(model: ShellModel, compact: Boolean, playback: PlaybackGa
             Surface(shape = RoundedCornerShape(32.dp), color = Color.Transparent,
                 modifier = Modifier.fillMaxWidth().height(62.dp).testTag("mini_player")
                     .riffGlass(GlassRole.Bar, kyant = true)
-                    .onGloballyPositioned { if(miniProgress<.001f) onMiniBounds(it.boundsInRoot()) }
-                    .graphicsLayer { alpha = miniPlayerAlpha(miniProgress) }
+                    .onGloballyPositioned { if(miniMorph()<.001f) onMiniBounds(it.boundsInRoot()) }
+                    .graphicsLayer { alpha = miniPlayerAlpha(miniMorph()) }
                     .pointerInput(model) {
                         detectVerticalDragGestures(
                             onVerticalDrag = { change, amount ->
@@ -112,11 +111,11 @@ internal fun ChromeBar(model: ShellModel, compact: Boolean, playback: PlaybackGa
                             onDragCancel = onMiniRelease)
                     }) {
                 MiniPlayerContents(output, onOpen = { PerfTrace.action("player_open"); model.sheet = "mini" },
-                    onElementBounds = {name,bounds->if(miniProgress<.001f) onMiniElementBounds(name,bounds)})
+                    onElementBounds = {name,bounds->if(miniMorph()<.001f) onMiniElementBounds(name,bounds)})
             }
         }
         if (tabs) Box(Modifier.graphicsLayer {
-            alpha = 1f - motionRamp(miniProgress, 0f, .5f)
+            alpha = 1f - motionRamp(miniMorph(), 0f, .5f)
         }) { LiquidTabBar(model, compact, navHeight) }
     }
 }

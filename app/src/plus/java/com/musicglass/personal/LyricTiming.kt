@@ -122,7 +122,8 @@ private class LyricCtcModel(context: Context) : AutoCloseable {
     private val session: OrtSession = context.assets.openFd(WAV2VEC_ASSET_NAME).use { fd ->
         fd.createInputStream().use { stream ->
             OrtSession.SessionOptions().use { opts ->
-                opts.setIntraOpNumThreads(4)
+                opts.setCPUArenaAllocator(false)
+                opts.setIntraOpNumThreads(2)
                 opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                 env.createSession(stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength), opts)
             }

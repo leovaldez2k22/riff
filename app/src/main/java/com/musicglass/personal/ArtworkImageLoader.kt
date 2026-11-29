@@ -65,7 +65,17 @@ internal fun configureArtworkLoader(context: Context) {
             .diskCache { artworkDiskCache(context) }
             .components {
                 add(object : Mapper<String, String> {
-                    override fun map(data: String, options: Options) = highQualityArtworkUrl(data)
+                    override fun map(data: String, options: Options): String {
+                        val reqW = (options.size.width as? coil3.size.Dimension.Pixels)?.px ?: artworkTargetPx
+                        val reqH = (options.size.height as? coil3.size.Dimension.Pixels)?.px ?: artworkTargetPx
+                        val maxDim = maxOf(reqW, reqH)
+                        val target = when {
+                            maxDim <= 256 -> 256
+                            maxDim <= 512 -> 512
+                            else -> artworkTargetPx
+                        }
+                        return highQualityArtworkUrl(data, target)
+                    }
                 })
                 add(OkHttpNetworkFetcherFactory(callFactory = ::artworkCallFactory))
             }

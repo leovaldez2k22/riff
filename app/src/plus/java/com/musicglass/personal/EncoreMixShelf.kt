@@ -95,7 +95,7 @@ internal fun buildEncoreMixes(context: Context, process: AppContainer, scopes: L
     Column(Modifier.fillMaxWidth().testTag("encore_mixes"), verticalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
         Text(string(R.string.mix_shelf), color = White, style = RiffText.sectionHeading, modifier = Modifier.padding(horizontal = RiffSpace.screenEdge))
         LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = RiffSpace.screenEdge), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
-            items(mixes, key = { it.id }) { mix ->
+            items(mixes, key = { it.id }, contentType = { "encore_mix" }) { mix ->
                 MixCard(mix) {
                     uiHaptic()
                     val primaryScope = scopes.firstOrNull()
@@ -117,7 +117,7 @@ internal fun buildEncoreMixes(context: Context, process: AppContainer, scopes: L
     Column(Modifier.width(RiffMixes.card).clip(RoundedCornerShape(RiffRadius.card)).clickable(onClick = onPlay).semantics { contentDescription = spoken }.testTag("encore_mix")) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffRadius.card))) {
             // Four covers from the mix, so cards differ even when one song leads two of them.
-            val covers = mix.tracks.map { it.artworkUrl to it.videoId }.distinctBy { it.first }.take(4)
+            val covers = remember(mix.tracks) { mix.tracks.map { it.artworkUrl to it.videoId }.distinctBy { it.first }.take(4) }
             if (covers.size < 4) CatalogArtwork(covers.first().first, covers.first().second, Modifier.fillMaxSize())
             else Column(Modifier.fillMaxSize()) {
                 covers.chunked(2).forEach { row -> androidx.compose.foundation.layout.Row(Modifier.weight(1f)) {

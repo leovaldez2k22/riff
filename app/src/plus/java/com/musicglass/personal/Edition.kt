@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import android.content.Context
+import kotlinx.coroutines.launch
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal object Edition : EditionFeatures {
@@ -91,9 +92,16 @@ internal object Edition : EditionFeatures {
     override fun RingtoneEditor(track: ProviderTrack, scopeKey: String, durationMs: Long, onDismiss: () -> Unit, onNotice: (String) -> Unit) =
         PlusRingtoneDialog(track, scopeKey, durationMs, onDismiss, onNotice)
     override fun playSimilarSongs(context: Context, track: ProviderTrack, playback: PlaybackGateway, onNotice: (String) -> Unit) {
-        val tracks = buildSimilarSongQueue(context, track)
-        if (tracks.isEmpty()) onNotice(context.getString(R.string.similar_songs_empty))
-        else playback.playCollection(tracks, 0, context.getString(R.string.similar_songs_title, track.title))
+        val app = context.applicationContext
+        val title = app.getString(R.string.similar_songs_title, track.title)
+        val emptyMsg = app.getString(R.string.similar_songs_empty)
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            val tracks = buildSimilarSongQueue(app, track)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (tracks.isEmpty()) onNotice(emptyMsg)
+                else playback.playCollection(tracks, 0, title)
+            }
+        }
     }
     override suspend fun timePlainLyrics(context: Context, mediaId: String, durationMs: Long, doc: LyricsDocument) =
         LyricTimer.timed(context, mediaId, durationMs, doc)

@@ -63,7 +63,12 @@ private fun Modifier.chipFace(selected:Boolean,solid:Boolean)=clip(chipShape).ba
     Box(Modifier.heightIn(min=48.dp).clickable(role=Role.Button,onClick = hapticClick(onClick)).semantics {this.selected=selected;contentDescription=keyLabel(label)}
         .testTag(tag?:if(key.startsWith("search:")) "search_filter_${label.lowercase()}" else if(key.startsWith("radio:")) "radio_category_${label.lowercase()}" else "home_category_${label.lowercase()}"),contentAlignment=Alignment.Center) {
         Box(Modifier.height(36.dp).onGloballyPositioned {
-                bounds?.set(key,it.transformedBoundsInRoot())
+                val next = it.transformedBoundsInRoot()
+                val prev = bounds?.get(key)
+                if (prev == null || kotlin.math.abs(prev.left - next.left) > 0.5f || kotlin.math.abs(prev.top - next.top) > 0.5f ||
+                    kotlin.math.abs(prev.right - next.right) > 0.5f || kotlin.math.abs(prev.bottom - next.bottom) > 0.5f) {
+                    bounds?.set(key, next)
+                }
                 chips?.get(key)?.takeIf {s->s.natural!=it.size}?.let {s->chips[key]=s.copy(natural=it.size)}
             }
             .then(if(glass) Modifier else Modifier.chipFace(selected,solid)).padding(horizontal=16.dp),contentAlignment=Alignment.Center) {
@@ -79,24 +84,28 @@ private fun Modifier.chipFace(selected:Boolean,solid:Boolean)=clip(chipShape).ba
 @Composable internal fun GlassCategoryLabels(chips:List<Pair<String,Rect>>,styles:Map<String,GlassChipStyle>) {
     val density=LocalDensity.current
     Box(Modifier.fillMaxSize().clip(androidx.compose.ui.graphics.RectangleShape).clearAndSetSemantics {}) {
-        chips.forEach { (key,r)->
-            val style=styles[key]?:return@forEach
-            if(style.corner>0f) {
-                // A tile's face, outline and content; the page keeps an invisible copy for touch and accessibility.
-                val shape=RoundedCornerShape(with(density) {style.corner.toDp()})
-                Box(Modifier.absoluteOffset {IntOffset(r.left.toInt(),r.top.toInt())}.size(with(density){r.width.toDp()},with(density){r.height.toDp()})
-                    .riffGlass(GlassRole.Button,with(density) {style.corner.toDp()},kyant=true)
-                    .clip(shape).background(White.copy(alpha=.04f)).border(.7.dp,White.copy(alpha=.35f),shape)) {style.content?.invoke()}
-                return@forEach
-            }
-            // Feature 2: each chip is Button glass over the page, drawn here above it rather than by a full-screen shader.
-            Box(Modifier.absoluteOffset {IntOffset(r.left.toInt(),r.top.toInt())}.size(with(density){r.width.toDp()},with(density){r.height.toDp()})
-                .riffGlass(GlassRole.Button,kyant=true).chipFace(style.selected,false),contentAlignment=Alignment.Center) {
-                // Stretch the label with its chip while the page overscrolls.
-                val n=style.natural
-                Text(style.label,color=White,fontSize=13.sp,maxLines=1,softWrap=false,modifier=Modifier.graphicsLayer {
-                    if(n.width>0 && n.height>0) {scaleX=r.width/n.width;scaleY=r.height/n.height}
-                })
+        chips.forEach { (chipKey, r) ->
+            key(chipKey) {
+                val style = styles[chipKey]
+                if (style != null) {
+                    if (style.corner > 0f) {
+                        // A tile's face, outline and content; the page keeps an invisible copy for touch and accessibility.
+                        val shape = RoundedCornerShape(with(density) { style.corner.toDp() })
+                        Box(Modifier.absoluteOffset { IntOffset(r.left.toInt(), r.top.toInt()) }.size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
+                            .riffGlass(GlassRole.Button, with(density) { style.corner.toDp() }, kyant = true)
+                            .clip(shape).background(White.copy(alpha = .04f)).border(.7.dp, White.copy(alpha = .35f), shape)) { style.content?.invoke() }
+                    } else {
+                        // Feature 2: each chip is Button glass over the page, drawn here above it rather than by a full-screen shader.
+                        Box(Modifier.absoluteOffset { IntOffset(r.left.toInt(), r.top.toInt()) }.size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
+                            .riffGlass(GlassRole.Button, kyant = true).chipFace(style.selected, false), contentAlignment = Alignment.Center) {
+                            // Stretch the label with its chip while the page overscrolls.
+                            val n = style.natural
+                            Text(style.label, color = White, fontSize = 13.sp, maxLines = 1, softWrap = false, modifier = Modifier.graphicsLayer {
+                                if (n.width > 0 && n.height > 0) { scaleX = r.width / n.width; scaleY = r.height / n.height }
+                            })
+                        }
+                    }
+                }
             }
         }
     }

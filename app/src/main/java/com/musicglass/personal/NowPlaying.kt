@@ -225,9 +225,10 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     onNotice: (String) -> Unit) {
     val state by remember(playback) { derivedStateOf { playback.state.forPanel() } }
     val songTransition=rememberSongPresentationTransition(state)
-    val artworkColor=rememberArtworkColorState(state.artworkUrl)
+    val targetArtworkColor=rememberArtworkTargetColorState(state.artworkUrl)
+    val artworkColor=androidx.compose.animation.animateColorAsState(targetArtworkColor.value,GlassMotion.timed(GlassMotion.artworkMs,LocalMotionPolicy.current),label="artwork palette")
     val context = LocalContext.current
-    LaunchedEffect(artworkColor.value) { Edition.onArtworkColor(context, artworkColor.value) }
+    LaunchedEffect(targetArtworkColor.value) { Edition.onArtworkColor(context, targetArtworkColor.value) }
     val motion = LocalMotionPolicy.current
     val remotePlayer = playback is LaptopPlayer
     val hasQueue by remember(playback) { derivedStateOf { remotePlayer || playback.state.queue.size > 1 } }
@@ -315,8 +316,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val playerGlass = rememberRiffBackdrop()
     // Feature 34.2: the cover's own colours, blurred, under the whole panel; the video and live radio stay on black.
     Box(Modifier.fillMaxWidth().fillMaxHeight()) {
-    val queueShown by androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
-    if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, artworkColor.value, Modifier.matchParentSize(), glass = playerGlass, queueShown = {queueShown})
+    val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
+    if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value })
     Column(Modifier.fillMaxWidth().fillMaxHeight().preferredFrameRate(LocalUiRefreshRate.current)
         .drawBehind {if(state.video || state.live) drawRect(Color.Black)}
         .then(if(queueOpen) Modifier else Modifier.nestedScroll(swipeConnection))

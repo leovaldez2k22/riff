@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -112,9 +114,17 @@ internal fun singFailureText(failure: SingFailure): Int = when (failure) {
     var confirm by remember { mutableStateOf(false) }
     SettingsDivider()
     SettingsLinkRow(string(R.string.clear_sing_storage), storageLabel(bytes), Icons.Rounded.MicOff, "settings_clear_sing") { confirm = true }
+    val scope = rememberCoroutineScope()
+    val clearClearedNotice = string(R.string.sing_storage_cleared)
     if (confirm) FrostedAlertDialog(onDismissRequest = { confirm = false }, title = { Text(string(R.string.clear_sing_storage)) },
         text = { Text(string(R.string.clear_sing_storage_prompt, storageLabel(bytes))) },
-        confirmButton = { TextButton({ confirm = false; uiHaptic(HapticCue.Confirm); store.clear(); onNotice(string(R.string.sing_storage_cleared)) },
+        confirmButton = { TextButton({
+            confirm = false; uiHaptic(HapticCue.Confirm)
+            scope.launch(Dispatchers.IO) {
+                store.clear()
+                withContext(Dispatchers.Main) { onNotice(clearClearedNotice) }
+            }
+        },
             Modifier.testTag("confirm_clear_sing")) { Text(string(R.string.clear_cache), color = Pink) } },
         dismissButton = { TextButton({ confirm = false }) { Text(string(R.string.cancel)) } })
 }

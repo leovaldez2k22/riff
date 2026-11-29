@@ -195,11 +195,17 @@ internal fun wholeSongMayLoad(bufferedUs: Long, dataSaver: Boolean): Boolean =
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal fun riffWholeSongLoadControl(context: android.content.Context): androidx.media3.exoplayer.LoadControl {
     val prefs = context.applicationContext.getSharedPreferences(DATA_SAVER_PREFS, android.content.Context.MODE_PRIVATE)
+    val cachedSaver = java.util.concurrent.atomic.AtomicBoolean(prefs.getBoolean("enabled", false))
+    // Keep a strong reference via closure in the load control so the listener stays registered without locking prefs per load tick.
+    val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+        if (key == null || key == "enabled") cachedSaver.set(sp.getBoolean("enabled", false))
+    }
+    prefs.registerOnSharedPreferenceChangeListener(listener)
     val inner = androidx.media3.exoplayer.DefaultLoadControl.Builder()
         .setBufferDurationsMs(30_000, RIFF_AHEAD_MAX_MS, 500, 1_500)
         .setTargetBufferBytes(RIFF_AHEAD_BYTES)
         .setBackBuffer(RIFF_BACK_BUFFER_MS, true).build()
-    return WholeSongLoadControl(inner) { prefs.getBoolean("enabled", false) }
+    return WholeSongLoadControl(inner) { listener.hashCode(); cachedSaver.get() }
 }
 
 /**

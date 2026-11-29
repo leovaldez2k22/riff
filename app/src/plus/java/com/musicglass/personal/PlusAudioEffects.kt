@@ -16,8 +16,18 @@ internal class PlusAudioEffects(private val context: Context) : EditionAudio {
     /** Automix plan 4.4: a vocal clash's two windows, separated ahead; after Sing in both songs' chains. */
     private val stems = BlendStems(context)
     private val equalizer = EqualizerProcessor(tap = true)
+    private val audioManager = context.applicationContext.getSystemService(android.media.AudioManager::class.java)
+    @Volatile private var headphonesConnected: Boolean = isHeadphonesConnected(context)
+    private val deviceCallback = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>) {
+            headphonesConnected = isHeadphonesConnected(context)
+        }
+        override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>) {
+            headphonesConnected = isHeadphonesConnected(context)
+        }
+    }
     /** Phase 6.1: headphones-only binaural 3D sound, off by default until owner listen gate passes. */
-    private val spatial = SpatialAudioProcessor { isHeadphonesConnected(context) }
+    private val spatial = SpatialAudioProcessor { headphonesConnected }
     /** Phase 2.1: gentle late-night compressor after the equalizer; off while casting. */
     private val nightMode = NightModeProcessor()
     private var tailEqualizer: EqualizerProcessor? = null
@@ -49,6 +59,8 @@ internal class PlusAudioEffects(private val context: Context) : EditionAudio {
     }
     override fun start() {
         SingSwitch.load(context)
+        headphonesConnected = isHeadphonesConnected(context)
+        runCatching { audioManager?.registerAudioDeviceCallback(deviceCallback, null) }
         update()
         prefs.registerOnSharedPreferenceChangeListener(listener)
         nightPrefs.registerOnSharedPreferenceChangeListener(listener)
@@ -57,7 +69,7 @@ internal class PlusAudioEffects(private val context: Context) : EditionAudio {
     }
     override fun createTail(): TailAudio {
         val eq = EqualizerProcessor().also { it.equalizer.config = equalizer.equalizer.config }
-        val tailSpatial = SpatialAudioProcessor { isHeadphonesConnected(context) }
+        val tailSpatial = SpatialAudioProcessor { headphonesConnected }
         val night = NightModeProcessor().also { it.engine.preset = nightMode.engine.preset }
         val echo = EchoProcessor()
         val tailSing = SingProcessor { SingStore.get(context) }
@@ -72,6 +84,7 @@ internal class PlusAudioEffects(private val context: Context) : EditionAudio {
         }
     }
     override fun release() {
+        runCatching { audioManager?.unregisterAudioDeviceCallback(deviceCallback) }
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
         nightPrefs.unregisterOnSharedPreferenceChangeListener(listener)
         clarityPrefs.unregisterOnSharedPreferenceChangeListener(listener)

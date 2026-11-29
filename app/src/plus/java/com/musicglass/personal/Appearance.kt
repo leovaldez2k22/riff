@@ -218,6 +218,9 @@ internal object Appearance {
         }
         val p = prefs(activity)
         val themeKey = choice.iconKey
+        if (p.getString("launcher_applied_key", null) != themeKey) {
+            p.edit().putString("launcher_applied_key", themeKey).apply()
+        }
         // Android 11 has no SplashScreen API: its launch screen stays the app's own.
         if (android.os.Build.VERSION.SDK_INT >= 31 && p.getString("launch_screen", null) != themeKey) runCatching {
             activity.splashScreen.setSplashScreenTheme(wanted.splashTheme)
@@ -232,7 +235,12 @@ internal object Appearance {
         } else {
             Color(choice.appAccent)
         }
-        applyLauncher(activity, choice)
+        // Skip the 256-alias PackageManager IPC scan on cold start once the current iconKey has already been applied.
+        val p = prefs(activity)
+        if (p.getString("launcher_applied_key", null) != choice.iconKey ||
+            (android.os.Build.VERSION.SDK_INT >= 31 && p.getString("launch_screen", null) != choice.iconKey)) {
+            applyLauncher(activity, choice)
+        }
     }
 
     fun widgetAccent(context: Context): Int? = choice(context).takeIf { it.tints }?.let { c ->

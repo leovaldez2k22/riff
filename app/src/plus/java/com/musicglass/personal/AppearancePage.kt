@@ -28,11 +28,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -147,43 +150,62 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
 }
 
 /** Compact hue-saturation colour wheel for Custom app accent (Phase 3). */
-@Composable private fun CustomColorWheel(selected: Long, onPick: (Long) -> Unit, modifier: Modifier = Modifier) {
-    fun pickAt(pos: Offset, sizePx: Size) {
+@Composable private fun CustomColorWheel(
+    selected: Long,
+    onPick: (Long) -> Unit,
+    onPreview: (Long) -> Unit = onPick,
+    modifier: Modifier = Modifier,
+) {
+    val latestPick by rememberUpdatedState(onPick)
+    val latestPreview by rememberUpdatedState(onPreview)
+    var lastDragged by remember { mutableLongStateOf(selected) }
+    fun colorAt(pos: Offset, sizePx: Size): Long {
         val cx = sizePx.width / 2f; val cy = sizePx.height / 2f
         val r = minOf(cx, cy).coerceAtLeast(1f)
         val dx = pos.x - cx; val dy = pos.y - cy
         val hue = (((atan2(dy.toDouble(), dx.toDouble()) * 180.0 / PI) + 360.0) % 360.0).toFloat()
         val sat = (hypot(dx, dy) / r).coerceIn(0.15f, 1f)
-        val argb = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, 1f))
-        onPick(argb.toLong() and 0xFFFFFFFFL)
+        return android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, 1f)).toLong() and 0xFFFFFFFFL
     }
     val rainbow = remember {
         listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
     }
-    Canvas(
+    val hsv = remember { FloatArray(3) }
+    Box(
         modifier
             .size(RiffAppearance.wheel)
             .testTag("appearance_custom_wheel")
-            .pointerInput(Unit) { detectTapGestures { pos -> pickAt(pos, Size(size.width.toFloat(), size.height.toFloat())) } }
+            .pointerInput(Unit) { detectTapGestures { pos -> latestPick(colorAt(pos, Size(size.width.toFloat(), size.height.toFloat()))) } }
             .pointerInput(Unit) {
-                detectDragGestures { change, _ ->
+                detectDragGestures(
+                    onDragEnd = { latestPick(lastDragged) },
+                    onDragCancel = { latestPick(lastDragged) },
+                ) { change, _ ->
                     change.consume()
-                    pickAt(change.position, Size(size.width.toFloat(), size.height.toFloat()))
+                    val argb = colorAt(change.position, Size(size.width.toFloat(), size.height.toFloat()))
+                    lastDragged = argb
+                    latestPreview(argb)
+                }
+            }
+            .drawWithCache {
+                val radius = size.minDimension / 2f
+                val sweep = Brush.sweepGradient(rainbow)
+                val radial = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.72f), Color.Transparent))
+                val thumbRadius = RiffAppearance.wheelThumb.toPx()
+                val thumbStroke = Stroke(width = RiffAppearance.wheelThumbStroke.toPx())
+                onDrawBehind {
+                    drawCircle(sweep, radius = radius)
+                    drawCircle(radial, radius = radius)
+                    android.graphics.Color.colorToHSV(selected.toInt(), hsv)
+                    val rad = Math.toRadians(hsv[0].toDouble())
+                    val dist = hsv[1].coerceIn(0f, 1f) * radius
+                    val px = center.x + (kotlin.math.cos(rad) * dist).toFloat()
+                    val py = center.y + (kotlin.math.sin(rad) * dist).toFloat()
+                    drawCircle(Color(selected), radius = thumbRadius, center = Offset(px, py))
+                    drawCircle(White, radius = thumbRadius, center = Offset(px, py), style = thumbStroke)
                 }
             },
-    ) {
-        val radius = size.minDimension / 2f
-        drawCircle(Brush.sweepGradient(rainbow), radius = radius)
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.72f), Color.Transparent)), radius = radius)
-        val hsv = FloatArray(3)
-        android.graphics.Color.colorToHSV(selected.toInt(), hsv)
-        val rad = Math.toRadians(hsv[0].toDouble())
-        val dist = hsv[1].coerceIn(0f, 1f) * radius
-        val px = center.x + (kotlin.math.cos(rad) * dist).toFloat()
-        val py = center.y + (kotlin.math.sin(rad) * dist).toFloat()
-        drawCircle(Color(selected), radius = RiffAppearance.wheelThumb.toPx(), center = Offset(px, py))
-        drawCircle(White, radius = RiffAppearance.wheelThumb.toPx(), center = Offset(px, py), style = Stroke(width = RiffAppearance.wheelThumbStroke.toPx()))
-    }
+    )
 }
 
 /** Feature 21 (Riff+) & Phase S/3: the tile on Look and feel that previews the current icon and colour and opens Appearance. */
@@ -254,7 +276,11 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
                 if (choice.mode == AccentMode.Custom) {
                     Column(Modifier.fillMaxWidth().padding(top = RiffSpace.item), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
-                        CustomColorWheel(choice.customColor, onPick = { argb -> pick(choice.copy(mode = AccentMode.Custom, customColor = argb)) })
+                        CustomColorWheel(
+                            selected = choice.customColor,
+                            onPreview = { argb -> choice = choice.copy(mode = AccentMode.Custom, customColor = argb) },
+                            onPick = { argb -> pick(choice.copy(mode = AccentMode.Custom, customColor = argb)) },
+                        )
                         BentoHelp(string(R.string.accent_mode_custom_detail, string(choice.iconAccent.label)))
                     }
                 } else {

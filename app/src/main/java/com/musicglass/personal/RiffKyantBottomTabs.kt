@@ -209,11 +209,13 @@ import kotlin.math.abs
     val canvas = remember { CanvasProbe() }
     return probeCanvas(canvas).drawBackdrop(page, shape = { shape }, highlight = { canvas.highlight(Highlight.Default.copy(alpha = press())) },
         effects = {
-            vibrancy(); blur(look.blurDp.dp.toPx())
-            if (bends) {
-                val p = press()
-                val lens = kyantProofLens(RiffLiquidTabs.copyLens.toPx() * p, RiffLiquidTabs.copyLens.toPx() * p, size.width, size.height)
-                lens(lens.first, lens.second)
+            val p = press()
+            if (p > 0.001f) {
+                vibrancy(); blur(look.blurDp.dp.toPx())
+                if (bends) {
+                    val lens = kyantProofLens(RiffLiquidTabs.copyLens.toPx() * p, RiffLiquidTabs.copyLens.toPx() * p, size.width, size.height)
+                    lens(lens.first, lens.second)
+                }
             }
         })
 }

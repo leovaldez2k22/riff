@@ -38,12 +38,12 @@ private val artworkColors=java.util.Collections.synchronizedMap(object:LinkedHas
     override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Color>?)=size>100
 })
 @Composable internal fun rememberArtworkColor(url:String?):Color = rememberArtworkColorState(url).value
-@Composable internal fun rememberArtworkColorState(url:String?):State<Color> {
+@Composable internal fun rememberArtworkTargetColorState(url:String?):State<Color> {
     val context=LocalContext.current
-    var target by remember(url) {mutableStateOf(artworkColors[url]?:Color(0xFF283444))}
+    val target=remember(url) {mutableStateOf(artworkColors[url]?:Color(0xFF283444))}
     LaunchedEffect(url) {
         if(url==null) return@LaunchedEffect
-        artworkColors[url]?.let {target=it;return@LaunchedEffect}
+        artworkColors[url]?.let {target.value=it;return@LaunchedEffect}
         val color=withContext(Dispatchers.IO) {suspendCatching {
             // The shared sample, scaled to the 72 px the palette was tuned on.
             val sample=artworkSample(context,url)?:return@suspendCatching null
@@ -55,9 +55,13 @@ private val artworkColors=java.util.Collections.synchronizedMap(object:LinkedHas
             Color(0xFF000000.toInt() or rgb)
 
         }.getOrNull()}
-        color?.let {artworkColors[url]=it;target=it}
+        color?.let {artworkColors[url]=it;target.value=it}
     }
-    return animateColorAsState(target,GlassMotion.timed(GlassMotion.artworkMs,LocalMotionPolicy.current),label="artwork palette")
+    return target
+}
+@Composable internal fun rememberArtworkColorState(url:String?):State<Color> {
+    val target=rememberArtworkTargetColorState(url)
+    return animateColorAsState(target.value,GlassMotion.timed(GlassMotion.artworkMs,LocalMotionPolicy.current),label="artwork palette")
 }
 /**
  * The colour a screen takes from its artwork: 48% of it, as in rc20. Q13 darkened bright covers' tone until Pink

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -105,18 +106,33 @@ internal fun deckTone(argb: Int): Int {
     return (0xFF shl 24) or ((channel(r) * 255).toInt() shl 16) or ((channel(g) * 255).toInt() shl 8) or (channel(b) * 255).toInt()
 }
 
-/** Three box-blur passes over a small copy, horizontally then vertically each time. */
+/** Three box-blur passes over a small copy, horizontally then vertically each time (O(W*H) running sum). */
 internal fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int = BACKDROP_BLUR_RADIUS, passes: Int = BACKDROP_BLUR_PASSES): IntArray {
+    if (width <= 0 || height <= 0 || radius <= 0 || passes <= 0) return pixels.copyOf()
     var source = pixels.copyOf(); var target = IntArray(pixels.size)
     fun pass(horizontal: Boolean) {
         val lines = if (horizontal) height else width; val length = if (horizontal) width else height
-        for (line in 0 until lines) for (i in 0 until length) {
+        val rLim = radius.coerceAtMost(length - 1)
+        for (line in 0 until lines) {
             var r = 0; var g = 0; var b = 0; var n = 0
-            for (k in (i - radius).coerceAtLeast(0)..(i + radius).coerceAtMost(length - 1)) {
+            for (k in 0..rLim) {
                 val p = source[if (horizontal) line * width + k else k * width + line]
                 r += p shr 16 and 0xFF; g += p shr 8 and 0xFF; b += p and 0xFF; n++
             }
-            target[if (horizontal) line * width + i else i * width + line] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+            for (i in 0 until length) {
+                target[if (horizontal) line * width + i else i * width + line] =
+                    (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+                val add = i + radius + 1
+                if (add < length) {
+                    val p = source[if (horizontal) line * width + add else add * width + line]
+                    r += p shr 16 and 0xFF; g += p shr 8 and 0xFF; b += p and 0xFF; n++
+                }
+                val rem = i - radius
+                if (rem >= 0) {
+                    val p = source[if (horizontal) line * width + rem else rem * width + line]
+                    r -= p shr 16 and 0xFF; g -= p shr 8 and 0xFF; b -= p and 0xFF; n--
+                }
+            }
         }
         val swap = source; source = target; target = swap
     }
@@ -167,12 +183,23 @@ internal fun backdropScrims(deck: IntArray, grid: Int = BACKDROP_GRID): Pair<Flo
 private val backdropCache = android.util.LruCache<String, PlayerBackdropImages>(12)
 
 private fun backdropImages(bitmap: Bitmap): PlayerBackdropImages {
-    val small = Bitmap.createScaledBitmap(bitmap, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX, true)
+    val small = if (bitmap.width == BACKDROP_SAMPLE_PX && bitmap.height == BACKDROP_SAMPLE_PX) bitmap
+        else Bitmap.createScaledBitmap(bitmap, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX, true)
     val pixels = IntArray(BACKDROP_SAMPLE_PX * BACKDROP_SAMPLE_PX)
     small.getPixels(pixels, 0, BACKDROP_SAMPLE_PX, 0, 0, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX)
     val deck = deckMesh(meshColors(pixels, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX)).map(::deckTone).toIntArray()
     val mesh = Bitmap.createBitmap(deck, BACKDROP_GRID, BACKDROP_GRID, Bitmap.Config.ARGB_8888)
-    val blurred = Bitmap.createBitmap(boxBlur(pixels, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX), BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX, Bitmap.Config.ARGB_8888)
+    val blurredPixels = boxBlur(pixels, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX)
+    // Bake the top-edge fade directly into the blurred bitmap's alpha so draw time needs zero saveLayer/DstIn FBO.
+    val fadeRows = (BACKDROP_SAMPLE_PX * BACKDROP_BLUR_FADE).toInt().coerceAtLeast(1)
+    for (y in 0 until fadeRows) {
+        val alpha = ((y.toFloat() / fadeRows) * 255f).toInt().coerceIn(0, 255) shl 24
+        val row = y * BACKDROP_SAMPLE_PX
+        for (x in 0 until BACKDROP_SAMPLE_PX) {
+            blurredPixels[row + x] = (blurredPixels[row + x] and 0x00FFFFFF) or alpha
+        }
+    }
+    val blurred = Bitmap.createBitmap(blurredPixels, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX, Bitmap.Config.ARGB_8888)
     val (deckScrim, panelScrim) = backdropScrims(deck)
     return PlayerBackdropImages(mesh.asImageBitmap(), blurred.asImageBitmap(), deckScrim, panelScrim, washScrim(deck))
 }
@@ -202,7 +229,11 @@ internal fun rememberPlayerBackdrop(url: String?): PlayerBackdropImages? {
  * art faded into nothing.
  */
 @Composable
-internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }) {
+internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }) =
+    PlayerBackdrop(url, { fallback }, modifier, glass, queueShown)
+
+@Composable
+internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }) {
     val images = rememberPlayerBackdrop(url)
     val motion = LocalMotionPolicy.current
     var shown by remember { mutableStateOf(images) }
@@ -221,14 +252,19 @@ internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = 
         val incoming = shown
         val outgoing = leaving
         val queue = queueShown()
+        val tone = fallback().readableArtworkTone()
         val paint: DrawScope.() -> Unit = {
-            drawRect(fallback.readableArtworkTone())
+            drawRect(tone)
             // The new cover fades in over the old one; with no new cover the old one fades out.
             outgoing?.let { drawPlayerBackdrop(it, if (incoming == null) 1f - progress else 1f, queue) }
             incoming?.let { drawPlayerBackdrop(it, progress, queue) }
         }
-        paint()
-        if (glass != null && glass.readers > 0) glass.layer.record(this, layoutDirection, size.toIntSize()) { paint() }
+        if (glass != null && glass.readers > 0) {
+            glass.layer.record(this, layoutDirection, size.toIntSize()) { paint() }
+            drawLayer(glass.layer)
+        } else {
+            paint()
+        }
     }
 }
 
@@ -238,13 +274,9 @@ private fun DrawScope.drawPlayerBackdrop(images: PlayerBackdropImages, alpha: Fl
     val deck = IntSize(size.width.toInt(), (size.height - seam).toInt().coerceAtLeast(1))
     // The mesh fills the whole panel, so the art's faded lower edge melts into it.
     drawImage(images.mesh, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.Low)
-    // The blurred cover comes in gradually below the seam, so its top edge never draws a line across the page.
-    drawContext.canvas.saveLayer(Rect(0f, seam, size.width, size.height), Paint())
+    // Top-edge fade is pre-baked into images.blurred's alpha channel in backdropImages(), avoiding saveLayer/DstIn per frame.
     drawImage(images.blurred, dstOffset = IntOffset(0, seam.toInt()), dstSize = deck, alpha = BACKDROP_BLUR_ALPHA * alpha,
         filterQuality = FilterQuality.Low)
-    drawRect(Brush.verticalGradient(0f to Color.Transparent, BACKDROP_BLUR_FADE to Color.Black, startY = seam, endY = size.height),
-        topLeft = Offset(0f, seam), blendMode = BlendMode.DstIn)
-    drawContext.canvas.restore()
     drawRect(Brush.verticalGradient(0f to Color.Transparent, .28f to Color.Black.copy(alpha = .4f * alpha), 1f to Color.Black.copy(alpha = .4f * alpha),
         startY = seam, endY = size.height), topLeft = Offset(0f, seam))
     // Under the art, which stays as it is: only what it fades into gets darker.

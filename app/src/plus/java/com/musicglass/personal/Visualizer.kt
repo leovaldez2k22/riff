@@ -96,14 +96,29 @@ internal class SpectrumBars(val size: Int = 1024, val bands: Int = 24) {
     private val hann = DoubleArray(size) { 0.5 - 0.5 * cos(2 * PI * it / (size - 1)) }
     private val cosT = DoubleArray(size / 2) { cos(2 * PI * it / size) }; private val sinT = DoubleArray(size / 2) { -sin(2 * PI * it / size) }
     val levels = FloatArray(bands)
+    private var cachedRate = -1
+    private val bandFrom = IntArray(bands)
+    private val bandTo = IntArray(bands)
 
-    fun compute(window: FloatArray, sampleRate: Int): FloatArray {
-        for (i in 0 until size) { re[i] = window[i] * hann[i]; im[i] = 0.0 }
-        fft()
+    private fun ensureBins(sampleRate: Int) {
+        if (sampleRate == cachedRate) return
+        cachedRate = sampleRate
         val binHz = sampleRate.toDouble() / size
         for (b in 0 until bands) {
-            val lo = 40.0 * Math.pow(400.0, b.toDouble() / bands); val hi = 40.0 * Math.pow(400.0, (b + 1.0) / bands)
-            val from = (lo / binHz).toInt().coerceIn(1, size / 2 - 1); val to = (hi / binHz).toInt().coerceIn(from, size / 2 - 1)
+            val lo = 40.0 * Math.pow(400.0, b.toDouble() / bands)
+            val hi = 40.0 * Math.pow(400.0, (b + 1.0) / bands)
+            val from = (lo / binHz).toInt().coerceIn(1, size / 2 - 1)
+            bandFrom[b] = from
+            bandTo[b] = (hi / binHz).toInt().coerceIn(from, size / 2 - 1)
+        }
+    }
+
+    fun compute(window: FloatArray, sampleRate: Int): FloatArray {
+        ensureBins(sampleRate)
+        for (i in 0 until size) { re[i] = window[i] * hann[i]; im[i] = 0.0 }
+        fft()
+        for (b in 0 until bands) {
+            val from = bandFrom[b]; val to = bandTo[b]
             var peak = 0.0
             for (k in from..to) { val m = sqrt(re[k] * re[k] + im[k] * im[k]); if (m > peak) peak = m }
             // A full-scale sine through the Hann window peaks at size/4.
@@ -183,7 +198,7 @@ private const val VISUALIZER_FALL = .85f
                     val fresh = VisualizerTap.written != seen
                     seen = VisualizerTap.written
                     // Paused or buffering, once the bars have fallen to rest there is nothing to draw again.
-                    if (!fresh && shownLevels.all { it < .001f }) { delay(VISUALIZER_FRAME_MS); continue }
+                    if (!fresh && shownLevels.all { it < .001f }) { delay(120L); continue }
                     withContext(Dispatchers.Default) {
                         if (fresh && VisualizerTap.latest(window)) {
                             val target = bars.compute(window, VisualizerTap.sampleRate)

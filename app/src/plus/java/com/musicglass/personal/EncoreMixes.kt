@@ -18,6 +18,7 @@ import java.util.Locale
 internal enum class MixKind { OnRepeat, TimeOfDay, HeatingUp, NewFinds, Artist, Weekday, Season, Genre }
 
 /** One mix: [title] and [detail] for its card, [tracks] in the order they play. */
+@androidx.compose.runtime.Immutable
 internal data class EncoreMix(val id: String, val kind: MixKind, val title: String, val detail: String, val tracks: List<ProviderTrack>)
 
 /** The part of the day an hour falls in: night 0–4, morning 5–11, afternoon 12–16, evening 17–23. */

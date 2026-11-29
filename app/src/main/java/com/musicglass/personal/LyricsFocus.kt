@@ -1,7 +1,7 @@
 package com.musicglass.personal
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -32,8 +32,11 @@ internal fun lyricsBlurOn(setting: Boolean, reducedMotion: Boolean, timed: Boole
 /** Feature 5: the lyrics list fades out at its top and bottom edges instead of being cut. */
 internal fun Modifier.lyricsEdgeFade(): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        drawRect(Brush.verticalGradient(0f to Color.Transparent, RiffLyrics.fadeTop to Color.Black,
-            RiffLyrics.fadeBottom to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+    .drawWithCache {
+        val fadeBrush = Brush.verticalGradient(0f to Color.Transparent, RiffLyrics.fadeTop to Color.Black,
+            RiffLyrics.fadeBottom to Color.Black, 1f to Color.Transparent)
+        onDrawWithContent {
+            drawContent()
+            drawRect(fadeBrush, blendMode = BlendMode.DstIn)
+        }
     }

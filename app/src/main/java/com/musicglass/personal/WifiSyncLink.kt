@@ -477,22 +477,27 @@ internal suspend fun discoverLaptopViaMdns(
         } else {
             var retryMs = 3_000L
             while (link.connected == null) {
-                val candidates = store.laptops().filter { it.syncEnabled }.sortedByDescending { it.connectedAt }
-                var linkedNow = false
-                for (candidate in candidates) {
-                    if (connectWithMdnsFallback(
-                        laptop = candidate,
-                        onWifi = isOnWifi(context),
-                        tryConnect = { host, port -> withContext(Dispatchers.IO) { link.connect(candidate, host, port) } },
-                        discover = { discoverLaptopViaMdns(context, it) },
-                    )) {
-                        linkedNow = true
-                        break
+                val onWifi = isOnWifi(context)
+                if (onWifi) {
+                    val candidates = withContext(Dispatchers.IO) {
+                        store.laptops().filter { it.syncEnabled }.sortedByDescending { it.connectedAt }
                     }
+                    var linkedNow = false
+                    for (candidate in candidates) {
+                        if (connectWithMdnsFallback(
+                            laptop = candidate,
+                            onWifi = true,
+                            tryConnect = { host, port -> withContext(Dispatchers.IO) { link.connect(candidate, host, port) } },
+                            discover = { discoverLaptopViaMdns(context, it) },
+                        )) {
+                            linkedNow = true
+                            break
+                        }
+                    }
+                    if (linkedNow) break
                 }
-                if (linkedNow) break
                 delay(retryMs)
-                retryMs = (retryMs * 2).coerceAtMost(30_000L)
+                retryMs = (retryMs * 2).coerceAtMost(120_000L)
             }
         }
     }
@@ -511,7 +516,9 @@ internal suspend fun discoverLaptopViaMdns(
         }
         snapshotFlow { playback.state }.collect { link.onPlayback(it) }
     }
-    val transferable = remember(state.mediaId, state.live, state.queue.size, state.index) { handoffFrom(state, "") != null }
+    val transferable = remember(state.mediaId, state.live, state.queue, state.index) {
+        !state.live && state.queue.getOrNull(state.index)?.syncSong() != null
+    }
     LaunchedEffect(link.connected, state.playing, transferable, syncEnabled, wifiJoinTick) {
         handoffPrompt.update(link.connected, state.playing, transferable, syncEnabled)
     }

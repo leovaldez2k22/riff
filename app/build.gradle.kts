@@ -194,6 +194,10 @@ kotlin {
     }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_stability.conf"))
+}
+
 // The plugin makes its build types when the DSL is finalized and gives each a copy of release's source
 // directories. With AGP 8.13 that copy arrives as a provider the Kotlin plugin cannot read as a directory
 // ("Could not stat file ...\provider(?)"), so the directories are set here, after the plugin has run. The
@@ -219,6 +223,7 @@ baselineProfile {
     mergeIntoMain = true
     saveInSrc = true
     automaticGenerationDuringBuild = false
+    dexLayoutOptimization = true
     // The fixture feed is in the build the profile is collected from and not in a release.
     filter {
         include("**")

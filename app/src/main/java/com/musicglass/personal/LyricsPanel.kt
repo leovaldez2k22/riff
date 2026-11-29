@@ -167,12 +167,12 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                         LazyColumn(state = list,modifier = Modifier.fillMaxSize().lyricsEdgeFade().testTag("lyrics_list"),
                             contentPadding = PaddingValues(start = 28.dp,end = 28.dp,top = maxOf(24.dp,maxHeight * RiffLyrics.fadeTop),bottom = space),
                             verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                            itemsIndexed(songLyrics.lines,key = { index,line -> "${line.startMs}:$index" }) { index,line ->
+                            itemsIndexed(songLyrics.lines,key = { index,line -> "${line.startMs}:$index" },contentType = { _,line -> if (line.gap) "gap" else "line" }) { index,line ->
                                 val active by remember(songLyrics,index) { derivedStateOf { index in activeLines } }
                                 val backingActive by remember(songLyrics,index) { derivedStateOf {
                                     line.backing?.let { (position+shownOffset.value) in it.startMs until it.endMs } == true } }
                                 val blurTarget by remember(songLyrics,index,blurOn) { derivedStateOf { lyricLineBlur(index,scrollIndex,active,blurOn) } }
-                                val blur by animateDpAsState(blurTarget,GlassMotion.timed(GlassMotion.selectionMs,motion),label = "lyric blur")
+                                val blur = animateDpAsState(blurTarget,GlassMotion.timed(GlassMotion.selectionMs,motion),label = "lyric blur")
                                 val chosen = shareRange?.contains(index) == true
                                 val shareable = lyricShareText(line) != null
                                 // F2: a tap seeks as before, or chooses lines while sharing; a hold starts choosing.
@@ -188,7 +188,12 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                                 if (line.gap) LyricGapRow(line, (active || inGap) && !sharing, { position+shownOffset.value }, motion,
                                     onSeek = if (sharing) null else seek, modifier = Modifier.testTag("lyric_gap_$index"))
                                 else CompositionLocalProvider(LocalViewConfiguration provides holdConfiguration) {
-                                    val lineModifier = Modifier.then(if (blur.value > 0f) Modifier.blur(blur,BlurredEdgeTreatment.Unbounded) else Modifier)
+                                    val lineModifier = Modifier.graphicsLayer {
+                                            val px = blur.value.toPx()
+                                            renderEffect = if (px > 0.5f && android.os.Build.VERSION.SDK_INT >= 31)
+                                                androidx.compose.ui.graphics.BlurEffect(px, px, androidx.compose.ui.graphics.TileMode.Decal)
+                                            else null
+                                        }
                                         .testTag("lyric_line_$index")
                                         .lyricLineLook(dim = sharing && !chosen, chosen = chosen)
                                         .lyricLineTouch(

@@ -250,6 +250,22 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
     val rtlLine = remember(layout) { layout?.let { it.getParagraphDirection(0) == ResolvedTextDirection.Rtl } ?: false }
     val scale = animateFloatAsState(if (active && !motion.reduced) 1.025f else 1f,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "lyric emphasis")
+    // Inactive lines only care whether they are before their first letter (-1), mid-pop (0), or fully lifted (+1);
+    // isolating this with derivedStateOf stops 10-15 blurred inactive lines from redrawing at 120 Hz.
+    val inactiveLiftPhase by remember(letters, active, motion.reduced) {
+        androidx.compose.runtime.derivedStateOf {
+            val l = letters
+            if (active || l == null || motion.reduced) 0
+            else {
+                val now = position()
+                when {
+                    now <= l.firstMs -> -1
+                    now >= l.lastMs + LETTER_POP_MS -> 1
+                    else -> 0
+                }
+            }
+        }
+    }
     Text(text, color = baseColor, style = style, onTextLayout = { layout = it },
         modifier = modifier.fillMaxWidth()
             // Grown from the start of the line, not its middle: from the middle a full-width line pushed its first
@@ -261,6 +277,16 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
                 val lifted = letters
                 val raise = if (motion.reduced) 0f else RiffLyrics.letterRise.toPx()
                 if (measured == null || (!active && (lifted == null || raise == 0f))) { drawContent(); return@drawWithContent }
+                if (!active) {
+                    when (inactiveLiftPhase) {
+                        -1 -> { drawContent(); return@drawWithContent }
+                        1 -> {
+                            clipPath(lifted!!.all, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                            translate(top = -raise) { clipPath(lifted.all) { this@drawWithContent.drawContent() } }
+                            return@drawWithContent
+                        }
+                    }
+                }
                 val now = position()
                 val popping = scratch.popping; popping.clear()
                 if (active) for (i in heldWords.indices) { val w = heldWords[i]; if (now >= w.word.startMs && now < w.word.endMs + HELD_RELEASE_MS) popping += w }

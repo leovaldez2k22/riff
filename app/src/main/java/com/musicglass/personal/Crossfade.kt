@@ -315,7 +315,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
         monitor = scope.launch {
             var preloadingUs:Long?=null
             while (isActive) {
-                wait(if (main.isPlaying) 200 else 1_000)
+                wait(if (main.isPlaying) 200 else 2_000)
                 val enabled=prefs.getBoolean("enabled",false)
                 val wantedUs=nextSongPreloadUs(enabled,dataSaver.getBoolean("enabled",false),MeteredNetwork.metered(context),lowRam,
                     effectiveBlendMode(prefs)!=BlendMode.Crossfade)
@@ -325,7 +325,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 }
                 // Qualify the member: CoroutineScope.cancel() would kill this monitor forever.
                 if(!enabled) {this@Crossfader.cancel();handledKey=null;continue}
-                if (fade?.isActive == true) {
+                if (fade?.isActive == true || !main.isPlaying) {
                     continue
                 }
                 val item = main.currentMediaItem ?: continue
@@ -336,6 +336,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 val nextIndex=main.nextMediaItemIndex
                 val nextItem=if(nextIndex>=0) main.getMediaItemAt(nextIndex) else null
                 val skipNext=nextItem==null || crossfadeSkipsItem(nextItem) || skipBlend(item,nextItem)
+                // Avoid running smart-blend planning every 200 ms during the early part of long tracks.
+                val dur = main.duration
+                if (dur > 0 && dur - main.currentPosition > 90_000L) continue
                 // Automix stage 1: the analysed end and outro move the blend; without them it is the plain one, with the bass swap.
                 val blend=if(nextIndex>=0 && !skipNext && effectiveBlendMode(prefs)!=BlendMode.Crossfade) smart(item,main.getMediaItemAt(nextIndex)) else null
                 val plan=blend?.plan?.takeIf {main.duration>0 && it.endMs<=main.duration}
