@@ -61,9 +61,9 @@ jobs:
             --tests "com.musicglass.desktop.ScreenAcceptanceRound2Test" \
             --tests "com.musicglass.desktop.TitleBarTest" \
             --tests "com.musicglass.desktop.SettingsStoreTest" \
-            --tests "com.musicglass.desktop.RiffGlassKitTest" \
-            --tests "com.musicglass.desktop.PlayerBarTest" \
-            --tests "com.musicglass.desktop.BlockInputBehindTest" \
+            --tests "com.musicglass.desktop.ui.RiffGlassKitTest" \
+            --tests "com.musicglass.desktop.ui.PlayerBarTest" \
+            --tests "com.musicglass.desktop.ui.BlockInputBehindTest" \
             --tests "com.musicglass.desktop.ui.FullPlayerTest" \
             -PriffDesktop=true -Dorg.gradle.workers.max=2 --dependency-verification=lenient
 
