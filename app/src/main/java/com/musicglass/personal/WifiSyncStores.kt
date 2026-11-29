@@ -254,11 +254,15 @@ internal fun syncWithLaptop(store: WifiSyncStore, laptop: PairedLaptop, found: F
         val (channel, name) = PhoneSync.connect(link, store.identity(), peer)
         store.connected(laptop.id, name, host, port)
         data.refresh()
-        val beforeCursor = data.cursor(laptop.id)
-        val pendingOut = data.changesSince(beforeCursor, 10_000).records
+        val sentKinds = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val sent = java.util.concurrent.atomic.AtomicInteger()
         val takenKinds = java.util.Collections.synchronizedList(mutableListOf<String>())
         val taken = java.util.concurrent.atomic.AtomicInteger(); val problem = java.util.concurrent.atomic.AtomicReference<SyncFailure?>()
         val session = SyncSession(laptop.id, channel, link, data, object : SyncPeerHandler {
+            override fun onSent(count: Int, kinds: List<String>) {
+                sent.addAndGet(count)
+                sentKinds.addAll(kinds)
+            }
             override fun onSynced(applied: List<SyncRecord>) {
                 taken.addAndGet(applied.size)
                 applied.forEach { takenKinds.add(it.kind) }
@@ -268,10 +272,12 @@ internal fun syncWithLaptop(store: WifiSyncStore, laptop: PairedLaptop, found: F
         val reader = thread(name = "riff-wifi-sync") { session.run() }
         val until = System.currentTimeMillis() + limitMs
         while (session.open && !session.settled(quietMs) && System.currentTimeMillis() < until) Thread.sleep(100)
+        val timedOut = session.open && !session.settled(quietMs) && problem.get() == null
         session.close(); reader.join(5_000)
         problem.get()?.let { throw it }
-        val sentCount = if (data.cursor(laptop.id) > beforeCursor) pendingOut.size else 0
-        val kinds = (if (sentCount > 0) pendingOut.map { it.kind } else emptyList()) + takenKinds
+        if (timedOut) throw SyncFailure.Timeout()
+        val sentCount = sent.get()
+        val kinds = ArrayList<String>(sentKinds.size + takenKinds.size).apply { addAll(sentKinds); addAll(takenKinds) }
         store.recordSync(laptop.id, sentCount, taken.get(), syncChangeSummary(sentCount, taken.get(), kinds))
         // A deletion every paired laptop has seen is no longer needed (plan 2.5).
         data.pruneDeleted(deletionsSeenBy(data, store.laptops().map { it.id }))

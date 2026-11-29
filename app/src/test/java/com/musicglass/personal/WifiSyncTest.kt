@@ -175,4 +175,29 @@ class WifiSyncTest {
         val result = WifiSyncPhone.test(store, store.laptops().single(), null)
         assertTrue(result.reached); assertFalse(result.authentic); assertTrue(result.failure is SyncFailure.UnknownDevice)
     }
+
+    @Test fun `Sync now throws Timeout and records error when peer never acknowledges before deadline`() {
+        val owner = "s2_" + "d".repeat(64)
+        // Silent laptop accepts auth and reads frames without ever acknowledging.
+        val fake = FakeLaptop { _, _, link ->
+            runCatching { Thread.sleep(2_000) }
+            link.close()
+        }.also { laptop = it }
+        val store = store()
+        WifiSyncPhone.pair(store, "127.0.0.1", fake.port, fake.window.open())
+        NotInterestedStore.get(context).add(NotInterestedEntry("fxsync00002", "Unacked item"))
+        val db = LibraryStateDb(context, null); val log = WifiSyncLog(context, null)
+        try {
+            val stores = WifiSyncStores(context, db, HistoryRepository(db, ScopeEpochs(db).also { it.warm() }, System::currentTimeMillis), { listOf(owner) })
+            try {
+                syncWithLaptop(store, store.laptops().single(), null, PhoneSyncStore(log, stores, store.identity().id), quietMs = 300, limitMs = 400)
+                fail("expected SyncFailure.Timeout when peer never settles")
+            } catch (_: SyncFailure.Timeout) {
+                // Expected.
+            }
+            val saved = store.laptops().single()
+            assertEquals(0L, saved.syncedAt)
+            assertTrue("expected timeout error recorded on laptop", saved.lastError.isNotBlank())
+        } finally { log.close(); db.close(); NotInterestedStore.get(context).remove("fxsync00002") }
+    }
 }
