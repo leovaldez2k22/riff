@@ -80,20 +80,20 @@ import kotlinx.coroutines.launch
 
 /** Owner's Home picture (19 November): a soft filled "More" pill beside a shelf's arrows. */
 @Composable internal fun RiffMorePill(title:String,onClick:() -> Unit) {
-    Box(Modifier.height(RiffHome.arrow).clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill))
-        .background(RiffColors.white.copy(alpha=RiffHome.softFill))
-        .riffClickable(focusShape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill),role=androidx.compose.ui.semantics.Role.Button,label="More $title",onClick=onClick)
+    val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill)
+    Box(Modifier.height(RiffHome.arrow).riffGlass(RiffGlassRole.Pill,shape,tint=RiffColors.white.copy(alpha=RiffHome.softFill))
+        .riffClickable(focusShape=shape,role=androidx.compose.ui.semantics.Role.Button,label="More $title",onClick=onClick)
         .semantics{contentDescription="More $title"}
         .padding(horizontal=RiffHome.morePad),contentAlignment=Alignment.Center) {
         RiffText("More",style=RiffText.subtitle.copy(fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),color=RiffColors.white)
     }
 }
 
-/** Owner's markups (21 November 2026): a soft filled pill with an icon - Change folder, Save CSV, Manage account. */
+/** Owner's markups (21 November 2026): a liquid-glass pill with an icon - Change folder, Save CSV, Manage account. */
 @Composable internal fun RiffSoftPill(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector?,modifier:Modifier=Modifier,onClick:() -> Unit) {
-    Row(modifier.height(RiffHome.arrow).clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill))
-        .background(RiffColors.white.copy(alpha=RiffHome.softFill))
-        .riffClickable(focusShape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill),role=androidx.compose.ui.semantics.Role.Button,label=label,onClick=onClick)
+    val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill)
+    Row(modifier.height(RiffHome.arrow).riffGlass(RiffGlassRole.Pill,shape,tint=RiffColors.white.copy(alpha=RiffHome.softFill))
+        .riffClickable(focusShape=shape,role=androidx.compose.ui.semantics.Role.Button,label=label,onClick=onClick)
         .semantics{contentDescription=label}.padding(horizontal=RiffHome.morePad),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
         icon?.let{RiffIcon(it,tint=RiffColors.white,modifier=Modifier.size(RiffLibrary.playGlyph))}
@@ -101,11 +101,10 @@ import kotlinx.coroutines.launch
     }
 }
 
-/** A round, softly filled page arrow, dimmed at the shelf's end, as in the owner's Home picture. */
+/** A round liquid-glass page arrow, dimmed at the shelf's end, as in the owner's Home picture. */
 @Composable private fun ShelfArrow(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,enabled:Boolean,onClick:() -> Unit) {
     RiffTooltip(label) {
-        Box(Modifier.size(RiffHome.arrow).clip(CircleShape)
-            .background(RiffColors.white.copy(alpha=if(enabled)RiffHome.softFill else RiffHome.softFillOff))
+        Box(Modifier.size(RiffHome.arrow).riffGlass(RiffGlassRole.Pill,CircleShape,tint=RiffColors.white.copy(alpha=if(enabled)RiffHome.softFill else RiffHome.softFillOff))
             .riffClickable(focusShape=CircleShape,enabled=enabled,role=androidx.compose.ui.semantics.Role.Button,label=label,onClick=onClick)
             .semantics{if(!enabled)disabled()},contentAlignment=Alignment.Center) {
             RiffIcon(icon,label,tint=if(enabled)RiffColors.white else RiffColors.muted.copy(alpha=RiffOpacity.quiet))

@@ -142,7 +142,7 @@ private val searchPageEnd get()=RiffSpace.screenEdge+RiffHome.pageEnd
 
 @Composable private fun RecentSearchChip(query:String,dispatch:HostCommandSink) {
     val shape=RoundedCornerShape(RiffRadius.pill)
-    Row(Modifier.height(RiffDesktop.iconTarget).clip(shape).background(RiffColors.white.copy(alpha=RiffHome.softFill))
+    Row(Modifier.height(RiffDesktop.iconTarget).riffGlass(RiffGlassRole.Chip,shape,tint=RiffColors.white.copy(alpha=RiffHome.softFill))
         .testTag("recent:$query"),verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.fillMaxHeight().riffClickable(focusShape=shape,role=Role.Button,label=query,onClick={
             dispatch(DesktopCommand.SetSearchQuery(query));dispatch(DesktopCommand.SubmitSearch(query))

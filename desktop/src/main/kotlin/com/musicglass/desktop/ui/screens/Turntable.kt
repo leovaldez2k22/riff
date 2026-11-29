@@ -221,7 +221,16 @@ internal fun Turntable(
             }
         } else null
         val labelSidePx = remember(cachedDeck.radius) { (cachedDeck.radius * RiffTurntable.label * 2f).roundToInt().coerceIn(1, 280) }
-        val cachedLabel = if (labelSidePx < 8) null else if (animating) {
+        // Defer cold label text rasterization by 1 frame after landing so it never stacks on the exact frame
+        // kyantBackdropSource allocates its full-window GPU layer. When already cached (or not animating on mount), ready immediately.
+        var labelReady by remember { mutableStateOf(!animating) }
+        LaunchedEffect(animating) {
+            if (!animating && !labelReady) {
+                withFrameNanos {}
+                labelReady = true
+            }
+        }
+        val cachedLabel = if (labelSidePx < 8) null else if (animating || !labelReady) {
             remember(labelSidePx, artwork, track.dominantColor, ring) {
                 TurntableBitmapCache.peekLabel(labelSidePx, artwork, track.dominantColor, ring)
             }
@@ -328,7 +337,7 @@ internal fun Turntable(
                     drawImage(cachedVinyl, dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
                         filterQuality = FilterQuality.Medium)
                     drawRecordSpinning(deck, angle, cachedLabel, if (dust) specks else null)
-                } else if (animating) {
+                } else if (animating || !labelReady) {
                     drawRecordFlightPreview(deck, cachedVinyl, cachedLabel, artwork, track.dominantColor, angle)
                 } else {
                     drawRecord(deck, angle, artwork, track.dominantColor, grooves, grain, if (dust) specks else null, sections, named) {
@@ -572,7 +581,8 @@ private fun DrawScope.drawLabelText(deck: DeckGeometry, text: String, measurer: 
     val fontPx = deck.radius * RiffTurntable.labelTextShare
     if (fontPx < RiffTurntable.labelTextMinPx) return
     val sized = style.copy(fontSize = fontPx.toSp())
-    val layouts = text.map { measurer.measure(it.toString(), sized) }
+    val glyphCache = HashMap<Char, androidx.compose.ui.text.TextLayoutResult>(32)
+    val layouts = text.map { ch -> glyphCache.getOrPut(ch) { measurer.measure(ch.toString(), sized) } }
     val widths = layouts.map { it.size.width * RiffTurntable.labelTextLetterGap }
     val maxArc = (2 * PI * radius).toFloat() * RiffTurntable.labelTextArc
     var sum = 0f
@@ -753,6 +763,14 @@ private fun DrawScope.drawRecordFlightPreview(
     }
     val spindle = r * RiffTurntable.spindle
     drawCircle(RiffTurntable.metalMid, spindle, c)
+}
+
+/** Pre-loads Turntable classes and groove geometry off the UI thread during app idle so first player open has 0ms cold classload. */
+internal fun prewarmTurntableRuntime() {
+    grooveRings(null)
+    labelGrain()
+    dustSpecks()
+    DeckGeometry.of(Size(360f, 360f))
 }
 
 /** Small 2-entry LRU cache so reopening the Full Player reuses already-rendered vinyl and label bitmaps in 0ms. */

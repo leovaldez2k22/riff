@@ -269,10 +269,10 @@ internal fun RiffGlassMenuRow(label: String, icon: androidx.compose.ui.graphics.
         Column(Modifier.weight(1f)) {
             // Live audit (21 November 2026): a label too long for the row ends in "…" instead of being cut mid-word.
             androidx.compose.foundation.text.BasicText(label,
-                style = textStyle.copy(color = if (enabled) RiffColors.white else RiffColors.muted), maxLines = 1,
+                style = textStyle.copy(color = if (enabled) RiffColors.white else RiffColors.muted, platformStyle = RiffClearType), maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             detail?.let {
-                androidx.compose.foundation.text.BasicText(it, style = RiffMenu.detail.copy(color = RiffColors.muted), maxLines = 2)
+                androidx.compose.foundation.text.BasicText(it, style = RiffMenu.detail.copy(color = RiffColors.muted, platformStyle = RiffClearType), maxLines = 2)
             }
         }
     }
@@ -289,6 +289,6 @@ internal fun RiffGlassMenuDivider() {
 @Composable
 internal fun RiffGlassMenuTitle(text: String) {
     Box(Modifier.fillMaxWidth().padding(horizontal = RiffMenu.edge, vertical = RiffDesktop.detailGap)) {
-        androidx.compose.foundation.text.BasicText(text, style = RiffMenu.title.copy(color = RiffColors.white), maxLines = 1)
+        androidx.compose.foundation.text.BasicText(text, style = RiffMenu.title.copy(color = RiffColors.white, platformStyle = RiffClearType), maxLines = 1)
     }
 }

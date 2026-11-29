@@ -168,7 +168,7 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                 RiffText("Songs",style=RiffSearch.sectionHeading)
                 SearchSongColumns(catalog.all.take(LIBRARY_ALL_SONGS),dispatch)
                 if(catalog.all.size>LIBRARY_ALL_SONGS)Box(Modifier.height(RiffHome.arrow)
-                    .clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white.copy(alpha=RiffHome.softFill))
+                    .riffGlass(RiffGlassRole.Pill,RoundedCornerShape(RiffRadius.pill),tint=RiffColors.white.copy(alpha=RiffHome.softFill))
                     .riffClickable(focusShape=RoundedCornerShape(RiffRadius.pill),role=Role.Button,
                         label="See all ${catalog.all.size} songs",onClick=onAllSongs)
                     .padding(horizontal=RiffHome.morePad),contentAlignment=Alignment.Center) {

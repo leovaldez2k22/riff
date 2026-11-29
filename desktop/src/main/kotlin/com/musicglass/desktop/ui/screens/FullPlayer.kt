@@ -1015,16 +1015,22 @@ private fun currentLyricRow(trackId: String, position: State<Long>): Pair<Player
 internal fun Modifier.phoneScaled(heightShare: Float): Modifier = layout { measurable, constraints ->
     val base = RiffImmersive.phoneColumn.roundToPx()
     val width = if (constraints.hasBoundedWidth) constraints.maxWidth else base
-    val zoom = phoneZoom(width.toFloat(), if (constraints.hasBoundedHeight) constraints.maxHeight.toFloat() else Float.POSITIVE_INFINITY,
+    val rawZoom = phoneZoom(width.toFloat(), if (constraints.hasBoundedHeight) constraints.maxHeight.toFloat() else Float.POSITIVE_INFINITY,
         base.toFloat(), measurable.maxIntrinsicHeight(base).toFloat(), heightShare)
+    // Snap near-1.0 zoom to exact 1.0 so Full Player text isn't blurred by fractional graphicsLayer bitmap resampling.
+    val zoom = if (kotlin.math.abs(rawZoom - 1f) < 0.05f) 1f else rawZoom
     // Owner, 21 November 2026: the block is stretched across the whole column; it is laid out that much wider than the
     // phone's column so, once scaled, it spans the column edge to edge.
     val wide = (width / zoom).roundToInt().coerceAtLeast(base)
     val natural = measurable.measure(androidx.compose.ui.unit.Constraints(minWidth = wide, maxWidth = wide))
     val height = (natural.height * zoom).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
     layout(width, height) {
-        natural.placeWithLayer(((width - natural.width * zoom) / 2f).roundToInt(), 0) {
-            scaleX = zoom; scaleY = zoom; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+        if (zoom == 1f) {
+            natural.place(((width - natural.width) / 2f).roundToInt(), 0)
+        } else {
+            natural.placeWithLayer(((width - natural.width * zoom) / 2f).roundToInt(), 0) {
+                scaleX = zoom; scaleY = zoom; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+            }
         }
     }
 }
@@ -1263,7 +1269,29 @@ internal fun RiffPlayerHost(
     // Pre-warm the current song's blurred backdrop off-thread while closed so opening the player has 0ms frame-0 stall.
     val prewarmTrack = (output?.track ?: snapshot.currentTrack).takeIf { inMain && it.id.isNotBlank() }
     val prewarmArtwork = prewarmTrack?.let { rememberTrackArtworkBitmap(it) }
-    rememberPreparedPlayerBackdrop(prewarmArtwork)
+    val prewarmBackdrop = rememberPreparedPlayerBackdrop(prewarmArtwork)
+    // One-shot idle warm-up after startup: preloads Full Player / Turntable / Icon classes off-thread and runs
+    // a tiny invisible 1x1 shader warmup pass so Skia compiles Full Player GPU shaders BEFORE the first open.
+    var shaderWarmupActive by remember { mutableStateOf(false) }
+    LaunchedEffect(inMain) {
+        if (!inMain || FullPlayerWarmupState.warmed) return@LaunchedEffect
+        kotlinx.coroutines.delay(900)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            prewarmTurntableRuntime()
+            // Touch lazy icon vectors used only inside Full Player so first open never builds SVG paths on UI thread.
+            listOf(
+                RiffIcons.ArrowDown, RiffIcons.Mini, RiffIcons.SpeakerNotes, RiffIcons.ListBulleted,
+                RiffIcons.Computer, RiffIcons.Phone, RiffIcons.Shuffle, RiffIcons.Repeat, RiffIcons.RepeatOne, RiffIcons.More,
+            )
+        }
+        if (!present) {
+            shaderWarmupActive = true
+            withFrameNanos {}
+            withFrameNanos {}
+            shaderWarmupActive = false
+        }
+        FullPlayerWarmupState.warmed = true
+    }
     LaunchedEffect(open, inMain, motion.reduced) {
         if (open) {
             val wasHidden = !present
@@ -1300,6 +1328,19 @@ internal fun RiffPlayerHost(
     CompositionLocalProvider(LocalPlayerBarArtwork provides barArtwork, LocalPlayerCover provides coverState) {
         Box(Modifier.fillMaxSize()) {
             content()
+            if (shaderWarmupActive && !present && inMain) {
+                // Tiny 2x2 invisible pass exercises playerUnifiedBackdrop + DstIn edge fade once on idle so Skia
+                // compiles its GPU shaders before the user ever opens the Full Player for the first time.
+                val dummyTone = remember { mutableStateOf(Color.Black) }
+                val dummyOpacity = remember { mutableFloatStateOf(1f) }
+                Box(Modifier.size(2.dp).graphicsLayer { alpha = 0f }) {
+                    Box(Modifier.matchParentSize().playerUnifiedBackdrop(
+                        dummyTone, prewarmBackdrop?.blurred, dummyOpacity, 1f, 0f, { 0.5f },
+                    ))
+                    Box(Modifier.matchParentSize().playerArtworkEdgeFade { 0.5f }
+                        .paintTrackArtwork(prewarmArtwork, dummyOpacity, Color.Black))
+                }
+            }
         }
         if (present && inMain) {
             // Part 2 (owner, 19 November): the song's shape, and the other song while Automix blends the two.
@@ -1364,6 +1405,10 @@ internal fun Modifier.playerCornerButton(): Modifier =
     shadow(RiffImmersive.buttonShadow, CircleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(CircleShape)
         .riffGlass(RiffGlassRole.Pill, CircleShape, tint = Color.Black.copy(alpha = RiffImmersive.buttonHalo))
+
+private object FullPlayerWarmupState {
+    @Volatile var warmed: Boolean = false
+}
 
 private const val AUDIO_FORMAT_TRIES = 20
 private const val AUDIO_FORMAT_POLL_MS = 1_500L

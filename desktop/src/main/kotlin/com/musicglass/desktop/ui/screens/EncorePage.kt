@@ -167,7 +167,7 @@ internal fun encorePeriodWords(period: EncorePeriod, today: LocalDate): String {
 /** A milestone reached, as a small soft badge. */
 @Composable
 private fun EncoreBadge(label: String) {
-    Box(Modifier.clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white.copy(alpha = RiffHome.softFill))
+    Box(Modifier.riffGlass(RiffGlassRole.Pill, RoundedCornerShape(RiffRadius.pill), tint = RiffColors.white.copy(alpha = RiffHome.softFill))
         .padding(horizontal = RiffHome.morePad, vertical = RiffSpace.tight)) {
         RiffText(label, style = RiffText.subtitle.copy(fontWeight = FontWeight.SemiBold), color = RiffColors.white)
     }
@@ -176,7 +176,7 @@ private fun EncoreBadge(label: String) {
 /** One of the headline's number tiles: the count large, the word below. */
 @Composable
 private fun EncoreTile(count: Int, noun: String, modifier: Modifier = Modifier) {
-    Column(modifier.clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha = RiffHome.softFill))
+    Column(modifier.riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card))
         .padding(RiffEncoreText.tilePad).semantics { contentDescription = counted(count, noun) }) {
         RiffText("%,d".format(count), style = RiffText.sectionHeading.copy(fontSize = RiffEncoreText.tileNumber,
             fontWeight = FontWeight.Bold))

@@ -76,7 +76,7 @@ import androidx.compose.ui.unit.dp
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             RiffText(label,style=RiffText.body)
             val pillShape=RoundedCornerShape(6.dp)
-            Box(Modifier.clip(pillShape).background(Color.White.copy(alpha=0.075f))
+            Box(Modifier.riffGlass(RiffGlassRole.Pill,pillShape,tint=Color.White.copy(alpha=0.075f))
                 .border(1.dp,Color.White.copy(alpha=0.09f),pillShape)
                 .padding(horizontal=8.dp,vertical=2.dp)) {
                 RiffText(valueText(value),style=RiffText.subtitle,color=RiffColors.white.copy(alpha=0.92f))

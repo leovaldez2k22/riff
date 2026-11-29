@@ -44,7 +44,7 @@ internal fun SweptPlayerLyric(text: String, parts: List<LyricPart>, style: TextS
     // Audit O3 (22 November 2026): every sung word redrew the whole line through its own clip on every frame. The sung
     // words now share one clip, rebuilt only when that set changes; only the word being sung draws on its own.
     val sung = remember(words) { SungClip() }
-    BasicText(text, style = style.copy(color = RiffColors.white.copy(alpha = RiffImmersive.lyricSweepDim)), maxLines = 1,
+    BasicText(text, style = style.copy(color = RiffColors.white.copy(alpha = RiffImmersive.lyricSweepDim), platformStyle = RiffClearType), maxLines = 1,
         overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
         modifier = modifier.drawWithContent {
             drawContent()

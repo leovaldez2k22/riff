@@ -20,13 +20,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.abs
 
 /**
@@ -105,8 +118,26 @@ internal fun RiffLiquidSwitch(checked: Boolean, modifier: Modifier = Modifier, o
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        Box(Modifier.size(RiffLiquidSwitch.track).background(
-            lerp(RiffLiquidSwitch.trackColour, accent, shown), capsule))
+        val trackBackdrop = rememberLayerBackdrop()
+        val shellBackdrop = LocalRiffBackdrop.current?.kyant
+        val thumbBackdrop = if (shellBackdrop != null) {
+            rememberCombinedBackdrop(
+                shellBackdrop,
+                rememberBackdrop(trackBackdrop) { drawBackdrop ->
+                    val sX = 0.67f + 0.08f * press
+                    val sY = 0.75f * press.coerceAtLeast(0.15f)
+                    scale(sX, sY) { drawBackdrop() }
+                },
+            )
+        } else {
+            trackBackdrop
+        }
+        Box(
+            Modifier.size(RiffLiquidSwitch.track)
+                .then(if (solid) Modifier else Modifier.layerBackdrop(trackBackdrop))
+                .clip(capsule)
+                .background(lerp(RiffLiquidSwitch.trackColour, accent, shown), capsule),
+        )
         val grow = 1f + (RiffLiquidSwitch.PRESSED_SCALE - 1f) * press
         val thumb = Modifier.offset { IntOffset((inset + travel * shown).roundToPx(), 0) }
             .size(RiffLiquidSwitch.thumb)
@@ -118,9 +149,46 @@ internal fun RiffLiquidSwitch(checked: Boolean, modifier: Modifier = Modifier, o
             if (solid) {
                 Box(Modifier.matchParentSize().background(RiffColors.white, capsule))
             } else {
-                // At rest the thumb is a white pill; pressed, the white clears and the glass bends what is under it.
-                Box(Modifier.matchParentSize().riffGlass(RiffGlassRole.Control, capsule))
-                Box(Modifier.matchParentSize().background(Color.White.copy(alpha = RiffOpacity.opaque - press), capsule))
+                // Authentic Kyant 2.0.1 LiquidToggle thumb: refracts the colored track + background with chromatic
+                // aberration, ambient highlight, drop shadow, and inner depth shadow while pressed or dragged.
+                Box(
+                    Modifier.matchParentSize().drawBackdrop(
+                        backdrop = thumbBackdrop,
+                        shape = { capsule },
+                        effects = {
+                            blur(RiffLiquidSwitch.blur.toPx() * (1f - press))
+                            val lensFactor = 0.35f + 0.65f * press
+                            lens(
+                                RiffLiquidSwitch.lensHeight.toPx() * lensFactor,
+                                RiffLiquidSwitch.lensAmount.toPx() * lensFactor,
+                                depthEffect = true,
+                                chromaticAberration = true,
+                            )
+                        },
+                        highlight = {
+                            Highlight.Ambient.copy(
+                                width = Highlight.Ambient.width / 1.5f,
+                                blurRadius = Highlight.Ambient.blurRadius / 1.5f,
+                                alpha = (0.45f + 0.55f * press).coerceIn(0f, 1f),
+                            )
+                        },
+                        shadow = {
+                            Shadow(
+                                radius = RiffLiquidSwitch.shadow,
+                                color = Color.Black.copy(alpha = 0.14f),
+                            )
+                        },
+                        innerShadow = {
+                            InnerShadow(
+                                radius = RiffLiquidSwitch.shadow * press,
+                                alpha = press,
+                            )
+                        },
+                        onDrawSurface = {
+                            drawRect(Color.White.copy(alpha = (0.94f - 0.88f * press).coerceIn(0f, 1f)))
+                        },
+                    ),
+                )
             }
         }
     }

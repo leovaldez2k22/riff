@@ -94,7 +94,8 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
                     .onGloballyPositioned{coords->bounds[index]=coords.boundsInParent()}
                     .riffClickable(role=Role.RadioButton,label=label){onSelect(index)}.focusable()
                     .semantics{this.selected=on;role=Role.RadioButton}) {
-                    if(soft)Box(Modifier.background(if(on)RiffColors.white else RiffColors.white.copy(alpha=RiffHome.softFill))
+                    if(soft)Box(Modifier.riffGlass(RiffGlassRole.Chip,RoundedCornerShape(RiffRadius.pill),
+                        tint=if(on)RiffColors.white else RiffColors.white.copy(alpha=RiffHome.softFill))
                         .padding(horizontal=RiffDesktop.compactInset).fillMaxHeight(),contentAlignment=Alignment.Center) {
                         RiffText(label,style=RiffText.subtitle,color=if(on)RiffColors.ink else RiffColors.white)
                     } else ChipFace(on,hovered=false) {

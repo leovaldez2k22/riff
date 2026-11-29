@@ -27,7 +27,7 @@ import androidx.compose.ui.window.PopupProperties
 @Composable internal fun M4aExportPanel(view:M4aView,dispatch:HostCommandSink){
     fun act(action:M4aAction){dispatch(DesktopCommand.M4aExport(action))}
     var accepted by remember(view.operation){mutableStateOf(view.mode!=M4aMode.ConvertAac)}
-    RiffLazyColumn(Modifier.widthIn(max=RiffDesktop.dialogWidth).fillMaxWidth().heightIn(max=RiffDesktop.dialogMaximumHeight).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).padding(RiffSpace.screenEdge).testTag("m4a_export"),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)){
+    RiffLazyColumn(Modifier.widthIn(max=RiffDesktop.dialogWidth).fillMaxWidth().heightIn(max=RiffDesktop.dialogMaximumHeight).riffGlass(RiffGlassRole.Popup,RoundedCornerShape(RiffDesktop.panelRadius),readPage=true).padding(RiffSpace.screenEdge).testTag("m4a_export"),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)){
         item{RiffText("Export as M4A",style=RiffText.sectionHeading,color=RiffColors.white);if(view.title.isNotBlank())RiffText(view.title,maxLines=2)}
         when(view.phase){
             M4aPhase.Inspecting->item{RiffText("Checking downloaded audio…",color=RiffColors.muted)}
