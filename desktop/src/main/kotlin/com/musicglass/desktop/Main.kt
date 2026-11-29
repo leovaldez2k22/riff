@@ -445,13 +445,7 @@ fun main(rawArgs: Array<String>) {
                         // Owner, 20 November: on album, playlist and artist pages there is no band at all; the page runs
                         // under the top bar. Elsewhere, and over the full player, the black band stays.
                         val pageUnder = topBarTone.color != null && !hostSnapshot.playerOpen
-                        val barTone by androidx.compose.animation.animateColorAsState(
-                            if (pageUnder) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black,
-                            GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "top bar band")
-                        Box(
-                            Modifier.fillMaxWidth().height((if (hostSnapshot.playerOpen || pageUnder) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra)
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak, barTone)))
-                        )
+                        TopBarFadeBand(hostSnapshot.playerOpen, pageUnder)
                         TitleBar(
                             TitleBarState(hostSnapshot.windowMode != WindowMode.Main,
                                 windowState.placement == WindowPlacement.Maximized,
@@ -527,6 +521,18 @@ internal fun maximizedOverhang(window: java.awt.Frame, maximized: Boolean): andr
     val work = java.awt.Rectangle(screen.x + insets.left, screen.y + insets.top,
         screen.width - insets.left - insets.right, screen.height - insets.top - insets.bottom)
     return overhangPadding(window.bounds, work)
+}
+
+@Composable
+private fun TopBarFadeBand(playerOpen: Boolean, pageUnder: Boolean) {
+    val barTone by androidx.compose.animation.animateColorAsState(
+        if (pageUnder) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black,
+        GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "top bar band",
+    )
+    Box(
+        Modifier.fillMaxWidth().height((if (playerOpen || pageUnder) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak, barTone)))
+    )
 }
 
 /** How far [window] reaches past [work] on each side, never negative. */

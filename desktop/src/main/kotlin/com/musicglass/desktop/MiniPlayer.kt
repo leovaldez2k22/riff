@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -76,8 +78,15 @@ internal fun MiniPlayerContent(
         Box(Modifier.matchParentSize().kyantPageSource(miniBackdrop)) {
             AnimatedContent(targetState = isExpanded,
                 transitionSpec = {
-                    fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith
-                        fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion))
+                    if (motion.reduced) {
+                        fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith
+                            fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion))
+                    } else {
+                        (fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) +
+                            scaleIn(GlassMotion.timed(GlassMotion.screenMs, motion), initialScale = 0.94f)) togetherWith
+                            (fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
+                                scaleOut(GlassMotion.exit(GlassMotion.screenMs, motion), targetScale = 0.97f))
+                    }
                 }, label = "mini layout") { expanded ->
                 if (expanded) MiniExpanded(currentTrack, isPlaying, position, tone, isAlwaysOnTop,
                     isSaved, onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand,
