@@ -171,8 +171,9 @@ internal fun RiffFullPlayer(
     val blurredArtwork = preparedBackdrop?.blurred
     val edgeLight = preparedBackdrop?.edgeLightness ?: 0f
     val coverOpacity = rememberTrackArtworkOpacity(artwork)
-    val tone by animateColorAsState(
-        state.track.dominantColor.readableTone(),
+    val targetTone = state.track.dominantColor.readableTone()
+    val toneState = animateColorAsState(
+        targetTone,
         GlassMotion.timed(GlassMotion.artworkMs, motion), label = "player tone",
     )
     val barArtwork = LocalPlayerBarArtwork.current.value
@@ -182,6 +183,11 @@ internal fun RiffFullPlayer(
     val activeProgress = progressState ?: fallbackProgress
     // M23/M24: reduced motion is a plain cross-fade; otherwise read progress only in draw/graphicsLayer for 120fps.
     val carry: () -> Float = { if (motion.reduced) 1f else activeProgress.value.coerceIn(0f, 1f) }
+    // Flips once when the open/close flight lands so heavy per-frame offscreen FBOs (Kyant backdrop recording,
+    // DstIn edge-fade mask, turntable spin/bitmaps) stay bypassed while the artwork is flying.
+    val settled by remember(motion.reduced, activeProgress) {
+        derivedStateOf { motion.reduced || activeProgress.value >= 0.995f }
+    }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     var square by remember { mutableStateOf(Rect.Zero) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -192,7 +198,7 @@ internal fun RiffFullPlayer(
     // Owner fix 4 + 24 Nov 2026: the player provides its own backdrop for the ENTIRE overlay — including popups,
     // menus, tool dialogs, and glass controls inside them — so nothing over Full Player ever bends the Home screen.
     CompositionLocalProvider(
-        LocalPageTint provides tone,
+        LocalPageTint provides targetTone,
         LocalRiffBackdrop provides overlayBackdrop,
         LocalPageBackdrop provides overlayBackdrop,
     ) {
@@ -217,65 +223,48 @@ internal fun RiffFullPlayer(
                 val targetTopLeft = if (stacked) Offset((with(density) { maxWidth.toPx() } - squarePx) / 2f,
                     with(density) { RiffImmersive.sidePad.toPx() }) else Offset.Zero
                 val targetRect = Rect(targetTopLeft, Size(squarePx, coverHeightPx))
-                val arcLiftPx = with(density) { 28.dp.toPx() }
-                val flightShadowPx = with(density) { 24.dp.toPx() }
+                val arcLiftPx = with(density) { 20.dp.toPx() }
                 val flightCornerShape = remember { RoundedCornerShape(RiffPlayerBar.artworkCorner) }
                 // Owner fix 4: the colour and the artwork are the player's own recorded backdrop, so the Pill glass above
-                // bends the player rather than the dark page underneath it.
-                 Box(Modifier.matchParentSize().kyantBackdropSource(overlayBackdrop)) {
-                 val splitPx = squarePx.takeUnless { stacked }
-                 Box(Modifier.matchParentSize().graphicsLayer {
-                     val c = carry()
-                     alpha = c
-                     if (!motion.reduced) {
-                         val bloom = 1f + (1f - c) * 0.08f
-                         scaleX = bloom
-                         scaleY = bloom
-                     }
-                 }.background(tone)) {
-                     Box(Modifier.matchParentSize().playerArtworkBackdrop(blurredArtwork, coverOpacity, splitPx))
-                     Box(Modifier.matchParentSize().playerArtworkScrim(splitPx, coverOpacity, edgeLight))
-                 }
-                // The square's final place, reported by an invisible spacer, for the morph's target and the fade.
-                Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
-                    .size(squareSize, coverHeight).onGloballyPositioned { square = it.boundsInWindow() })
-                Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
-                    .size(squareSize, coverHeight)
-                    .graphicsLayer {
-                        val t = carry()
-                        if (!motion.reduced && from.width > 1f && from.height > 1f && targetRect.width > 1f && targetRect.height > 1f) {
-                            val shown = playerArtworkRect(from, targetRect, t)
-                            val arc = kotlin.math.sin(t * kotlin.math.PI).toFloat()
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                            translationX = shown.left - targetTopLeft.x
-                            translationY = shown.top - targetTopLeft.y - arc * arcLiftPx
-                            scaleX = (shown.width / targetRect.width).coerceAtLeast(0.01f)
-                            scaleY = (shown.height / targetRect.height).coerceAtLeast(0.01f)
-                            shadowElevation = arc * flightShadowPx
-                            if (t < 0.995f) {
-                                shape = flightCornerShape
-                                clip = true
+                // bends the player rather than the dark page underneath it. Bypass Kyant layer recording during the
+                // open/close flight so Skia never re-records a full-window offscreen texture on every animation frame.
+                Box(if (settled) Modifier.matchParentSize().kyantBackdropSource(overlayBackdrop) else Modifier.matchParentSize()) {
+                    val splitPx = squarePx.takeUnless { stacked }
+                    Box(Modifier.matchParentSize().playerUnifiedBackdrop(toneState, blurredArtwork, coverOpacity, splitPx, edgeLight, carry))
+                    // The square's final place, reported by an invisible spacer, for the morph's target and the fade.
+                    Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
+                        .size(squareSize, coverHeight).onGloballyPositioned { square = it.boundsInWindow() })
+                    Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
+                        .size(squareSize, coverHeight)
+                        .graphicsLayer {
+                            val t = carry()
+                            if (!motion.reduced && from.width > 1f && from.height > 1f && targetRect.width > 1f && targetRect.height > 1f) {
+                                val shown = playerArtworkRect(from, targetRect, t)
+                                val arc = kotlin.math.sin(t * kotlin.math.PI).toFloat()
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                                translationX = shown.left - targetTopLeft.x
+                                translationY = shown.top - targetTopLeft.y - arc * arcLiftPx
+                                scaleX = (shown.width / targetRect.width).coerceAtLeast(0.01f)
+                                scaleY = (shown.height / targetRect.height).coerceAtLeast(0.01f)
+                                if (t < 0.995f) {
+                                    shape = flightCornerShape
+                                    clip = true
+                                }
                             }
                         }
-                    }
-                    .semantics { contentDescription = "Player artwork" }
-                     .then(if (stacked) Modifier else Modifier.playerArtworkEdgeFade())
-                     .paintTrackArtwork(artwork, coverOpacity, tone))
+                        .semantics { contentDescription = "Player artwork" }
+                        .then(if (stacked || !settled) Modifier else Modifier.playerArtworkEdgeFade())
+                        .paintTrackArtwork(artwork, coverOpacity, targetTone))
                 }
                 // Record the player's foreground (turntable, controls, lyrics, queue) into overlayBackdrop.page
-                // so glass popups opened over the full player refract both the artwork and the live player UI.
-                Box(Modifier.matchParentSize().kyantPageSource(overlayBackdrop)) {
+                // only when settled so glass popups opened over the full player refract both artwork and live UI.
+                Box(if (settled) Modifier.matchParentSize().kyantPageSource(overlayBackdrop) else Modifier.matchParentSize()) {
                 // The ⌄ close button, under the title-bar gradient. The glass is a child behind the glyph, so the face is
                 // never inside the layer the lens bends.
                 Box(Modifier.offset { IntOffset(with(density) { RiffSpace.screenEdge.toPx() }.roundToInt(),
                         with(density) { (RiffDesktop.captionRowHeight + RiffSpace.item).toPx() }.roundToInt()) }
                     .graphicsLayer {
-                        if (!motion.reduced) {
-                            val s = motionRamp(carry(), 0.3f, 1f)
-                            alpha = s
-                            val sc = 0.84f + 0.16f * s
-                            scaleX = sc; scaleY = sc
-                        }
+                        if (!motion.reduced) alpha = motionRamp(carry(), 0.4f, 1f)
                     }
                     .size(RiffImmersive.closeSize).playerCornerButton()
                     .riffClickable(focusShape=CircleShape,role = Role.Button, label = "Close the player", onClick = onClose)
@@ -288,12 +277,7 @@ internal fun RiffFullPlayer(
                 Box(Modifier.align(Alignment.TopEnd)
                     .padding(top = RiffDesktop.captionRowHeight + RiffSpace.item, end = RiffSpace.screenEdge)
                     .graphicsLayer {
-                        if (!motion.reduced) {
-                            val s = motionRamp(carry(), 0.3f, 1f)
-                            alpha = s
-                            val sc = 0.84f + 0.16f * s
-                            scaleX = sc; scaleY = sc
-                        }
+                        if (!motion.reduced) alpha = motionRamp(carry(), 0.4f, 1f)
                     }
                     .size(RiffImmersive.closeSize).playerCornerButton()
                     .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Mini-player", onClick = onMiniPlayer)
@@ -307,7 +291,7 @@ internal fun RiffFullPlayer(
                         PlayerColumn(state, position, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                             onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                             { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
-                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose)
+                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose, settled = settled)
                     }
                 } else {
                     Row(Modifier.fillMaxSize()) {
@@ -319,7 +303,7 @@ internal fun RiffFullPlayer(
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                                 { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
                                 panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose,
-                                heightShare = RiffImmersive.controlsHeightShare)
+                                heightShare = RiffImmersive.controlsHeightShare, settled = settled)
                             }
                         }
                     }
@@ -510,8 +494,9 @@ private fun PlayerColumn(
     onMore: (Rect) -> Unit, onAddToPlaylist: () -> Unit, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
     controlsWidth: Dp, artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
     partnerPosition: State<Long> = remember { mutableStateOf(0L) }, onClose: () -> Unit = {}, heightShare: Float = 1f,
+    settled: Boolean = true,
 ) {
-    val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() * 1.35f }
+    val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() * 1.15f }
     // Owner, 21 November 2026: the controls are the phone's column, laid out at its 328 dp and scaled as one block
     // (phoneScaled), so text, gaps and icons keep the phone's proportions and the block fits the bottom of the column.
     val scale = (RiffImmersive.phoneColumn / RiffImmersive.controlReferenceWidth)
@@ -521,41 +506,35 @@ private fun PlayerColumn(
     // Owner, 21 November 2026: the seek bar, times, transport, volume and bottom row are the phone's, scaled together by
     // how much wider this column is than the phone's 328 dp one, so they keep the phone's proportions at every size.
     val transportZoom = 1f
-    @Composable fun group(index: Int, content: @Composable () -> Unit) {
-        val start = .10f + index * .085f
-        val end = (start + .45f).coerceAtMost(1f)
-        Box(Modifier.graphicsLayer {
-            if (motion.reduced) {
-                alpha = 1f; translationY = 0f; scaleX = 1f; scaleY = 1f
-            } else {
-                val shown = motionRamp(carry(), start, end)
-                alpha = shown
-                translationY = (1f - shown) * rise
-                val s = 0.95f + 0.05f * shown
-                scaleX = s; scaleY = s
-            }
-        }) { content() }
-    }
+    // Collapse all 6 control groups into a single rising graphicsLayer on their parent Column (instead of 6 separate
+    // per-frame offscreen FBOs) so the Full Player open morph stays silky smooth at 60-120fps.
+    @Composable fun group(@Suppress("UNUSED_PARAMETER") index: Int, content: @Composable () -> Unit) { content() }
     // Owner, 19 November: the record spins in the empty space above the controls, and goes away with them when the
     // queue or lyrics take the column.
     @Composable fun controlsGroups() { Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
             if (motion.reduced) {
-                alpha = 1f; scaleX = 1f; scaleY = 1f; rotationZ = 0f; translationY = 0f
+                alpha = 1f; translationY = 0f
             } else {
                 val shown = motionRamp(carry(), RiffTurntable.riseStart, 1f)
                 alpha = shown
-                val s = 0.88f + 0.12f * shown
-                scaleX = s; scaleY = s
-                rotationZ = -22f * (1f - shown)
                 translationY = (1f - shown) * rise * 0.6f
             }
         }) {
             val partner = state.partner?.let { it.copy(artwork = it.artwork ?: rememberTrackArtworkBitmap(it.song)) }
             TurntableStage(state.track, artwork, state.shape, state.playing, state.saved || state.accountLike, position,
-                partner, partnerPosition, onSeek, onTogglePlay, onNext, onPrevious, onLike, Modifier.fillMaxSize())
+                partner, partnerPosition, onSeek, onTogglePlay, onNext, onPrevious, onLike, Modifier.fillMaxSize(),
+                animating = !settled)
         }
-        Column(Modifier.phoneScaled(heightShare).fillMaxWidth().padding(vertical = RiffSpace.block),
+        Column(Modifier.phoneScaled(heightShare).fillMaxWidth().padding(vertical = RiffSpace.block).graphicsLayer {
+            if (motion.reduced) {
+                alpha = 1f; translationY = 0f
+            } else {
+                val shown = motionRamp(carry(), 0.22f, 0.92f)
+                alpha = shown
+                translationY = (1f - shown) * rise
+            }
+        },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap * scale)) {
         group(0) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
@@ -575,7 +554,7 @@ private fun PlayerColumn(
                     Column(Modifier.weight(1f)) {
                         // Owner, 27 November 2026: a two-line title pushed the controls down, so the play button moved
                         // from song to song. One line, scrolling when it does not fit, as the phone's player title.
-                        val still = LocalMotionPolicy.current.reduced
+                        val still = LocalMotionPolicy.current.reduced || !settled
                         RiffText(state.track.title, style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
                             color = RiffColors.white, maxLines = 1,
                             overflow = if (still) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip,
@@ -1267,10 +1246,11 @@ internal fun RiffPlayerHost(
             if (motion.reduced) {
                 progress.snapTo(1f)
             } else {
-                // Let the newly mounted overlay complete its initial layout frame before starting the animation clock
-                // so frame-0 composition never eats the first 200ms of the open transition.
+                // Let the newly mounted overlay complete its initial layout + first GPU draw/shader warm-up before
+                // starting the animation clock so first-open cold composition never stalls or jumps the flight.
                 if (wasHidden) {
                     progress.snapTo(0f)
+                    withFrameNanos {}
                     withFrameNanos {}
                 }
                 progress.animateTo(1f, GlassMotion.player(open = true, motion))
@@ -1290,19 +1270,10 @@ internal fun RiffPlayerHost(
             snapshotFlow { coverState.value }.collect { coverOut.floatValue = it }
         }
     }
-    val density = LocalDensity.current
-    val depthShiftPx = with(density) { 16.dp.toPx() }
+    // Keep the underlying workspace completely static during the player open/close flight (never wrap the entire
+    // shell in an alpha<1f graphicsLayer, which forces a full-window offscreen FBO re-rasterization on every frame).
     CompositionLocalProvider(LocalPlayerBarArtwork provides barArtwork, LocalPlayerCover provides coverState) {
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            val t = coverState.value
-            if (!motion.reduced && t > 0.001f) {
-                val sc = 1f - 0.04f * t
-                scaleX = sc
-                scaleY = sc
-                translationY = -depthShiftPx * t
-                alpha = (1f - 0.28f * t).coerceIn(0f, 1f)
-            }
-        }) {
+        Box(Modifier.fillMaxSize()) {
             content()
         }
         if (present && inMain) {

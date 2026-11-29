@@ -24,8 +24,11 @@ internal object RiffPlayerBar {
     /** The middle block (artwork, two lines, like, menu) and its text column. */
     val middleMax = 560.dp
     val textMax = 360.dp
-    /** The seek bar's touch strip is centred on the bar's top edge. */
-    val seekOverhang = 12.dp
+    /** The seek bar's touch strip is centred on the bar's top edge, kept slim so it never steals clicks from bar buttons. */
+    val seekHitHeight = 14.dp
+    val seekOverhang = 7.dp
+    /** Generous vertical hit target for bar icons inside the 72 dp bar, clear of the top seek strip. */
+    val iconHitHeight = 48.dp
     /**
      * Owner, 20 November 2026 ("the mini player bar should have liquid glass as well"): a floating card of Kyant's liquid
      * glass with the sidebar card's corner, so the lens bends the page at its rounded edge. It was a square strip under a

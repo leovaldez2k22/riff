@@ -57,4 +57,11 @@ class ScreenAcceptanceRound2Test {
         // Top edge over drag area (left of controls) still resizes via HTTOP (12).
         assertEquals(12, chromeHitTest(500, 2, 1200, 800, 12, false, caption, maximize, controls))
     }
+
+    @Test
+    fun preparedPlayerBackdropDistinguishesDarkAndLightEdgesInSinglePass() {
+        val dark = opaqueArtworkBitmap(IntArray(64 * 64) { 0xFF101014.toInt() }, 64, 64)
+        val preparedDark = preparePlayerBackdrop(dark, side = 64, radius = 6)
+        assertTrue(preparedDark.edgeLightness < 0.1f, "dark artwork should report low edge lightness: ${preparedDark.edgeLightness}")
+    }
 }

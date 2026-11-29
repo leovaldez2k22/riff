@@ -177,7 +177,7 @@ internal fun Modifier.paintTrackArtwork(image:ImageBitmap?,opacity:State<Float>,
             val crop=image.artworkCrop(size.width/size.height)
             drawImage(image,srcOffset=crop.topLeft,srcSize=crop.size,
                 dstSize=IntSize(size.width.toInt().coerceAtLeast(1),size.height.toInt().coerceAtLeast(1)),
-                alpha=opacity.value,filterQuality=FilterQuality.High)
+                alpha=opacity.value,filterQuality=FilterQuality.Medium)
         }
     }
 

@@ -52,8 +52,35 @@ internal fun rememberPreparedPlayerBackdrop(image: ImageBitmap?): PreparedPlayer
 }
 
 internal fun preparePlayerBackdrop(image: ImageBitmap, side: Int = 96, radius: Int = 9): PreparedPlayerBackdrop {
-    val blurred = preblurArtworkBitmap(image, side = side, radius = radius)
-    val lightness = runCatching { image.edgeLightness() }.getOrDefault(0f)
+    val w = side.coerceAtLeast(16)
+    val h = side.coerceAtLeast(16)
+    val src = image.toPixelMap()
+    val sw = src.width.coerceAtLeast(1)
+    val sh = src.height.coerceAtLeast(1)
+    val buf = IntArray(w * h)
+    for (y in 0 until h) {
+        val sy = ((y + 0.5f) * sh / h).toInt().coerceIn(0, sh - 1)
+        for (x in 0 until w) {
+            val sx = ((x + 0.5f) * sw / w).toInt().coerceIn(0, sw - 1)
+            buf[y * w + x] = src[sx, sy].toArgb()
+        }
+    }
+    val edgeLeft = (w * (1f - RiffImmersive.backdropEdgeShare)).roundToInt().coerceIn(0, w - 1)
+    var lumSum = 0f
+    var lumCount = 0
+    for (y in 0 until h step 3) {
+        val row = y * w
+        for (x in edgeLeft until w step 2) {
+            val px = buf[row + x]
+            val r = ((px shr 16) and 0xFF) / 255f
+            val g = ((px shr 8) and 0xFF) / 255f
+            val b = (px and 0xFF) / 255f
+            lumSum += 0.2126f * r + 0.7152f * g + 0.0722f * b
+            lumCount++
+        }
+    }
+    val lightness = if (lumCount > 0) lightnessWeight(lumSum / lumCount) else 0f
+    val blurred = boxBlurOpaqueBuffer(buf, w, h, radius)
     return PreparedPlayerBackdrop(blurred, lightness)
 }
 
@@ -67,7 +94,7 @@ internal fun preblurArtworkBitmap(image: ImageBitmap, side: Int = 128, radius: I
     val src = image.toPixelMap()
     val sw = src.width.coerceAtLeast(1)
     val sh = src.height.coerceAtLeast(1)
-    var buf = IntArray(w * h)
+    val buf = IntArray(w * h)
     for (y in 0 until h) {
         val sy = ((y + 0.5f) * sh / h).toInt().coerceIn(0, sh - 1)
         for (x in 0 until w) {
@@ -75,6 +102,10 @@ internal fun preblurArtworkBitmap(image: ImageBitmap, side: Int = 128, radius: I
             buf[y * w + x] = src[sx, sy].toArgb()
         }
     }
+    return boxBlurOpaqueBuffer(buf, w, h, radius)
+}
+
+private fun boxBlurOpaqueBuffer(buf: IntArray, w: Int, h: Int, radius: Int): ImageBitmap {
     val tmp = IntArray(w * h)
     val r = radius.coerceIn(1, minOf(w, h) / 3)
     val div = r * 2 + 1
@@ -114,6 +145,57 @@ internal fun preblurArtworkBitmap(image: ImageBitmap, side: Int = 128, radius: I
         }
     }
     return opaqueArtworkBitmap(buf, w, h)
+}
+
+/**
+ * Single-pass zero-FBO backdrop draw: paints the solid tone, pre-blurred cover + mirrored continuation, and darkening
+ * scrim directly onto the main framebuffer using [alphaProvider] without allocating a full-window offscreen layer.
+ */
+internal fun Modifier.playerUnifiedBackdrop(
+    tone: State<Color>,
+    image: ImageBitmap?,
+    opacity: State<Float>,
+    splitPx: Float?,
+    light: Float,
+    alphaProvider: () -> Float,
+): Modifier = drawWithCache {
+    val width = size.width.roundToInt()
+    val height = size.height.roundToInt()
+    if (width <= 0 || height <= 0) return@drawWithCache onDrawBehind {}
+    val split = splitPx?.roundToInt()?.takeIf { it in 1 until width }
+    val coverWidth = split ?: width
+    val crop = image?.artworkCrop(coverWidth.toFloat() / height)
+    val stripWidth = crop?.let { (it.width * RiffImmersive.backdropEdgeShare).roundToInt().coerceIn(1, it.width) } ?: 0
+    val darkness = scrimDarkening(light)
+    val span = scrimSpan(light)
+    val stops = scrimStops(darkness)
+    val scrim = if (splitPx != null && splitPx < size.width) {
+        Brush.horizontalGradient(*stops, startX = splitPx * (1f - RiffImmersive.sideFade),
+            endX = splitPx + (size.width - splitPx) * span)
+    } else {
+        Brush.verticalGradient(*stops, endY = size.height * span)
+    }
+    onDrawBehind {
+        val c = alphaProvider().coerceIn(0f, 1f)
+        if (c <= 0.001f) return@onDrawBehind
+        drawRect(tone.value, alpha = c)
+        val artAlpha = (c * opacity.value).coerceIn(0f, 1f)
+        if (image != null && crop != null && artAlpha > 0.001f) {
+            drawImage(image, srcOffset = crop.topLeft, srcSize = crop.size,
+                dstSize = IntSize(coverWidth, height), alpha = artAlpha, filterQuality = FilterQuality.Medium)
+            if (split != null) {
+                val rightWidth = width - split
+                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(split + rightWidth / 2f, 0f)) {
+                    drawImage(image, srcOffset = IntOffset(crop.right - stripWidth, crop.top),
+                        srcSize = IntSize(stripWidth, crop.height), dstOffset = IntOffset(split, 0),
+                        dstSize = IntSize(rightWidth, height), alpha = artAlpha, filterQuality = FilterQuality.Medium)
+                }
+            }
+        }
+        if (artAlpha > 0.001f) {
+            drawRect(scrim, alpha = artAlpha)
+        }
+    }
 }
 
 /** Draw the pre-blurred cover crop and its reflected continuation so both sides inherit the same edge colors at 120fps. */

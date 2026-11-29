@@ -423,14 +423,13 @@ fun main(rawArgs: Array<String>) {
                     val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
                     Box(Modifier.fillMaxSize().padding(overhang)) {
                         val fullPlayerBackdrop = rememberRiffBackdrop()
-                        val playerCover = remember { mutableFloatStateOf(if (hostSnapshot.playerOpen) 1f else 0f) }
-                        val playerOverlayActive by remember(hostSnapshot.playerOpen, hostSnapshot.windowMode) {
-                            derivedStateOf { hostSnapshot.windowMode == WindowMode.Main && (hostSnapshot.playerOpen || playerCover.floatValue > 0.15f) }
-                        }
+                        // Tie titlebar/backdrop mode directly to playerOpen so Main never recomposes or swaps
+                        // LocalRiffBackdrop mid-flight during the Full Player open/close animation.
+                        val playerOverlayActive = hostSnapshot.windowMode == WindowMode.Main && hostSnapshot.playerOpen
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
                         // R4.8: the full player is an overlay inside this host, below the gradient and the caption buttons.
                         CompositionLocalProvider(LocalWindowDragArea provides { m -> WindowDraggableArea(m) { Box(Modifier.fillMaxSize()) } }) {
-                        RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop, coverOut = playerCover) {
+                        RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop) {
                         Column(Modifier.fillMaxSize()) {
                             // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
                             DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
