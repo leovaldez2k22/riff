@@ -65,6 +65,22 @@ object PhoneSync {
         pairing.onDone(SyncMessage.decode(link.receive(timeoutMs)))
     }
 
+    /** Pairs with the laptop via One-Tap approval: emits the 4-digit SAS code via [onCode] and waits for Allow on PC. */
+    fun pairOneTap(
+        link: FrameLink,
+        me: SyncIdentity,
+        onCode: (String) -> Unit = {},
+        timeoutMs: Long = SYNC_STEP_TIMEOUT_MS,
+        approvalTimeoutMs: Long = 65_000L,
+    ): PairedPeer = guarded(link) {
+        val pairing = PhoneOneTapPairing(me)
+        link.send(pairing.start().encode())
+        val (sasCode, confirm) = pairing.onOffer(SyncMessage.decode(link.receive(timeoutMs)))
+        onCode(sasCode)
+        link.send(confirm.encode())
+        pairing.onDone(SyncMessage.decode(link.receive(approvalTimeoutMs)))
+    }
+
     /** Opens an authenticated, encrypted link to a paired laptop; the laptop's current name comes with it. */
     fun connect(link: FrameLink, me: SyncIdentity, laptop: PairedPeer, timeoutMs: Long = SYNC_STEP_TIMEOUT_MS): Pair<SecureChannel, String> = guarded(link) {
         val hello = PhoneHello(me, laptop)
@@ -109,7 +125,11 @@ interface PairedPhones {
  * with the open channel; the default answers pings until the link closes (Phase 1 has nothing else to say).
  */
 class LaptopSync(private val me: SyncIdentity, private val window: PairingWindow, private val phones: PairedPhones,
+    private val approveOneTap: ((OneTapRequest) -> Boolean)? = null,
     private val session: (PairedPeer, SecureChannel, FrameLink) -> Unit = ::answerPings) {
+
+    constructor(me: SyncIdentity, window: PairingWindow, phones: PairedPhones,
+        session: (PairedPeer, SecureChannel, FrameLink) -> Unit) : this(me, window, phones, null, session)
 
     /** Serves [link] until it closes. Returns the phone it paired with or talked to, or null after a failure. */
     fun serve(link: FrameLink, timeoutMs: Long = SYNC_STEP_TIMEOUT_MS): PairedPeer? {
@@ -121,6 +141,18 @@ class LaptopSync(private val me: SyncIdentity, private val window: PairingWindow
                     link.send(pairing.onStart(first).encode())
                     val next = SyncMessage.decode(link.receive(timeoutMs))
                     val (phone, done) = pairing.onConfirm(next)
+                    phones.add(phone)
+                    link.send(done.encode())
+                    phone
+                }
+                "pair_request" -> {
+                    val approver = approveOneTap ?: throw SyncFailure.NotPairing()
+                    val pairing = LaptopOneTapPairing(me)
+                    val (request, offer) = pairing.onRequest(first)
+                    link.send(offer.encode())
+                    val next = SyncMessage.decode(link.receive(timeoutMs))
+                    val (phone, done) = pairing.onConfirm(next)
+                    if (!approver(request)) throw SyncFailure.NotPairing()
                     phones.add(phone)
                     link.send(done.encode())
                     phone

@@ -5,6 +5,7 @@ import com.musicglass.sync.FrameLink
 import com.musicglass.sync.HandoffState
 import com.musicglass.sync.LaptopSync
 import com.musicglass.sync.NowPlaying
+import com.musicglass.sync.OneTapRequest
 import com.musicglass.sync.PairedPeer
 import com.musicglass.sync.PairingWindow
 import com.musicglass.sync.QueueEdit
@@ -60,6 +61,15 @@ internal fun wifiSyncProblemText(failure: Throwable?): String = when (failure) {
     else -> "That did not work. Try again."
 }
 
+/** Pending one-tap pairing prompt waiting for explicit Allow/Decline on the desktop. */
+internal data class PendingOneTapPair(
+    val requestId: String,
+    val phoneId: String,
+    val phoneName: String,
+    val code: String,
+    val expiresAtMs: Long,
+)
+
 /** UI and diagnostics view of desktop Wi-Fi sync. Redacts [pairingCode] in [toString] so it is never logged. */
 internal data class WifiSyncUiState(
     val enabled: Boolean = false,
@@ -73,6 +83,7 @@ internal data class WifiSyncUiState(
     val announceState: AnnounceState = AnnounceState.Stopped,
     val pairingCode: String? = null,
     val pairingExpiresAtMs: Long? = null,
+    val pendingOneTapPair: PendingOneTapPair? = null,
     val pairedPhones: List<PairedPhoneRecord> = emptyList(),
     val connectedPhoneIds: Set<String> = emptySet(),
     val backupsByPhone: Map<String, List<SyncBackupEntry>> = emptyMap(),
@@ -105,6 +116,7 @@ internal sealed interface WifiSyncAction {
     data object OpenPairing : WifiSyncAction
     data object ClosePairing : WifiSyncAction
     data object RefreshPairing : WifiSyncAction
+    data class RespondOneTapPair(val requestId: String, val allow: Boolean) : WifiSyncAction
     data object RefreshNetwork : WifiSyncAction
     data class ForgetPhone(val phoneId: String) : WifiSyncAction
     data class SetPhoneSyncEnabled(val phoneId: String, val enabled: Boolean) : WifiSyncAction
@@ -141,6 +153,7 @@ internal class DesktopWifiSyncController(
     private val connectedIds = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val activeSessions = ConcurrentHashMap<String, SyncSession>()
     private var listener: SyncListener? = null
+    private var pendingOneTap: Pair<PendingOneTapPair, java.util.concurrent.CompletableFuture<Boolean>>? = null
     private var pairingExpiresAt: Long? = null
     private var firewallPromptOpen: Boolean = false
     private var lastConnectionResult: String? = null
@@ -176,6 +189,7 @@ internal class DesktopWifiSyncController(
             WifiSyncAction.OpenPairing -> openPairing()
             WifiSyncAction.ClosePairing -> closePairing()
             WifiSyncAction.RefreshPairing -> refreshPairingExpiry()
+            is WifiSyncAction.RespondOneTapPair -> respondOneTapPair(action.requestId, action.allow)
             WifiSyncAction.RefreshNetwork -> { refreshNetworkBinding() }
             is WifiSyncAction.ForgetPhone -> forgetPhone(action.phoneId)
             is WifiSyncAction.SetPhoneSyncEnabled -> setPhoneSyncEnabled(action.phoneId, action.enabled)
@@ -508,6 +522,7 @@ internal class DesktopWifiSyncController(
             window = window,
             phones = phones,
             session = { peer, channel, link -> runPeerSession(peer, channel, link) },
+            approveOneTap = ::awaitOneTapApproval,
         )
         val newListener = SyncListener(
             sync = sync,
@@ -531,6 +546,8 @@ internal class DesktopWifiSyncController(
     private fun stopListenerLocked() {
         val current = listener
         listener = null
+        pendingOneTap?.second?.complete(false)
+        pendingOneTap = null
         activeSessions.values.forEach { runCatching { it.close() } }
         activeSessions.clear()
         connectedIds.clear()
@@ -747,6 +764,45 @@ internal class DesktopWifiSyncController(
         }
     }
 
+    /** Blocks the pairing worker thread until the user clicks Allow or Decline (or 60s expires). Only 1 prompt at a time. */
+    private fun awaitOneTapApproval(request: OneTapRequest): Boolean {
+        val id = java.util.UUID.randomUUID().toString()
+        val future = java.util.concurrent.CompletableFuture<Boolean>()
+        val pending = PendingOneTapPair(
+            requestId = id,
+            phoneId = request.phoneId,
+            phoneName = request.phoneName,
+            code = request.sasCode,
+            expiresAtMs = clock() + 60_000L,
+        )
+        synchronized(lock) {
+            if (pendingOneTap != null) return false
+            pendingOneTap = pending to future
+            publishLocked()
+        }
+        return try {
+            future.get(60_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
+            false
+        } finally {
+            synchronized(lock) {
+                if (pendingOneTap?.first?.requestId == id) {
+                    pendingOneTap = null
+                    publishLocked()
+                }
+            }
+        }
+    }
+
+    fun respondOneTapPair(requestId: String, allow: Boolean) = synchronized(lock) {
+        val active = pendingOneTap
+        if (active != null && active.first.requestId == requestId) {
+            pendingOneTap = null
+            active.second.complete(allow)
+            publishLocked()
+        }
+    }
+
     private fun onConnectionEvent(event: SyncConnectionEvent) = synchronized(lock) {
         lastConnectionAt = clock()
         when (event) {
@@ -755,7 +811,7 @@ internal class DesktopWifiSyncController(
             }
             is SyncConnectionEvent.Served -> {
                 when {
-                    event.peer != null && event.kind == "pair_start" -> {
+                    event.peer != null && (event.kind == "pair_start" || event.kind == "pair_request") -> {
                         pairingExpiresAt = null
                         lastConnectionResult = "Paired with ${event.peer.name}"
                         statusNotice = "Paired with ${event.peer.name}"
@@ -799,6 +855,7 @@ internal class DesktopWifiSyncController(
             announceState = if (running) active.announceState else AnnounceState.Stopped,
             pairingCode = code,
             pairingExpiresAtMs = expires,
+            pendingOneTapPair = pendingOneTap?.first,
             pairedPhones = phoneList,
             connectedPhoneIds = connectedIds.toSet(),
             backupsByPhone = backupMap,

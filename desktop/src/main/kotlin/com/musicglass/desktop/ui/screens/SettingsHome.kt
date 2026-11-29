@@ -3,6 +3,7 @@ package com.musicglass.desktop
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +23,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 
 /** PLAN.md Task 13.17 (phone Phase S, 0.40.0): the eight sections on Settings' opening page, in the phone's order. */
 internal enum class SettingsTile(val label: String, val summary: String, val section: SettingsSection, val color: Color,
@@ -86,25 +88,46 @@ internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, acc
     val pageEnd = RiffSpace.screenEdge + RiffHome.pageEnd
     AnimatedContent(targetState=section,transitionSpec={RiffTransitions.settings(targetState!=null,policy)},label="settings section") { section->
     if (section != null) {
-        // Change 6: back, the section's title and chips to every other section, on one row.
-        Column(modifier.fillMaxSize().padding(start = RiffSpace.screenEdge, end = pageEnd, top = RiffSpace.screenEdge),
-            verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                Box(Modifier.size(RiffHome.arrow).clip(CircleShape).background(RiffColors.white.copy(alpha = RiffHome.softFill))
-                    .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Back to Settings") { openSection(null) }
-                    .semantics { contentDescription = "Back to Settings" }, contentAlignment = Alignment.Center) {
-                    RiffIcon(RiffIcons.ChevronLeft, tint = RiffColors.white)
+        // Combined (A+B+C) Settings layout: persistent left category rail on wide windows + Back button,
+        // compact top chip switcher on narrow windows.
+        BoxWithConstraints(modifier.fillMaxSize().padding(start = RiffSpace.screenEdge, end = pageEnd, top = RiffSpace.screenEdge)) {
+            val useRail = maxWidth >= 760.dp
+            if (useRail) {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    SettingsInspectorRail(section, account, openSection, { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account)) })
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                            RiffText(settingsTileFor(section)?.label ?: section.label, style = RiffPage.title, modifier = Modifier.weight(1f).testTag("settings_section_title"))
+                        }
+                        Box(Modifier.weight(1f)) {
+                            key(section) {
+                                SettingsStage(state, dispatch, Modifier.fillMaxSize(), outputDevices, transfer, neverPlay,
+                                    neverPlayToken, scrobbling, section, embedded = true, wifiSync = wifiSync, onSection = openSection)
+                            }
+                        }
+                    }
                 }
-                RiffText(settingsTileFor(section)?.label ?: section.label, style = RiffPage.title, modifier = Modifier.weight(1f))
-                val shown = SettingsTile.entries
-                RiffChipGroup(shown.map { it.short }, shown.indexOfFirst { it.section == section }.coerceAtLeast(0),
-                    onSelect = { openSection(shown[it].section) }, soft = true)
-            }
-            Box(Modifier.weight(1f)) {
-                key(section) {
-                    SettingsStage(state, dispatch, Modifier.fillMaxSize(), outputDevices, transfer, neverPlay,
-                        neverPlayToken, scrobbling, section, embedded = true, wifiSync = wifiSync, onSection = openSection)
+            } else {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                        Box(Modifier.size(RiffHome.arrow).clip(CircleShape).background(RiffColors.white.copy(alpha = RiffHome.softFill))
+                            .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Back to Settings") { openSection(null) }
+                            .semantics { contentDescription = "Back to Settings" }, contentAlignment = Alignment.Center) {
+                            RiffIcon(RiffIcons.ChevronLeft, tint = RiffColors.white)
+                        }
+                        RiffText(settingsTileFor(section)?.label ?: section.label, style = RiffPage.title, modifier = Modifier.weight(1f))
+                        val shown = SettingsTile.entries
+                        RiffChipGroup(shown.map { it.short }, shown.indexOfFirst { it.section == section }.coerceAtLeast(0),
+                            onSelect = { openSection(shown[it].section) }, soft = true)
+                    }
+                    Box(Modifier.weight(1f)) {
+                        key(section) {
+                            SettingsStage(state, dispatch, Modifier.fillMaxSize(), outputDevices, transfer, neverPlay,
+                                neverPlayToken, scrobbling, section, embedded = true, wifiSync = wifiSync, onSection = openSection)
+                        }
+                    }
                 }
             }
         }
@@ -292,4 +315,103 @@ internal fun settingsTileSummary(tile:SettingsTile,state:DesktopSettings,wifiSyn
     SettingsTile.Downloads->"${if(state.dataSaver)"Data saver on"else "Data saver off"} · Whole songs load ahead"
     SettingsTile.Library->"History, Never play & scrobbling"
     SettingsTile.About->"Window, shortcuts & diagnostics"
+}
+
+/** Persistent sleek left Settings category rail (Design A) with Back to Overview and Account footer. */
+@Composable
+private fun SettingsInspectorRail(
+    active: SettingsSection,
+    account: AccountState,
+    onSelect: (SettingsSection?) -> Unit,
+    onAccount: () -> Unit,
+) {
+    val activeTile = settingsTileFor(active)
+    Row(Modifier.width(196.dp).fillMaxHeight().padding(bottom = RiffPlayerBar.clearance)) {
+        Column(
+            Modifier.weight(1f).fillMaxHeight().padding(end = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.weight(1f).riffVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier.size(RiffHome.arrow).clip(CircleShape).background(RiffColors.white.copy(alpha = RiffHome.softFill))
+                            .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Back to Settings") { onSelect(null) }
+                            .semantics { contentDescription = "Back to Settings" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RiffIcon(RiffIcons.ChevronLeft, tint = RiffColors.white)
+                    }
+                    RiffText("Settings", style = RiffText.sectionHeading, color = RiffColors.white)
+                }
+                SettingsTile.entries.forEach { tile ->
+                    val selected = tile == activeTile
+                    val shape = RoundedCornerShape(10.dp)
+                    Row(
+                        Modifier.fillMaxWidth().clip(shape)
+                            .then(
+                                if (selected) Modifier.background(Color.White.copy(alpha = 0.12f), shape)
+                                    .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+                                else Modifier
+                            )
+                            .riffClickable(focusShape = shape, role = Role.Button, label = tile.label) { onSelect(tile.section) }
+                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                            .testTag("settings_rail:${tile.label}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        RiffIcon(
+                            settingsTileIcon(tile),
+                            tint = if (selected) LocalAccent.current else RiffColors.muted,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        RiffText(
+                            tile.short,
+                            style = if (selected) RiffText.rowTitle else RiffText.body,
+                            color = if (selected) RiffColors.white else RiffColors.white.copy(alpha = 0.72f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            val accountShape = RoundedCornerShape(12.dp)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp).clip(accountShape)
+                    .background(Color.White.copy(alpha = 0.045f), accountShape)
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), accountShape)
+                    .riffClickable(focusShape = accountShape, role = Role.Button, label = "Account settings", onClick = onAccount)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AccountPortrait(account, Modifier.size(28.dp))
+                Column(Modifier.weight(1f)) {
+                    RiffText(
+                        when (account) {
+                            is AccountState.SignedIn -> account.profile.name
+                            is AccountState.Expired -> account.profile?.name ?: "Account"
+                            else -> "Account"
+                        },
+                        style = RiffText.subtitle,
+                        color = RiffColors.white,
+                        maxLines = 1,
+                    )
+                    RiffText(
+                        when (account) {
+                            is AccountState.SignedIn -> "YouTube Music"
+                            is AccountState.Expired -> "Sign in again"
+                            else -> "Guest"
+                        },
+                        style = RiffText.subtitle,
+                        color = RiffColors.muted,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.08f)))
+    }
 }

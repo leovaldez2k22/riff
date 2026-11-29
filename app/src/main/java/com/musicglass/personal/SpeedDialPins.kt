@@ -34,11 +34,17 @@ private val PIN_VIDEO = PLAYABLE_ID
 private val PIN_PAGE = Regex("[A-Za-z0-9_-]{1,128}")
 private val PIN_ID = Regex("[A-Za-z0-9_-]{1,64}")
 
+internal fun syncablePinArtwork(card: ProviderHomeCard): String? {
+    exportableArtwork(card.artworkUrl)?.let { return it }
+    card.artworkUrl?.substringBefore('?')?.substringBefore('#')?.let(::exportableArtwork)?.let { return it }
+    return card.videoId?.takeIf(PIN_VIDEO::matches)?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+}
+
 /** A pin as a line of the local data file (LocalDataTransfer). Artwork only from the provider's image hosts. */
 internal fun pinRecord(card: ProviderHomeCard): org.json.JSONObject = org.json.JSONObject().put("t", "pin")
     .put("title", card.title.take(180)).put("subtitle", card.subtitle.take(180)).put("kind", card.kind.name).also { o ->
         card.videoId?.let { o.put("id", it) }; card.browseId?.let { o.put("browse", it) }
-        exportableArtwork(card.artworkUrl)?.let { o.put("artwork", it) }
+        syncablePinArtwork(card)?.let { o.put("artwork", it) }
         card.artistId?.takeIf(PIN_ID::matches)?.let { o.put("artistId", it) }
         card.albumId?.takeIf(PIN_ID::matches)?.let { o.put("albumId", it) }
         if (card.album.isNotBlank()) o.put("album", card.album.take(180))
@@ -49,7 +55,10 @@ internal fun parsePinRecord(o: org.json.JSONObject): ProviderHomeCard? {
     fun text(name: String, max: Int = 180) = (o.opt(name) as? String).orEmpty().take(max)
     val video = text("id", 32).takeIf(PIN_VIDEO::matches); val page = text("browse", 200).takeIf(PIN_PAGE::matches)
     if (video == null && page == null) return null
-    return ProviderHomeCard(text("title"), text("subtitle"), exportableArtwork(o.opt("artwork") as? String), video, page,
+    val art = exportableArtwork(o.opt("artwork") as? String)
+        ?: (o.opt("artwork") as? String)?.substringBefore('?')?.substringBefore('#')?.let(::exportableArtwork)
+        ?: video?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+    return ProviderHomeCard(text("title"), text("subtitle"), art, video, page,
         enumValues<CatalogKind>().firstOrNull { it.name == text("kind", 16) } ?: if (video != null) CatalogKind.Song else CatalogKind.Playlist,
         text("artistId", 64).takeIf(PIN_ID::matches), text("albumId", 64).takeIf(PIN_ID::matches), text("album"))
 }

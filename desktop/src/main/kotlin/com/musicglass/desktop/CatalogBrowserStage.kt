@@ -95,7 +95,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
     }
 }
 }
-internal fun ProviderHomeCard.song(owner:String=Scopes.GUEST)=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=owner,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl,isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live,isVideo=musicVideo,trackNumber=trackNumber)
+internal fun ProviderHomeCard.song(owner:String=Scopes.GUEST)=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=owner,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl?:videoId?.let(::providerArtworkUrl),isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live,isVideo=musicVideo,trackNumber=trackNumber)
 
 /** Only known collection endpoints get detail layouts. Moods, charts and paged search stay browse pages. */
 internal fun providerDetailKind(request:DesktopCommand.BrowseProvider):String?=when {

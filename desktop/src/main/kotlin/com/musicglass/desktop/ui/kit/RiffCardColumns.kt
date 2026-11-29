@@ -36,25 +36,22 @@ internal class RiffCardColumnsScope {
 internal fun cardColumnCount(width: Float, minColumn: Float, gap: Float): Int =
     ((width + gap) / (minColumn + gap)).toInt().coerceAtLeast(1)
 
-private val SETTINGS_LIST_MAX_WIDTH = 820.dp
-
 /**
- * Clean, borderless single-column settings scroll with hairline dividers between sections so short and tall groups
- * never leave empty column voids beside each other.
+ * Clean settings scroll container: uses full available pane width cleanly (the studio benches inside manage their own
+ * balanced horizontal 2-column partitioning and frosted glass framing with zero empty voids).
  */
 @Composable internal fun RiffCardColumns(minColumn: Dp, modifier: Modifier = Modifier, gap: Dp = RiffSpace.block,
     maxColumns: Int = 2, content: RiffCardColumnsScope.() -> Unit) {
     val clearance = LocalPageBottomClearance.current
     val entries = RiffCardColumnsScope().apply(content).entries
     CompositionLocalProvider(LocalPageBottomClearance provides RiffDesktop.zero) {
-        Column(modifier.fillMaxSize().riffEdgeFade().riffVerticalScroll(rememberScrollState()).padding(bottom = clearance)) {
-            Column(Modifier.fillMaxWidth().widthIn(max = SETTINGS_LIST_MAX_WIDTH)) {
+        Column(
+            modifier.fillMaxSize().riffEdgeFade().riffVerticalScroll(rememberScrollState())
+                .padding(bottom = clearance),
+        ) {
+            Column(Modifier.widthIn(max = 1040.dp).fillMaxWidth()) {
                 entries.forEachIndexed { index, entry ->
-                    if (index > 0) {
-                        Spacer(Modifier.height(RiffSpace.item))
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(RiffColors.white.copy(alpha = 0.08f)))
-                        Spacer(Modifier.height(RiffSpace.item))
-                    }
+                    if (index > 0) Spacer(Modifier.height(14.dp))
                     key(entry.key ?: "section:$index") {
                         Box(Modifier.fillMaxWidth()) { entry.content() }
                     }

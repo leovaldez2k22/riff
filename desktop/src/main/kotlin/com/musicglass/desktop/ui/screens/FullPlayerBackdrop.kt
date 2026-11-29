@@ -2,6 +2,8 @@ package com.musicglass.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -15,16 +17,49 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+internal data class PreparedPlayerBackdrop(val blurred: ImageBitmap, val edgeLightness: Float)
+
+/** Small LRU cache keyed by artwork identity so reopening the Full Player is 0ms on frame 0. */
+private object PlayerBackdropCache {
+    private val map = object : LinkedHashMap<ImageBitmap, PreparedPlayerBackdrop>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ImageBitmap, PreparedPlayerBackdrop>?): Boolean = size > 8
+    }
+    fun get(image: ImageBitmap): PreparedPlayerBackdrop? = synchronized(map) { map[image] }
+    fun put(image: ImageBitmap, value: PreparedPlayerBackdrop) = synchronized(map) { map[image] = value }
+}
+
 /**
- * Pre-blur the cover once into a small smooth bitmap (3-pass separable box blur on a 128px square) so Full Player
- * open/close and live playback never run a full-window 1080p GPU/CPU Gaussian blur every frame.
+ * Compute BOTH the pre-blurred backdrop bitmap and its right-edge lightness off the UI thread on [Dispatchers.Default],
+ * caching by [image] identity so opening or reopening the Full Player never stalls frame 0 with GPU readPixels().
  */
 @Composable
-internal fun rememberBlurredPlayerArtwork(image: ImageBitmap?): ImageBitmap? = remember(image) {
-    image?.let(::preblurArtworkBitmap)
+internal fun rememberPreparedPlayerBackdrop(image: ImageBitmap?): PreparedPlayerBackdrop? {
+    val cached = remember(image) { image?.let(PlayerBackdropCache::get) }
+    val prepared by produceState(initialValue = cached, key1 = image) {
+        if (image == null) { value = null; return@produceState }
+        PlayerBackdropCache.get(image)?.let { value = it; return@produceState }
+        value = withContext(Dispatchers.Default) {
+            val result = preparePlayerBackdrop(image)
+            PlayerBackdropCache.put(image, result)
+            result
+        }
+    }
+    return prepared
 }
+
+internal fun preparePlayerBackdrop(image: ImageBitmap, side: Int = 96, radius: Int = 9): PreparedPlayerBackdrop {
+    val blurred = preblurArtworkBitmap(image, side = side, radius = radius)
+    val lightness = runCatching { image.edgeLightness() }.getOrDefault(0f)
+    return PreparedPlayerBackdrop(blurred, lightness)
+}
+
+@Composable
+internal fun rememberBlurredPlayerArtwork(image: ImageBitmap?): ImageBitmap? =
+    rememberPreparedPlayerBackdrop(image)?.blurred
 
 internal fun preblurArtworkBitmap(image: ImageBitmap, side: Int = 128, radius: Int = 11): ImageBitmap {
     val w = side.coerceAtLeast(16)

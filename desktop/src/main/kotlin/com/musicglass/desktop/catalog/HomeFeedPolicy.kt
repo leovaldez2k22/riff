@@ -109,7 +109,7 @@ internal fun decodeSpeedDialPins(value:JsonElement?):List<ProviderHomeCard> =(va
     val video=text("video").takeIf{it.matches(Regex("[A-Za-z0-9_-]{11}"))}
     val browse=text("browse").takeIf{it.matches(Regex("[A-Za-z0-9_-]{1,300}"))}
     if(video==null&&browse==null)return@mapNotNull null
-    ProviderHomeCard(text("title").take(300),text("subtitle").take(300),text("art").takeIf{it.startsWith("https://")&&it.length<=4096},video,browse,
+    ProviderHomeCard(text("title").take(300),text("subtitle").take(300),text("art").takeIf{it.startsWith("https://")&&it.length<=4096}?:video?.let(::providerArtworkUrl),video,browse,
         CatalogKind.entries.firstOrNull{it.name==text("kind")}?:if(video!=null)CatalogKind.Song else CatalogKind.Playlist,
         text("artist").takeIf{it.isNotBlank()},text("albumId").takeIf{it.isNotBlank()},text("album").take(300),
         // DESK-HOST-02: `jsonPrimitive` throws for an object or array, and this field was the one decode not wrapped

@@ -167,7 +167,9 @@ internal fun RiffFullPlayer(
     }
     val motion = LocalMotionPolicy.current
     val artwork = state.artwork ?: rememberTrackArtworkBitmap(state.track)
-    val blurredArtwork = rememberBlurredPlayerArtwork(artwork)
+    val preparedBackdrop = rememberPreparedPlayerBackdrop(artwork)
+    val blurredArtwork = preparedBackdrop?.blurred
+    val edgeLight = preparedBackdrop?.edgeLightness ?: 0f
     val coverOpacity = rememberTrackArtworkOpacity(artwork)
     val tone by animateColorAsState(
         state.track.dominantColor.readableTone(),
@@ -232,8 +234,7 @@ internal fun RiffFullPlayer(
                      }
                  }.background(tone)) {
                      Box(Modifier.matchParentSize().playerArtworkBackdrop(blurredArtwork, coverOpacity, splitPx))
-                     val light = remember(artwork) { artwork?.let { runCatching { it.edgeLightness() }.getOrDefault(0f) } ?: 0f }
-                     Box(Modifier.matchParentSize().playerArtworkScrim(splitPx, coverOpacity, light))
+                     Box(Modifier.matchParentSize().playerArtworkScrim(splitPx, coverOpacity, edgeLight))
                  }
                 // The square's final place, reported by an invisible spacer, for the morph's target and the fade.
                 Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
@@ -1241,6 +1242,7 @@ internal fun playerArtworkRect(from: Rect, to: Rect, progress: Float): Rect {
 internal fun RiffPlayerHost(
     snapshot: HostSnapshot, position: State<Long>, dispatch: HostCommandSink, modifier: Modifier = Modifier,
     overlayBackdrop: RiffBackdrop = rememberRiffBackdrop(),
+    coverOut: MutableFloatState? = null,
     content: @Composable () -> Unit,
 ) {
     val motion = LocalMotionPolicy.current
@@ -1254,10 +1256,25 @@ internal fun RiffPlayerHost(
     val projected = snapshot.projectedPhoneOutput()?.takeIf { snapshot.playerPanel == PlayerPanel.Lyrics }
     val output = projected ?: snapshot.remotePhoneOutput()
     val playerPosition = rememberRemotePhonePosition(output, snapshot.remoteSeek, position)
+    // Pre-warm the current song's blurred backdrop off-thread while closed so opening the player has 0ms frame-0 stall.
+    val prewarmTrack = (output?.track ?: snapshot.currentTrack).takeIf { inMain && it.id.isNotBlank() }
+    val prewarmArtwork = prewarmTrack?.let { rememberTrackArtworkBitmap(it) }
+    rememberPreparedPlayerBackdrop(prewarmArtwork)
     LaunchedEffect(open, inMain, motion.reduced) {
         if (open) {
+            val wasHidden = !present
             present = true
-            if (motion.reduced) progress.snapTo(1f) else progress.animateTo(1f, GlassMotion.player(open = true, motion))
+            if (motion.reduced) {
+                progress.snapTo(1f)
+            } else {
+                // Let the newly mounted overlay complete its initial layout frame before starting the animation clock
+                // so frame-0 composition never eats the first 200ms of the open transition.
+                if (wasHidden) {
+                    progress.snapTo(0f)
+                    withFrameNanos {}
+                }
+                progress.animateTo(1f, GlassMotion.player(open = true, motion))
+            }
         } else if (!inMain) {
             progress.snapTo(0f)
             present = false
@@ -1268,6 +1285,11 @@ internal fun RiffPlayerHost(
     }
     val presentState = rememberUpdatedState(present && inMain)
     val coverState = remember(progress) { derivedStateOf { if (presentState.value) progress.value else 0f } }
+    if (coverOut != null) {
+        LaunchedEffect(coverOut, coverState) {
+            snapshotFlow { coverState.value }.collect { coverOut.floatValue = it }
+        }
+    }
     val density = LocalDensity.current
     val depthShiftPx = with(density) { 16.dp.toPx() }
     CompositionLocalProvider(LocalPlayerBarArtwork provides barArtwork, LocalPlayerCover provides coverState) {

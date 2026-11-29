@@ -59,7 +59,10 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
     var revision by remember { mutableIntStateOf(0) }
     val syncEnabled = remember(revision, storeChanges) { store.isSyncEnabled() }
     val paired = remember(revision, storeChanges) { store.laptops() }
-    // Pairing: with a found laptop, or at a typed address (plan 1.5).
+    // Pairing: one-tap with a found laptop, or 8-digit code fallback / typed address (plan 1.5).
+    var oneTap by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var oneTapCode by remember { mutableStateOf<String?>(null) }
+    var oneTapProblem by remember { mutableStateOf<String?>(null) }
     var pairing by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var pairingName by remember { mutableStateOf("") }
     var askAddress by remember { mutableStateOf(false) }
@@ -83,6 +86,64 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
     LaunchedEffect(Unit) { delay(10_000); searchedLong = true }
 
     fun closePairing() { pairing = null; code = ""; problem = null }
+
+    oneTap?.let { (host, port) ->
+        LaunchedEffect(host, port) {
+            oneTapCode = null
+            oneTapProblem = null
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    Result.success(WifiSyncPhone.pairOneTap(store, host, port, onCode = { sas -> oneTapCode = sas }))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+            result.onSuccess { laptop ->
+                uiHaptic(HapticCue.Confirm)
+                oneTap = null
+                oneTapCode = null
+                revision++
+                onNotice(string(R.string.wifi_sync_paired, laptop.name))
+            }.onFailure { err ->
+                uiHaptic(HapticCue.Reject)
+                oneTapProblem = wifiSyncProblem(err)
+            }
+        }
+        FrostedAlertDialog(
+            onDismissRequest = { oneTap = null; oneTapCode = null; oneTapProblem = null },
+            title = { Text(string(R.string.wifi_sync_pair_title, pairingName)) },
+            text = {
+                Column {
+                    val err = oneTapProblem
+                    val sas = oneTapCode
+                    when {
+                        err != null -> Text(err, color = Pink, modifier = Modifier.testTag("wifi_sync_onetap_problem"))
+                        sas != null -> Text(
+                            "Click Allow on $pairingName to connect.\n\nMatch code: $sas",
+                            modifier = Modifier.testTag("wifi_sync_onetap_code"),
+                        )
+                        else -> Text("Connecting to $pairingName…")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    modifier = Modifier.testTag("wifi_sync_use_code"),
+                    onClick = {
+                        oneTap = null; oneTapCode = null; oneTapProblem = null
+                        pairing = host to port
+                    },
+                ) { Text("Use 8-digit code") }
+            },
+            dismissButton = {
+                TextButton(onClick = { oneTap = null; oneTapCode = null; oneTapProblem = null }) {
+                    Text(string(R.string.cancel))
+                }
+            },
+        )
+    }
 
     pairing?.let { (host, port) ->
         FrostedAlertDialog(onDismissRequest = { if (!busy) closePairing() },
@@ -207,8 +268,8 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
                 val unpaired = found.filter { f -> paired.none { it.id == f.id } }
                 if (unpaired.isEmpty()) BentoHelp(string(if (searchedLong) R.string.wifi_sync_none_found else R.string.wifi_sync_looking))
                 unpaired.forEach { laptop ->
-                    SettingsLinkRow(laptop.name, laptop.host, Icons.Rounded.Computer, "wifi_sync_found_${laptop.service}") {
-                        uiHaptic(); pairingName = laptop.name; pairing = laptop.host to laptop.port
+                    SettingsLinkRow(laptop.name, "Tap to connect · ${laptop.host}", Icons.Rounded.Computer, "wifi_sync_found_${laptop.service}") {
+                        uiHaptic(); pairingName = laptop.name; oneTap = laptop.host to laptop.port
                     }
                 }
                 SettingsLinkRow(string(R.string.wifi_sync_by_address), null, Icons.Rounded.Lan, "wifi_sync_by_address") { uiHaptic(); askAddress = true }

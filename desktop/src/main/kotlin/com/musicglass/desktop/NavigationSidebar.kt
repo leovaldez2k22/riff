@@ -125,8 +125,9 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                     val target = item?.let { row -> bounds[selectedKey]?.let { seen -> sidebarLensTarget(seen.left - listOrigin.x,
                         seen.right - listOrigin.x, row.offset, row.size) } }
                     if (target != null) {
-                        // While the list scrolls the lens must stay on its row rather than glide after it.
-                        RiffSidebarLens(listOf(target), 0, snap = listState.isScrollInProgress)
+                        // Snap during list scroll OR sidebar width transition so the selection pill never trails behind.
+                        val resizing = narrowProgress > 0.001f && narrowProgress < 0.999f
+                        RiffSidebarLens(listOf(target), 0, snap = listState.isScrollInProgress || resizing)
                     }
                     RiffLazyColumn(Modifier.fillMaxWidth(), state = listState, wrapHeight = true,
                         verticalArrangement = Arrangement.spacedBy(RiffDesktop.microInset)) {

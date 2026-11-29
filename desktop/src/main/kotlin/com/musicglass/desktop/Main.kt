@@ -420,17 +420,21 @@ fun main(rawArgs: Array<String>) {
                     val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
                     Box(Modifier.fillMaxSize().padding(overhang)) {
                         val fullPlayerBackdrop = rememberRiffBackdrop()
+                        val playerCover = remember { mutableFloatStateOf(if (hostSnapshot.playerOpen) 1f else 0f) }
+                        val playerOverlayActive by remember(hostSnapshot.playerOpen, hostSnapshot.windowMode) {
+                            derivedStateOf { hostSnapshot.windowMode == WindowMode.Main && (hostSnapshot.playerOpen || playerCover.floatValue > 0.15f) }
+                        }
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
                         // R4.8: the full player is an overlay inside this host, below the gradient and the caption buttons.
                         CompositionLocalProvider(LocalWindowDragArea provides { m -> WindowDraggableArea(m) { Box(Modifier.fillMaxSize()) } }) {
-                        RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop) {
+                        RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop, coverOut = playerCover) {
                         Column(Modifier.fillMaxSize()) {
                             // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
                             DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
                         }
                         }
                         }
-                        val activeBackdrop = if (hostSnapshot.playerOpen && hostSnapshot.windowMode == WindowMode.Main) {
+                        val activeBackdrop = if (playerOverlayActive) {
                             fullPlayerBackdrop
                         } else {
                             LocalRiffBackdrop.current
@@ -444,13 +448,13 @@ fun main(rawArgs: Array<String>) {
                         if (hostSnapshot.windowMode == WindowMode.Main) {
                         // Owner, 20 November: on album, playlist and artist pages there is no band at all; the page runs
                         // under the top bar. Elsewhere, and over the full player, the black band stays.
-                        val pageUnder = topBarTone.color != null && !hostSnapshot.playerOpen
-                        TopBarFadeBand(hostSnapshot.playerOpen, pageUnder)
+                        val pageUnder = topBarTone.color != null && !playerOverlayActive
+                        TopBarFadeBand(playerOverlayActive, pageUnder)
                         TitleBar(
                             TitleBarState(hostSnapshot.windowMode != WindowMode.Main,
                                 windowState.placement == WindowPlacement.Maximized,
                                 canGoBack = hostSnapshot.canNavigateBack, canGoForward = hostSnapshot.canNavigateForward,
-                                playerOpen = hostSnapshot.playerOpen, pageUnder = pageUnder),
+                                playerOpen = playerOverlayActive, pageUnder = pageUnder),
                             onCaption = { action -> when (action) {
                                 CaptionAction.RestoreMain -> host.dispatch(DesktopCommand.ShowMain)
                                 CaptionAction.Minimize -> windowState.isMinimized = true

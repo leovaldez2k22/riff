@@ -200,10 +200,10 @@ class SettingsHomeTest {
     @Test fun aSectionHasBackItsTitleAndChipsToTheOthers() = withPage { r ->
         r.settle(); r.click(r.tagged("settings_tile:Lyrics") ?: error("Lyrics")); r.settle(100)
         val back = r.described("Back to Settings") ?: error("the back button")
-        val title = r.text("Lyrics") ?: error("the section title")
+        val title = r.tagged("settings_section_title") ?: r.text("Lyrics") ?: error("the section title")
         assertTrue(abs(back.boundsInRoot.center.y - title.boundsInRoot.center.y) <= 12f, "back and title share a row")
-        r.click(r.text("Privacy") ?: error("the Privacy chip: ${r.scene.renderedText()}")); r.settle(100)
-        assertTrue(r.text("Library & privacy") != null, "the chip jumps to that section")
+        r.click(r.text("Privacy") ?: error("the Privacy rail/chip: ${r.scene.renderedText()}")); r.settle(100)
+        assertTrue(r.text("Library & privacy") != null, "the rail/chip jumps to that section")
         r.click(r.described("Back to Settings") ?: error("the back button again")); r.settle(100)
         assertTrue(r.tagged("settings_tile:Sound") != null, "back returns to the tiles")
     }
