@@ -27,8 +27,8 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-private const val DESKTOP_STARTUP_DURATION_MS = 1150
-private const val DESKTOP_WAVE_ARRIVAL_MS = 740
+private const val DESKTOP_STARTUP_DURATION_MS = 580
+private const val DESKTOP_WAVE_ARRIVAL_MS = 420
 private const val STARTUP_MAX_FRAME_STEP_NANOS = 25_000_000L
 
 /** Keep the wave visible across delayed paints while preserving its timing at ordinary refresh rates. */
@@ -220,18 +220,13 @@ internal fun DesktopStartupOverlay(
     val latestWaitForShell by rememberUpdatedState(waitForShell)
     val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
     LaunchedEffect(Unit) {
-        // Wait two frames so the freshly shown native Skia swapchain finishes initial presentation before t = 0.
-        withFrameNanos { }
-        withFrameNanos { }
+        // The phase clock uses the first frame as its origin.
         val arrival = DESKTOP_WAVE_ARRIVAL_MS.toFloat() / DESKTOP_STARTUP_DURATION_MS
         animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS) { reveal.floatValue = it * arrival }
         if (latestWaitForShell) {
             latestOnWaveArrived()
             snapshotFlow { latestShellLaidOut.value }.first { it }
-            // Let Skia finish first-frame rasterization of the workspace + glass shaders behind the settled logo.
-            withFrameNanos { }
-            withFrameNanos { }
-        } else {
+            // Keep the settled mark over the workspace for one frame before the dissolve.
             withFrameNanos { }
         }
         animateDesktopStartupPhase(DESKTOP_STARTUP_DURATION_MS - DESKTOP_WAVE_ARRIVAL_MS) {
