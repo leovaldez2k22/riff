@@ -271,7 +271,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                             modifier = Modifier
                                 .size(RiffQueuePanel.art)
                                 .clip(RoundedCornerShape(RiffDesktop.smallRadius))
-                                .trackArtwork(track)
+                                .trackArtwork(track, requestPixels = 96)
                         )
                         Spacer(Modifier.width(RiffQueuePanel.rowGap))
                         Column(Modifier.weight(1f).riffSongDragSource(track)) {

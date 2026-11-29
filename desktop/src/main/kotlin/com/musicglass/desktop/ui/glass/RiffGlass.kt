@@ -30,6 +30,11 @@ private val LIGHTWEIGHT_GLASS_ROLES = setOf(
     RiffGlassRole.Control,
 )
 
+private val GLASS_HIGHLIGHT_PROVIDER: () -> Highlight = { Highlight.Default }
+private val DOCK_POPUP_SHADOW_PROVIDER: () -> Shadow = { Shadow(radius = 8.dp, color = Color.Black.copy(alpha = 0.22f)) }
+private val CONTROL_SHADOW_PROVIDER: () -> Shadow = { Shadow(radius = 4.dp, color = Color.Black.copy(alpha = 0.10f)) }
+private val CARD_INNER_SHADOW_PROVIDER: () -> InnerShadow = { InnerShadow(radius = 3.dp, alpha = 0.18f) }
+
 /**
  * Lag fix #8: under Frost / Reduced, high-count cards, chips, pills, fields and controls use lightweight
  * tinted + rimmed surfaces instead of per-node backdrop blur/lens shaders. Dock, Popup and Chrome keep backdrop glass.
@@ -98,20 +103,23 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     val lensSpec = glassLensFor(role, style)
     val blurDp = glassBlurFor(role, style)
     val overlay = tint ?: spec.tint?.copy(alpha = spec.tintAlpha)
+    val shapeProvider = remember(shape) { { shape } }
+    val shadowProvider = when (role) {
+        RiffGlassRole.Popup, RiffGlassRole.Dock -> DOCK_POPUP_SHADOW_PROVIDER
+        RiffGlassRole.Control -> CONTROL_SHADOW_PROVIDER
+        else -> null
+    }
+    val innerShadowProvider = when (role) {
+        RiffGlassRole.Card, RiffGlassRole.Chip, RiffGlassRole.Control -> CARD_INNER_SHADOW_PROVIDER
+        else -> null
+    }
     // Start a fresh drawing modifier: using the extension receiver here repeats its padding/size chain.
     val glass = Modifier.drawBackdrop(
         backdrop = layer,
-        shape = { shape },
-        highlight = { Highlight.Default },
-        shadow = when (role) {
-            RiffGlassRole.Popup, RiffGlassRole.Dock -> { { Shadow(radius = 8.dp, color = Color.Black.copy(alpha = 0.22f)) } }
-            RiffGlassRole.Pill, RiffGlassRole.Control -> { { Shadow(radius = 4.dp, color = Color.Black.copy(alpha = 0.10f)) } }
-            else -> null
-        },
-        innerShadow = when (role) {
-            RiffGlassRole.Card, RiffGlassRole.Chip, RiffGlassRole.Control -> { { InnerShadow(radius = 3.dp, alpha = 0.18f) } }
-            else -> null
-        },
+        shape = shapeProvider,
+        highlight = GLASS_HIGHLIGHT_PROVIDER,
+        shadow = shadowProvider,
+        innerShadow = innerShadowProvider,
         effects = {
             vibrancy()
             blur(blurDp * density)

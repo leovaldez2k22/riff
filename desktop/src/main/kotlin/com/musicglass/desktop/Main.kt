@@ -207,6 +207,16 @@ fun main(rawArgs: Array<String>) {
                 alwaysOnTop = hostSnapshot.isAlwaysOnTop,
                 undecorated = true
             ) {
+                val isWindowsOs = remember { System.getProperty("os.name").startsWith("Windows") }
+                // ComposeWindow's built-in UndecoratedWindowResizer paints 8dp resize cursor strips around all edges
+                // even when maximized, bypassing WindowsChrome's WM_NCHITTEST. Zero it out on Windows (where
+                // WindowsChrome owns native floating resize) and whenever maximized on any OS.
+                SideEffect {
+                    window.undecoratedResizerThickness = undecoratedResizerThicknessFor(
+                        isWindows = isWindowsOs,
+                        maximized = windowState.placement == WindowPlacement.Maximized,
+                    )
+                }
                 LaunchedEffect(iconDesign, iconPreset) {
                     window.iconImages = AppIcon.windowImages(iconDesign, iconPreset)
                 }
@@ -289,12 +299,16 @@ fun main(rawArgs: Array<String>) {
                                 it.maximizeBounds = maximizeBounds.get()
                                 it.captionBounds = captionBounds.get()
                                 it.controlsBounds = controlsBounds.get()
+                                it.isMaximizedHint = windowState.placement == WindowPlacement.Maximized
                             }
                             nativeChrome = chrome
                             osCoordinator.bind(com.sun.jna.Pointer.nativeValue(com.sun.jna.Native.getWindowPointer(window)))
                         }
                     }
                     onDispose { disposed = true; chrome?.close(); nativeChrome = null }
+                }
+                LaunchedEffect(nativeChrome, windowState.placement) {
+                    nativeChrome?.isMaximizedHint = windowState.placement == WindowPlacement.Maximized
                 }
 
                 // Audit F2: leaving the main window drops the title bar's native regions; the title bar reports them

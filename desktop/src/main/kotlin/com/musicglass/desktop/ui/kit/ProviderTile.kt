@@ -46,22 +46,26 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
             dispatch(DesktopCommand.AccountWrite(AccountWriteAction.NotInterested(NotInterestedEntry(card.key(),card.title,card.subtitle,card.artworkUrl,song=false),
                 token,host?.snapshot?.accountToken)))}})
     RiffProviderCardContextMenu(card,extraActions=extra,owner=owner) {
+        val density=androidx.compose.ui.platform.LocalDensity.current
         val action={if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song(owner)))else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it,accountScope=owner.takeIf{scope->scope.startsWith("account_")}))};Unit}
         // Owner, 21 November 2026 (Home markup, change 6): Quick picks as the phone's rows, artwork beside two lines.
         if(pick)Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffHome.pickArtCorner)).riffClickable(label=card.title,onClick=action)
             .semantics{contentDescription=card.title}.testTag("pick:${card.title}"),
             horizontalArrangement=Arrangement.spacedBy(RiffHome.pickTextGap),verticalAlignment=Alignment.CenterVertically) {
+            val pickPixels=remember(density.density){artworkRequestPixels(with(density){RiffHome.pickArt.toPx()})}
             Box(Modifier.size(RiffHome.pickArt).clip(RoundedCornerShape(RiffHome.pickArtCorner))
-                .background(RiffColors.white.copy(alpha=RiffHome.placeholder)).trackArtwork(card.song(owner)))
+                .background(RiffColors.white.copy(alpha=RiffHome.placeholder)).trackArtwork(card.song(owner),pickPixels))
             Column(Modifier.weight(1f)){
                 RiffText(card.title)
                 RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted)
             }
         }
         else if(compact)Row(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).riffClickable(label=card.title,onClick=action).padding(RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
-            Box(Modifier.size(RiffSpace.listArtwork).clip(RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song(owner)))
+            val listPixels=remember(density.density){artworkRequestPixels(with(density){RiffSpace.listArtwork.toPx()})}
+            Box(Modifier.size(RiffSpace.listArtwork).clip(RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song(owner),listPixels))
             Column(Modifier.weight(1f)){RiffText(card.title);RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted)}
         }else {
+            val tilePixels=remember(density.density,size){artworkRequestPixels(with(density){size.toPx()})}
             val interaction=remember{MutableInteractionSource()}
             val hovered by interaction.collectIsHoveredAsState()
             val shown=hovered||forcedHover
@@ -84,7 +88,7 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                     .testTag(if(round) "tile_artwork_round:${card.title}" else "tile_artwork:${card.title}")) {
                     Box(Modifier.matchParentSize().then(if(surfaces!=null)Modifier.kyantBackdropSource(surfaces.parts[0])else Modifier)) {
                         Box(Modifier.matchParentSize().background(RiffColors.white.copy(alpha=RiffHome.placeholder)))
-                        Box(Modifier.matchParentSize().trackArtwork(card.song(owner)))
+                        Box(Modifier.matchParentSize().trackArtwork(card.song(owner),tilePixels))
                         if(shown)Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=RiffHome.hoverDarken)))
                     }
                     // R4.13 (G25): a live station or video carries the phone's solid pink LIVE badge.

@@ -66,14 +66,7 @@ import kotlinx.coroutines.launch
         // out there while more tiles follow; the heading and arrows keep the page's margin.
         val fade=endPad>RiffDesktop.zero&&state.canScrollForward
         RiffLazyRow(Modifier.fillMaxWidth().height(height + if(!labels)RiffDesktop.zero else if(large||titleStyle!=null)RiffHome.tileLabelBlockLarge else RiffHome.tileLabelBlock)
-            .then(if(fade)Modifier.railFade() else Modifier).onPointerEvent(PointerEventType.Scroll){event->
-            // Shift + wheel scrolls the shelf; a plain vertical wheel still scrolls the page.
-            val scroll=event.changes.firstOrNull()?.scrollDelta?:return@onPointerEvent
-            val step=if(scroll.y!=0f)scroll.y else scroll.x
-            if(step!=0f&&event.keyboardModifiers.isShiftPressed){
-                event.changes.forEach{it.consume()};scope.launch{state.scrollBy(step)}
-            }
-        },state=state,contentPadding=PaddingValues(end=endPad),horizontalArrangement=Arrangement.spacedBy(if(large)RiffHome.tileGap else RiffSpace.block),
+            .then(if(fade)Modifier.railFade() else Modifier),state=state,contentPadding=PaddingValues(end=endPad),horizontalArrangement=Arrangement.spacedBy(if(large)RiffHome.tileGap else RiffSpace.block),
             scrollbar=false,content=content)
     }
 }

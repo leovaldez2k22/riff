@@ -1,10 +1,15 @@
-@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class, androidx.compose.ui.InternalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
 import com.musicglass.desktop.sync.DesktopSyncStore
 import kotlinx.serialization.json.Json
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -109,6 +114,83 @@ class ScreenAcceptanceRound2Test {
             }
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun undecoratedResizerIsZeroedOnWindowsAndWhenMaximized() {
+        assertEquals(0f, undecoratedResizerThicknessFor(isWindows = true, maximized = false).value)
+        assertEquals(0f, undecoratedResizerThicknessFor(isWindows = true, maximized = true).value)
+        assertEquals(0f, undecoratedResizerThicknessFor(isWindows = false, maximized = true).value)
+        assertTrue(undecoratedResizerThicknessFor(isWindows = false, maximized = false).value > 0f)
+    }
+
+    @Test
+    fun smoothScrollMathIsFrameRateIndependentAndDistinguishesTrackpadFromWheel() {
+        // Discrete mouse wheel rotations are whole integers; trackpads emit fractional rotations.
+        assertTrue(isDiscreteWheelEvent(null))
+        assertTrue(isDiscreteWheelEvent(1.0))
+        assertTrue(isDiscreteWheelEvent(-2.0))
+        assertFalse(isDiscreteWheelEvent(0.0))
+        assertFalse(isDiscreteWheelEvent(0.125))
+        assertFalse(isDiscreteWheelEvent(-0.37))
+
+        // Exponential smoothing covers the same distance over 16.6ms (1x60Hz) as over 2x8.3ms (2x120Hz).
+        val rem = 120f
+        val oneFrame60 = smoothScrollStep(rem, 1f / 60f)
+        val first120 = smoothScrollStep(rem, 1f / 120f)
+        val second120 = smoothScrollStep(rem - first120, 1f / 120f)
+        assertEquals(oneFrame60, first120 + second120, 0.05f, "60Hz and 120Hz should travel identically in the same wall time")
+        assertTrue(oneFrame60 in 15f..35f, "Single 60Hz frame should ease smoothly rather than jump all at once: $oneFrame60")
+
+        // Momentum scales up cleanly on rapid notches and caps at max.
+        assertEquals(1f, wheelMomentumMultiplier(1), 0.001f)
+        assertTrue(wheelMomentumMultiplier(3) > wheelMomentumMultiplier(1))
+        assertTrue(wheelMomentumMultiplier(10) <= 1.46f)
+    }
+
+    @Test
+    fun smoothWheelScrollAdvancesRiffLazyColumnAcrossFrames() = withOffscreenUi { ui ->
+        val state = androidx.compose.foundation.lazy.LazyListState()
+        val scene = androidx.compose.ui.ImageComposeScene(400, 300, androidx.compose.ui.unit.Density(1f), ui) {
+            RiffTheme(reducedMotion = false) {
+                RiffLazyColumn(
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                    state = state,
+                ) {
+                    items(40) { index ->
+                        androidx.compose.foundation.layout.Box(
+                            androidx.compose.ui.Modifier.fillMaxWidth().height(48.dp)
+                        ) { RiffText("Row $index") }
+                    }
+                }
+            }
+        }
+        try {
+            repeat(4) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); scene.render(it * 16_000_000L).close() }
+            assertEquals(0, state.firstVisibleItemIndex)
+            assertEquals(0, state.firstVisibleItemScrollOffset)
+
+            // Send a discrete mouse-wheel downward notch (+1.0).
+            scene.sendPointerEvent(
+                androidx.compose.ui.input.pointer.PointerEventType.Scroll,
+                position = androidx.compose.ui.geometry.Offset(200f, 150f),
+                scrollDelta = androidx.compose.ui.geometry.Offset(0f, 1f),
+            )
+            // Step through several 16ms frames and verify the list glides smoothly past row 0.
+            var lastOffset = 0
+            var progressedFrames = 0
+            for (frame in 5..25) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                scene.render(frame * 16_000_000L).close()
+                val totalPx = state.firstVisibleItemIndex * 48 + state.firstVisibleItemScrollOffset
+                if (totalPx > lastOffset) progressedFrames++
+                lastOffset = totalPx
+            }
+            assertTrue(lastOffset >= 80, "Wheel notch should scroll smoothly (~102dp): moved ${lastOffset}px")
+            assertTrue(progressedFrames >= 4, "Smooth scroll should animate across multiple frames, got $progressedFrames")
+        } finally {
+            scene.close()
         }
     }
 }
