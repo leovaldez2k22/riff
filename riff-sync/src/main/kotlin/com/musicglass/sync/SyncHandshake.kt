@@ -24,7 +24,89 @@ private fun checkVersion(message: SyncMessage) {
 }
 
 private const val PAIR_LABEL = "riff-sync pair v1"
+private const val ONE_TAP_LABEL = "riff-sync one-tap v1"
 private const val HELLO_LABEL = "riff-sync hello v1"
+
+/** One-tap pairing request shown on the laptop for explicit Allow/Decline with a 4-digit MITM-resistant SAS code. */
+data class OneTapRequest(val phoneId: String, val phoneName: String, val sasCode: String)
+
+private fun sasCodeFrom(digest: ByteArray): String {
+    val n = ((digest[0].toInt() and 0xFF) shl 8) or (digest[1].toInt() and 0xFF)
+    return "%04d".format(n % 10_000)
+}
+
+/** Ephemeral DH + SAS transcript keys for One-Tap Pairing (user verifies the 4-digit SAS code and clicks Allow on PC). */
+private class OneTapKeys(phoneId: String, laptopId: String, x: ByteArray, y: ByteArray, k: BigInteger) {
+    private val tt = transcript(ONE_TAP_LABEL.utf8(), phoneId.utf8(), laptopId.utf8(), x, y, Spake2.encode(k))
+    private val derived = hkdf(tt, ByteArray(0), ONE_TAP_LABEL, 96)
+    val pairKey = derived.copyOfRange(0, 32)
+    private val digest = sha256(tt)
+    val sasCode: String = sasCodeFrom(digest)
+    val phoneConfirm = hmac(derived.copyOfRange(32, 64), "phone".utf8(), digest)
+    val laptopConfirm = hmac(derived.copyOfRange(64, 96), "laptop".utf8(), digest)
+}
+
+/** Phone side of One-Tap Pairing: [start] sends `pair_request`, [onOffer] yields the 4-digit SAS code + `pair_confirm`. */
+class PhoneOneTapPairing(private val me: SyncIdentity, private val random: SecureRandom = SecureRandom()) {
+    private val w0 = Spake2.password("0")
+    private val x = Spake2.scalar(random)
+    private val share = Spake2.encode(Spake2.share(x, w0, Spake2.M))
+    private var keys: OneTapKeys? = null
+    private var laptop: Pair<String, String>? = null
+
+    fun start(): SyncMessage = SyncMessage.of(
+        "pair_request", "v" to SYNC_VERSION, "oldest" to SYNC_MIN_VERSION, "id" to me.id, "name" to me.name, "share" to share,
+    )
+
+    fun onOffer(message: SyncMessage): Pair<String, SyncMessage> {
+        SyncFailure.expect(message, "pair_offer")
+        val theirs = message.bytes("share")
+        val k = Spake2.shared(Spake2.decode(theirs), x, w0, Spake2.N)
+        val laptopId = message.text("id")
+        val derived = OneTapKeys(me.id, laptopId, share, theirs, k)
+        if (!sameBytes(derived.laptopConfirm, message.bytes("confirm"))) throw SyncFailure.NotAuthentic()
+        keys = derived
+        laptop = laptopId to message.text("name")
+        return derived.sasCode to SyncMessage.of("pair_confirm", "confirm" to derived.phoneConfirm)
+    }
+
+    fun onDone(message: SyncMessage): PairedPeer {
+        SyncFailure.expect(message, "pair_done")
+        val (id, name) = laptop ?: throw SyncFailure.BadMessage("pair_done before pair_offer")
+        return PairedPeer(id, name, checkNotNull(keys).pairKey)
+    }
+}
+
+/** Laptop side of One-Tap Pairing: [onRequest] yields [OneTapRequest] + `pair_offer`; [onConfirm] verifies & finishes. */
+class LaptopOneTapPairing(private val me: SyncIdentity, private val random: SecureRandom = SecureRandom()) {
+    private val w0 = Spake2.password("0")
+    private var keys: OneTapKeys? = null
+    private var phone: Pair<String, String>? = null
+
+    fun onRequest(message: SyncMessage): Pair<OneTapRequest, SyncMessage> {
+        SyncFailure.expect(message, "pair_request")
+        checkVersion(message)
+        val y = Spake2.scalar(random)
+        val theirs = message.bytes("share")
+        val k = Spake2.shared(Spake2.decode(theirs), y, w0, Spake2.M)
+        val share = Spake2.encode(Spake2.share(y, w0, Spake2.N))
+        val phoneId = message.text("id")
+        val phoneName = message.text("name").take(80).ifBlank { "Phone" }
+        val derived = OneTapKeys(phoneId, me.id, theirs, share, k)
+        keys = derived
+        phone = phoneId to phoneName
+        val offer = SyncMessage.of("pair_offer", "id" to me.id, "name" to me.name, "share" to share, "confirm" to derived.laptopConfirm)
+        return OneTapRequest(phoneId, phoneName, derived.sasCode) to offer
+    }
+
+    fun onConfirm(message: SyncMessage): Pair<PairedPeer, SyncMessage> {
+        SyncFailure.expect(message, "pair_confirm")
+        val derived = keys ?: throw SyncFailure.BadMessage("pair_confirm before pair_request")
+        if (!sameBytes(derived.phoneConfirm, message.bytes("confirm"))) throw SyncFailure.NotAuthentic()
+        val (id, name) = checkNotNull(phone)
+        return PairedPeer(id, name, derived.pairKey) to SyncMessage.of("pair_done")
+    }
+}
 
 /** The keys a SPAKE2 exchange gives both sides, from its transcript. */
 private class PairKeys(phoneId: String, laptopId: String, x: ByteArray, y: ByteArray, k: BigInteger, w: BigInteger) {

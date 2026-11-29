@@ -56,6 +56,14 @@ internal fun RiffSidebarLens(bounds: List<Rect>, selected: Int, modifier: Modifi
     LaunchedEffect(selected, target, motion.reduced, snap) {
         if (snap) { from = target; to = target; progress.snapTo(1f); return@LaunchedEffect }
         if (target == to && progress.value >= 1f) return@LaunchedEffect
+        val verticalChanged = abs(target.top - to.top) > 0.5f || abs(target.bottom - to.bottom) > 0.5f
+        if (!verticalChanged) {
+            // Horizontal resize only (e.g. sidebar expanding/collapsing): track width/left immediately with zero lag.
+            from = Rect(target.left, from.top, target.right, from.bottom)
+            to = target
+            if (progress.value >= 1f) from = target
+            return@LaunchedEffect
+        }
         from = tabLensStep(progress.value, from, to).rect
         to = target
         if (motion.reduced) progress.snapTo(1f)
@@ -65,7 +73,8 @@ internal fun RiffSidebarLens(bounds: List<Rect>, selected: Int, modifier: Modifi
         }
     }
     val frame = tabLensStep(progress.value, from, to)
-    val rect = frame.rect
+    // Always lock horizontal bounds directly to [target] so the selection pill never lags behind sidebar expansion.
+    val rect = Rect(target.left, frame.rect.top, target.right, frame.rect.bottom)
     val capsule = RoundedCornerShape(50)
     Box(
         modifier.offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }.testTag("sidebar_lens")

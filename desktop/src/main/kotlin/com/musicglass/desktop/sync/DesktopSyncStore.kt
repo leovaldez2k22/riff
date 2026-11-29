@@ -9,6 +9,7 @@ import com.musicglass.data.SyncLogRow
 import com.musicglass.desktop.CatalogKind
 import com.musicglass.desktop.ProviderHomeCard
 import com.musicglass.desktop.key
+import com.musicglass.desktop.providerArtworkUrl
 import com.musicglass.sync.ChangeBatch
 import com.musicglass.sync.SyncKind
 import com.musicglass.sync.SyncRecord
@@ -224,7 +225,10 @@ internal class DesktopSyncStore(
                 put("kind", card.kind.name)
                 videoId?.let { put("id", it) }
                 browseId?.let { put("browse", it) }
-                card.artworkUrl?.takeIf { it.startsWith("https://") && it.length <= 512 }?.let { put("artwork", it) }
+                val art = card.artworkUrl?.substringBefore('?')?.substringBefore('#')
+                    ?.takeIf { it.startsWith("https://") && it.length <= 512 }
+                    ?: videoId?.let(::providerArtworkUrl)
+                art?.let { put("artwork", it) }
                 card.artistId?.takeIf { it.isNotBlank() }?.let { put("artistId", it.take(64)) }
                 card.albumId?.takeIf { it.isNotBlank() }?.let { put("albumId", it.take(64)) }
                 card.album?.takeIf { it.isNotBlank() }?.let { put("album", it.take(180)) }
@@ -242,7 +246,7 @@ internal class DesktopSyncStore(
             ProviderHomeCard(
                 title = str("title", 180),
                 subtitle = str("subtitle", 180),
-                artworkUrl = str("artwork", 512).takeIf { it.startsWith("https://") },
+                artworkUrl = str("artwork", 512).takeIf { it.startsWith("https://") } ?: videoId?.let(::providerArtworkUrl),
                 videoId = videoId,
                 browseId = browseId,
                 kind = kind,

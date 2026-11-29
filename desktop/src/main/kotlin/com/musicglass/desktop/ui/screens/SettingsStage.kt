@@ -7,6 +7,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
@@ -17,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 internal enum class SettingsSection(val label:String) { Appearance("Look & feel"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Library("Library"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),Scrobbling("Scrobbling"),DataTransfer("Data transfer"),WifiSync("Wi-Fi sync"),Lyrics("Lyrics"),Downloads("Downloads & data") }
@@ -58,29 +60,57 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                 when(section) {
                     SettingsSection.DataTransfer,SettingsSection.Scrobbling,SettingsSection.WifiSync->Unit
                     SettingsSection.Appearance->{
-                        // Overnight wireframe, 22 November 2026: "Background" once, Glass and Frosted in one card over a live
-                        // preview, and no explanatory sentences (misc plan M1).
-                        item{SettingsCard(null) {
-                            // Owner, 22 November 2026: a third kind, Gradient, with its nine fixed backgrounds as swatches.
-                            val shown=ShellBackground.of(state.shellBackground)
-                            var lastGradient by remember{mutableStateOf(if(shown.gradient)shown else ShellBackground.Nightshade)}
-                            if(shown.gradient)lastGradient=shown
-                            RiffSegmentedRow("Background",listOf(ShellBackground.Wash.label,ShellBackground.Glow.label,"Gradient"),
-                                when{shown.gradient->2;shown==ShellBackground.Glow->1;else->0},
-                                {dispatch(DesktopCommand.SetShellBackground(when(it){1->ShellBackground.Glow.key;2->lastGradient.key;else->ShellBackground.Wash.key}))},"settings_shell_background")
-                            if(shown.gradient)FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
-                                ShellBackground.gradients.forEach{g->GradientSwatch(g,g==shown){dispatch(DesktopCommand.SetShellBackground(g.key))}}
-                            }
-                        }}
-                        item{SettingsCard("Glass") {
-                            val qualityChoices = listOf(GlassQuality.Full, GlassQuality.Frost, GlassQuality.Solid)
-                            val qualityIndex = qualityChoices.indexOf(if (state.glassQuality == GlassQuality.Reduced) GlassQuality.Frost else state.glassQuality).coerceAtLeast(0)
-                            RiffSegmentedRow("Glass quality", listOf("Full", "Frost", "Solid"), qualityIndex,
-                                { dispatch(DesktopCommand.SetGlassQuality(qualityChoices[it])) }, "settings_glass_quality")
-                            GlassPreview()
-                            RiffSlider("Glass intensity",state.glassIntensity,0f..1.5f,{dispatch(DesktopCommand.SetGlassIntensity(it))},
-                                Modifier.fillMaxWidth(),step=.05f,valueText={"${(it*100).roundToInt()} %"})
-                        }}
+                        val shown=ShellBackground.of(state.shellBackground)
+                        val qualityLabel=when(state.glassQuality){GlassQuality.Full->"Full";GlassQuality.Solid->"Solid";else->"Frost"}
+                        wideItem{StudioStatusStrip(listOf(
+                            StudioStat("Background",if(shown.gradient)shown.label else shown.label),
+                            StudioStat("Glass quality",qualityLabel),
+                            StudioStat("Glass intensity","${(state.glassIntensity*100).roundToInt()}%",accent=true),
+                            StudioStat("Motion",if(reducedMotion)"Reduced" else motionPaceFrom(state.motionPace).key.replaceFirstChar{it.uppercase()}),
+                        ))}
+                        wideItem{StudioPair(
+                            left={
+                                SettingsCard("Background & glass",Modifier.fillMaxHeight()) {
+                                    var lastGradient by remember{mutableStateOf(if(shown.gradient)shown else ShellBackground.Nightshade)}
+                                    if(shown.gradient)lastGradient=shown
+                                    RiffSegmentedRow("Background",listOf(ShellBackground.Wash.label,ShellBackground.Glow.label,"Gradient"),
+                                        when{shown.gradient->2;shown==ShellBackground.Glow->1;else->0},
+                                        {dispatch(DesktopCommand.SetShellBackground(when(it){1->ShellBackground.Glow.key;2->lastGradient.key;else->ShellBackground.Wash.key}))},"settings_shell_background")
+                                    if(shown.gradient)FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
+                                        ShellBackground.gradients.forEach{g->GradientSwatch(g,g==shown){dispatch(DesktopCommand.SetShellBackground(g.key))}}
+                                    }
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=0.07f)))
+                                    val qualityChoices = listOf(GlassQuality.Full, GlassQuality.Frost, GlassQuality.Solid)
+                                    val qualityIndex = qualityChoices.indexOf(if (state.glassQuality == GlassQuality.Reduced) GlassQuality.Frost else state.glassQuality).coerceAtLeast(0)
+                                    RiffSegmentedRow("Glass quality", listOf("Full", "Frost", "Solid"), qualityIndex,
+                                        { dispatch(DesktopCommand.SetGlassQuality(qualityChoices[it])) }, "settings_glass_quality")
+                                    GlassPreview()
+                                    RiffSlider("Glass intensity",state.glassIntensity,0f..1.5f,{dispatch(DesktopCommand.SetGlassIntensity(it))},
+                                        Modifier.fillMaxWidth(),step=.05f,valueText={"${(it*100).roundToInt()} %"})
+                                }
+                            },
+                            right={
+                                SettingsCard("Motion & display",Modifier.fillMaxHeight()) {
+                                    RiffSwitchRow("Reduced motion",reducedMotion,{dispatch(DesktopCommand.SetReducedMotion(it))})
+                                    RiffSegmentedRow("Calm transitions",MotionPace.entries.map{it.key.replaceFirstChar{c->c.uppercase()}},
+                                        MotionPace.entries.indexOf(motionPaceFrom(state.motionPace)),{dispatch(DesktopCommand.SetMotionPace(MotionPace.entries[it].key))},"motion_pace")
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=0.07f)))
+                                    RiffSwitchRow("Show visualizer",state.visualizerShown,{dispatch(DesktopCommand.SetVisualizerShown(it))})
+                                    RiffSwitchRow("Mood filters",state.moodFiltersEnabled,{dispatch(DesktopCommand.SetMoodFilters(it))})
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=0.07f)))
+                                    RiffText("App icon",style=RiffText.rowTitle)
+                                    val iconDesign = IconDesign.of(state.iconStyle)
+                                    val iconPreset = resolvedDesktopIconPreset(state.accent, state.accentMode, state.customAccentColor)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                                        IconDesign.entries.forEach { design ->
+                                            IconDesignSwatch(design, iconPreset, design == iconDesign) {
+                                                dispatch(DesktopCommand.SetIconStyle(design.key))
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                        )}
                         wideItem{SettingsCard("Accent") {
                             val mode = AccentMode.of(state.accentMode)
                             val iconDesign = IconDesign.of(state.iconStyle)
@@ -118,38 +148,29 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                 enabled = mode != AccentMode.Preset || state.accent != "rose",
                             )
                         }}
-                        wideItem{SettingsCard("App icon") {
-                            val iconDesign = IconDesign.of(state.iconStyle)
-                            val iconPreset = resolvedDesktopIconPreset(state.accent, state.accentMode, state.customAccentColor)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
-                                IconDesign.entries.forEach { design ->
-                                    IconDesignSwatch(design, iconPreset, design == iconDesign) {
-                                        dispatch(DesktopCommand.SetIconStyle(design.key))
-                                    }
-                                }
-                            }
-                        }}
-                        item{SettingsCard("Motion") {
-                            RiffSwitchRow("Reduced motion",reducedMotion,{dispatch(DesktopCommand.SetReducedMotion(it))})
-                            RiffSegmentedRow("Calm transitions",MotionPace.entries.map{it.key.replaceFirstChar{c->c.uppercase()}},
-                                MotionPace.entries.indexOf(motionPaceFrom(state.motionPace)),{dispatch(DesktopCommand.SetMotionPace(MotionPace.entries[it].key))},"motion_pace")
-                        }}
-                        item{SettingsCard("Display & home") {
-                            RiffSwitchRow("Show visualizer",state.visualizerShown,{dispatch(DesktopCommand.SetVisualizerShown(it))})
-                            RiffSwitchRow("Mood filters",state.moodFiltersEnabled,{dispatch(DesktopCommand.SetMoodFilters(it))})
-                        }}
                     }
                     SettingsSection.Lyrics->{
-                        item{SettingsCard("Focus") {
-                            RiffSwitchRow("Blur other lyric lines",state.lyricsBlur,{dispatch(DesktopCommand.SetLyricsBlur(it))})
-                            RiffSwitchRow("Lyric line in player",state.playerLyricLine,{dispatch(DesktopCommand.SetPlayerLyricLine(it))})
-                        }}
-                        item{SettingsCard("Translation & sources") {
-                            RiffSwitchRow("Lyrics translation",state.lyricsTranslation,{dispatch(DesktopCommand.SetLyricsTranslation(it))})
-                            RiffButton("Open lyrics",{dispatch(DesktopCommand.OpenPlayerPanel(PlayerPanel.Lyrics))})
-                        }}
+                        wideItem{StudioPair(
+                            left={
+                                SettingsCard("Focus",Modifier.fillMaxHeight()) {
+                                    RiffSwitchRow("Blur other lyric lines",state.lyricsBlur,{dispatch(DesktopCommand.SetLyricsBlur(it))})
+                                    RiffSwitchRow("Lyric line in player",state.playerLyricLine,{dispatch(DesktopCommand.SetPlayerLyricLine(it))})
+                                }
+                            },
+                            right={
+                                SettingsCard("Translation & sources",Modifier.fillMaxHeight()) {
+                                    RiffSwitchRow("Lyrics translation",state.lyricsTranslation,{dispatch(DesktopCommand.SetLyricsTranslation(it))})
+                                    RiffButton("Open lyrics",{dispatch(DesktopCommand.OpenPlayerPanel(PlayerPanel.Lyrics))})
+                                }
+                            },
+                        )}
                     }
                     SettingsSection.Downloads->{
+                        wideItem{StudioStatusStrip(listOf(
+                            StudioStat("Unmetered",state.unmeteredQuality.name),
+                            StudioStat("Metered",state.meteredQuality.name),
+                            StudioStat("Data saver",if(state.dataSaver)"On" else "Off",accent=state.dataSaver),
+                        ))}
                         wideItem{
                             val dlStats=collectHostSlice(0 to 0L){s->
                                 val done=s.downloads.filter{it.job.state==com.musicglass.data.DownloadState.Complete}
@@ -163,90 +184,156 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                 onClearSing={dispatch(DesktopCommand.OpenSing)},
                             )
                         }
-                        item{SettingsCard("Offline & backup") {
-                            val folder=collectHostSlice<String?>(null){it.downloadFolder}
-                            RiffText(folder?.takeIf{it.isNotBlank()}?:"Choose a folder from Downloads to keep songs offline.",color=RiffColors.muted,maxLines=3)
-                            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
-                                RiffButton("Open Downloads",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},icon=RiffIcons.Download)
-                                RiffLink("Import & export backup",{selectSection(SettingsSection.DataTransfer)})
-                            }
-                        }}
-                        item{StreamingSettingsCard(state,dispatch)}
+                        wideItem{StudioPair(
+                            left={
+                                SettingsCard("Offline & backup",Modifier.fillMaxHeight()) {
+                                    val folder=collectHostSlice<String?>(null){it.downloadFolder}
+                                    RiffText(folder?.takeIf{it.isNotBlank()}?:"Choose a folder from Downloads to keep songs offline.",color=RiffColors.muted,maxLines=3)
+                                    Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
+                                        RiffButton("Open Downloads",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},icon=RiffIcons.Download)
+                                        RiffLink("Import & export backup",{selectSection(SettingsSection.DataTransfer)})
+                                    }
+                                }
+                            },
+                            right={StreamingSettingsCard(state,dispatch,Modifier.fillMaxHeight())},
+                        )}
                     }
                     SettingsSection.Sound->{
-                        // Task 13.17 (phone Phase S): Sound holds audio output, equalizer, volume and sound-shaping extras.
-                        // Transitions, silence, speed, sleep timer and pause-on-mute moved to Playback; output resume moved to Devices.
-                        item{OutputDeviceControls(state.outputDeviceId,outputDevices,dispatch)}
+                        // Combined (A+B+C): live Sound telemetry + balanced horizontal benches + full-width Equalizer.
+                        val presets = com.musicglass.desktop.audio.NightModePreset.entries
+                        val activePreset = com.musicglass.desktop.audio.NightModePreset.of(state.nightMode)
+                        val levels = com.musicglass.desktop.audio.VocalClarityLevel.entries
+                        val activeLevel = com.musicglass.desktop.audio.VocalClarityLevel.of(state.vocalClarity)
+                        wideItem{StudioStatusStrip(listOf(
+                            StudioStat("Volume boost",if(state.volumeBoost)"${state.boostPercent}%" else "Off",accent=state.volumeBoost),
+                            StudioStat("Night mode",activePreset.label),
+                            StudioStat("Vocal clarity",activeLevel.label),
+                            StudioStat("3D sound",if(state.spatialAudioEnabled)"On" else "Off"),
+                        ))}
+                        wideItem{StudioPair(
+                            left={
+                                SettingsCard("Dynamics & clarity",Modifier.fillMaxHeight()) {
+                                    RiffText("Gentle late-night compression & vocal presence boost.", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 2)
+                                    RiffSlider(
+                                        label = "Night mode",
+                                        value = presets.indexOf(activePreset).toFloat(),
+                                        range = 0f..presets.lastIndex.toFloat(),
+                                        onChange = { idx -> val next = presets[itIndex(idx, presets.lastIndex)]; if (next != activePreset) dispatch(DesktopCommand.SetNightMode(next.key)) },
+                                        modifier = Modifier.fillMaxWidth().testTag("settings-night-mode"),
+                                        step = 1f,
+                                        snap = { kotlin.math.round(it) },
+                                        valueText = { presets[itIndex(it, presets.lastIndex)].label },
+                                    )
+                                    RiffSlider(
+                                        label = "Vocal clarity",
+                                        value = levels.indexOf(activeLevel).toFloat(),
+                                        range = 0f..levels.lastIndex.toFloat(),
+                                        onChange = { idx -> val next = levels[itIndex(idx, levels.lastIndex)]; if (next != activeLevel) dispatch(DesktopCommand.SetVocalClarity(next.key)) },
+                                        modifier = Modifier.fillMaxWidth().testTag("settings-vocal-clarity"),
+                                        step = 1f,
+                                        snap = { kotlin.math.round(it) },
+                                        valueText = { levels[itIndex(it, levels.lastIndex)].label },
+                                    )
+                                    if(state.volumeBoost)RiffSlider("Boost level",state.boostPercent.toFloat(),100f..300f,{dispatch(DesktopCommand.SetBoostPercent(it.roundToInt()))},
+                                        Modifier.fillMaxWidth(),step=10f,snap={(kotlin.math.round(it/10f)*10f)},valueText={"${it.roundToInt()}%"})
+                                }
+                            },
+                            right={
+                                SettingsCard("Volume & 3D sound",Modifier.fillMaxHeight()) {
+                                    RiffSwitchRow("Volume boost",state.volumeBoost,{dispatch(DesktopCommand.SetVolumeBoost(it))})
+                                    RiffTooltip("Turns down songs YouTube Music marks as loud. Local files keep their level.") {
+                                        RiffSwitchRow("Normalize provider volume",state.normalizationEnabled,{dispatch(DesktopCommand.SetNormalization(it))})
+                                    }
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=0.07f)))
+                                    val headphones = com.musicglass.desktop.audio.hasActiveHeadphoneOutput(outputDevices.endpoints, state.outputDeviceId)
+                                    RiffSwitchRow("3D sound on headphones", state.spatialAudioEnabled, { dispatch(DesktopCommand.SetSpatialAudio(it)) })
+                                    RiffText(
+                                        if (state.spatialAudioEnabled && !headphones) "Waiting for headphones output — bypassed on speakers." else "Headphones-only binaural spatializer (off by default).",
+                                        style = RiffText.subtitle,
+                                        color = RiffColors.muted,
+                                        maxLines = 2,
+                                    )
+                                }
+                            },
+                        )}
+                        wideItem{OutputDeviceControls(state.outputDeviceId,outputDevices,dispatch)}
                         wideItem{SettingsCard("Equalizer") {CanonicalEqualizerPanel()}}
-                        item{SettingsCard("Volume") {
-                            RiffSwitchRow("Volume boost",state.volumeBoost,{dispatch(DesktopCommand.SetVolumeBoost(it))})
-                            if(state.volumeBoost)RiffSlider("Boost level",state.boostPercent.toFloat(),100f..300f,{dispatch(DesktopCommand.SetBoostPercent(it.roundToInt()))},
-                                Modifier.fillMaxWidth(),step=10f,snap={(kotlin.math.round(it/10f)*10f)},valueText={"${it.roundToInt()}%"})
-                            RiffTooltip("Turns down songs YouTube Music marks as loud. Local files keep their level.") {
-                                RiffSwitchRow("Normalize provider volume",state.normalizationEnabled,{dispatch(DesktopCommand.SetNormalization(it))})
-                            }
-                        }}
-                        item{SettingsCard("Night mode") {
-                            val presets = com.musicglass.desktop.audio.NightModePreset.entries
-                            val activePreset = com.musicglass.desktop.audio.NightModePreset.of(state.nightMode)
-                            RiffText("Gentle dynamics compression for late-night listening; never clips.", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 2)
-                            RiffSlider(
-                                label = "Night mode",
-                                value = presets.indexOf(activePreset).toFloat(),
-                                range = 0f..presets.lastIndex.toFloat(),
-                                onChange = { idx -> val next = presets[itIndex(idx, presets.lastIndex)]; if (next != activePreset) dispatch(DesktopCommand.SetNightMode(next.key)) },
-                                modifier = Modifier.fillMaxWidth().testTag("settings-night-mode"),
-                                step = 1f,
-                                snap = { kotlin.math.round(it) },
-                                valueText = { presets[itIndex(it, presets.lastIndex)].label },
-                            )
-                        }}
-                        item{SettingsCard("Vocal clarity") {
-                            val levels = com.musicglass.desktop.audio.VocalClarityLevel.entries
-                            val activeLevel = com.musicglass.desktop.audio.VocalClarityLevel.of(state.vocalClarity)
-                            RiffText("Raises vocals using Sing stems when available, or a mid-channel presence boost.", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 2)
-                            RiffSlider(
-                                label = "Vocal clarity",
-                                value = levels.indexOf(activeLevel).toFloat(),
-                                range = 0f..levels.lastIndex.toFloat(),
-                                onChange = { idx -> val next = levels[itIndex(idx, levels.lastIndex)]; if (next != activeLevel) dispatch(DesktopCommand.SetVocalClarity(next.key)) },
-                                modifier = Modifier.fillMaxWidth().testTag("settings-vocal-clarity"),
-                                step = 1f,
-                                snap = { kotlin.math.round(it) },
-                                valueText = { levels[itIndex(it, levels.lastIndex)].label },
-                            )
-                        }}
-                        item{SettingsCard("3D sound") {
-                            val headphones = com.musicglass.desktop.audio.hasActiveHeadphoneOutput(outputDevices.endpoints, state.outputDeviceId)
-                            RiffSwitchRow("3D sound on headphones", state.spatialAudioEnabled, { dispatch(DesktopCommand.SetSpatialAudio(it)) })
-                            RiffText(
-                                if (state.spatialAudioEnabled && !headphones) "Waiting for headphones output — bypassed on speakers." else "Headphones-only binaural spatializer (off by default).",
-                                style = RiffText.subtitle,
-                                color = RiffColors.muted,
-                                maxLines = 2,
-                            )
-                        }}
                     }
                     SettingsSection.Playback->{
-                        // Task 13.17 (phone Phase S): Playback holds transitions, analyse ahead, silence skipping, speed, sleep timer and mute behaviour.
-                        wideItem{SettingsCard("Transitions") {
-                            TransitionTile(state.crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}
-                            if (state.crossfadeEnabled && state.blendMode != com.musicglass.desktop.automix.BlendMode.Crossfade) {
-                                RiffSwitchRow("Analyse ahead", state.analyseAhead, { dispatch(DesktopCommand.SetAnalyseAhead(it)) })
+                        // Combined (A+B+C): live status strip + height-matched horizontal studio benches + split bottom bench.
+                        wideItem{
+                            val livePlayback=collectHostSlice(Triple(1f,0,SleepPlan())){Triple(effectivePlaybackSpeed(it),effectivePitchSteps(it),it.sleep)}
+                            val sleepChip=when(livePlayback.third.mode){
+                                SleepMode.Off->"Off"
+                                SleepMode.Deadline->"${((livePlayback.third.deadlineMs-System.currentTimeMillis()).coerceAtLeast(0)+59999)/60000} min"
+                                SleepMode.Tracks->if(livePlayback.third.songsLeft<=1)"This song" else counted(livePlayback.third.songsLeft,"song")
+                                SleepMode.Queue->"Queue end"
                             }
-                        }}
-                        item{SettingsCard("Silence skipping") {
-                            RiffSwitchRow("Skip all silence",state.skipAllSilence,{dispatch(DesktopCommand.SetSkipAllSilence(it))})
-                            RiffSwitchRow("Skip silence at the end of songs",state.skipEndSilence,{dispatch(DesktopCommand.SetSkipEndSilence(it))})
-                        }}
-                        item{SettingsCard("Playback speed") {PlaybackSpeedControls()}}
-                        item{SettingsCard("Sleep timer") {SleepTimerTools(labelled=false)}}
-                        item{SettingsCard("Mute behavior") {
-                            RiffTooltip("Muting Windows pauses; unmuting resumes") {
-                                RiffSwitchRow("Pause on mute",state.pauseOnMute,{dispatch(DesktopCommand.SetRouteOptions(state.resumeOutput,it))})
-                            }
-                        }}
-                        item{StreamingSettingsCard(state,dispatch)}
+                            StudioStatusStrip(listOf(
+                                StudioStat("Tempo & key","${speedLabel(livePlayback.first)} · ${pitchLabel(livePlayback.second)} st"),
+                                StudioStat("Sleep timer",sleepChip,accent=livePlayback.third.mode!=SleepMode.Off),
+                                StudioStat("Transitions",if(state.crossfadeEnabled)"${state.blendMode.name} · ${state.blendLengthMs/1000}s" else "Off"),
+                                StudioStat("Stream quality","${state.unmeteredQuality.name} / ${state.meteredQuality.name}"),
+                            ))
+                        }
+                        wideItem{StudioPair(
+                            left={
+                                SettingsCard("Playback speed",Modifier.fillMaxHeight()) {
+                                    PlaybackSpeedControls()
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=0.07f)))
+                                    StudioSectionEyebrow("Transitions")
+                                    TransitionTile(state.crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}
+                                    if (state.crossfadeEnabled && state.blendMode != com.musicglass.desktop.automix.BlendMode.Crossfade) {
+                                        RiffSwitchRow("Analyse ahead", state.analyseAhead, { dispatch(DesktopCommand.SetAnalyseAhead(it)) })
+                                    }
+                                }
+                            },
+                            right={
+                                SettingsCard("Sleep timer",Modifier.fillMaxHeight()) {
+                                    SleepTimerTools(labelled=false)
+                                }
+                            },
+                        )}
+                        wideItem{StudioSplitBench(
+                            left={
+                                val qualities=listOf(StreamQuality.Low,StreamQuality.Medium,StreamQuality.High)
+                                fun change(unmetered:StreamQuality=state.unmeteredQuality,metered:StreamQuality=state.meteredQuality,saver:Boolean=state.dataSaver,cache:Long=state.cacheSizeBytes){
+                                    dispatch(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy(unmetered,metered,saver,cache)))
+                                }
+                                StudioSectionEyebrow("Streaming")
+                                RiffSlider(
+                                    label="Unmetered networks",
+                                    value=qualities.indexOf(state.unmeteredQuality).coerceAtLeast(0).toFloat(),
+                                    range=0f..qualities.lastIndex.toFloat(),
+                                    onChange={idx->val next=qualities[itIndex(idx,qualities.lastIndex)];if(next!=state.unmeteredQuality)change(unmetered=next)},
+                                    modifier=Modifier.fillMaxWidth().testTag("settings_unmetered"),
+                                    step=1f,
+                                    snap={kotlin.math.round(it)},
+                                    valueText={qualities[itIndex(it,qualities.lastIndex)].name},
+                                )
+                                RiffSlider(
+                                    label="Metered networks",
+                                    value=qualities.indexOf(state.meteredQuality).coerceAtLeast(0).toFloat(),
+                                    range=0f..qualities.lastIndex.toFloat(),
+                                    onChange={idx->val next=qualities[itIndex(idx,qualities.lastIndex)];if(next!=state.meteredQuality)change(metered=next)},
+                                    modifier=Modifier.fillMaxWidth().testTag("settings_metered"),
+                                    step=1f,
+                                    snap={kotlin.math.round(it)},
+                                    valueText={qualities[itIndex(it,qualities.lastIndex)].name},
+                                )
+                            },
+                            right={
+                                StudioSectionEyebrow("Silence, mute & data")
+                                RiffSwitchRow("End silence",state.skipEndSilence,{dispatch(DesktopCommand.SetSkipEndSilence(it))})
+                                RiffSwitchRow("All silence",state.skipAllSilence,{dispatch(DesktopCommand.SetSkipAllSilence(it))})
+                                RiffTooltip("Muting Windows pauses; unmuting resumes") {
+                                    RiffSwitchRow("Pause on mute",state.pauseOnMute,{dispatch(DesktopCommand.SetRouteOptions(state.resumeOutput,it))})
+                                }
+                                RiffSwitchRow("Data saver",state.dataSaver,{
+                                    dispatch(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy(state.unmeteredQuality,state.meteredQuality,it,state.cacheSizeBytes)))
+                                })
+                            },
+                        )}
                     }
                     SettingsSection.Library->{
                         item{SettingsCard("Sing") {RiffButton("Clear Sing instrumentals",{dispatch(DesktopCommand.OpenSing)},emphasis=ButtonEmphasis.Secondary)}}
@@ -271,10 +358,10 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         }
                     }
                     SettingsSection.Privacy->{
-                        // Overnight wireframe, 22 November 2026: Scrobbling gets a card beside Blocked songs, each with its state.
-                        // The Search card went: it was a second switch for "Public search suggestions" in the history card.
-                        item{SettingsLinkCard("Blocked songs",if(neverPlay.isEmpty())"None" else "${neverPlay.size}"){selectSection(SettingsSection.Library)}}
-                        item{SettingsLinkCard("Scrobbling",scrobbling.services.filter{it.connected&&it.enabled}.joinToString{scrobbleServiceName(it.service)}.ifEmpty{"Off"}){selectSection(SettingsSection.Scrobbling)}}
+                        wideItem{StudioPair(
+                            left={SettingsLinkCard("Blocked songs",if(neverPlay.isEmpty())"None" else "${neverPlay.size}"){selectSection(SettingsSection.Library)}},
+                            right={SettingsLinkCard("Scrobbling",scrobbling.services.filter{it.connected&&it.enabled}.joinToString{scrobbleServiceName(it.service)}.ifEmpty{"Off"}){selectSection(SettingsSection.Scrobbling)}},
+                        )}
                         wideItem{SettingsCard("Listening history") {HistoryPrivacyTools()}}
                         wideItem{RiffText("Mood photos send mood words to Openverse and Wikimedia; lyrics send track details to lyrics services.",color=RiffColors.muted,maxLines=3)}
                     }
@@ -305,8 +392,10 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                 }
                             }
                         }}
-                        item{SettingsLinkCard("Keyboard shortcuts",counted(ShortcutRegistry.helpRows().size,"shortcut")){selectSection(SettingsSection.Shortcuts)}}
-                        item{SettingsLinkCard("Diagnostics","Audio now and a report"){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))}}
+                        wideItem{StudioPair(
+                            left={SettingsLinkCard("Keyboard shortcuts",counted(ShortcutRegistry.helpRows().size,"shortcut")){selectSection(SettingsSection.Shortcuts)}},
+                            right={SettingsLinkCard("Diagnostics","Audio now and a report"){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))}},
+                        )}
                         wideItem{SettingsCard("On this desktop") {
                             RiffSwitchRow("Close to tray",state.closeToTray,{dispatch(DesktopCommand.SetCloseToTray(it))})
                             RiffSwitchRow("Always on top",state.alwaysOnTop,{dispatch(DesktopCommand.SetAlwaysOnTop(it))})
@@ -402,28 +491,121 @@ private fun accentName(preset:AccentPreset)=accentDisplayName(preset)
 
 private fun itIndex(value: Float, maxIndex: Int): Int = kotlin.math.round(value).toInt().coerceIn(0, maxIndex)
 
-/** Borderless flat settings section: clean accent bar + heading, zero bulky rectangular card box chrome. */
-@Composable private fun SettingsCard(title:String?,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
-    Column(modifier.fillMaxWidth().padding(vertical=RiffSpace.tight),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        if(!title.isNullOrBlank()) {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
-                Box(Modifier.width(RiffRevamp.dropStroke * 2).height(RiffSpace.item).clip(CircleShape).background(LocalSettingsTint.current))
-                RiffText(title,style=RiffText.sectionHeading)
+private data class StudioStat(val label: String, val value: String, val accent: Boolean = false)
+
+/** Glanceable live-status strip across the top of a settings section (Design B). */
+@Composable private fun StudioStatusStrip(items: List<StudioStat>) {
+    val shape = RoundedCornerShape(12.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 560.dp) items.size.coerceAtLeast(1) else 2
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { stat ->
+                        Column(
+                            Modifier.weight(1f).clip(shape)
+                                .background(Color.White.copy(alpha = 0.05f), shape)
+                                .border(1.dp, Color.White.copy(alpha = 0.085f), shape)
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            RiffText(stat.label, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+                            RiffText(
+                                stat.value,
+                                style = RiffText.rowTitle,
+                                color = if (stat.accent) LocalAccent.current else RiffColors.white,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
+    }
+}
+
+@Composable private fun StudioSectionEyebrow(title: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(LocalAccent.current))
+        RiffText(title, style = RiffText.rowTitle, color = RiffColors.white.copy(alpha = 0.86f))
+    }
+}
+
+/** Intentionally height-matched 2-column horizontal bench pair (Design B); stacks smoothly below 640dp. */
+@Composable private fun StudioPair(
+    left: @Composable () -> Unit,
+    right: @Composable () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 640.dp) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { left() }
+                Box(Modifier.weight(1f).fillMaxHeight()) { right() }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                left()
+                right()
+            }
+        }
+    }
+}
+
+/** Single full-width frosted glass bench split horizontally with a hairline vertical divider (Design B + C). */
+@Composable private fun StudioSplitBench(
+    left: @Composable ColumnScope.() -> Unit,
+    right: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val surface = Color(0xFF141118).copy(alpha = 0.62f)
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().clip(shape).background(surface, shape)
+            .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
+            .padding(16.dp),
+    ) {
+        if (maxWidth >= 600.dp) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(RiffSpace.item), content = left)
+                Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.08f)))
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight), content = right)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.item), content = left)
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight), content = right)
+            }
+        }
+    }
+}
+
+/** Frosted translucent studio bench (Design B + C): clean glass fill, hairline rim, accent eyebrow dot. */
+@Composable private fun SettingsCard(title:String?,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val surface = Color(0xFF141118).copy(alpha = 0.62f)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(surface, shape)
+            .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
+            .padding(16.dp),
+        verticalArrangement=Arrangement.spacedBy(RiffSpace.item),
+    ) {
+        if(!title.isNullOrBlank()) StudioSectionEyebrow(title)
         content()
     }
 }
 
 private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleService.ListenBrainz->"ListenBrainz";else->"Last.fm"}
 
-/** A sleek borderless row that opens another settings page, showing its current state beside a chevron. */
+/** A sleek frosted glass navigation row showing its current value beside a chevron. */
 @Composable internal fun SettingsLinkCard(title:String,value:String,modifier:Modifier=Modifier,onClick:()->Unit) {
-    val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)
-    Row(modifier.fillMaxWidth().clip(shape)
-        .riffClickable(label="$title, $value",onClick=onClick).padding(horizontal=RiffSpace.tight,vertical=RiffSpace.item).testTag("settings_link:$title"),
+    val shape=RoundedCornerShape(14.dp)
+    val surface=Color(0xFF141118).copy(alpha=0.62f)
+    Row(modifier.fillMaxWidth().clip(shape).background(surface,shape)
+        .border(1.dp,Color.White.copy(alpha=0.09f),shape)
+        .riffClickable(label="$title, $value",onClick=onClick).padding(horizontal=16.dp,vertical=14.dp).testTag("settings_link:$title"),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        RiffText(title,style=RiffText.body,modifier=Modifier.weight(1f))
+        RiffText(title,style=RiffText.rowTitle,modifier=Modifier.weight(1f))
         RiffText(value,style=RiffText.subtitle,color=RiffColors.muted,maxLines=1)
         RiffIcon(RiffIcons.ChevronRight,tint=RiffColors.muted)
     }
@@ -484,9 +666,9 @@ private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleS
     RiffSwitchRow("Skip silence at the end of songs",skipEnd,{dispatch(DesktopCommand.SetSkipEndSilence(it))})
 }
 
-@Composable private fun StreamingSettingsCard(state:DesktopSettings,dispatch:HostCommandSink) {
+@Composable private fun StreamingSettingsCard(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     val qualities=listOf(StreamQuality.Low,StreamQuality.Medium,StreamQuality.High)
-    SettingsCard("Streaming") {
+    SettingsCard("Streaming",modifier) {
         fun change(unmetered:StreamQuality=state.unmeteredQuality,metered:StreamQuality=state.meteredQuality,saver:Boolean=state.dataSaver,cache:Long=state.cacheSizeBytes){
             dispatch(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy(unmetered,metered,saver,cache)))
         }

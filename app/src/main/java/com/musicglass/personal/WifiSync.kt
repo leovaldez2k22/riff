@@ -440,6 +440,22 @@ internal object WifiSyncPhone {
         return laptop
     }
 
+    /** One-Tap Pairing: sends a pairing request, shows the 4-digit SAS code via [onCode], and waits for Allow on PC. */
+    fun pairOneTap(
+        store: WifiSyncStore,
+        host: String,
+        port: Int,
+        onCode: (String) -> Unit = {},
+        open: (String, Int) -> FrameLink = WifiSyncSocket::open,
+    ): PairedPeer {
+        val link = open(host, port)
+        store.stepWorked("reached")
+        val laptop = try { PhoneSync.pairOneTap(link, store.identity(), onCode = onCode) } finally { link.close() }
+        if (!store.add(laptop, host, port)) throw IllegalStateException("pairing key not kept")
+        store.stepWorked("paired")
+        return laptop
+    }
+
     /** Connects to a paired laptop, and measures three round trips. [found] says whether it is announcing now. */
     fun test(store: WifiSyncStore, laptop: PairedLaptop, found: FoundLaptop?, open: (String, Int) -> FrameLink = WifiSyncSocket::open): SyncTestResult {
         if (found != null) store.stepWorked("found")

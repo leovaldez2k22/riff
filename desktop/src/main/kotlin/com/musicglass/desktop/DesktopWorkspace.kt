@@ -156,8 +156,15 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 val filteredHomeFeed = remember(hostSnapshot.homeFeed, notInterestedKeys) {
                                     hostSnapshot.homeFeed.withoutNotInterested(notInterestedKeys)
                                 }
-                                val filteredSpeedPins = remember(hostSnapshot.speedDialPins, notInterestedKeys) {
-                                    hostSnapshot.speedDialPins.withoutNotInterested(notInterestedKeys)
+                                val filteredSpeedPins = remember(hostSnapshot.speedDialPins, filteredHomeFeed, notInterestedKeys) {
+                                    val feedArtByKey = (filteredHomeFeed as? com.musicglass.data.PageState.Ready)?.items.orEmpty()
+                                        .flatMap { it.cards }
+                                        .mapNotNull { card -> card.artworkUrl?.let { card.key() to it } }
+                                        .toMap()
+                                    hostSnapshot.speedDialPins.withoutNotInterested(notInterestedKeys).map { pin ->
+                                        if (pin.artworkUrl != null) pin
+                                        else pin.copy(artworkUrl = feedArtByKey[pin.key()] ?: pin.videoId?.let(::providerArtworkUrl))
+                                    }
                                 }
                                 val homeAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
@@ -223,6 +230,16 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     M4aExportOverlay(hostSnapshot.m4aExport,host::dispatch)
                     if(!playerCoversStage)SingOverlay(hostSnapshot.sing){host.dispatch(DesktopCommand.Sing(it,hostSnapshot.accountToken,hostSnapshot.sing.key))}
                     AccountWriteOverlay(hostSnapshot.accountWrite,host::dispatch)
+                    hostSnapshot.wifiSync.pendingOneTapPair?.let { req ->
+                        RiffGlassDialog(
+                            title = "Connect ${req.phoneName}?",
+                            body = "Verify code ${req.code} matches your phone to pair and sync.",
+                            confirm = "Allow",
+                            dismiss = "Decline",
+                            onConfirm = { host.dispatch(DesktopCommand.WifiSync(com.musicglass.desktop.sync.WifiSyncAction.RespondOneTapPair(req.requestId, true))) },
+                            onDismiss = { host.dispatch(DesktopCommand.WifiSync(com.musicglass.desktop.sync.WifiSyncAction.RespondOneTapPair(req.requestId, false))) },
+                        )
+                    }
                 }
             }
 
