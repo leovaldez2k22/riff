@@ -17,11 +17,17 @@ internal object NativeAudio {
     init {
         val directory = File(checkNotNull(System.getProperty("riff.native.dir")) { "Native audio directory is not configured" }).canonicalFile
         check(directory.isDirectory) { "Native audio directory is missing" }
-        val cookie = Native.load("kernel32", Loader::class.java).AddDllDirectory(WString(directory.path))
-        check(cookie != null) { "Could not configure native dependency search" }
-        // Explicit absolute loads keep dependency selection independent of PATH/current directory.
-        listOf("avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll", "riff_audio.dll").forEach {
-            System.load(File(directory, it).absolutePath)
+        if (DesktopOs.isWindows) {
+            val cookie = Native.load("kernel32", Loader::class.java).AddDllDirectory(WString(directory.path))
+            check(cookie != null) { "Could not configure native dependency search" }
+            // Explicit absolute loads keep dependency selection independent of PATH/current directory.
+            listOf("avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll", "riff_audio.dll").forEach {
+                System.load(File(directory, it).absolutePath)
+            }
+        } else {
+            val lib = File(directory, "libriff_audio.so")
+            check(lib.isFile) { "Linux native audio library is missing: ${lib.absolutePath}" }
+            System.load(lib.absolutePath)
         }
         NativeAudioState.loaded=true
     }

@@ -21,8 +21,8 @@ internal class DpapiCredentialVault(private val directory:File) {
         fun CryptUnprotectData(input:Blob,description:Pointer?,entropy:Blob?,reserved:Pointer?,prompt:Pointer?,flags:Int,output:Blob):Boolean
     }
     private interface Kernel:StdCallLibrary {fun LocalFree(pointer:Pointer):Pointer?}
-    private val crypt=Native.load("crypt32",Crypt::class.java)
-    private val kernel=Native.load("kernel32",Kernel::class.java)
+    private val crypt by lazy { Native.load("crypt32",Crypt::class.java) }
+    private val kernel by lazy { Native.load("kernel32",Kernel::class.java) }
     init{check(directory.mkdirs()||directory.isDirectory)}
     private fun file(scope:String,kind:String):File {Scopes.validate(scope);require(kind.matches(Regex("[a-z_]{1,40}")));return File(directory,SqliteLibraryRepository.digest("$scope:$kind")+".dpapi")}
     @Synchronized fun store(scope:String,kind:String,secret:ByteArray){
@@ -31,6 +31,14 @@ internal class DpapiCredentialVault(private val directory:File) {
         val target=file(scope,kind);val temporary=File(directory,".${target.name}.${java.util.UUID.randomUUID()}.tmp")
         try {
             java.nio.channels.FileChannel.open(temporary.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE).use{channel->val buffer=java.nio.ByteBuffer.wrap(encrypted);while(buffer.hasRemaining())channel.write(buffer);channel.force(true)}
+            if(!DesktopOs.isWindows) {
+                runCatching {
+                    Files.setPosixFilePermissions(
+                        temporary.toPath(),
+                        java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"),
+                    )
+                }
+            }
             Files.move(temporary.toPath(),target.toPath(),ATOMIC_MOVE,REPLACE_EXISTING)
         }finally{encrypted.fill(0);temporary.delete()}
     }
@@ -40,8 +48,40 @@ internal class DpapiCredentialVault(private val directory:File) {
         val encrypted=file.readBytes();try{return transform(scope,kind,encrypted,false)}finally{encrypted.fill(0)}
     }
     @Synchronized fun delete(scope:String,kind:String){val file=file(scope,kind);check(!file.exists()||file.delete()){"Cannot delete credential"}}
+    private fun posixAesKey(scope:String,kind:String):javax.crypto.spec.SecretKeySpec {
+        val machineId = listOf(File("/etc/machine-id"), File("/var/lib/dbus/machine-id"))
+            .firstOrNull { it.isFile }?.runCatching { readText().trim() }?.getOrNull()
+            ?: System.getProperty("user.home").orEmpty()
+        val user = System.getProperty("user.name").orEmpty()
+        val material = "riff-posix-vault:v1:$machineId:$user:$scope:$kind".toByteArray(Charsets.UTF_8)
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(material)
+        return javax.crypto.spec.SecretKeySpec(digest, "AES")
+    }
+    private fun transformPosix(scope:String,kind:String,input:ByteArray,protect:Boolean):ByteArray {
+        val key = posixAesKey(scope, kind)
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        val aad = "riff-credential:v1:$scope:$kind".toByteArray(Charsets.UTF_8)
+        return if (protect) {
+            val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv))
+            cipher.updateAAD(aad)
+            val ct = cipher.doFinal(input)
+            ByteArray(iv.size + ct.size).also { out ->
+                System.arraycopy(iv, 0, out, 0, iv.size)
+                System.arraycopy(ct, 0, out, iv.size, ct.size)
+            }
+        } else {
+            require(input.size > 28) { "Credential envelope is corrupted; sign in again" }
+            val iv = input.copyOfRange(0, 12)
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(128, iv))
+            cipher.updateAAD(aad)
+            try { cipher.doFinal(input, 12, input.size - 12) }
+            catch (e: Exception) { throw IllegalStateException("Could not decrypt this user's credential; sign in again", e) }
+        }
+    }
     private fun transform(scope:String,kind:String,input:ByteArray,protect:Boolean):ByteArray {
         file(scope,kind)
+        if(!DesktopOs.isWindows) return transformPosix(scope,kind,input,protect)
         val memory=Memory(input.size.toLong());memory.write(0,input,0,input.size)
         val entropyBytes=java.security.MessageDigest.getInstance("SHA-256").digest("riff-credential:v1:$scope:$kind".toByteArray())
         val entropyMemory=Memory(entropyBytes.size.toLong());entropyMemory.write(0,entropyBytes,0,entropyBytes.size)

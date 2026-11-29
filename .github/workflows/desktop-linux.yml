@@ -1,0 +1,97 @@
+# Riff Desktop Linux (x64) build & packaging workflow: compiles libriff_audio.so (FFmpeg + PulseAudio/PipeWire
+# + vendored SoundTouch), runs desktop unit tests, packages both .deb and .AppImage beta artifacts, smoke-tests
+# the packaged Linux binary under Xvfb, and uploads downloadable artifacts. Publishes nothing automatically.
+name: Desktop Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'work/**', 'desktop/**']
+    paths:
+      - 'desktop/**'
+      - 'desktop-data/**'
+      - 'riff-sync/**'
+      - 'native/riff-audio/riff_audio_linux.cpp'
+      - 'scripts/desktop/build-linux-native.py'
+      - 'scripts/desktop/package-linux-appimage.sh'
+      - '.github/workflows/desktop-linux.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-linux-x64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+      - name: Install Linux audio and packaging toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ pkg-config fakeroot dpkg-dev xvfb xauth libfuse2 file \
+            libavformat-dev libavcodec-dev libswresample-dev libavutil-dev \
+            libpulse-dev
+
+      - name: Download appimagetool (x86_64)
+        run: |
+          curl -fsSL -o /tmp/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+
+      - name: Build Linux native audio library (libriff_audio.so)
+        run: python3 scripts/desktop/build-linux-native.py
+
+      - name: Run Desktop verification tests on Linux
+        run: |
+          ./gradlew :desktop-data:test :riff-sync:test :desktop:verifyProviderJvm \
+            :desktop:test \
+            --tests "com.musicglass.desktop.ScreenAcceptanceRound2Test" \
+            --tests "com.musicglass.desktop.TitleBarTest" \
+            --tests "com.musicglass.desktop.SettingsStoreTest" \
+            --tests "com.musicglass.desktop.RiffGlassKitTest" \
+            --tests "com.musicglass.desktop.PlayerBarTest" \
+            --tests "com.musicglass.desktop.BlockInputBehindTest" \
+            --tests "com.musicglass.desktop.ui.FullPlayerTest" \
+            -PriffDesktop=true -Dorg.gradle.workers.max=2 --dependency-verification=lenient
+
+      - name: Package Linux app image and .deb installer
+        run: |
+          ./gradlew :desktop:packageRiffDeb \
+            -PriffDesktop=true -Dorg.gradle.workers.max=2 --dependency-verification=lenient
+
+      - name: Package Linux .AppImage
+        env:
+          APPIMAGETOOL: /tmp/appimagetool
+        run: |
+          chmod +x scripts/desktop/package-linux-appimage.sh
+          VERSION=$(grep -oP 'val riffDesktopVersion\s*=\s*"\K[^"]+' desktop/build.gradle.kts)
+          bash scripts/desktop/package-linux-appimage.sh "${VERSION}"
+
+      - name: Smoke-test packaged Linux Riff binary
+        run: |
+          desktop/build/compose/binaries/main/app/Riff/bin/Riff --desktop-build-identity
+          xvfb-run -a -s "-screen 0 1280x800x24" \
+            desktop/build/compose/binaries/main/app/Riff/bin/Riff \
+            --data-dir /tmp/riff-linux-smoke --smoke-test
+
+      - name: Upload Linux beta packages (.deb and .AppImage)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f476e2e6 # v7.0.2
+        with:
+          name: riff-desktop-linux-x64
+          path: |
+            desktop/build/riff-installer/*.deb
+            desktop/build/riff-installer/*.AppImage
+          retention-days: 30

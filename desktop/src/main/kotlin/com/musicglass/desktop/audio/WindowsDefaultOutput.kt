@@ -54,11 +54,14 @@ internal object WindowsDefaultOutput {
     /** COM wants one apartment for the object's life; a small thread of its own keeps the caller's apartment out of it. */
     private val thread = Executors.newSingleThreadExecutor { r -> Thread(r, "RiffWindowsDefaultOutput").apply { isDaemon = true } }
 
-    /** True when Windows now plays its default output on [endpointId] (an MMDevice id such as `{0.0.0.00000000}.{…}`). */
-    fun set(endpointId: String): Boolean = runCatching {
-        require(endpointId.matches(Regex("""\{[0-9.]+\}\.\{[0-9A-Fa-f-]{36}\}"""))) { "Not an audio endpoint id" }
-        thread.submit<Boolean> { setOnComThread(endpointId) }.get(3, TimeUnit.SECONDS)
-    }.getOrDefault(false)
+    /** True when the OS now plays its default output on [endpointId] (MMDevice id on Windows, PulseAudio sink name on Linux). */
+    fun set(endpointId: String): Boolean {
+        if (!DesktopOs.isWindows) return LinuxDefaultOutput.set(endpointId)
+        return runCatching {
+            require(endpointId.matches(Regex("""\{[0-9.]+\}\.\{[0-9A-Fa-f-]{36}\}"""))) { "Not an audio endpoint id" }
+            thread.submit<Boolean> { setOnComThread(endpointId) }.get(3, TimeUnit.SECONDS)
+        }.getOrDefault(false)
+    }
 
     private fun setOnComThread(endpointId: String): Boolean {
         val ole = Native.load("ole32", Ole32::class.java)

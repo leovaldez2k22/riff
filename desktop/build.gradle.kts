@@ -15,6 +15,10 @@ plugins {
 
 kotlin { jvmToolchain(21) }
 
+val hostOsName = System.getProperty("os.name").orEmpty()
+val hostIsWindows = hostOsName.startsWith("Windows", ignoreCase = true)
+val hostIsLinux = hostOsName.startsWith("Linux", ignoreCase = true)
+
 dependencies {
     implementation(project(":desktop-data"))
     implementation(project(":riff-sync"))
@@ -208,25 +212,45 @@ compose.desktop {
         mainClass = "com.musicglass.desktop.MainKt"
         // Lag audit Fix 7 (27 November 2026): cap the UI JVM heap at 768 MB and let G1 return idle memory to the OS.
         jvmArgs(
-            "--add-modules=jdk.accessibility",
-            "-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge",
-            "-Xmx768m",
-            "-XX:+UseG1GC",
-            "-XX:G1PeriodicGCInterval=30000",
+            *buildList {
+                if (hostIsWindows) {
+                    add("--add-modules=jdk.accessibility")
+                    add("-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge")
+                }
+                add("-Xmx768m")
+                add("-XX:+UseG1GC")
+                add("-XX:G1PeriodicGCInterval=30000")
+            }.toTypedArray(),
         )
         nativeDistributions {
             packageName = "Riff" // D11: the product name
             packageVersion = riffDesktopVersion
-            modules("jdk.httpserver", "jdk.accessibility", "jdk.crypto.ec", "java.sql", "java.net.http", "jdk.unsupported", "java.management")
+            modules(
+                *buildList {
+                    add("jdk.httpserver")
+                    if (hostIsWindows) add("jdk.accessibility")
+                    add("jdk.crypto.ec")
+                    add("java.sql")
+                    add("java.net.http")
+                    add("jdk.unsupported")
+                    add("java.management")
+                }.toTypedArray(),
+            )
             targetFormats(
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi,
-                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe
+                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe,
+                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Deb,
             )
             windows {
                 menuGroup = "Riff"
                 perUserInstall = true
                 upgradeUuid = "6C31D8DF-8C9B-4F7D-B8D5-A1E2F3B4C5D6"
                 iconFile.set(project.file("packaging/riff.ico"))
+            }
+            linux {
+                menuGroup = "AudioVideo"
+                appCategory = "Audio"
+                iconFile.set(project.file("packaging/riff.png"))
             }
         }
     }
@@ -246,6 +270,7 @@ val packageRiffMsi = tasks.register<Exec>("packageRiffMsi") {
     dependsOn("createDistributable", ":unzipWix")
     val image = layout.buildDirectory.dir("compose/binaries/main/app/Riff")
     val wix = project.file("packaging/wix")
+    val wixStaged = layout.buildDirectory.dir("wix-resources")
     val wixTools = rootProject.layout.buildDirectory.dir("wix311")
     val dest = layout.buildDirectory.dir("riff-installer")
     inputs.dir(image); inputs.dir(wix); inputs.file("packaging/riff.ico")
@@ -253,14 +278,66 @@ val packageRiffMsi = tasks.register<Exec>("packageRiffMsi") {
     executable = File(System.getProperty("java.home"), "bin/jpackage.exe").absolutePath
     environment("PATH", wixTools.get().asFile.absolutePath + File.pathSeparator + (System.getenv("PATH") ?: ""))
     args("--type", "msi", "--app-image", image.get().asFile.absolutePath, "--dest", dest.get().asFile.absolutePath,
-        "--name", "Riff", "--app-version", riffDesktopVersion, "--resource-dir", wix.absolutePath,
+        "--name", "Riff", "--vendor", "Riff", "--description", "Riff — Glass Music Player",
+        "--app-version", riffDesktopVersion, "--resource-dir", wixStaged.get().asFile.absolutePath,
         "--icon", project.file("packaging/riff.ico").absolutePath, "--win-dir-chooser", "--win-per-user-install",
-        "--win-menu", "--win-menu-group", "Riff", "--win-upgrade-uuid", "6C31D8DF-8C9B-4F7D-B8D5-A1E2F3B4C5D6")
+        "--win-menu", "--win-menu-group", "Riff", "--win-shortcut", "--win-shortcut-prompt",
+        "--win-upgrade-uuid", "6C31D8DF-8C9B-4F7D-B8D5-A1E2F3B4C5D6")
     doFirst {
         val root = image.get().asFile
         check(!root.resolve("RiffAcceptance.exe").exists()) { "The app image is an acceptance image; rebuild it without -PriffAcceptanceImage" }
         check(root.resolve("RiffAudioWorker.exe").isFile && root.resolve("app/native/riff_audio.dll").isFile) { "The app image is incomplete" }
+        val stagedDir = wixStaged.get().asFile
+        stagedDir.deleteRecursively()
+        stagedDir.mkdirs()
+        wix.resolve("main.wxs").copyTo(stagedDir.resolve("main.wxs"), overwrite = true)
+        val banner = wix.resolve("riff-banner.bmp").absolutePath
+        val dialog = wix.resolve("riff-dialog.bmp").absolutePath
+        check(File(banner).isFile && File(dialog).isFile) { "WiX branding BMPs missing in ${wix.absolutePath}" }
+        stagedDir.resolve("overrides.wxi").writeText(
+            """<?xml version="1.0" encoding="utf-8"?>
+<Include>
+  <?define RiffBannerBmp="$banner"?>
+  <?define RiffDialogBmp="$dialog"?>
+</Include>
+""",
+            Charsets.UTF_8,
+        )
         dest.get().asFile.deleteRecursively()
+    }
+}
+
+val packageRiffDeb = tasks.register<Exec>("packageRiffDeb") {
+    group = "distribution"
+    description = "Builds the Linux x64 .deb package from the finished Linux app image."
+    onlyIf { hostIsLinux }
+    dependsOn("createDistributable")
+    val image = layout.buildDirectory.dir("compose/binaries/main/app/Riff")
+    val dest = layout.buildDirectory.dir("riff-installer")
+    inputs.dir(image)
+    inputs.file("packaging/riff.png")
+    outputs.dir(dest)
+    executable = File(System.getProperty("java.home"), "bin/jpackage").absolutePath
+    args(
+        "--type", "deb",
+        "--app-image", image.get().asFile.absolutePath,
+        "--dest", dest.get().asFile.absolutePath,
+        "--name", "Riff",
+        "--linux-package-name", "riff",
+        "--vendor", "Riff",
+        "--description", "Riff — Glass Music Player",
+        "--app-version", riffDesktopVersion,
+        "--icon", project.file("packaging/riff.png").absolutePath,
+        "--linux-shortcut",
+        "--linux-menu-group", "AudioVideo",
+        "--linux-app-category", "Audio",
+    )
+    doFirst {
+        val root = image.get().asFile
+        check(root.resolve("bin/RiffAudioWorker").isFile && root.resolve("lib/app/native/libriff_audio.so").isFile) {
+            "The Linux app image is incomplete"
+        }
+        dest.get().asFile.mkdirs()
     }
 }
 
@@ -376,19 +453,30 @@ tasks.register<JavaExec>("probeDesktopStartup") {
 
 val buildDesktopNative = tasks.register<Exec>("buildDesktopNative") {
     workingDir(rootProject.projectDir)
-    commandLine("python", "scripts/desktop/build-phase1-native.py")
-    inputs.file(rootProject.file("native/riff-audio/riff_audio.cpp"))
-    inputs.file(rootProject.file("native/riff-audio/vendor/soundtouch-2.4.1.tar.gz"))
-    inputs.file(rootProject.file(".toolchain/desktop-native/download-manifest.json"))
-    inputs.file(rootProject.file("native/riff-audio/dependencies.json"))
-    outputs.file(layout.buildDirectory.file("native/riff_audio.dll"))
+    if (hostIsWindows) {
+        commandLine("python", "scripts/desktop/build-phase1-native.py")
+        inputs.file(rootProject.file("native/riff-audio/riff_audio.cpp"))
+        inputs.file(rootProject.file("native/riff-audio/vendor/soundtouch-2.4.1.tar.gz"))
+        inputs.file(rootProject.file(".toolchain/desktop-native/download-manifest.json"))
+        inputs.file(rootProject.file("native/riff-audio/dependencies.json"))
+        outputs.file(layout.buildDirectory.file("native/riff_audio.dll"))
+    } else {
+        commandLine("python3", "scripts/desktop/build-linux-native.py")
+        inputs.file(rootProject.file("native/riff-audio/riff_audio_linux.cpp"))
+        inputs.file(rootProject.file("native/riff-audio/vendor/soundtouch-2.4.1.tar.gz"))
+        inputs.file(rootProject.file("scripts/desktop/build-linux-native.py"))
+        outputs.file(layout.buildDirectory.file("native/libriff_audio.so"))
+    }
 }
 val buildWindowsNative = tasks.register<Exec>("buildWindowsNative") {
+    onlyIf { hostIsWindows }
     workingDir(rootProject.projectDir)
     commandLine("python", "scripts/desktop/build-windows-native.py")
     inputs.dir(rootProject.file("native/riff-windows"))
     inputs.file(rootProject.file("scripts/desktop/build-windows-native.py"))
-    inputs.dir(File(System.getenv("WINDIR") ?: "C:/Windows", "SysWOW64/WinMetadata"))
+    if (hostIsWindows) {
+        inputs.dir(File(System.getenv("WINDIR") ?: "C:/Windows", "SysWOW64/WinMetadata"))
+    }
     outputs.file(layout.buildDirectory.file("native/riff_windows.dll"))
     outputs.file(rootProject.file("artifacts/desktop/phase4/windows-observer.exe"))
 }
@@ -413,8 +501,8 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
     inputs.files(rootProject.file("licenses/CPPWINRT-MIT.txt"),rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"),rootProject.file("LICENSE"),rootProject.file("native/riff-audio/README.md"),rootProject.file("native/riff-audio/dependencies.json"))
     doLast {
         val image = layout.buildDirectory.dir("compose/binaries/main/app/Riff").get().asFile
-        val appDir = image.resolve("app")
-        // App size prep (Track 4): strip non-Windows-x64 native binaries from onnxruntime, sqlite-jdbc, and jna JARs.
+        val appDir = if (hostIsWindows) image.resolve("app") else image.resolve("lib/app")
+        // App size prep (Track 4): strip foreign native binaries from onnxruntime, sqlite-jdbc, and jna JARs.
         fun stripJarEntries(jar: File, keep: (String) -> Boolean, requiredEntry: String) {
             val tmp = File(jar.parentFile, jar.name + ".stripped.tmp")
             var keptRequired = false
@@ -434,7 +522,7 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
                     }
                 }
             }
-            check(keptRequired) { "Expected Windows-x64 native entry '$requiredEntry' missing after stripping ${jar.name}" }
+            check(keptRequired) { "Expected native entry '$requiredEntry' missing after stripping ${jar.name}" }
             if (!jar.delete() || !tmp.renameTo(jar)) {
                 tmp.copyTo(jar, overwrite = true)
                 tmp.delete()
@@ -442,50 +530,79 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         }
         val jnaNativeDir = Regex("^com/sun/jna/(?:win32-|darwin-|linux-|sunos-|freebsd-|openbsd-|dragonflybsd-|aix-|netbsd-|w32ce-)[^/]*/.*")
         appDir.listFiles { f -> f.isFile && f.extension == "jar" }?.forEach { jar ->
-            when {
-                jar.name.startsWith("onnxruntime-") -> stripJarEntries(
-                    jar,
-                    keep = { name -> name.endsWith(".class") || !name.startsWith("ai/onnxruntime/native/") || name.startsWith("ai/onnxruntime/native/win-x64/") },
-                    requiredEntry = "ai/onnxruntime/native/win-x64/onnxruntime.dll",
-                )
-                jar.name.startsWith("sqlite-jdbc-") -> stripJarEntries(
-                    jar,
-                    keep = { name -> name.endsWith(".class") || !name.startsWith("org/sqlite/native/") || name.startsWith("org/sqlite/native/Windows/x86_64/") },
-                    requiredEntry = "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll",
-                )
-                jar.name.startsWith("jna-") && !jar.name.startsWith("jna-platform-") -> {
-                    stripJarEntries(
+            if (hostIsWindows) {
+                when {
+                    jar.name.startsWith("onnxruntime-") -> stripJarEntries(
                         jar,
-                        keep = { name -> name.endsWith(".class") || !jnaNativeDir.matches(name) || name.startsWith("com/sun/jna/win32-x86-64/") },
-                        requiredEntry = "com/sun/jna/win32-x86-64/jnidispatch.dll",
+                        keep = { name -> name.endsWith(".class") || !name.startsWith("ai/onnxruntime/native/") || name.startsWith("ai/onnxruntime/native/win-x64/") },
+                        requiredEntry = "ai/onnxruntime/native/win-x64/onnxruntime.dll",
                     )
-                    // Guard against ever stripping JNA's com/sun/jna/win32/*.class package needed by Native.initIDs().
-                    ZipFile(jar).use { z ->
-                        check(z.getEntry("com/sun/jna/win32/DLLCallback.class") != null) {
-                            "JNA win32 Java classes missing after stripping ${jar.name}"
+                    jar.name.startsWith("sqlite-jdbc-") -> stripJarEntries(
+                        jar,
+                        keep = { name -> name.endsWith(".class") || !name.startsWith("org/sqlite/native/") || name.startsWith("org/sqlite/native/Windows/x86_64/") },
+                        requiredEntry = "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll",
+                    )
+                    jar.name.startsWith("jna-") && !jar.name.startsWith("jna-platform-") -> {
+                        stripJarEntries(
+                            jar,
+                            keep = { name -> name.endsWith(".class") || !jnaNativeDir.matches(name) || name.startsWith("com/sun/jna/win32-x86-64/") },
+                            requiredEntry = "com/sun/jna/win32-x86-64/jnidispatch.dll",
+                        )
+                        // Guard against ever stripping JNA's com/sun/jna/win32/*.class package needed by Native.initIDs().
+                        ZipFile(jar).use { z ->
+                            check(z.getEntry("com/sun/jna/win32/DLLCallback.class") != null) {
+                                "JNA win32 Java classes missing after stripping ${jar.name}"
+                            }
                         }
                     }
+                }
+            } else if (hostIsLinux) {
+                when {
+                    jar.name.startsWith("onnxruntime-") -> stripJarEntries(
+                        jar,
+                        keep = { name -> name.endsWith(".class") || !name.startsWith("ai/onnxruntime/native/") || name.startsWith("ai/onnxruntime/native/linux-x64/") },
+                        requiredEntry = "ai/onnxruntime/native/linux-x64/libonnxruntime.so",
+                    )
+                    jar.name.startsWith("sqlite-jdbc-") -> stripJarEntries(
+                        jar,
+                        keep = { name -> name.endsWith(".class") || !name.startsWith("org/sqlite/native/") || name.startsWith("org/sqlite/native/Linux/x86_64/") },
+                        requiredEntry = "org/sqlite/native/Linux/x86_64/libsqlitejdbc.so",
+                    )
+                    jar.name.startsWith("jna-") && !jar.name.startsWith("jna-platform-") -> stripJarEntries(
+                        jar,
+                        keep = { name -> name.endsWith(".class") || !jnaNativeDir.matches(name) || name.startsWith("com/sun/jna/linux-x86-64/") },
+                        requiredEntry = "com/sun/jna/linux-x86-64/libjnidispatch.so",
+                    )
                 }
             }
         }
         copy {
             from(layout.buildDirectory.dir("native"))
-            include("riff_webview.dll", "WebView2Loader.dll", "riff_windows.dll", "riff_audio.dll", "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll")
+            if (hostIsWindows) {
+                include("riff_webview.dll", "WebView2Loader.dll", "riff_windows.dll", "riff_audio.dll", "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll")
+            } else {
+                include("libriff_audio.so")
+            }
             into(appDir.resolve("native"))
         }
         copy { from(rootProject.file("licenses/CPPWINRT-MIT.txt"));from(rootProject.file("LICENSE"));from(rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"));from(rootProject.file("licenses/SOUNDTOUCH-LGPL-2.1.txt"));from(rootProject.file("native/riff-audio/vendor/soundtouch-2.4.1.tar.gz"));from(rootProject.file("native/riff-audio/README.md"));from(rootProject.file("native/riff-audio/dependencies.json"));into(appDir.resolve("native/licenses")) }
-        copy { from(rootProject.file("native/riff-windows/README.md"));from(rootProject.file("native/riff-windows/dependencies.json"));into(appDir.resolve("native/licenses/riff-windows")) }
+        if (hostIsWindows) {
+            copy { from(rootProject.file("native/riff-windows/README.md"));from(rootProject.file("native/riff-windows/dependencies.json"));into(appDir.resolve("native/licenses/riff-windows")) }
+        }
         val cfg = appDir.resolve("Riff.cfg")
         check(cfg.isFile) { "Packaged launcher configuration missing" }
         val content = cfg.readText().lineSequence().filterNot { it.startsWith("java-options=-Driff.native.dir=") }.joinToString("\n") + "\njava-options=-Driff.native.dir=$" + "APPDIR/native\n"
         cfg.writeText(content)
-        image.resolve("Riff.exe").copyTo(image.resolve("RiffAudioWorker.exe"), overwrite = true)
+        val mainBin = if (hostIsWindows) image.resolve("Riff.exe") else image.resolve("bin/Riff")
+        val workerBin = if (hostIsWindows) image.resolve("RiffAudioWorker.exe") else image.resolve("bin/RiffAudioWorker")
+        mainBin.copyTo(workerBin, overwrite = true)
+        if (!hostIsWindows) workerBin.setExecutable(true)
         // Keep the soaked audio worker launcher untouched by UI heap/GC flags (Lag audit Fix 7).
         val workerContent = content.lineSequence()
             .filterNot { it.startsWith("java-options=-Xmx") || it.startsWith("java-options=-XX:+UseG1GC") || it.startsWith("java-options=-XX:G1PeriodicGCInterval=") }
             .joinToString("\n") + "\n"
         appDir.resolve("RiffAudioWorker.cfg").writeText(workerContent.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.AudioWorkerMain"))
-        if (acceptanceImage) {
+        if (acceptanceImage && hostIsWindows) {
             image.resolve("Riff.exe").copyTo(image.resolve("RiffAcceptance.exe"), overwrite = true)
             appDir.resolve("RiffAcceptance.cfg").writeText(content.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.RiffAcceptance"))
         }
@@ -818,6 +935,7 @@ tasks.processResources {
 
 // Approved pinned WebView2 SDK; normal builds use only the verified offline cache.
 val buildWebView2Native=tasks.register<Exec>("buildWebView2Native") {
+    onlyIf { hostIsWindows }
     workingDir(rootProject.projectDir)
     commandLine("python","scripts/desktop/build-webview2-native.py")
     inputs.files(rootProject.fileTree("native/riff-webview"),rootProject.file("scripts/desktop/build-webview2-native.py"),rootProject.file("scripts/desktop/prepare-webview2-sdk.py"))

@@ -121,12 +121,12 @@ internal class DesktopAudioBridge(
         check(worker == null) { "Audio worker exited; recreate the connection before retrying" }
         val appExecutable = System.getProperty("jpackage.app-path")?.let(::File)
         val configured = System.getProperty("riff.worker.path")?.let(::File)
-        val launcher = configured ?: appExecutable?.parentFile?.resolve("RiffAudioWorker.exe")
+        val launcher = configured ?: appExecutable?.parentFile?.resolve("RiffAudioWorker${DesktopOs.executableSuffix}")
         val process = if (launcher != null) {
             check(launcher.isFile) { "Packaged audio worker launcher is missing" }
             ProcessBuilder(launcher.absolutePath,"--data-dir",DesktopPaths.root.absolutePath)
         } else {
-            val java = File(System.getProperty("java.home"), "bin/java.exe")
+            val java = File(System.getProperty("java.home"), "bin/java${DesktopOs.executableSuffix}")
             check(java.isFile) { "No packaged worker launcher or development Java launcher" }
             ProcessBuilder(java.absolutePath, "-Driff.native.dir=${checkNotNull(System.getProperty("riff.native.dir"))}",
                 "-Driff.data.dir=${DesktopPaths.root.absolutePath}", "-cp", workerClassPath, workerMainClass)
