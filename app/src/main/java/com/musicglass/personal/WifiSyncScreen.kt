@@ -6,24 +6,31 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musicglass.sync.CopiedSettings
 import com.musicglass.sync.SyncFailure
+import com.musicglass.sync.SyncPairingQr
+import com.musicglass.sync.parseSyncPairingQr
 import com.musicglass.sync.parseTypedAddress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +54,11 @@ internal fun wifiSyncProblem(failure: Throwable?): String = when (failure) {
 private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_never)
     else android.text.format.DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
 
+/** Holds a scanned `riff-sync://pair?...` target arriving from MainActivity so [WifiSyncScreen] launches One-Tap Pairing immediately. */
+internal object PendingWifiSyncQr {
+    val pending = kotlinx.coroutines.flow.MutableStateFlow<SyncPairingQr?>(null)
+}
+
 /** Wi-Fi sync screen (plan Phases 1–4): Sync on/off (18), laptops on Wi-Fi, pairing, status/errors (17), one-time settings copy (20). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun WifiSyncScreen(model: ShellModel, bottom: Dp, onNotice: (String) -> Unit) {
@@ -59,7 +71,9 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
     var revision by remember { mutableIntStateOf(0) }
     val syncEnabled = remember(revision, storeChanges) { store.isSyncEnabled() }
     val paired = remember(revision, storeChanges) { store.laptops() }
-    // Pairing: one-tap with a found laptop, or 8-digit code fallback / typed address (plan 1.5).
+    // Pairing: one-tap with a found laptop, scanned QR, or 8-digit code fallback / typed address (plan 1.5).
+    var scanningQr by remember { mutableStateOf(false) }
+    var qrProblem by remember { mutableStateOf<String?>(null) }
     var oneTap by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var oneTapCode by remember { mutableStateOf<String?>(null) }
     var oneTapProblem by remember { mutableStateOf<String?>(null) }
@@ -77,6 +91,14 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
     var copying by remember { mutableStateOf<PairedLaptop?>(null) }
     var copyChoices by remember { mutableStateOf(CopiedSettings.names) }
     var copyBusy by remember { mutableStateOf(false) }
+
+    val pendingQr by PendingWifiSyncQr.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingQr) {
+        val qr = pendingQr ?: return@LaunchedEffect
+        PendingWifiSyncQr.pending.compareAndSet(qr, null)
+        pairingName = qr.name
+        oneTap = qr.host to qr.port
+    }
 
     DisposableEffect(context) {
         val discovery = WifiSyncDiscovery(context) { found = it }
@@ -166,6 +188,48 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
                 }
             }) { Text(string(R.string.wifi_sync_pair)) } },
             dismissButton = { TextButton(enabled = !busy, onClick = ::closePairing) { Text(string(R.string.cancel)) } })
+    }
+
+    if (scanningQr && Edition.hasQrScanner) {
+        FrostedAlertDialog(
+            onDismissRequest = { scanningQr = false; qrProblem = null },
+            title = { Text("Scan PC QR code") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                    Text(
+                        qrProblem ?: "Point at the QR code under Settings → Devices in Riff on your PC.",
+                        color = if (qrProblem != null) Pink else Muted,
+                        fontSize = RiffType.detail,
+                    )
+                    Edition.QrScannerView(
+                        modifier = Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(14.dp)),
+                    ) { raw ->
+                        val parsedQr = parseSyncPairingQr(raw)
+                        val fallbackAddr = if (parsedQr == null) parseTypedAddress(raw) else null
+                        when {
+                            parsedQr != null -> {
+                                uiHaptic(HapticCue.Confirm)
+                                scanningQr = false
+                                qrProblem = null
+                                pairingName = parsedQr.name
+                                oneTap = parsedQr.host to parsedQr.port
+                            }
+                            fallbackAddr != null -> {
+                                uiHaptic(HapticCue.Confirm)
+                                scanningQr = false
+                                qrProblem = null
+                                pairingName = fallbackAddr.first
+                                oneTap = fallbackAddr
+                            }
+                            else -> qrProblem = "Not a Riff Wi-Fi sync QR code."
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({ scanningQr = false; qrProblem = null }) { Text(string(R.string.cancel)) }
+            },
+        )
     }
 
     if (askAddress) FrostedAlertDialog(onDismissRequest = { askAddress = false },
@@ -272,7 +336,20 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
                         uiHaptic(); pairingName = laptop.name; oneTap = laptop.host to laptop.port
                     }
                 }
-                SettingsLinkRow(string(R.string.wifi_sync_by_address), null, Icons.Rounded.Lan, "wifi_sync_by_address") { uiHaptic(); askAddress = true }
+                if (Edition.hasQrScanner) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                        TextButton(
+                            onClick = { uiHaptic(); qrProblem = null; scanningQr = true },
+                            modifier = Modifier.testTag("wifi_sync_scan_qr"),
+                        ) { Text("Scan PC QR code", color = Pink) }
+                        TextButton(
+                            onClick = { uiHaptic(); askAddress = true },
+                            modifier = Modifier.testTag("wifi_sync_by_address"),
+                        ) { Text(string(R.string.wifi_sync_by_address)) }
+                    }
+                } else {
+                    SettingsLinkRow(string(R.string.wifi_sync_by_address), null, Icons.Rounded.Lan, "wifi_sync_by_address") { uiHaptic(); askAddress = true }
+                }
             }
         }
         item(key = "paired") {

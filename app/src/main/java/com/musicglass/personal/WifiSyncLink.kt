@@ -367,6 +367,23 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
     caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
 }.getOrDefault(false)
 
+/** True when the phone has a local Wi-Fi or mobile-hotspot interface (e.g. phone hosting a hotspot over cellular). */
+internal fun hasLocalLanInterface(): Boolean = runCatching {
+    val ifaces = java.net.NetworkInterface.getNetworkInterfaces() ?: return false
+    while (ifaces.hasMoreElements()) {
+        val iface = ifaces.nextElement()
+        if (!iface.isUp || iface.isLoopback) continue
+        val name = iface.name.lowercase()
+        if (name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("pdp")) continue
+        val addrs = iface.inetAddresses
+        while (addrs.hasMoreElements()) {
+            val addr = addrs.nextElement()
+            if (addr is java.net.Inet4Address && com.musicglass.sync.isLocalAddress(addr)) return true
+        }
+    }
+    false
+}.getOrDefault(false)
+
 /**
  * Connects to [laptop] at its saved address first; when that fails on Wi-Fi (e.g. the laptop's LAN or hotspot IP
  * changed), runs a short mDNS browse and retries at the freshly announced endpoint.
@@ -477,7 +494,7 @@ internal suspend fun discoverLaptopViaMdns(
         } else {
             var retryMs = 3_000L
             while (link.connected == null) {
-                val onWifi = isOnWifi(context)
+                val onWifi = isOnWifi(context) || hasLocalLanInterface()
                 if (onWifi) {
                     val candidates = withContext(Dispatchers.IO) {
                         store.laptops().filter { it.syncEnabled }.sortedByDescending { it.connectedAt }

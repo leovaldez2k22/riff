@@ -85,4 +85,20 @@ class OneTapPairingTest {
         assertTrue("declining one-tap request must throw NotPairing", rejected)
         assertNull(phones.find("phone-2"))
     }
+
+    @Test
+    fun syncPairingQrEncodesLocalEndpointsAndRejectsPublicHosts() {
+        val uri = encodeSyncPairingQr("10.5.106.160", 47120, "My Riff PC")
+        assertTrue(uri.startsWith("riff-sync://pair?"))
+        val parsed = parseSyncPairingQr(uri)
+        assertNotNull(parsed)
+        assertEquals("10.5.106.160", parsed!!.host)
+        assertEquals(47120, parsed.port)
+        assertEquals("My Riff PC", parsed.name)
+
+        // Reject public/non-local hosts, wrong schemes, and invalid ports.
+        assertNull(parseSyncPairingQr("riff-sync://pair?host=8.8.8.8&port=47120&name=Evil"))
+        assertNull(parseSyncPairingQr("https://pair?host=10.5.106.160&port=47120"))
+        assertNull(parseSyncPairingQr("riff-sync://pair?host=10.5.106.160&port=99999"))
+    }
 }

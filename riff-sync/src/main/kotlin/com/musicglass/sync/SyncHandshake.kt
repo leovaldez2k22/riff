@@ -267,3 +267,36 @@ class LaptopHello(private val me: SyncIdentity, private val keyOf: (String) -> P
         return channel to channel.seal(SyncMessage.of("ready", "name" to me.name))
     }
 }
+
+/** Parsed PC endpoint from a scannable `riff-sync://pair?...` QR code for instant One-Tap Pairing. */
+data class SyncPairingQr(val host: String, val port: Int, val name: String)
+
+/** Builds a scannable `riff-sync://pair` deep-link QR payload for local-network One-Tap Pairing. */
+fun encodeSyncPairingQr(host: String, port: Int, name: String): String {
+    val cleanHost = host.trim()
+    val cleanName = name.trim().take(80).ifEmpty { cleanHost }
+    val encHost = java.net.URLEncoder.encode(cleanHost, "UTF-8")
+    val encName = java.net.URLEncoder.encode(cleanName, "UTF-8")
+    return "riff-sync://pair?host=$encHost&port=$port&name=$encName"
+}
+
+/** Strictly parses and validates a `riff-sync://pair` QR payload; rejects non-local hosts and invalid ports. */
+fun parseSyncPairingQr(raw: String): SyncPairingQr? {
+    val uri = runCatching { java.net.URI(raw.trim()) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("riff-sync", ignoreCase = true) || !uri.host.equals("pair", ignoreCase = true)) return null
+    val query = uri.rawQuery ?: return null
+    val params = LinkedHashMap<String, String>()
+    for (part in query.split('&')) {
+        val eq = part.indexOf('=')
+        if (eq <= 0) continue
+        val k = part.substring(0, eq)
+        val v = runCatching { java.net.URLDecoder.decode(part.substring(eq + 1), "UTF-8") }.getOrNull() ?: continue
+        params[k] = v
+    }
+    val host = params["host"]?.trim()?.takeIf { it.isNotEmpty() && it.length <= 120 } ?: return null
+    val port = params["port"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+    val addr = runCatching { java.net.InetAddress.getByName(host) }.getOrNull() ?: return null
+    if (!isLocalAddress(addr)) return null
+    val name = params["name"]?.trim()?.take(80)?.ifEmpty { host } ?: host
+    return SyncPairingQr(host, port, name)
+}

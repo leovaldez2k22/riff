@@ -190,7 +190,7 @@ private sealed interface BlendOutcome {
  * The scanner: the back camera only while this is on screen (bound to the screen's lifecycle, so it stops in the
  * background and is released on close). Frames are read for a code and dropped; none is kept.
  */
-@Composable private fun BlendScan(modifier: Modifier, onText: (String) -> Unit) {
+@Composable internal fun BlendScan(modifier: Modifier, onText: (String) -> Unit) {
     val context = LocalContext.current
     val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }

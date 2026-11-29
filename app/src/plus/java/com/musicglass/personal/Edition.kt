@@ -109,4 +109,7 @@ internal object Edition : EditionFeatures {
     override fun beatAnalysis(context: Context): BeatAnalysis? = BeatModel.get(context)?.let { model ->
         BeatAnalysis { mono, rate, startMs -> modelBeats(mono, rate, startMs, model) }
     }
+    override val hasQrScanner: Boolean = true
+    @androidx.compose.runtime.Composable
+    override fun QrScannerView(modifier: androidx.compose.ui.Modifier, onCode: (String) -> Unit) = BlendScan(modifier, onCode)
 }

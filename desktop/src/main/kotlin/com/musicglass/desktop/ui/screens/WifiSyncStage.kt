@@ -1,11 +1,22 @@
 package com.musicglass.desktop
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.musicglass.sync.encodeSyncPairingQr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -143,39 +154,59 @@ internal fun WifiSyncStage(
 
             item(key = "wifi-sync-pair") {
                 RiffSectionCard("Pair a phone", Modifier.testTag("wifi_sync_pairing_card"), tint = RiffSettingsHome.devices) {
+                    val primaryHost = state.connectAddresses.ifEmpty { state.boundAddresses }.firstOrNull()
+                    val qrPayload = remember(primaryHost, state.boundPort, state.deviceName) {
+                        primaryHost?.let { encodeSyncPairingQr(it, state.boundPort, state.deviceName.ifBlank { "Riff PC" }) }
+                    }
                     val code = state.pairingCode
                     val expires = state.pairingExpiresAtMs
-                    if (code != null && expires != null) {
-                        val remaining = (expires - nowMs).coerceAtLeast(0L)
-                        RiffText(
-                            text = formatPairingCode(code),
-                            style = RiffPage.title,
-                            modifier = Modifier.testTag("wifi_sync_pairing_code"),
-                        )
-                        RiffText(
-                            text = "Enter this code on your phone · ${formatCountdown(remaining)} left",
-                            color = RiffColors.muted,
-                            maxLines = 2,
-                            modifier = Modifier.testTag("wifi_sync_pairing_countdown"),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                            RiffButton(
-                                text = "New code",
-                                onClick = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.OpenPairing)) },
-                                emphasis = ButtonEmphasis.Secondary,
-                            )
-                            RiffButton(
-                                text = "Cancel",
-                                onClick = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.ClosePairing)) },
-                                emphasis = ButtonEmphasis.Quiet,
-                            )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (qrPayload != null) {
+                            SyncPairingQrCode(qrPayload, Modifier.size(144.dp))
                         }
-                    } else {
-                        RiffButton(
-                            text = "Pair a phone",
-                            onClick = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.OpenPairing)) },
-                            modifier = Modifier.testTag("wifi_sync_pair_button"),
-                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                            if (code != null && expires != null) {
+                                val remaining = (expires - nowMs).coerceAtLeast(0L)
+                                RiffText(
+                                    text = formatPairingCode(code),
+                                    style = RiffPage.title,
+                                    modifier = Modifier.testTag("wifi_sync_pairing_code"),
+                                )
+                                RiffText(
+                                    text = "Enter this code on your phone · ${formatCountdown(remaining)} left",
+                                    color = RiffColors.muted,
+                                    maxLines = 2,
+                                    modifier = Modifier.testTag("wifi_sync_pairing_countdown"),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                                    RiffButton(
+                                        text = "New code",
+                                        onClick = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.OpenPairing)) },
+                                        emphasis = ButtonEmphasis.Secondary,
+                                    )
+                                    RiffButton(
+                                        text = "Cancel",
+                                        onClick = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.ClosePairing)) },
+                                        emphasis = ButtonEmphasis.Quiet,
+                                    )
+                                }
+                            } else {
+                                RiffText(
+                                    text = "Scan with Riff or your phone's camera, then click Allow.",
+                                    color = RiffColors.muted,
+                                    maxLines = 3,
+                                )
+                                RiffButton(
+                                    text = "Pair a phone",
+                                    onClick = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.OpenPairing)) },
+                                    modifier = Modifier.testTag("wifi_sync_pair_button"),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -386,6 +417,36 @@ private fun PairedPhoneRow(
                     modifier = Modifier.testTag("wifi_sync_forget_confirm:${phone.id}"),
                 )
                 RiffButton(text = "Cancel", onClick = onCancelForget, emphasis = ButtonEmphasis.Quiet)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncPairingQrCode(payload: String, modifier: Modifier = Modifier) {
+    val matrix = remember(payload) { blendMatrix(payload) }
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier.clip(shape).background(Color.White).padding(8.dp)) {
+        Canvas(
+            Modifier.fillMaxSize()
+                .testTag("wifi_sync_qr_code")
+                .semantics { contentDescription = "Wi-Fi sync pairing QR code" },
+        ) {
+            val cell = kotlin.math.floor(minOf(size.width, size.height) / matrix.width).coerceAtLeast(1f)
+            val left = kotlin.math.floor((size.width - cell * matrix.width) / 2f)
+            val top = kotlin.math.floor((size.height - cell * matrix.height) / 2f)
+            for (y in 0 until matrix.height) {
+                var x = 0
+                while (x < matrix.width) {
+                    if (!matrix[x, y]) { x++; continue }
+                    val start = x
+                    while (x < matrix.width && matrix[x, y]) x++
+                    drawRect(
+                        Color.Black,
+                        androidx.compose.ui.geometry.Offset(left + start * cell, top + y * cell),
+                        androidx.compose.ui.geometry.Size((x - start) * cell, cell),
+                    )
+                }
             }
         }
     }

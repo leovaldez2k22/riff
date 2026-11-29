@@ -99,6 +99,10 @@ internal interface EditionFeatures {
     @androidx.compose.runtime.Composable
     fun RingtoneEditor(track: ProviderTrack, scopeKey: String, durationMs: Long, onDismiss: () -> Unit, onNotice: (String) -> Unit) =
         RingtoneDialog(track, scopeKey, durationMs, onDismiss, onNotice)
+    /** Riff+ exposes the in-app CameraX QR scanner for One-Tap Wi-Fi Sync; Riff keeps zero camera permission. */
+    val hasQrScanner: Boolean get() = false
+    @androidx.compose.runtime.Composable
+    fun QrScannerView(modifier: androidx.compose.ui.Modifier, onCode: (String) -> Unit) = Unit
     /** Phase 5 (Riff+): starts a "Sounds like this" queue from analysed songs on the phone; no-op in Riff. */
     fun playSimilarSongs(context: Context, track: ProviderTrack, playback: PlaybackGateway, onNotice: (String) -> Unit) = Unit
     /** Phase 4 (Riff+): [doc] (plain lyrics) with times worked out on the phone, or null; Riff times none. */

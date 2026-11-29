@@ -76,6 +76,8 @@ internal object SharedLinkInbox {
     val pending = MutableStateFlow<SharedTarget?>(null)
     /** Feature 27: an app shortcut or the Quick Settings tile asked for this. */
     val shortcut = MutableStateFlow<AppShortcut?>(null)
+    /** One-Tap Wi-Fi Sync QR link (`riff-sync://pair?...`) opened via system camera or in-app scanner. */
+    val syncPair = MutableStateFlow<com.musicglass.sync.SyncPairingQr?>(null)
 }
 
 /**
@@ -93,6 +95,7 @@ internal suspend fun <T : Any> drainInbox(inbox: MutableStateFlow<T?>, handle: s
 
 /** What MainActivity reads from any intent it is started or brought forward with. */
 internal fun deliverIntent(intent: Intent?) {
+    intent?.dataString?.let { com.musicglass.sync.parseSyncPairingQr(it) }?.let { SharedLinkInbox.syncPair.value = it }
     sharedTargetOf(intent)?.let { SharedLinkInbox.pending.value = it }
     appShortcutOf(intent)?.let { SharedLinkInbox.shortcut.value = it }
 }
