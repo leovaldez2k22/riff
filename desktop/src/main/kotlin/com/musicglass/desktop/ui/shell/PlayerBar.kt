@@ -251,7 +251,8 @@ internal fun PlayerBar(
     Box(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = RiffPlayerBar.corner)
         .offset(y = -RiffPlayerBar.seekOverhang)) {
         PlayerTimeline(position, currentTrack.durationMs, onSeek, null, null,
-            seekLyric = seekLyric, loadedMs = loadedMs, onSeekDrag = { seekDrag = it }, showTimes = false)
+            seekLyric = seekLyric, loadedMs = loadedMs, onSeekDrag = { seekDrag = it }, showTimes = false,
+            hitHeight = RiffPlayerBar.seekHitHeight)
     }
     // Owner, 20 November (bug 15): no Most replayed pill above the bottom bar; the player and Ctrl+Alt+R still jump there.
     // The drag lyric: above the bar so it clears the play circle, following the cursor and clamped to the ends.
@@ -369,7 +370,8 @@ private fun BarLikeButton(track: SongItem) {
 private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit,
     glyph: androidx.compose.ui.unit.Dp = RiffPlayerBar.iconSize) {
     RiffTooltip(label) {
-        Box(Modifier.size(RiffPlayerBar.icon).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick),
+        Box(Modifier.size(width = RiffPlayerBar.icon, height = RiffPlayerBar.iconHitHeight)
+            .riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick),
             contentAlignment = Alignment.Center) {
             RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(glyph))
         }
@@ -384,11 +386,12 @@ private fun ToggleBarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector,
     val strength by animateFloatAsState(if (on) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion),
         label = "$label state")
     RiffTooltip(label) {
-        Box(Modifier.size(RiffPlayerBar.icon).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick),
+        Box(Modifier.size(width = RiffPlayerBar.icon, height = RiffPlayerBar.iconHitHeight)
+            .riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick),
             contentAlignment = Alignment.Center) {
             RiffIcon(shown, tint = RiffColors.white, modifier = Modifier.size(RiffPlayerBar.iconSize).graphicsLayer {
                 alpha = RiffImmersive.toggleOffAlpha + (1f - RiffImmersive.toggleOffAlpha) * strength })
-            ActiveDot(strength, Modifier.align(Alignment.BottomCenter))
+            ActiveDot(strength, Modifier.align(Alignment.BottomCenter).padding(bottom = RiffDesktop.microInset))
         }
     }
 }

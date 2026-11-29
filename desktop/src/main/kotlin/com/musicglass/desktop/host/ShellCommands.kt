@@ -122,8 +122,11 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.SetGlobalShortcuts -> mutableState.value=snapshot.copy(globalShortcutsEnabled=command.enabled)
                 is DesktopCommand.OsCapabilityNotice -> mutableState.value=snapshot.copy(notificationMessage=command.message.take(250))
                 is DesktopCommand.SetWindowMode -> setWindowMode(command.mode)
-                is DesktopCommand.SetRoute -> if (command.route == WorkspaceRoute.FocusedPlayer) mutableState.value = snapshot.copy(playerOpen = true)
-                    else navigate(command.route)
+                is DesktopCommand.SetRoute -> if (command.route == WorkspaceRoute.FocusedPlayer) {
+                    if (snapshot.currentTrack.id.isNotBlank() || snapshot.remoteTargetPeerId != null) {
+                        mutableState.value = snapshot.copy(playerOpen = true)
+                    }
+                } else navigate(command.route)
                 is DesktopCommand.SetSettingsSection -> if (snapshot.currentRoute == WorkspaceRoute.Settings) {
                     navigate(WorkspaceRoute.Settings, RouteArgs(settingsSection = command.section))
                 }
@@ -136,7 +139,9 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.OpenSongAlbum -> openSongLink(command.song, album = true)
                 is DesktopCommand.OpenSongArtist -> openSongLink(command.song, album = false)
                 is DesktopCommand.OpenPlaylistDetail -> navigate(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = command.playlistId))
-                DesktopCommand.OpenFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = true)
+                DesktopCommand.OpenFocusedPlayer -> if (snapshot.currentTrack.id.isNotBlank() || snapshot.remoteTargetPeerId != null) {
+                    mutableState.value = snapshot.copy(playerOpen = true)
+                }
                 DesktopCommand.CloseFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
                 is DesktopCommand.SetPlayerPanel -> if (allowsPlayerPanel(command.panel)) {
                     val leavingProjected = snapshot.projectedLyricsPeerId != null && command.panel != PlayerPanel.Lyrics

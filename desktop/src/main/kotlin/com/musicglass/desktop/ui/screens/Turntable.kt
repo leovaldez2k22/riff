@@ -41,10 +41,12 @@ import com.musicglass.desktop.automix.turntableRpm
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -108,6 +110,8 @@ internal fun Turntable(
     modifier: Modifier = Modifier, dust: Boolean = false,
     /** The song's measured shape: section rings, grooves packed tighter where it is louder, and the spin's tempo. */
     shape: SongShape? = null,
+    /** True while the Full Player open/close morph is in flight: pauses spin ticks and avoids frame-0 bitmap stalls. */
+    animating: Boolean = false,
 ) {
     val motion = LocalMotionPolicy.current
     val scope = rememberCoroutineScope()
@@ -142,7 +146,8 @@ internal fun Turntable(
         speed.animateTo(if (playing && !motion.reduced) 1f else 0f,
             tween(if (playing) RiffTurntable.spinUpMs else RiffTurntable.spinDownMs))
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(animating) {
+        if (animating) return@LaunchedEffect
         var last = 0L
         while (true) {
             if (speed.value == 0f) { last = 0L; snapshotFlow { speed.value }.first { it > 0f } }
@@ -183,26 +188,52 @@ internal fun Turntable(
         }
         val vinylW = (canvasWidthPx * vinylScale).roundToInt().coerceAtLeast(1)
         val vinylH = (canvasHeightPx * vinylScale).roundToInt().coerceAtLeast(1)
-        val cachedVinyl = remember(vinylW, vinylH, grooves, sections, hovered) {
-            if (vinylW < 8 || vinylH < 8) null
-            else TurntableBitmapCache.vinyl(vinylW, vinylH, grooves, sections, hovered) {
-                val scaledDeck = DeckGeometry.of(Size(vinylW.toFloat(), vinylH.toFloat()))
-                ImageBitmap(vinylW, vinylH).also { bmp ->
-                    CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), Size(vinylW.toFloat(), vinylH.toFloat())) {
-                        drawVinylStatic(scaledDeck, grooves, sections, hovered)
+        // Build the groove-heavy static vinyl bitmap off the UI thread during the first open flight so frame 0 has 0ms
+        // stall; when settled (or cached from a prior open), read synchronously for instant availability and tests.
+        val peekedVinyl = remember(vinylW, vinylH, grooves, sections, hovered) {
+            if (vinylW < 8 || vinylH < 8) null else TurntableBitmapCache.peekVinyl(vinylW, vinylH, grooves, sections, hovered)
+        }
+        val asyncVinyl by produceState(initialValue = peekedVinyl, vinylW, vinylH, grooves, sections, hovered, animating) {
+            if (vinylW < 8 || vinylH < 8) { value = null; return@produceState }
+            TurntableBitmapCache.peekVinyl(vinylW, vinylH, grooves, sections, hovered)?.let { value = it; return@produceState }
+            if (!animating) return@produceState
+            value = withContext(Dispatchers.Default) {
+                TurntableBitmapCache.vinyl(vinylW, vinylH, grooves, sections, hovered) {
+                    val scaledDeck = DeckGeometry.of(Size(vinylW.toFloat(), vinylH.toFloat()))
+                    ImageBitmap(vinylW, vinylH).also { bmp ->
+                        CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), Size(vinylW.toFloat(), vinylH.toFloat())) {
+                            drawVinylStatic(scaledDeck, grooves, sections, hovered)
+                        }
                     }
                 }
             }
         }
+        val cachedVinyl = asyncVinyl ?: if (!animating && vinylW >= 8 && vinylH >= 8) {
+            remember(vinylW, vinylH, grooves, sections, hovered) {
+                TurntableBitmapCache.vinyl(vinylW, vinylH, grooves, sections, hovered) {
+                    val scaledDeck = DeckGeometry.of(Size(vinylW.toFloat(), vinylH.toFloat()))
+                    ImageBitmap(vinylW, vinylH).also { bmp ->
+                        CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), Size(vinylW.toFloat(), vinylH.toFloat())) {
+                            drawVinylStatic(scaledDeck, grooves, sections, hovered)
+                        }
+                    }
+                }
+            }
+        } else null
         val labelSidePx = remember(cachedDeck.radius) { (cachedDeck.radius * RiffTurntable.label * 2f).roundToInt().coerceIn(1, 280) }
-        val cachedLabel = remember(labelSidePx, cachedDeck.radius, artwork, track.dominantColor, ring) {
-            if (labelSidePx < 8) null
-            else TurntableBitmapCache.label(labelSidePx, artwork, track.dominantColor, ring) {
-                val localDeck = DeckGeometry(Offset(labelSidePx / 2f, labelSidePx / 2f), labelSidePx / (2f * RiffTurntable.label))
-                ImageBitmap(labelSidePx, labelSidePx).also { bmp ->
-                    CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), Size(labelSidePx.toFloat(), labelSidePx.toFloat())) {
-                        drawRecordLabel(localDeck, artwork, track.dominantColor, grain) {
-                            drawLabelText(localDeck, ring, measurer, labelStyle)
+        val cachedLabel = if (labelSidePx < 8) null else if (animating) {
+            remember(labelSidePx, artwork, track.dominantColor, ring) {
+                TurntableBitmapCache.peekLabel(labelSidePx, artwork, track.dominantColor, ring)
+            }
+        } else {
+            remember(labelSidePx, cachedDeck.radius, artwork, track.dominantColor, ring) {
+                TurntableBitmapCache.label(labelSidePx, artwork, track.dominantColor, ring) {
+                    val localDeck = DeckGeometry(Offset(labelSidePx / 2f, labelSidePx / 2f), labelSidePx / (2f * RiffTurntable.label))
+                    ImageBitmap(labelSidePx, labelSidePx).also { bmp ->
+                        CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), Size(labelSidePx.toFloat(), labelSidePx.toFloat())) {
+                            drawRecordLabel(localDeck, artwork, track.dominantColor, grain) {
+                                drawLabelText(localDeck, ring, measurer, labelStyle)
+                            }
                         }
                     }
                 }
@@ -295,8 +326,10 @@ internal fun Turntable(
                 val useCached = cachedVinyl != null && cachedLabel != null && named == hovered
                 if (useCached) {
                     drawImage(cachedVinyl, dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
-                        filterQuality = FilterQuality.High)
+                        filterQuality = FilterQuality.Medium)
                     drawRecordSpinning(deck, angle, cachedLabel, if (dust) specks else null)
+                } else if (animating) {
+                    drawRecordFlightPreview(deck, cachedVinyl, cachedLabel, artwork, track.dominantColor, angle)
                 } else {
                     drawRecord(deck, angle, artwork, track.dominantColor, grooves, grain, if (dust) specks else null, sections, named) {
                         drawLabelText(deck, ring, measurer, labelStyle)
@@ -677,6 +710,51 @@ private fun DrawScope.drawTonearm(deck: DeckGeometry, needle: Offset) {
     }
 }
 
+/** Fast (<0.2ms) vinyl disc + label preview used only during the first open flight while full bitmaps warm up. */
+private fun DrawScope.drawRecordFlightPreview(
+    deck: DeckGeometry,
+    vinylBitmap: ImageBitmap?,
+    labelBitmap: ImageBitmap?,
+    artwork: ImageBitmap?,
+    fallback: Color,
+    angle: Float,
+) {
+    val c = deck.centre; val r = deck.radius
+    if (vinylBitmap != null) {
+        drawImage(vinylBitmap, dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1)),
+            filterQuality = FilterQuality.Medium)
+    } else {
+        drawCircle(RiffTurntable.mat, r * RiffTurntable.matEdge, c)
+        drawCircle(RiffTurntable.vinylDeep, r, c)
+        drawCircle(Color.White.copy(alpha = RiffTurntable.grooveDim), r * 0.68f, c, style = Stroke(1f))
+    }
+    val labelRadius = r * RiffTurntable.label
+    if (labelBitmap != null) {
+        rotate(angle, c) {
+            val labelDiam = (labelRadius * 2f).roundToInt().coerceAtLeast(1)
+            drawImage(labelBitmap,
+                dstOffset = IntOffset((c.x - labelDiam / 2f).roundToInt(), (c.y - labelDiam / 2f).roundToInt()),
+                dstSize = IntSize(labelDiam, labelDiam),
+                filterQuality = FilterQuality.Medium)
+        }
+    } else {
+        val circle = Path().apply { addOval(Rect(c, labelRadius)) }
+        clipPath(circle) {
+            if (artwork != null) {
+                val side = minOf(artwork.width, artwork.height)
+                drawImage(artwork, IntOffset((artwork.width - side) / 2, (artwork.height - side) / 2), IntSize(side, side),
+                    IntOffset((c.x - labelRadius).roundToInt(), (c.y - labelRadius).roundToInt()),
+                    IntSize((labelRadius * 2).roundToInt(), (labelRadius * 2).roundToInt()),
+                    filterQuality = FilterQuality.Low)
+            } else {
+                drawCircle(fallback, labelRadius, c)
+            }
+        }
+    }
+    val spindle = r * RiffTurntable.spindle
+    drawCircle(RiffTurntable.metalMid, spindle, c)
+}
+
 /** Small 2-entry LRU cache so reopening the Full Player reuses already-rendered vinyl and label bitmaps in 0ms. */
 private object TurntableBitmapCache {
     private data class VinylKey(val w: Int, val h: Int, val grooves: List<Pair<Float, Float>>, val sections: List<SectionRing>, val hovered: SectionRing?)
@@ -687,9 +765,17 @@ private object TurntableBitmapCache {
     private val labels = object : LinkedHashMap<LabelKey, ImageBitmap>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LabelKey, ImageBitmap>?) = size > 4
     }
+    fun peekVinyl(w: Int, h: Int, grooves: List<Pair<Float, Float>>, sections: List<SectionRing>, hovered: SectionRing?): ImageBitmap? {
+        val key = VinylKey(w, h, grooves, sections, hovered)
+        return synchronized(vinyls) { vinyls[key] }
+    }
     fun vinyl(w: Int, h: Int, grooves: List<Pair<Float, Float>>, sections: List<SectionRing>, hovered: SectionRing?, build: () -> ImageBitmap): ImageBitmap {
         val key = VinylKey(w, h, grooves, sections, hovered)
         return synchronized(vinyls) { vinyls[key] ?: build().also { vinyls[key] = it } }
+    }
+    fun peekLabel(side: Int, artwork: ImageBitmap?, fallback: Color, ring: String): ImageBitmap? {
+        val key = LabelKey(side, System.identityHashCode(artwork), fallback.toArgb(), ring)
+        return synchronized(labels) { labels[key] }
     }
     fun label(side: Int, artwork: ImageBitmap?, fallback: Color, ring: String, build: () -> ImageBitmap): ImageBitmap {
         val key = LabelKey(side, System.identityHashCode(artwork), fallback.toArgb(), ring)

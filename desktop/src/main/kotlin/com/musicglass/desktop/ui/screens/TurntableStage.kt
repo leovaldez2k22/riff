@@ -71,6 +71,7 @@ internal fun TurntableStage(
     partner: BlendPartner?, partnerPosition: State<Long>,
     onSeek: (Long) -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onLike: () -> Unit,
     modifier: Modifier = Modifier,
+    animating: Boolean = false,
 ) {
     val motion = LocalMotionPolicy.current
     var leaving by remember { mutableStateOf<BlendPartner?>(null) }
@@ -114,11 +115,11 @@ internal fun TurntableStage(
                     val share = if (main) 1f else split.value.coerceAtLeast(RiffTurntable.splitFloor)
                     Box(Modifier.weight(share).fillMaxHeight().graphicsLayer { alpha = if (main) 1f else split.value }) {
                         if (main) Turntable(track, artwork, playing, liked, position, onSeek, onTogglePlay, onNext,
-                            onPrevious, onLike, Modifier.fillMaxSize(), shape = shape)
+                            onPrevious, onLike, Modifier.fillMaxSize(), shape = shape, animating = animating)
                         else Turntable(song, other?.artwork, playing, false, partnerPosition, onSeek = {},
                             onTogglePlay = onTogglePlay, onNext = {}, onPrevious = {}, onLike = {},
                             modifier = Modifier.fillMaxSize().semantics { contentDescription = "Blending turntable" },
-                            shape = other?.shape)
+                            shape = other?.shape, animating = animating)
                     }
                 }
             }

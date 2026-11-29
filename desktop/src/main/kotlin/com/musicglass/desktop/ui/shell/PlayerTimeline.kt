@@ -43,7 +43,8 @@ internal data class SeekDrag(val positionMs: Long, val centreX: Float, val top: 
 @Composable
 internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null,onSeekDrag:((SeekDrag?)->Unit)?=null,showTimes:Boolean=true,countdown:Boolean=false,
     barIdle:androidx.compose.ui.unit.Dp=RiffDesktop.microInset,barHeld:androidx.compose.ui.unit.Dp=RiffDesktop.smallRadius,
-    playedAlpha:Float=RiffOpacity.opaque,restAlpha:Float=RiffOpacity.selected,zoom:Float=1f) {
+    playedAlpha:Float=RiffOpacity.opaque,restAlpha:Float=RiffOpacity.selected,zoom:Float=1f,
+    hitHeight:androidx.compose.ui.unit.Dp=RiffDesktop.screenVerticalInset) {
     recompositionProbe(probeName)
     val hostLoaded=LocalDesktopHost.current?.audioBridge?.loadedPositionMs
     val loadedState=loadedMs?:hostLoaded?.collectAsState(initial=null)
@@ -84,7 +85,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(RiffDesktop.screenVerticalInset)
+                .height(hitHeight)
                 .onGloballyPositioned { seekWindow = it.boundsInWindow() }
                 .onFocusChanged { isSeekFocused = it.isFocused }
                 .focusable()
@@ -129,8 +130,9 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                     // Owner, 20 November 2026: the phone's seek bar. A press takes hold at once (the bar thickens and the
                     // glass thumb appears where the pointer is), every move follows with no slop, and letting go seeks.
                     awaitEachGesture {
-                        val down = awaitFirstDown(); down.consume()
+                        val down = awaitFirstDown()
                         if (durationMs <= 0L) return@awaitEachGesture
+                        down.consume()
                         fun at(x: Float) = (x / size.width.toFloat()).coerceIn(0f, 1f)
                         isDraggingSeek = true; dragProgress = at(down.position.x); reportDrag()
                         var released = false

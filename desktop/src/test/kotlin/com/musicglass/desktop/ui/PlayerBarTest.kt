@@ -146,4 +146,40 @@ class PlayerBarTest {
         }
         assertFalse("Copy song.link" in text, "song.link must not appear in player bar menu: $text")
     }
+
+    @Test fun expandButtonClearsSeekBarAndRespondsNearTopEdgeWhenDurationUnknown() = withOffscreenUi { ui ->
+        val calls = mutableListOf<String>()
+        val position = mutableStateOf(0L)
+        val freshSong = FixtureTracks.all.first().copy(durationMs = 0L)
+        val scene = ImageComposeScene(960, 400, Density(1f), ui) {
+            RiffTheme(true) {
+                Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        Spacer(Modifier.weight(1f))
+                        PlayerBar(freshSong, true, true, position, .5f, false, RepeatMode.Off, false,
+                            onTogglePlay = { calls += "play" }, onNext = { calls += "next" },
+                            onPrevious = { calls += "previous" }, onSeek = { calls += "seek" },
+                            onVolumeChange = { calls += "volume" }, onToggleShuffle = { calls += "shuffle" },
+                            onToggleRepeat = { calls += "repeat" }, onOpenFocusedPlayer = { calls += "player" },
+                            onLyrics = { calls += "lyrics" }, onSing = { calls += "sing" })
+                    }
+                }
+            }
+        }
+        try {
+            val r = Rig(scene, calls)
+            r.settle()
+            val expand = r.node("Expand the player").boundsInRoot
+            val seek = r.nodes().first {
+                it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { line -> line.toString().startsWith("Playback seek slider") }
+            }.boundsInRoot
+            assertTrue(seek.bottom < expand.top, "seek bar bottom (${seek.bottom}) must stay clear above Expand top (${expand.top})")
+            // Click near the upper region of Expand the player: must open immediately on first click.
+            val upper = Offset(expand.center.x, expand.top + 3f)
+            scene.sendPointerEvent(PointerEventType.Press, upper, buttons = PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, upper, buttons = PointerButtons())
+            r.settle(2)
+            assertEquals(listOf("player"), calls, "upper area of Expand the player must trigger on first click")
+        } finally { scene.close() }
+    }
 }
