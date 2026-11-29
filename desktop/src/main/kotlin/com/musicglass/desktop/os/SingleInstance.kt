@@ -10,7 +10,11 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.json.*
 
 /** The OS owns the mutex lifetime; a crashed process leaves no lock file to remove. */
-internal class SingleInstance private constructor(private val handle:Long) : AutoCloseable {
+internal class SingleInstance private constructor(
+    private val handle: Long,
+    private val posixChannel: java.nio.channels.FileChannel? = null,
+    private val posixLock: java.nio.channels.FileLock? = null,
+) : AutoCloseable {
     private interface Api: Library {
         fun rw_instance_acquire(scope:WString,result:LongByReference):Int
         fun rw_instance_poll(handle:Long,buffer:Pointer,size:Int):Int
@@ -21,7 +25,7 @@ internal class SingleInstance private constructor(private val handle:Long) : Aut
     private val closed=AtomicBoolean()
     private val channel=Channel<List<String>>(128)
     val incoming=channel.receiveAsFlow()
-    private val thread=Thread({
+    private val thread=if (handle != 0L) Thread({
         Memory(65536).use { buffer ->
             val acceptedIds=linkedSetOf<String>()
             try { while(!closed.get()) {
@@ -37,8 +41,15 @@ internal class SingleInstance private constructor(private val handle:Long) : Aut
                 } else Thread.sleep(250)
             } } finally { api.rw_instance_close(handle);channel.close() }
         }
-    },"RiffSingleInstance").apply { isDaemon=true;start() }
-    override fun close() { if(closed.compareAndSet(false,true))thread.join(6000) }
+    },"RiffSingleInstance").apply { isDaemon=true;start() } else null
+    override fun close() {
+        if (closed.compareAndSet(false, true)) {
+            thread?.join(6000)
+            if (thread == null) channel.close()
+            runCatching { posixLock?.release() }
+            runCatching { posixChannel?.close() }
+        }
+    }
     companion object {
         private val api:Api by lazy {
             val dir=System.getProperty("riff.windows.native.dir")?:System.getProperty("riff.native.dir")?:"desktop/build/native"
@@ -73,6 +84,23 @@ internal class SingleInstance private constructor(private val handle:Long) : Aut
         }.getOrNull()
         /** Null means the existing primary acknowledged this launch. No UI or player is constructed. */
         fun acquire(directory:File,values:List<String>):SingleInstance? {
+            if (!DesktopOs.isWindows) {
+                directory.mkdirs()
+                val lockFile = File(directory, ".riff-instance.lock")
+                val ch = runCatching {
+                    java.nio.channels.FileChannel.open(
+                        lockFile.toPath(),
+                        java.nio.file.StandardOpenOption.CREATE,
+                        java.nio.file.StandardOpenOption.WRITE,
+                    )
+                }.getOrNull()
+                val lock = runCatching { ch?.tryLock() }.getOrNull()
+                if (ch != null && lock == null) {
+                    runCatching { ch.close() }
+                    return null
+                }
+                return SingleInstance(handle = 0L, posixChannel = ch, posixLock = lock)
+            }
             // DESK-OS-01: drop what cannot be opened instead of failing to start.
             val message=encode(forwardable(values))
             val hash=MessageDigest.getInstance("SHA-256").digest(directory.canonicalPath.lowercase().toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}

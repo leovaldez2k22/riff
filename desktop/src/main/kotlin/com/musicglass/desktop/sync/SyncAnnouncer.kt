@@ -115,6 +115,7 @@ internal class WindowsSyncAnnouncer(
             displayName: String,
             port: Int,
         ): Result<Long> = runCatching {
+            check(com.musicglass.desktop.DesktopOs.isWindows) { "Windows mDNS is unavailable on this operating system" }
             val out = LongByReference()
             val hr = api.rw_mdns_register(
                 WString(instanceName),
