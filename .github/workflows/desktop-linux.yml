@@ -61,16 +61,22 @@ jobs:
             --tests "com.musicglass.desktop.ScreenAcceptanceRound2Test" \
             --tests "com.musicglass.desktop.TitleBarTest" \
             --tests "com.musicglass.desktop.SettingsStoreTest" \
-            --tests "com.musicglass.desktop.ui.RiffGlassKitTest" \
-            --tests "com.musicglass.desktop.ui.PlayerBarTest" \
-            --tests "com.musicglass.desktop.ui.BlockInputBehindTest" \
-            --tests "com.musicglass.desktop.ui.FullPlayerTest" \
-            -PriffDesktop=true -Dorg.gradle.workers.max=2 --dependency-verification=lenient
+            --tests "com.musicglass.desktop.RiffGlassKitTest" \
+            --tests "com.musicglass.desktop.PlayerBarTest" \
+            --tests "com.musicglass.desktop.BlockInputBehindTest" \
+            --tests "com.musicglass.desktop.FullPlayerTest" \
+            -PriffDesktop=true -Dorg.gradle.workers.max=2 --dependency-verification=lenient 2>&1 | tee /tmp/linux-tests.log || {
+              echo "::error::Desktop tests failed: $(tail -n 15 /tmp/linux-tests.log | tr '\n' ' ')"
+              exit 1
+            }
 
       - name: Package Linux app image and .deb installer
         run: |
           ./gradlew :desktop:packageRiffDeb \
-            -PriffDesktop=true -Dorg.gradle.workers.max=2 --dependency-verification=lenient
+            -PriffDesktop=true -Dorg.gradle.workers.max=2 --dependency-verification=lenient 2>&1 | tee /tmp/linux-deb.log || {
+              echo "::error::packageRiffDeb failed: $(tail -n 15 /tmp/linux-deb.log | tr '\n' ' ')"
+              exit 1
+            }
 
       - name: Package Linux .AppImage
         env:
@@ -78,14 +84,20 @@ jobs:
         run: |
           chmod +x scripts/desktop/package-linux-appimage.sh
           VERSION=$(grep -oP 'val riffDesktopVersion\s*=\s*"\K[^"]+' desktop/build.gradle.kts)
-          bash scripts/desktop/package-linux-appimage.sh "${VERSION}"
+          bash scripts/desktop/package-linux-appimage.sh "${VERSION}" 2>&1 | tee /tmp/linux-appimage.log || {
+            echo "::error::AppImage build failed: $(tail -n 15 /tmp/linux-appimage.log | tr '\n' ' ')"
+            exit 1
+          }
 
       - name: Smoke-test packaged Linux Riff binary
         run: |
           desktop/build/compose/binaries/main/app/Riff/bin/Riff --desktop-build-identity
           xvfb-run -a -s "-screen 0 1280x800x24" \
             desktop/build/compose/binaries/main/app/Riff/bin/Riff \
-            --data-dir /tmp/riff-linux-smoke --smoke-test
+            --data-dir /tmp/riff-linux-smoke --smoke-test 2>&1 | tee /tmp/linux-smoke.log || {
+              echo "::error::Linux smoke test failed: $(tail -n 15 /tmp/linux-smoke.log | tr '\n' ' ')"
+              exit 1
+            }
 
       - name: Upload Linux beta packages (.deb and .AppImage)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
