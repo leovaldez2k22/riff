@@ -193,4 +193,47 @@ class ScreenAcceptanceRound2Test {
             scene.close()
         }
     }
+
+    @Test
+    fun desktopStartupLookCoversAllIconDesignsAllPresetsAndCustomColors() {
+        // Every IconDesign maps to its own distinct design & carries the chosen accent/partner for glows.
+        val byDesign = IconDesign.entries.map { design ->
+            desktopStartupLook(design.key, AccentPreset.Teal.key)
+        }
+        assertEquals(16, byDesign.map { it.design }.toSet().size)
+        byDesign.forEach { look ->
+            assertEquals(AccentPreset.Teal.icon, look.accent)
+            assertEquals(AccentPreset.Teal.partner, look.glowSecondary)
+        }
+        // Every AccentPreset updates the startup accent colour.
+        assertEquals(16, AccentPreset.entries.map { desktopStartupLook(IconDesign.A.key, it.key).accent }.toSet().size)
+        // Custom colour mode preserves the exact custom hex colour on the waves and glow.
+        val custom = desktopStartupLook(IconDesign.Ring.key, AccentPreset.Rose.key, AccentMode.Custom.key, 0xFF18E299)
+        assertEquals(IconDesign.Ring, custom.design)
+        assertEquals(0xFF18E299, custom.accent)
+        assertEquals(0xFF18E299, custom.ribbons)
+    }
+
+    @Test
+    fun desktopStartupOverlayRendersAllSixteenIconDesignsAndFinishesCleanly() = withOffscreenUi { ui ->
+        for (design in IconDesign.entries) {
+            var finished = false
+            val look = desktopStartupLook(design.key, AccentPreset.Blue.key)
+            val scene = androidx.compose.ui.ImageComposeScene(640, 400, androidx.compose.ui.unit.Density(1f), ui) {
+                RiffTheme(reducedMotion = false) {
+                    DesktopStartupOverlay(visible = true, look = look, onFinished = { finished = true })
+                }
+            }
+            try {
+                // Render start, mid-flight, settled, phase-2 transition, and fade-out frames without exceptions.
+                for (tMs in listOf(0L, 16L, 32L, 260L, 520L, 780L, 796L, 812L, 1020L, 1240L, 1300L)) {
+                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                    scene.render(tMs * 1_000_000L).close()
+                }
+                assertTrue(finished, "Startup overlay for ${design.key} should complete and call onFinished")
+            } finally {
+                scene.close()
+            }
+        }
+    }
 }

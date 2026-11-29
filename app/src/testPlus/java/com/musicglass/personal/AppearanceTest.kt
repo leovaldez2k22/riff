@@ -103,8 +103,41 @@ class AppearanceTest {
         assertEquals(Color(AccentPreset.Teal.ui), Pink); assertEquals(AccentPreset.Teal.ui.toInt(), Appearance.widgetAccent(context))
         Appearance.save(context, AppearanceChoice(AccentPreset.Teal, IconStyle.D, tint = false))
         assertEquals("Off: the app stays pink", RiffPink, Pink); assertNull("and so do the widgets", Appearance.widgetAccent(context))
-        assertEquals("The startup logo follows the icon either way", StartupLook(AccentPreset.Teal.icon, partner = AccentPreset.Coral.icon), Appearance.choice(context).startupLook())
-        assertEquals(StartupLook(0xFF09090B, tile = AccentPreset.Amber.icon), AppearanceChoice(AccentPreset.Amber, IconStyle.C).startupLook())
+        assertEquals(
+            "The startup logo follows the icon either way",
+            StartupLook(AccentPreset.Teal.icon, partner = AccentPreset.Coral.icon, style = StartupStyle.Crossed, accent = AccentPreset.Teal.icon, glowSecondary = AccentPreset.Coral.icon),
+            Appearance.choice(context).startupLook(),
+        )
+        assertEquals(
+            StartupLook(0xFF09090B, tile = AccentPreset.Amber.icon, style = StartupStyle.Filled, accent = AccentPreset.Amber.icon, glowSecondary = AccentPreset.Violet.icon),
+            AppearanceChoice(AccentPreset.Amber, IconStyle.C).startupLook(),
+        )
+    }
+
+    @Test fun everyIconStyleAndColorProducesDistinctStartupAnimationLook() {
+        val looksByStyle = IconStyle.entries.map { style ->
+            style to AppearanceChoice(accent = AccentPreset.Teal, style = style).startupLook()
+        }
+        assertEquals("Every icon style maps to its own StartupStyle", 16, looksByStyle.map { it.second.style }.toSet().size)
+        looksByStyle.forEach { (style, look) ->
+            assertEquals("Style ${style.key} carries chosen accent for glows", AccentPreset.Teal.icon, look.accent)
+            assertEquals("Style ${style.key} carries partner for secondary glow", AccentPreset.Teal.partner, look.glowSecondary)
+        }
+        // Every accent preset updates the startup accent & glow colour.
+        val presetAccents = AccentPreset.entries.map { preset ->
+            AppearanceChoice(accent = preset, style = IconStyle.A).startupLook().accent
+        }.toSet()
+        assertEquals(16, presetAccents.size)
+        // Custom colour mode preserves the exact custom colour on the startup waves & glows.
+        val customLook = AppearanceChoice(
+            accent = AccentPreset.Rose,
+            style = IconStyle.Ring,
+            mode = AccentMode.Custom,
+            customColor = 0xFF18E299,
+        ).startupLook()
+        assertEquals(StartupStyle.Ring, customLook.style)
+        assertEquals(0xFF18E299, customLook.accent)
+        assertEquals(0xFF18E299, customLook.ribbons)
     }
 
     @Test fun switchingLeavesExactlyOneLauncherEntry() {

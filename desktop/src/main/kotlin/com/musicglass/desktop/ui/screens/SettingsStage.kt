@@ -115,11 +115,15 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             val mode = AccentMode.of(state.accentMode)
                             val iconDesign = IconDesign.of(state.iconStyle)
                             val iconPreset = resolvedDesktopIconPreset(state.accent, state.accentMode, state.customAccentColor)
+                            val previewStartup = LocalStartupPreview.current
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                                 AppIconPreview(iconDesign, iconPreset, sizePx = 128, modifier = Modifier.size(RiffDesktop.mediumArtwork).testTag("settings_icon_preview"))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
                                     RiffText("${iconDesign.label} · ${accentDisplayName(iconPreset)}", style = RiffText.rowTitle)
-                                    RiffText("Window, taskbar and tray icon", style = RiffText.subtitle, color = RiffColors.muted)
+                                    RiffText("Window, taskbar, tray and startup icon", style = RiffText.subtitle, color = RiffColors.muted)
+                                }
+                                if (previewStartup != null) {
+                                    RiffSoftPill("Preview startup", RiffIcons.Play, onClick = previewStartup)
                                 }
                             }
                             RiffSegmentedRow(

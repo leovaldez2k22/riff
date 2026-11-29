@@ -1,19 +1,28 @@
 package com.musicglass.personal
+
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.preferredFrameRate
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.drawscope.rotate
 import kotlinx.coroutines.flow.first
 import kotlin.math.*
 
@@ -27,7 +36,7 @@ private class StartupRibbon(
     val phase: Float,
 ) {
     // Sample once so the traveling ripple can deform the actual launcher silhouettes.
-    val path=Path()
+    val path = Path()
     val points: List<Offset> = buildList {
         var last = start
         add(last)
@@ -36,8 +45,8 @@ private class StartupRibbon(
                 val u = step / 40f
                 val v = 1f - u
                 add(Offset(
-                    v*v*v*last.x + 3f*v*v*u*curve[0] + 3f*v*u*u*curve[2] + u*u*u*curve[4],
-                    v*v*v*last.y + 3f*v*v*u*curve[1] + 3f*v*u*u*curve[3] + u*u*u*curve[5],
+                    v * v * v * last.x + 3f * v * v * u * curve[0] + 3f * v * u * u * curve[2] + u * u * u * curve[4],
+                    v * v * v * last.y + 3f * v * v * u * curve[1] + 3f * v * u * u * curve[3] + u * u * u * curve[5],
                 ))
             }
             last = Offset(curve[4], curve[5])
@@ -47,102 +56,335 @@ private class StartupRibbon(
 
 private val startupRibbons = listOf(
     StartupRibbon(Offset(27f, 49f), listOf(
-        floatArrayOf(37f,57f,43f,41f,51f,34f),
-        floatArrayOf(61f,25f,71f,30f,78f,41f),
-        floatArrayOf(66f,34f,61f,43f,53f,51f),
-        floatArrayOf(43f,61f,34f,60f,27f,49f),
+        floatArrayOf(37f, 57f, 43f, 41f, 51f, 34f),
+        floatArrayOf(61f, 25f, 71f, 30f, 78f, 41f),
+        floatArrayOf(66f, 34f, 61f, 43f, 53f, 51f),
+        floatArrayOf(43f, 61f, 34f, 60f, 27f, 49f),
     ), direction = -1f, phase = 0f),
     StartupRibbon(Offset(29f, 64f), listOf(
-        floatArrayOf(41f,73f,47f,59f,55f,52f),
-        floatArrayOf(66f,41f,76f,46f,81f,56f),
-        floatArrayOf(68f,49f,64f,63f,56f,70f),
-        floatArrayOf(46f,80f,36f,76f,29f,64f),
+        floatArrayOf(41f, 73f, 47f, 59f, 55f, 52f),
+        floatArrayOf(66f, 41f, 76f, 46f, 81f, 56f),
+        floatArrayOf(68f, 49f, 64f, 63f, 56f, 70f),
+        floatArrayOf(46f, 80f, 36f, 76f, 29f, 64f),
     ), direction = 1f, phase = PI.toFloat()),
 )
 
 private fun startupSmoothStep(from: Float, to: Float, value: Float): Float {
     val u = ((value - from) / (to - from)).coerceIn(0f, 1f)
-    return u*u*(3f - 2f*u)
+    return u * u * (3f - 2f * u)
 }
 
-@Composable internal fun StartupLogo(show:Boolean,look:StartupLook=StartupLook(),content:@Composable ()->Unit) {
-    val context=LocalContext.current
+private fun startupEaseInOutCubic(progress: Float): Float {
+    val p = progress.coerceIn(0f, 1f)
+    val r = 1f - p
+    return if (p < 0.5f) 4f * p * p * p else 1f - 4f * r * r * r
+}
+
+private fun startupEaseOutCubic(progress: Float): Float {
+    val r = 1f - progress.coerceIn(0f, 1f)
+    return 1f - r * r * r
+}
+
+@Composable internal fun StartupLogo(show: Boolean, look: StartupLook = StartupLook(), content: @Composable () -> Unit) {
+    val context = LocalContext.current
     // Only a cold start shows the logo; on recreation (rotation, dark mode, font) skip the disk read.
-    var visible by remember {mutableStateOf(show && !(context.getSharedPreferences("accessibility_display",0).getBoolean("reduce_motion",false) ||
-        android.provider.Settings.Global.getFloat(context.contentResolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f))}
-    val reveal=remember {Animatable(0f)}
-    var appReady by remember {mutableStateOf(!visible)}
-    var contentLaidOut by remember {mutableStateOf(false)}
-    LaunchedEffect(Unit) {if(visible) {
-        withFrameNanos { }
-        reveal.animateTo(WaveArrivalMs.toFloat()/StartupDurationMs,tween(WaveArrivalMs,easing=LinearEasing))
-        // Build the app between phases: its first composition cannot stall the traveling logo.
-        appReady=true
-        snapshotFlow {contentLaidOut}.first {it}
-        withFrameNanos { }
-        reveal.animateTo(1f,tween(StartupDurationMs-WaveArrivalMs,easing=LinearEasing))
-        visible=false
-    }}
+    var visible by remember {
+        mutableStateOf(show && !(context.getSharedPreferences("accessibility_display", 0).getBoolean("reduce_motion", false) ||
+            android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f))
+    }
+    val reveal = remember { Animatable(0f) }
+    var appReady by remember { mutableStateOf(!visible) }
+    var contentLaidOut by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (visible) {
+            withFrameNanos { }
+            reveal.animateTo(WaveArrivalMs.toFloat() / StartupDurationMs, tween(WaveArrivalMs, easing = LinearEasing))
+            // Build the app between phases: its first composition cannot stall the traveling logo.
+            appReady = true
+            snapshotFlow { contentLaidOut }.first { it }
+            withFrameNanos { }
+            reveal.animateTo(1f, tween(StartupDurationMs - WaveArrivalMs, easing = LinearEasing))
+            visible = false
+        }
+    }
     // Q14: the shell is not usable while the logo covers it, so the start is not complete until it has gone.
-    androidx.activity.compose.ReportDrawnWhen {!visible}
+    androidx.activity.compose.ReportDrawnWhen { !visible }
     Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current)) {
-        if(appReady) Box(Modifier.fillMaxSize().onGloballyPositioned {contentLaidOut=true}) {content()}
-        if(visible) Box(Modifier.fillMaxSize().graphicsLayer {alpha=((1f-reveal.value)/.22f).coerceIn(0f,1f);compositingStrategy=CompositingStrategy.ModulateAlpha}.background(Color(0xFF080A12)),contentAlignment=Alignment.Center) {
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                val t=reveal.value
-                alpha=sin(t*PI).toFloat().coerceAtLeast(0f)
-                scaleX=.36f+1.6f*t;scaleY=scaleX
-                compositingStrategy=CompositingStrategy.ModulateAlpha
-            }.drawWithCache {
-                val radius=size.minDimension*.5f
-                val origin=Offset(size.width/2f,size.height/2f)
-                val glow=Brush.radialGradient(listOf(Color(0xFFAD3E9A).copy(alpha=.35f),Color.Transparent),origin,radius)
-                onDrawBehind {drawCircle(glow,radius,origin)}
-            })
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                val t=reveal.value;val radius=size.minDimension*(.18f+.8f*t)
-                alpha=sin(t*PI).toFloat().coerceAtLeast(0f)
-                scaleX=.36f+1.6f*t;scaleY=scaleX
-                translationX=cos(t*PI*1.6).toFloat()*radius*.4f
-                translationY=sin(t*PI*1.6).toFloat()*radius*.25f
-                compositingStrategy=CompositingStrategy.ModulateAlpha
-            }.drawWithCache {
-                val radius=size.minDimension*.325f
-                val origin=Offset(size.width/2f,size.height/2f)
-                val glow=Brush.radialGradient(listOf(Color(0xFF4296EF).copy(alpha=.3f),Color.Transparent),origin,radius)
-                onDrawBehind {drawCircle(glow,radius,origin)}
-            })
-            Canvas(Modifier.fillMaxSize().semantics { contentDescription = string(R.string.app_name) }) {
-                // Feature 21: Riff+'s logo follows its launcher icon: a coloured tile behind (style C), a crossing pair (D).
-                val iconScale = 156.dp.toPx() / 108f
-                look.tile?.let { tile ->
-                    val side = iconScale * 108f * .74f
-                    drawRoundRect(Color(tile), Offset(center.x - side / 2, center.y - side / 2), androidx.compose.ui.geometry.Size(side, side),
-                        androidx.compose.ui.geometry.CornerRadius(side * .28f), alpha = (reveal.value * StartupDurationMs / WaveArrivalMs).coerceIn(0f, 1f))
+        if (appReady) Box(Modifier.fillMaxSize().onGloballyPositioned { contentLaidOut = true }) { content() }
+        if (visible) {
+            val primaryGlow = remember(look.accent) { Color(look.accent) }
+            val secondaryGlow = remember(look.glowSecondary) { Color(look.glowSecondary) }
+            val clipTilePath = remember { Path() }
+            val tempShapePath = remember { Path() }
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = ((1f - reveal.value) / .22f).coerceIn(0f, 1f)
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }.background(Color(0xFF080A12)),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Primary ambient glow follows the user's chosen icon/accent colour.
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    val t = reveal.value
+                    alpha = sin(t * PI).toFloat().coerceAtLeast(0f)
+                    scaleX = .36f + 1.6f * t; scaleY = scaleX
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }.drawWithCache {
+                    val radius = size.minDimension * .5f
+                    val origin = Offset(size.width / 2f, size.height / 2f)
+                    val glow = Brush.radialGradient(listOf(primaryGlow.copy(alpha = .36f), Color.Transparent), origin, radius)
+                    onDrawBehind { drawCircle(glow, radius, origin) }
+                })
+                // Secondary orbital glow follows the colour's curated partner.
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    val t = reveal.value; val radius = size.minDimension * (.18f + .8f * t)
+                    alpha = sin(t * PI).toFloat().coerceAtLeast(0f)
+                    scaleX = .36f + 1.6f * t; scaleY = scaleX
+                    translationX = cos(t * PI * 1.6).toFloat() * radius * .4f
+                    translationY = sin(t * PI * 1.6).toFloat() * radius * .25f
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }.drawWithCache {
+                    val radius = size.minDimension * .325f
+                    val origin = Offset(size.width / 2f, size.height / 2f)
+                    val glow = Brush.radialGradient(listOf(secondaryGlow.copy(alpha = .30f), Color.Transparent), origin, radius)
+                    onDrawBehind { drawCircle(glow, radius, origin) }
+                })
+                Canvas(Modifier.fillMaxSize().semantics { contentDescription = string(R.string.app_name) }) {
+                    drawStartupMark(
+                        look = look,
+                        progress = (reveal.value * StartupDurationMs / WaveArrivalMs).coerceIn(0f, 1f),
+                        markSizePx = 156.dp.toPx(),
+                        clipTilePath = clipTilePath,
+                        tempShapePath = tempShapePath,
+                    )
                 }
-                val progress = (reveal.value * StartupDurationMs / WaveArrivalMs).coerceIn(0f, 1f)
-                val remaining = 1f - progress
-                val arrival = if (progress < .5f) 4f*progress*progress*progress
-                    else 1f - 4f*remaining*remaining*remaining
-                val distance = (size.width / 2f + 48.dp.toPx()) * (1f - arrival)
-                // Fade deformation to exactly zero at arrival; no looping or idle ripple.
-                val amplitude = 5.2f * startupSmoothStep(0f, .12f, progress) *
-                    (1f - startupSmoothStep(.72f, 1f, progress))
-                for ((pass, colour) in listOfNotNull(look.partner?.let { 90f to it }, 0f to look.ribbons)) rotate(pass, center) { for (ribbon in startupRibbons) {
-                    val path = ribbon.path.apply {rewind()}
-                    ribbon.points.forEachIndexed { index, point ->
-                        val bend = amplitude * sin(
-                            (point.x - 27f) / 54f * PI.toFloat() * 2.4f -
-                                progress * PI.toFloat() * 4f + ribbon.phase,
-                        )
-                        val x = center.x + (point.x - 54f) * iconScale + ribbon.direction * distance
-                        val y = center.y + (point.y - 54f + bend) * iconScale
-                        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                    }
-                    path.close()
-                    drawPath(path, Color(colour))
-                } }
             }
+        }
+    }
+}
+
+private fun DrawScope.drawStartupMark(
+    look: StartupLook,
+    progress: Float,
+    markSizePx: Float,
+    clipTilePath: Path,
+    tempShapePath: Path,
+) {
+    val iconScale = markSizePx / 108f
+    val tileAlpha = startupSmoothStep(0f, 0.72f, progress)
+    val tileBloom = 0.86f + 0.14f * startupEaseOutCubic(progress)
+    val side = markSizePx * 0.80f
+    val tileLeft = center.x - side / 2f
+    val tileTop = center.y - side / 2f
+    val cornerRadius = side * 0.24f
+
+    fun withTileClip(drawInside: DrawScope.() -> Unit) {
+        scale(tileBloom, tileBloom, pivot = center) {
+            clipTilePath.rewind()
+            clipTilePath.addRoundRect(
+                RoundRect(
+                    rect = Rect(tileLeft, tileTop, tileLeft + side, tileTop + side),
+                    cornerRadius = CornerRadius(cornerRadius, cornerRadius),
+                ),
+            )
+            clipPath(clipTilePath) { drawInside() }
+        }
+    }
+
+    // 1. Style-specific icon tile / patterned backdrop animation.
+    when (look.style) {
+        StartupStyle.Classic, StartupStyle.Crossed, StartupStyle.Outline, StartupStyle.Duo -> Unit
+        StartupStyle.Filled, StartupStyle.Light, StartupStyle.Ink, StartupStyle.Deep, StartupStyle.Pastel -> {
+            look.tile?.let { tileArgb ->
+                scale(tileBloom, tileBloom, pivot = center) {
+                    drawRoundRect(
+                        color = Color(tileArgb),
+                        topLeft = Offset(tileLeft, tileTop),
+                        size = Size(side, side),
+                        cornerRadius = CornerRadius(cornerRadius, cornerRadius),
+                        alpha = tileAlpha,
+                    )
+                }
+            }
+        }
+        StartupStyle.Split, StartupStyle.Duotone -> {
+            val topLeftColor = Color(look.tile ?: look.accent)
+            val bottomRightColor = Color(look.partner ?: look.accent)
+            val slide = side * 0.22f * (1f - startupEaseOutCubic(progress))
+            withTileClip {
+                // Upper-left half slides in from top-left; lower-right triangle slides in from bottom-right.
+                tempShapePath.rewind()
+                tempShapePath.moveTo(tileLeft - slide, tileTop - slide)
+                tempShapePath.lineTo(tileLeft + side - slide, tileTop - slide)
+                tempShapePath.lineTo(tileLeft - slide, tileTop + side - slide)
+                tempShapePath.close()
+                drawPath(tempShapePath, topLeftColor, alpha = tileAlpha)
+
+                tempShapePath.rewind()
+                tempShapePath.moveTo(tileLeft + side + slide, tileTop + slide)
+                tempShapePath.lineTo(tileLeft + side + slide, tileTop + side + slide)
+                tempShapePath.lineTo(tileLeft + slide, tileTop + side + slide)
+                tempShapePath.close()
+                drawPath(tempShapePath, bottomRightColor, alpha = tileAlpha)
+            }
+        }
+        StartupStyle.Horizon -> {
+            val skyColor = Color(look.partner ?: 0xFF09090B)
+            val groundColor = Color(look.tile ?: look.accent)
+            val splitY = tileTop + side * (56f / 108f)
+            val shift = side * 0.16f * (1f - startupEaseOutCubic(progress))
+            withTileClip {
+                drawRect(skyColor, Offset(tileLeft, tileTop - shift), Size(side, splitY - tileTop + shift + 1f), alpha = tileAlpha)
+                drawRect(groundColor, Offset(tileLeft, splitY + shift), Size(side, tileTop + side - splitY + shift), alpha = tileAlpha)
+            }
+        }
+        StartupStyle.Stripes -> {
+            val dark = Color(look.tile ?: 0xFF09090B)
+            val stripeColor = Color(look.accent).copy(alpha = 0.22f * tileAlpha)
+            val u = side / 108f
+            val travel = (1f - startupEaseOutCubic(progress)) * 28f * u
+            withTileClip {
+                drawRect(dark, Offset(tileLeft, tileTop), Size(side, side), alpha = tileAlpha)
+                var offset = -96f
+                while (offset < 120f) {
+                    val ox = offset * u - travel
+                    tempShapePath.rewind()
+                    tempShapePath.moveTo(tileLeft + ox, tileTop + side)
+                    tempShapePath.lineTo(tileLeft + ox + side, tileTop)
+                    tempShapePath.lineTo(tileLeft + ox + side + 7f * u, tileTop)
+                    tempShapePath.lineTo(tileLeft + ox + 7f * u, tileTop + side)
+                    tempShapePath.close()
+                    drawPath(tempShapePath, stripeColor)
+                    offset += 18f
+                }
+            }
+        }
+        StartupStyle.Dots -> {
+            val dark = Color(look.tile ?: 0xFF09090B)
+            val dotColor = Color(look.accent)
+            val u = side / 108f
+            withTileClip {
+                drawRect(dark, Offset(tileLeft, tileTop), Size(side, side), alpha = tileAlpha)
+                var gx = 18f
+                while (gx < 96f) {
+                    var gy = 18f
+                    while (gy < 96f) {
+                        val distNorm = hypot(gx - 54f, gy - 54f) / 54f
+                        val pop = startupSmoothStep(distNorm * 0.35f, distNorm * 0.35f + 0.45f, progress)
+                        if (pop > 0.01f) {
+                            drawCircle(
+                                color = dotColor.copy(alpha = 0.28f * pop),
+                                radius = 2.5f * u * pop,
+                                center = Offset(tileLeft + gx * u, tileTop + gy * u),
+                            )
+                        }
+                        gy += 16f
+                    }
+                    gx += 16f
+                }
+            }
+        }
+        StartupStyle.Corner -> {
+            val dark = Color(look.tile ?: 0xFF09090B)
+            val arcColor = Color(look.partner ?: look.accent)
+            val sweep = startupEaseOutCubic(progress)
+            val u = side / 108f
+            withTileClip {
+                drawRect(dark, Offset(tileLeft, tileTop), Size(side, side), alpha = tileAlpha)
+                val arcScale = 0.35f + 0.65f * sweep
+                val span = 56f * u * arcScale
+                tempShapePath.rewind()
+                tempShapePath.moveTo(tileLeft + side - span, tileTop)
+                tempShapePath.lineTo(tileLeft + side, tileTop)
+                tempShapePath.lineTo(tileLeft + side, tileTop + span)
+                tempShapePath.cubicTo(
+                    tileLeft + side - span * (32f / 56f), tileTop + span,
+                    tileLeft + side - span, tileTop + span * (32f / 56f),
+                    tileLeft + side - span, tileTop,
+                )
+                tempShapePath.close()
+                drawPath(tempShapePath, arcColor, alpha = tileAlpha)
+            }
+        }
+        StartupStyle.Ring -> {
+            val dark = Color(look.tile ?: 0xFF09090B)
+            val ringColor = Color(look.partner ?: look.accent)
+            val u = side / 108f
+            val sweepAngle = 360f * startupEaseOutCubic(progress)
+            scale(tileBloom, tileBloom, pivot = center) {
+                drawRoundRect(
+                    color = dark,
+                    topLeft = Offset(tileLeft, tileTop),
+                    size = Size(side, side),
+                    cornerRadius = CornerRadius(cornerRadius, cornerRadius),
+                    alpha = tileAlpha,
+                )
+                val ringInset = 19f * u
+                val ringDiameter = 70f * u
+                drawArc(
+                    color = ringColor,
+                    startAngle = -90f,
+                    sweepAngle = sweepAngle,
+                    useCenter = false,
+                    topLeft = Offset(tileLeft + ringInset, tileTop + ringInset),
+                    size = Size(ringDiameter, ringDiameter),
+                    alpha = tileAlpha,
+                    style = Stroke(width = 4.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+        }
+    }
+
+    // 2. Signature twin traveling wave ribbons (choreographed per icon style).
+    val arrival = startupEaseInOutCubic(progress)
+    val distance = (size.width / 2f + 48.dp.toPx()) * (1f - arrival)
+    val baseAmplitude = if (look.style == StartupStyle.Outline) 6.0f else 5.2f
+    val amplitude = baseAmplitude * startupSmoothStep(0f, .12f, progress) *
+        (1f - startupSmoothStep(.72f, 1f, progress))
+    // Keep ribbons properly proportioned inside tiled icons (matching AppIcon's 0.90 scale on 0.80 tile).
+    val ribbonScale = if (look.tile != null) iconScale * 0.72f else iconScale
+
+    fun drawRibbonPair(angleDeg: Float, topColor: Color, bottomColor: Color, outline: Boolean = false) {
+        rotate(angleDeg, center) {
+            startupRibbons.forEachIndexed { ribbonIndex, ribbon ->
+                val path = ribbon.path.apply { rewind() }
+                ribbon.points.forEachIndexed { index, point ->
+                    val bend = amplitude * sin(
+                        (point.x - 27f) / 54f * PI.toFloat() * 2.4f -
+                            progress * PI.toFloat() * 4f + ribbon.phase,
+                    )
+                    val x = center.x + (point.x - 54f) * ribbonScale + ribbon.direction * distance
+                    val y = center.y + (point.y - 54f + bend) * ribbonScale
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                val colour = if (ribbonIndex == 0) topColor else bottomColor
+                if (outline) {
+                    drawPath(path, colour.copy(alpha = 0.26f), style = Stroke(width = 6.4f * ribbonScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(path, colour, style = Stroke(width = 3.2f * ribbonScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                } else {
+                    drawPath(path, colour)
+                }
+            }
+        }
+    }
+
+    val front = Color(look.ribbons)
+    when (look.style) {
+        StartupStyle.Crossed -> {
+            val partnerColor = Color(look.partner ?: look.glowSecondary)
+            drawRibbonPair(90f, partnerColor, partnerColor)
+            drawRibbonPair(0f, front, front)
+        }
+        StartupStyle.Duo -> {
+            val partnerColor = Color(look.partner ?: look.glowSecondary)
+            drawRibbonPair(0f, front, partnerColor)
+        }
+        StartupStyle.Outline -> {
+            drawRibbonPair(0f, front, front, outline = true)
+        }
+        else -> {
+            drawRibbonPair(0f, front, front)
         }
     }
 }
