@@ -1,8 +1,5 @@
 package com.musicglass.desktop
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -33,6 +30,20 @@ import kotlin.math.sin
 
 private const val DESKTOP_STARTUP_DURATION_MS = 1150
 private const val DESKTOP_WAVE_ARRIVAL_MS = 740
+private const val STARTUP_MAX_FRAME_STEP_NANOS = 25_000_000L
+
+/** Keep the wave visible across delayed paints while preserving its timing at ordinary refresh rates. */
+internal suspend fun animateDesktopStartupPhase(durationMs: Int, onProgress: (Float) -> Unit) {
+    val durationNanos = durationMs * 1_000_000L
+    var previous = withFrameNanos { it }
+    var elapsed = 0L
+    while (elapsed < durationNanos) {
+        val frame = withFrameNanos { it }
+        elapsed += (frame - previous).coerceIn(0L, STARTUP_MAX_FRAME_STEP_NANOS)
+        previous = frame
+        onProgress((elapsed.toFloat() / durationNanos).coerceAtMost(1f))
+    }
+}
 
 /** Optional callback provided by the shell so Settings can replay the startup animation on demand. */
 internal val LocalStartupPreview = staticCompositionLocalOf<(() -> Unit)?> { null }
@@ -150,6 +161,9 @@ private class DesktopStartupRibbon(
             last = Offset(curve[4], curve[5])
         }
     }
+    private val angles = points.map { (it.x - 27f) / 54f * PI.toFloat() * 2.4f + phase }
+    val sine = FloatArray(points.size) { sin(angles[it]) }
+    val cosine = FloatArray(points.size) { cos(angles[it]) }
 }
 
 private val desktopStartupRibbons = listOf(
@@ -187,10 +201,8 @@ private fun desktopStartupEaseOutCubic(progress: Float): Float {
  * Riff's signature traveling-wave startup overlay for Desktop, adapting its ambient glows, tile choreography,
  * and wave ribbons to the user's chosen icon design and accent colour.
  *
- * Uses Android's exact two-phase handoff: when [waitForShell] is true (cold launch), Phase 1 sweeps the waves
- * cleanly at 60/120 fps BEFORE the heavy workspace mounts; once the waves arrive at center, [onWaveArrived]
- * mounts the workspace behind the settled icon, waits for [shellLaidOut] + 2 paint frames, and then Phase 2
- * dissolves smoothly over the ready UI.
+ * On cold launch, [onWaveArrived] mounts the workspace behind the settled mark. The overlay waits
+ * for [shellLaidOut] before beginning the dissolve.
  */
 @Composable
 internal fun DesktopStartupOverlay(
@@ -203,7 +215,7 @@ internal fun DesktopStartupOverlay(
     onWaveArrived: () -> Unit = {},
 ) {
     if (!visible) return
-    val reveal = remember { Animatable(0f) }
+    val reveal = remember { mutableFloatStateOf(0f) }
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestOnWaveArrived by rememberUpdatedState(onWaveArrived)
     val latestWaitForShell by rememberUpdatedState(waitForShell)
@@ -212,10 +224,8 @@ internal fun DesktopStartupOverlay(
         // Wait two frames so the freshly shown native Skia swapchain finishes initial presentation before t = 0.
         withFrameNanos { }
         withFrameNanos { }
-        reveal.animateTo(
-            DESKTOP_WAVE_ARRIVAL_MS.toFloat() / DESKTOP_STARTUP_DURATION_MS,
-            tween(DESKTOP_WAVE_ARRIVAL_MS, easing = LinearEasing),
-        )
+        val arrival = DESKTOP_WAVE_ARRIVAL_MS.toFloat() / DESKTOP_STARTUP_DURATION_MS
+        animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS) { reveal.floatValue = it * arrival }
         if (latestWaitForShell) {
             latestOnWaveArrived()
             snapshotFlow { latestShellLaidOut.value }.first { it }
@@ -225,10 +235,9 @@ internal fun DesktopStartupOverlay(
         } else {
             withFrameNanos { }
         }
-        reveal.animateTo(
-            1f,
-            tween(DESKTOP_STARTUP_DURATION_MS - DESKTOP_WAVE_ARRIVAL_MS, easing = LinearEasing),
-        )
+        animateDesktopStartupPhase(DESKTOP_STARTUP_DURATION_MS - DESKTOP_WAVE_ARRIVAL_MS) {
+            reveal.floatValue = arrival + it * (1f - arrival)
+        }
         latestOnFinished()
     }
     val primaryGlow = remember(look.accent) { Color(look.accent) }
@@ -242,7 +251,7 @@ internal fun DesktopStartupOverlay(
             .fillMaxSize()
             .blockInputBehind()
             .graphicsLayer {
-                alpha = ((1f - reveal.value) / .24f).coerceIn(0f, 1f)
+                alpha = ((1f - reveal.floatValue) / .24f).coerceIn(0f, 1f)
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .background(Color(0xFF080A12)),
@@ -250,7 +259,7 @@ internal fun DesktopStartupOverlay(
     ) {
         // Primary expanding radial glow matching the user's chosen accent/icon colour.
         Box(Modifier.fillMaxSize().graphicsLayer {
-            val t = reveal.value
+            val t = reveal.floatValue
             alpha = sin(t * PI).toFloat().coerceAtLeast(0f)
             scaleX = .36f + 1.6f * t; scaleY = scaleX
             compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -262,7 +271,7 @@ internal fun DesktopStartupOverlay(
         })
         // Secondary orbital glow matching the curated partner colour.
         Box(Modifier.fillMaxSize().graphicsLayer {
-            val t = reveal.value; val radius = size.minDimension * (.18f + .8f * t)
+            val t = reveal.floatValue; val radius = size.minDimension * (.18f + .8f * t)
             alpha = sin(t * PI).toFloat().coerceAtLeast(0f)
             scaleX = .36f + 1.6f * t; scaleY = scaleX
             translationX = cos(t * PI * 1.6).toFloat() * radius * .4f
@@ -278,7 +287,7 @@ internal fun DesktopStartupOverlay(
             val markSizePx = minOf(184.dp.toPx(), size.minDimension * 0.34f).coerceAtLeast(96.dp.toPx())
             drawDesktopStartupMark(
                 look = look,
-                progress = (reveal.value * DESKTOP_STARTUP_DURATION_MS / DESKTOP_WAVE_ARRIVAL_MS).coerceIn(0f, 1f),
+                progress = (reveal.floatValue * DESKTOP_STARTUP_DURATION_MS / DESKTOP_WAVE_ARRIVAL_MS).coerceIn(0f, 1f),
                 markSizePx = markSizePx,
                 clipTilePath = clipTilePath,
                 tempShapePath = tempShapePath,
@@ -467,20 +476,22 @@ private fun DrawScope.drawDesktopStartupMark(
         (1f - desktopStartupSmoothStep(.72f, 1f, progress))
     val ribbonScale = if (look.tile != null) iconScale * 0.72f else iconScale
 
+    val wavePhase = progress * PI.toFloat() * 4f
+    val sinPhase = sin(wavePhase)
+    val cosPhase = cos(wavePhase)
+    desktopStartupRibbons.forEachIndexed { ribbonIndex, ribbon ->
+        val path = ribbonPaths[ribbonIndex].apply { rewind() }
+        ribbon.points.forEachIndexed { index, point ->
+            val bend = amplitude * (ribbon.sine[index] * cosPhase - ribbon.cosine[index] * sinPhase)
+            val x = center.x + (point.x - 54f) * ribbonScale + ribbon.direction * distance
+            val y = center.y + (point.y - 54f + bend) * ribbonScale
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+    }
     fun drawRibbonPair(angleDeg: Float, topColor: Color, bottomColor: Color, outline: Boolean = false) {
         rotate(angleDeg, center) {
-            desktopStartupRibbons.forEachIndexed { ribbonIndex, ribbon ->
-                val path = ribbonPaths[ribbonIndex].apply { rewind() }
-                ribbon.points.forEachIndexed { index, point ->
-                    val bend = amplitude * sin(
-                        (point.x - 27f) / 54f * PI.toFloat() * 2.4f -
-                            progress * PI.toFloat() * 4f + ribbon.phase,
-                    )
-                    val x = center.x + (point.x - 54f) * ribbonScale + ribbon.direction * distance
-                    val y = center.y + (point.y - 54f + bend) * ribbonScale
-                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                path.close()
+            ribbonPaths.forEachIndexed { ribbonIndex, path ->
                 val colour = if (ribbonIndex == 0) topColor else bottomColor
                 if (outline) {
                     drawPath(path, colour.copy(alpha = 0.26f), style = Stroke(width = 6.4f * ribbonScale, cap = StrokeCap.Round, join = StrokeJoin.Round))

@@ -38,17 +38,17 @@ private object PlayerBackdropCache {
  */
 @Composable
 internal fun rememberPreparedPlayerBackdrop(image: ImageBitmap?): PreparedPlayerBackdrop? {
-    val cached = remember(image) { image?.let(PlayerBackdropCache::get) }
-    val prepared by produceState(initialValue = cached, key1 = image) {
-        if (image == null) { value = null; return@produceState }
-        PlayerBackdropCache.get(image)?.let { value = it; return@produceState }
-        value = withContext(Dispatchers.Default) {
-            val result = preparePlayerBackdrop(image)
-            PlayerBackdropCache.put(image, result)
-            result
+    if (image == null) return null
+    // Start each image with its own cache entry. A produceState key restarts the job but retains its old value.
+    return androidx.compose.runtime.key(image) {
+        val cached = remember { PlayerBackdropCache.get(image) }
+        val prepared by produceState(cached) {
+            value = cached ?: withContext(Dispatchers.Default) {
+                preparePlayerBackdrop(image).also { PlayerBackdropCache.put(image, it) }
+            }
         }
+        prepared
     }
-    return prepared
 }
 
 internal fun preparePlayerBackdrop(image: ImageBitmap, side: Int = 96, radius: Int = 9): PreparedPlayerBackdrop {

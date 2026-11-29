@@ -239,7 +239,10 @@ fun main(rawArgs: Array<String>) {
                     )
                 }
                 LaunchedEffect(iconDesign, iconPreset) {
-                    window.iconImages = AppIcon.windowImages(iconDesign, iconPreset)
+                    val images = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        AppIcon.windowImages(iconDesign, iconPreset)
+                    }
+                    window.iconImages = images
                 }
                 LaunchedEffect(restoreGeneration) {
                     if(restoreGeneration>0) {withFrameNanos { };window.toFront();window.requestFocus()}
