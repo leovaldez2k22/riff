@@ -226,7 +226,7 @@ class ScreenAcceptanceRound2Test {
             }
             try {
                 // Run through both phases at display cadence. Jumping timestamps models missed frames.
-                repeat(43) { frame ->
+                repeat(66) { frame ->
                     androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
                     scene.render(frame * 16_000_000L).close()
                     kotlinx.coroutines.yield()
@@ -251,7 +251,7 @@ class ScreenAcceptanceRound2Test {
                     look = look,
                     waitForShell = !shellReady.value,
                     shellLaidOut = shellLaidOut.value,
-                    onWaveArrived = { shellReady.value = true },
+                    onPrepareShell = { shellReady.value = true },
                     onFinished = { finished = true },
                 )
             }
@@ -265,13 +265,20 @@ class ScreenAcceptanceRound2Test {
             }
         }
         try {
-            renderFrames(14)
-            assertFalse(shellReady.value, "The shell must wait for the wave to arrive")
-            renderFrames(17)
-            assertTrue(shellReady.value, "The wave must trigger the shell to mount")
-            renderFrames(15)
-            assertFalse(finished, "The overlay must wait for the shell's layout even across a full dissolve duration")
+            renderFrames(30)
+            assertFalse(shellReady.value, "The early wave plays before the workspace mounts")
+            renderFrames(10)
+            assertTrue(shellReady.value, "The workspace mounts before the wave settles")
+            renderFrames(35)
+            assertFalse(finished, "The overlay must wait for the workspace layout")
+
             shellLaidOut.value = true
+            renderFrames(4)
+            scene.render(frame++ * 16_000_000L).use { image ->
+                org.jetbrains.skia.Bitmap.makeFromImage(image).use { bitmap ->
+                    assertTrue(bitmap.getColor(10, 10) ushr 24 in 1..254, "The overlay starts fading as soon as layout is ready")
+                }
+            }
             renderFrames(15)
             assertTrue(finished, "Phase 2 must dissolve and finish after shell lays out")
         } finally {

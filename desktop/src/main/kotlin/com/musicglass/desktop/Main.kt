@@ -561,7 +561,7 @@ fun main(rawArgs: Array<String>) {
                         look = startupPreviewLook ?: initialStartupLook,
                         waitForShell = !shellReady,
                         shellLaidOut = shellLaidOut,
-                        onWaveArrived = { shellReady = true },
+                        onPrepareShell = { shellReady = true },
                         onFinished = {
                             shellReady = true
                             showStartupOverlay = false
