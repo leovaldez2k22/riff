@@ -63,7 +63,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         val shown=ShellBackground.of(state.shellBackground)
                         val qualityLabel=when(state.glassQuality){GlassQuality.Full->"Full";GlassQuality.Solid->"Solid";else->"Frost"}
                         wideItem{StudioStatusStrip(listOf(
-                            StudioStat("Background",if(shown.gradient)shown.label else shown.label),
+                            StudioStat("Backdrop",shown.label),
                             StudioStat("Glass quality",qualityLabel),
                             StudioStat("Glass intensity","${(state.glassIntensity*100).roundToInt()}%",accent=true),
                             StudioStat("Motion",if(reducedMotion)"Reduced" else motionPaceFrom(state.motionPace).key.replaceFirstChar{it.uppercase()}),

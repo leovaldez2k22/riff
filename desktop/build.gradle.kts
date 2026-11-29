@@ -81,7 +81,7 @@ val copyFontLicense = tasks.register<Copy>("copyFontLicense") {
 tasks.processResources { dependsOn(copyRiffFont, copyFontLicense) }
 
 // Preserve the existing declared desktop release version; runtime and native package consume this one value.
-val riffDesktopVersion = "0.40.0" // D19 (owner, 14 November): the same version as the phone
+val riffDesktopVersion = "0.45.0" // D19 (owner, 14 November): the same version as the phone
 val desktopIdentityResources = layout.buildDirectory.dir("generated/desktopIdentity")
 val generateDesktopBuildIdentity = tasks.register("generateDesktopBuildIdentity") {
     inputs.property("desktopVersion", riffDesktopVersion)

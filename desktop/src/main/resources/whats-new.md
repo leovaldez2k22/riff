@@ -1,3 +1,9 @@
+# 0.45.0
+One-tap Wi-Fi pairing: tap your PC from your phone and click Allow with a 4-digit check code.
+Redesigned Settings with a persistent category rail, live status strip, balanced horizontal panels and smooth sliders.
+Smoother 120 Hz player transitions, sidebar expansion and sharper album artwork across the library.
+Phone-synced Speed Dial pins now keep their thumbnails on desktop.
+
 # 0.40.0
 Riff comes to Windows, with the same glass as the phone.
 Play your own music files and YouTube Music side by side, signed in or not.
