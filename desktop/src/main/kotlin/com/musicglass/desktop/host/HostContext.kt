@@ -524,6 +524,12 @@ internal class HostContext(
                     }
                 }
                 wifiSync.syncStore = com.musicglass.desktop.sync.DesktopSyncStore(data.store, wifiSync.phones.identity().id, syncBridge)
+                accountRuntime.sessions.onVerifiedAccount = { stableId, scope ->
+                    runCatching { wifiSync.syncStore?.bridge?.registerVerifiedAccount(stableId, scope) }
+                }
+                accountRuntime.sessions.lease()?.let { lease ->
+                    runCatching { wifiSync.syncStore?.bridge?.registerVerifiedAccount(lease.session.syncId, lease.token.scope) }
+                }
                 wifiSync.settingsCopyProvider = { choices -> com.musicglass.desktop.sync.SyncSettingsCopy.captureFromDesktop(snapshot, choices) }
                 wifiSync.onIncomingSettingsCopied = { _, values ->
                     enqueue {

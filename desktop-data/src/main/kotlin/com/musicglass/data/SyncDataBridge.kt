@@ -31,17 +31,30 @@ class SyncDataBridge(
     private val eventRegex = Regex("[A-Za-z0-9-]{1,80}")
     private val savedLists = setOf("favorites", "playlist", "recents")
 
+    /**
+     * C6-01 / C6-02: records the verified mapping between a signed-in Music account's `stableId` (Android's
+     * `s2_<sha256("riff-account-scope:v2:$stableId")>` wire key) and desktop's existing local `account_*` scope
+     * without moving or destroying any existing SQLite rows.
+     */
+    fun registerVerifiedAccount(stableId: String, localScope: String): String {
+        val wireAccount = androidWireAccountForStableId(stableId)
+        log.registerAccountAlias(wireAccount, localScope, now())
+        return wireAccount
+    }
+
     /** Maps a desktop storage scope to the cross-device sync account key (`device`, `guest`, or provider digest). */
     fun accountForScope(scope: String): String = when (scope) {
         Scopes.LOCAL -> ACCOUNT_DEVICE
         Scopes.GUEST -> ACCOUNT_GUEST
         else -> {
-            val androidDigest = scope.removePrefix("account_android_")
-                .takeIf { scope.startsWith("account_android_") && it.matches(Regex("[0-9a-f]{64}|[0-9a-f]{32}")) }
-            when {
-                androidDigest == null -> scope
-                androidDigest.length == 64 -> "s2_$androidDigest"
-                else -> androidDigest
+            log.wireAccountForScope(scope) ?: run {
+                val androidDigest = scope.removePrefix("account_android_")
+                    .takeIf { scope.startsWith("account_android_") && it.matches(Regex("[0-9a-f]{64}|[0-9a-f]{32}")) }
+                when {
+                    androidDigest == null -> scope
+                    androidDigest.length == 64 -> "s2_$androidDigest"
+                    else -> androidDigest
+                }
             }
         }
     }
@@ -50,12 +63,14 @@ class SyncDataBridge(
     fun scopeForAccount(account: String): String? = when {
         account == ACCOUNT_DEVICE -> Scopes.LOCAL
         account == ACCOUNT_GUEST -> Scopes.GUEST
-        account.startsWith("account_") -> runCatching { Scopes.validate(account) }.getOrNull()
-        account.matches(Regex("s2_[0-9a-f]{64}|[0-9a-f]{32}")) -> {
-            val clean = "account_android_${account.removePrefix("s2_")}"
-            runCatching { Scopes.validate(clean) }.getOrNull()
+        else -> log.localScopeForWireAccount(account) ?: when {
+            account.startsWith("account_") -> runCatching { Scopes.validate(account) }.getOrNull()
+            account.matches(Regex("s2_[0-9a-f]{64}|[0-9a-f]{32}")) -> {
+                val clean = "account_android_${account.removePrefix("s2_")}"
+                runCatching { Scopes.validate(clean) }.getOrNull()
+            }
+            else -> null
         }
-        else -> null
     }
 
     /** Every desktop scope currently known in the database, indexed by its cross-device account key. */
@@ -63,10 +78,20 @@ class SyncDataBridge(
         val dbScopes = store.query(
             "SELECT scope FROM history_occurrence UNION SELECT scope FROM playlist UNION SELECT scope FROM never_play UNION SELECT scope FROM privacy_preference",
         ) { it.getString(1) }
-        val all = (listOf(Scopes.LOCAL, Scopes.GUEST) + dbScopes + extraScopes)
+        val aliases = log.listAccountAliases()
+        val all = (listOf(Scopes.LOCAL, Scopes.GUEST) + dbScopes + extraScopes + aliases.values)
             .mapNotNull { runCatching { Scopes.validate(it) }.getOrNull() }
             .distinct()
-        return all.associateBy(::accountForScope)
+        val mapped = LinkedHashMap<String, String>()
+        for (scope in all) {
+            val account = accountForScope(scope)
+            // Always prefer a verified registered alias target over any legacy `account_android_*` fallback bucket.
+            val aliasTarget = aliases[account]
+            if (aliasTarget == null || scope == aliasTarget) {
+                mapped[account] = scope
+            }
+        }
+        return mapped
     }
 
     /** Snapshots every SQLite-backed sync record (`history`, `playlist`, `saved`, `never_play`, `hidden`). */
@@ -487,5 +512,11 @@ class SyncDataBridge(
         const val ACCOUNT_GUEST = "guest"
         /** Safe per-playlist payload ceiling below the 1 MiB encrypted sync frame limit. */
         const val MAX_SYNC_PLAYLIST_BYTES: Int = 700 * 1024
+
+        /** Matches Android's `AccountSession.providerScope(stableId)` wire account key byte-for-byte. */
+        fun androidWireAccountForStableId(stableId: String): String {
+            require(stableId.isNotBlank() && stableId.length <= 512) { "Invalid stableId" }
+            return "s2_" + SqliteLibraryRepository.digest("riff-account-scope:v2:$stableId")
+        }
     }
 }

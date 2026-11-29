@@ -364,7 +364,9 @@ internal class DesktopWifiSyncController(
         if (changed <= 0) return
         for ((peerId, session) in activeSessions) {
             if (session.open && phones.canSync(peerId)) {
-                runCatching { session.push() }
+                runCatching { session.push() }.onFailure { error ->
+                    phones.recordError(peerId, wifiSyncProblemText(error))
+                }
             }
         }
         synchronized(lock) { publishLocked() }

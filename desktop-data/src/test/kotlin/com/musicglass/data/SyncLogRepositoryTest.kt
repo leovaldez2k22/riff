@@ -45,4 +45,40 @@ class SyncLogRepositoryTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `C6-01 verified account alias maps Android s2 wire key to desktop account scope non-destructively and persists`() {
+        val dir = Files.createTempDirectory("riff-sync-alias-c601").toFile()
+        val stableId = "108456789012345678901"
+        val desktopScope = "account_" + SqliteLibraryRepository.digest("riff-music-account-scope:v2:$stableId")
+        val expectedWire = "s2_" + SqliteLibraryRepository.digest("riff-account-scope:v2:$stableId")
+        val otherWire = "s2_" + "a".repeat(64)
+        try {
+            SqliteLibraryRepository(dir).use { db ->
+                val playlists = PlaylistRepository(db)
+                val existingId = playlists.create(desktopScope, "Pre-existing Desktop List")
+                // Even if an earlier sync wrote a legacy `account_android_*` bucket, the alias prefers the real desktop scope.
+                playlists.create("account_android_${expectedWire.removePrefix("s2_")}", "Legacy Bucket")
+
+                val bridge = SyncDataBridge(db, now = { 1_730_000_000_000L })
+                val registered = bridge.registerVerifiedAccount(stableId, desktopScope)
+                assertEquals(expectedWire, registered)
+                assertEquals(expectedWire, bridge.accountForScope(desktopScope))
+                assertEquals(desktopScope, bridge.scopeForAccount(expectedWire))
+                assertEquals("account_android_${"a".repeat(64)}", bridge.scopeForAccount(otherWire))
+                assertEquals(desktopScope, bridge.scopesByAccount()[expectedWire])
+                // Existing desktop rows stay intact under desktopScope.
+                assertEquals("Pre-existing Desktop List", playlists.list(desktopScope).single { it.id == existingId }.title)
+            }
+
+            // Reopen DB to verify alias persists.
+            SqliteLibraryRepository(dir).use { db ->
+                val bridge = SyncDataBridge(db)
+                assertEquals(expectedWire, bridge.accountForScope(desktopScope))
+                assertEquals(desktopScope, bridge.scopeForAccount(expectedWire))
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

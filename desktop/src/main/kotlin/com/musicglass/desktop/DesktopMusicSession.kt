@@ -75,6 +75,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     private val healthWait: suspend (Long) -> Unit = { delay(it) },
     private val wallClock: () -> Long = System::currentTimeMillis) :AutoCloseable {
     @Volatile internal var quiesce:suspend()->Unit={}
+    @Volatile internal var onVerifiedAccount: (stableId: String, localScope: String) -> Unit = { _, _ -> }
     @Volatile private var retiring=false
     private val gate=Mutex();private val operation=AtomicLong()
     @Volatile private var credential:MusicSession?=null
@@ -140,6 +141,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
                 try{vault.store(Scopes.GUEST,"music_active",pointer)}catch(e:Exception){if(owner!=old)vault.delete(owner,"cookies");throw e}finally{pointer.fill(0)}
                 credential=checkedCandidate;activeScope=owner;profile=result.profile;lastCheck=healthClock()
                 recordSavedAccountLocked(owner, result.profile, checkedCandidate.accountIndex)
+                runCatching { onVerifiedAccount(checkedCandidate.syncId, owner) }
             }
         }
     }
@@ -197,6 +199,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
                         lastCheck = healthClock()
                         mutableSavedAccounts.value = loadedList
                         recordSavedAccountLocked(owner, restoredProfile, stored.accountIndex)
+                        runCatching { onVerifiedAccount(stored.syncId, owner) }
                     }
                 }
             }
@@ -324,6 +327,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
                 profile = targetProfile
                 lastCheck = healthClock()
                 recordSavedAccountLocked(targetScope, targetProfile, stored.accountIndex)
+                runCatching { onVerifiedAccount(stored.syncId, targetScope) }
             }
             if (committed) SwitchAccountResult.Switched else SwitchAccountResult.Stale
         }
