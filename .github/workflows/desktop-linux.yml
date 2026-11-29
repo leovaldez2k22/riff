@@ -56,6 +56,7 @@ jobs:
 
       - name: Run Desktop verification tests on Linux
         run: |
+          set -o pipefail
           ./gradlew :desktop-data:test :riff-sync:test :desktop:verifyProviderJvm \
             :desktop:test \
             --tests "com.musicglass.desktop.ScreenAcceptanceRound2Test" \
@@ -72,6 +73,7 @@ jobs:
 
       - name: Package Linux app image and .deb installer
         run: |
+          set -o pipefail
           ./gradlew :desktop:packageRiffDeb \
             -PriffDesktop=true -Dorg.gradle.workers.max=2 --dependency-verification=lenient 2>&1 | tee /tmp/linux-deb.log || {
               echo "::error::packageRiffDeb failed: $(tail -n 15 /tmp/linux-deb.log | tr '\n' ' ')"
@@ -82,6 +84,7 @@ jobs:
         env:
           APPIMAGETOOL: /tmp/appimagetool
         run: |
+          set -o pipefail
           chmod +x scripts/desktop/package-linux-appimage.sh
           VERSION=$(grep -oP 'val riffDesktopVersion\s*=\s*"\K[^"]+' desktop/build.gradle.kts)
           bash scripts/desktop/package-linux-appimage.sh "${VERSION}" 2>&1 | tee /tmp/linux-appimage.log || {
@@ -89,15 +92,31 @@ jobs:
             exit 1
           }
 
-      - name: Smoke-test packaged Linux Riff binary
+      - name: Smoke-test packaged Linux Riff binary and AppImage
         run: |
+          set -o pipefail
           desktop/build/compose/binaries/main/app/Riff/bin/Riff --desktop-build-identity
           xvfb-run -a -s "-screen 0 1280x800x24" \
             desktop/build/compose/binaries/main/app/Riff/bin/Riff \
             --data-dir /tmp/riff-linux-smoke --smoke-test 2>&1 | tee /tmp/linux-smoke.log || {
-              echo "::error::Linux smoke test failed: $(tail -n 15 /tmp/linux-smoke.log | tr '\n' ' ')"
+              echo "::error::Linux smoke test failed: $(tail -n 20 /tmp/linux-smoke.log | tr '\n' ' ')"
               exit 1
             }
+          grep -q "RIFF_FIRST_COMPOSE_FRAME" /tmp/linux-smoke.log || {
+            echo "::error::Linux smoke test did not render first frame: $(tail -n 20 /tmp/linux-smoke.log | tr '\n' ' ')"
+            exit 1
+          }
+          APPIMAGE=$(ls desktop/build/riff-installer/*.AppImage | head -n 1)
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a -s "-screen 0 1280x800x24" \
+            "${APPIMAGE}" \
+            --data-dir /tmp/riff-appimage-smoke --smoke-test 2>&1 | tee /tmp/linux-appimage-smoke.log || {
+              echo "::error::AppImage smoke test failed: $(tail -n 20 /tmp/linux-appimage-smoke.log | tr '\n' ' ')"
+              exit 1
+            }
+          grep -q "RIFF_FIRST_COMPOSE_FRAME" /tmp/linux-appimage-smoke.log || {
+            echo "::error::AppImage smoke test did not render first frame: $(tail -n 20 /tmp/linux-appimage-smoke.log | tr '\n' ' ')"
+            exit 1
+          }
 
       - name: Upload Linux beta packages (.deb and .AppImage)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
