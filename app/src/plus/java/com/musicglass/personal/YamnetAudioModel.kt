@@ -25,11 +25,13 @@ internal const val YAMNET_SAMPLE_RATE = 16_000
 internal data class YamnetResult(val embedding: FloatArray, val scores: FloatArray)
 
 internal class OrtYamnetRunner(modelBytes: ByteArray) : AutoCloseable {
-    private val env = OrtEnvironment.getEnvironment()
-    private val session: OrtSession = env.createSession(
-        modelBytes,
-        OrtSession.SessionOptions().apply { setIntraOpNumThreads(2) },
-    )
+    private val env = OrtEnvironment.getEnvironment().also { it.setTelemetry(false) }
+    private val session: OrtSession = OrtSession.SessionOptions().use { opts ->
+        opts.setCPUArenaAllocator(false)
+        opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        opts.setIntraOpNumThreads(2)
+        env.createSession(modelBytes, opts)
+    }
 
     fun run(waveform16k: FloatArray): YamnetResult? {
         if (waveform16k.size < YAMNET_SAMPLE_RATE / 2) return null

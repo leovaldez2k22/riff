@@ -340,7 +340,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
         if(kind=="Playlists" || !provider.signedIn) item(key="phone_playlists") {ToolLink(string(R.string.phone_playlists)) {uiHaptic();model.push(Route.PhonePlaylists)}}
         if(loading && cards.isEmpty()) item(key="state:loading") {ListSkeleton(string(R.string.loading_your_library))}
         error?.let {item(key="state:problem") {ContentProblem(it,onRetry={retry++},onSignIn={model.push(Route.Account)})}}
-        items(cards,key={it.key()}) {card->CatalogCardRow(card,onEnqueue={scope.launch{enqueueRealTrack(provider,playback,card,onNotice)}}){open(card)}}
+        items(cards,key={it.key()},contentType={"catalog_card"}) {card->CatalogCardRow(card,onEnqueue={scope.launch{enqueueRealTrack(provider,playback,card,onNotice)}}){open(card)}}
         moreError?.let {item(key="state:more") {Text(it,color=White,fontSize=RiffType.body,modifier=Modifier.testTag("load_more_problem"))}}
         if(next!=null) item {Button({ uiHaptic(); 
             val token=next?:return@Button;val revision=provider.authRevision;loading=true;moreError=null
@@ -350,8 +350,10 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
             }
         },enabled=!loading,modifier=Modifier.testTag("library_load_more")){Text(string(R.string.load_more))}}
         val local=when(kind){"History"->collections.onlineHistory;"Favorites"->collections.onlineFavorites;"Playlists"->collections.onlinePlaylist;else->emptyList()}
-        if(local.isNotEmpty()) item {Text(if(kind=="History") string(R.string.listening_history) else string(R.string.saved_on_this_phone),color=Muted)}
-        items(local.filterNot {track->cards.any {it.videoId==track.videoId}},key={"local:${it.videoId}"}) {track->ProviderSongRow(track,{scope.launch{playRealTrack(provider,playback,track,onNotice)}})}
+        if(local.isNotEmpty()) item(contentType="section_header") {Text(if(kind=="History") string(R.string.listening_history) else string(R.string.saved_on_this_phone),color=Muted)}
+        val cardVideoIds = HashSet<String>(cards.size * 2).apply { cards.forEach { it.videoId?.let(::add) } }
+        val localOnly = local.filterNot { it.videoId in cardVideoIds }
+        items(localOnly,key={"local:${it.videoId}"},contentType={"local_song"}) {track->ProviderSongRow(track,{scope.launch{playRealTrack(provider,playback,track,onNotice)}})}
         if(!loading && error==null && cards.isEmpty() && local.isEmpty() && provider.signedIn) item(key="state:empty") {ContentEmpty(string(R.string.nothing_in_this_collection_yet))}
     }
 }

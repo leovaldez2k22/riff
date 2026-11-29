@@ -457,11 +457,13 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 val artFrame = Modifier
                     .absoluteOffset { val t = tNow(); IntOffset((miniArtX * (1f - t)).roundToPx(), (miniArtY * (1f - t)).roundToPx()) }
                     .morphSize { val t = tNow(); artSize(t) to artHeight(t) }
+                val artContext = androidx.compose.ui.platform.LocalContext.current
+                val morphArtImage = remember(artUrl, artContext) { coil3.request.ImageRequest.Builder(artContext).data(artUrl).size(1024).build() }
                 // Q18-055: the mini player's cover as it draws it, then the player's, as for the title below.
                 Box(artFrame.graphicsLayer { val t = tNow()
                         shape = RoundedCornerShape((artCorner * (1f - t)).toPx()); clip = true
                         alpha = morphCopyAlpha(pNow()) * (1f - morphRestyle(t)) }) {
-                    AsyncImage(model = artUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                    AsyncImage(model = morphArtImage, contentDescription = null, contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize())
                 }
                 Box(artFrame.graphicsLayer { val t = tNow()

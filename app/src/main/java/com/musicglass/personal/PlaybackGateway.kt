@@ -18,6 +18,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 
+@androidx.compose.runtime.Immutable
 internal data class PlaybackUiState(
     val sleepDeadlineMs:Long=0,val sleepSongsLeft:Int=0,
     /** Feature 15: the player's speed, 1 normally. */
@@ -49,6 +50,7 @@ internal data class PlaybackUiState(
     val playback: PlaybackState = PlaybackState(),
 )
 
+@androidx.compose.runtime.Immutable
 internal data class QueueEntry(val mediaId: String, val title: String, val artist: String, val artworkUrl: String? = null,val queueId:String="",
     /** Its length when known; null for a song YouTube Music listed without one (13 Nov, the queue's time left). */
     val durationMs: Long? = null,

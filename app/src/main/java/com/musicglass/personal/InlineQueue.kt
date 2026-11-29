@@ -161,7 +161,8 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
                 left?.let {Text(it,color=White.copy(alpha=.6f),fontSize=RiffType.caption,maxLines=1,modifier=Modifier.testTag("queue_time_left"))}
             }
             // Owner, 13 Nov: a fresh batch in place of the songs autoplay added; the user's own picks stay.
-            if(state.queue.drop(state.index+1).any {it.automatic}) IconButton({uiHaptic(HapticCue.Spin);playback.refreshSuggestions()},modifier=Modifier.testTag("queue_refresh_suggestions")) {
+            val hasAutoplay = remember(state.queue, state.index) { (state.index + 1 until state.queue.size).any { state.queue[it].automatic } }
+            if(hasAutoplay) IconButton({uiHaptic(HapticCue.Spin);playback.refreshSuggestions()},modifier=Modifier.testTag("queue_refresh_suggestions")) {
                 Icon(Icons.Rounded.Refresh,string(R.string.refresh_suggestions),tint=White)
             }
             TextButton({uiHaptic(HapticCue.Selection);history=!history}) {Text(if(history) string(R.string.up_next) else string(R.string.history),color=White,fontSize=11.sp)}
@@ -169,7 +170,7 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
         // The list's own touch scrolling stays off during a drag and until the move lands: left on, the list ran on by about
         // the distance dragged when the song was let go, and the song left the screen (seen on the phone, 5 Nov).
         LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("queue_list").onGloballyPositioned {listCoordinates.value=it},state=listState,userScrollEnabled=dragOrder==null) {
-            itemsIndexed(visible,key={_,e->rowKey(e.index,e.value)}) {_,entry->
+            itemsIndexed(visible,key={_,e->rowKey(e.index,e.value)},contentType={_,_->"queue_row"}) {_,entry->
                 val index=entry.index;val item=entry.value;val key=rowKey(index,item)
                 val latestIndex by rememberUpdatedState(index)
                 val dragged=draggingKey==key
@@ -226,7 +227,7 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
                                 autoScroll=scope.launch {while(isActive) {
                                     val info=listState.layoutInfo;val edge=54.dp.toPx()
                                     val amount=queueEdgeScroll(fingerY,info.viewportStartOffset.toFloat(),info.viewportEndOffset.toFloat(),edge)
-                                    if(amount!=0f) {listState.scrollBy(amount);reorder()};delay(16)
+                                    if(amount!=0f) {listState.scrollBy(amount);reorder()};androidx.compose.runtime.withFrameNanos {}
                                 }}
                             },onDragCancel={finishDrag()},onDragEnd={finishDrag()},onVerticalDrag={change,amount->
                                 change.consume();fingerInList(change.position)?.let {fingerY=it};reorder()

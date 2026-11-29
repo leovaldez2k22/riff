@@ -16,3 +16,9 @@
 # which R8 does not read. Without this the release build had no RiffCastOptions, and Cast could not start.
 -keep class com.musicglass.personal.RiffCastOptions { <init>(); }
 
+# Strip verbose/debug logging calls in release builds while preserving Log.i/w/e diagnostics.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+}
+

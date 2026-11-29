@@ -126,7 +126,8 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
 @Composable internal fun Modifier.cardPeek(card: ProviderHomeCard, corner: Dp, onOpen: () -> Unit): Modifier {
     val peek = LocalCardPeek.current
     val source = remember { MutableInteractionSource() }
-    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val coords = remember { object { var value: androidx.compose.ui.layout.LayoutCoordinates? = null } }
+    fun currentBounds(): Rect = coords.value?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
     val holdMs = LocalViewConfiguration.current.longPressTimeoutMillis.toInt()
     val cornerPx = with(LocalDensity.current) { corner.toPx() }
     val reduced = LocalMotionPolicy.current.reduced
@@ -141,12 +142,12 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
         source.interactions.collect { interaction ->
             when (interaction) {
                 // Clickable reports a press only after the touch-slop delay, so a scroll never starts the dim.
-                is PressInteraction.Press -> peek.press(current, bounds, cornerPx, (holdMs - 60).coerceAtLeast(120), reduced)
+                is PressInteraction.Press -> peek.press(current, currentBounds(), cornerPx, (holdMs - 60).coerceAtLeast(120), reduced)
                 is PressInteraction.Release, is PressInteraction.Cancel -> peek.release(current)
             }
         }
     }
-    return this.onGloballyPositioned { bounds = it.boundsInWindow() }
+    return this.onGloballyPositioned { coords.value = it }
         .graphicsLayer { val scale = peek?.scaleOf(card.key()) ?: 1f; scaleX = scale; scaleY = scale }
         .clip(RoundedCornerShape(corner))
         .selectionCheck(picking, picked)
@@ -156,7 +157,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
         })
         .combinedClickable(interactionSource = source, indication = androidx.compose.foundation.LocalIndication.current,
             onLongClickLabel = if (picking) null else if (card.track() != null) string(R.string.song_options) else string(R.string.options),
-            onLongClick = if (picking) pick else if (peek == null) null else ({ peek.open(card, bounds, cornerPx, reduced, pick, onOpen) }),
+            onLongClick = if (picking) pick else if (peek == null) null else ({ peek.open(card, currentBounds(), cornerPx, reduced, pick, onOpen) }),
             onClick = if (picking) pick!! else ({ uiHaptic(); onOpen() }))
 }
 

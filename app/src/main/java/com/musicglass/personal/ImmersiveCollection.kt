@@ -204,13 +204,14 @@ import kotlinx.coroutines.launch
         if(!complete) item {Text(string(R.string.loading_more_songs_x_so_far, songs.size),color=White.copy(alpha=.7f),fontSize=14.sp,
             modifier=Modifier.padding(horizontal=20.dp,vertical=8.dp).testTag("collection_loading_more"))}
         if(!artist && query.isNotBlank() && visible.isEmpty()) item {Text(string(R.string.no_songs_match_this_search),color=Muted,modifier=Modifier.padding(20.dp))}
-        if(!artist) itemsIndexed(visible,key={_,entry->"album:${entry.index}:${entry.value.key()}"}) {_,entry->
+        if(!artist) itemsIndexed(visible,key={_,entry->"album:${entry.index}:${entry.value.key()}"},contentType={_,_->if(playlist) "playlist_song" else "album_song"}) {_,entry->
             val index=entry.index;val card=entry.value
             var menu by remember {mutableStateOf(false)}
             val selection=LocalSongSelection.current;val occurrence="album:$index:${card.key()}"
             val track=remember(card) {card.track()?.takeIf {!it.isLive}}
             val pick:(()->Unit)?=if(selection!=null && track!=null) ({uiHaptic(if(selection.active) HapticCue.Check else HapticCue.SelectStart);selection.toggle(occurrence,track)}) else null
             val picking=pick!=null && selection?.active==true;val picked=pick!=null && selection?.contains(occurrence)==true
+            val isPlaying by remember(playback, card.videoId) { derivedStateOf { playback.state.mediaId == "yt:${card.videoId}" } }
             Column(Modifier.padding(horizontal=20.dp)) {
                 HorizontalDivider(color=White.copy(alpha=.1f))
                 Row(Modifier.fillMaxWidth().heightIn(min=if(playlist) 58.dp else 48.dp)
@@ -218,7 +219,7 @@ import kotlinx.coroutines.launch
                     .then(if(pick==null) Modifier else Modifier.semantics {selected=picked
                         customActions=listOf(CustomAccessibilityAction(string(if(picked) R.string.selection_unselect else R.string.selection_select)) {pick();true})})
                     .combinedClickable(onLongClick=pick,onClick=if(picking) pick!! else ({ uiHaptic(); play(index)})).testTag("album_track_$index"),verticalAlignment=Alignment.CenterVertically) {
-                    Text(if(playback.state.mediaId=="yt:${card.videoId}") "\u2022" else if(provider.songLikes[card.videoId]==true) "★" else "",
+                    Text(if(isPlaying) "\u2022" else if(provider.songLikes[card.videoId]==true) "★" else "",
                         color=White.copy(alpha=.7f),modifier=Modifier.width(if(playlist) 0.dp else 18.dp))
                     if(!playlist) Text("${index+1}",color=White.copy(alpha=.65f),fontSize=18.sp,modifier=Modifier.width(34.dp))
                     if(playlist) {

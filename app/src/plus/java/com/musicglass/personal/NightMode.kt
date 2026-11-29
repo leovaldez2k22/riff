@@ -108,6 +108,7 @@ internal class PcmNightMode {
         val makeupLin = 10.0.pow(effectiveMakeupDb(p) / 20.0).toFloat()
         val ceiling = 0.966f // -0.3 dBFS
         val slope = 1f - 1f / p.ratio
+        var baseGain = makeupLin
 
         for (f in 0 until frames) {
             val base = f * channels
@@ -119,10 +120,14 @@ internal class PcmNightMode {
             val coeff = if (peak > envelope) attackCoeff else releaseCoeff
             envelope = coeff * envelope + (1f - coeff) * peak
 
-            val envDb = if (envelope > 1e-6f) (20.0 * ln(envelope.toDouble()) / ln(10.0)).toFloat() else -120f
-            val gainReductionDb = if (envDb > p.thresholdDb) (envDb - p.thresholdDb) * slope else 0f
-            var targetGain = 10.0.pow(-gainReductionDb / 20.0).toDouble().toFloat() * makeupLin
-            // Instant peak ceiling guard so transients never clip at full scale.
+            // Update log/pow compression curve every 16 frames (~0.33 ms at 48 kHz; 15 ms glide smooths transitions),
+            // while keeping the instant peak ceiling guard per-frame so transients never clip.
+            if ((f and 15) == 0) {
+                val envDb = if (envelope > 1e-6f) (20.0 * ln(envelope.toDouble()) / ln(10.0)).toFloat() else -120f
+                val gainReductionDb = if (envDb > p.thresholdDb) (envDb - p.thresholdDb) * slope else 0f
+                baseGain = 10.0.pow(-gainReductionDb / 20.0).toFloat() * makeupLin
+            }
+            var targetGain = baseGain
             if (peak * targetGain > ceiling && peak > 1e-6f) {
                 targetGain = ceiling / peak
             }

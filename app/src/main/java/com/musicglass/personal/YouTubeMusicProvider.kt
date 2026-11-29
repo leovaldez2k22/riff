@@ -13,13 +13,16 @@ internal fun providerArtworkUrl(videoId: String): String? =
     videoId.takeIf { it.matches(PLAYABLE_ID) }
         ?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
 
+@androidx.compose.runtime.Immutable
 internal data class ProviderTrack(val videoId: String, val title: String, val artist: String,
     val artworkUrl: String? = providerArtworkUrl(videoId),
     val artistId: String? = null, val albumId: String? = null, val album: String = "",
     val isLive: Boolean = false, val isMusic: Boolean = true,
     /** The row's stated length, when YouTube Music shows one (the queue's time left, 13 Nov). */
     val durationMs: Long? = null)
+@androidx.compose.runtime.Immutable
 internal data class ProviderSearchPage(val tracks: List<ProviderTrack>, val nextToken: String?)
+@androidx.compose.runtime.Immutable
 internal data class ProviderHomeCard(val title: String, val subtitle: String,
     val artworkUrl: String?, val videoId: String? = null, val browseId: String? = null, val kind: CatalogKind = CatalogKind.Song,
     val artistId: String? = null, val albumId: String? = null, val album: String = "",val musicVideo:Boolean=false,val officialMusicVideo:Boolean=false,val setVideoId:String?=null,val addedAt:Long?=null,
@@ -29,7 +32,9 @@ internal data class ProviderHomeCard(val title: String, val subtitle: String,
     /** The audio track of a row that points at the music video, see [albumAudioTracks]. */
     val songId:String?=null)
 /** Feature 8: where a shelf's "See all" leads: YouTube's browse id, and its params for grids of albums, singles or videos. */
+@androidx.compose.runtime.Immutable
 internal data class ProviderMoreEndpoint(val browseId: String, val params: String? = null)
+@androidx.compose.runtime.Immutable
 internal data class ProviderHomeSection(val title: String, val cards: List<ProviderHomeCard>,
     /** Null when YouTube sent no "See all" for this shelf; then none is shown. */
     val more: ProviderMoreEndpoint? = null)

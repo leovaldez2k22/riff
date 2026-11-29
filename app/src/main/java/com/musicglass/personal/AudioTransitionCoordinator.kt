@@ -95,6 +95,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         if (!partialHeadDue(bytes, partialBytes[item.mediaId], envelopes[key]?.let { it.loudnessDb.size.toLong() * ENVELOPE_BLOCK_MS })) return
         partialBytes[item.mediaId] = bytes
         val began = runtime.clocks.monotonicMillis()
+            // Run heavy decode/ML analysis at background priority so it never starves audio/UI threads.
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
         val envelope = try {
             TrackAnalysis.cachedPrefix(context, item, bytes)?.let {
                 TrackAnalysis.envelope(context, it, item.mediaMetadata.durationMs?.takeIf { d -> d > 0 }, head = true, beatModel = model, beats = beats, partial = true,
@@ -179,6 +181,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
                 return@launch
             }
             val began = runtime.clocks.monotonicMillis()
+            // Run heavy decode/ML analysis at background priority so it never starves audio/UI threads.
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
             // Why a cached tail was not used: it could not be decoded, or its end is not where the player's is.
             var refused = ""
             val envelope = when {
@@ -329,8 +333,12 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         silenceMonitor = scope.launch {
             var ticks = 0
             while (true) {
-                runtime.wait(if (main.isPlaying) 250 else 1_000)
-                main.skipSilenceEnabled = boostPrefs.getBoolean(SKIP_ALL_SILENCE_KEY, false)
+                runtime.wait(if (main.isPlaying) 250 else 2_000)
+                val skipAll = boostPrefs.getBoolean(SKIP_ALL_SILENCE_KEY, false)
+                if (main.skipSilenceEnabled != skipAll) main.skipSilenceEnabled = skipAll
+                val skipEnd = boostPrefs.getBoolean(SKIP_END_SILENCE_KEY, false)
+                silenceWatch.enabled = skipEnd
+                if (!main.isPlaying) continue
                 val item = main.currentMediaItem ?: continue
                 // A stream's tail, once the player has cached it to the end (about 50 s ahead of what is heard).
                 if (++ticks % CACHED_TAIL_EVERY == 0 && item.localConfiguration?.customCacheKey != null) {
@@ -340,11 +348,12 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
                     // The next song's start, as its preload grows (2.1).
                     main.nextMediaItemIndex.takeIf { it >= 0 }?.let { analyse(main.getMediaItemAt(it), "head") }
                 }
+                if (!skipEnd) continue
                 noteMissingTail(main, item)
                 val quiet = silenceWatch.meter.quietMs
                 if (SongCrossfadeState.active != null) continue
                 val end = audibleEnd(item)
-                if (shouldSkipSilence(boostPrefs.getBoolean(SKIP_END_SILENCE_KEY, false), quiet, main.currentPosition, main.duration, main.isPlaying,
+                if (shouldSkipSilence(true, quiet, main.currentPosition, main.duration, main.isPlaying,
                         main.hasNextMediaItem(), main.repeatMode == Player.REPEAT_MODE_ONE, crossfadeSkipsItem(item),
                         sought?.takeIf { it.first == silenceKey(main) }?.second, end)) {
                     events.append("silence_skip at=${main.currentPosition} quiet_ms=$quiet path=${if (end == null) "b" else "a"}")

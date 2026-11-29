@@ -68,6 +68,7 @@ internal class SilenceMeter {
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal class SilenceWatchProcessor : BaseAudioProcessor() {
     val meter = SilenceMeter()
+    @Volatile var enabled: Boolean = true
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         return inputAudioFormat
@@ -76,7 +77,7 @@ internal class SilenceWatchProcessor : BaseAudioProcessor() {
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) = meter.configure(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
-        meter.measure(inputBuffer)
+        if (enabled) meter.measure(inputBuffer)
         val output = replaceOutputBuffer(inputBuffer.remaining())
         output.put(inputBuffer); output.flip()
     }

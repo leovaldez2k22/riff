@@ -8,7 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import coil3.request.ImageRequest
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -31,14 +31,24 @@ internal fun PlayerArtwork(url: String?, modifier: Modifier = Modifier, blend: (
     val image=remember(url,context) {ImageRequest.Builder(context).data(url).size(1024).build()}
     AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop,
         modifier = modifier.clipToBounds().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val fade = blend().coerceIn(0f, 1f)
-                drawRect(Brush.verticalGradient(
+            .drawWithCache {
+                val fullFade = Brush.verticalGradient(
                     0f to Color.White, .40f to Color.White,
-                    .60f to Color.White.copy(alpha = 1f - .15f * fade),
-                    .76f to Color.White.copy(alpha = 1f - .60f * fade),
-                    .92f to Color.White.copy(alpha = 1f - .96f * fade),
-                    1f to Color.White.copy(alpha = 1f - fade)), blendMode = BlendMode.DstIn)
+                    .60f to Color.White.copy(alpha = .85f),
+                    .76f to Color.White.copy(alpha = .40f),
+                    .92f to Color.White.copy(alpha = .04f),
+                    1f to Color.Transparent)
+                onDrawWithContent {
+                    drawContent()
+                    val fade = blend().coerceIn(0f, 1f)
+                    if (fade <= 0.001f) return@onDrawWithContent
+                    val brush = if (fade >= 0.999f) fullFade else Brush.verticalGradient(
+                        0f to Color.White, .40f to Color.White,
+                        .60f to Color.White.copy(alpha = 1f - .15f * fade),
+                        .76f to Color.White.copy(alpha = 1f - .60f * fade),
+                        .92f to Color.White.copy(alpha = 1f - .96f * fade),
+                        1f to Color.White.copy(alpha = 1f - fade))
+                    drawRect(brush, blendMode = BlendMode.DstIn)
+                }
             })
 }

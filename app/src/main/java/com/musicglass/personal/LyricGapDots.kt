@@ -44,7 +44,7 @@ internal fun LyricGapRow(line: LyricLine, active: Boolean, position: () -> Long,
         infiniteRepeatable(tween(RiffLyrics.gapBreathMs, easing = LinearEasing), RepeatMode.Restart), label = "breath") else null
     val span = (line.endMs - line.startMs).coerceAtLeast(1L)
     fun progress() = ((position() - line.startMs).toFloat() / span).coerceIn(0f, 1f)
-    val lit by remember(line) { derivedStateOf { (progress() * LYRIC_GAP_DOTS).toInt().coerceIn(0, LYRIC_GAP_DOTS) } }
+    val lit by remember(line, active) { derivedStateOf { if (!active) 0 else (progress() * LYRIC_GAP_DOTS).toInt().coerceIn(0, LYRIC_GAP_DOTS) } }
     val label = string(R.string.instrumental)
     val state = string(R.string.x_of_x, lit.coerceAtLeast(1), LYRIC_GAP_DOTS)
     Box(modifier.fillMaxWidth().height(RiffLyrics.gapRow),
@@ -54,6 +54,7 @@ internal fun LyricGapRow(line: LyricLine, active: Boolean, position: () -> Long,
             .then(if (active && onSeek != null) Modifier.clickable(onClick = hapticClick(onSeek)) else Modifier)
             .then(if (active) Modifier.semantics { contentDescription = label; stateDescription = state } else Modifier)
             .graphicsLayer {
+                if (!active && open <= 0.001f) { alpha = 0f; return@graphicsLayer }
                 val untilEnd = line.endMs - position()
                 val leaving = (untilEnd.toFloat() / RiffLyrics.gapExitMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
                 val pulse = breath?.let { 1f + RiffLyrics.gapBreath * sin(2 * PI * it.value).toFloat() } ?: 1f
@@ -63,6 +64,7 @@ internal fun LyricGapRow(line: LyricLine, active: Boolean, position: () -> Long,
                 alpha = open * leaving
             }
             .drawBehind {
+                if (!active && open <= 0.001f) return@drawBehind
                 val radius = RiffLyrics.gapDot.toPx() / 2f
                 val stride = (RiffLyrics.gapDot + RiffLyrics.gapDotSpace).toPx()
                 val through = progress()

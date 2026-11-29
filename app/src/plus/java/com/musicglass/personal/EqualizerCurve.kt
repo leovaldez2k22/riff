@@ -47,17 +47,16 @@ internal fun sectionGainDb(section: EqSection, frequency: Float, sampleRate: Int
     // The bilinear transform pre-warped at the section's frequency: Ω = tan(πf/fs) / tan(πfc/fs).
     val w = (tan(PI * f / sampleRate) / tan(PI * fc / sampleRate))
     val a = 10.0.pow(section.gainDb / 40.0); val q = section.q.toDouble(); val w2 = w * w
-    // |H(jΩ)| = |numerator| / |denominator|, each a + jb.
-    val (nr, ni, dr, di) = when (section.shape) {
-        EqShape.Bell -> listOf(1 - w2, w * a / q, 1 - w2, w / (a * q))
-        EqShape.LowShelf -> listOf(a * (a - w2), a * w * sqrt(a) / q, 1 - a * w2, w * sqrt(a) / q)
-        EqShape.HighShelf -> listOf(a * (1 - a * w2), a * w * sqrt(a) / q, a - w2, w * sqrt(a) / q)
-        EqShape.HighPass -> listOf(-w2, 0.0, 1 - w2, w / q)
+    // |H(jΩ)| = |numerator| / |denominator|, each a + jb (zero list/Double boxing).
+    val nr: Double; val ni: Double; val dr: Double; val di: Double
+    when (section.shape) {
+        EqShape.Bell -> { nr = 1 - w2; ni = w * a / q; dr = 1 - w2; di = w / (a * q) }
+        EqShape.LowShelf -> { val sa = sqrt(a); nr = a * (a - w2); ni = a * w * sa / q; dr = 1 - a * w2; di = w * sa / q }
+        EqShape.HighShelf -> { val sa = sqrt(a); nr = a * (1 - a * w2); ni = a * w * sa / q; dr = a - w2; di = w * sa / q }
+        EqShape.HighPass -> { nr = -w2; ni = 0.0; dr = 1 - w2; di = w / q }
     }
     return (20 * log10(hypot(nr, ni) / hypot(dr, di))).toFloat()
 }
-
-private operator fun List<Double>.component4() = this[3]
 
 /** Automix's bass swap: a low shelf at 150 Hz, steep enough to take a song's low end out. Flat at 0 dB. */
 internal fun bassSwapSection(cutDb: Float) = EqSection(EqShape.LowShelf, 150f, .7f, cutDb.coerceIn(-30f, 0f))

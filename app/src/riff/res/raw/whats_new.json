@@ -1,25 +1,20 @@
 {
-  "version": 37,
+  "version": 38,
   "cards": [
     {
-      "title": "Songs start sooner",
-      "body": "A tapped song starts playing with less waiting, and where the phone supports it songs stream over HTTP/3.",
+      "title": "One-tap Wi-Fi sync",
+      "body": "Tap your PC in Devices to connect with a 4-digit check code and one click on Allow, with no 8-digit code to type.",
+      "action": "settings"
+    },
+    {
+      "title": "Smoother everywhere",
+      "body": "Faster scrolling, smoother player transitions, lighter lyrics blur at 120 Hz and quicker artwork thumbnails across Home and Library.",
       "action": "player"
     },
     {
-      "title": "A Storage page",
-      "body": "Settings, Downloads and data, Storage shows what downloads, the playback cache, lyrics, artwork and other files take, with a clear for each that asks first.",
-      "action": "settings"
-    },
-    {
-      "title": "Glass everywhere",
-      "body": "Switches, sliders, the bottom tabs, menus, sheets and notices are liquid glass now. Look and feel also offers Artwork wash and Gradient backgrounds.",
-      "action": "settings"
-    },
-    {
-      "title": "Settings in eight",
-      "body": "Sound, Playback, Devices, Look and feel, Lyrics, Downloads and data, Library and privacy, and About. Set as ringtone works for every download again.",
-      "action": "settings"
+      "title": "Pinned covers sync cleanly",
+      "body": "Speed Dial songs pinned on your phone now keep their thumbnails when synced to Riff on Windows.",
+      "action": ""
     }
   ]
 }
