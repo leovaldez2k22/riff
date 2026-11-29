@@ -226,7 +226,7 @@ class ScreenAcceptanceRound2Test {
             }
             try {
                 // Render start, mid-flight, settled, phase-2 transition, and fade-out frames without exceptions.
-                for (tMs in listOf(0L, 16L, 32L, 260L, 520L, 780L, 796L, 812L, 1020L, 1240L, 1300L)) {
+                for (tMs in listOf(0L, 16L, 32L, 48L, 280L, 540L, 800L, 816L, 832L, 1050L, 1270L, 1340L)) {
                     androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
                     scene.render(tMs * 1_000_000L).close()
                 }
@@ -234,6 +234,50 @@ class ScreenAcceptanceRound2Test {
             } finally {
                 scene.close()
             }
+        }
+    }
+
+    @Test
+    fun desktopStartupOverlayTwoPhaseHandoffWaitsForShellBeforeDissolve() = withOffscreenUi { ui ->
+        val shellReady = androidx.compose.runtime.mutableStateOf(false)
+        val shellLaidOut = androidx.compose.runtime.mutableStateOf(false)
+        var finished = false
+        val look = desktopStartupLook(IconDesign.Duotone.key, AccentPreset.Rose.key)
+        val scene = androidx.compose.ui.ImageComposeScene(640, 400, androidx.compose.ui.unit.Density(1f), ui) {
+            RiffTheme(reducedMotion = false) {
+                DesktopStartupOverlay(
+                    visible = true,
+                    look = look,
+                    waitForShell = !shellReady.value,
+                    shellLaidOut = shellLaidOut.value,
+                    onWaveArrived = { shellReady.value = true },
+                    onFinished = { finished = true },
+                )
+            }
+        }
+        try {
+            // Phase 1 sweeps to arrival without mounting shell yet.
+            for (tMs in listOf(0L, 16L, 32L, 48L, 400L)) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                scene.render(tMs * 1_000_000L).close()
+            }
+            assertFalse(shellReady.value, "Shell must NOT mount mid-wave (keeps Phase 1 at locked 60/120fps)")
+            // Waves arrive -> onWaveArrived mounts shell, but dissolve waits until shellLaidOut = true.
+            for (tMs in listOf(800L, 820L, 1400L)) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                scene.render(tMs * 1_000_000L).close()
+            }
+            assertTrue(shellReady.value, "Waves arriving must trigger onWaveArrived to mount shell")
+            assertFalse(finished, "Overlay must stay settled until shellLaidOut becomes true")
+            // Now shell finishes laying out -> Phase 2 dissolves cleanly.
+            shellLaidOut.value = true
+            for (tMs in listOf(1420L, 1440L, 1460L, 1480L, 1950L, 2000L)) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                scene.render(tMs * 1_000_000L).close()
+            }
+            assertTrue(finished, "Phase 2 must dissolve and finish after shell lays out")
+        } finally {
+            scene.close()
         }
     }
 }

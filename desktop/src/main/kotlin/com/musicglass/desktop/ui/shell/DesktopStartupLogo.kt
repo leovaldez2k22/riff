@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -185,6 +186,11 @@ private fun desktopStartupEaseOutCubic(progress: Float): Float {
 /**
  * Riff's signature traveling-wave startup overlay for Desktop, adapting its ambient glows, tile choreography,
  * and wave ribbons to the user's chosen icon design and accent colour.
+ *
+ * Uses Android's exact two-phase handoff: when [waitForShell] is true (cold launch), Phase 1 sweeps the waves
+ * cleanly at 60/120 fps BEFORE the heavy workspace mounts; once the waves arrive at center, [onWaveArrived]
+ * mounts the workspace behind the settled icon, waits for [shellLaidOut] + 2 paint frames, and then Phase 2
+ * dissolves smoothly over the ready UI.
  */
 @Composable
 internal fun DesktopStartupOverlay(
@@ -192,17 +198,33 @@ internal fun DesktopStartupOverlay(
     look: DesktopStartupLook,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    waitForShell: Boolean = false,
+    shellLaidOut: Boolean = true,
+    onWaveArrived: () -> Unit = {},
 ) {
     if (!visible) return
     val reveal = remember { Animatable(0f) }
     val latestOnFinished by rememberUpdatedState(onFinished)
+    val latestOnWaveArrived by rememberUpdatedState(onWaveArrived)
+    val latestWaitForShell by rememberUpdatedState(waitForShell)
+    val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
     LaunchedEffect(Unit) {
+        // Wait two frames so the freshly shown native Skia swapchain finishes initial presentation before t = 0.
+        withFrameNanos { }
         withFrameNanos { }
         reveal.animateTo(
             DESKTOP_WAVE_ARRIVAL_MS.toFloat() / DESKTOP_STARTUP_DURATION_MS,
             tween(DESKTOP_WAVE_ARRIVAL_MS, easing = LinearEasing),
         )
-        withFrameNanos { }
+        if (latestWaitForShell) {
+            latestOnWaveArrived()
+            snapshotFlow { latestShellLaidOut.value }.first { it }
+            // Let Skia finish first-frame rasterization of the workspace + glass shaders behind the settled logo.
+            withFrameNanos { }
+            withFrameNanos { }
+        } else {
+            withFrameNanos { }
+        }
         reveal.animateTo(
             1f,
             tween(DESKTOP_STARTUP_DURATION_MS - DESKTOP_WAVE_ARRIVAL_MS, easing = LinearEasing),
