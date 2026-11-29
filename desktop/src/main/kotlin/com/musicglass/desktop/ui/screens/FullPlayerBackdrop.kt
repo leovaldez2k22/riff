@@ -1,23 +1,90 @@
 package com.musicglass.desktop
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 
-/** Blur the cover crop and its continuation together so both sides inherit the same edge colors. */
+/**
+ * Pre-blur the cover once into a small smooth bitmap (3-pass separable box blur on a 128px square) so Full Player
+ * open/close and live playback never run a full-window 1080p GPU/CPU Gaussian blur every frame.
+ */
+@Composable
+internal fun rememberBlurredPlayerArtwork(image: ImageBitmap?): ImageBitmap? = remember(image) {
+    image?.let(::preblurArtworkBitmap)
+}
+
+internal fun preblurArtworkBitmap(image: ImageBitmap, side: Int = 128, radius: Int = 11): ImageBitmap {
+    val w = side.coerceAtLeast(16)
+    val h = side.coerceAtLeast(16)
+    val src = image.toPixelMap()
+    val sw = src.width.coerceAtLeast(1)
+    val sh = src.height.coerceAtLeast(1)
+    var buf = IntArray(w * h)
+    for (y in 0 until h) {
+        val sy = ((y + 0.5f) * sh / h).toInt().coerceIn(0, sh - 1)
+        for (x in 0 until w) {
+            val sx = ((x + 0.5f) * sw / w).toInt().coerceIn(0, sw - 1)
+            buf[y * w + x] = src[sx, sy].toArgb()
+        }
+    }
+    val tmp = IntArray(w * h)
+    val r = radius.coerceIn(1, minOf(w, h) / 3)
+    val div = r * 2 + 1
+    repeat(3) {
+        // Horizontal pass
+        for (y in 0 until h) {
+            val row = y * w
+            var sr = 0; var sg = 0; var sb = 0
+            for (k in -r..r) {
+                val px = buf[row + k.coerceIn(0, w - 1)]
+                sr += (px shr 16) and 0xFF; sg += (px shr 8) and 0xFF; sb += px and 0xFF
+            }
+            for (x in 0 until w) {
+                tmp[row + x] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
+                val outPx = buf[row + (x - r).coerceIn(0, w - 1)]
+                val inPx = buf[row + (x + r + 1).coerceIn(0, w - 1)]
+                sr += ((inPx shr 16) and 0xFF) - ((outPx shr 16) and 0xFF)
+                sg += ((inPx shr 8) and 0xFF) - ((outPx shr 8) and 0xFF)
+                sb += (inPx and 0xFF) - (outPx and 0xFF)
+            }
+        }
+        // Vertical pass
+        for (x in 0 until w) {
+            var sr = 0; var sg = 0; var sb = 0
+            for (k in -r..r) {
+                val px = tmp[k.coerceIn(0, h - 1) * w + x]
+                sr += (px shr 16) and 0xFF; sg += (px shr 8) and 0xFF; sb += px and 0xFF
+            }
+            for (y in 0 until h) {
+                buf[y * w + x] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
+                val outPx = tmp[(y - r).coerceIn(0, h - 1) * w + x]
+                val inPx = tmp[(y + r + 1).coerceIn(0, h - 1) * w + x]
+                sr += ((inPx shr 16) and 0xFF) - ((outPx shr 16) and 0xFF)
+                sg += ((inPx shr 8) and 0xFF) - ((outPx shr 8) and 0xFF)
+                sb += (inPx and 0xFF) - (outPx and 0xFF)
+            }
+        }
+    }
+    return opaqueArtworkBitmap(buf, w, h)
+}
+
+/** Draw the pre-blurred cover crop and its reflected continuation so both sides inherit the same edge colors at 120fps. */
 internal fun Modifier.playerArtworkBackdrop(image: ImageBitmap?, opacity: State<Float>, splitPx: Float?): Modifier {
     if (image == null) return this
-    return blur(RiffImmersive.backgroundBlur).drawWithCache {
+    return drawWithCache {
         val width = size.width.roundToInt()
         val height = size.height.roundToInt()
         if (width <= 0 || height <= 0) return@drawWithCache onDrawBehind {}
@@ -28,14 +95,14 @@ internal fun Modifier.playerArtworkBackdrop(image: ImageBitmap?, opacity: State<
         onDrawBehind {
             val alpha = opacity.value
             drawImage(image, srcOffset = crop.topLeft, srcSize = crop.size,
-                dstSize = IntSize(coverWidth, height), alpha = alpha)
+                dstSize = IntSize(coverWidth, height), alpha = alpha, filterQuality = FilterQuality.High)
             if (split != null) {
                 val rightWidth = width - split
-                // Reflect the edge so the same pixels meet at the split before the blur is applied.
+                // Reflect the edge so the same pixels meet seamlessly at the split.
                 scale(scaleX = -1f, scaleY = 1f, pivot = Offset(split + rightWidth / 2f, 0f)) {
                     drawImage(image, srcOffset = IntOffset(crop.right - stripWidth, crop.top),
                         srcSize = IntSize(stripWidth, crop.height), dstOffset = IntOffset(split, 0),
-                        dstSize = IntSize(rightWidth, height), alpha = alpha)
+                        dstSize = IntSize(rightWidth, height), alpha = alpha, filterQuality = FilterQuality.High)
                 }
             }
         }

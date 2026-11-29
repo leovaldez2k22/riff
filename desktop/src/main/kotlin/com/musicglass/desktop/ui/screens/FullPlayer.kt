@@ -86,8 +86,8 @@ internal fun playerCoverWidth(width: Float, height: Float): Float? {
 /** The player bar's artwork rect in window coordinates, written by the bar and read by the overlay's morph. */
 internal val LocalPlayerBarArtwork = androidx.compose.runtime.compositionLocalOf { mutableStateOf<Rect?>(null) }
 
-/** The morph's progress (0 = the bar, 1 = the full player); the bar fades its own artwork out as it rises. */
-internal val LocalPlayerCover = androidx.compose.runtime.compositionLocalOf { 0f }
+/** The morph's progress (0 = the bar, 1 = the full player); read inside graphicsLayer so animating never recomposes the shell. */
+internal val LocalPlayerCover = androidx.compose.runtime.staticCompositionLocalOf<State<Float>> { mutableFloatStateOf(0f) }
 
 /** The player's own state, read once by the overlay so its column stays simple. */
 internal data class FullPlayerState(
@@ -155,6 +155,7 @@ internal fun RiffFullPlayer(
     modifier: Modifier = Modifier, panel: PlayerPanel = PlayerPanel.Controls, onPanel: (PlayerPanel) -> Unit = {},
     partnerPosition: State<Long> = remember { mutableStateOf(0L) },
     overlayBackdrop: RiffBackdrop = rememberRiffBackdrop(),
+    progressState: State<Float>? = null,
 ) {
     if (state.track.id.isBlank()) return
     // Owner, 22 November 2026: the format line says what is playing, as on the phone. The engine knows it a moment
@@ -166,6 +167,7 @@ internal fun RiffFullPlayer(
     }
     val motion = LocalMotionPolicy.current
     val artwork = state.artwork ?: rememberTrackArtworkBitmap(state.track)
+    val blurredArtwork = rememberBlurredPlayerArtwork(artwork)
     val coverOpacity = rememberTrackArtworkOpacity(artwork)
     val tone by animateColorAsState(
         state.track.dominantColor.readableTone(),
@@ -174,8 +176,10 @@ internal fun RiffFullPlayer(
     val barArtwork = LocalPlayerBarArtwork.current.value
     val density = LocalDensity.current
     val focus = remember { FocusRequester() }
-    // M23/M24: reduced motion is a plain cross-fade; otherwise the artwork carries the bar's bounds into the square.
-    val carry = if (motion.reduced) 1f else progress.coerceIn(0f, 1f)
+    val fallbackProgress = rememberUpdatedState(progress)
+    val activeProgress = progressState ?: fallbackProgress
+    // M23/M24: reduced motion is a plain cross-fade; otherwise read progress only in draw/graphicsLayer for 120fps.
+    val carry: () -> Float = { if (motion.reduced) 1f else activeProgress.value.coerceIn(0f, 1f) }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     var square by remember { mutableStateOf(Rect.Zero) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -207,25 +211,52 @@ internal fun RiffFullPlayer(
                 // flight, so the start and the local destination share one space.
                 val from = (barArtwork ?: square).translate(-rootOrigin)
                 val squarePx = with(density) { squareSize.toPx() }
+                val coverHeightPx = with(density) { coverHeight.toPx() }
                 val targetTopLeft = if (stacked) Offset((with(density) { maxWidth.toPx() } - squarePx) / 2f,
                     with(density) { RiffImmersive.sidePad.toPx() }) else Offset.Zero
-                val shown = playerArtworkRect(from,
-                    Rect(targetTopLeft, Size(squarePx, with(density) { coverHeight.toPx() })),
-                    carry)
+                val targetRect = Rect(targetTopLeft, Size(squarePx, coverHeightPx))
+                val arcLiftPx = with(density) { 28.dp.toPx() }
+                val flightShadowPx = with(density) { 24.dp.toPx() }
+                val flightCornerShape = remember { RoundedCornerShape(RiffPlayerBar.artworkCorner) }
                 // Owner fix 4: the colour and the artwork are the player's own recorded backdrop, so the Pill glass above
                 // bends the player rather than the dark page underneath it.
                  Box(Modifier.matchParentSize().kyantBackdropSource(overlayBackdrop)) {
                  val splitPx = squarePx.takeUnless { stacked }
-                 Box(Modifier.matchParentSize().graphicsLayer { alpha = carry }.background(tone)) {
-                     Box(Modifier.matchParentSize().playerArtworkBackdrop(artwork, coverOpacity, splitPx))
+                 Box(Modifier.matchParentSize().graphicsLayer {
+                     val c = carry()
+                     alpha = c
+                     if (!motion.reduced) {
+                         val bloom = 1f + (1f - c) * 0.08f
+                         scaleX = bloom
+                         scaleY = bloom
+                     }
+                 }.background(tone)) {
+                     Box(Modifier.matchParentSize().playerArtworkBackdrop(blurredArtwork, coverOpacity, splitPx))
                      val light = remember(artwork) { artwork?.let { runCatching { it.edgeLightness() }.getOrDefault(0f) } ?: 0f }
                      Box(Modifier.matchParentSize().playerArtworkScrim(splitPx, coverOpacity, light))
                  }
                 // The square's final place, reported by an invisible spacer, for the morph's target and the fade.
                 Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
                     .size(squareSize, coverHeight).onGloballyPositioned { square = it.boundsInWindow() })
-                Box(Modifier.offset { IntOffset(shown.left.roundToInt(), shown.top.roundToInt()) }
-                    .size(with(density) { shown.width.toDp() }, with(density) { shown.height.toDp() })
+                Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
+                    .size(squareSize, coverHeight)
+                    .graphicsLayer {
+                        val t = carry()
+                        if (!motion.reduced && from.width > 1f && from.height > 1f && targetRect.width > 1f && targetRect.height > 1f) {
+                            val shown = playerArtworkRect(from, targetRect, t)
+                            val arc = kotlin.math.sin(t * kotlin.math.PI).toFloat()
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                            translationX = shown.left - targetTopLeft.x
+                            translationY = shown.top - targetTopLeft.y - arc * arcLiftPx
+                            scaleX = (shown.width / targetRect.width).coerceAtLeast(0.01f)
+                            scaleY = (shown.height / targetRect.height).coerceAtLeast(0.01f)
+                            shadowElevation = arc * flightShadowPx
+                            if (t < 0.995f) {
+                                shape = flightCornerShape
+                                clip = true
+                            }
+                        }
+                    }
                     .semantics { contentDescription = "Player artwork" }
                      .then(if (stacked) Modifier else Modifier.playerArtworkEdgeFade())
                      .paintTrackArtwork(artwork, coverOpacity, tone))
@@ -237,6 +268,14 @@ internal fun RiffFullPlayer(
                 // never inside the layer the lens bends.
                 Box(Modifier.offset { IntOffset(with(density) { RiffSpace.screenEdge.toPx() }.roundToInt(),
                         with(density) { (RiffDesktop.captionRowHeight + RiffSpace.item).toPx() }.roundToInt()) }
+                    .graphicsLayer {
+                        if (!motion.reduced) {
+                            val s = motionRamp(carry(), 0.3f, 1f)
+                            alpha = s
+                            val sc = 0.84f + 0.16f * s
+                            scaleX = sc; scaleY = sc
+                        }
+                    }
                     .size(RiffImmersive.closeSize).playerCornerButton()
                     .riffClickable(focusShape=CircleShape,role = Role.Button, label = "Close the player", onClick = onClose)
                     .semantics { contentDescription = "Close the player" }, contentAlignment = Alignment.Center) {
@@ -247,6 +286,14 @@ internal fun RiffFullPlayer(
                 // the top-right corner, across from the close button.
                 Box(Modifier.align(Alignment.TopEnd)
                     .padding(top = RiffDesktop.captionRowHeight + RiffSpace.item, end = RiffSpace.screenEdge)
+                    .graphicsLayer {
+                        if (!motion.reduced) {
+                            val s = motionRamp(carry(), 0.3f, 1f)
+                            alpha = s
+                            val sc = 0.84f + 0.16f * s
+                            scaleX = sc; scaleY = sc
+                        }
+                    }
                     .size(RiffImmersive.closeSize).playerCornerButton()
                     .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Mini-player", onClick = onMiniPlayer)
                     .semantics { contentDescription = "Mini-player" }, contentAlignment = Alignment.Center) {
@@ -256,7 +303,7 @@ internal fun RiffFullPlayer(
                     Column(Modifier.fillMaxSize().padding(top = squareSize + RiffImmersive.sidePad + stackGap, start = sidePad,
                         end = sidePad, bottom = stackGap),
                         verticalArrangement = Arrangement.Center) {
-                        PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
+                        PlayerColumn(state, position, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                             onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                             { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
                             panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose)
@@ -267,7 +314,7 @@ internal fun RiffFullPlayer(
                         Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = sidePad).padding(top = RiffDesktop.captionRowHeight),
                             contentAlignment = Alignment.CenterStart) {
                             CompositionLocalProvider(LocalPlayerCornerInset provides RiffImmersive.cornerClearance(sidePad)) {
-                            PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
+                            PlayerColumn(state, position, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                                 { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
                                 panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose,
@@ -452,10 +499,10 @@ internal fun PlayerSongMenuOverlay(
     }
 }
 
-/** The right column's six groups, rising in order while the player opens (M23). */
+/** The right column's six groups, rising in order while the player opens (M23), driven purely in graphicsLayer for 120fps. */
 @Composable
 private fun PlayerColumn(
-    state: FullPlayerState, position: State<Long>, progress: Float, carry: Float, motion: MotionPolicy,
+    state: FullPlayerState, position: State<Long>, carry: () -> Float, motion: MotionPolicy,
     dispatch: HostCommandSink, onSeek: (Long) -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit,
     onPrevious: () -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onVolume: (Float) -> Unit,
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
@@ -463,7 +510,7 @@ private fun PlayerColumn(
     controlsWidth: Dp, artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
     partnerPosition: State<Long> = remember { mutableStateOf(0L) }, onClose: () -> Unit = {}, heightShare: Float = 1f,
 ) {
-    val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() }
+    val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() * 1.35f }
     // Owner, 21 November 2026: the controls are the phone's column, laid out at its 328 dp and scaled as one block
     // (phoneScaled), so text, gaps and icons keep the phone's proportions and the block fits the bottom of the column.
     val scale = (RiffImmersive.phoneColumn / RiffImmersive.controlReferenceWidth)
@@ -474,16 +521,35 @@ private fun PlayerColumn(
     // how much wider this column is than the phone's 328 dp one, so they keep the phone's proportions at every size.
     val transportZoom = 1f
     @Composable fun group(index: Int, content: @Composable () -> Unit) {
-        val start = .12f + index * .1f
-        val shown = motionRamp(carry, start, (start + .45f).coerceAtMost(1f))
-        Box(Modifier.graphicsLayer { alpha = if (motion.reduced) 1f else shown
-            translationY = if (motion.reduced) 0f else (1f - shown) * rise }) { content() }
+        val start = .10f + index * .085f
+        val end = (start + .45f).coerceAtMost(1f)
+        Box(Modifier.graphicsLayer {
+            if (motion.reduced) {
+                alpha = 1f; translationY = 0f; scaleX = 1f; scaleY = 1f
+            } else {
+                val shown = motionRamp(carry(), start, end)
+                alpha = shown
+                translationY = (1f - shown) * rise
+                val s = 0.95f + 0.05f * shown
+                scaleX = s; scaleY = s
+            }
+        }) { content() }
     }
     // Owner, 19 November: the record spins in the empty space above the controls, and goes away with them when the
     // queue or lyrics take the column.
     @Composable fun controlsGroups() { Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
-            alpha = if (motion.reduced) 1f else motionRamp(carry, RiffTurntable.riseStart, 1f) }) {
+            if (motion.reduced) {
+                alpha = 1f; scaleX = 1f; scaleY = 1f; rotationZ = 0f; translationY = 0f
+            } else {
+                val shown = motionRamp(carry(), RiffTurntable.riseStart, 1f)
+                alpha = shown
+                val s = 0.88f + 0.12f * shown
+                scaleX = s; scaleY = s
+                rotationZ = -22f * (1f - shown)
+                translationY = (1f - shown) * rise * 0.6f
+            }
+        }) {
             val partner = state.partner?.let { it.copy(artwork = it.artwork ?: rememberTrackArtworkBitmap(it.song)) }
             TurntableStage(state.track, artwork, state.shape, state.playing, state.saved || state.accountLike, position,
                 partner, partnerPosition, onSeek, onTogglePlay, onNext, onPrevious, onLike, Modifier.fillMaxSize())
@@ -1200,9 +1266,23 @@ internal fun RiffPlayerHost(
             present = false
         }
     }
-    CompositionLocalProvider(LocalPlayerBarArtwork provides barArtwork,
-        LocalPlayerCover provides if (present && inMain) progress.value else 0f) {
-        content()
+    val presentState = rememberUpdatedState(present && inMain)
+    val coverState = remember(progress) { derivedStateOf { if (presentState.value) progress.value else 0f } }
+    val density = LocalDensity.current
+    val depthShiftPx = with(density) { 16.dp.toPx() }
+    CompositionLocalProvider(LocalPlayerBarArtwork provides barArtwork, LocalPlayerCover provides coverState) {
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            val t = coverState.value
+            if (!motion.reduced && t > 0.001f) {
+                val sc = 1f - 0.04f * t
+                scaleX = sc
+                scaleY = sc
+                translationY = -depthShiftPx * t
+                alpha = (1f - 0.28f * t).coerceIn(0f, 1f)
+            }
+        }) {
+            content()
+        }
         if (present && inMain) {
             // Part 2 (owner, 19 November): the song's shape, and the other song while Automix blends the two.
             val shape = rememberSongShape(snapshot.currentTrack.takeIf { output == null }, active = snapshot.isPlaying)
@@ -1218,7 +1298,7 @@ internal fun RiffPlayerHost(
             val partnerPosition = remember(clock) { derivedStateOf { clock?.value?.secondaryPositionMs ?: 0L } }
             RiffFullPlayer(
                 state = fullPlayerState(snapshot, null, includeProjected = true).copy(shape = shape, partner = partner), position = playerPosition,
-                partnerPosition = partnerPosition, progress = progress.value,
+                partnerPosition = partnerPosition, progress = 1f, progressState = progress.asState(),
                 onClose = { dispatch(DesktopCommand.CloseFocusedPlayer) }, dispatch = dispatch,
                 onSeek = { if (projected == null) dispatch(DesktopCommand.SeekTo(it)) },
                 onTogglePlay = { dispatch(DesktopCommand.TogglePlayPause) },

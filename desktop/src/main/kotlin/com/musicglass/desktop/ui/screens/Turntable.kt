@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -120,7 +122,7 @@ internal fun Turntable(
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(fontSize = RiffTurntable.labelTextSize, fontWeight = FontWeight.SemiBold,
         color = RiffColors.white.copy(alpha = RiffTurntable.labelText))
-    val ring = remember(track.title, track.artist) { "${track.title} · ${track.artist}".uppercase() }
+    val ring = remember(track.title, track.artist) { listOf(track.title, track.artist).filter(String::isNotBlank).joinToString(" · ").uppercase() }
     val grooves = remember(shape) { grooveRings(shape?.loudnessShare()) }
     // 6: a ring where each part of the song begins (the first part starts at the edge, so it has none).
     val duration = track.durationMs.coerceAtLeast(1L)
@@ -168,6 +170,34 @@ internal fun Turntable(
         }
     }) {
         val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val canvasWidthPx = with(density) { maxWidth.toPx().roundToInt().coerceAtLeast(1) }
+        val canvasHeightPx = with(density) { maxHeight.toPx().roundToInt().coerceAtLeast(1) }
+        val cachedDeck = remember(canvasWidthPx, canvasHeightPx) {
+            DeckGeometry.of(Size(canvasWidthPx.toFloat(), canvasHeightPx.toFloat()))
+        }
+        // Cache static vinyl body (shadow, mat, 80+ grooves, sheen, section rings, lip) and rotating label (artwork,
+        // grain, curved per-character text) into offscreen bitmaps so every 60/120Hz frame only blits 2 bitmaps.
+        val cachedVinyl = remember(canvasWidthPx, canvasHeightPx, grooves, sections, hovered) {
+            if (canvasWidthPx < 8 || canvasHeightPx < 8) null
+            else ImageBitmap(canvasWidthPx, canvasHeightPx).also { bmp ->
+                CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), Size(canvasWidthPx.toFloat(), canvasHeightPx.toFloat())) {
+                    drawVinylStatic(cachedDeck, grooves, sections, hovered)
+                }
+            }
+        }
+        val labelSidePx = remember(cachedDeck.radius) { (cachedDeck.radius * RiffTurntable.label * 2f).roundToInt().coerceAtLeast(1) }
+        val cachedLabel = remember(labelSidePx, cachedDeck.radius, artwork, track.dominantColor, ring) {
+            if (labelSidePx < 8) null
+            else ImageBitmap(labelSidePx, labelSidePx).also { bmp ->
+                val localDeck = DeckGeometry(Offset(labelSidePx / 2f, labelSidePx / 2f), cachedDeck.radius)
+                CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), Size(labelSidePx.toFloat(), labelSidePx.toFloat())) {
+                    drawRecordLabel(localDeck, artwork, track.dominantColor, grain) {
+                        drawLabelText(localDeck, ring, measurer, labelStyle)
+                    }
+                }
+            }
+        }
         Canvas(Modifier.fillMaxSize().pointerInput(sections) {
             // 6: hovering over a ring names its part of the song.
             awaitPointerEventScope {
@@ -252,8 +282,16 @@ internal fun Turntable(
                 deck.progressForRing((arm.point - deck.centre).getDistance())?.let { share ->
                     sections.lastOrNull { it.startMs <= share * duration } } }
             translate(left = slide.value) {
-                drawRecord(deck, angle, artwork, track.dominantColor, grooves, grain, if (dust) specks else null, sections, named) {
-                    drawLabelText(deck, ring, measurer, labelStyle)
+                val useCached = cachedVinyl != null && cachedLabel != null &&
+                    cachedVinyl.width == size.width.roundToInt() && cachedVinyl.height == size.height.roundToInt() &&
+                    named == hovered
+                if (useCached) {
+                    drawImage(cachedVinyl)
+                    drawRecordSpinning(deck, angle, cachedLabel, if (dust) specks else null)
+                } else {
+                    drawRecord(deck, angle, artwork, track.dominantColor, grooves, grain, if (dust) specks else null, sections, named) {
+                        drawLabelText(deck, ring, measurer, labelStyle)
+                    }
                 }
                 if (named != null) drawSectionName(deck, named, measurer, labelStyle)
             }
@@ -344,10 +382,9 @@ private fun polar(centre: Offset, degrees: Float, distance: Float): Offset {
     return centre + Offset(kotlin.math.cos(radians) * distance, kotlin.math.sin(radians) * distance)
 }
 
-/** The platter, the record's shadow, the vinyl, its grooves and sheen, and the label turned by [angle]. */
-private fun DrawScope.drawRecord(deck: DeckGeometry, angle: Float, artwork: ImageBitmap?, fallback: Color,
-    grooves: List<Pair<Float, Float>>, grain: List<Triple<Float, Float, Boolean>>, dust: List<Pair<Float, Float>>?,
-    sections: List<SectionRing>, named: SectionRing?, labelText: DrawScope.() -> Unit) {
+/** Static vinyl platter, shadow, grooves, sheen, section rings and raised lip (cached into an offscreen bitmap). */
+private fun DrawScope.drawVinylStatic(deck: DeckGeometry, grooves: List<Pair<Float, Float>>,
+    sections: List<SectionRing>, named: SectionRing?) {
     val c = deck.centre; val r = deck.radius
     val shadowCentre = c + Offset(r * RiffTurntable.shadowDx, r * RiffTurntable.shadowDy)
     // Depth: the platter's soft shadow, then its dark rubber mat edge peeking out under the record.
@@ -395,7 +432,40 @@ private fun DrawScope.drawRecord(deck: DeckGeometry, angle: Float, artwork: Imag
         drawCircle(Color.White.copy(alpha = if (ring == named) RiffTurntable.ringLit else RiffTurntable.ringSheen),
             r * ring.share, c, style = Stroke(band * RiffTurntable.ringGloss))
     }
-    // Glints in the grooves turn with the record, so it reads as spinning under the still light.
+    // The raised lip at the edge, lit from the top left.
+    drawCircle(Brush.linearGradient(listOf(Color.White.copy(alpha = RiffTurntable.lipLight), Color.Black.copy(alpha = RiffTurntable.lipDark)),
+        start = c - Offset(r, r), end = c + Offset(r, r)), r * (RiffTurntable.lip + 1f) / 2f, c, style = Stroke(r * (1f - RiffTurntable.lip)))
+}
+
+/** The vinyl center label (artwork, grain, dark band, curved title/artist text), cached once per track/size. */
+private fun DrawScope.drawRecordLabel(deck: DeckGeometry, artwork: ImageBitmap?, fallback: Color,
+    grain: List<Triple<Float, Float, Boolean>>, labelText: DrawScope.() -> Unit) {
+    val c = deck.centre; val r = deck.radius
+    val labelRadius = r * RiffTurntable.label
+    val circle = Path().apply { addOval(Rect(c, labelRadius)) }
+    clipPath(circle) {
+        if (artwork != null) {
+            val side = minOf(artwork.width, artwork.height)
+            drawImage(artwork, IntOffset((artwork.width - side) / 2, (artwork.height - side) / 2), IntSize(side, side),
+                IntOffset((c.x - labelRadius).roundToInt(), (c.y - labelRadius).roundToInt()),
+                IntSize((labelRadius * 2).roundToInt(), (labelRadius * 2).roundToInt()),
+                filterQuality = FilterQuality.High)
+        } else drawCircle(fallback, labelRadius, c)
+        drawCircle(Color.Black.copy(alpha = RiffTurntable.labelMatte), labelRadius, c)
+        grain.forEach { (deg, share, light) ->
+            drawCircle(if (light) Color.White.copy(alpha = RiffTurntable.labelGrain) else Color.Black.copy(alpha = RiffTurntable.labelGrain),
+                1f, polar(c, deg, labelRadius * share))
+        }
+        val band = r * RiffTurntable.textBand
+        drawCircle(Color.Black.copy(alpha = RiffTurntable.labelBand), labelRadius - band / 2f, c, style = Stroke(band))
+    }
+    labelText()
+}
+
+/** Per-frame fast path: glints, dust, cached rotating label bitmap, and spindle. */
+private fun DrawScope.drawRecordSpinning(deck: DeckGeometry, angle: Float, labelBitmap: ImageBitmap,
+    dust: List<Pair<Float, Float>>?) {
+    val c = deck.centre; val r = deck.radius
     rotate(angle, c) {
         val glint = Color.White.copy(alpha = RiffTurntable.grooveGlint)
         for (index in 0 until 7) {
@@ -404,32 +474,32 @@ private fun DrawScope.drawRecord(deck: DeckGeometry, angle: Float, artwork: Imag
                 Size(r * share * 2, r * share * 2), style = Stroke(1.2f))
         }
         dust?.forEach { (deg, share) -> drawCircle(Color.White.copy(alpha = RiffTurntable.dust), 1.1f, polar(c, deg, r * share)) }
+        drawImage(labelBitmap,
+            dstOffset = IntOffset((c.x - labelBitmap.width / 2f).roundToInt(), (c.y - labelBitmap.height / 2f).roundToInt()),
+            filterQuality = FilterQuality.High)
     }
-    // The raised lip at the edge, lit from the top left.
-    drawCircle(Brush.linearGradient(listOf(Color.White.copy(alpha = RiffTurntable.lipLight), Color.Black.copy(alpha = RiffTurntable.lipDark)),
-        start = c - Offset(r, r), end = c + Offset(r, r)), r * (RiffTurntable.lip + 1f) / 2f, c, style = Stroke(r * (1f - RiffTurntable.lip)))
-    // The label: the artwork, printed slightly matte with a paper grain, and the text curving round it.
-    val labelRadius = r * RiffTurntable.label
+    val spindle = r * RiffTurntable.spindle
+    drawCircle(Color.Black.copy(alpha = RiffTurntable.armShadow), spindle * 1.6f, c + Offset(spindle * .3f, spindle * .4f))
+    drawCircle(Brush.radialGradient(listOf(RiffTurntable.metalLight, RiffTurntable.metalMid, RiffTurntable.metalDark),
+        center = c - Offset(spindle * .4f, spindle * .4f), radius = spindle * 1.4f), spindle, c)
+}
+
+/** The platter, the record's shadow, the vinyl, its grooves and sheen, and the label turned by [angle]. */
+private fun DrawScope.drawRecord(deck: DeckGeometry, angle: Float, artwork: ImageBitmap?, fallback: Color,
+    grooves: List<Pair<Float, Float>>, grain: List<Triple<Float, Float, Boolean>>, dust: List<Pair<Float, Float>>?,
+    sections: List<SectionRing>, named: SectionRing?, labelText: DrawScope.() -> Unit) {
+    val c = deck.centre; val r = deck.radius
+    drawVinylStatic(deck, grooves, sections, named)
     rotate(angle, c) {
-        val circle = Path().apply { addOval(Rect(c, labelRadius)) }
-        clipPath(circle) {
-            if (artwork != null) {
-                val side = minOf(artwork.width, artwork.height)
-                drawImage(artwork, IntOffset((artwork.width - side) / 2, (artwork.height - side) / 2), IntSize(side, side),
-                    IntOffset((c.x - labelRadius).roundToInt(), (c.y - labelRadius).roundToInt()),
-                    IntSize((labelRadius * 2).roundToInt(), (labelRadius * 2).roundToInt()))
-            } else drawCircle(fallback, labelRadius, c)
-            drawCircle(Color.Black.copy(alpha = RiffTurntable.labelMatte), labelRadius, c)
-            grain.forEach { (deg, share, light) ->
-                drawCircle(if (light) Color.White.copy(alpha = RiffTurntable.labelGrain) else Color.Black.copy(alpha = RiffTurntable.labelGrain),
-                    1f, polar(c, deg, labelRadius * share))
-            }
-            val band = r * RiffTurntable.textBand
-            drawCircle(Color.Black.copy(alpha = RiffTurntable.labelBand), labelRadius - band / 2f, c, style = Stroke(band))
+        val glint = Color.White.copy(alpha = RiffTurntable.grooveGlint)
+        for (index in 0 until 7) {
+            val share = RiffTurntable.grooveInner + (RiffTurntable.grooveOuter - RiffTurntable.grooveInner) * (index * 2 + 1) / 14f
+            drawArc(glint, index * 53f, 18f + index * 4f, false, c - Offset(r * share, r * share),
+                Size(r * share * 2, r * share * 2), style = Stroke(1.2f))
         }
-        labelText()
+        dust?.forEach { (deg, share) -> drawCircle(Color.White.copy(alpha = RiffTurntable.dust), 1.1f, polar(c, deg, r * share)) }
+        drawRecordLabel(deck, artwork, fallback, grain, labelText)
     }
-    // The spindle: brushed metal through a small hole.
     val spindle = r * RiffTurntable.spindle
     drawCircle(Color.Black.copy(alpha = RiffTurntable.armShadow), spindle * 1.6f, c + Offset(spindle * .3f, spindle * .4f))
     drawCircle(Brush.radialGradient(listOf(RiffTurntable.metalLight, RiffTurntable.metalMid, RiffTurntable.metalDark),
