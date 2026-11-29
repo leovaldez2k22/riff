@@ -39,7 +39,8 @@ class DesktopStartupAndArtworkTest {
 
     @Test fun wideStartupStartsOutsideTheWindowAndLightsTheSidesAsTheWavesApproach() = withOffscreenUi { ui ->
         val scene = ImageComposeScene(1600, 600, Density(1f), ui) {
-            DesktopStartupOverlay(true, desktopStartupLook(IconDesign.A.key, AccentPreset.Rose.key), onFinished = {})
+            DesktopStartupOverlay(true, desktopStartupLook(IconDesign.A.key, AccentPreset.Rose.key), onFinished = {},
+                waitForShell = true, shellLaidOut = false)
         }
         val ink = 0xFF080A12.toInt()
         val rose = AccentPreset.Rose.icon.toInt()
@@ -55,14 +56,14 @@ class DesktopStartupAndArtworkTest {
                     }
                 }
             }
-            for (frame in 1..14) render(frame)
-            scene.render(15 * 16_000_000L).use { image ->
+            for (frame in 1..25) render(frame)
+            scene.render(26 * 16_000_000L).use { image ->
                 Bitmap.makeFromImage(image).use { bitmap ->
                     assertTrue((bitmap.getColor(380, 300) and 0xff0000) > (ink and 0xff0000), "ambient light reaches the sides")
                 }
             }
-            for (frame in 16..30) render(frame)
-            scene.render(31 * 16_000_000L).use { image ->
+            for (frame in 27..52) render(frame)
+            scene.render(53 * 16_000_000L).use { image ->
                 Bitmap.makeFromImage(image).use { bitmap ->
                     val ribbonColumns = (600..1000).filter { x -> (220..380).any { y -> bitmap.getColor(x, y) == rose } }
                     assertTrue(ribbonColumns.last() - ribbonColumns.first() > 145, "the centered mark fills the larger icon footprint")
