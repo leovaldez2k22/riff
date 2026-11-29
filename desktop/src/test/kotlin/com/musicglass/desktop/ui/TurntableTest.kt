@@ -7,10 +7,16 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import org.jetbrains.skia.Bitmap
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -66,6 +72,46 @@ class TurntableTest {
             rig.settle()
             block(rig)
         } finally { scene.close() }
+    }
+
+    @Test fun theOpeningDeckShowsTheStaticVinylBeforeTheLiveLabelAndArm() = withOffscreenUi { ui ->
+        withContext(Dispatchers.Default) { prewarmTurntableRuntime() }
+        val inFlight = mutableStateOf(true)
+        val track = song.copy(dominantColor = Color(0xFFFF6688))
+        val deck = DeckGeometry.of(Size(600f, 460f))
+        val scene = ImageComposeScene(600, 460, Density(1f), ui) {
+            RiffTheme(false) {
+                Turntable(track, null, false, false, mutableStateOf(0L), {}, {}, {}, {}, {},
+                    Modifier.fillMaxSize(), animating = inFlight.value)
+            }
+        }
+        var frame = 0L
+        fun sample(): Pair<Int, Int> {
+            Snapshot.sendApplyNotifications()
+            return scene.render(frame++ * 16_000_000L).use { image ->
+                Bitmap.makeFromImage(image).use { bitmap ->
+                    val label = bitmap.getColor(deck.centre.x.toInt() + 20, deck.centre.y.toInt())
+                    val pivot = bitmap.getColor(deck.pivot.x.toInt(), deck.pivot.y.toInt())
+                    label to pivot
+                }
+            }
+        }
+        try {
+            val (neutral, hiddenArm) = sample()
+            assertEquals(255, neutral ushr 24, "the first deck frame contains the vinyl")
+            assertTrue(((neutral ushr 16) and 0xff) < 40, "the first frame shows the neutral preview")
+            assertEquals(0, hiddenArm ushr 24, "the live hardware arrives after the preview")
+            inFlight.value = false
+            withTimeout(5_000) {
+                while (true) {
+                    val (label, arm) = sample()
+                    if (((label ushr 16) and 0xff) > 130 && arm ushr 24 > 190) break
+                    delay(10)
+                }
+            }
+        } finally {
+            scene.close()
+        }
     }
 
     @Test fun theOutboardMountClearsThePlatterAndTheArmReachesEveryGroove() {

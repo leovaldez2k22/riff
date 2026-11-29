@@ -158,6 +158,9 @@ internal object RiffTurntable {
     /** A drag on the vinyl scrubs about 8 seconds per turn. */
     const val scrubMsPerTurn = 8_000f
     const val slideMs = 420
+    const val assembleMs = 180
+    // The neutral vinyl raster includes the platter lip and shadow around this disc diameter.
+    const val previewSidePerRadius = 2.30f
     /** The tonearm can be picked up this close to its needle, as a share of R. */
     const val armGrab = .16f
     val heartSize = 64.dp

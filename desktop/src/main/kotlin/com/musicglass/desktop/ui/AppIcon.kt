@@ -25,7 +25,8 @@ import kotlin.math.roundToInt
  */
 internal object AppIcon {
     private const val VIEWPORT = 108.0
-    private const val FOREGROUND_SCALE = 0.90
+    // The ring reserves more room around the ribbons so they stay inside its inner edge.
+    fun ribbonScale(design: IconDesign): Float = if (design == IconDesign.Ring) 1.10f else 1.62f
     private val DARK = AwtColor(9, 9, 11)
     private val LIGHT = AwtColor(245, 244, 248)
     private val WHITE = AwtColor(255, 255, 255)
@@ -173,7 +174,8 @@ internal object AppIcon {
         val saved = g.transform
         val pivot = VIEWPORT / 2.0
         g.translate(pivot, pivot)
-        g.scale(FOREGROUND_SCALE, FOREGROUND_SCALE)
+        val scale = ribbonScale(design).toDouble()
+        g.scale(scale, scale)
         g.translate(-pivot, -pivot)
         try {
             when (design) {

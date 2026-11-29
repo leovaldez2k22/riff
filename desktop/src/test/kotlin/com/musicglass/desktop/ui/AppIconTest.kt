@@ -60,6 +60,16 @@ class AppIconTest {
         assertEquals(images.map { it.width }, images.map { it.height })
     }
 
+    @Test
+    fun defaultWindowIconUsesMoreOfTheTileForTheRoseWaves() {
+        val icon = AppIcon.renderImage(IconDesign.A, AccentPreset.Rose, 128)
+        val rose = AccentPreset.Rose.icon.toInt()
+        val ribbonColumns = (0 until icon.width).filter { x ->
+            (0 until icon.height).any { y -> icon.getRGB(x, y) == rose }
+        }
+        assertTrue(ribbonColumns.last() - ribbonColumns.first() >= 95, "ribbons occupy at least three quarters of the tile")
+    }
+
     private fun pixelHash(img: java.awt.image.BufferedImage): Long {
         var h = 7L
         for (y in 0 until img.height step 2) {
