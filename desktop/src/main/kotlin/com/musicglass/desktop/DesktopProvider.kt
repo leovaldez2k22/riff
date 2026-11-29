@@ -309,7 +309,9 @@ internal class DesktopProvider(
     override suspend fun readLibrary(command:DesktopCommand.BrowseProvider):DesktopCatalogPage=withinProviderDeadline(45000){
         check(musicSession!=null){"Connect a Music account to read its library"}
         val response=musicRequest{tube.browse(YouTubeClient.WEB_REMIX,browseId=command.id,continuation=command.cursor,params=command.params,setLogin=true)}
-        parseDesktopCatalogPage(musicPayload(response))
+        parseDesktopCatalogPage(musicPayload(response),command.id.takeIf{it.startsWith("MPRE")}).let{page->
+            if(command.id in LIKED_MUSIC_IDS&&command.cursor==null)page.copy(artworkUrl=LIKED_MUSIC_ART)else page
+        }
     }
     override suspend fun readPodcasts(genre:String)=podcastSections(genre)
     override suspend fun readPodcasts(genre:String,cachedHome:DesktopCatalogPage?)=podcastSections(genre,cachedHome)

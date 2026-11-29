@@ -38,24 +38,33 @@ import androidx.compose.ui.semantics.*
 
 /** A horizontal slider with label and value text. Arrows step, Page Up/Down 10 steps, Home/End go to the ends. */
 @Composable internal fun RiffSlider(label:String,value:Float,range:ClosedFloatingPointRange<Float>,onChange:(Float)->Unit,
-    modifier:Modifier=Modifier,step:Float=(range.endInclusive-range.start)/100f,valueText:(Float)->String={"%.0f".format(it)}) {
+    modifier:Modifier=Modifier,step:Float=(range.endInclusive-range.start)/100f,valueText:(Float)->String={"%.0f".format(it)},
+    snap:((Float)->Float)?=null,onChangeFinished:((Float)->Unit)?=null) {
     val callback by rememberUpdatedState(onChange)
+    val finished by rememberUpdatedState(onChangeFinished)
+    val snapper by rememberUpdatedState(snap)
     var held by remember{mutableStateOf(false)}
     val span=(range.endInclusive-range.start).takeIf{it>0f}?:1f
     // Owner, 20 November 2026: as on the phone, the thumb is where the pointer is; the value the caller echoes back takes
     // over again once the pointer lets go.
     val follow=rememberSliderFollow(value,held)
-    fun set(v:Float){val next=v.coerceIn(range.start,range.endInclusive);follow.value=next;callback(next)}
+    fun resolve(v:Float):Float {
+        val clamped=v.coerceIn(range.start,range.endInclusive)
+        return (snapper?.invoke(clamped)?:clamped).coerceIn(range.start,range.endInclusive)
+    }
+    fun set(v:Float,commit:Boolean=true):Float{
+        val next=resolve(v);follow.value=next;callback(next);if(commit)finished?.invoke(next);return next
+    }
     @Suppress("NAME_SHADOWING") val value=follow.value?:value
     Column(modifier.fillMaxWidth().padding(vertical=RiffDesktop.compactGap).riffFocusRing(RiffRadius.pill)
-        .semantics{contentDescription=label;stateDescription=valueText(value);progressBarRangeInfo=ProgressBarRangeInfo(value,range);setProgress{set(it);true}}
+        .semantics{contentDescription=label;stateDescription=valueText(value);progressBarRangeInfo=ProgressBarRangeInfo(value,range);setProgress{set(it,commit=true);true}}
         .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else when(event.key){
-            Key.DirectionRight,Key.DirectionUp->{set(value+step);true}
-            Key.DirectionLeft,Key.DirectionDown->{set(value-step);true}
-            Key.PageUp->{set(value+step*10);true}
-            Key.PageDown->{set(value-step*10);true}
-            Key.MoveHome->{set(range.start);true}
-            Key.MoveEnd->{set(range.endInclusive);true}
+            Key.DirectionRight,Key.DirectionUp->{set(value+step,commit=true);true}
+            Key.DirectionLeft,Key.DirectionDown->{set(value-step,commit=true);true}
+            Key.PageUp->{set(value+step*10,commit=true);true}
+            Key.PageDown->{set(value-step*10,commit=true);true}
+            Key.MoveHome->{set(range.start,commit=true);true}
+            Key.MoveEnd->{set(range.endInclusive,commit=true);true}
             else->false
         }}.focusable()) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
@@ -68,16 +77,17 @@ import androidx.compose.ui.semantics.*
             // One notch of the wheel is one step, down for less and up for more (R4.4).
             .onPointerEvent(PointerEventType.Scroll){event->
                 val dy=event.changes.firstOrNull()?.scrollDelta?.y?:0f
-                if(dy!=0f){set(if(dy<0f)value+step else value-step);event.changes.forEach{it.consume()}}
+                if(dy!=0f){set(if(dy<0f)value+step else value-step,commit=true);event.changes.forEach{it.consume()}}
             }
             .pointerInput(range,step){awaitEachGesture{
             val down=awaitFirstDown();down.consume();held=true
             // Audit S16: the pointer and the thumb's centre share one travel.
             val thumbPx=RiffLiquidSlider.thumb.width.toPx()
-            fun send(point:androidx.compose.ui.geometry.Offset){set(range.start+liquidFractionAt(point.x,size.width.toFloat(),thumbPx)*span)}
-            send(down.position);var pressed=true
-            while(pressed){val change=awaitPointerEvent().changes.firstOrNull{it.id==down.id}?:break;pressed=change.pressed;if(pressed){change.consume();send(change.position)}}
+            fun send(point:androidx.compose.ui.geometry.Offset)=set(range.start+liquidFractionAt(point.x,size.width.toFloat(),thumbPx)*span,commit=false)
+            var last=send(down.position);var pressed=true
+            while(pressed){val change=awaitPointerEvent().changes.firstOrNull{it.id==down.id}?:break;pressed=change.pressed;if(pressed){change.consume();last=send(change.position)}}
             held=false
+            finished?.invoke(last)
         // Audit S15: the face fills the 32 dp target, so its rail sits on the target's centre line.
         }},contentAlignment=Alignment.Center) {
             SliderFace(fraction,held,Modifier.matchParentSize())
@@ -102,6 +112,11 @@ import androidx.compose.ui.semantics.*
  */
 @Composable internal fun rememberSliderFollow(external:Float,held:Boolean):MutableState<Float?> {
     val local=remember{mutableStateOf<Float?>(null)}
+    var lastExternal by remember{mutableFloatStateOf(external)}
+    if(!held&&kotlin.math.abs(external-lastExternal)>=SLIDER_SETTLED) {
+        local.value=null
+    }
+    SideEffect{lastExternal=external}
     LaunchedEffect(external,held,local.value){
         val shown=local.value?:return@LaunchedEffect
         if(held)return@LaunchedEffect

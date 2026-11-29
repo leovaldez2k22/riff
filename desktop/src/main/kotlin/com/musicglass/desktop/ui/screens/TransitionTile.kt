@@ -20,8 +20,16 @@ import kotlin.math.roundToInt
         },color=RiffColors.muted)
         RiffTabs(listOf("Crossfade","Smart","Automix (beta)"),mode.ordinal,{onChange(true,BlendMode.entries[it],lengthMs)},"transition-mode")
         if(mode==BlendMode.Crossfade) {
-            RiffText("Crossfade length · ${lengthMs/1000} s",style=RiffText.rowTitle)
-            CanonicalEqAxis(lengthMs/1000f,1f,12f,false,"Crossfade length in seconds",{it.roundToInt().toFloat()},keyboardStep=1f){onChange(enabled,mode,it.roundToInt().coerceIn(1,12)*1000)}
+            RiffSlider(
+                label="Crossfade length",
+                value=lengthMs/1000f,
+                range=1f..12f,
+                onChange={onChange(enabled,mode,it.roundToInt().coerceIn(1,12)*1000)},
+                modifier=Modifier.fillMaxWidth(),
+                step=1f,
+                snap={it.roundToInt().toFloat()},
+                valueText={"${it.roundToInt()} s"},
+            )
         }
     }
 }

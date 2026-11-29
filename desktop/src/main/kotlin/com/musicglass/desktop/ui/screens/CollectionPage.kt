@@ -426,9 +426,15 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
                 RiffText("${index + 1}", style = RiffText.body, color = RiffColors.muted)
             } else Box(Modifier.size(RiffCollection.artwork).clip(RoundedCornerShape(RiffRadius.artwork))
                 .trackArtwork(song, requestPixels = 96))
-            Column(Modifier.weight(1f)) {
+            val singleAlbumArtist = remember(model.kind, model.tracks) {
+                if (model.kind != "album") null
+                else model.tracks.map { it.artist.trim() }.filter { it.isNotEmpty() }.distinct().singleOrNull()
+            }
+            val showArtist = song.artist.isNotBlank() &&
+                !(model.kind == "album" && singleAlbumArtist != null && song.artist.trim().equals(singleAlbumArtist, ignoreCase = true))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 RiffText(song.title, style = RiffText.body, color = if (playing) LocalAccent.current else RiffColors.white)
-                RiffText(song.artist, style = RiffText.subtitle, color = RiffColors.muted)
+                if (showArtist) RiffText(song.artist, style = RiffText.subtitle, color = RiffColors.muted)
             }
             // A playlist mixes albums, so it shows which one each song is from.
             if (model.kind == "playlist") RiffText(song.album, style = RiffText.subtitle, color = RiffColors.muted,

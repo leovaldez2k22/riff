@@ -232,9 +232,10 @@ internal class ProviderCommands(private val host: HostContext) {
                     ?: request.radioVideoId?.let { provider.recommendations(it, request.cursor) }
                     ?: provider.catalog(request.id, request.cursor, request.params)
             }
+            val albumId = command.id.takeIf { it.startsWith("MPRE") }
             // Lag audit Fix 4: show the saved page at once on initial open, then refresh in the background.
             val initialCached = if (command.cursor == null) runCatching {
-                cache?.get(cacheOwner, key, null)?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload)) }
+                cache?.get(cacheOwner, key, null)?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload), albumId) }
             }.getOrNull() else null
             if (initialCached != null && accounts.isCurrent(token)) {
                 enqueue {
@@ -277,7 +278,7 @@ internal class ProviderCommands(private val host: HostContext) {
             } catch (error: Exception) {
                 if (!accounts.isCurrent(token)) return@launch
                 if(error is MusicSessionRefused&&lease!=null)accountRuntime.checkSession(token, forced = true)
-                val page = initialCached ?: runCatching { cache?.get(cacheOwner, key, command.cursor)?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload)) } }.getOrNull()
+                val page = initialCached ?: runCatching { cache?.get(cacheOwner, key, command.cursor)?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload), albumId) } }.getOrNull()
                 enqueue {
                     if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
                         showCatalogNavigation(token, page?.title?.ifBlank { snapshot.catalogTitle } ?: snapshot.catalogTitle,
@@ -308,9 +309,22 @@ internal class ProviderCommands(private val host: HostContext) {
             val more = try { load(command.copy(cursor = next)) } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { break }
             pages++
             if (!accounts.isCurrent(token)) return
+            val albumId = command.id.takeIf { it.startsWith("MPRE") }
+            val moreCards = if (albumId != null) more.cards.map { card ->
+                if (card.videoId != null) {
+                    val cover = if (first.artworkUrl != null && (card.artworkUrl == null || card.artworkUrl == providerArtworkUrl(card.videoId))) first.artworkUrl else card.artworkUrl
+                    card.copy(
+                        subtitle = card.subtitle.ifBlank { first.artistName },
+                        artistId = card.artistId ?: first.artistId,
+                        albumId = card.albumId ?: albumId,
+                        album = card.album.ifBlank { first.title },
+                        artworkUrl = cover,
+                    )
+                } else card
+            } else more.cards
             val known = cards.mapTo(HashSet(), ::identity)
-            barren = if (more.cards.any { identity(it) !in known }) 0 else barren + 1
-            cards = cards + more.cards; next = more.next
+            barren = if (moreCards.any { identity(it) !in known }) 0 else barren + 1
+            cards = cards + moreCards; next = more.next
             val shown = cards; val cursor = next
             enqueue { if (current()) showCatalogNavigation(token, snapshot.catalogTitle, PageState.Ready(shown, cursor)) }
         }

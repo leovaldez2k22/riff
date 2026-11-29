@@ -28,12 +28,16 @@ internal fun lyricsOffsetKey(key:Key,alt:Boolean):Long?=if(!alt)null else when(k
             RiffText(loaded.document.source,color=RiffColors.muted)
             RiffText(lyricsSyncLevel(loaded.document),color=RiffColors.muted)
             if(loaded.findingFiner)RiffText("Finding finer timing…",color=RiffColors.muted)
-            RiffText("Offset: ${loaded.offsetMs} ms")
-            CanonicalEqAxis(loaded.offsetMs.toFloat(),-5000f,5000f,false,"Lyrics offset milliseconds",{kotlin.math.round(it/100)*100},keyboardStep=100f){onChange(it.toLong())}
-            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-                RiffButton("Earlier by 0.1s",{onNudge(100)})
-                RiffButton("Later by 0.1s",{onNudge(-100)})
-            }
+            RiffSlider(
+                label="Lyrics offset",
+                value=loaded.offsetMs.toFloat(),
+                range=-5000f..5000f,
+                onChange={onChange(it.toLong())},
+                modifier=Modifier.fillMaxWidth(),
+                step=100f,
+                snap={kotlin.math.round(it/100f)*100f},
+                valueText={"${kotlin.math.round(it).toInt()} ms"},
+            )
             Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){RiffButton("Reset to 0 s",{onChange(DESKTOP_LYRICS_OFFSET_MS)});RiffButton("Done",onDismiss,emphasis=ButtonEmphasis.Primary)}
         }
     }
