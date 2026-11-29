@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
     trailing:@Composable RowScope.() -> Unit = {}, endPad:Dp=RiffDesktop.zero, labels:Boolean=true, titleStyle:androidx.compose.ui.text.TextStyle?=null, content:LazyListScope.() -> Unit) {
     val scope=rememberCoroutineScope()
     val reduced=LocalMotionPolicy.current.reduced
-    Column(modifier,verticalArrangement=Arrangement.spacedBy(if(large)RiffHome.headerGap else RiffDesktop.zero)) {
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(if(large)RiffHome.headerGap else RiffSpace.item)) {
         Row(Modifier.fillMaxWidth().padding(end=endPad),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffHome.eyebrowGap)) {
                 picture?.let{Box{it()}}
