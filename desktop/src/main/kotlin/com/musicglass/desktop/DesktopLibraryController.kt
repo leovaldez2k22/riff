@@ -192,13 +192,20 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     private var cachedTrackOffset = -1L
     private var cachedTracks: List<SongItem> = emptyList()
     private var cachedTrackCount = 0L
+    private var cachedPlaylistRevision = -1L
+    private var cachedPlaylistOwner: String? = null
+    private var cachedSelectedPlaylist: String? = null
+    private var cachedPlaylistOffset = -1L
     private var cachedPlaylists: List<PlaylistItem> = emptyList()
+    private var cachedScanIssueRevision = -1L
     private var cachedScanIssues: List<Pair<String, String>> = emptyList()
+    private var cachedDownloadRevision = -1L
     private var cachedDownloads: List<DesktopDownloadItem> = emptyList()
+    internal var playlistQueryCount = 0L
+    internal var downloadQueryCount = 0L
     fun refresh(){
-        // Lag audit Fix 6 (27 November 2026): 1-second listening-history flushes bump store.revisions without touching
-        // track metadata; reuse cached track/playlist/download list identities when unchanged so DesktopCatalog and the
-        // root window do not rebuild every second while playing.
+        // Lag audit Fix 6 + scoped revisions: 1-second listening-history flushes bump store.revisions without touching
+        // tracks, playlists, scan issues, or downloads; skip those SQL queries entirely when their table revisions match.
         val projection = synchronized(refreshLock) {
             val projectionRevision=store.revisions.value
             val metaRevision=store.metadataRevisions.value
@@ -218,12 +225,40 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
                 cachedTrackCount=count
             }
             val owner=playlistOwner
-            val nextList=(playlists.list(Scopes.LOCAL)+if(owner==Scopes.LOCAL)emptyList()else playlists.list(owner)).map{p->val key=playlistPresentationId(p.scope,p.id);val selected=selectedPlaylist==key;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)playlistOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(key,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)playlistOffset else 0,p.scope,p.id)}
-            val list=if(nextList==cachedPlaylists)cachedPlaylists else nextList.also{cachedPlaylists=it}
-            val nextIssues=store.scanIssues()
-            val issues=if(nextIssues==cachedScanIssues)cachedScanIssues else nextIssues.also{cachedScanIssues=it}
-            val nextDownloads=DownloadRepository(store).list().mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}}
-            val downloads=if(nextDownloads==cachedDownloads)cachedDownloads else nextDownloads.also{cachedDownloads=it}
+            val selPlaylist=selectedPlaylist
+            val plOffset=playlistOffset
+            val plRevision=store.playlistRevisions.value
+            val list: List<PlaylistItem>
+            if(plRevision==cachedPlaylistRevision&&owner==cachedPlaylistOwner&&selPlaylist==cachedSelectedPlaylist&&plOffset==cachedPlaylistOffset){
+                list=cachedPlaylists
+            }else{
+                playlistQueryCount++
+                val nextList=(playlists.list(Scopes.LOCAL)+if(owner==Scopes.LOCAL)emptyList()else playlists.list(owner)).map{p->val key=playlistPresentationId(p.scope,p.id);val selected=selPlaylist==key;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)plOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(key,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)plOffset else 0,p.scope,p.id)}
+                list=if(nextList==cachedPlaylists)cachedPlaylists else nextList.also{cachedPlaylists=it}
+                cachedPlaylistRevision=plRevision
+                cachedPlaylistOwner=owner
+                cachedSelectedPlaylist=selPlaylist
+                cachedPlaylistOffset=plOffset
+            }
+            val issueRevision=store.scanIssueRevisions.value
+            val issues: List<Pair<String, String>>
+            if(issueRevision==cachedScanIssueRevision){
+                issues=cachedScanIssues
+            }else{
+                val nextIssues=store.scanIssues()
+                issues=if(nextIssues==cachedScanIssues)cachedScanIssues else nextIssues.also{cachedScanIssues=it}
+                cachedScanIssueRevision=issueRevision
+            }
+            val dlRevision=store.downloadRevisions.value
+            val downloads: List<DesktopDownloadItem>
+            if(dlRevision==cachedDownloadRevision){
+                downloads=cachedDownloads
+            }else{
+                downloadQueryCount++
+                val nextDownloads=DownloadRepository(store).list().mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}}
+                downloads=if(nextDownloads==cachedDownloads)cachedDownloads else nextDownloads.also{cachedDownloads=it}
+                cachedDownloadRevision=dlRevision
+            }
             LibraryProjection(tracks,count,offset,list,history.summary(listOf(Scopes.LOCAL,Scopes.GUEST)),store.privacy(Scopes.LOCAL),issues,downloads,projectionRevision,owner)
         }
         publish(projection)

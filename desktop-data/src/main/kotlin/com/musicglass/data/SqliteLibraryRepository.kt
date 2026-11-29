@@ -33,12 +33,24 @@ class SqliteLibraryRepository(
     private val metadataRevision=MutableStateFlow(0L)
     val metadataRevisions:StateFlow<Long> = metadataRevision
     private var metadataTouched=false
+    private val playlistRevision=MutableStateFlow(0L)
+    val playlistRevisions:StateFlow<Long> = playlistRevision
+    private var playlistTouched=false
+    private val downloadRevision=MutableStateFlow(0L)
+    val downloadRevisions:StateFlow<Long> = downloadRevision
+    private var downloadTouched=false
+    private val scanIssueRevision=MutableStateFlow(0L)
+    val scanIssueRevisions:StateFlow<Long> = scanIssueRevision
+    private var scanIssueTouched=false
     private val lyricsSearchRevision=MutableStateFlow(0L)
     val lyricsSearchRevisions:StateFlow<Long> = lyricsSearchRevision
     private var lyricsSearchTouched=false
     private val lyricsWrite=Regex("(?i)\\b(?:INSERT(?:\\s+OR\\s+\\w+)?\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+(?:lyrics_cache|downloaded_lyrics)\\b")
     internal fun touchLyricsSearch(){lyricsSearchTouched=true}
     private val metadataWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:track|album|artist)\b""")
+    private val playlistWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:playlist|playlist_entry)\b""")
+    private val downloadWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+download_job\b""")
+    private val scanIssueWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+scan_issue\b""")
     init {
         check(directory.mkdirs()||directory.isDirectory)
         val url="jdbc:sqlite:${File(directory,"library.sqlite").absolutePath}"
@@ -104,8 +116,8 @@ class SqliteLibraryRepository(
         if(!connection.autoCommit)return action()
         if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=FULL")}
         connection.autoCommit=false
-        try {val result=action();connection.commit();revision.value++;if(metadataTouched)metadataRevision.value++;if(lyricsSearchTouched)lyricsSearchRevision.value++;metadataTouched=false;lyricsSearchTouched=false;return result}
-        catch(error:Throwable){connection.rollback();metadataTouched=false;lyricsSearchTouched=false;clearTrackCache();throw error}
+        try {val result=action();connection.commit();revision.value++;if(metadataTouched)metadataRevision.value++;if(playlistTouched)playlistRevision.value++;if(downloadTouched)downloadRevision.value++;if(scanIssueTouched)scanIssueRevision.value++;if(lyricsSearchTouched)lyricsSearchRevision.value++;metadataTouched=false;playlistTouched=false;downloadTouched=false;scanIssueTouched=false;lyricsSearchTouched=false;return result}
+        catch(error:Throwable){connection.rollback();metadataTouched=false;playlistTouched=false;downloadTouched=false;scanIssueTouched=false;lyricsSearchTouched=false;clearTrackCache();throw error}
         finally{connection.autoCommit=true;if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=NORMAL")}}
     }
     /** Export reads one committed generation without emitting a write revision. Caller holds the swap read gate. */
@@ -119,9 +131,12 @@ class SqliteLibraryRepository(
     @Synchronized internal fun <T> savepoint(action:()->T):T {
         val point=connection.setSavepoint()
         val priorMetadataTouched=metadataTouched
+        val priorPlaylistTouched=playlistTouched
+        val priorDownloadTouched=downloadTouched
+        val priorScanIssueTouched=scanIssueTouched
         val priorLyricsTouched=lyricsSearchTouched
         try {val result=action();connection.releaseSavepoint(point);return result}
-        catch(error:Throwable){connection.rollback(point);connection.releaseSavepoint(point);metadataTouched=priorMetadataTouched;lyricsSearchTouched=priorLyricsTouched;clearTrackCache();throw error}
+        catch(error:Throwable){connection.rollback(point);connection.releaseSavepoint(point);metadataTouched=priorMetadataTouched;playlistTouched=priorPlaylistTouched;downloadTouched=priorDownloadTouched;scanIssueTouched=priorScanIssueTouched;lyricsSearchTouched=priorLyricsTouched;clearTrackCache();throw error}
     }
     private fun statement(sql:String,args:Array<out Any?>):PreparedStatement=statements.getOrPut(sql){connection.prepareStatement(sql)}.also{statement->
         statement.clearParameters();args.forEachIndexed{index,value->statement.setObject(index+1,value)}
@@ -129,8 +144,14 @@ class SqliteLibraryRepository(
     @Synchronized internal fun execute(sql:String,vararg args:Any?):Int {
         clearTrackCache()
         val changed=statement(sql,args).executeUpdate()
-        if(changed>0&&metadataWrite.containsMatchIn(sql))metadataTouched=true
-        if(changed>0&&(metadataWrite.containsMatchIn(sql)||lyricsWrite.containsMatchIn(sql)))lyricsSearchTouched=true
+        if(changed>0){
+            val isMeta=metadataWrite.containsMatchIn(sql)
+            if(isMeta)metadataTouched=true
+            if(isMeta||playlistWrite.containsMatchIn(sql))playlistTouched=true
+            if(isMeta||downloadWrite.containsMatchIn(sql))downloadTouched=true
+            if(scanIssueWrite.containsMatchIn(sql))scanIssueTouched=true
+            if(isMeta||lyricsWrite.containsMatchIn(sql))lyricsSearchTouched=true
+        }
         return changed
     }
     @Synchronized internal fun <T> query(sql:String,vararg args:Any?,map:(ResultSet)->T):List<T> = statement(sql,args).executeQuery().use{rows->buildList{while(rows.next())add(map(rows))}}
@@ -285,6 +306,10 @@ class SqliteLibraryRepository(
     fun scanIssues():List<Pair<String,String>> =query("SELECT path,reason FROM scan_issue ORDER BY observed_ms DESC LIMIT 100"){it.getString(1) to it.getString(2)}
     fun nextScan(root:String):Long=transaction{execute("DELETE FROM scan_issue WHERE root_id=?",root);execute("UPDATE local_root SET generation=generation+1 WHERE id=?",root);query("SELECT generation FROM local_root WHERE id=?",root){it.getLong(1)}.single()}
     fun location(path:String):Triple<String,Long,Long>?=query("SELECT track_id,modified_ms,size_bytes FROM file_location WHERE path=? AND available=1",path){Triple(it.getString(1),it.getLong(2),it.getLong(3))}.singleOrNull()
+    /** Preserves an existing file location across a transient per-file read/probe error during a root scan. */
+    fun touchLocationGeneration(path:String,root:String,generation:Long):Boolean=transaction{
+        execute("UPDATE file_location SET generation=? WHERE path=? AND root_id=? AND available=1",generation,path,root)>0
+    }
     fun recordLocation(path:String,root:String?,trackId:String,identity:String,modified:Long,bytes:Long,generation:Long)=transaction{
         val previous=query("SELECT track_id FROM file_location WHERE path=?",path){it.getString(1)}.singleOrNull()
         execute("INSERT INTO file_location(path,root_id,track_id,file_identity,modified_ms,size_bytes,generation,available) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(path) DO UPDATE SET root_id=COALESCE(excluded.root_id,file_location.root_id),track_id=excluded.track_id,file_identity=excluded.file_identity,modified_ms=excluded.modified_ms,size_bytes=excluded.size_bytes,generation=CASE WHEN excluded.root_id IS NULL THEN file_location.generation ELSE excluded.generation END,available=1",path,root,trackId,identity,modified,bytes,generation)
