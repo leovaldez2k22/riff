@@ -119,7 +119,7 @@ internal fun DownloadsStage(rows: List<DesktopDownloadItem>, pending: Pair<Strin
         }
         when {
             // Change 4: no table header over an empty page; the shared card at the left with a way onwards.
-            rows.isEmpty() -> RiffEmptyState(RiffIcons.Download, "No downloads yet",
+            base.isEmpty() -> RiffEmptyState(RiffIcons.Download, "No downloads yet",
                 "Save a song offline from its menu, and it waits here for when you're offline.", "Browse Home",
                 { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home)) }, modifier = edge, alignStart = true)
             (chip != "Downloading" && ready.isNotEmpty()) || (chip != "Ready offline" && moving.isNotEmpty()) ->
@@ -151,7 +151,9 @@ internal fun DownloadsStage(rows: List<DesktopDownloadItem>, pending: Pair<Strin
                         }
                     }
                 }
-            else -> RiffText("Nothing matches.", color = RiffColors.muted, maxLines = 3)
+            else -> RiffEmptyState(RiffIcons.Search, "No matching downloads",
+                if (search.isNotBlank()) "No downloaded songs match \"$search\"." else "No downloads in this filter.",
+                "Clear filters", { search = ""; searching = false; chip = "All" }, modifier = edge, alignStart = true)
         }
     }
 }
@@ -217,11 +219,10 @@ private fun DownloadRow(item: DesktopDownloadItem, dispatch: HostCommandSink, on
         dispatch(DesktopCommand.RemoveDownload(job.scope, job.trackId)) }
     RiffSongContextMenu(song) {
         Row(Modifier.fillMaxWidth().height(RiffCollection.row).clip(RoundedCornerShape(RiffRadius.artwork)).hoverable(interaction)
-            .riffClickable(role = Role.Button, label = song.title, onClick = onPlay)
+            .riffClickable(role = Role.Button, label = "Play ${song.title}", onClick = onPlay)
             .padding(horizontal = RiffSpace.item).testTag("download_row"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            Box(Modifier.size(RiffCollection.artwork).clip(RoundedCornerShape(RiffRadius.artwork))
-                .riffClickable(label = "Play ${song.title}", hover = HoverKind.None, onClick = onPlay)) {
+            Box(Modifier.size(RiffCollection.artwork).clip(RoundedCornerShape(RiffRadius.artwork))) {
                 Box(Modifier.matchParentSize().trackArtwork(song, requestPixels = 96))
                 if (playAlpha > 0f) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = RiffOpacity.selected))
                     .graphicsLayer { alpha = playAlpha }, contentAlignment = Alignment.Center) {

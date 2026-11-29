@@ -318,7 +318,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
 private fun accentName(preset:AccentPreset)=accentDisplayName(preset)
 
 @Composable private fun AccentSwatch(preset:AccentPreset,selected:Boolean,onClick:()->Unit) {
-    Column(Modifier.semantics{this.selected=selected;role=Role.RadioButton}.riffClickable(role=Role.RadioButton,label=accentName(preset),onClick=onClick).focusable()
+    Column(Modifier.semantics{this.selected=selected;role=Role.RadioButton}.riffClickable(role=Role.RadioButton,label=accentName(preset),onClick=onClick)
         .padding(RiffSpace.tight),horizontalAlignment=Alignment.CenterHorizontally) {
         Box(Modifier.size(RiffDesktop.iconTarget).clip(CircleShape).background(Color(preset.ui))
             .then(if(selected)Modifier.border(RiffRevamp.dropStroke*2,RiffColors.white,CircleShape)else Modifier))
@@ -332,7 +332,7 @@ private fun accentName(preset:AccentPreset)=accentDisplayName(preset)
     Column(
         Modifier.semantics { this.selected = selected; role = Role.RadioButton }
             .riffClickable(role = Role.RadioButton, label = design.label, onClick = onClick)
-            .focusable().padding(RiffSpace.tight).testTag("settings_icon_${design.key}"),
+            .padding(RiffSpace.tight).testTag("settings_icon_${design.key}"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
