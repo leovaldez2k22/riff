@@ -219,6 +219,8 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
         val index=if(shuffle) tracks.indices.random() else if(id==null) 0 else tracks.indexOfFirst {it.videoId==id}
         if(index>=0) {uiHaptic();if(id!=null && !shuffle) SongTaps.tapped("yt:$id");playback.playCollection(tracks,index,string(R.string.downloads),shuffle)}
     }
+    // AND-UI-PLAYER-4-01: keep the M4A export picker & coroutine scope owned above the list so scrolling never cancels an export.
+    val startExport = Edition.downloadExport(onNotice)
     LazyColumn(state=listState,modifier=Modifier.fillMaxSize().background(tone).testTag("downloads_detail"),
         contentPadding=PaddingValues(bottom=bottom)) {
         item {
@@ -268,7 +270,6 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
             val own=entry.ready && !active && song.scope==store.currentScope
             var ringtone by remember(song.track.videoId) {mutableStateOf(false)}
             if(ringtone) Edition.RingtoneEditor(song.track,song.scope,song.durationMs,{ringtone=false},onNotice)
-            val export=if(own) Edition.downloadExport(song.track,song.scope,song.durationMs,onNotice) else null
             Column(Modifier.padding(horizontal=20.dp).testTag("download_${song.track.videoId}")) {
                 HorizontalDivider(color=White.copy(alpha=.1f))
                 Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clickable {if(entry.ready) play(song.track.videoId) else {uiHaptic();detailsId=song.track.videoId}}
@@ -290,7 +291,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                                 SongActionItem(downloadRetryLabel(entry.ready),onClick={menu=false;scope.launch {requestSongDownload(context,song.track,onNotice)}})
                             if(!song.pinned && entry.ready) SongActionItem("Keep downloaded",onClick={menu=false;scope.launch {requestSongDownload(context,song.track,onNotice)}})
                             if(own && song.durationMs>=RINGTONE_MIN_MS) SongActionItem("Set as ringtone",onClick={menu=false;ringtone=true})
-                            export?.let {start->SongActionItem("Export as M4A",onClick={menu=false;start()})}
+                            if(own && startExport != null) SongActionItem("Export as M4A",onClick={menu=false;startExport(song.track,song.scope,song.durationMs)})
                             if(active) SongActionItem("Pause download",onClick={menu=false;scope.launch {withContext(Dispatchers.IO) {store.pause(song.scope,song.track.videoId)}}})
                             SongActionItem("Remove download",onClick={menu=false;scope.launch {requestSongRemoval(context,song.track,onNotice,song.scope)}})
                         }

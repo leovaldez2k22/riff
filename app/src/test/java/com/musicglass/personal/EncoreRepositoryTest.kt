@@ -171,9 +171,14 @@ class EncoreRepositoryTest {
     @Test fun oldPlaysWithoutTimeAreEstimatedAndSaySo() {
         now = at("2026-10-26", 8)
         history.record(HistoryEntry("yt:CCCCCCCCCC3", "Old", "Someone", null, now, true, "e-old", 120_000L), history.ticket("owner"))
-        val summary = repo.summary(listOf("owner"), week("2026-10-26"), at("2026-10-30", 12), DayOfWeek.MONDAY)
+        val period = week("2026-10-26")
+        val evalNow = at("2026-10-30", 12)
+        val summary = repo.summary(listOf("owner"), period, evalNow, DayOfWeek.MONDAY)
         assertEquals(120_000L, summary.listenedMs)
         assertTrue(summary.estimated)
+        // AND-LIBRARY-2-01: quick() (used by Library card, widget, and recap) must match summary's estimated listening time.
+        val (quickMs, _) = repo.quick(listOf("owner"), period, evalNow)
+        assertEquals(120_000L, quickMs)
     }
 
     @Test fun milestonesAreThoseCrossedInThePeriod() {

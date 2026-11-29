@@ -168,6 +168,7 @@ class UpdateInstallerTest {
 
     private val committed = mutableListOf<InstallTarget>()
     private val abandoned = mutableListOf<Int>()
+    private val activeSessions = mutableSetOf<Int>()
     private var allowed = true
     private var conditions = NetworkConditions(wifi = true, unmetered = true, validated = true)
     private var free = Long.MAX_VALUE
@@ -184,6 +185,7 @@ class UpdateInstallerTest {
             object : InstallSink {
                 override fun commit(apk: File, target: InstallTarget): Int { assertTrue(apk.isFile); committed += target; return 7 }
                 override fun abandon(sessionId: Int) { abandoned += sessionId }
+                override fun isSessionActive(sessionId: Int): Boolean = sessionId in activeSessions
             }, CoroutineScope(Dispatchers.Unconfined), { events += it.text })
     }
 
@@ -326,5 +328,23 @@ class UpdateInstallerTest {
         assertTrue(org.robolectric.Shadows.shadowOf(notices).allNotifications.isEmpty())
         // MainActivity clears it as it opens.
         assertTrue("clearUpdateInstalledNotice(this)" in File("src/main/java/com/musicglass/personal/MainActivity.kt").readText())
+    }
+
+    @Test fun reconcileRehydratesActivePendingSessionInsteadOfAbandoningIt() {
+        // AND-UI-PLAYER-4-03: an active Android PackageInstaller session waiting for confirmation must not be abandoned on entry.
+        prefs.edit().putInt("session", 42).putString("kind", "Update").putString("edition", "Riff").putString("version", "0.31.0").commit()
+        activeSessions += 42
+        val fresh = installer()
+        fresh.reconcile()
+        assertTrue("active session must not be abandoned", abandoned.isEmpty())
+        assertEquals(42, prefs.getInt("session", -1))
+        assertTrue("fresh installer should rehydrate into Installing state", fresh.state is InstallState.Installing)
+
+        // Once the session is no longer active on Android (stale/cancelled externally), reconcile abandons and clears it.
+        activeSessions.clear()
+        val stale = installer()
+        stale.reconcile()
+        assertEquals(listOf(42), abandoned)
+        assertEquals(-1, prefs.getInt("session", -1))
     }
 }

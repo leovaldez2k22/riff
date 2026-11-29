@@ -40,8 +40,8 @@ internal object Edition : EditionFeatures {
     override fun ReplayPeakSeek(playback: PlaybackGateway, mediaId: String, durationMs: Long, slider: @androidx.compose.runtime.Composable () -> Unit) =
         ReplayPeakBar(playback, mediaId, durationMs, slider = slider)
     @androidx.compose.runtime.Composable
-    override fun downloadExport(track: ProviderTrack, scope: String, durationMs: Long, onNotice: (String) -> Unit): (() -> Unit)? =
-        rememberM4aExport(track, scope, durationMs, onNotice)
+    override fun downloadExport(onNotice: (String) -> Unit): ((ProviderTrack, String, Long) -> Unit)? =
+        rememberM4aExport(onNotice)
     override fun visualizerShown(context: Context): Boolean? { VisualizerSettings.revision; return VisualizerSettings.shown(context) }
     override fun showVisualizer(context: Context, on: Boolean) = VisualizerSettings.setShown(context, on)
     @androidx.compose.runtime.Composable

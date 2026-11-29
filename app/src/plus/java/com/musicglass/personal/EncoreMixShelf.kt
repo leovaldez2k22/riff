@@ -46,22 +46,36 @@ internal object EncoreMixCache {
     private var key: String? = null
     private var mixes: List<EncoreMix> = emptyList()
 
-    fun cacheKey(scopes: List<String>, today: LocalDate, part: DayPart, historyStart: LocalDate?, genresOn: Boolean) =
-        "${scopes.joinToString("|")}#$today#$part#$historyStart#$genresOn"
+    fun cacheKey(scopes: List<String>, today: LocalDate, part: DayPart, historyStart: LocalDate?, genresOn: Boolean, neverRevision: Int = 0) =
+        "${scopes.joinToString("|")}#$today#$part#$historyStart#$genresOn#$neverRevision"
 
     @Synchronized fun get(key: String): List<EncoreMix>? = mixes.takeIf { this.key == key }
     @Synchronized fun put(key: String, value: List<EncoreMix>) { this.key = key; mixes = value }
     @Synchronized fun clear() { key = null; mixes = emptyList() }
 }
 
+/**
+ * AND-LIBRARY-4-01: Encore stats rows do not store artist channel IDs, so blocklist checks match both
+ * `NeverPlaySet.blocks(videoId, artistId)` and canonical split artist names from blocked artist entries.
+ */
+internal fun isEncoreMixTrackBlocked(track: ProviderTrack, neverSet: NeverPlaySet, blockedArtistNames: Set<String>): Boolean {
+    if (neverSet.blocks(track.videoId, track.artistId)) return true
+    if (blockedArtistNames.isEmpty() || track.artist.isBlank()) return false
+    return encoreArtists(track.artist, track.artistId).any { (_, name) -> name.lowercase() in blockedArtistNames }
+}
+
 internal fun buildEncoreMixes(context: Context, process: AppContainer, scopes: List<String>, today: LocalDate, hour: Int): List<EncoreMix> {
     val zone = ZoneId.systemDefault()
     val genresOn = encoreGenresOn(context)
-    val key = EncoreMixCache.cacheKey(scopes, today, DayPart.of(hour), process.encore.historyStart(scopes), genresOn)
+    val neverStore = NeverPlayStore.get(context)
+    val neverRevision = neverStore.revision
+    val key = EncoreMixCache.cacheKey(scopes, today, DayPart.of(hour), process.encore.historyStart(scopes), genresOn, neverRevision)
     EncoreMixCache.get(key)?.let { return it }
-    val never = NeverPlayStore.get(context).set(scopes.first())
+    val neverEntries = neverStore.entries(scopes.first())
+    val never = NeverPlaySet(neverEntries)
+    val blockedArtistNames = neverEntries.filter { it.artist && it.name.isNotBlank() }.mapTo(HashSet()) { it.name.lowercase() }
     val mixes = EncoreMixer(process.libraryState.readableDatabase, scopes, today, hour, zone, { names -> process.encoreGenres.cached(names) },
-        { track -> never.blocks(track.videoId, null) }).build()
+        { track -> isEncoreMixTrackBlocked(track, never, blockedArtistNames) }).build()
     EncoreMixCache.put(key, mixes)
     return mixes
 }
@@ -72,15 +86,28 @@ internal fun buildEncoreMixes(context: Context, process: AppContainer, scopes: L
     val process = remember(context) { AppContainer.get(context) }
     val accountKey = remember(provider.authRevision, provider.storageRevision) { provider.storageScopeKey() }
     val scopes = remember(accountKey) { listOfNotNull(accountKey.takeIf { it != UNVERIFIED_SCOPE_KEY }, DEVICE_LOCAL_SCOPE_KEY) }
+    val neverRev = NeverPlayStore.get(context).revision
     var mixes by remember(scopes) { mutableStateOf<List<EncoreMix>>(emptyList()) }
-    LaunchedEffect(scopes) {
+    LaunchedEffect(scopes, neverRev) {
         mixes = withContext(Dispatchers.IO) { suspendCatching { buildEncoreMixes(context, process, scopes, LocalDate.now(), LocalTime.now().hour) }.getOrDefault(emptyList()) }
     }
     if (mixes.isEmpty()) return
     Column(Modifier.fillMaxWidth().testTag("encore_mixes"), verticalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
         Text(string(R.string.mix_shelf), color = White, style = RiffText.sectionHeading, modifier = Modifier.padding(horizontal = RiffSpace.screenEdge))
         LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = RiffSpace.screenEdge), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
-            items(mixes, key = { it.id }) { mix -> MixCard(mix) { uiHaptic(); playback.playCollection(mix.tracks, 0, mix.title) } }
+            items(mixes, key = { it.id }) { mix ->
+                MixCard(mix) {
+                    uiHaptic()
+                    val primaryScope = scopes.firstOrNull()
+                    val playable = if (primaryScope == null) mix.tracks else {
+                        val entries = NeverPlayStore.get(context).entries(primaryScope)
+                        val set = NeverPlaySet(entries)
+                        val artistNames = entries.filter { it.artist && it.name.isNotBlank() }.mapTo(HashSet()) { it.name.lowercase() }
+                        mix.tracks.filterNot { isEncoreMixTrackBlocked(it, set, artistNames) }
+                    }
+                    if (playable.isNotEmpty()) playback.playCollection(playable, 0, mix.title)
+                }
+            }
         }
     }
 }

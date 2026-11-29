@@ -162,6 +162,8 @@ internal interface InstallSink {
     /** Writes [apk] into a new session and commits it; the result comes back to [UpdateInstallReceiver]. */
     fun commit(apk: File, target: InstallTarget): Int
     fun abandon(sessionId: Int)
+    /** True when Android's PackageInstaller still holds [sessionId] active/pending user confirmation. */
+    fun isSessionActive(sessionId: Int): Boolean = false
 }
 
 /**
@@ -312,6 +314,15 @@ internal class UpdateInstaller(
             val edition = prefs.getString(KEY_EDITION, null)?.let { name -> ReleaseEdition.entries.firstOrNull { it.name == name } }
             val version = ReleaseVersion.parseTag(prefs.getString(KEY_VERSION, null))
             val worked = edition == now.edition && version == now.version
+            if (!worked && sink.isSessionActive(session)) {
+                // AND-UI-PLAYER-4-03: preserve a still-active pending installer session across process/activity
+                // re-entry instead of abandoning it mid-confirmation.
+                val kind = prefs.getString(KEY_KIND, null)?.let { name -> InstallKind.entries.firstOrNull { it.name == name } } ?: InstallKind.Update
+                if (edition != null && version != null) {
+                    state = InstallState.Installing(InstallTarget(kind, edition, version, ReleaseAsset("", 0L), ""))
+                }
+                return
+            }
             if (!worked) sink.abandon(session)
             clearPending()
             log(DiagnosticEvent.parse("update_install result=${if (worked) "Installed" else "Abandoned"}"))
@@ -410,6 +421,9 @@ internal class AndroidInstallSink(private val context: Context) : InstallSink {
     }
 
     override fun abandon(sessionId: Int) { runCatching { context.packageManager.packageInstaller.abandonSession(sessionId) } }
+
+    override fun isSessionActive(sessionId: Int): Boolean =
+        runCatching { context.packageManager.packageInstaller.getSessionInfo(sessionId) != null }.getOrDefault(false)
 }
 
 /** Not exported: only the system, through Riff's own PendingIntent, reports a session here. */

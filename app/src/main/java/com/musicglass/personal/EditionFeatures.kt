@@ -31,11 +31,11 @@ internal interface EditionFeatures {
     @androidx.compose.runtime.Composable
     fun ReplayPeakSeek(playback: PlaybackGateway, mediaId: String, durationMs: Long, slider: @androidx.compose.runtime.Composable () -> Unit)
     /**
-     * Feature 15: Riff+'s "Export as M4A" for a finished download; the call starts it (a warning first when the audio
-     * must be converted, then Android's file picker). Riff offers nothing: null.
+     * Feature 15: Riff+'s "Export as M4A" host owned above the Downloads list so scrolling a row off screen never
+     * disposes an in-flight export (AND-UI-PLAYER-4-01). Riff offers nothing: null.
      */
     @androidx.compose.runtime.Composable
-    fun downloadExport(track: ProviderTrack, scope: String, durationMs: Long, onNotice: (String) -> Unit): (() -> Unit)?
+    fun downloadExport(onNotice: (String) -> Unit): ((ProviderTrack, String, Long) -> Unit)?
     /** Feature 10: whether Riff+'s visualizer is on (null: not offered), turning it on or off, and the strip itself. */
     fun visualizerShown(context: Context): Boolean?
     fun showVisualizer(context: Context, on: Boolean)

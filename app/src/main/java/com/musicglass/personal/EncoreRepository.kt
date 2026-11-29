@@ -404,9 +404,9 @@ internal class EncoreRepository(private val db: LibraryStateDb, private val zone
         return head.copy(bars = bars, rankThisYear = rank)
     }
 
-    /** Today's listening and top song, for the Library card. */
-    fun quick(scopes: List<String>, period: EncorePeriod): Pair<Long, EncoreItem?> =
-        totals(scopes, period).second to top(scopes, period, EncoreKind.SONG, EncoreSort.Minutes, 1).firstOrNull()
+    /** Today's listening (including legacy estimated plays, AND-LIBRARY-2-01) and top song, for the Library card/widget/recap. */
+    fun quick(scopes: List<String>, period: EncorePeriod, now: Long = System.currentTimeMillis()): Pair<Long, EncoreItem?> =
+        (totals(scopes, period).second + estimate(plays(scopes, period), now)) to top(scopes, period, EncoreKind.SONG, EncoreSort.Minutes, 1).firstOrNull()
 
     /** A photo of [name] already saved under any day; a new day's rows start without one. */
     fun artistPhoto(scopes: List<String>, name: String): String? =
