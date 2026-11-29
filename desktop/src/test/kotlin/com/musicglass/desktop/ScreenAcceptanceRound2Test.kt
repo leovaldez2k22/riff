@@ -265,11 +265,11 @@ class ScreenAcceptanceRound2Test {
             }
         }
         try {
-            renderFrames(30)
-            assertFalse(shellReady.value, "The early wave plays before the workspace mounts")
-            renderFrames(10)
-            assertTrue(shellReady.value, "The workspace mounts before the wave settles")
-            renderFrames(35)
+            renderFrames(46)
+            assertFalse(shellReady.value, "The workspace must stay unmounted through the wave's last moving frames")
+            renderFrames(6)
+            assertTrue(shellReady.value, "The workspace mounts as soon as the settled wave has drawn")
+            renderFrames(23)
             assertFalse(finished, "The overlay must wait for the workspace layout")
 
             shellLaidOut.value = true

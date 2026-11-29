@@ -30,7 +30,6 @@ import kotlin.math.sin
 private const val DESKTOP_WAVE_ARRIVAL_MS = 740
 private const val DESKTOP_DISSOLVE_MS = 253
 private const val WAVE_ARRIVAL_REVEAL = 740f / 1150f
-private const val PREPARE_SHELL_AT = .75f
 private const val STARTUP_MAX_FRAME_STEP_NANOS = 25_000_000L
 
 /** Keep the wave visible across delayed paints while preserving its timing at ordinary refresh rates. */
@@ -202,8 +201,8 @@ private fun desktopStartupEaseOutCubic(progress: Float): Float {
  * Riff's signature traveling-wave startup overlay for Desktop, adapting its ambient glows, tile choreography,
  * and wave ribbons to the user's chosen icon design and accent colour.
  *
- * On cold launch, [onPrepareShell] mounts the workspace during the tail of the wave. The dissolve
- * starts once the wave has arrived and [shellLaidOut] is true.
+ * On cold launch, [onPrepareShell] mounts the workspace after the settled mark has had a frame
+ * to draw. The dissolve begins as soon as [shellLaidOut] is true.
  */
 @Composable
 internal fun DesktopStartupOverlay(
@@ -223,15 +222,15 @@ internal fun DesktopStartupOverlay(
     val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
     LaunchedEffect(Unit) {
         val needsShell = latestWaitForShell
-        var shellRequested = !needsShell
         animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS) { progress ->
             reveal.floatValue = progress * WAVE_ARRIVAL_REVEAL
-            if (!shellRequested && progress >= PREPARE_SHELL_AT) {
-                shellRequested = true
-                latestOnPrepareShell()
-            }
         }
-        if (needsShell) snapshotFlow { latestShellLaidOut.value }.first { it }
+        if (needsShell) {
+            // Keep the first composition and paint of the workspace out of the moving wave.
+            withFrameNanos { }
+            latestOnPrepareShell()
+            snapshotFlow { latestShellLaidOut.value }.first { it }
+        }
         // This is the original visible fade. Start it immediately after the handoff.
         animateDesktopStartupPhase(DESKTOP_DISSOLVE_MS) { progress ->
             reveal.floatValue = WAVE_ARRIVAL_REVEAL + progress * (1f - WAVE_ARRIVAL_REVEAL)
