@@ -112,7 +112,7 @@ internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, acc
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                        Box(Modifier.size(RiffHome.arrow).clip(CircleShape).background(RiffColors.white.copy(alpha = RiffHome.softFill))
+                        Box(Modifier.size(RiffHome.arrow).riffGlass(RiffGlassRole.Pill, CircleShape, tint = RiffColors.white.copy(alpha = RiffHome.softFill))
                             .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Back to Settings") { openSection(null) }
                             .semantics { contentDescription = "Back to Settings" }, contentAlignment = Alignment.Center) {
                             RiffIcon(RiffIcons.ChevronLeft, tint = RiffColors.white)
@@ -338,7 +338,7 @@ private fun SettingsInspectorRail(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(
-                        Modifier.size(RiffHome.arrow).clip(CircleShape).background(RiffColors.white.copy(alpha = RiffHome.softFill))
+                        Modifier.size(RiffHome.arrow).riffGlass(RiffGlassRole.Pill, CircleShape, tint = RiffColors.white.copy(alpha = RiffHome.softFill))
                             .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Back to Settings") { onSelect(null) }
                             .semantics { contentDescription = "Back to Settings" },
                         contentAlignment = Alignment.Center,

@@ -16,11 +16,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.roundToInt
 
 /** Recovery R4.4: a slider lies along its track (the kit) or stands up it (the volume pill, Step 7). */
@@ -76,18 +87,34 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
         // Audit A1: standing up, the value grows upward, so the thumb's offset from the top is the remaining share.
         val travel = liquidThumbOffset(if (horizontal) fraction else 1f - fraction.coerceIn(0f, 1f), trackPx, thumbPx)
         val f = liquidFillShare(fraction, trackPx, thumbPx)
-        Box(
-            Modifier.align(Alignment.Center)
-                .then(if (horizontal) Modifier.fillMaxWidth().height(RiffLiquidSlider.track)
-                else Modifier.fillMaxHeight().width(RiffLiquidSlider.track))
-                .background(RiffLiquidSlider.trackColour, capsule),
-        )
-        Box(
-            Modifier.align(if (horizontal) Alignment.CenterStart else Alignment.BottomCenter)
-                .then(if (horizontal) Modifier.fillMaxWidth(f).height(RiffLiquidSlider.track)
-                else Modifier.fillMaxHeight(f).width(RiffLiquidSlider.track))
-                .background(accent, capsule),
-        )
+        val trackBackdrop = rememberLayerBackdrop()
+        val shellBackdrop = LocalRiffBackdrop.current?.kyant
+        val thumbBackdrop = if (shellBackdrop != null) {
+            rememberCombinedBackdrop(
+                shellBackdrop,
+                rememberBackdrop(trackBackdrop) { drawBackdrop ->
+                    val sX = 0.67f + 0.33f * press
+                    val sY = press.coerceAtLeast(0.15f)
+                    scale(sX, sY) { drawBackdrop() }
+                },
+            )
+        } else {
+            trackBackdrop
+        }
+        Box(Modifier.matchParentSize().then(if (solid) Modifier else Modifier.layerBackdrop(trackBackdrop))) {
+            Box(
+                Modifier.align(Alignment.Center)
+                    .then(if (horizontal) Modifier.fillMaxWidth().height(RiffLiquidSlider.track)
+                    else Modifier.fillMaxHeight().width(RiffLiquidSlider.track))
+                    .background(RiffLiquidSlider.trackColour, capsule),
+            )
+            Box(
+                Modifier.align(if (horizontal) Alignment.CenterStart else Alignment.BottomCenter)
+                    .then(if (horizontal) Modifier.fillMaxWidth(f).height(RiffLiquidSlider.track)
+                    else Modifier.fillMaxHeight(f).width(RiffLiquidSlider.track))
+                    .background(accent, capsule),
+            )
+        }
         val grow = 1f + (RiffLiquidSlider.PRESSED_SCALE - 1f) * press
         val place = if (horizontal) Modifier.align(Alignment.CenterStart).offset { IntOffset(travel.roundToInt(), 0) }
         else Modifier.align(Alignment.TopCenter).offset { IntOffset(0, travel.roundToInt()) }
@@ -95,8 +122,45 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
             if (solid) {
                 Box(Modifier.matchParentSize().background(RiffColors.white, capsule))
             } else {
-                Box(Modifier.matchParentSize().riffGlass(RiffGlassRole.Control, capsule))
-                Box(Modifier.matchParentSize().background(Color.White.copy(alpha = RiffOpacity.opaque - press), capsule))
+                // Authentic Kyant 2.0.1 LiquidSlider thumb: refracts the glowing accent rail + shell beneath it.
+                Box(
+                    Modifier.matchParentSize().drawBackdrop(
+                        backdrop = thumbBackdrop,
+                        shape = { capsule },
+                        effects = {
+                            blur(RiffLiquidSlider.blur.toPx() * (1f - press))
+                            val lensFactor = 0.35f + 0.65f * press
+                            lens(
+                                RiffLiquidSlider.lensHeight.toPx() * lensFactor,
+                                RiffLiquidSlider.lensAmount.toPx() * lensFactor,
+                                depthEffect = true,
+                                chromaticAberration = true,
+                            )
+                        },
+                        highlight = {
+                            Highlight.Ambient.copy(
+                                width = Highlight.Ambient.width / 1.5f,
+                                blurRadius = Highlight.Ambient.blurRadius / 1.5f,
+                                alpha = (0.45f + 0.55f * press).coerceIn(0f, 1f),
+                            )
+                        },
+                        shadow = {
+                            Shadow(
+                                radius = RiffLiquidSlider.shadow,
+                                color = Color.Black.copy(alpha = 0.14f),
+                            )
+                        },
+                        innerShadow = {
+                            InnerShadow(
+                                radius = RiffLiquidSlider.shadow * press,
+                                alpha = press,
+                            )
+                        },
+                        onDrawSurface = {
+                            drawRect(Color.White.copy(alpha = (0.94f - 0.88f * press).coerceIn(0f, 1f)))
+                        },
+                    ),
+                )
             }
         }
     }

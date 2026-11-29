@@ -81,7 +81,9 @@ internal class WindowsChrome(
             if((msg==0xA1 && (hit==2 || hit in 10..17)) || (msg==0xA3 && hit==2) || (msg==0xA5 && hit==2))
                 return api.DefWindowProcW(hwnd,msg,wp,lp)
             if(msg==0x83 && Pointer.nativeValue(wp)!=0L) return Pointer.NULL
-            if(msg==0x84) { val r=region(lp); if(r!=0) return Pointer.createConstant(r) }
+            // Never fall through to DefWindowProcW on WM_NCHITTEST: WS_THICKFRAME would cause DefWindowProcW to
+            // return resize cursors along edges even when maximized. Return HTCLIENT (1) explicitly for client hits.
+            if(msg==0x84) return Pointer.createConstant(wmNchittestResult(region(lp)))
             return api.CallWindowProcW(previous,hwnd,msg,wp,lp)
         }
     }
@@ -106,8 +108,9 @@ internal class WindowsChrome(
                 val old=api.GetWindowLongPtrW(child,-4)
                 val callback=object : Proc {
                     override fun invoke(hwnd:Pointer,msg:Int,wp:Pointer?,lp:Pointer?):Pointer? {
-                        // Skia's heavyweight surface covers the client area. Let the frame receive non-client hits.
-                        if(msg==0x84 && region(lp)!=0) return Pointer.createConstant(-1)
+                        // Skia's heavyweight surface covers the client area. Forward non-client hits (-1 = HTTRANSPARENT)
+                        // to the frame and explicitly answer HTCLIENT (1) for client hits so DefWindowProcW never overrides them.
+                        if(msg==0x84) return Pointer.createConstant(if(region(lp)!=0) -1L else 1L)
                         return api.CallWindowProcW(old,hwnd,msg,wp,lp)
                     }
                 }
@@ -129,6 +132,9 @@ internal class WindowsChrome(
         api.SetWindowLongPtrW(hwnd,-16,oldStyle)
     }
 }
+
+/** Win32 WM_NCHITTEST return value: explicit HTCLIENT (1) for 0 so DefWindowProcW never invents resize edges when maximized. */
+internal fun wmNchittestResult(region:Int):Long = if(region!=0) region.toLong() else 1L
 
 /** Crisp 4–6 px outer resize rim so the resize cursor stays strictly on the window border and never invades app controls. */
 internal fun resizeBorderPx(scaleX:Double):Int = (4.0 * scaleX.coerceAtLeast(1.0)).toInt().coerceIn(4, 6)

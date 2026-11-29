@@ -18,6 +18,9 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
+import androidx.compose.ui.unit.dp
 
 private val LIGHTWEIGHT_GLASS_ROLES = setOf(
     RiffGlassRole.Card,
@@ -96,14 +99,28 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     val blurDp = glassBlurFor(role, style)
     val overlay = tint ?: spec.tint?.copy(alpha = spec.tintAlpha)
     // Start a fresh drawing modifier: using the extension receiver here repeats its padding/size chain.
-    val glass = Modifier.drawBackdrop(layer, shape = { shape }, highlight = { Highlight.Default }, effects = {
-        vibrancy()
-        blur(blurDp * density)
-        lensSpec?.let { (height, amount) ->
-            val fitted = kyantProofLens(height * density, amount * density, size.width, size.height)
-            lens(fitted.first, fitted.second, chromaticAberration = true)
-        }
-    })
+    val glass = Modifier.drawBackdrop(
+        backdrop = layer,
+        shape = { shape },
+        highlight = { Highlight.Default },
+        shadow = when (role) {
+            RiffGlassRole.Popup, RiffGlassRole.Dock -> { { Shadow(radius = 8.dp, color = Color.Black.copy(alpha = 0.22f)) } }
+            RiffGlassRole.Pill, RiffGlassRole.Control -> { { Shadow(radius = 4.dp, color = Color.Black.copy(alpha = 0.10f)) } }
+            else -> null
+        },
+        innerShadow = when (role) {
+            RiffGlassRole.Card, RiffGlassRole.Chip, RiffGlassRole.Control -> { { InnerShadow(radius = 3.dp, alpha = 0.18f) } }
+            else -> null
+        },
+        effects = {
+            vibrancy()
+            blur(blurDp * density)
+            lensSpec?.let { (height, amount) ->
+                val fitted = kyantProofLens(height * density, amount * density, size.width, size.height)
+                lens(fitted.first, fitted.second, depthEffect = true, chromaticAberration = true)
+            }
+        },
+    )
     val tinted = if (overlay != null) glass.background(overlay, shape) else glass
     return this.clip(shape).then(tinted)
 }

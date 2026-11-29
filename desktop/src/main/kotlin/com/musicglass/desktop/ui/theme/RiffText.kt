@@ -21,14 +21,17 @@ import androidx.compose.ui.semantics.semantics
 internal typealias RiffTextStyle=TextStyle
 
 /**
- * Owner, 20 November 2026 ("why does the app feel like it's low resolution"): Compose draws text with grey smoothing on
- * Windows, while Windows' own apps use ClearType's colour-subpixel smoothing, so on a 1080p screen at 125 % Riff's words
- * looked soft beside them. Every label asks for subpixel smoothing; Skia falls back to grey by itself wherever the text
- * sits in a see-through layer (a fade, a pop-up), so nothing draws colour fringes over glass.
+ * Owner, 20 November 2026 & Round 5 sharpening: Compose draws text with grey subpixel-positioned smoothing on Windows,
+ * which smears unhinted variable fonts (Satoshi / Inter) across fractional pixels. Full hinting + forced autohinting +
+ * integer glyph positioning + ClearType LCD subpixel smoothing snaps stems sharply onto the physical pixel grid.
  */
 internal val RiffClearType=androidx.compose.ui.text.PlatformTextStyle(null,androidx.compose.ui.text.PlatformParagraphStyle(
-    androidx.compose.ui.text.FontRasterizationSettings(androidx.compose.ui.text.FontSmoothing.SubpixelAntiAlias,
-        androidx.compose.ui.text.FontHinting.Normal,true,false)))
+    androidx.compose.ui.text.FontRasterizationSettings(
+        androidx.compose.ui.text.FontSmoothing.SubpixelAntiAlias,
+        androidx.compose.ui.text.FontHinting.Full,
+        false,
+        true,
+    )))
 
 /**
  * Android ScreenParts.ScreenTitle (audited 23 November 2026): page titles and section titles are headings for screen

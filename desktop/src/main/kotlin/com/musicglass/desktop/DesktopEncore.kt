@@ -74,7 +74,7 @@ import kotlinx.coroutines.flow.*
     }
     fun open(value:EncorePeriod){range=value.range;anchor=value.start}
     requestedDetail?.let{androidx.compose.ui.window.Popup(alignment=Alignment.Center,onDismissRequest={requestedDetail=null},properties=androidx.compose.ui.window.PopupProperties(focusable=true)){
-        RiffLazyColumn(Modifier.widthIn(max=RiffDesktop.historyWidth).heightIn(max=RiffDesktop.historyHeight).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
+        RiffLazyColumn(Modifier.widthIn(max=RiffDesktop.historyWidth).heightIn(max=RiffDesktop.historyHeight).riffGlass(RiffGlassRole.Popup,RoundedCornerShape(RiffDesktop.panelRadius),readPage=true).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
             item{RiffButton("Close history",{requestedDetail=null})}
             val value=detail
             if(value==null)item{RiffText(detailError?:"Reading your history…", style=RiffText.body, color=RiffColors.muted)}

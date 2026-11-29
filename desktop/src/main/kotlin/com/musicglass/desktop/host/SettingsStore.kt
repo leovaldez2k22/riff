@@ -34,7 +34,7 @@ import java.nio.file.StandardCopyOption
  */
 internal data class DesktopSettings(
     val djMode:com.musicglass.desktop.automix.DjMode=com.musicglass.desktop.automix.DjMode.Steady,
-    val glassQuality: GlassQuality = GlassQuality.Frost,
+    val glassQuality: GlassQuality = GlassQuality.Full,
     val glassIntensity:Float=1.5f,
     val frostedGlass:Boolean=true,
     val frostIntensity:Float=0.10f,

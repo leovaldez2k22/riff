@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 package com.musicglass.desktop
 
 import com.musicglass.desktop.sync.DesktopSyncStore
@@ -71,6 +72,22 @@ class ScreenAcceptanceRound2Test {
         assertEquals(5, resizeBorderPx(1.25))
         assertEquals(6, resizeBorderPx(1.5))
         assertEquals(6, resizeBorderPx(2.0))
+        // Maximized edges return 0 from chromeHitTest, and wmNchittestResult maps 0 to explicit HTCLIENT (1)
+        // so DefWindowProcW never overrides maximized edges with resize cursors.
+        val maximizedHit = chromeHitTest(0, 400, 1920, 1080, 6, true, java.awt.Rectangle(), java.awt.Rectangle())
+        assertEquals(0, maximizedHit)
+        assertEquals(1L, wmNchittestResult(maximizedHit))
+        assertEquals(11L, wmNchittestResult(11))
+    }
+
+    @Test
+    fun desktopUsesFullKyantGlassAndCrispFullHintedClearTypeByDefault() {
+        assertEquals(GlassQuality.Full, ShownGlassQuality)
+        val settings = RiffClearType.paragraphStyle!!.fontRasterizationSettings
+        assertEquals(androidx.compose.ui.text.FontSmoothing.SubpixelAntiAlias, settings.smoothing)
+        assertEquals(androidx.compose.ui.text.FontHinting.Full, settings.hinting)
+        assertEquals(false, settings.subpixelPositioning)
+        assertEquals(true, settings.autoHintingForced)
     }
 
     @Test

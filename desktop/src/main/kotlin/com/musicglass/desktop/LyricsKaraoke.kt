@@ -253,7 +253,7 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
     val grow = if (size == RiffLyricsPage.text) RiffLyricsPage.activeGrow else 1.025f
     val scale = animateFloatAsState(if (active && !motion.reduced) grow else 1f,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "lyric emphasis")
-    BasicText(text, style = style.copy(color = baseColor), onTextLayout = { layout = it },
+    BasicText(text, style = style.copy(color = baseColor, platformStyle = RiffClearType), onTextLayout = { layout = it },
         modifier = modifier.fillMaxWidth()
             // Owner, 22 November 2026: the current line grows from its start, so every line wraps that much short of
             // the column's edge; grown, the current line's last words no longer run off it. Every line wraps the same

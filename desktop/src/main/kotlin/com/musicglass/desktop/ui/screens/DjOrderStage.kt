@@ -29,7 +29,7 @@ internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
     fun act(action:DjAction)=dispatch(DesktopCommand.Dj(action))
     val frame=if(embedded)Modifier.fillMaxWidth().padding(top=RiffSpace.item)
         else Modifier.widthIn(max=RiffDesktop.dialogWidth).fillMaxWidth().heightIn(max=RiffDesktop.dialogMaximumHeight+RiffSpace.screenEdge*4)
-            .background(RiffColors.ink).padding(RiffSpace.screenEdge)
+            .riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.panelRadius),readPage=true).padding(RiffSpace.screenEdge)
     Column(frame.testTag("dj_order"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
         if(!embedded)RiffText("DJ order",style=RiffText.sectionHeading,color=RiffColors.white)
         // Each chip as wide as its label: three equal thirds cut "Wind down" short in the player's column.

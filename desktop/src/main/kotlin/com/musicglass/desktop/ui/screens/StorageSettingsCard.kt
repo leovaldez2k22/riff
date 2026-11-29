@@ -346,8 +346,7 @@ private fun StorageDivider() {
 private fun InlineConfirmBanner(prompt: String, confirmLabel: String, onConfirm: () -> Unit, onCancel: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(RiffRadius.card))
-            .background(RiffColors.white.copy(alpha = 0.06f))
+            .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card))
             .padding(RiffSpace.block),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.item),
     ) {
