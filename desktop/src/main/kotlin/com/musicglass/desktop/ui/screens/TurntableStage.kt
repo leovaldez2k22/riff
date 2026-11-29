@@ -41,16 +41,21 @@ internal data class BlendPartner(val song: SongItem, val incoming: Boolean, val 
 internal val LocalSongShapes = staticCompositionLocalOf<((SongItem) -> SongShape?)?> { null }
 
 @Composable
-internal fun rememberSongShape(track: SongItem?): SongShape? {
+internal fun rememberSongShape(track: SongItem?, active: Boolean = true): SongShape? {
     LocalSongShapes.current?.let { given -> return track?.let(given) }
     val key = remember(track?.playbackSource) { track?.playbackSource?.let(::songShapeKey) }
-    return produceState<SongShape?>(null, key) {
+    return produceState<SongShape?>(null, key, active) {
         if (key == null) return@produceState
         val store = SongShapeStore(java.io.File(DesktopPaths.root, "song-shapes"))
-        while (true) {
-            val shape = withContext(Dispatchers.IO) { store.read(key) }
-            if (shape != null) { value = shape; break }
+        val initial = withContext(Dispatchers.IO) { store.read(key) }
+        if (initial != null || !active) {
+            value = initial
+            return@produceState
+        }
+        repeat(30) {
             delay(RiffTurntable.shapePollMs)
+            val shape = withContext(Dispatchers.IO) { store.read(key) }
+            if (shape != null) { value = shape; return@produceState }
         }
     }.value
 }

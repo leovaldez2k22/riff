@@ -1205,11 +1205,11 @@ internal fun RiffPlayerHost(
         content()
         if (present && inMain) {
             // Part 2 (owner, 19 November): the song's shape, and the other song while Automix blends the two.
-            val shape = rememberSongShape(snapshot.currentTrack.takeIf { output == null })
+            val shape = rememberSongShape(snapshot.currentTrack.takeIf { output == null }, active = snapshot.isPlaying)
             val entries = snapshot.queueEntries
             val partnerEntry = snapshot.secondaryEntryId?.takeIf { it != snapshot.currentEntryId }
                 ?.let { id -> entries.firstOrNull { it.queueId == id } }
-            val partnerShape = rememberSongShape(partnerEntry?.song)
+            val partnerShape = rememberSongShape(partnerEntry?.song, active = snapshot.isPlaying)
             val partner = partnerEntry?.takeIf { output == null }?.let { entry ->
                 BlendPartner(entry.song, entries.indexOf(entry) > entries.indexOfFirst { it.queueId == snapshot.currentEntryId },
                     partnerShape, blendLengthMs = snapshot.blendLengthMs.toLong())

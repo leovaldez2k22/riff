@@ -167,4 +167,16 @@ class DownloadsPageTest {
         r.settle()
         assertTrue(r.calls.any { it == DesktopCommand.UndoDownloadRemoval }, "Undo dispatches: ${r.calls}")
     }
+
+    @Test fun searchMissShowsFilterEmptyStateWithClearActionAndNoDuplicateRowPlayTarget() = withPage(search = "NoSuchTrackXYZ") { r ->
+        r.settle()
+        assertTrue(r.text("No matching downloads") != null, "filter miss should show matching empty state: ${r.scene.renderedText()}")
+        assertTrue(r.text("No downloads yet") == null, "filter miss must not say No downloads yet")
+        val clear = r.text("Clear filters") ?: error("Clear filters button missing: ${r.scene.renderedText()}")
+        r.click(clear)
+        r.settle()
+        assertTrue(r.text(tracks[0].title) != null, "clearing filters restores downloads")
+        val playTargets = r.tagged("download_row").count { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.contains("Play ${tracks[0].title}") == true }
+        assertTrue(playTargets == 1, "each download row should expose a single clickable play target")
+    }
 }
