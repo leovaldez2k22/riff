@@ -162,15 +162,18 @@ class DesktopSyncStoreTest {
             var privacy = PrivacyPreferences(saveHistory = true, retentionDays = 90)
             val bridge = object : DesktopSyncHostBridge {
                 override fun recentSearches(scope: String): List<String> = searches[scope].orEmpty()
-                override fun applySearch(scope: String, query: String) {
+                override fun applySearch(scope: String, query: String): Boolean {
                     searches.getOrPut(scope) { mutableListOf() }.add(query)
+                    return true
                 }
-                override fun removeSearch(scope: String, queryLower: String) {
+                override fun removeSearch(scope: String, queryLower: String): Boolean {
                     searches[scope]?.removeIf { it.lowercase() == queryLower }
+                    return true
                 }
                 override fun historyPrivacy(): PrivacyPreferences = privacy
-                override fun applyHistoryPrivacy(enabled: Boolean, retentionDays: Int?) {
+                override fun applyHistoryPrivacy(enabled: Boolean, retentionDays: Int?): Boolean {
                     privacy = privacy.copy(saveHistory = enabled, retentionDays = retentionDays ?: privacy.retentionDays)
+                    return true
                 }
             }
             // Pre-existing desktop data before first sync.

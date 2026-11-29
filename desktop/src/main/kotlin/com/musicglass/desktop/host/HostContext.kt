@@ -336,6 +336,9 @@ internal class HostContext(
     internal fun dropTrack(videoId:String)=queue.dropTrack(videoId)
     internal var scrobbling:DesktopScrobbling?=null
     internal val wifiSync:com.musicglass.desktop.sync.DesktopWifiSyncController = com.musicglass.desktop.sync.DesktopWifiSyncController(directory)
+    internal val wifiSyncIo: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "riff-wifi-sync-io").apply { isDaemon = true }
+    }
     internal val playlistImports=PlaylistImportController(this)
     private val libraryCommands = LibraryCommands(this)
     internal val moodPhotos by lazy{DailyMoodPhotos(File(directory,"mood-photos"))}
@@ -477,44 +480,39 @@ internal class HostContext(
                 val syncBridge = object : com.musicglass.desktop.sync.DesktopSyncHostBridge {
                     override fun extraScopes(): Collection<String> = listOf(accounts.token.value.scope)
                     override fun speedDialPins(): List<ProviderHomeCard> = snapshot.speedDialPins
-                    override fun applyPin(card: ProviderHomeCard) { enqueue { if (snapshot.running) runCatching { handle(DesktopCommand.PinHomeCard(card, true)) } } }
-                    override fun removePin(key: String) {
-                        enqueue {
-                            if (snapshot.running) {
-                                snapshot.speedDialPins.firstOrNull { it.key() == key }?.let { card ->
-                                    runCatching { handle(DesktopCommand.PinHomeCard(card, false)) }
-                                }
-                            }
-                        }
+                    override fun applyPin(card: ProviderHomeCard): Boolean = enqueueAndAwait {
+                        if (!snapshot.running) return@enqueueAndAwait false
+                        runCatching { handle(DesktopCommand.PinHomeCard(card, true)); true }.getOrDefault(false)
+                    }
+                    override fun removePin(key: String): Boolean = enqueueAndAwait {
+                        if (!snapshot.running) return@enqueueAndAwait false
+                        val card = snapshot.speedDialPins.firstOrNull { it.key() == key } ?: return@enqueueAndAwait true
+                        runCatching { handle(DesktopCommand.PinHomeCard(card, false)); true }.getOrDefault(false)
                     }
                     override fun recentSearches(scope: String): List<String> = snapshot.recentSearches[scope].orEmpty()
-                    override fun applySearch(scope: String, query: String) {
-                        enqueue {
-                            if (snapshot.running) {
-                                val existing = snapshot.recentSearches[scope].orEmpty().filterNot { it.equals(query, ignoreCase = true) }
-                                val updated = (listOf(query) + existing).take(20)
-                                mutableState.value = snapshot.copy(recentSearches = snapshot.recentSearches + (scope to updated))
-                                persist(snapshot)
-                            }
-                        }
+                    override fun applySearch(scope: String, query: String): Boolean = enqueueAndAwait {
+                        if (!snapshot.running) return@enqueueAndAwait false
+                        val existing = snapshot.recentSearches[scope].orEmpty().filterNot { it.equals(query, ignoreCase = true) }
+                        val updated = (listOf(query) + existing).take(20)
+                        mutableState.value = snapshot.copy(recentSearches = snapshot.recentSearches + (scope to updated))
+                        persist(snapshot)
+                        true
                     }
-                    override fun removeSearch(scope: String, queryLower: String) {
-                        enqueue {
-                            if (snapshot.running) {
-                                val updated = snapshot.recentSearches[scope].orEmpty().filterNot { it.lowercase() == queryLower }
-                                mutableState.value = snapshot.copy(recentSearches = snapshot.recentSearches + (scope to updated))
-                                persist(snapshot)
-                            }
-                        }
+                    override fun removeSearch(scope: String, queryLower: String): Boolean = enqueueAndAwait {
+                        if (!snapshot.running) return@enqueueAndAwait false
+                        val updated = snapshot.recentSearches[scope].orEmpty().filterNot { it.lowercase() == queryLower }
+                        mutableState.value = snapshot.copy(recentSearches = snapshot.recentSearches + (scope to updated))
+                        persist(snapshot)
+                        true
                     }
                     override fun historyPrivacy(): PrivacyPreferences = snapshot.historyPrivacy
-                    override fun applyHistoryPrivacy(enabled: Boolean, retentionDays: Int?) {
-                        enqueue {
-                            if (snapshot.running) {
-                                val days = retentionDays ?: snapshot.historyPrivacy.retentionDays
-                                handle(DesktopCommand.SetHistoryPrivacy(snapshot.historyPrivacy.copy(saveHistory = enabled, retentionDays = days)))
-                            }
-                        }
+                    override fun applyHistoryPrivacy(enabled: Boolean, retentionDays: Int?): Boolean = enqueueAndAwait {
+                        if (!snapshot.running) return@enqueueAndAwait false
+                        val days = retentionDays ?: snapshot.historyPrivacy.retentionDays
+                        runCatching {
+                            handle(DesktopCommand.SetHistoryPrivacy(snapshot.historyPrivacy.copy(saveHistory = enabled, retentionDays = days)))
+                            true
+                        }.getOrDefault(false)
                     }
                     override fun onRecordsApplied(records: List<com.musicglass.sync.SyncRecord>) {
                         enqueue {
@@ -898,6 +896,32 @@ internal class HostContext(
         try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.asPresented().currentTrack.id))refreshSavedState() } catch(t:Exception) {
             mutableState.value=snapshot.copy(busy=false,notificationMessage="${t.message?.take(220) ?: t.javaClass.simpleName}")
         } } } } catch(_:java.util.concurrent.RejectedExecutionException) { }
+    }
+    /** Runs [action] on the host actor and waits for it to commit (used by sync so records land before ack). */
+    internal fun enqueueAndAwait(timeoutMs: Long = 2_000L, action: () -> Boolean): Boolean {
+        if (Thread.holdsLock(guard)) return runCatching(action).getOrDefault(false)
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val result = java.util.concurrent.atomic.AtomicBoolean(false)
+        try {
+            executor.execute {
+                synchronized(guard) {
+                    try {
+                        result.set(action())
+                        followSnapshot()
+                        if (snapshot.running && library != null && (savedStateDirty || savedStateFor != snapshot.asPresented().currentTrack.id)) {
+                            refreshSavedState()
+                        }
+                    } catch (t: Exception) {
+                        mutableState.value = snapshot.copy(busy = false, notificationMessage = "${t.message?.take(220) ?: t.javaClass.simpleName}")
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            return false
+        }
+        return latch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) && result.get()
     }
     /**
      * PLAN.md Task 2.14: the current track's saved state is read from SQLite only when the track changes or the library
@@ -1499,6 +1523,7 @@ internal class HostContext(
             musicCatalog.close()
             accountRuntime.close()
             wifiSync.close()
+            wifiSyncIo.shutdown()
             scrobbling?.close()
             downloadedLyrics?.close();downloadedLyrics=null
             (lyricsLookup as? AutoCloseable)?.close()

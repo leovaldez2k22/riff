@@ -70,6 +70,8 @@ class SqliteLibraryRepository(
             statement.execute("CREATE INDEX IF NOT EXISTS artist_scope_name ON artist(scope,name COLLATE NOCASE,id)")
             statement.execute("CREATE INDEX IF NOT EXISTS album_scope_artist ON album(scope,artist_id,title COLLATE NOCASE,id)")
             statement.execute("CREATE INDEX IF NOT EXISTS encore_repeat ON encore_daily(kind,day,key,scope,plays,title)")
+            statement.execute("CREATE TABLE IF NOT EXISTS sync_seq(next INTEGER NOT NULL)")
+            statement.execute("INSERT INTO sync_seq(next) SELECT COALESCE(MAX(seq), 0) + 1 FROM sync_change_log WHERE NOT EXISTS(SELECT 1 FROM sync_seq)")
             statement.execute("CREATE VIRTUAL TABLE IF NOT EXISTS lyrics_phrase_fts USING fts5(scope UNINDEXED,track UNINDEXED,tokens,detail=none)")
             if(!complete){
                 statement.execute("DROP TRIGGER IF EXISTS track_ai")

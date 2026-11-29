@@ -22,21 +22,46 @@ internal class ShellCommands(private val host: HostContext) {
                     val action = command.action
                     when (action) {
                         is com.musicglass.desktop.sync.WifiSyncAction.HandOffToPhone -> {
-                            if (!wifiSync.handOffToPhone(action.phoneId)) {
-                                mutableState.value = snapshot.copy(notificationMessage = "Choose a song that can be played on the phone.")
+                            runCatching {
+                                wifiSyncIo.execute {
+                                    if (!wifiSync.handOffToPhone(action.phoneId)) {
+                                        enqueue {
+                                            if (snapshot.running) {
+                                                mutableState.value = snapshot.copy(notificationMessage = "Choose a song that can be played on the phone.")
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         is com.musicglass.desktop.sync.WifiSyncAction.ProjectLyricsToPhone -> {
                             val phoneName = snapshot.wifiSync.pairedPhones.firstOrNull { it.id == action.phoneId }?.name ?: "phone"
-                            if (projectLyricsToPhone(action.phoneId)) {
-                                mutableState.value = snapshot.copy(notificationMessage = "Projecting lyrics to $phoneName")
-                            } else {
-                                mutableState.value = snapshot.copy(notificationMessage = "Choose a song that can project lyrics to $phoneName.")
+                            runCatching {
+                                wifiSyncIo.execute {
+                                    val projected = projectLyricsToPhone(action.phoneId)
+                                    enqueue {
+                                        if (!snapshot.running) return@enqueue
+                                        mutableState.value = snapshot.copy(
+                                            notificationMessage = if (projected) {
+                                                "Projecting lyrics to $phoneName"
+                                            } else {
+                                                "Choose a song that can project lyrics to $phoneName."
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
-                        else -> wifiSync.handle(action)
+                        com.musicglass.desktop.sync.WifiSyncAction.DismissFirewallPrompt,
+                        com.musicglass.desktop.sync.WifiSyncAction.DismissNotice -> {
+                            wifiSync.handle(action)
+                            mutableState.value = snapshot.copy(wifiSync = wifiSync.state.value)
+                        }
+                        else -> runCatching {
+                            // Keep sync network, backup writes, and socket operations off the host actor guard lock.
+                            wifiSyncIo.execute { wifiSync.handle(action) }
+                        }
                     }
-                    mutableState.value = snapshot.copy(wifiSync = wifiSync.state.value)
                 }
                 DesktopCommand.RefreshPage -> when (snapshot.currentRoute) {
                     WorkspaceRoute.Home -> homeFeed.load(null)

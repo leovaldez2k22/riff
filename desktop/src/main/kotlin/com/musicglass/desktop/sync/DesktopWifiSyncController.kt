@@ -329,17 +329,23 @@ internal class DesktopWifiSyncController(
         val store = syncStore
         if (store != null) {
             store.refresh(clock())
-            val pending = store.changesSince(store.cursor(phoneId), 10_000).records
-            runCatching { session.push() }
-            if (pending.isNotEmpty()) {
-                phones.recordSynced(
-                    phoneId,
-                    sent = pending.size,
-                    taken = 0,
-                    summary = desktopSyncChangeSummary(pending.size, 0, pending.map { it.kind }),
-                )
-            } else {
+            val beforeCursor = store.cursor(phoneId)
+            val pending = store.changesSince(beforeCursor, 1).records
+            val pushed = runCatching { session.push(); true }.getOrElse { error ->
+                phones.recordError(phoneId, wifiSyncProblemText(error))
+                synchronized(lock) { publishLocked() }
+                return false
+            }
+            if (!pushed) return false
+            if (pending.isEmpty()) {
                 phones.recordSynced(phoneId, 0, 0, desktopSyncChangeSummary(0, 0))
+            } else {
+                // Wait briefly for in-flight batches to be acknowledged so callers see settled progress;
+                // actual acknowledged sent counts are recorded by SyncPeerHandler.onSent on each ack.
+                val deadline = System.currentTimeMillis() + 5_000L
+                while (session.open && !session.settled(100L) && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(25L)
+                }
             }
             val activeRecords = store.allActiveRecords()
             if (activeRecords.isNotEmpty()) {
@@ -553,17 +559,40 @@ internal class DesktopWifiSyncController(
             }
             val canSync = phones.canSync(peer.id)
             val activeStore = if (canSync) syncStore?.also { it.refresh(clock()) } else null
-            val beforeCursor = activeStore?.cursor(peer.id) ?: 0L
+            val sessionSent = java.util.concurrent.atomic.AtomicInteger(0)
+            val sessionTaken = java.util.concurrent.atomic.AtomicInteger(0)
+            val sessionKinds = Collections.synchronizedList(mutableListOf<String>())
             val handler = object : SyncPeerHandler {
-                override fun onSynced(applied: List<SyncRecord>) {
-                    val sent = activeStore?.let { s ->
-                        if (s.cursor(peer.id) > beforeCursor) 1 else 0
-                    } ?: 0
+                override fun onSent(count: Int, kinds: List<String>) {
+                    val sentNow = sessionSent.addAndGet(count)
+                    val takenNow = sessionTaken.get()
+                    sessionKinds.addAll(kinds)
                     phones.recordSynced(
                         peer.id,
-                        sent = sent,
-                        taken = applied.size,
-                        summary = desktopSyncChangeSummary(sent, applied.size, applied.map { it.kind }),
+                        sent = sentNow,
+                        taken = takenNow,
+                        summary = desktopSyncChangeSummary(sentNow, takenNow, ArrayList(sessionKinds)),
+                    )
+                    if (activeStore != null) {
+                        val seen = deletionsSeenBy(activeStore, phones.list().map { it.id })
+                        if (seen > 0L) activeStore.pruneDeleted(seen)
+                        runCatching {
+                            backups.writeBackup(peer.id, activeStore.allActiveRecords(), todayProvider())
+                        }
+                    }
+                    delegate?.onSent(count, kinds)
+                    synchronized(lock) { publishLocked() }
+                }
+
+                override fun onSynced(applied: List<SyncRecord>) {
+                    val sentNow = sessionSent.get()
+                    val takenNow = sessionTaken.addAndGet(applied.size)
+                    sessionKinds.addAll(applied.map { it.kind })
+                    phones.recordSynced(
+                        peer.id,
+                        sent = sentNow,
+                        taken = takenNow,
+                        summary = desktopSyncChangeSummary(sentNow, takenNow, ArrayList(sessionKinds)),
                     )
                     if (activeStore != null) {
                         val seen = deletionsSeenBy(activeStore, phones.list().map { it.id })

@@ -108,10 +108,16 @@ class SecureChannel internal constructor(private val sendKey: ByteArray, private
     private var received = 0L
 
     fun seal(message: SyncMessage): ByteArray = synchronized(this) {
+        val encoded = message.encode()
+        // SHARED-SYNC-10: validate the full sealed size (8-byte sequence + 16-byte GCM tag) before advancing `sent`,
+        // so a rejected oversized message never desynchronizes the channel's frame counter.
+        if (encoded.size + 8 + 16 > SYNC_MAX_FRAME) {
+            throw SyncFailure.BadMessage("${message.type} is too large to seal")
+        }
         val number = ++sent
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(Cipher.ENCRYPT_MODE, SecretKeySpec(sendKey, "AES"), GCMParameterSpec(128, nonce(number))); updateAAD(sendLabel) }
-        ByteBuffer.allocate(8).putLong(number).array() + cipher.doFinal(message.encode())
+        ByteBuffer.allocate(8).putLong(number).array() + cipher.doFinal(encoded)
     }
 
     fun open(frame: ByteArray): SyncMessage = synchronized(this) {

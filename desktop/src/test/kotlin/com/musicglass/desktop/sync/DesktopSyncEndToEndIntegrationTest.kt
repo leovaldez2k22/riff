@@ -5,6 +5,7 @@ import com.musicglass.data.Scopes
 import com.musicglass.data.SqliteLibraryRepository
 import com.musicglass.data.SyncDataBridge
 import com.musicglass.data.TrackRecord
+import com.musicglass.desktop.key
 import com.musicglass.sync.FrameLink
 import com.musicglass.sync.MemorySyncStore
 import com.musicglass.sync.PhoneSync
@@ -36,6 +37,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -85,10 +87,10 @@ class DesktopSyncEndToEndIntegrationTest {
         return link to ws
     }
 
-    private fun waitUntil(timeoutMs: Long = 5_000L, condition: () -> Boolean) {
+    private fun waitUntil(timeoutMs: Long = 5_000L, detail: () -> String = { "" }, condition: () -> Boolean) {
         val deadline = System.nanoTime() + timeoutMs * 1_000_000L
         while (!condition()) {
-            check(System.nanoTime() < deadline) { "Timed out waiting for sync condition" }
+            check(System.nanoTime() < deadline) { "Timed out waiting for sync condition ${detail()}" }
             Thread.sleep(15)
         }
     }
@@ -199,7 +201,16 @@ class DesktopSyncEndToEndIntegrationTest {
                 val plAfterReconnectId = playlists.create(Scopes.GUEST, "After Reconnect")
                 now.addAndGet(1_000L)
                 controller.notifyLocalDataChanged()
-                waitUntil { phoneStore.current(SyncKind.Playlist.key, "guest", plAfterReconnectId)?.deleted == false }
+                val afterRecord = syncStore.current(SyncKind.Playlist.key, "guest", plAfterReconnectId)
+                val serverCursor = syncStore.cursor(phoneId.id)
+                val serverSession2 = controller.activeSession(phoneId.id)
+                waitUntil(detail = {
+                    val s2 = controller.activeSession(phoneId.id)
+                    val pending = syncStore.changesSince(syncStore.cursor(phoneId.id), 20).records.map { "${it.kind}/${it.id}" }
+                    "cursor=${syncStore.cursor(phoneId.id)} pending=$pending serverOpen=${s2?.open} serverSettled=${s2?.settled(0L)} phoneOpen=${phoneSession2.open} phoneSettled=${phoneSession2.settled(0L)} phoneThread=${thread2.state} lastErr=${controller.state.value.pairedPhones.firstOrNull()?.lastError}"
+                }) { phoneStore.current(SyncKind.Playlist.key, "guest", plAfterReconnectId)?.deleted == false }
+                assertNotNull(afterRecord)
+                assertTrue(serverCursor >= 0L && serverSession2 != null)
                 assertNotNull(phoneStore.current(SyncKind.Playlist.key, "guest", plAfterReconnectId))
 
                 phoneSession2.close()
@@ -207,6 +218,50 @@ class DesktopSyncEndToEndIntegrationTest {
             } finally {
                 controller.close()
             }
+        }
+    }
+
+    @Test
+    fun `unapplied host pin is not logged as tombstone and syncNow tracks exact acknowledged count`() {
+        val dir = temp.newFolder("e2e-host-ack")
+        val now = AtomicLong(1_730_000_000_000L)
+        SqliteLibraryRepository(dir).use { db ->
+            val acceptedPins = mutableListOf<com.musicglass.desktop.ProviderHomeCard>()
+            var rejectPins = true
+            val bridge = object : DesktopSyncHostBridge {
+                override fun speedDialPins() = acceptedPins.toList()
+                override fun applyPin(card: com.musicglass.desktop.ProviderHomeCard): Boolean {
+                    if (rejectPins) return false
+                    acceptedPins += card
+                    return true
+                }
+            }
+            val store = DesktopSyncStore(db, "desk-ack", bridge, now::get)
+            // Prime baseline local setting record before testing rejected incoming host pin.
+            store.refresh(now.get())
+            val pinCard = com.musicglass.desktop.ProviderHomeCard(
+                title = "Pin Song",
+                subtitle = "Artist",
+                artworkUrl = null,
+                videoId = "dQw4w9WgXcQ",
+                kind = com.musicglass.desktop.CatalogKind.Song,
+            )
+            val pinId = pinCard.key()
+            val pinBody = DesktopSyncStore.encodePin(pinCard)!!
+            val incomingPin = SyncRecord(SyncKind.Pin.key, "device", pinId, now.get(), "phone-1", false, pinBody)
+
+            // When host rejects/fails applyPin, DesktopSyncStore must NOT log it (avoiding false tombstones on refresh).
+            store.apply(listOf(incomingPin))
+            assertNull(store.current(SyncKind.Pin.key, "device", pinId))
+            assertEquals(0, store.refresh(now.addAndGet(1_000L)))
+
+            // Once host commits synchronously before returning true, the pin is logged and survives refresh without tombstone.
+            rejectPins = false
+            store.apply(listOf(incomingPin))
+            assertEquals(1, acceptedPins.size)
+            assertEquals(false, store.current(SyncKind.Pin.key, "device", pinId)?.deleted)
+            assertEquals(0, store.refresh(now.addAndGet(1_000L)))
+            assertEquals(false, store.current(SyncKind.Pin.key, "device", pinId)?.deleted)
         }
     }
 }

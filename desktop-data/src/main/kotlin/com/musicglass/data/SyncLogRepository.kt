@@ -35,8 +35,22 @@ class SyncLogRepository(private val store: SqliteLibraryRepository) {
         body = rs.getBytes(8) ?: ByteArray(0),
     )
 
-    private fun nextSeqLocked(): Long =
-        store.query("SELECT COALESCE(MAX(seq), 0) FROM sync_change_log") { it.getLong(1) }.single() + 1L
+    /**
+     * C5-01: allocates strictly monotonic sequence numbers from `sync_seq` rather than `MAX(seq) + 1`, so pruning
+     * deleted tombstones can never cause sequence reuse below a peer's cursor.
+     */
+    private fun reserveSeqLocked(count: Int): Long {
+        if (count <= 0) return 0L
+        val current = store.query("SELECT next FROM sync_seq") { it.getLong(1) }.firstOrNull() ?: 1L
+        val maxExisting = store.query("SELECT COALESCE(MAX(seq), 0) FROM sync_change_log") { it.getLong(1) }.single()
+        val first = maxOf(current, maxExisting + 1L)
+        if (store.query("SELECT count(*) FROM sync_seq") { it.getLong(1) }.single() == 0L) {
+            store.execute("INSERT INTO sync_seq(next) VALUES(?)", first + count)
+        } else {
+            store.execute("UPDATE sync_seq SET next = ?", first + count)
+        }
+        return first
+    }
 
     private fun putLocked(row: SyncLogRow, seq: Long) {
         store.execute(
@@ -84,7 +98,7 @@ class SyncLogRepository(private val store: SqliteLibraryRepository) {
     fun apply(rows: List<SyncLogRow>) {
         if (rows.isEmpty()) return
         store.transaction(durable = true) {
-            var seq = nextSeqLocked()
+            var seq = reserveSeqLocked(rows.size)
             rows.forEach { putLocked(it, seq++) }
         }
     }
@@ -127,8 +141,6 @@ class SyncLogRepository(private val store: SqliteLibraryRepository) {
         device: String,
         now: Long,
     ): Int = store.transaction(durable = true) {
-        var seq = nextSeqLocked()
-        var changed = 0
         val known = HashMap<Triple<String, String, String>, Pair<Boolean, ByteArray>>()
         query("SELECT kind, account, id, deleted, body FROM sync_change_log") { rs ->
             val account = rs.getString(2)
@@ -137,26 +149,23 @@ class SyncLogRepository(private val store: SqliteLibraryRepository) {
                     (rs.getInt(4) != 0) to (rs.getBytes(5) ?: ByteArray(0))
             }
         }
+        val toWrite = ArrayList<SyncLogRow>()
         for ((key, body) in snapshot) {
             val existing = known[key]
             if (existing == null || existing.first || !existing.second.contentEquals(body)) {
-                putLocked(
-                    SyncLogRow(key.first, key.second, key.third, 0L, now, device, false, body),
-                    seq++,
-                )
-                changed++
+                toWrite += SyncLogRow(key.first, key.second, key.third, 0L, now, device, false, body)
             }
         }
         for ((key, existing) in known) {
             if (!existing.first && key !in snapshot && key.first != "history") {
-                putLocked(
-                    SyncLogRow(key.first, key.second, key.third, 0L, now, device, true, ByteArray(0)),
-                    seq++,
-                )
-                changed++
+                toWrite += SyncLogRow(key.first, key.second, key.third, 0L, now, device, true, ByteArray(0))
             }
         }
-        changed
+        if (toWrite.isNotEmpty()) {
+            var seq = reserveSeqLocked(toWrite.size)
+            toWrite.forEach { putLocked(it, seq++) }
+        }
+        toWrite.size
     }
 
     fun listHidden(): List<HiddenItemRow> =
