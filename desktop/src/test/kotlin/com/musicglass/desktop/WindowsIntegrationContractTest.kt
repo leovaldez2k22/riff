@@ -73,11 +73,13 @@ class WindowsIntegrationContractTest {
             session.events.emit(MediaRequest(MediaAction.Previous));assertEquals(DesktopCommand.PreviousTrack,commands.last())
             session.events.emit(MediaRequest(MediaAction.Toggle));assertEquals(DesktopCommand.TogglePlayPause,commands.last())
             session.events.emit(MediaRequest(MediaAction.Stop));assertEquals(listOf(DesktopCommand.SetPlaying(false),DesktopCommand.SeekTo(0)),commands.takeLast(2))
-            val publications=session.published.size;delay(300);assertTrue(session.published.size>publications,"Timeline publishes periodically without host changes")
+            val publications=session.published.size;delay(300);assertEquals(publications,session.published.size,"A paused timeline must not republish the same position")
             clock.value=clock.value.copy(epoch=3,positionMs=15000);assertEquals(15000L,session.published.last().positionMs)
             tray.listener.onTogglePlayPause();assertEquals(DesktopCommand.TogglePlayPause,commands.last())
             state.value=state.value.copy(isPlaying=true);assertFalse(power.active,"play intent without confirmed clock must not hold sleep")
-            clock.value=clock.value.copy(playing=true,epoch=1);assertTrue(power.active);assertEquals(OSPlaybackStatus.PLAYING,session.published.last().status)
+            clock.value=clock.value.copy(playing=true,epoch=1,anchorNanos=System.nanoTime());assertTrue(power.active);assertEquals(OSPlaybackStatus.PLAYING,session.published.last().status)
+            val playingPosition=session.published.last().positionMs
+            withTimeout(2_000) { while(session.published.last().positionMs<=playingPosition) delay(20) }
             state.value=state.value.copy(isBuffering=true);assertFalse(power.active)
             state.value=state.value.copy(isBuffering=false,globalShortcutsEnabled=true);assertTrue(power.active);assertEquals(4,keys.keys.size);assertTrue(keys.keys.none {it in 0xb0..0xb3})
             state.value=state.value.copy(running=false);assertFalse(power.active);assertEquals(OSPlaybackStatus.STOPPED,session.published.last().status)

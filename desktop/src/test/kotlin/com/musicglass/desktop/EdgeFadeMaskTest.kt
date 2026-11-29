@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,13 +23,26 @@ import kotlin.test.assertTrue
  */
 class EdgeFadeMaskTest {
     @Test fun playerArtworkBlendsIntoTheSameBackdropOnBothSidesOfTheSplit() = withOffscreenUi { ui ->
+        val strength = mutableFloatStateOf(0f)
         val scene = ImageComposeScene(300, 100, Density(1f), ui) {
             Box(Modifier.fillMaxSize().background(Color.Blue)) {
-                Box(Modifier.size(240.dp, 100.dp).playerArtworkEdgeFade().background(Color.Red))
+                Box(Modifier.size(240.dp, 100.dp).playerArtworkEdgeFade { strength.floatValue }.background(Color.Red))
             }
         }
         try {
-            scene.render(0).use { image ->
+            fun edgeAt(amount: Float, timeNanos: Long): Int {
+                strength.floatValue = amount
+                Snapshot.sendApplyNotifications()
+                return scene.render(timeNanos).use { image ->
+                    Bitmap.makeFromImage(image).use { it.getColor(239, 50) }
+                }
+            }
+            assertEquals(0xFFFF0000.toInt(), edgeAt(0f, 0L), "the flying cover has an opaque edge")
+            val half = edgeAt(.5f, 16_000_000L)
+            assertTrue(((half ushr 16) and 0xff) in 115..140 && (half and 0xff) in 115..140, "the edge fades halfway")
+            strength.floatValue = 1f
+            Snapshot.sendApplyNotifications()
+            scene.render(32_000_000L).use { image ->
                 Bitmap.makeFromImage(image).use { bitmap ->
                     assertEquals(0xFFFF0000.toInt(), bitmap.getColor(150, 50), "the cover starts sharp")
                     val middle = bitmap.getColor(204, 50)

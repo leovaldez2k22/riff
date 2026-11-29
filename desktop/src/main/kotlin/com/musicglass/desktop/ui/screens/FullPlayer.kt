@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -141,6 +142,8 @@ internal fun sleepRemainingLabel(sleep: SleepPlan, now: Long = System.currentTim
 internal fun outputDeviceName(snapshot: HostSnapshot): String =
     snapshot.outputDevices.endpoints.firstOrNull { it.id == snapshot.outputDeviceId }?.name ?: "This PC"
 
+internal data class FullPlayerArtwork(val image: ImageBitmap?, val backdrop: PreparedPlayerBackdrop?)
+
 /**
  * Recovery R4.8: the full player as an overlay, not a route. It is a 9 : 7 split in the artwork's readable colour; the
  * artwork flies from the bar's artwork (M23) while the colour fades in and the right column's groups rise in order. Esc,
@@ -156,19 +159,21 @@ internal fun RiffFullPlayer(
     partnerPosition: State<Long> = remember { mutableStateOf(0L) },
     overlayBackdrop: RiffBackdrop = rememberRiffBackdrop(),
     progressState: State<Float>? = null,
-    warmup: Boolean = false,
+    preparedArtwork: FullPlayerArtwork? = null,
 ) {
     if (state.track.id.isBlank()) return
     // Owner, 22 November 2026: the format line says what is playing, as on the phone. The engine knows it a moment
     // after a song opens, so the player asks until it has this entry's line.
     val known = state.formatLine != null
-    LaunchedEffect(state.entryId, known, warmup) {
-        if (warmup || known || state.entryId == null) return@LaunchedEffect
+    LaunchedEffect(state.entryId, known) {
+        if (known || state.entryId == null) return@LaunchedEffect
         repeat(AUDIO_FORMAT_TRIES) { dispatch(DesktopCommand.ReadAudioFormat); kotlinx.coroutines.delay(AUDIO_FORMAT_POLL_MS) }
     }
     val motion = LocalMotionPolicy.current
-    val artwork = state.artwork ?: rememberTrackArtworkBitmap(state.track)
-    val preparedBackdrop = rememberPreparedPlayerBackdrop(artwork)
+    val artwork = if (preparedArtwork == null) state.artwork ?: rememberTrackArtworkBitmap(state.track)
+        else preparedArtwork.image
+    val preparedBackdrop = if (preparedArtwork == null) rememberPreparedPlayerBackdrop(artwork)
+        else preparedArtwork.backdrop
     val blurredArtwork = preparedBackdrop?.blurred
     val edgeLight = preparedBackdrop?.edgeLightness ?: 0f
     val coverOpacity = rememberTrackArtworkOpacity(artwork)
@@ -184,18 +189,16 @@ internal fun RiffFullPlayer(
     val activeProgress = progressState ?: fallbackProgress
     // M23/M24: reduced motion is a plain cross-fade; otherwise read progress only in draw/graphicsLayer for 120fps.
     val carry: () -> Float = { if (motion.reduced) 1f else activeProgress.value.coerceIn(0f, 1f) }
-    // Flips once when the open/close flight lands so heavy per-frame offscreen FBOs (Kyant backdrop recording,
-    // turntable spin/bitmaps) stay bypassed while the artwork is flying. During invisible warmup, keep settled=true
-    // so Skia compiles every settled shader and pools the full-size backdrop textures before Open #1.
-    val settled by remember(warmup, motion.reduced, activeProgress) {
-        derivedStateOf { warmup || motion.reduced || activeProgress.value >= 0.995f }
+    // Only record the glass backdrop once the open transition has landed.
+    val settled by remember(motion.reduced, activeProgress) {
+        derivedStateOf { motion.reduced || activeProgress.value >= 0.995f }
     }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     var square by remember { mutableStateOf(Rect.Zero) }
     var menuOpen by remember { mutableStateOf(false) }
     var menuAnchor by remember { mutableStateOf(Rect.Zero) }
     var addingTo by remember { mutableStateOf(false) }
-    LaunchedEffect(warmup) { if (!warmup) focus.requestFocus() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
 
     // Owner fix 4 + 24 Nov 2026: the player provides its own backdrop for the ENTIRE overlay — including popups,
     // menus, tool dialogs, and glass controls inside them — so nothing over Full Player ever bends the Home screen.
@@ -204,13 +207,9 @@ internal fun RiffFullPlayer(
         LocalRiffBackdrop provides overlayBackdrop,
         LocalPageBackdrop provides overlayBackdrop,
     ) {
-        val rootModifier = if (warmup) {
-            modifier.fillMaxSize()
-        } else {
-            modifier.fillMaxSize().blockInputBehind().onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onClose(); true } else false
-            }.focusRequester(focus).focusable()
-        }
+        val rootModifier = modifier.fillMaxSize().blockInputBehind().onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onClose(); true } else false
+        }.focusRequester(focus).focusable()
         Box(rootModifier) {
             BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.boundsInWindow().topLeft }) {
                 val coverWidth = playerCoverWidth(maxWidth.value, maxHeight.value)?.let { androidx.compose.ui.unit.Dp(it) }
@@ -261,7 +260,7 @@ internal fun RiffFullPlayer(
                         }
                         .semantics { contentDescription = "Player artwork" }
                         .then(if (stacked) Modifier else Modifier.playerArtworkEdgeFade {
-                            if (warmup || motion.reduced) 1f else motionRamp(carry(), 0.60f, 1f)
+                            if (motion.reduced) 1f else motionRamp(carry(), 0.60f, 1f)
                         })
                         .paintTrackArtwork(artwork, coverOpacity, targetTone))
                 }
@@ -319,23 +318,21 @@ internal fun RiffFullPlayer(
                 }
                 }
             }
-            if (!warmup) {
-                PlayerSongMenuOverlay(
-                    song = state.track,
-                    menuOpen = menuOpen,
-                    menuAnchor = menuAnchor,
-                    onDismissMenu = { menuOpen = false },
-                    dispatch = dispatch,
-                    remoteName = state.remoteName,
-                    sleepText = state.sleepText,
-                    showStatsForNerds = state.showStatsForNerds,
-                    placement = PopupPlacement.End,
-                    clearPlayerBar = false,
-                    onNavigateAway = onClose,
-                    externalAddingTo = addingTo,
-                    onDismissExternalAddingTo = { addingTo = false },
-                )
-            }
+            PlayerSongMenuOverlay(
+                song = state.track,
+                menuOpen = menuOpen,
+                menuAnchor = menuAnchor,
+                onDismissMenu = { menuOpen = false },
+                dispatch = dispatch,
+                remoteName = state.remoteName,
+                sleepText = state.sleepText,
+                showStatsForNerds = state.showStatsForNerds,
+                placement = PopupPlacement.End,
+                clearPlayerBar = false,
+                onNavigateAway = onClose,
+                externalAddingTo = addingTo,
+                onDismissExternalAddingTo = { addingTo = false },
+            )
         }
     }
 }
@@ -1213,32 +1210,26 @@ private fun RiffMenuGroupLabel(text: String, compact: Boolean = false) {
 
 /** Feather only the sharp cover; the blurred artwork stays continuous underneath it. [strength] eases 0 -> 1 cleanly. */
 internal fun Modifier.playerArtworkEdgeFade(strength: () -> Float = { 1f }): Modifier =
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithCache {
-            val fadeStart = size.width * (1f - RiffImmersive.sideFade)
-            val fadeWidth = (size.width - fadeStart).coerceAtLeast(1f)
-            val fullStops = Array(EDGE_FADE_STOPS) { index ->
-                val x = index / (EDGE_FADE_STOPS - 1f)
-                x to Color.Black.copy(alpha = smoothFade(x))
-            }
-            val fullMask = Brush.horizontalGradient(*fullStops, startX = fadeStart, endX = size.width)
-            onDrawWithContent {
-                drawContent()
-                val s = strength().coerceIn(0f, 1f)
-                if (s <= 0.001f) return@onDrawWithContent
-                val mask = if (s >= 0.999f) {
-                    fullMask
-                } else {
-                    val easedStops = Array(EDGE_FADE_STOPS) { index ->
-                        val x = index / (EDGE_FADE_STOPS - 1f)
-                        val a = 1f - s * (1f - smoothFade(x))
-                        x to Color.Black.copy(alpha = a)
-                    }
-                    Brush.horizontalGradient(*easedStops, startX = fadeStart, endX = size.width)
-                }
-                drawRect(mask, topLeft = Offset(fadeStart, 0f), size = Size(fadeWidth, size.height), blendMode = BlendMode.DstIn)
+    graphicsLayer {
+        // The flying cover can draw directly until its edge actually starts fading.
+        compositingStrategy = if (strength() > 0.001f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    }.drawWithCache {
+        val fadeStart = size.width * (1f - RiffImmersive.sideFade)
+        val fadeWidth = (size.width - fadeStart).coerceAtLeast(1f)
+        val stops = Array(EDGE_FADE_STOPS) { index ->
+            val x = index / (EDGE_FADE_STOPS - 1f)
+            x to Color.Black.copy(alpha = 1f - smoothFade(x))
+        }
+        val mask = Brush.horizontalGradient(*stops, startX = fadeStart, endX = size.width)
+        onDrawWithContent {
+            drawContent()
+            val amount = strength().coerceIn(0f, 1f)
+            if (amount > 0.001f) {
+                drawRect(mask, topLeft = Offset(fadeStart, 0f), size = Size(fadeWidth, size.height),
+                    alpha = amount, blendMode = BlendMode.DstOut)
             }
         }
+    }
 
 /** The artwork rect at [progress]: the bar's on 0, the player's square on 1, interpolated between (M23). */
 internal fun playerArtworkRect(from: Rect, to: Rect, progress: Float): Rect {
@@ -1270,31 +1261,20 @@ internal fun RiffPlayerHost(
     val projected = snapshot.projectedPhoneOutput()?.takeIf { snapshot.playerPanel == PlayerPanel.Lyrics }
     val output = projected ?: snapshot.remotePhoneOutput()
     val playerPosition = rememberRemotePhonePosition(output, snapshot.remoteSeek, position)
-    // Pre-warm the current song's blurred backdrop off-thread while closed so opening the player has 0ms frame-0 stall.
-    val prewarmTrack = (output?.track ?: snapshot.currentTrack).takeIf { inMain && it.id.isNotBlank() }
-    val prewarmArtwork = prewarmTrack?.let { rememberTrackArtworkBitmap(it) }
-    val prewarmBackdrop = rememberPreparedPlayerBackdrop(prewarmArtwork)
-    // One-shot idle warm-up after startup settles: preloads Full Player / Turntable / Icon classes off-thread and
-    // mounts the real RiffFullPlayer invisibly (alpha = 0f, non-focusable, non-interactive) for 3 frames so the JVM
-    // JIT, Compose slot tables, large Display font atlases, and Skia GPU shaders + FBO pools are 100% warm BEFORE Open #1.
-    var shaderWarmupActive by remember { mutableStateOf(false) }
+    // Share the actual cover and its preparation across opens, including when an open races the decode.
+    val playerTrack = (output?.track ?: snapshot.currentTrack).takeIf { inMain && it.id.isNotBlank() }
+    val artwork = playerTrack?.let { rememberTrackArtworkBitmap(it) }
+    val backdrop = rememberPreparedPlayerBackdrop(artwork)
+    val preparedArtwork = remember(artwork, backdrop) { FullPlayerArtwork(artwork, backdrop) }
     LaunchedEffect(inMain) {
-        if (!inMain || FullPlayerWarmupState.warmed) return@LaunchedEffect
-        kotlinx.coroutines.delay(650)
+        if (!inMain) return@LaunchedEffect
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             prewarmTurntableRuntime()
-            // Touch lazy icon vectors used only inside Full Player so first open never builds SVG paths on UI thread.
             listOf(
                 RiffIcons.ArrowDown, RiffIcons.Mini, RiffIcons.SpeakerNotes, RiffIcons.ListBulleted,
                 RiffIcons.Computer, RiffIcons.Phone, RiffIcons.Shuffle, RiffIcons.Repeat, RiffIcons.RepeatOne, RiffIcons.More,
             )
         }
-        if (!present) {
-            shaderWarmupActive = true
-            repeat(3) { withFrameNanos {} }
-            shaderWarmupActive = false
-        }
-        FullPlayerWarmupState.warmed = true
     }
     LaunchedEffect(open, inMain, motion.reduced) {
         if (open) {
@@ -1330,44 +1310,7 @@ internal fun RiffPlayerHost(
     // Keep the underlying workspace completely static during the player open/close flight (never wrap the entire
     // shell in an alpha<1f graphicsLayer, which forces a full-window offscreen FBO re-rasterization on every frame).
     CompositionLocalProvider(LocalPlayerBarArtwork provides barArtwork, LocalPlayerCover provides coverState) {
-        Box(Modifier.fillMaxSize()) {
-            content()
-            if (shaderWarmupActive && !present && inMain) {
-                // Invisible 3-frame full warm-up pass exercises the real RiffFullPlayer tree (PlayerColumn, Turntable,
-                // PlayerTimeline, Display font glyphs, playerUnifiedBackdrop, playerArtworkEdgeFade, and overlayBackdrop
-                // Kyant shaders) while idle so Open #1 matches Open #2 in smoothness.
-                val warmupState = remember(snapshot.currentTrack, prewarmArtwork) {
-                    val base = fullPlayerState(snapshot, null, includeProjected = true)
-                    val track = base.track.takeIf { it.id.isNotBlank() } ?: FullPlayerWarmupState.dummyTrack
-                    base.copy(track = track, artwork = prewarmArtwork, playing = false)
-                }
-                val warmupPos = remember { mutableLongStateOf(0L) }
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0f }) {
-                    RiffFullPlayer(
-                        state = warmupState,
-                        position = warmupPos,
-                        progress = 1f,
-                        onClose = {},
-                        dispatch = {},
-                        onSeek = {},
-                        onTogglePlay = {},
-                        onNext = {},
-                        onPrevious = {},
-                        onToggleShuffle = {},
-                        onToggleRepeat = {},
-                        onVolume = {},
-                        onLike = {},
-                        onLyrics = {},
-                        onQueue = {},
-                        onMiniPlayer = {},
-                        panel = PlayerPanel.Controls,
-                        onPanel = {},
-                        overlayBackdrop = overlayBackdrop,
-                        warmup = true,
-                    )
-                }
-            }
-        }
+        Box(Modifier.fillMaxSize()) { content() }
         if (present && inMain) {
             // Part 2 (owner, 19 November): the song's shape, and the other song while Automix blends the two.
             val shape = rememberSongShape(snapshot.currentTrack.takeIf { output == null }, active = snapshot.isPlaying)
@@ -1405,7 +1348,7 @@ internal fun RiffPlayerHost(
                 onMiniPlayer = { dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact)) },
                 modifier = modifier, panel = snapshot.playerPanel,
                 onPanel = { dispatch(DesktopCommand.SetPlayerPanel(it)) },
-                overlayBackdrop = overlayBackdrop)
+                overlayBackdrop = overlayBackdrop, preparedArtwork = preparedArtwork)
             CompositionLocalProvider(
                 LocalRiffBackdrop provides overlayBackdrop,
                 LocalPageBackdrop provides overlayBackdrop,
@@ -1431,11 +1374,6 @@ internal fun Modifier.playerCornerButton(): Modifier =
     shadow(RiffImmersive.buttonShadow, CircleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(CircleShape)
         .riffGlass(RiffGlassRole.Pill, CircleShape, tint = Color.Black.copy(alpha = RiffImmersive.buttonHalo))
-
-private object FullPlayerWarmupState {
-    @Volatile var warmed: Boolean = false
-    val dummyTrack: SongItem = EmptyDesktopTrack.copy(id = "__riff_warmup__", title = "Riff", artist = "Warmup", durationMs = 180_000L)
-}
 
 private const val AUDIO_FORMAT_TRIES = 20
 private const val AUDIO_FORMAT_POLL_MS = 1_500L

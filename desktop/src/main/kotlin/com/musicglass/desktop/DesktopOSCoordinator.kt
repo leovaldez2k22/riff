@@ -26,6 +26,10 @@ internal class DesktopOSCoordinator(
     private var shortcutSetting: Boolean?=null
     private var lastPower: Boolean?=null
     private var lastIconSpec: Pair<IconDesign, AccentPreset>? = null
+    private var lastMediaSnapshot: WindowsMediaSnapshot? = null
+    private var lastTrayState: TrayState? = null
+    private var lastTooltip: String? = null
+    private var lastPlaybackStatus: OSPlaybackStatus? = null
     private var closed=false
     val commandRouter=MediaCommandRouter(::route)
     init {
@@ -86,12 +90,26 @@ internal class DesktopOSCoordinator(
             value.currentTrack.durationMs.coerceAtLeast(0),(if(anchor.entryId==value.currentEntryId)anchor.positionAt(System.nanoTime()) else value.playbackPositionMs).coerceAtLeast(0),playback,
             value.isBuffering,hasTrack&&value.currentTrack.durationMs>0,value.queueEntries.size>1,value.queueEntries.size>1,gen,
             value.isShuffle,when(value.repeatMode){RepeatMode.Off->0;RepeatMode.One->1;RepeatMode.All->2})
-        session.publish(snapshot)
-        tray.updatePlaybackStatus(playback)
-        tray.updateTooltip(trayTooltip(if(hasTrack) snapshot.title else "", snapshot.artist))
-        tray.updateTrayState(TrayState(if(hasTrack) value.currentTrack.title else "", value.currentTrack.artist,
+        if (lastMediaSnapshot != snapshot) {
+            lastMediaSnapshot = snapshot
+            session.publish(snapshot)
+        }
+        if (lastPlaybackStatus != playback) {
+            lastPlaybackStatus = playback
+            tray.updatePlaybackStatus(playback)
+        }
+        val tooltip = trayTooltip(if (hasTrack) snapshot.title else "", snapshot.artist)
+        if (lastTooltip != tooltip) {
+            lastTooltip = tooltip
+            tray.updateTooltip(tooltip)
+        }
+        val trayState = TrayState(if(hasTrack) value.currentTrack.title else "", value.currentTrack.artist,
             playback == OSPlaybackStatus.PLAYING, value.isCurrentTrackSaved, value.isCurrentTrackSaved,
-            value.repeatMode == RepeatMode.One, sleepRemainingLabel(value.sleep)))
+            value.repeatMode == RepeatMode.One, sleepRemainingLabel(value.sleep))
+        if (lastTrayState != trayState) {
+            lastTrayState = trayState
+            tray.updateTrayState(trayState)
+        }
         val iconSpec = IconDesign.of(value.iconStyle) to resolvedDesktopIconPreset(value.accent, value.accentMode, value.customAccentColor)
         if (iconSpec != lastIconSpec) {
             lastIconSpec = iconSpec
