@@ -477,13 +477,19 @@ internal suspend fun discoverLaptopViaMdns(
         } else {
             var retryMs = 3_000L
             while (link.connected == null) {
-                val candidate = store.laptops().filter { it.syncEnabled }.maxByOrNull { it.connectedAt }
-                val linkedNow = candidate != null && connectWithMdnsFallback(
-                    laptop = candidate,
-                    onWifi = isOnWifi(context),
-                    tryConnect = { host, port -> withContext(Dispatchers.IO) { link.connect(candidate, host, port) } },
-                    discover = { discoverLaptopViaMdns(context, it) },
-                )
+                val candidates = store.laptops().filter { it.syncEnabled }.sortedByDescending { it.connectedAt }
+                var linkedNow = false
+                for (candidate in candidates) {
+                    if (connectWithMdnsFallback(
+                        laptop = candidate,
+                        onWifi = isOnWifi(context),
+                        tryConnect = { host, port -> withContext(Dispatchers.IO) { link.connect(candidate, host, port) } },
+                        discover = { discoverLaptopViaMdns(context, it) },
+                    )) {
+                        linkedNow = true
+                        break
+                    }
+                }
                 if (linkedNow) break
                 delay(retryMs)
                 retryMs = (retryMs * 2).coerceAtMost(30_000L)

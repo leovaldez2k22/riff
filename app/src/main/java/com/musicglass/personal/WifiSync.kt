@@ -151,35 +151,57 @@ internal class WifiSyncDiscovery(context: Context, private val onChange: (List<F
     private val nsd = context.applicationContext.getSystemService(NsdManager::class.java)
     private val found = LinkedHashMap<String, FoundLaptop>()
     private val pending = ArrayDeque<NsdServiceInfo>()
+    private val lostServices = HashSet<String>()
     private var resolving = false
+    private var generation = 0L
     private var listener: NsdManager.DiscoveryListener? = null
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     fun start(): Boolean {
         if (listener != null || nsd == null) return nsd != null
+        val gen = ++generation
+        lostServices.clear()
         val l = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) {}
             override fun onDiscoveryStopped(serviceType: String) {}
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) { main.post { listener = null } }
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                main.post { if (generation == gen) listener = null }
+            }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
-            override fun onServiceFound(info: NsdServiceInfo) { main.post { pending.addLast(info); next() } }
-            override fun onServiceLost(info: NsdServiceInfo) { main.post { if (found.remove(info.serviceName) != null) publish() } }
+            override fun onServiceFound(info: NsdServiceInfo) {
+                main.post {
+                    if (generation != gen) return@post
+                    lostServices.remove(info.serviceName)
+                    pending.addLast(info)
+                    next(gen)
+                }
+            }
+            override fun onServiceLost(info: NsdServiceInfo) {
+                main.post {
+                    if (generation != gen) return@post
+                    lostServices.add(info.serviceName)
+                    if (found.remove(info.serviceName) != null) publish()
+                }
+            }
         }
         listener = l
-        return runCatching { nsd.discoverServices(SYNC_SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, l) }.isSuccess
+        return runCatching { nsd.discoverServices(SYNC_SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, l) }
+            .onFailure { listener = null }
+            .isSuccess
     }
 
     fun stop() {
+        generation++
         listener?.let { runCatching { nsd?.stopServiceDiscovery(it) } }
-        listener = null; pending.clear()
+        listener = null; pending.clear(); lostServices.clear(); resolving = false
     }
 
     @Suppress("DEPRECATION") // resolveService is the only resolve before API 34, and still works after.
-    private fun next() {
-        if (resolving || listener == null) return
+    private fun next(gen: Long) {
+        if (resolving || listener == null || generation != gen) return
         val info = pending.removeFirstOrNull() ?: return
         resolving = true
-        val done = { main.post { resolving = false; next() } }
+        val done = { main.post { if (generation == gen) { resolving = false; next(gen) } } }
         runCatching {
             nsd?.resolveService(info, object : NsdManager.ResolveListener {
                 override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) { done() }
@@ -188,7 +210,12 @@ internal class WifiSyncDiscovery(context: Context, private val onChange: (List<F
                     if (address != null && isLocalAddress(address) && resolved.port in 1..65535) {
                         val text = { key: String -> resolved.attributes[key]?.toString(Charsets.UTF_8)?.takeIf(String::isNotBlank) }
                         val laptop = FoundLaptop(resolved.serviceName, text("id"), text("name") ?: resolved.serviceName, address.hostAddress.orEmpty(), resolved.port)
-                        main.post { found[laptop.service] = laptop; publish() }
+                        main.post {
+                            if (generation == gen && laptop.service !in lostServices) {
+                                found[laptop.service] = laptop
+                                publish()
+                            }
+                        }
                     }
                     done()
                 }

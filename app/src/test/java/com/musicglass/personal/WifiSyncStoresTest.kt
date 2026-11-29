@@ -164,4 +164,22 @@ class WifiSyncStoresTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(listOf("fxsong00123"), showing.onlineFavorites.map { it.videoId })
     }
+
+    @Test fun `syncPlaylistBody bounds huge playlists under SYNC_MAX_FRAME while staying parseable`() {
+        val longTitle = "Very Long Track Title For Mobile Sync Frame Budget ".repeat(3)
+        val longArtist = "Featured Artist Ensemble ".repeat(3)
+        val songs = (0 until 4_500).map { i ->
+            PhonePlaylistSong(
+                "row-$i",
+                ProviderTrack("fxpl%07d".format(i), "$longTitle$i", longArtist),
+            )
+        }
+        val huge = PhonePlaylist("pl-huge", "Huge Mobile Playlist", 1_700_000_000_000L, songs)
+        val body = syncPlaylistBody(huge)
+        assertTrue("playlist body must stay within budget: ${body.size}", body.size <= MAX_SYNC_PLAYLIST_BYTES)
+        assertTrue("playlist body must stay under SYNC_MAX_FRAME", body.size < com.musicglass.sync.SYNC_MAX_FRAME)
+        val parsed = parseSyncPlaylist("pl-huge", body, now)!!
+        assertEquals("Huge Mobile Playlist", parsed.name)
+        assertTrue("bounded playlist keeps a large prefix of songs: ${parsed.songs.size}", parsed.songs.size in 500..4_499)
+    }
 }

@@ -137,9 +137,23 @@ internal const val SYNC_HISTORY_SETTING = "history"
 internal fun syncHistorySetting(enabled: Boolean, days: Int?): ByteArray =
     JSONObject().put("on", enabled).put("days", days ?: 0).toString().toByteArray()
 
-/** A playlist on this phone as one record: its name, when it was made, and its songs in order. */
-internal fun syncPlaylistBody(list: PhonePlaylist): ByteArray = JSONObject().put("name", list.name).put("at", list.createdAt)
-    .put("songs", JSONArray().apply { list.songs.forEach { put(JSONObject(encodeRecord(DataRecord.PhoneSong(list.id, it.track)))) } }).toString().toByteArray()
+/** Maximum serialized byte size for one synced playlist record (leaves headroom under SYNC_MAX_FRAME). */
+internal const val MAX_SYNC_PLAYLIST_BYTES = 700 * 1024
+
+/** A playlist on this phone as one record: its name, when it was made, and its songs in order (bounded under 1 MiB). */
+internal fun syncPlaylistBody(list: PhonePlaylist): ByteArray {
+    val header = JSONObject().put("name", list.name).put("at", list.createdAt)
+    val songs = JSONArray()
+    var approxBytes = header.toString().toByteArray().size + 32
+    for (entry in list.songs) {
+        val encoded = encodeRecord(DataRecord.PhoneSong(list.id, entry.track))
+        val entryBytes = encoded.toByteArray().size + 2
+        if (approxBytes + entryBytes > MAX_SYNC_PLAYLIST_BYTES && songs.length() > 0) break
+        songs.put(JSONObject(encoded))
+        approxBytes += entryBytes
+    }
+    return header.put("songs", songs).toString().toByteArray()
+}
 
 internal fun parseSyncPlaylist(id: String, body: ByteArray, now: Long): PhonePlaylist? = runCatching {
     val o = JSONObject(String(body))
