@@ -72,7 +72,8 @@ class LibraryIntegrationTest {
     }
     @Test fun actualProcessTerminationAtEveryImportPublishBoundary(){
         for(boundary in listOf("backed_up","row:1","row:2","before_commit","committed","report_published"))withStore{store->
-            val source=File(store.directory,"input.legacy").apply{writeText("SCHEMA|2\nLIB|default|C:\\music\\recorded.flac|Recorded|Artist||12000||1\n")}
+            val mediaPath = File(store.directory, "recorded.flac").absolutePath
+            val source=File(store.directory,"input.legacy").apply{writeText("SCHEMA|2\nLIB|default|$mediaPath|Recorded|Artist||12000||1\n")}
             val original=source.readBytes()
             val argumentFile=File(store.directory,"child.args")
             val classpath=checkNotNull(System.getProperty("riff.data.testClasspath"))

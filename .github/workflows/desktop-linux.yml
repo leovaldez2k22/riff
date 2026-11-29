@@ -67,7 +67,8 @@ jobs:
             --tests "com.musicglass.desktop.BlockInputBehindTest" \
             --tests "com.musicglass.desktop.FullPlayerTest" \
             -PriffDesktop=true -Dorg.gradle.workers.max=2 --dependency-verification=lenient 2>&1 | tee /tmp/linux-tests.log || {
-              echo "::error::Desktop tests failed: $(tail -n 15 /tmp/linux-tests.log | tr '\n' ' ')"
+              FAILED=$(grep -E "FAILED|AssertionError|Exception:" /tmp/linux-tests.log | tail -n 15 | tr '\n' ' ')
+              echo "::error::Desktop tests failed: ${FAILED:-$(tail -n 15 /tmp/linux-tests.log | tr '\n' ' ')}"
               exit 1
             }
 
