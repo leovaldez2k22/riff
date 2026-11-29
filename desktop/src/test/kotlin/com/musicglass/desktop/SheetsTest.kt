@@ -54,34 +54,46 @@ class SheetsTest {
 
     @Test fun theSleepTimerSetsEveryModeKeepsTheChosenFadeAndTurnsOff() = withOffscreenUi { ui ->
         val s = sheet(ui) { SleepTimerTools() }
+        suspend fun setSlider(label: String, value: Float) {
+            val node = assertNotNull(
+                s.nodes().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == label } },
+                "slider \"$label\" should exist",
+            )
+            assertNotNull(node.config.getOrNull(SemanticsActions.SetProgress)?.action, "SetProgress on \"$label\"").invoke(value)
+            s.settle(4)
+        }
         try {
             s.settle(10)
             assertTrue(s.shows("Off"))
             assertNull(s.named("Turn off"), "no greyed Turn off while the timer is off (owner pass, 27 November 2026)")
-            for (label in listOf("5m", "10m", "15m", "30m", "45m", "60m", "90m", "This song", "2 songs", "3 songs", "5 songs", "Queue end"))
-                assertNotNull(s.named(label), "the sheet offers \"$label\"")
+            for (label in listOf("By time", "By songs", "Fade out")) {
+                assertNotNull(
+                    s.nodes().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == label } },
+                    "the sheet offers slider \"$label\"",
+                )
+            }
 
             val before = System.currentTimeMillis()
-            s.press("30m")
+            setSlider("By time", 30f)
             s.until("30 minutes is set") { s.host.state.value.sleep.mode == SleepMode.Deadline }
             val deadline = s.host.state.value.sleep.deadlineMs
             assertTrue(deadline in before + 30 * 60_000L..System.currentTimeMillis() + 30 * 60_000L, "deadline $deadline")
             assertEquals(15_000L, s.host.state.value.sleep.fadeMs, "the default fade is 15 seconds")
             s.until("the minutes left are shown") { s.shows("30 min left") }
 
-            s.press("Fade 60s")
+            setSlider("Fade out", 60f)
             s.until("the running timer takes the new fade") { s.host.state.value.sleep.fadeMs == 60_000L }
             assertEquals(deadline, s.host.state.value.sleep.deadlineMs, "changing the fade keeps the deadline")
 
-            s.press("3 songs")
+            setSlider("By songs", 3f)
             s.until("three songs is set") { s.host.state.value.sleep.mode == SleepMode.Tracks }
             assertEquals(3, s.host.state.value.sleep.songsLeft); assertEquals(60_000L, s.host.state.value.sleep.fadeMs)
             s.until("the songs left are shown") { s.shows("3 songs left") }
 
-            s.press("This song")
+            setSlider("By songs", 1f)
             s.until("one song is set") { s.host.state.value.sleep.songsLeft == 1 }
 
-            s.press("Fade 0s"); s.press("Queue end")
+            setSlider("Fade out", 0f); setSlider("By songs", 6f)
             s.until("the end of the queue is set") { s.host.state.value.sleep.mode == SleepMode.Queue }
             assertEquals(0L, s.host.state.value.sleep.fadeMs, "no fade was chosen")
             s.until("the queue end is shown") { s.shows("Stops at the end of this queue") }
@@ -94,11 +106,19 @@ class SheetsTest {
 
     @Test fun choosingAFadeWhileOffSetsNoTimer() = withOffscreenUi { ui ->
         val s = sheet(ui) { SleepTimerTools() }
+        suspend fun setSlider(label: String, value: Float) {
+            val node = assertNotNull(
+                s.nodes().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == label } },
+                "slider \"$label\" should exist",
+            )
+            assertNotNull(node.config.getOrNull(SemanticsActions.SetProgress)?.action).invoke(value)
+            s.settle(4)
+        }
         try {
             s.settle(10)
-            s.press("Fade 30s"); s.settle(10)
+            setSlider("Fade out", 30f); s.settle(10)
             assertEquals(SleepMode.Off, s.host.state.value.sleep.mode)
-            s.press("5m")
+            setSlider("By time", 5f)
             s.until("five minutes is set") { s.host.state.value.sleep.mode == SleepMode.Deadline }
             assertEquals(30_000L, s.host.state.value.sleep.fadeMs, "the fade chosen beforehand is used")
         } finally { s.scene.close() }
@@ -134,14 +154,24 @@ class SheetsTest {
         } finally { s.scene.close() }
     }
 
-    @Test fun thePlaybackSpeedSheetOffersFivePresetsAndSafePitchSteps() = withOffscreenUi { ui ->
+    @Test fun thePlaybackSpeedSheetOffersFivePresetsAndSafePitchSteps(): Unit = withOffscreenUi { ui ->
         val s = sheet(ui) { PlaybackSpeedControls() }
         try {
             s.settle(10)
-            assertTrue(s.shows("Playback speed · 1×"))
-            for (label in listOf("0.75×", "1×", "1.25×", "1.5×", "2×")) assertNotNull(s.named(label), "the sheet offers $label")
+            assertTrue(s.shows("Playback speed"))
+            assertTrue(s.shows("1×"))
+            val speedSlider = assertNotNull(
+                s.nodes().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "Playback speed" } },
+                "the sheet offers a Playback speed slider",
+            )
+            assertNotNull(speedSlider.config.getOrNull(SemanticsActions.SetProgress)?.action).invoke(1.5f)
+            s.settle(6)
+            assertTrue(s.shows("1.5×"))
             assertFalse(s.shows("Speed changes preserve pitch"))
-            assertTrue(s.shows("Pitch (Key) · "))
+            assertNotNull(
+                s.nodes().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "Pitch (Key)" } },
+                "the sheet offers a Pitch (Key) slider",
+            )
         } finally { s.scene.close() }
     }
 }

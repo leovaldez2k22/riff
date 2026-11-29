@@ -34,12 +34,11 @@ internal fun letterboxBounds(pixels: IntArray, width: Int, height: Int): Picture
     var left = 0; var right = width
     while (left < right && columnDark(left, top, bottom)) left++
     while (right > left && columnDark(right - 1, top, bottom)) right--
-    // Edge noise is not a bar: a side counts only when it is a real band.
-    if (top < height * MIN_BAR) top = 0
-    if (height - bottom < height * MIN_BAR) bottom = height
-    if (left < width * MIN_BAR) left = 0
-    if (width - right < width * MIN_BAR) right = width
-    val bounds = PictureBounds(left, top, right, bottom)
+    // Real letterbox (top/bottom) and pillarbox (left/right) bars are symmetric; clamping to the matching opposite edge
+    // prevents a 16:9 thumbnail with one dark side from shifting off-center when cropped to a square.
+    val verticalBar = minOf(top, height - bottom).let { if (it < height * MIN_BAR) 0 else it }
+    val horizontalBar = minOf(left, width - right).let { if (it < width * MIN_BAR) 0 else it }
+    val bounds = PictureBounds(horizontalBar, verticalBar, width - horizontalBar, height - verticalBar)
     if (bounds == PictureBounds(0, 0, width, height)) return null
     if (bounds.width < width * MIN_KEPT || bounds.height < height * MIN_KEPT) return null
     return bounds

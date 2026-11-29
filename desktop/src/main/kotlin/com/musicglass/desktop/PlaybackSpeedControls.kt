@@ -29,12 +29,18 @@ private data class SpeedSlice(val currentEntryId:String?,val currentTrack:SongIt
         return
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-        RiffText("Playback speed · ${speedLabel(draft)}", style=RiffText.rowTitle, color=RiffColors.white)
-        CanonicalEqAxis(draft,.5f,2f,false,"Playback speed",{(it*20).roundToInt()/20f}){draft=it}
-        val speeds=listOf(.75f,1f,1.25f,1.5f,2f)
-        RiffSegmented(speeds.map(::speedLabel), speeds.indexOfFirst{it==draft}.coerceAtLeast(0), {index->
-            val speed=speeds[index];draft=speed;sent=speed;host.dispatch(DesktopCommand.SetPlaybackSpeed(speed,slice.currentEntryId))
-        }, "playback-speed")
+        RiffSlider(
+            label="Playback speed",
+            value=draft,
+            range=.5f..2f,
+            onChange={draft=it},
+            modifier=Modifier.fillMaxWidth(),
+            step=.05f,
+            snap={(it*20).roundToInt()/20f},
+            valueText={speedLabel(it)},
+            onChangeFinished={speed->draft=speed;sent=speed;host.dispatch(DesktopCommand.SetPlaybackSpeed(speed,slice.currentEntryId))},
+        )
+        if(draft!=1f)RiffLink("Reset speed to 1×",{draft=1f;sent=1f;host.dispatch(DesktopCommand.SetPlaybackSpeed(1f,slice.currentEntryId))})
         PitchControls(slice.currentTrack,slice.pitch){host.dispatch(DesktopCommand.SetPitch(it,slice.currentEntryId))}
     }
 }
@@ -59,24 +65,24 @@ private data class SpeedSlice(val currentEntryId:String?,val currentTrack:SongIt
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun PitchControls(song:SongItem,steps:Int,choose:(Int)->Unit){
     Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-        RiffText("Pitch (Key) · ${pitchLabel(steps)} semitones",style=RiffText.rowTitle,color=RiffColors.white)
         val unavailable=pitchUnavailable(song)
-        if(unavailable!=null){RiffText(unavailable,style=RiffText.subtitle,color=RiffColors.muted);return@Column}
-        FlowRow(
-            modifier=Modifier.fillMaxWidth(),
-            horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight),
-            verticalArrangement=Arrangement.spacedBy(RiffSpace.tight),
-        ){
-            PitchAction("Lower pitch",enabled=steps>PITCH_MIN_STEPS){choose((steps-1).coerceAtLeast(PITCH_MIN_STEPS))}
-            PitchAction("Raise pitch",enabled=steps<PITCH_MAX_STEPS){choose((steps+1).coerceAtMost(PITCH_MAX_STEPS))}
-            PitchAction("Reset pitch",enabled=steps!=0){choose(0)}
+        if(unavailable!=null){
+            RiffText("Pitch (Key) · ${pitchLabel(steps)} semitones",style=RiffText.rowTitle,color=RiffColors.white)
+            RiffText(unavailable,style=RiffText.subtitle,color=RiffColors.muted)
+            return@Column
         }
+        RiffSlider(
+            label="Pitch (Key)",
+            value=steps.toFloat(),
+            range=PITCH_MIN_STEPS.toFloat()..PITCH_MAX_STEPS.toFloat(),
+            onChange={next->val snapped=next.roundToInt().coerceIn(PITCH_MIN_STEPS,PITCH_MAX_STEPS);if(snapped!=steps)choose(snapped)},
+            modifier=Modifier.fillMaxWidth(),
+            step=1f,
+            snap={it.roundToInt().toFloat()},
+            valueText={"${pitchLabel(it.roundToInt())} semitones"},
+        )
+        if(steps!=0)RiffLink("Reset pitch",{choose(0)})
     }
-}
-
-@Composable private fun PitchAction(text:String,enabled:Boolean,action:()->Unit){
-    Row(Modifier.clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash)).riffClickable(enabled=enabled,label=text,onClick=action).padding(horizontal=RiffDesktop.rowInset,vertical=RiffDesktop.smallRadius)){RiffText(text,style=RiffText.subtitle,color=if(enabled)LocalAccent.current else RiffColors.muted)}
 }

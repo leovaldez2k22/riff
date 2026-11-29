@@ -192,7 +192,22 @@ internal fun providerThumbnail(node:JsonElement?):String? {
 internal class ProviderUnavailableException(message:String):java.io.IOException(message)
 internal data class DesktopCatalogPage(val cards:List<ProviderHomeCard>,val next:String?,val title:String="",val cached:Boolean=false,val raw:String?=null,val sections:List<ProviderHomeSection> = emptyList(),val moods:List<HomeMood> = emptyList(),val artworkUrl:String?=null,val subtitle:String="",val editable:Boolean=false,
     /** Q18-093/Q18-038: the exact song count the collection header states; null for none or only a floor ("100+ songs"). */
-    val headerSongCount:Int?=null)
+    val headerSongCount:Int?=null,
+    /** Album or collection header artist name and channel ID (from strapline / artist run), for track fallback. */
+    val artistName:String="",val artistId:String?=null)
+
+private val ALBUM_YEAR=Regex("""\d{4}""")
+private fun albumSubtitleArtist(text:String):String=text.split('\u2022','\u00b7').map(String::trim)
+    .filter{it.isNotBlank()&&it.lowercase() !in BYLINE_TYPES&&!BYLINE_COUNT.matches(it)&&!rowLength.matches(it)&&!ALBUM_YEAR.matches(it)}
+    .firstOrNull().orEmpty()
+private fun albumHeaderArtist(header:JsonObject?,headerSubtitle:String):Pair<String,String?> {
+    if(header==null)return "" to null
+    val strapline=header["straplineTextOne"]?:header["straplineText"]?:header["strapline"]
+    val artistRun=catalogArtistRun(strapline)?:catalogArtistRun(header)
+    val name=catalogText(strapline).ifBlank{catalogText(artistRun)}.ifBlank{(artistRun as? JsonObject)?.get("text")?.textOrNull.orEmpty()}.ifBlank{albumSubtitleArtist(headerSubtitle)}
+    val id=catalogValue(strapline,"browseId")?.takeIf{it.startsWith("UC")}?:catalogValue(artistRun,"browseId")
+    return name to id
+}
 
 private val headerSongCountPattern=Regex("""(\d[\d,.\u00A0\u202F ]*)(\+?)\s*(songs?|tracks?)\b""",RegexOption.IGNORE_CASE)
 
@@ -222,7 +237,23 @@ internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):Desk
     val collection=listOf("musicPlaylistShelfRenderer","musicPlaylistShelfContinuation","musicShelfContinuation").firstNotNullOfOrNull{catalogRenderer(root,it)}
     // A playlist row is an occurrence; preserve repeated video IDs by parsing each row separately.
     val contents=collection?.get("contents") as? JsonArray
-    return DesktopCatalogPage((contents?.flatMap{parseCatalogCards(it,albumId!=null)}?:parseCatalogCards(root,albumId!=null)).map{if(albumId!=null&&it.videoId!=null)it.copy(albumId=it.albumId?:albumId,album=it.album.ifBlank{catalogText(header?.get("title"))})else it.withLikedMusicArt()}.map{if(artistPage&&it.videoId!=null&&it.subtitle.isBlank())it.copy(subtitle=catalogText(header?.get("title")))else it},catalogContinuation(collection?:root),catalogText(header?.get("title")),raw=root.toString(),sections=parseHomeSections(root).map{section->section.copy(cards=section.cards.map{it.withLikedMusicArt()})},moods=parseHomeMoods(root),artworkUrl=providerThumbnail(header?.get("thumbnail")),subtitle=catalogText(header?.get("subtitle")),editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null,headerSongCount=collectionHeaderSongCount(root))
+    val headerTitle=catalogText(header?.get("title"))
+    val headerSubtitle=catalogText(header?.get("subtitle"))
+    val headerArtwork=providerThumbnail(header?.get("thumbnail"))
+    val (headerArtistName,headerArtistId)=if(albumId!=null)albumHeaderArtist(header,headerSubtitle) else ("" to null)
+    val parsedCards=(contents?.flatMap{parseCatalogCards(it,albumId!=null)}?:parseCatalogCards(root,albumId!=null)).map{
+        if(albumId!=null&&it.videoId!=null) {
+            val cover=if(headerArtwork!=null&&(it.artworkUrl==null||it.artworkUrl==providerArtworkUrl(it.videoId)))headerArtwork else it.artworkUrl
+            it.copy(
+                subtitle=it.subtitle.ifBlank{headerArtistName},
+                artistId=it.artistId?:headerArtistId,
+                albumId=it.albumId?:albumId,
+                album=it.album.ifBlank{headerTitle},
+                artworkUrl=cover,
+            )
+        } else it.withLikedMusicArt()
+    }.map{if(artistPage&&it.videoId!=null&&it.subtitle.isBlank())it.copy(subtitle=headerTitle)else it}
+    return DesktopCatalogPage(parsedCards,catalogContinuation(collection?:root),headerTitle,raw=root.toString(),sections=parseHomeSections(root).map{section->section.copy(cards=section.cards.map{it.withLikedMusicArt()})},moods=parseHomeMoods(root),artworkUrl=headerArtwork,subtitle=headerSubtitle,editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null,headerSongCount=collectionHeaderSongCount(root),artistName=headerArtistName,artistId=headerArtistId)
 }
 
 /** Full search and quick results share renderer semantics, never collection-menu video identities. */

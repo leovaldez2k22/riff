@@ -7,6 +7,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -43,13 +44,31 @@ private val NO_OPACITY:State<Float> = mutableStateOf(0f)
     val cached=if(key!=null&&known!=null)repository?.cachedBitmap(known,requestPixels)?.let{key to it}else null
     val loaded by produceState<Pair<String,ImageBitmap>?>(cached,key,repository,requestPixels){
         value=cached
-        if(key!=null&&repository!=null)try{val actual=obtainDecoded(repository,track.record(),requestPixels)?.let{(found,image)->value=key to image;found}
-            // Owner, 20 November 2026: a list's thumbnail can be 60 or 120 px, which the player blew up into a blur.
-            // A large surface fetches the same picture at its own size and swaps it in.
+        if(key!=null&&repository!=null)try{
+            val targetPixels=minOf(requestPixels,SHARP_ARTWORK_PIXELS)
             val sharp=sharperArtworkUrl(track.artworkUrl,requestPixels)
-            // Audit W13 (22 November 2026): read off the UI thread, and only when a sharper picture exists.
-            if(sharp!=null&&(actual?.let{repository.width(it)}?:0)<minOf(requestPixels,SHARP_ARTWORK_PIXELS)){
-                obtainDecoded(repository,track.record().copy(artworkKey=null,artworkUrl=sharp),requestPixels)?.let{value=key to it.second}
+            // If we have no local key yet and a sharper Google-hosted size exists, fetch the sharp copy directly so
+            // covers do not flash blurry or burn two downloads.
+            val directSharp=if(track.artworkKey==null&&sharp!=null) {
+                runCatching { obtainDecoded(repository,track.record().copy(artworkKey=null,artworkUrl=sharp),requestPixels) }
+                    .onFailure{if(it is CancellationException)throw it}.getOrNull()
+            } else null
+            if(directSharp!=null) {
+                value=key to directSharp.second
+            } else {
+                val actual=obtainDecoded(repository,track.record(),requestPixels)?.let{(found,image)->value=key to image;found}
+                val haveMin=actual?.let{repository.minDimension(it)}?:0
+                if(haveMin<targetPixels) {
+                    val candidates=buildList{
+                        if(sharp!=null)add(sharp)
+                        addAll(ytimgSharpUrls(track.artworkUrl,requestPixels))
+                    }
+                    for(candidate in candidates) {
+                        val upgraded=runCatching { obtainDecoded(repository,track.record().copy(artworkKey=null,artworkUrl=candidate),requestPixels) }
+                            .onFailure{if(it is CancellationException)throw it}.getOrNull()
+                        if(upgraded!=null){value=key to upgraded.second;break}
+                    }
+                }
             }
         }catch(cancel:CancellationException){throw cancel}catch(_:Exception){ /* keep whatever picture already arrived */ }
     }
@@ -81,11 +100,13 @@ private val ARTWORK_KEY=Regex("[0-9a-f]{64}")
 
 /** The largest picture a sharp request asks YouTube for, and the smallest surface that asks. */
 internal const val SHARP_ARTWORK_PIXELS=1200
-private const val SHARP_REQUEST_FLOOR=512
+private const val SHARP_REQUEST_FLOOR=128
+private const val SHARP_MAX_LONG_SIDE=2048
 
 /**
- * The same Google-hosted picture at [pixels] (capped at [SHARP_ARTWORK_PIXELS]) when [url] names a smaller size, or
- * null when it cannot be asked for larger or the surface is small.
+ * The same Google-hosted picture at [pixels] (capped at [SHARP_ARTWORK_PIXELS] on its shorter side) when [url] names a
+ * smaller size, or null when it cannot be asked for larger or the surface is small. Non-square 16:9 thumbnails keep
+ * their aspect ratio so center-cropping into a square retains full resolution.
  */
 internal fun sharperArtworkUrl(url:String?,pixels:Int):String? {
     if(url==null||pixels<SHARP_REQUEST_FLOOR)return null
@@ -94,15 +115,35 @@ internal fun sharperArtworkUrl(url:String?,pixels:Int):String? {
     val size=minOf(pixels,SHARP_ARTWORK_PIXELS)
     val sized=Regex("=w(\\d+)-h(\\d+)").find(url)
     if(sized!=null){
-        if(sized.groupValues[1].toInt()>=size)return null
-        return url.replaceRange(sized.range,"=w$size-h$size")
+        val w=sized.groupValues[1].toIntOrNull()?:return null
+        val h=sized.groupValues[2].toIntOrNull()?:return null
+        if(w<=0||h<=0||minOf(w,h)>=size)return null
+        if(w==h)return url.replaceRange(sized.range,"=w$size-h$size")
+        val scale=minOf(size.toDouble()/minOf(w,h),SHARP_MAX_LONG_SIDE.toDouble()/maxOf(w,h))
+        val targetW=(w*scale).toInt().coerceAtLeast(1)
+        val targetH=(h*scale).toInt().coerceAtLeast(1)
+        return url.replaceRange(sized.range,"=w$targetW-h$targetH")
     }
     val square=Regex("=s(\\d+)").find(url)
     if(square!=null){
-        if(square.groupValues[1].toInt()>=size)return null
+        if((square.groupValues[1].toIntOrNull()?:0)>=size)return null
         return url.replaceRange(square.range,"=s$size")
     }
     return null
+}
+
+private val YTIMG_LOW_RES=Regex("""^https://i\.ytimg\.com/vi/([A-Za-z0-9_-]{11})/(default|mqdefault|hqdefault|sddefault)\.jpg(?:\?.*)?$""",RegexOption.IGNORE_CASE)
+
+/** Higher-resolution YouTube video thumbnail candidates for `i.ytimg.com` URLs (`maxresdefault` 1280×720, then `sddefault` 640×480). */
+internal fun ytimgSharpUrls(url:String?,pixels:Int):List<String> {
+    if(url==null||pixels<256)return emptyList()
+    val match=YTIMG_LOW_RES.matchEntire(url)?:return emptyList()
+    val videoId=match.groupValues[1]
+    val variant=match.groupValues[2].lowercase()
+    return when(variant) {
+        "sddefault"->listOf("https://i.ytimg.com/vi/$videoId/maxresdefault.jpg")
+        else->listOf("https://i.ytimg.com/vi/$videoId/maxresdefault.jpg","https://i.ytimg.com/vi/$videoId/sddefault.jpg")
+    }
 }
 
 @Composable internal fun rememberTrackArtworkOpacity(image:ImageBitmap?):State<Float> {
@@ -135,7 +176,8 @@ internal fun Modifier.paintTrackArtwork(image:ImageBitmap?,opacity:State<Float>,
         if(image!=null&&size.width>0&&size.height>0){
             val crop=image.artworkCrop(size.width/size.height)
             drawImage(image,srcOffset=crop.topLeft,srcSize=crop.size,
-                dstSize=IntSize(size.width.toInt().coerceAtLeast(1),size.height.toInt().coerceAtLeast(1)),alpha=opacity.value)
+                dstSize=IntSize(size.width.toInt().coerceAtLeast(1),size.height.toInt().coerceAtLeast(1)),
+                alpha=opacity.value,filterQuality=FilterQuality.High)
         }
     }
 

@@ -181,7 +181,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         item{SettingsCard("Volume") {
                             RiffSwitchRow("Volume boost",state.volumeBoost,{dispatch(DesktopCommand.SetVolumeBoost(it))})
                             if(state.volumeBoost)RiffSlider("Boost level",state.boostPercent.toFloat(),100f..300f,{dispatch(DesktopCommand.SetBoostPercent(it.roundToInt()))},
-                                Modifier.width(RiffDesktop.sliderWidth),step=10f,valueText={"${it.roundToInt()}%"})
+                                Modifier.fillMaxWidth(),step=10f,snap={(kotlin.math.round(it/10f)*10f)},valueText={"${it.roundToInt()}%"})
                             RiffTooltip("Turns down songs YouTube Music marks as loud. Local files keep their level.") {
                                 RiffSwitchRow("Normalize provider volume",state.normalizationEnabled,{dispatch(DesktopCommand.SetNormalization(it))})
                             }
@@ -190,13 +190,31 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             val presets = com.musicglass.desktop.audio.NightModePreset.entries
                             val activePreset = com.musicglass.desktop.audio.NightModePreset.of(state.nightMode)
                             RiffText("Gentle dynamics compression for late-night listening; never clips.", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 2)
-                            RiffSegmented(presets.map { it.label }, presets.indexOf(activePreset), { dispatch(DesktopCommand.SetNightMode(presets[it].key)) }, tag = "settings-night-mode")
+                            RiffSlider(
+                                label = "Night mode",
+                                value = presets.indexOf(activePreset).toFloat(),
+                                range = 0f..presets.lastIndex.toFloat(),
+                                onChange = { idx -> val next = presets[itIndex(idx, presets.lastIndex)]; if (next != activePreset) dispatch(DesktopCommand.SetNightMode(next.key)) },
+                                modifier = Modifier.fillMaxWidth().testTag("settings-night-mode"),
+                                step = 1f,
+                                snap = { kotlin.math.round(it) },
+                                valueText = { presets[itIndex(it, presets.lastIndex)].label },
+                            )
                         }}
                         item{SettingsCard("Vocal clarity") {
                             val levels = com.musicglass.desktop.audio.VocalClarityLevel.entries
                             val activeLevel = com.musicglass.desktop.audio.VocalClarityLevel.of(state.vocalClarity)
                             RiffText("Raises vocals using Sing stems when available, or a mid-channel presence boost.", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 2)
-                            RiffSegmented(levels.map { it.label }, levels.indexOf(activeLevel), { dispatch(DesktopCommand.SetVocalClarity(levels[it].key)) }, tag = "settings-vocal-clarity")
+                            RiffSlider(
+                                label = "Vocal clarity",
+                                value = levels.indexOf(activeLevel).toFloat(),
+                                range = 0f..levels.lastIndex.toFloat(),
+                                onChange = { idx -> val next = levels[itIndex(idx, levels.lastIndex)]; if (next != activeLevel) dispatch(DesktopCommand.SetVocalClarity(next.key)) },
+                                modifier = Modifier.fillMaxWidth().testTag("settings-vocal-clarity"),
+                                step = 1f,
+                                snap = { kotlin.math.round(it) },
+                                valueText = { levels[itIndex(it, levels.lastIndex)].label },
+                            )
                         }}
                         item{SettingsCard("3D sound") {
                             val headphones = com.musicglass.desktop.audio.hasActiveHeadphoneOutput(outputDevices.endpoints, state.outputDeviceId)
@@ -217,8 +235,10 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                 RiffSwitchRow("Analyse ahead", state.analyseAhead, { dispatch(DesktopCommand.SetAnalyseAhead(it)) })
                             }
                         }}
-                        item{AllSilenceCard(state.skipAllSilence,dispatch)}
-                        item{EndSilenceCard(state.skipEndSilence,dispatch)}
+                        item{SettingsCard("Silence skipping") {
+                            RiffSwitchRow("Skip all silence",state.skipAllSilence,{dispatch(DesktopCommand.SetSkipAllSilence(it))})
+                            RiffSwitchRow("Skip silence at the end of songs",state.skipEndSilence,{dispatch(DesktopCommand.SetSkipEndSilence(it))})
+                        }}
                         item{SettingsCard("Playback speed") {PlaybackSpeedControls()}}
                         item{SettingsCard("Sleep timer") {SleepTimerTools(labelled=false)}}
                         item{SettingsCard("Mute behavior") {
@@ -380,23 +400,31 @@ private fun accentName(preset:AccentPreset)=accentDisplayName(preset)
     }
 }
 
+private fun itIndex(value: Float, maxIndex: Int): Int = kotlin.math.round(value).toInt().coerceIn(0, maxIndex)
+
+/** Borderless flat settings section: clean accent bar + heading, zero bulky rectangular card box chrome. */
 @Composable private fun SettingsCard(title:String?,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
-    RiffSectionCard(title,modifier.riseIn(0),LocalSettingsTint.current,content)
+    Column(modifier.fillMaxWidth().padding(vertical=RiffSpace.tight),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        if(!title.isNullOrBlank()) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
+                Box(Modifier.width(RiffRevamp.dropStroke * 2).height(RiffSpace.item).clip(CircleShape).background(LocalSettingsTint.current))
+                RiffText(title,style=RiffText.sectionHeading)
+            }
+        }
+        content()
+    }
 }
 
 private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleService.ListenBrainz->"ListenBrainz";else->"Last.fm"}
 
-/** A card that opens another settings page, saying what its setting is now (overnight wireframe, 22 November 2026). */
+/** A sleek borderless row that opens another settings page, showing its current state beside a chevron. */
 @Composable internal fun SettingsLinkCard(title:String,value:String,modifier:Modifier=Modifier,onClick:()->Unit) {
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)
-    Row(modifier.fillMaxWidth().riseIn(0).riffGlass(RiffGlassRole.Card,shape)
-        .background(LocalSettingsTint.current.copy(alpha=RiffRevamp.cardTint),shape)
-        .riffClickable(label="$title, $value",onClick=onClick).padding(RiffSpace.block).testTag("settings_link:$title"),
+    Row(modifier.fillMaxWidth().clip(shape)
+        .riffClickable(label="$title, $value",onClick=onClick).padding(horizontal=RiffSpace.tight,vertical=RiffSpace.item).testTag("settings_link:$title"),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        Column(Modifier.weight(1f)) {
-            RiffText(title,style=RiffText.rowTitle)
-            RiffText(value,color=RiffColors.muted,maxLines=1)
-        }
+        RiffText(title,style=RiffText.body,modifier=Modifier.weight(1f))
+        RiffText(value,style=RiffText.subtitle,color=RiffColors.muted,maxLines=1)
         RiffIcon(RiffIcons.ChevronRight,tint=RiffColors.muted)
     }
 }
@@ -457,14 +485,31 @@ private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleS
 }
 
 @Composable private fun StreamingSettingsCard(state:DesktopSettings,dispatch:HostCommandSink) {
+    val qualities=listOf(StreamQuality.Low,StreamQuality.Medium,StreamQuality.High)
     SettingsCard("Streaming") {
-                            fun change(unmetered:StreamQuality=state.unmeteredQuality,metered:StreamQuality=state.meteredQuality,saver:Boolean=state.dataSaver,cache:Long=state.cacheSizeBytes){
-                                dispatch(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy(unmetered,metered,saver,cache)))
-                            }
-                            RiffSegmentedRow("Unmetered networks",StreamQuality.entries.map{it.name},state.unmeteredQuality.ordinal,
-                                {change(unmetered=StreamQuality.entries[it])},"settings_unmetered")
-                            RiffSegmentedRow("Metered networks",StreamQuality.entries.map{it.name},state.meteredQuality.ordinal,
-                                {change(metered=StreamQuality.entries[it])},"settings_metered")
-                            RiffSwitchRow("Data saver",state.dataSaver,{change(saver=it)})
+        fun change(unmetered:StreamQuality=state.unmeteredQuality,metered:StreamQuality=state.meteredQuality,saver:Boolean=state.dataSaver,cache:Long=state.cacheSizeBytes){
+            dispatch(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy(unmetered,metered,saver,cache)))
+        }
+        RiffSlider(
+            label="Unmetered networks",
+            value=qualities.indexOf(state.unmeteredQuality).coerceAtLeast(0).toFloat(),
+            range=0f..qualities.lastIndex.toFloat(),
+            onChange={idx->val next=qualities[itIndex(idx,qualities.lastIndex)];if(next!=state.unmeteredQuality)change(unmetered=next)},
+            modifier=Modifier.fillMaxWidth().testTag("settings_unmetered"),
+            step=1f,
+            snap={kotlin.math.round(it)},
+            valueText={qualities[itIndex(it,qualities.lastIndex)].name},
+        )
+        RiffSlider(
+            label="Metered networks",
+            value=qualities.indexOf(state.meteredQuality).coerceAtLeast(0).toFloat(),
+            range=0f..qualities.lastIndex.toFloat(),
+            onChange={idx->val next=qualities[itIndex(idx,qualities.lastIndex)];if(next!=state.meteredQuality)change(metered=next)},
+            modifier=Modifier.fillMaxWidth().testTag("settings_metered"),
+            step=1f,
+            snap={kotlin.math.round(it)},
+            valueText={qualities[itIndex(it,qualities.lastIndex)].name},
+        )
+        RiffSwitchRow("Data saver",state.dataSaver,{change(saver=it)})
     }
 }

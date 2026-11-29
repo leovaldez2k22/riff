@@ -26,13 +26,14 @@ class StreamingSettingsTest {
         fun click(text:String){val node=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.first{it.config.getOrNull(SemanticsProperties.Text)?.any{it.text==text}==true}
             scene.sendPointerEvent(PointerEventType.Press,node.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true))
             scene.sendPointerEvent(PointerEventType.Release,node.boundsInRoot.center,buttons=PointerButtons())}
-        fun clickTag(tag:String){val node=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.first{it.config.getOrNull(SemanticsProperties.TestTag)==tag}
-            scene.sendPointerEvent(PointerEventType.Press,node.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true))
-            scene.sendPointerEvent(PointerEventType.Release,node.boundsInRoot.center,buttons=PointerButtons())}
+        fun setSliderTag(tag:String,value:Float){
+            val node=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.first{it.config.getOrNull(SemanticsProperties.TestTag)==tag}
+            assertNotNull(node.config.getOrNull(SemanticsActions.SetProgress)?.action).invoke(value)
+        }
         try{
             frames();click("Playback");frames()
-            clickTag("settings_unmetered_2");frames();clickTag("settings_unmetered_0");frames()
-            clickTag("settings_metered_2");frames();click("Data saver");frames()
+            setSliderTag("settings_unmetered",0f);frames();setSliderTag("settings_unmetered",2f);frames()
+            setSliderTag("settings_metered",0f);frames();click("Data saver");frames()
             // Owner, 19 November 2026: no cache-size slider; Task 13.7 (M1, 23 Nov) removed explanatory paragraphs.
             val last=assertIs<DesktopCommand.SetStreamingPolicy>(sent.last()).policy
             assertEquals(DesktopStreamingPolicy(StreamQuality.High,StreamQuality.Low,true,DesktopSettings().cacheSizeBytes),last)

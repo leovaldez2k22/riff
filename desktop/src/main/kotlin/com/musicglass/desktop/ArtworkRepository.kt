@@ -173,11 +173,15 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             val readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())return@withContext null
             val reader=readers.next()
             try{reader.input=stream;require(reader.getWidth(0)==metadata.width&&reader.getHeight(0)==metadata.height)
-                val params=reader.defaultReadParam;val sample=maxOf(1,maxOf(metadata.width,metadata.height)/pixels)
+                val params=reader.defaultReadParam;val shortSide=minOf(metadata.width,metadata.height).coerceAtLeast(1)
+                val sample=maxOf(1,shortSide/pixels)
                 params.setSourceSubsampling(sample,sample,0,0);reader.read(0,params)
             }finally{reader.dispose()}
         }.withoutLetterbox()
-        val ratio=minOf(1.0,pixels.toDouble()/maxOf(decoded.width,decoded.height))
+        val shortDecoded=minOf(decoded.width,decoded.height).coerceAtLeast(1)
+        val longDecoded=maxOf(decoded.width,decoded.height).coerceAtLeast(1)
+        // Size the shorter side to [pixels] (capping the longer side at 2048) so 16:9 thumbnails stay crisp when center-cropped.
+        val ratio=minOf(1.0,pixels.toDouble()/shortDecoded,2048.0/longDecoded)
         val width=(decoded.width*ratio).toInt().coerceAtLeast(1);val height=(decoded.height*ratio).toInt().coerceAtLeast(1)
         val image=BufferedImage(width,height,BufferedImage.TYPE_INT_RGB)
         image.createGraphics().useGraphics{g->g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(decoded,0,0,width,height,null)}
@@ -203,6 +207,8 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     }
     /** Audit W13: a cached cover's width, read on the artwork threads rather than the UI's. */
     suspend fun width(key:String):Int?=withContext(dispatcher){metadata(key)?.width}
+    /** Shorter side of a cached cover, so 16:9 thumbnails still upgrade when their center square is too small. */
+    suspend fun minDimension(key:String):Int?=withContext(dispatcher){metadata(key)?.let{minOf(it.width,it.height)}}
     private fun boundedFile(file:File):ByteArray{require(file.length() in 1..16L*1024*1024);return file.inputStream().use{it.readNBytes(16*1024*1024+1)}.also{require(it.size<=16*1024*1024)}}
     /*
      * Audit W10 (22 November 2026): the cover request was waited for with a blocking get, which cancelling the screen

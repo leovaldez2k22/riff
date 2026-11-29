@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -132,10 +133,17 @@ private data class LibraryToolsSlice(val libraryOffset:Long,val libraryTrackCoun
         RiffSwitchRow("Public search suggestions",searchSuggestionsEnabled,{host.dispatch(DesktopCommand.SetSearchSuggestions(it))})
         RiffSwitchRow("Save listening history",prefs.saveHistory,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(saveHistory=it)))})
         val retentions=listOf(30,90,365,0)
-        // Owner pass, 27 November 2026: at 150 % scale the chips ran past the card and hid "Forever"; the segmented
-        // control shares the card's width, as Night mode's does.
-        RiffSegmented(retentions.map{if(it==0)"Forever"else"$it days"},retentions.indexOf(prefs.retentionDays).coerceAtLeast(0),
-            {host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(retentionDays=retentions[it])))},tag="settings-history-retention")
+        val retentionIndex=retentions.indexOf(prefs.retentionDays).coerceAtLeast(0)
+        RiffSlider(
+            label="Keep listening history",
+            value=retentionIndex.toFloat(),
+            range=0f..(retentions.lastIndex).toFloat(),
+            onChange={idx->val days=retentions[kotlin.math.round(idx).toInt().coerceIn(0,retentions.lastIndex)];if(days!=prefs.retentionDays)host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(retentionDays=days)))},
+            modifier=Modifier.fillMaxWidth().testTag("settings-history-retention"),
+            step=1f,
+            snap={kotlin.math.round(it)},
+            valueText={val days=retentions[kotlin.math.round(it).toInt().coerceIn(0,retentions.lastIndex)];if(days==0)"Forever"else"$days days"},
+        )
         RiffTooltip("Sends artist names to MusicBrainz on unmetered connections") {
             RiffSwitchRow("Find genres for your artists",prefs.genreLookup,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(genreLookup=it)))})
         }
@@ -165,6 +173,14 @@ private data class LibraryToolsSlice(val libraryOffset:Long,val libraryTrackCoun
     val host=LocalDesktopHost.current?:return
     val sleep by host.collectSlice{it.sleep}
     var fade by remember{mutableLongStateOf(if(sleep.mode==SleepMode.Off)15000L else sleep.fadeMs)}
+    val currentMinutes=if(sleep.mode==SleepMode.Deadline)(((sleep.deadlineMs-System.currentTimeMillis()).coerceAtLeast(0)+59999)/60000).toInt().coerceIn(5,120) else 15
+    var timeDraft by remember(sleep.mode,sleep.deadlineMs){mutableFloatStateOf(((currentMinutes+2)/5*5).coerceIn(5,120).toFloat())}
+    val currentSongsStop=when(sleep.mode){
+        SleepMode.Tracks->sleep.songsLeft.coerceIn(1,5)
+        SleepMode.Queue->6
+        else->1
+    }
+    var songsDraft by remember(sleep.mode,sleep.songsLeft){mutableFloatStateOf(currentSongsStop.toFloat())}
     var customText by remember{mutableStateOf("")}
     val customMinutes=customText.toIntOrNull()?.takeIf{it in 1..1440}
     fun applyCustomMinutes(){
@@ -172,6 +188,7 @@ private data class LibraryToolsSlice(val libraryOffset:Long,val libraryTrackCoun
         host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+mins*60000L,fadeMs=fade)))
         customText=""
     }
+    fun songsLabel(stop:Int)=when{stop<=1->"This song";stop>=6->"Queue end";else->counted(stop,"song")}
     Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween){
             Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)){
@@ -186,42 +203,67 @@ private data class LibraryToolsSlice(val libraryOffset:Long,val libraryTrackCoun
             // A greyed "Turn off" beside "Off" read as a broken button; it shows only while a timer runs.
             if(sleep.mode!=SleepMode.Off)RiffButton("Turn off",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet)
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            if (!remote) {
-                RiffButton("Start calm sleep queue", { host.dispatch(DesktopCommand.StartCalmSleepQueue) }, emphasis = ButtonEmphasis.Secondary, modifier = Modifier.fillMaxWidth())
-            }
-            RiffText("By time", style=RiffText.subtitle, color=RiffColors.muted)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-                for(minutes in listOf(5,10,15,30,45,60,90))RiffButton("${minutes}m",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+minutes*60000L,fadeMs=fade)))})
-            }
+        if (!remote) {
+            RiffButton("Start calm sleep queue", { host.dispatch(DesktopCommand.StartCalmSleepQueue) }, emphasis = ButtonEmphasis.Secondary, modifier = Modifier.fillMaxWidth())
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            RiffText("Custom time", style=RiffText.subtitle, color=RiffColors.muted)
-            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-                Box(Modifier.weight(1f).riffGlass(RiffGlassRole.Field,RoundedCornerShape(RiffDesktop.controlRadius)).padding(horizontal=RiffDesktop.rowInset,vertical=RiffSpace.tight),contentAlignment=Alignment.CenterStart){
-                    if(customText.isEmpty())RiffText("Minutes (1\u20131440)", style=RiffText.body, color=RiffColors.muted)
-                    BasicTextField(customText,{customText=it.filter(Char::isDigit).take(4)},singleLine=true,
-                        textStyle=RiffText.body.copy(color=RiffColors.white),cursorBrush=SolidColor(LocalAccent.current),
-                        modifier=Modifier.fillMaxWidth().riffTypingField().semantics{contentDescription="Custom minutes (1 to 1440)"}.onPreviewKeyEvent{event->
-                            if(event.type==KeyEventType.KeyDown&&(event.key==Key.Enter||event.key==Key.NumPadEnter)&&customMinutes!=null){applyCustomMinutes();true}else false
-                        })
-                }
-                RiffButton("Set timer",::applyCustomMinutes,emphasis=ButtonEmphasis.Primary,enabled=customMinutes!=null)
+        RiffSlider(
+            label="By time",
+            value=timeDraft,
+            range=5f..120f,
+            onChange={timeDraft=it},
+            modifier=Modifier.fillMaxWidth(),
+            step=5f,
+            snap={(kotlin.math.round(it/5f)*5f).coerceIn(5f,120f)},
+            valueText={"${kotlin.math.round(it).toInt()} min"},
+            onChangeFinished={mins->
+                val chosen=kotlin.math.round(mins).toInt().coerceIn(5,120)
+                timeDraft=chosen.toFloat()
+                host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+chosen*60000L,fadeMs=fade)))
+            },
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+            Box(Modifier.weight(1f).riffGlass(RiffGlassRole.Field,RoundedCornerShape(RiffDesktop.controlRadius)).padding(horizontal=RiffDesktop.rowInset,vertical=RiffSpace.tight),contentAlignment=Alignment.CenterStart){
+                if(customText.isEmpty())RiffText("Custom minutes (1\u20131440)", style=RiffText.body, color=RiffColors.muted)
+                BasicTextField(customText,{customText=it.filter(Char::isDigit).take(4)},singleLine=true,
+                    textStyle=RiffText.body.copy(color=RiffColors.white),cursorBrush=SolidColor(LocalAccent.current),
+                    modifier=Modifier.fillMaxWidth().riffTypingField().semantics{contentDescription="Custom minutes (1 to 1440)"}.onPreviewKeyEvent{event->
+                        if(event.type==KeyEventType.KeyDown&&(event.key==Key.Enter||event.key==Key.NumPadEnter)&&customMinutes!=null){applyCustomMinutes();true}else false
+                    })
             }
+            RiffButton("Set timer",::applyCustomMinutes,emphasis=ButtonEmphasis.Primary,enabled=customMinutes!=null)
         }
-        if (!remote) Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            RiffText("By songs", style=RiffText.subtitle, color=RiffColors.muted)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-                for(count in listOf(1,2,3,5))RiffButton(if(count==1)"This song"else"${counted(count, "song")}",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Tracks,songsLeft=count,fadeMs=fade)))})
-                RiffButton("Queue end",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Queue,fadeMs=fade)))})
-            }
+        if (!remote) {
+            RiffSlider(
+                label="By songs",
+                value=songsDraft,
+                range=1f..6f,
+                onChange={songsDraft=it},
+                modifier=Modifier.fillMaxWidth(),
+                step=1f,
+                snap={kotlin.math.round(it).coerceIn(1f,6f)},
+                valueText={songsLabel(kotlin.math.round(it).toInt())},
+                onChangeFinished={stop->
+                    val chosen=kotlin.math.round(stop).toInt().coerceIn(1,6)
+                    songsDraft=chosen.toFloat()
+                    val plan=if(chosen>=6)SleepPlan(SleepMode.Queue,fadeMs=fade) else SleepPlan(SleepMode.Tracks,songsLeft=chosen,fadeMs=fade)
+                    host.dispatch(DesktopCommand.SetSleepTimer(plan))
+                },
+            )
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            RiffText("Fade out", style=RiffText.subtitle, color=RiffColors.muted)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-                for(seconds in listOf(0,5,15,30,60))RiffChip("Fade ${seconds}s",fade==seconds*1000L,{fade=seconds*1000L;if(sleep.mode!=SleepMode.Off)host.dispatch(DesktopCommand.SetSleepTimer(sleep.copy(fadeMs=fade)))})
-            }
-        }
+        RiffSlider(
+            label="Fade out",
+            value=(fade/1000L).toFloat().coerceIn(0f,60f),
+            range=0f..60f,
+            onChange={sec->
+                val next=(kotlin.math.round(sec/5f)*5f).toLong().coerceIn(0L,60L)*1000L
+                fade=next
+                if(sleep.mode!=SleepMode.Off)host.dispatch(DesktopCommand.SetSleepTimer(sleep.copy(fadeMs=next)))
+            },
+            modifier=Modifier.fillMaxWidth(),
+            step=5f,
+            snap={(kotlin.math.round(it/5f)*5f).coerceIn(0f,60f)},
+            valueText={val s=kotlin.math.round(it).toInt();if(s==0)"Off"else "${s}s"},
+        )
     }
 }
 
