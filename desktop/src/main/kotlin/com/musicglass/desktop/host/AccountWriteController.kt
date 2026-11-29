@@ -3,13 +3,27 @@ package com.musicglass.desktop
 import com.musicglass.data.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 
 internal enum class AccountWritePhase { Idle,Playlists,Sources,ConfirmCopy,Working,Result }
 internal data class AccountCopySource(val scope:String,val id:String,val title:String,val count:Long)
 internal data class AccountCopyRequest(val scope:String,val id:String,val title:String,val count:Long,val remote:String?=null,val targetTitle:String?=null)
-internal data class AccountWriteView(val phase:AccountWritePhase=AccountWritePhase.Idle,val token:AccountToken?=null,val playlists:List<ProviderHomeCard> = emptyList(),val sources:List<AccountCopySource> = emptyList(),val tracks:List<SongItem> = emptyList(),val copy:AccountCopyRequest?=null,val choosingExisting:Boolean=false,val message:String?=null,val accountName:String="")
+internal data class AccountWriteView(
+    val phase:AccountWritePhase=AccountWritePhase.Idle,
+    val token:AccountToken?=null,
+    val playlists:List<ProviderHomeCard> = emptyList(),
+    val sources:List<AccountCopySource> = emptyList(),
+    val tracks:List<SongItem> = emptyList(),
+    val copy:AccountCopyRequest?=null,
+    val choosingExisting:Boolean=false,
+    val message:String?=null,
+    val accountName:String="",
+    val playlistMatches:Map<String,Int> = emptyMap(),
+    val scanningPlaylists:Boolean=false,
+)
 internal sealed interface AccountWriteAction {
     data class Like(val track:SongItem,val liked:Boolean,val expected:AccountToken):AccountWriteAction
     data class Playlists(val tracks:List<SongItem>,val expected:AccountToken):AccountWriteAction
@@ -40,9 +54,11 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
     private val confirmed=ConcurrentHashMap<String,Boolean>()
     private val gates=ConcurrentHashMap<String,Mutex>()
     private val reading=mutableSetOf<String>()
+    private data class CachedPlaylistMembers(val videoIds:Set<String>,val cachedAtMs:Long)
+    private val playlistMembersCache=ConcurrentHashMap<String,CachedPlaylistMembers>()
     private var version=0L
     private var active:Pair<MusicSessionLease,ProviderLibrary>?=null
-    @Synchronized fun accountChanged(){generation++;job?.cancel();likeJobs.forEach{it.cancel()};active=null;versions.clear();confirmed.clear();reading.clear();host.mutableState.value=host.snapshot.copy(accountLikes=emptyMap(),accountWrite=AccountWriteView());host.savedStateDirty=true}
+    @Synchronized fun accountChanged(){generation++;job?.cancel();likeJobs.forEach{it.cancel()};active=null;versions.clear();confirmed.clear();reading.clear();playlistMembersCache.clear();host.mutableState.value=host.snapshot.copy(accountLikes=emptyMap(),accountWrite=AccountWriteView());host.savedStateDirty=true}
     private fun lease(expected:AccountToken):MusicSessionLease {check(host.snapshot.accountToken==expected&&host.snapshot.accountState is AccountState.SignedIn){"The account changed. Review it before continuing."};return checkNotNull(host.musicSessions.lease(expected)){"Reconnect your Music account first"}}
     private fun current(captured:MusicSessionLease)=host.snapshot.running&&host.musicSessions.accepts(captured)
     @Synchronized private fun service(captured:MusicSessionLease):ProviderLibrary {
@@ -103,8 +119,44 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                 when(action){
                     is AccountWriteAction.Playlists->{require(action.tracks.size in 1..5000);val songs=action.tracks.filter{it.available&&!it.isLive&&!it.isEpisode&&it.accountVideoId()!=null&&it.scope in setOf(Scopes.LOCAL,Scopes.GUEST,expected.scope)}
                         if(songs.isEmpty())throw AccountWriteProblem("No selected song can be added to YouTube Music. Local files, live items and episodes are not supported here.")
-                        show(AccountWriteView(AccountWritePhase.Playlists,expected,playlists=provider.editablePlaylists(),tracks=songs,message="Choose a YouTube Music playlist. ${action.tracks.size-songs.size} unsupported selections left out."))}
-                    is AccountWriteAction.Add->{check(previous.token==expected&&previous.phase==AccountWritePhase.Playlists&&!previous.choosingExisting);val result=provider.addToPlaylist(action.id,previous.tracks.mapNotNull{it.accountVideoId()})
+                        val playlists=provider.editablePlaylists()
+                        val targetVideoIds=songs.mapNotNull{it.accountVideoId()}.toSet()
+                        val now=System.currentTimeMillis()
+                        val matches=ConcurrentHashMap<String,Int>()
+                        val uncached=mutableListOf<String>()
+                        playlists.mapNotNull{it.browseId}.forEach { id ->
+                            val cached=playlistMembersCache[id]?.takeIf{now-it.cachedAtMs<PLAYLIST_MEMBER_CACHE_TTL_MS}
+                            if(cached!=null) matches[id]=targetVideoIds.count{it in cached.videoIds}
+                            else uncached+=id
+                        }
+                        val baseMessage="Choose a YouTube Music playlist. ${action.tracks.size-songs.size} unsupported selections left out."
+                        fun publish(scanning:Boolean){
+                            show(AccountWriteView(AccountWritePhase.Playlists,expected,playlists=playlists,tracks=songs,
+                                message=baseMessage,playlistMatches=matches.toMap(),scanningPlaylists=scanning))
+                        }
+                        publish(scanning=uncached.isNotEmpty())
+                        if(uncached.isNotEmpty()&&still()){
+                            val gate=Semaphore(PLAYLIST_SCAN_CONCURRENCY)
+                            coroutineScope {
+                                uncached.map { id ->
+                                    async {
+                                        gate.withPermit {
+                                            if(!still())return@withPermit
+                                            runCatching { provider.completePlaylist(id) }.onSuccess { loaded ->
+                                                val ids=loaded.ids.toHashSet()
+                                                playlistMembersCache[id]=CachedPlaylistMembers(ids,System.currentTimeMillis())
+                                                matches[id]=targetVideoIds.count{it in ids}
+                                                publish(scanning=true)
+                                            }
+                                        }
+                                    }
+                                }.awaitAll()
+                            }
+                            publish(scanning=false)
+                        }
+                    }
+                    is AccountWriteAction.Add->{check(previous.token==expected&&previous.phase==AccountWritePhase.Playlists&&!previous.choosingExisting);val videoIds=previous.tracks.mapNotNull{it.accountVideoId()};val result=provider.addToPlaylist(action.id,videoIds)
+                        if(result.success) playlistMembersCache.computeIfPresent(action.id){_,existing->existing.copy(videoIds=existing.videoIds+videoIds,cachedAtMs=System.currentTimeMillis())}
                         show(AccountWriteView(AccountWritePhase.Result,expected,message="${result.added} added; ${result.alreadyThere} already there or repeated."+(result.message?.let{" $it"}?:"")));host.enqueue{if(still()&&result.success)host.providerLibrary.mutated()}}
                     is AccountWriteAction.Sources->{val data=checkNotNull(host.library);val lists=listOf(Scopes.LOCAL,Scopes.GUEST,expected.scope).distinct().flatMap{source->data.playlists.list(source).filter{it.remoteId==null}.map{AccountCopySource(source,it.id,it.title,data.playlists.count(source,it.id))}}
                         show(AccountWriteView(AccountWritePhase.Sources,expected,sources=lists,message="Choose a playlist saved on this PC. A copy reaches the signed-in account only after confirmation."))}
@@ -253,6 +305,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
         val work=host.scope.launch(Dispatchers.IO){
             try {
                 val result=service(captured).removePlaylistSong(action.playlistId,action.setVideoId,action.videoId)
+                if(result.success) playlistMembersCache.computeIfPresent(action.playlistId){_,existing->existing.copy(videoIds=existing.videoIds-action.videoId,cachedAtMs=System.currentTimeMillis())}
                 host.enqueue{
                     if(!current(captured)) return@enqueue
                     if(result.success) { host.providerLibrary.mutated(); host.mutableState.value=host.snapshot.copy(notificationMessage=REMOVED_FROM_PLAYLIST,
@@ -280,6 +333,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                 if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
                 Result.failure(e)
             }
+            if(result.isSuccess) playlistMembersCache.computeIfPresent(action.playlistId){_,existing->existing.copy(videoIds=existing.videoIds+action.videoId,cachedAtMs=System.currentTimeMillis())}
             host.enqueue{
                 if(!current(captured)) return@enqueue
                 if(result.isSuccess) host.providerLibrary.mutated()
@@ -359,3 +413,6 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
 
     @Synchronized override fun close(){generation++;job?.cancel();likeJobs.forEach{it.cancel()};active=null}
 }
+
+private const val PLAYLIST_SCAN_CONCURRENCY = 4
+private const val PLAYLIST_MEMBER_CACHE_TTL_MS = 15 * 60_000L

@@ -26,8 +26,19 @@ import androidx.compose.ui.window.PopupProperties
             view.message?.let{item{RiffText(it,color=RiffColors.muted,maxLines=7)}}
             when(view.phase){
                 AccountWritePhase.Playlists->{
+                    if(view.scanningPlaylists && !view.choosingExisting)item{RiffText("Checking playlists for duplicates…",style=RiffText.subtitle,color=RiffColors.muted)}
                     if(view.playlists.isEmpty())item{RiffText("No account playlists found. Check your account library and try again.",color=RiffColors.muted,maxLines=4)}
-                    items(view.playlists.size){i->val card=view.playlists[i];card.browseId?.let{id->RiffButton(card.title,{act(if(view.choosingExisting)AccountWriteAction.UseExisting(id,token)else AccountWriteAction.Add(id,token))})}}
+                    val totalTracks=view.tracks.size.coerceAtLeast(1)
+                    items(view.playlists.size){i->val card=view.playlists[i];card.browseId?.let{id->
+                        val matched=if(view.choosingExisting)0 else (view.playlistMatches[id]?:0)
+                        val alreadyIn=!view.choosingExisting && matched>=totalTracks
+                        val label=when {
+                            alreadyIn -> "${card.title} · Already added"
+                            matched>0 -> "${card.title} · $matched of $totalTracks already added"
+                            else -> card.title
+                        }
+                        RiffButton(label,{act(if(view.choosingExisting)AccountWriteAction.UseExisting(id,token)else AccountWriteAction.Add(id,token))},enabled=!alreadyIn)
+                    }}
                 }
                 AccountWritePhase.Sources->{
                     if(view.sources.isEmpty())item{RiffText("Save or import a playlist on this PC first.",color=RiffColors.muted)}

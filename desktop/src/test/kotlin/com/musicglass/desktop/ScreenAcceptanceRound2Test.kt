@@ -64,4 +64,34 @@ class ScreenAcceptanceRound2Test {
         val preparedDark = preparePlayerBackdrop(dark, side = 64, radius = 6)
         assertTrue(preparedDark.edgeLightness < 0.1f, "dark artwork should report low edge lightness: ${preparedDark.edgeLightness}")
     }
+
+    @Test
+    fun resizeBorderStaysTightAcrossDisplayScales() {
+        assertEquals(4, resizeBorderPx(1.0))
+        assertEquals(5, resizeBorderPx(1.25))
+        assertEquals(6, resizeBorderPx(1.5))
+        assertEquals(6, resizeBorderPx(2.0))
+    }
+
+    @Test
+    fun localPlaylistsContainingTrackIdentifiesDuplicatePlaylists() {
+        val dir = java.nio.file.Files.createTempDirectory("riff-playlist-dup").toFile()
+        try {
+            com.musicglass.data.SqliteLibraryRepository(java.io.File(dir, "library.db")).use { store ->
+                val repo = com.musicglass.data.PlaylistRepository(store)
+                val p1 = repo.create(com.musicglass.data.Scopes.LOCAL, "Chill")
+                val p2 = repo.create(com.musicglass.data.Scopes.LOCAL, "Workout")
+                val p3 = repo.create(com.musicglass.data.Scopes.LOCAL, "Focus")
+                val track = com.musicglass.data.TrackRecord(com.musicglass.data.Scopes.LOCAL, "youtube:abc12345678", "Song", "Artist")
+                val other = com.musicglass.data.TrackRecord(com.musicglass.data.Scopes.LOCAL, "youtube:zzz99999999", "Other", "Artist")
+                repo.add(com.musicglass.data.Scopes.LOCAL, p1, track)
+                repo.add(com.musicglass.data.Scopes.LOCAL, p2, other)
+                repo.add(com.musicglass.data.Scopes.LOCAL, p3, track)
+                val found = repo.playlistsContaining(listOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST), track.id)
+                assertEquals(setOf(p1, p3), found)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
