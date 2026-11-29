@@ -111,7 +111,22 @@
     <Icon Id="JpARPPRODUCTICON" SourceFile="$(var.JpIcon)"/>
     <?endif?>
 
+    <!-- Riff-branded installer banners and optional Launch Riff checkbox on finish -->
+    <?ifdef RiffBannerBmp ?>
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.RiffBannerBmp)" />
+    <?endif?>
+    <?ifdef RiffDialogBmp ?>
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.RiffDialogBmp)" />
+    <?endif?>
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Riff" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[INSTALLDIR]Riff.exe" />
+    <CustomAction Id="LaunchRiffApp" BinaryKey="WixCA" DllEntry="WixShellExec" Impersonate="yes" />
+
     <UIRef Id="JpUI"/>
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchRiffApp">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed</Publish>
+    </UI>
 
     <InstallExecuteSequence>
       <Custom Action="JpSetARPINSTALLLOCATION" After="CostFinalize">Not Installed</Custom>

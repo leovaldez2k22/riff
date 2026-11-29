@@ -90,7 +90,7 @@ internal class NativeMusicSignInBrowser(private val directory:File):MusicSignInB
     private val nativeDirectory=File(System.getProperty("riff.windows.native.dir")?:System.getProperty("riff.native.dir")?:"desktop/build/native").absoluteFile
     private val loader=File(nativeDirectory,"WebView2Loader.dll")
     private val api by lazy {check(loader.isFile&&java.security.MessageDigest.getInstance("SHA-256").digest(loader.readBytes()).joinToString(""){"%02x".format(it)}=="8427b1fc58ec707813e5c0a51eb5d69397bb333250a7b891be4d3b123f1e0f1c");Native.load(File(nativeDirectory,"riff_webview.dll").path,Api::class.java)}
-    override val available get()=!java.awt.GraphicsEnvironment.isHeadless()&&runCatching{api.riff_webview_available(WString(loader.path))==1}.getOrDefault(false)
+    override val available get()=DesktopOs.isWindows&&!java.awt.GraphicsEnvironment.isHeadless()&&runCatching{api.riff_webview_available(WString(loader.path))==1}.getOrDefault(false)
     private val current=AtomicReference<Attempt?>()
     private inner class Attempt(owner:Long,changing:Boolean,private val event:(MusicBrowserEvent)->Unit):MusicBrowserAttempt {
         private val candidates=Channel<MusicSession>(1);private val closed=CompletableDeferred<Unit>();private val closing=AtomicBoolean()

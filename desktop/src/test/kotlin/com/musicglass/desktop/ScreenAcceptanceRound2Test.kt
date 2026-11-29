@@ -285,4 +285,26 @@ class ScreenAcceptanceRound2Test {
             scene.close()
         }
     }
+
+    @Test
+    fun linuxDesktopPathsAndOsAdaptersBehaveCleanly() {
+        val xdg = DesktopPaths.defaultRoot(localAppData = null, home = "/home/alex", xdgDataHome = "/home/alex/.local/share")
+        assertTrue(xdg.path.replace('\\', '/').endsWith("/home/alex/.local/share/riff/stable"))
+        val fallback = DesktopPaths.defaultRoot(localAppData = null, home = "/home/alex", xdgDataHome = null)
+        assertTrue(fallback.path.replace('\\', '/').endsWith("/home/alex/.riff/stable"))
+        val win = DesktopPaths.defaultRoot(localAppData = "C:\\Users\\Alex\\AppData\\Local", home = "C:\\Users\\Alex", xdgDataHome = "/ignored")
+        assertTrue(win.path.replace('\\', '/').endsWith("AppData/Local/Riff/stable"))
+
+        LinuxMediaSession().use { session ->
+            session.bind(0L)
+            assertEquals(MediaCapability.Active, session.capability.value)
+            session.publish(WindowsMediaSnapshot("Song", "Artist", "Album", 180_000L, 10_000L, OSPlaybackStatus.PLAYING))
+            session.setArtwork(null, 1L)
+        }
+        LinuxGlobalShortcuts().use { shortcuts ->
+            val res = shortcuts.registerShortcut(1, "Play", 0, 0) {}
+            assertTrue(res is ShortcutResult.Success)
+            shortcuts.unregisterAll()
+        }
+    }
 }

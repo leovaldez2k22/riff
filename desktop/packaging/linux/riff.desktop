@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Riff
+Comment=Glass Music Player
+Exec=Riff %U
+Icon=riff
+Terminal=false
+Categories=AudioVideo;Audio;Player;Music;
+MimeType=audio/mpeg;audio/flac;audio/mp4;audio/x-m4a;audio/wav;audio/x-wav;audio/ogg;audio/opus;audio/aac;audio/x-matroska;
+StartupWMClass=com-musicglass-desktop-MainKt

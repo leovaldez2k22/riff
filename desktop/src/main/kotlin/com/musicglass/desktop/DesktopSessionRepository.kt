@@ -9,10 +9,19 @@ import java.io.File
 internal object DesktopPaths {
     /** Task 11.1: the release channel. One channel for now; a later beta would live beside it in its own folder. */
     const val channel = "stable"
-    val root: File get() = File(System.getProperty("riff.data.dir") ?: defaultRoot(System.getenv("LOCALAPPDATA"), System.getProperty("user.home")).path)
-    /** `%LOCALAPPDATA%\Riff\stable`, or `~/.riff/stable` where Windows gives no local app data folder. */
-    internal fun defaultRoot(localAppData: String?, home: String): File =
-        localAppData?.let { File(it, "Riff/$channel") } ?: File(home, ".riff/$channel")
+    val root: File get() = File(
+        System.getProperty("riff.data.dir") ?: defaultRoot(
+            localAppData = System.getenv("LOCALAPPDATA"),
+            home = System.getProperty("user.home"),
+            xdgDataHome = System.getenv("XDG_DATA_HOME"),
+        ).path,
+    )
+    /** `%LOCALAPPDATA%\Riff\stable` on Windows, `$XDG_DATA_HOME/riff/stable` on Linux when set, or `~/.riff/stable`. */
+    internal fun defaultRoot(localAppData: String?, home: String, xdgDataHome: String? = null): File = when {
+        !localAppData.isNullOrBlank() -> File(localAppData, "Riff/$channel")
+        !xdgDataHome.isNullOrBlank() -> File(xdgDataHome, "riff/$channel")
+        else -> File(home, ".riff/$channel")
+    }
     /** Where the preview builds (0.1.0) kept their data. */
     internal fun legacyRoot(localAppData: String?, home: String): File =
         localAppData?.let { File(it, "Riff/desktop-preview") } ?: File(home, ".riff/desktop-preview")
