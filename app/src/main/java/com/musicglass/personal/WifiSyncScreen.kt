@@ -177,7 +177,7 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
         } },
         confirmButton = { TextButton(enabled = parseTypedAddress(address) != null, modifier = Modifier.testTag("wifi_sync_address_next"), onClick = {
             val parsed = parseTypedAddress(address) ?: return@TextButton
-            askAddress = false; pairingName = parsed.first; pairing = parsed
+            askAddress = false; pairingName = parsed.first; oneTap = parsed
         }) { Text(string(R.string.wifi_sync_next)) } },
         dismissButton = { TextButton({ askAddress = false }) { Text(string(R.string.cancel)) } })
 
