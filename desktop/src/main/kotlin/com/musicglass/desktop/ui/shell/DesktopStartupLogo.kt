@@ -1,12 +1,10 @@
 package com.musicglass.desktop
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -19,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -240,61 +239,55 @@ internal fun DesktopStartupOverlay(
         }
         latestOnFinished()
     }
-    val primaryGlow = remember(look.accent) { Color(look.accent) }
-    val secondaryGlow = remember(look.glowSecondary) { Color(look.glowSecondary) }
-    val clipTilePath = remember { Path() }
-    val tempShapePath = remember { Path() }
-    val ribbonPaths = remember { List(desktopStartupRibbons.size) { Path() } }
-
     Box(
         modifier
             .fillMaxSize()
+            .clipToBounds()
             .blockInputBehind()
+            .semantics { contentDescription = "Riff" }
             .graphicsLayer {
-                alpha = ((1f - reveal.floatValue) / .24f).coerceIn(0f, 1f)
+                alpha = ((1f - reveal.floatValue) / .22f).coerceIn(0f, 1f)
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
-            .background(Color(0xFF080A12)),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Primary expanding radial glow matching the user's chosen accent/icon colour.
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            val t = reveal.floatValue
-            alpha = sin(t * PI).toFloat().coerceAtLeast(0f)
-            scaleX = .36f + 1.6f * t; scaleY = scaleX
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-        }.drawWithCache {
-            val radius = size.minDimension * .5f
-            val origin = Offset(size.width / 2f, size.height / 2f)
-            val glow = Brush.radialGradient(listOf(primaryGlow.copy(alpha = .36f), Color.Transparent), origin, radius)
-            onDrawBehind { drawCircle(glow, radius, origin) }
-        })
-        // Secondary orbital glow matching the curated partner colour.
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            val t = reveal.floatValue; val radius = size.minDimension * (.18f + .8f * t)
-            alpha = sin(t * PI).toFloat().coerceAtLeast(0f)
-            scaleX = .36f + 1.6f * t; scaleY = scaleX
-            translationX = cos(t * PI * 1.6).toFloat() * radius * .4f
-            translationY = sin(t * PI * 1.6).toFloat() * radius * .25f
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-        }.drawWithCache {
-            val radius = size.minDimension * .325f
-            val origin = Offset(size.width / 2f, size.height / 2f)
-            val glow = Brush.radialGradient(listOf(secondaryGlow.copy(alpha = .30f), Color.Transparent), origin, radius)
-            onDrawBehind { drawCircle(glow, radius, origin) }
-        })
-        Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Riff" }) {
-            val markSizePx = minOf(184.dp.toPx(), size.minDimension * 0.34f).coerceAtLeast(96.dp.toPx())
-            drawDesktopStartupMark(
-                look = look,
-                progress = (reveal.floatValue * DESKTOP_STARTUP_DURATION_MS / DESKTOP_WAVE_ARRIVAL_MS).coerceIn(0f, 1f),
-                markSizePx = markSizePx,
-                clipTilePath = clipTilePath,
-                tempShapePath = tempShapePath,
-                ribbonPaths = ribbonPaths,
-            )
-        }
-    }
+            .drawWithCache {
+                val origin = Offset(size.width / 2f, size.height / 2f)
+                val shortSide = size.minDimension
+                if (shortSide <= 0f) return@drawWithCache onDrawBehind {}
+                val spreadX = (size.width / shortSide).coerceAtLeast(1f)
+                val primaryRadius = shortSide * .5f
+                val secondaryRadius = shortSide * .325f
+                val primaryGlow = Brush.radialGradient(listOf(Color(look.accent).copy(alpha = .36f), Color.Transparent),
+                    origin, primaryRadius)
+                val secondaryGlow = Brush.radialGradient(listOf(Color(look.glowSecondary).copy(alpha = .30f), Color.Transparent),
+                    origin, secondaryRadius)
+                val markSizePx = minOf(272.dp.toPx(), shortSide * .46f)
+                val clipTilePath = Path()
+                val tempShapePath = Path()
+                val ribbonPaths = List(desktopStartupRibbons.size) { Path() }
+                onDrawBehind {
+                    val t = reveal.floatValue
+                    drawRect(Color(0xFF080A12))
+                    val glowAlpha = sin(t * PI).toFloat().coerceAtLeast(0f)
+                    if (glowAlpha > 0f) {
+                        val bloom = .36f + 1.6f * t
+                        val orbit = t * PI * 1.6
+                        val drift = shortSide * (.18f + .8f * t)
+                        // Keep the phone's radial profile and orbit, stretching the light across landscape windows.
+                        scale(bloom * spreadX, bloom, pivot = origin) {
+                            drawCircle(primaryGlow, primaryRadius, origin, alpha = glowAlpha)
+                        }
+                        translate(cos(orbit).toFloat() * drift * .4f * spreadX, sin(orbit).toFloat() * drift * .25f) {
+                            scale(bloom * spreadX, bloom, pivot = origin) {
+                                drawCircle(secondaryGlow, secondaryRadius, origin, alpha = glowAlpha)
+                            }
+                        }
+                    }
+                    drawDesktopStartupMark(look,
+                        (t * DESKTOP_STARTUP_DURATION_MS / DESKTOP_WAVE_ARRIVAL_MS).coerceIn(0f, 1f),
+                        markSizePx, clipTilePath, tempShapePath, ribbonPaths)
+                }
+            }
+    )
 }
 
 private fun DrawScope.drawDesktopStartupMark(
@@ -469,12 +462,12 @@ private fun DrawScope.drawDesktopStartupMark(
     }
 
     val arrival = desktopStartupEaseInOutCubic(progress)
-    val travelSpan = minOf(size.width / 2f, 440.dp.toPx()) + 48.dp.toPx()
-    val distance = travelSpan * (1f - arrival)
+    val travelMargin = maxOf(48.dp.toPx(), markSizePx * .43f)
     val baseAmplitude = if (look.design == IconDesign.E) 6.0f else 5.2f
     val amplitude = baseAmplitude * desktopStartupSmoothStep(0f, .12f, progress) *
         (1f - desktopStartupSmoothStep(.72f, 1f, progress))
-    val ribbonScale = if (look.tile != null) iconScale * 0.72f else iconScale
+    val ribbonScale = if (look.tile != null) side / 108f * AppIcon.ribbonScale(look.design)
+        else iconScale * 1.22f
 
     val wavePhase = progress * PI.toFloat() * 4f
     val sinPhase = sin(wavePhase)
@@ -483,21 +476,25 @@ private fun DrawScope.drawDesktopStartupMark(
         val path = ribbonPaths[ribbonIndex].apply { rewind() }
         ribbon.points.forEachIndexed { index, point ->
             val bend = amplitude * (ribbon.sine[index] * cosPhase - ribbon.cosine[index] * sinPhase)
-            val x = center.x + (point.x - 54f) * ribbonScale + ribbon.direction * distance
+            val x = center.x + (point.x - 54f) * ribbonScale
             val y = center.y + (point.y - 54f + bend) * ribbonScale
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
     }
     fun drawRibbonPair(angleDeg: Float, topColor: Color, bottomColor: Color, outline: Boolean = false) {
+        val travelAxis = if (angleDeg == 0f) size.width else size.height
+        val distance = (travelAxis / 2f + travelMargin) * (1f - arrival)
         rotate(angleDeg, center) {
             ribbonPaths.forEachIndexed { ribbonIndex, path ->
                 val colour = if (ribbonIndex == 0) topColor else bottomColor
-                if (outline) {
-                    drawPath(path, colour.copy(alpha = 0.26f), style = Stroke(width = 6.4f * ribbonScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    drawPath(path, colour, style = Stroke(width = 3.2f * ribbonScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                } else {
-                    drawPath(path, colour)
+                translate(left = desktopStartupRibbons[ribbonIndex].direction * distance) {
+                    if (outline) {
+                        drawPath(path, colour.copy(alpha = 0.26f), style = Stroke(width = 6.4f * ribbonScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawPath(path, colour, style = Stroke(width = 3.2f * ribbonScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    } else {
+                        drawPath(path, colour)
+                    }
                 }
             }
         }

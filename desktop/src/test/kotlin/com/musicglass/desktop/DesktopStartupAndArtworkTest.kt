@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.ImageBitmap
+import org.jetbrains.skia.Bitmap
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -34,6 +35,42 @@ class DesktopStartupAndArtworkTest {
         assertTrue(steps.zipWithNext().all { (a, b) -> b > a && b - a <= .035f })
         assertTrue(steps.size >= 40)
         assertEquals(1f, steps.last())
+    }
+
+    @Test fun wideStartupStartsOutsideTheWindowAndLightsTheSidesAsTheWavesApproach() = withOffscreenUi { ui ->
+        val scene = ImageComposeScene(1600, 600, Density(1f), ui) {
+            DesktopStartupOverlay(true, desktopStartupLook(IconDesign.A.key, AccentPreset.Rose.key), onFinished = {})
+        }
+        val ink = 0xFF080A12.toInt()
+        val rose = AccentPreset.Rose.icon.toInt()
+        try {
+            fun render(frame: Int) {
+                Snapshot.sendApplyNotifications()
+                scene.render(frame * 16_000_000L).close()
+            }
+            scene.render(0L).use { image ->
+                Bitmap.makeFromImage(image).use { bitmap ->
+                    for (y in 20 until 600 step 20) {
+                        for (x in 20 until 1600 step 20) assertEquals(ink, bitmap.getColor(x, y), "at $x, $y")
+                    }
+                }
+            }
+            for (frame in 1..25) render(frame)
+            scene.render(26 * 16_000_000L).use { image ->
+                Bitmap.makeFromImage(image).use { bitmap ->
+                    assertTrue((bitmap.getColor(380, 300) and 0xff0000) > (ink and 0xff0000), "ambient light reaches the sides")
+                }
+            }
+            for (frame in 27..52) render(frame)
+            scene.render(53 * 16_000_000L).use { image ->
+                Bitmap.makeFromImage(image).use { bitmap ->
+                    val ribbonColumns = (600..1000).filter { x -> (220..380).any { y -> bitmap.getColor(x, y) == rose } }
+                    assertTrue(ribbonColumns.last() - ribbonColumns.first() > 145, "the centered mark fills the larger icon footprint")
+                }
+            }
+        } finally {
+            scene.close()
+        }
     }
 
     @Test fun aNewCoverStartsWithoutTheOldCoversBackdrop() = withOffscreenUi { ui ->
