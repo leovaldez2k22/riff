@@ -55,14 +55,14 @@ class DesktopStartupAndArtworkTest {
                     }
                 }
             }
-            for (frame in 1..25) render(frame)
-            scene.render(26 * 16_000_000L).use { image ->
+            for (frame in 1..14) render(frame)
+            scene.render(15 * 16_000_000L).use { image ->
                 Bitmap.makeFromImage(image).use { bitmap ->
                     assertTrue((bitmap.getColor(380, 300) and 0xff0000) > (ink and 0xff0000), "ambient light reaches the sides")
                 }
             }
-            for (frame in 27..52) render(frame)
-            scene.render(53 * 16_000_000L).use { image ->
+            for (frame in 16..30) render(frame)
+            scene.render(31 * 16_000_000L).use { image ->
                 Bitmap.makeFromImage(image).use { bitmap ->
                     val ribbonColumns = (600..1000).filter { x -> (220..380).any { y -> bitmap.getColor(x, y) == rose } }
                     assertTrue(ribbonColumns.last() - ribbonColumns.first() > 145, "the centered mark fills the larger icon footprint")

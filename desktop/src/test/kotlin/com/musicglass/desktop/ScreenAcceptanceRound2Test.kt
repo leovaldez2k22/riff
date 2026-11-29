@@ -226,7 +226,7 @@ class ScreenAcceptanceRound2Test {
             }
             try {
                 // Run through both phases at display cadence. Jumping timestamps models missed frames.
-                repeat(84) { frame ->
+                repeat(43) { frame ->
                     androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
                     scene.render(frame * 16_000_000L).close()
                     kotlinx.coroutines.yield()
@@ -265,14 +265,14 @@ class ScreenAcceptanceRound2Test {
             }
         }
         try {
-            renderFrames(25)
+            renderFrames(14)
             assertFalse(shellReady.value, "The shell must wait for the wave to arrive")
-            renderFrames(30)
+            renderFrames(17)
             assertTrue(shellReady.value, "The wave must trigger the shell to mount")
-            renderFrames(36)
+            renderFrames(15)
             assertFalse(finished, "The overlay must wait for the shell's layout even across a full dissolve duration")
             shellLaidOut.value = true
-            renderFrames(36)
+            renderFrames(15)
             assertTrue(finished, "Phase 2 must dissolve and finish after shell lays out")
         } finally {
             scene.close()
