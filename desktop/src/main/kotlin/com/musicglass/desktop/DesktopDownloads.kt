@@ -192,9 +192,15 @@ internal class DesktopDownloads(
                     // Audit O2 (22 November 2026): the quota counted every download's files for each 32 KiB written. The
                     // other downloads' share is now counted once, and again at each 1 MiB checkpoint.
                     var others=storedBytes()-partial.length()
+                    var lastStateAndSpaceCheckAt = -262_144L
                     while(true){
                         if(Thread.currentThread().isInterrupted)throw java.io.InterruptedIOException()
-                        if(repository.get(original.scope,original.trackId)?.state!=DownloadState.Transferring)throw CancellationException("Download intent changed")
+                        val checkExternal = position - lastStateAndSpaceCheckAt >= 262_144L
+                        if(checkExternal){
+                            if(repository.get(original.scope,original.trackId)?.state!=DownloadState.Transferring)throw CancellationException("Download intent changed")
+                            if(partial.parentFile.usableSpace < 32L*1024*1024 + 262_144L)throw DownloadFailure("STORAGE_LIMIT")
+                            lastStateAndSpaceCheckAt = position
+                        }
                         val count=input.readAt(position,received,0,received.size)
                         if(count<0)break
                         if(count==0||count>received.size)throw DownloadFailure("INCOMPLETE_SOURCE")
@@ -203,7 +209,7 @@ internal class DesktopDownloads(
                         if(compare>0){output.seek(position);output.readFully(previous,0,compare);for(i in 0 until compare)if(previous[i]!=received[i])throw DownloadFailure("REPRESENTATION_CHANGED")}
                         if(compare<count){
                             val added=count-compare
-                            if(others+maxOf(existing,position+compare)+added>quotaBytes||partial.parentFile.usableSpace<added+32L*1024*1024)throw DownloadFailure("STORAGE_LIMIT")
+                            if(others+maxOf(existing,position+compare)+added>quotaBytes)throw DownloadFailure("STORAGE_LIMIT")
                             output.seek(position+compare);output.write(received,compare,added)
                         }
                         position+=count

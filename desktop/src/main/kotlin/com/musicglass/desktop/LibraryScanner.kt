@@ -51,7 +51,13 @@ internal class LibraryScanner(private val store:SqliteLibraryRepository,private 
                     store.transaction {val definitive=record.copy(id=byIdentity(identity)?.id?:record.id);upsert(definitive);recordLocation(path,root.id,definitive.id,identity,attrs.lastModifiedTime().toMillis(),attrs.size(),generation)}
                     imported.incrementAndGet()
                 }catch(cancel:CancellationException){throw cancel}
-                catch(error:Exception){store.scanIssue(root.id,file.path,error.message?:error.javaClass.simpleName);rejected.incrementAndGet()}
+                catch(error:Exception){
+                    // A transient read/probe error on an existing file must not let reconcile() mark it unavailable.
+                    if(error !is java.nio.file.NoSuchFileException && Files.exists(file.toPath(),NOFOLLOW_LINKS)) {
+                        runCatching { store.touchLocationGeneration(file.canonicalPath,root.id,generation) }
+                    }
+                    store.scanIssue(root.id,file.path,error.message?:error.javaClass.simpleName);rejected.incrementAndGet()
+                }
                 send(ScanProgress(root.id,discovered.get(),imported.get(),rejected.get()))
             }
         }}

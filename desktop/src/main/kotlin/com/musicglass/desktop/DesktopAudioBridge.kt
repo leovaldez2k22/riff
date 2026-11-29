@@ -88,8 +88,11 @@ internal class DesktopAudioBridge(
     /** R3.17: how far the current entry is loaded, for the seek bar's layer; null until the worker reports one. */
     private val mutableLoaded=MutableStateFlow<Long?>(null)
     val loadedPositionMs:StateFlow<Long?> = mutableLoaded
-    /** PLAN.md Task 2.10: requests for a source, one event each (not conflated like the state flows above). */
-    private val mutableNeedSource = kotlinx.coroutines.flow.MutableSharedFlow<AudioEvent.NeedSource>(extraBufferCapacity = 64)
+    /** PLAN.md Task 2.10: requests for a source; DROP_OLDEST prevents burst saturation from aborting the IPC reader as WORKER_LOST. */
+    private val mutableNeedSource = kotlinx.coroutines.flow.MutableSharedFlow<AudioEvent.NeedSource>(
+        extraBufferCapacity = 256,
+        onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
     val needSource: kotlinx.coroutines.flow.SharedFlow<AudioEvent.NeedSource> = mutableNeedSource
     private val mutablePlayback = MutableStateFlow<AudioEvent.PlaybackStateChanged?>(null)
     val playbackState: StateFlow<AudioEvent.PlaybackStateChanged?> = mutablePlayback
@@ -107,7 +110,7 @@ internal class DesktopAudioBridge(
             is AudioEvent.PlaybackStateChanged -> mutablePlayback.value = value
             is AudioEvent.BufferingState -> {mutableBuffering.value=value;mutableLoaded.value=value.bufferedPositionMs.takeIf{it>0}}
             is AudioEvent.MusicCookiesRotated -> mutableCookieRotations.tryEmit(WorkerCookieRotation(sourceGeneration, value))
-            is AudioEvent.NeedSource -> check(mutableNeedSource.tryEmit(value)) { "Source request queue full" }
+            is AudioEvent.NeedSource -> mutableNeedSource.tryEmit(value)
             else -> Unit
         }
     }

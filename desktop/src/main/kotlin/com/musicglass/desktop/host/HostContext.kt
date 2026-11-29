@@ -1362,7 +1362,11 @@ internal class HostContext(
         if(pendingSettings.getAndSet(next)==null)try{sessionWriter.execute{
             val latest=pendingSettings.getAndSet(null)?:return@execute
             try{settingsStore.replace(latest)}
-            catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="Settings could not be saved: ${error.message?.take(160)}")}}
+            catch(error:Exception){enqueue{
+                // Clear lastSettings when the failed snapshot is still current so the next command retries writing it.
+                if(lastSettings==latest)lastSettings=null
+                if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="Settings could not be saved: ${error.message?.take(160)}")
+            }}
         }}catch(_:java.util.concurrent.RejectedExecutionException){}
     }
     /** PLAN.md Task 3.6: routes [command] to its group's controller. Quit stays here: it shuts the actor down. */
