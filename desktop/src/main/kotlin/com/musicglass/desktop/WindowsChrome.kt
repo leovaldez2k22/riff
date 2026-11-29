@@ -53,6 +53,7 @@ internal class WindowsChrome(
     private var closed=false
     @Volatile var captionBounds=Rectangle()
     @Volatile var maximizeBounds=Rectangle()
+    @Volatile var controlsBounds=Rectangle()
 
     private fun region(lp:Pointer?):Int {
         val rect=Rect()
@@ -62,7 +63,7 @@ internal class WindowsChrome(
         val y=((packed ushr 16) and 0xffff).toShort().toInt()-rect.top
         val edge=(8*window.graphicsConfiguration.defaultTransform.scaleX).toInt().coerceAtLeast(4)
         return chromeHitTest(x,y,rect.right-rect.left,rect.bottom-rect.top,edge,
-            api.IsZoomed(hwnd),captionBounds,maximizeBounds)
+            api.IsZoomed(hwnd),captionBounds,maximizeBounds,controlsBounds)
     }
     private val proc=object : Proc {
         override fun invoke(hwnd:Pointer,msg:Int,wp:Pointer?,lp:Pointer?):Pointer? {
@@ -129,9 +130,10 @@ internal class WindowsChrome(
     }
 }
 
-/** Edge/corner resize takes precedence over caption pixels. Positions are window-local physical pixels. */
+/** Edge/corner resize takes precedence over caption drag, while top-right window controls reach all the way to y = 0. */
 internal fun chromeHitTest(x:Int,y:Int,width:Int,height:Int,edge:Int,maximized:Boolean,
-    caption:Rectangle,maximize:Rectangle):Int {
+    caption:Rectangle,maximize:Rectangle,controls:Rectangle=Rectangle()):Int {
+    if(controls.contains(x,y)) return if(maximize.contains(x,y)) 9 else 0
     if(!maximized) {
         val left=x<edge; val right=x>=width-edge; val top=y<edge; val bottom=y>=height-edge
         val region=when {top&&left->13;top&&right->14;bottom&&left->16;bottom&&right->17

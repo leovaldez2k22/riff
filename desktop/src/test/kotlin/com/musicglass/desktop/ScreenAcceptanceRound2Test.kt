@@ -42,4 +42,19 @@ class ScreenAcceptanceRound2Test {
         assertEquals(64, prepared.blurred.height)
         assertTrue(prepared.edgeLightness > 0.5f, "light artwork should report high edge lightness")
     }
+
+    @Test
+    fun topRightWindowControlsReachVeryTopWithoutResizeCursor() {
+        val caption = java.awt.Rectangle(140, 0, 922, 40)
+        val maximize = java.awt.Rectangle(1108, 0, 46, 40)
+        val controls = java.awt.Rectangle(1062, 0, 139, 40)
+        // Top edge over Minimize (y = 0..7) is client hit (0), never HTTOP (12).
+        assertEquals(0, chromeHitTest(1080, 1, 1200, 800, 12, false, caption, maximize, controls))
+        // Top edge over Maximize (y = 0..7) is HTMAXBUTTON (9), never HTTOP (12).
+        assertEquals(9, chromeHitTest(1130, 1, 1200, 800, 12, false, caption, maximize, controls))
+        // Top-right corner over Close (y = 0..7, x = 1198) is client hit (0), never HTTOPRIGHT (14).
+        assertEquals(0, chromeHitTest(1198, 1, 1200, 800, 12, false, caption, maximize, controls))
+        // Top edge over drag area (left of controls) still resizes via HTTOP (12).
+        assertEquals(12, chromeHitTest(500, 2, 1200, 800, 12, false, caption, maximize, controls))
+    }
 }

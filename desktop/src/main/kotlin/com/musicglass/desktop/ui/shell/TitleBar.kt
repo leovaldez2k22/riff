@@ -46,6 +46,7 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
 @Composable internal fun TitleBar(
     state: TitleBarState, onCaption: (CaptionAction) -> Unit,
     onCaptionBounds: (Rectangle) -> Unit = {}, onMaximizeBounds: (Rectangle) -> Unit = {},
+    onControlsBounds: (Rectangle) -> Unit = {},
     dragArea: @Composable (Modifier, @Composable () -> Unit) -> Unit = { modifier, body -> Box(modifier){ body() } },
     account: AccountState = AccountState.SignedOut, accountName: String? = null,
     accountColor: Color = LocalAccent.current, avatarKey: String? = null, onAccount: () -> Unit = {},
@@ -70,15 +71,30 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
                 if (!state.pageUnder) RiffIconButton(RiffIcons.Refresh, "Refresh", shortcut = "F5") { onCaption(CaptionAction.Refresh) }
             }
             captionArea(Modifier.weight(1f))
-            if (state.mini) CaptionButton("Restore main", RiffIcons.Restore) { onCaption(CaptionAction.RestoreMain) }
-            CaptionButton("Minimize", RiffIcons.Minimize) { onCaption(CaptionAction.Minimize) }
-            if (!state.mini) CaptionButton(if (state.maximized) "Restore" else "Maximize",
-                if (state.maximized) RiffIcons.Restore else RiffIcons.Maximize,
-                Modifier.onGloballyPositioned { at ->
+            Row(
+                Modifier.fillMaxHeight().onGloballyPositioned { at ->
                     val bounds = at.boundsInWindow()
-                    onMaximizeBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
-                }) { onCaption(CaptionAction.Maximize) }
-            CaptionButton("Close", RiffIcons.Close, close = true) { onCaption(CaptionAction.Close) }
+                    val left = bounds.left.toInt()
+                    val right = kotlin.math.ceil(bounds.right).toInt() + 1
+                    val bottom = kotlin.math.ceil(bounds.bottom).toInt()
+                    // Extend to y = 0 and right + 1 so top-right resize borders never steal hover/clicks above the 3 buttons.
+                    onControlsBounds(Rectangle(left, 0, (right - left).coerceAtLeast(0), bottom.coerceAtLeast(0)))
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.mini) CaptionButton("Restore main", RiffIcons.Restore) { onCaption(CaptionAction.RestoreMain) }
+                CaptionButton("Minimize", RiffIcons.Minimize) { onCaption(CaptionAction.Minimize) }
+                if (!state.mini) CaptionButton(if (state.maximized) "Restore" else "Maximize",
+                    if (state.maximized) RiffIcons.Restore else RiffIcons.Maximize,
+                    Modifier.onGloballyPositioned { at ->
+                        val bounds = at.boundsInWindow()
+                        val left = bounds.left.toInt()
+                        val right = kotlin.math.ceil(bounds.right).toInt()
+                        val bottom = kotlin.math.ceil(bounds.bottom).toInt()
+                        onMaximizeBounds(Rectangle(left, 0, (right - left).coerceAtLeast(0), bottom.coerceAtLeast(0)))
+                    }) { onCaption(CaptionAction.Maximize) }
+                CaptionButton("Close", RiffIcons.Close, close = true) { onCaption(CaptionAction.Close) }
+            }
         }
         // Row two: the mark, the search field centred between two drag areas, and the account picture.
         if (full && !state.pageUnder) Row(Modifier.fillMaxWidth().height(RiffDesktop.brandRowHeight), verticalAlignment = Alignment.CenterVertically) {
