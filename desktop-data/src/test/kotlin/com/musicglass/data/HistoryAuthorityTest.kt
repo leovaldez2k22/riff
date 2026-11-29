@@ -90,7 +90,8 @@ class HistoryAuthorityTest {
                 java.sql.DriverManager.getConnection(url).use{db->db.createStatement().use{statement->
                     statement.dropTransitionFacts();for(sql in listOf("DROP TABLE never_play","DROP TABLE encore_artist_genre","DROP INDEX history_occurrence_period","DROP TABLE encore_lifetime","DROP VIEW encore_plays","DROP TABLE encore_daily","DROP TABLE encore_hourly","DROP TABLE encore_rollup_version","ALTER TABLE track DROP COLUMN is_episode","DROP TABLE download_job","DROP TABLE history_occurrence","DROP INDEX history_span_occurrence","DROP TABLE history_epoch","DROP TABLE history_rollup_version","PRAGMA user_version=2"))statement.execute(sql)
                 }}
-                val javaExecutable=File(System.getProperty("java.home"),"bin/java.exe")
+                val javaName = if (System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)) "bin/java.exe" else "bin/java"
+                val javaExecutable=File(System.getProperty("java.home"),javaName)
                 val child=ProcessBuilder(javaExecutable.path,"-cp",checkNotNull(System.getProperty("riff.data.testClasspath")),HistoryMigrationHaltProbe::class.java.name,directory.path,checkpoint.name)
                     .redirectErrorStream(true).redirectOutput(File(directory,"child.log")).start()
                 try{assertTrue(child.waitFor(30,java.util.concurrent.TimeUnit.SECONDS),"Child migration stalled at $checkpoint");assertEquals(73,child.exitValue(),File(directory,"child.log").readText())}
