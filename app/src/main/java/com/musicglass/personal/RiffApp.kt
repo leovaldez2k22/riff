@@ -237,6 +237,12 @@ internal fun RiffApp() {
             AppShortcut.Encore -> model.push(Route.Encore)
         }
     } }
+    // One-Tap Wi-Fi Sync QR deep link: opens Settings -> Devices -> Wi-Fi sync and starts pairing immediately.
+    LaunchedEffect(Unit) { drainInbox(SharedLinkInbox.syncPair) { qr ->
+        model.sheet = ""
+        PendingWifiSyncQr.pending.value = qr
+        model.push(Route.Settings(SettingsSection.WifiSync))
+    } }
     val scope = rememberCoroutineScope()
     val cardPeek = remember(scope) { CardPeekController(scope) }
     // Where the player is between the mini bar and the full screen. Its frames are read through lambdas and
