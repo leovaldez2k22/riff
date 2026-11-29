@@ -58,7 +58,10 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
     val captionArea: @Composable (Modifier) -> Unit = { modifier ->
         dragArea(modifier.fillMaxHeight().onGloballyPositioned { at ->
             val bounds = at.boundsInWindow()
-            onCaptionBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
+            val left = bounds.left.toInt()
+            val right = kotlin.math.ceil(bounds.right).toInt()
+            val bottom = kotlin.math.ceil(bounds.bottom).toInt()
+            onCaptionBounds(Rectangle(left, 0, (right - left).coerceAtLeast(0), bottom.coerceAtLeast(0)))
         }) { Box(Modifier.fillMaxSize()) }
     }
     Column(Modifier.fillMaxWidth()) {

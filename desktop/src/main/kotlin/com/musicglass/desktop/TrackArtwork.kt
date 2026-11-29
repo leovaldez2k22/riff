@@ -40,13 +40,15 @@ private val NO_OPACITY:State<Float> = mutableStateOf(0f)
     if(track.artworkUrl==LIKED_MUSIC_ART)return remember(requestPixels){likedMusicArt(requestPixels)}
     val repository=LocalArtworkRepository.current
     val key=track.artworkKey?:track.artworkUrl
-    val known=track.artworkKey?:repository?.knownKey(track.artworkUrl)
+    val sharp=remember(track.artworkUrl,requestPixels){sharperArtworkUrl(track.artworkUrl,requestPixels)}
+    val known=track.artworkKey?:repository?.knownKey(track.artworkUrl)?:sharp?.let{repository?.knownKey(it)}
     val cached=if(key!=null&&known!=null)repository?.cachedBitmap(known,requestPixels)?.let{key to it}else null
+    val targetPixels=minOf(requestPixels,SHARP_ARTWORK_PIXELS)
+    val cachedIsFinal=cached!=null&&(minOf(cached.second.width,cached.second.height)>=targetPixels||(sharp==null&&ytimgSharpUrls(track.artworkUrl,requestPixels).isEmpty()))
     val loaded by produceState<Pair<String,ImageBitmap>?>(cached,key,repository,requestPixels){
         value=cached
+        if(cachedIsFinal)return@produceState
         if(key!=null&&repository!=null)try{
-            val targetPixels=minOf(requestPixels,SHARP_ARTWORK_PIXELS)
-            val sharp=sharperArtworkUrl(track.artworkUrl,requestPixels)
             // If we have no local key yet and a sharper Google-hosted size exists, fetch the sharp copy directly so
             // covers do not flash blurry or burn two downloads.
             val directSharp=if(track.artworkKey==null&&sharp!=null) {
@@ -54,6 +56,7 @@ private val NO_OPACITY:State<Float> = mutableStateOf(0f)
                     .onFailure{if(it is CancellationException)throw it}.getOrNull()
             } else null
             if(directSharp!=null) {
+                repository.rememberUrlAlias(track.artworkUrl,directSharp.first)
                 value=key to directSharp.second
             } else {
                 val actual=obtainDecoded(repository,track.record(),requestPixels)?.let{(found,image)->value=key to image;found}
@@ -66,7 +69,11 @@ private val NO_OPACITY:State<Float> = mutableStateOf(0f)
                     for(candidate in candidates) {
                         val upgraded=runCatching { obtainDecoded(repository,track.record().copy(artworkKey=null,artworkUrl=candidate),requestPixels) }
                             .onFailure{if(it is CancellationException)throw it}.getOrNull()
-                        if(upgraded!=null){value=key to upgraded.second;break}
+                        if(upgraded!=null){
+                            repository.rememberUrlAlias(track.artworkUrl,upgraded.first)
+                            value=key to upgraded.second
+                            break
+                        }
                     }
                 }
             }

@@ -37,6 +37,13 @@ internal class ArtworkRepository(private val directory:File,private val incoming
      */
     private val urlKeys=java.util.concurrent.ConcurrentHashMap<String,String>()
     fun knownKey(url:String?):String?=url?.let(urlKeys::get)
+    /** Maps an original artwork URL to its upgraded sharp cache key so scrolling back hits RAM immediately. */
+    fun rememberUrlAlias(url:String?,key:String) {
+        if(url!=null&&url.startsWith("https://")&&key.matches(Regex("[0-9a-f]{64}"))) {
+            if(urlKeys.size>4096)urlKeys.clear()
+            urlKeys[url]=key
+        }
+    }
     suspend fun obtain(track:TrackRecord):TrackRecord=obtainUncached(track).also{found->
         val url=track.artworkUrl;val key=found.artworkKey
         if(url!=null&&key!=null&&url.startsWith("https://")){if(urlKeys.size>4096)urlKeys.clear();urlKeys[url]=key}
@@ -158,7 +165,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         }.let{read->require(read.width==metadata.width&&read.height==metadata.height);read.withoutLetterbox()}
         val pixels=image.getRGB(0,0,image.width,image.height,null,0,image.width).also{values->values.indices.forEach{values[it]=values[it] or 0xff000000.toInt()}}
         val bitmap=opaqueArtworkBitmap(pixels,image.width,image.height);val bytes=image.width.toLong()*image.height*4
-        synchronized(bitmaps){while(memoryBytes+bytes>32L*1024*1024&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(key,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
+        synchronized(bitmaps){while(memoryBytes+bytes>ARTWORK_MEMORY_LIMIT_BYTES&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(key,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
         File(metadata.path).setLastModified(System.currentTimeMillis());bitmap
     }
     /** A decoded size is part of the memory key; high-resolution player art cannot reuse a thumbnail. */
@@ -186,7 +193,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         val image=BufferedImage(width,height,BufferedImage.TYPE_INT_RGB)
         image.createGraphics().useGraphics{g->g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(decoded,0,0,width,height,null)}
         val bitmap=opaqueArtworkBitmap(image.getRGB(0,0,width,height,null,0,width),width,height);val bytes=width.toLong()*height*4
-        synchronized(bitmaps){while(memoryBytes+bytes>32L*1024*1024&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(cacheKey,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
+        synchronized(bitmaps){while(memoryBytes+bytes>ARTWORK_MEMORY_LIMIT_BYTES&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(cacheKey,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
         bitmap
     }
     /*
@@ -241,6 +248,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         }
     }
 }
+private const val ARTWORK_MEMORY_LIMIT_BYTES=64L*1024*1024
 private const val MAX_URL_REFS=4096
 /** A cover saved as JPEG at quality 0.92: no visible loss at the sizes Riff draws, a tenth of a PNG's size. */
 private fun writeCoverJpeg(image:BufferedImage,target:File){

@@ -90,7 +90,7 @@ internal fun LibraryTileCard(tile: LibraryTile, onOpen: () -> Unit) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
                 .testTag(if (tile.round) "library_tile_round:${tile.title}" else "library_tile_square:${tile.title}")) {
                 Box(Modifier.matchParentSize().background(RiffColors.white.copy(alpha = RiffHome.placeholder)))
-                if (tile.artwork != null) Box(Modifier.matchParentSize().trackArtwork(tile.artwork))
+                if (tile.artwork != null) Box(Modifier.matchParentSize().trackArtwork(tile.artwork, requestPixels = 256))
                 if (hovered) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = RiffHome.hoverDarken)))
             }
             Spacer(Modifier.height(RiffSpace.tight))

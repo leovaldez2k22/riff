@@ -1,9 +1,11 @@
-@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.musicglass.desktop
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -29,8 +31,20 @@ import kotlinx.coroutines.flow.collect
  * nothing is drawn at their edge and no edge strip takes a press.
  */
 
+private val RIFF_LIST_CACHE_WINDOW = LazyLayoutCacheWindow(ahead = 400.dp, behind = 300.dp)
+private val RIFF_ROW_CACHE_WINDOW = LazyLayoutCacheWindow(ahead = 280.dp, behind = 200.dp)
+
+@Composable internal fun rememberRiffLazyListState(
+    initialFirstVisibleItemIndex: Int = 0,
+    initialFirstVisibleItemScrollOffset: Int = 0,
+): LazyListState = rememberLazyListState(
+    cacheWindow = RIFF_LIST_CACHE_WINDOW,
+    initialFirstVisibleItemIndex = initialFirstVisibleItemIndex,
+    initialFirstVisibleItemScrollOffset = initialFirstVisibleItemScrollOffset,
+)
+
 @Composable internal fun RiffLazyColumn(
-    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
+    modifier:Modifier=Modifier,state:LazyListState=rememberRiffLazyListState(),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
     reverseLayout:Boolean=false,verticalArrangement:Arrangement.Vertical=Arrangement.Top,
     horizontalAlignment:Alignment.Horizontal=Alignment.Start,userScrollEnabled:Boolean=true,onUserScroll:(()->Unit)?=null,edgeFade:Boolean=true,
     wrapHeight:Boolean=false,content:LazyListScope.()->Unit
@@ -45,17 +59,36 @@ import kotlinx.coroutines.flow.collect
         end=contentPadding.calculateEndPadding(direction),bottom=clearance) else contentPadding
     Box(modifier) {
         CompositionLocalProvider(LocalPageBottomClearance provides RiffDesktop.zero) {
-        LazyColumn((if(wrapHeight)Modifier.fillMaxWidth() else Modifier.fillMaxSize()).then(if(edgeFade)Modifier.riffEdgeFade()else Modifier),state,padding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content=content)
+        LazyColumn(
+            (if(wrapHeight)Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                .then(if(edgeFade)Modifier.riffEdgeFade()else Modifier)
+                .riffSmoothWheelScroll(
+                    scrollable = state,
+                    horizontal = false,
+                    enabled = userScrollEnabled,
+                    canScrollForward = { state.canScrollForward },
+                    canScrollBackward = { state.canScrollBackward },
+                    onUserScroll = onUserScroll,
+                ),
+            state,padding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content=content)
         }
     }
 }
 @Composable internal fun RiffLazyRow(
-    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
+    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(cacheWindow = RIFF_ROW_CACHE_WINDOW),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
     reverseLayout:Boolean=false,horizontalArrangement:Arrangement.Horizontal=Arrangement.Start,
     verticalAlignment:Alignment.Vertical=Alignment.Top,userScrollEnabled:Boolean=true,scrollbar:Boolean=true,content:LazyListScope.()->Unit
 ) {
     Box(modifier) {
-        LazyRow(Modifier.fillMaxSize(),state,contentPadding,reverseLayout,horizontalArrangement,verticalAlignment,userScrollEnabled=userScrollEnabled,content=content)
+        LazyRow(
+            Modifier.fillMaxSize().riffSmoothWheelScroll(
+                scrollable = state,
+                horizontal = true,
+                enabled = userScrollEnabled,
+                canScrollForward = { state.canScrollForward },
+                canScrollBackward = { state.canScrollBackward },
+            ),
+            state,contentPadding,reverseLayout,horizontalArrangement,verticalAlignment,userScrollEnabled=userScrollEnabled,content=content)
     }
 }
 
@@ -67,11 +100,19 @@ import kotlinx.coroutines.flow.collect
 @Composable internal fun RiffStaggeredGrid(minColumn:androidx.compose.ui.unit.Dp,modifier:Modifier=Modifier,gap:androidx.compose.ui.unit.Dp=RiffSpace.block,
     content:androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope.()->Unit) {
     val clearance=LocalPageBottomClearance.current
+    val gridState=rememberLazyStaggeredGridState()
     Box(modifier) {
         CompositionLocalProvider(LocalPageBottomClearance provides RiffDesktop.zero) {
             androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
                 androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Adaptive(minColumn),
-                Modifier.fillMaxSize().riffEdgeFade(),contentPadding=PaddingValues(bottom=clearance),
+                Modifier.fillMaxSize().riffEdgeFade().riffSmoothWheelScroll(
+                    scrollable = gridState,
+                    horizontal = false,
+                    canScrollForward = { gridState.canScrollForward },
+                    canScrollBackward = { gridState.canScrollBackward },
+                ),
+                state=gridState,
+                contentPadding=PaddingValues(bottom=clearance),
                 verticalItemSpacing=gap,horizontalArrangement=Arrangement.spacedBy(gap),content=content)
         }
     }
@@ -81,6 +122,18 @@ import kotlinx.coroutines.flow.collect
 internal fun androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope.wideItem(key:Any?=null,content:@Composable ()->Unit)=
     item(key=key,span=androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine){content()}
 
-/** ScrollState surfaces: plain scrolling, with no scrollbar (owner, 20 November 2026). */
-internal fun Modifier.riffVerticalScroll(state:ScrollState):Modifier=verticalScroll(state)
-internal fun Modifier.riffHorizontalScroll(state:ScrollState):Modifier=horizontalScroll(state)
+/** ScrollState surfaces: smooth wheel scrolling, with no scrollbar (owner, 20 November 2026). */
+@Composable internal fun Modifier.riffVerticalScroll(state:ScrollState):Modifier=
+    this.riffSmoothWheelScroll(
+        scrollable = state,
+        horizontal = false,
+        canScrollForward = { state.value < state.maxValue },
+        canScrollBackward = { state.value > 0 },
+    ).verticalScroll(state)
+@Composable internal fun Modifier.riffHorizontalScroll(state:ScrollState):Modifier=
+    this.riffSmoothWheelScroll(
+        scrollable = state,
+        horizontal = true,
+        canScrollForward = { state.value < state.maxValue },
+        canScrollBackward = { state.value > 0 },
+    ).horizontalScroll(state)

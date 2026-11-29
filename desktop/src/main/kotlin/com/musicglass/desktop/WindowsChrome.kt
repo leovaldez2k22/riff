@@ -54,6 +54,7 @@ internal class WindowsChrome(
     @Volatile var captionBounds=Rectangle()
     @Volatile var maximizeBounds=Rectangle()
     @Volatile var controlsBounds=Rectangle()
+    @Volatile var isMaximizedHint=false
 
     private fun region(lp:Pointer?):Int {
         val rect=Rect()
@@ -62,8 +63,10 @@ internal class WindowsChrome(
         val x=(packed and 0xffff).toShort().toInt()-rect.left
         val y=((packed ushr 16) and 0xffff).toShort().toInt()-rect.top
         val edge=resizeBorderPx(window.graphicsConfiguration.defaultTransform.scaleX)
+        val maximized = isMaximizedHint || api.IsZoomed(hwnd) ||
+            ((window as? java.awt.Frame)?.extendedState?.and(java.awt.Frame.MAXIMIZED_BOTH) == java.awt.Frame.MAXIMIZED_BOTH)
         return chromeHitTest(x,y,rect.right-rect.left,rect.bottom-rect.top,edge,
-            api.IsZoomed(hwnd),captionBounds,maximizeBounds,controlsBounds)
+            maximized,captionBounds,maximizeBounds,controlsBounds)
     }
     private val proc=object : Proc {
         override fun invoke(hwnd:Pointer,msg:Int,wp:Pointer?,lp:Pointer?):Pointer? {
@@ -135,6 +138,14 @@ internal class WindowsChrome(
 
 /** Win32 WM_NCHITTEST return value: explicit HTCLIENT (1) for 0 so DefWindowProcW never invents resize edges when maximized. */
 internal fun wmNchittestResult(region:Int):Long = if(region!=0) region.toLong() else 1L
+
+/**
+ * Compose Desktop's [androidx.compose.ui.awt.ComposeWindow] renders an invisible 8.dp `UndecoratedWindowResizer` border
+ * over undecorated windows even when maximized, emitting resize cursors inside `HTCLIENT`. Disable it whenever Windows
+ * native chrome owns resizing (all Windows placements) or whenever the window is maximized on any OS.
+ */
+internal fun undecoratedResizerThicknessFor(isWindows: Boolean, maximized: Boolean): androidx.compose.ui.unit.Dp =
+    if (isWindows || maximized) androidx.compose.ui.unit.Dp(0f) else androidx.compose.ui.unit.Dp(8f)
 
 /** Crisp 4–6 px outer resize rim so the resize cursor stays strictly on the window border and never invades app controls. */
 internal fun resizeBorderPx(scaleX:Double):Int = (4.0 * scaleX.coerceAtLeast(1.0)).toInt().coerceIn(4, 6)
