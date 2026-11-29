@@ -102,8 +102,14 @@ fun main(rawArgs: Array<String>) {
             }
             val smokeMode = remember(args) { "--smoke-test" in args }
             var showStartupOverlay by remember {
-                mutableStateOf(!smokeMode && !(initialSettings?.reducedMotion ?: false))
+                mutableStateOf(
+                    !smokeMode &&
+                        restoredState.lastMode == WindowMode.Main &&
+                        !(initialSettings?.reducedMotion ?: false),
+                )
             }
+            var shellReady by remember { mutableStateOf(!showStartupOverlay) }
+            var shellLaidOut by remember { mutableStateOf(!showStartupOverlay) }
             var startupPreviewLook by remember { mutableStateOf<DesktopStartupLook?>(null) }
 
             var savedMainWindowSize by remember {
@@ -454,12 +460,14 @@ fun main(rawArgs: Array<String>) {
                     },
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
+                    val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
+                    Box(Modifier.fillMaxSize().background(Color(0xFF080A12))) {
+                    if (shellReady || hostSnapshot.windowMode != WindowMode.Main) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
                         rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
                             rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality),
                         ShellBackground.of(hostSnapshot.shellBackground)) {
-                    val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
-                    Box(Modifier.fillMaxSize().padding(overhang)) {
+                    Box(Modifier.fillMaxSize().padding(overhang).onGloballyPositioned { shellLaidOut = true }) {
                         val fullPlayerBackdrop = rememberRiffBackdrop()
                         // Tie titlebar/backdrop mode directly to playerOpen so Main never recomposes or swaps
                         // LocalRiffBackdrop mid-flight during the Full Player open/close animation.
@@ -542,15 +550,22 @@ fun main(rawArgs: Array<String>) {
                             modifier = Modifier.align(Alignment.BottomCenter).padding(
                                 bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, hostSnapshot.windowMode == WindowMode.Main) + RiffDesktop.rowInset))
                         }
-                        DesktopStartupOverlay(
-                            visible = showStartupOverlay && hostSnapshot.windowMode == WindowMode.Main,
-                            look = startupPreviewLook ?: initialStartupLook,
-                            onFinished = {
-                                showStartupOverlay = false
-                                startupPreviewLook = null
-                            },
-                        )
                     }
+                    }
+                    }
+                    DesktopStartupOverlay(
+                        visible = showStartupOverlay && hostSnapshot.windowMode == WindowMode.Main,
+                        look = startupPreviewLook ?: initialStartupLook,
+                        waitForShell = !shellReady,
+                        shellLaidOut = shellLaidOut,
+                        onWaveArrived = { shellReady = true },
+                        onFinished = {
+                            shellReady = true
+                            showStartupOverlay = false
+                            startupPreviewLook = null
+                        },
+                        modifier = Modifier.padding(overhang),
+                    )
                     }
                     }
                 }

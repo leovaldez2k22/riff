@@ -156,13 +156,14 @@ internal fun RiffFullPlayer(
     partnerPosition: State<Long> = remember { mutableStateOf(0L) },
     overlayBackdrop: RiffBackdrop = rememberRiffBackdrop(),
     progressState: State<Float>? = null,
+    warmup: Boolean = false,
 ) {
     if (state.track.id.isBlank()) return
     // Owner, 22 November 2026: the format line says what is playing, as on the phone. The engine knows it a moment
     // after a song opens, so the player asks until it has this entry's line.
     val known = state.formatLine != null
-    LaunchedEffect(state.entryId, known) {
-        if (known || state.entryId == null) return@LaunchedEffect
+    LaunchedEffect(state.entryId, known, warmup) {
+        if (warmup || known || state.entryId == null) return@LaunchedEffect
         repeat(AUDIO_FORMAT_TRIES) { dispatch(DesktopCommand.ReadAudioFormat); kotlinx.coroutines.delay(AUDIO_FORMAT_POLL_MS) }
     }
     val motion = LocalMotionPolicy.current
@@ -184,21 +185,17 @@ internal fun RiffFullPlayer(
     // M23/M24: reduced motion is a plain cross-fade; otherwise read progress only in draw/graphicsLayer for 120fps.
     val carry: () -> Float = { if (motion.reduced) 1f else activeProgress.value.coerceIn(0f, 1f) }
     // Flips once when the open/close flight lands so heavy per-frame offscreen FBOs (Kyant backdrop recording,
-    // turntable spin/bitmaps) stay bypassed while the artwork is flying.
-    val settled by remember(motion.reduced, activeProgress) {
-        derivedStateOf { motion.reduced || activeProgress.value >= 0.995f }
-    }
-    // Enable the right-edge feather layer smoothly during the landing third (0.60 -> 1.0) so the feathered gradient
-    // dissolves in gradually with zero binary snap at t = 1.0 and zero offscreen FBO cost during the fast flight.
-    val featherLayerActive by remember(motion.reduced, activeProgress) {
-        derivedStateOf { motion.reduced || activeProgress.value >= 0.60f }
+    // turntable spin/bitmaps) stay bypassed while the artwork is flying. During invisible warmup, keep settled=true
+    // so Skia compiles every settled shader and pools the full-size backdrop textures before Open #1.
+    val settled by remember(warmup, motion.reduced, activeProgress) {
+        derivedStateOf { warmup || motion.reduced || activeProgress.value >= 0.995f }
     }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     var square by remember { mutableStateOf(Rect.Zero) }
     var menuOpen by remember { mutableStateOf(false) }
     var menuAnchor by remember { mutableStateOf(Rect.Zero) }
     var addingTo by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(warmup) { if (!warmup) focus.requestFocus() }
 
     // Owner fix 4 + 24 Nov 2026: the player provides its own backdrop for the ENTIRE overlay — including popups,
     // menus, tool dialogs, and glass controls inside them — so nothing over Full Player ever bends the Home screen.
@@ -207,9 +204,14 @@ internal fun RiffFullPlayer(
         LocalRiffBackdrop provides overlayBackdrop,
         LocalPageBackdrop provides overlayBackdrop,
     ) {
-        Box(modifier.fillMaxSize().blockInputBehind().onPreviewKeyEvent { event ->
-            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onClose(); true } else false
-        }.focusRequester(focus).focusable()) {
+        val rootModifier = if (warmup) {
+            modifier.fillMaxSize()
+        } else {
+            modifier.fillMaxSize().blockInputBehind().onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onClose(); true } else false
+            }.focusRequester(focus).focusable()
+        }
+        Box(rootModifier) {
             BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.boundsInWindow().topLeft }) {
                 val coverWidth = playerCoverWidth(maxWidth.value, maxHeight.value)?.let { androidx.compose.ui.unit.Dp(it) }
                 val stacked = coverWidth == null
@@ -258,8 +260,8 @@ internal fun RiffFullPlayer(
                             }
                         }
                         .semantics { contentDescription = "Player artwork" }
-                        .then(if (stacked || !featherLayerActive) Modifier else Modifier.playerArtworkEdgeFade {
-                            if (motion.reduced) 1f else motionRamp(carry(), 0.60f, 1f)
+                        .then(if (stacked) Modifier else Modifier.playerArtworkEdgeFade {
+                            if (warmup || motion.reduced) 1f else motionRamp(carry(), 0.60f, 1f)
                         })
                         .paintTrackArtwork(artwork, coverOpacity, targetTone))
                 }
@@ -317,21 +319,23 @@ internal fun RiffFullPlayer(
                 }
                 }
             }
-            PlayerSongMenuOverlay(
-                song = state.track,
-                menuOpen = menuOpen,
-                menuAnchor = menuAnchor,
-                onDismissMenu = { menuOpen = false },
-                dispatch = dispatch,
-                remoteName = state.remoteName,
-                sleepText = state.sleepText,
-                showStatsForNerds = state.showStatsForNerds,
-                placement = PopupPlacement.End,
-                clearPlayerBar = false,
-                onNavigateAway = onClose,
-                externalAddingTo = addingTo,
-                onDismissExternalAddingTo = { addingTo = false },
-            )
+            if (!warmup) {
+                PlayerSongMenuOverlay(
+                    song = state.track,
+                    menuOpen = menuOpen,
+                    menuAnchor = menuAnchor,
+                    onDismissMenu = { menuOpen = false },
+                    dispatch = dispatch,
+                    remoteName = state.remoteName,
+                    sleepText = state.sleepText,
+                    showStatsForNerds = state.showStatsForNerds,
+                    placement = PopupPlacement.End,
+                    clearPlayerBar = false,
+                    onNavigateAway = onClose,
+                    externalAddingTo = addingTo,
+                    onDismissExternalAddingTo = { addingTo = false },
+                )
+            }
         }
     }
 }
@@ -1270,12 +1274,13 @@ internal fun RiffPlayerHost(
     val prewarmTrack = (output?.track ?: snapshot.currentTrack).takeIf { inMain && it.id.isNotBlank() }
     val prewarmArtwork = prewarmTrack?.let { rememberTrackArtworkBitmap(it) }
     val prewarmBackdrop = rememberPreparedPlayerBackdrop(prewarmArtwork)
-    // One-shot idle warm-up after startup: preloads Full Player / Turntable / Icon classes off-thread and runs
-    // a tiny invisible 1x1 shader warmup pass so Skia compiles Full Player GPU shaders BEFORE the first open.
+    // One-shot idle warm-up after startup settles: preloads Full Player / Turntable / Icon classes off-thread and
+    // mounts the real RiffFullPlayer invisibly (alpha = 0f, non-focusable, non-interactive) for 3 frames so the JVM
+    // JIT, Compose slot tables, large Display font atlases, and Skia GPU shaders + FBO pools are 100% warm BEFORE Open #1.
     var shaderWarmupActive by remember { mutableStateOf(false) }
     LaunchedEffect(inMain) {
         if (!inMain || FullPlayerWarmupState.warmed) return@LaunchedEffect
-        kotlinx.coroutines.delay(900)
+        kotlinx.coroutines.delay(650)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             prewarmTurntableRuntime()
             // Touch lazy icon vectors used only inside Full Player so first open never builds SVG paths on UI thread.
@@ -1286,8 +1291,7 @@ internal fun RiffPlayerHost(
         }
         if (!present) {
             shaderWarmupActive = true
-            withFrameNanos {}
-            withFrameNanos {}
+            repeat(3) { withFrameNanos {} }
             shaderWarmupActive = false
         }
         FullPlayerWarmupState.warmed = true
@@ -1329,16 +1333,38 @@ internal fun RiffPlayerHost(
         Box(Modifier.fillMaxSize()) {
             content()
             if (shaderWarmupActive && !present && inMain) {
-                // Tiny 2x2 invisible pass exercises playerUnifiedBackdrop + DstIn edge fade once on idle so Skia
-                // compiles its GPU shaders before the user ever opens the Full Player for the first time.
-                val dummyTone = remember { mutableStateOf(Color.Black) }
-                val dummyOpacity = remember { mutableFloatStateOf(1f) }
-                Box(Modifier.size(2.dp).graphicsLayer { alpha = 0f }) {
-                    Box(Modifier.matchParentSize().playerUnifiedBackdrop(
-                        dummyTone, prewarmBackdrop?.blurred, dummyOpacity, 1f, 0f, { 0.5f },
-                    ))
-                    Box(Modifier.matchParentSize().playerArtworkEdgeFade { 0.5f }
-                        .paintTrackArtwork(prewarmArtwork, dummyOpacity, Color.Black))
+                // Invisible 3-frame full warm-up pass exercises the real RiffFullPlayer tree (PlayerColumn, Turntable,
+                // PlayerTimeline, Display font glyphs, playerUnifiedBackdrop, playerArtworkEdgeFade, and overlayBackdrop
+                // Kyant shaders) while idle so Open #1 matches Open #2 in smoothness.
+                val warmupState = remember(snapshot.currentTrack, prewarmArtwork) {
+                    val base = fullPlayerState(snapshot, null, includeProjected = true)
+                    val track = base.track.takeIf { it.id.isNotBlank() } ?: FullPlayerWarmupState.dummyTrack
+                    base.copy(track = track, artwork = prewarmArtwork, playing = false)
+                }
+                val warmupPos = remember { mutableLongStateOf(0L) }
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0f }) {
+                    RiffFullPlayer(
+                        state = warmupState,
+                        position = warmupPos,
+                        progress = 1f,
+                        onClose = {},
+                        dispatch = {},
+                        onSeek = {},
+                        onTogglePlay = {},
+                        onNext = {},
+                        onPrevious = {},
+                        onToggleShuffle = {},
+                        onToggleRepeat = {},
+                        onVolume = {},
+                        onLike = {},
+                        onLyrics = {},
+                        onQueue = {},
+                        onMiniPlayer = {},
+                        panel = PlayerPanel.Controls,
+                        onPanel = {},
+                        overlayBackdrop = overlayBackdrop,
+                        warmup = true,
+                    )
                 }
             }
         }
@@ -1408,6 +1434,7 @@ internal fun Modifier.playerCornerButton(): Modifier =
 
 private object FullPlayerWarmupState {
     @Volatile var warmed: Boolean = false
+    val dummyTrack: SongItem = EmptyDesktopTrack.copy(id = "__riff_warmup__", title = "Riff", artist = "Warmup", durationMs = 180_000L)
 }
 
 private const val AUDIO_FORMAT_TRIES = 20
