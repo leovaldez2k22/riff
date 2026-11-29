@@ -272,6 +272,7 @@ fun main(rawArgs: Array<String>) {
                 // Native Win32 custom chrome integration
                 val captionBounds = remember { java.util.concurrent.atomic.AtomicReference(java.awt.Rectangle()) }
                 val maximizeBounds = remember { java.util.concurrent.atomic.AtomicReference(java.awt.Rectangle()) }
+                val controlsBounds = remember { java.util.concurrent.atomic.AtomicReference(java.awt.Rectangle()) }
                 var nativeChrome by remember { mutableStateOf<WindowsChrome?>(null) }
 
                 DisposableEffect(window) {
@@ -287,6 +288,7 @@ fun main(rawArgs: Array<String>) {
                             }).also {
                                 it.maximizeBounds = maximizeBounds.get()
                                 it.captionBounds = captionBounds.get()
+                                it.controlsBounds = controlsBounds.get()
                             }
                             nativeChrome = chrome
                             osCoordinator.bind(com.sun.jna.Pointer.nativeValue(com.sun.jna.Native.getWindowPointer(window)))
@@ -299,8 +301,9 @@ fun main(rawArgs: Array<String>) {
                 // again when it returns.
                 LaunchedEffect(hostSnapshot.windowMode, nativeChrome) {
                     val (caption, maximize) = chromeRegionsFor(hostSnapshot.windowMode, captionBounds.get(), maximizeBounds.get())
-                    captionBounds.set(caption); maximizeBounds.set(maximize)
-                    nativeChrome?.captionBounds = caption; nativeChrome?.maximizeBounds = maximize
+                    val controls = if (hostSnapshot.windowMode == WindowMode.Main) controlsBounds.get() else java.awt.Rectangle()
+                    captionBounds.set(caption); maximizeBounds.set(maximize); controlsBounds.set(controls)
+                    nativeChrome?.captionBounds = caption; nativeChrome?.maximizeBounds = maximize; nativeChrome?.controlsBounds = controls
                 }
 
                 // Automated Smoke Test Diagnostic
@@ -467,6 +470,7 @@ fun main(rawArgs: Array<String>) {
                             } },
                             onCaptionBounds = { rect -> captionBounds.set(rect); nativeChrome?.captionBounds = rect },
                             onMaximizeBounds = { rect -> maximizeBounds.set(rect); nativeChrome?.maximizeBounds = rect },
+                            onControlsBounds = { rect -> controlsBounds.set(rect); nativeChrome?.controlsBounds = rect },
                             dragArea = { modifier, content -> WindowDraggableArea(modifier, content) },
                             account = hostSnapshot.accountState,
                             accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
