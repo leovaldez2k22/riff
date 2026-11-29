@@ -440,24 +440,32 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
                 tmp.delete()
             }
         }
-        val jnaNativeDir = Regex("^com/sun/jna/(?:win32|darwin|linux|sunos|freebsd|openbsd|dragonflybsd|aix|netbsd)[^/]*/.*")
+        val jnaNativeDir = Regex("^com/sun/jna/(?:win32-|darwin-|linux-|sunos-|freebsd-|openbsd-|dragonflybsd-|aix-|netbsd-|w32ce-)[^/]*/.*")
         appDir.listFiles { f -> f.isFile && f.extension == "jar" }?.forEach { jar ->
             when {
                 jar.name.startsWith("onnxruntime-") -> stripJarEntries(
                     jar,
-                    keep = { name -> !name.startsWith("ai/onnxruntime/native/") || name.startsWith("ai/onnxruntime/native/win-x64/") },
+                    keep = { name -> name.endsWith(".class") || !name.startsWith("ai/onnxruntime/native/") || name.startsWith("ai/onnxruntime/native/win-x64/") },
                     requiredEntry = "ai/onnxruntime/native/win-x64/onnxruntime.dll",
                 )
                 jar.name.startsWith("sqlite-jdbc-") -> stripJarEntries(
                     jar,
-                    keep = { name -> !name.startsWith("org/sqlite/native/") || name.startsWith("org/sqlite/native/Windows/x86_64/") },
+                    keep = { name -> name.endsWith(".class") || !name.startsWith("org/sqlite/native/") || name.startsWith("org/sqlite/native/Windows/x86_64/") },
                     requiredEntry = "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll",
                 )
-                jar.name.startsWith("jna-") && !jar.name.startsWith("jna-platform-") -> stripJarEntries(
-                    jar,
-                    keep = { name -> !jnaNativeDir.matches(name) || name.startsWith("com/sun/jna/win32-x86-64/") },
-                    requiredEntry = "com/sun/jna/win32-x86-64/jnidispatch.dll",
-                )
+                jar.name.startsWith("jna-") && !jar.name.startsWith("jna-platform-") -> {
+                    stripJarEntries(
+                        jar,
+                        keep = { name -> name.endsWith(".class") || !jnaNativeDir.matches(name) || name.startsWith("com/sun/jna/win32-x86-64/") },
+                        requiredEntry = "com/sun/jna/win32-x86-64/jnidispatch.dll",
+                    )
+                    // Guard against ever stripping JNA's com/sun/jna/win32/*.class package needed by Native.initIDs().
+                    ZipFile(jar).use { z ->
+                        check(z.getEntry("com/sun/jna/win32/DLLCallback.class") != null) {
+                            "JNA win32 Java classes missing after stripping ${jar.name}"
+                        }
+                    }
+                }
             }
         }
         copy {
