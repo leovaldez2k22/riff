@@ -60,7 +60,7 @@ class ReleaseIdentityTest {
         assertTrue(bytes.size > 1000 && bytes[0] == 0.toByte() && bytes[2] == 1.toByte(), "an ICO header")
         val count = (bytes[4].toInt() and 0xFF) or ((bytes[5].toInt() and 0xFF) shl 8)
         assertTrue(count >= 5, "several sizes, from 16 to 256 px ($count)")
-        assertEquals("0.40.0", DesktopBuildIdentity.version()?.toString(), "D19: the same version as the phone")
+        assertEquals("0.45.0", DesktopBuildIdentity.version()?.toString(), "D19: the same version as the phone")
         assertEquals("Riff", DesktopBuildIdentity.displayName)
     }
 }

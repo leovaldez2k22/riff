@@ -58,7 +58,7 @@ class WireframeBuildTest {
         val parsed=desktopReleaseNotes("# 0.41.0\nOne\n\n# 0.40.0\nTwo\nThree\n")
         assertEquals(listOf("0.41.0","0.40.0"),parsed.map{it.version});assertEquals(listOf("Two","Three"),parsed[1].lines)
         val bundled=desktopReleaseNotes()
-        assertEquals("0.40.0",bundled.first().version)
+        assertEquals("0.45.0",bundled.first().version)
         val words=bundled.flatMap{it.lines}.joinToString("\n")
         listOf("rc","README","Android","APK","adb").forEach{assertFalse(Regex("\\b$it\\b").containsMatchIn(words),"a maintainer's word in the listeners' notes: $it")}
     }
