@@ -27,16 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private val STORAGE_COLOR_DOWNLOADS = Color(0xFF4ADE80)
-private val STORAGE_COLOR_CACHE = Color(0xFF60A5FA)
-private val STORAGE_COLOR_EXTRAS = Color(0xFFC084FC)
-private val STORAGE_COLOR_OTHER = Color(0xFF94A3B8)
 
 /**
  * Streamlined Storage settings card:
@@ -118,7 +113,7 @@ internal fun StorageSettingsCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap)) {
                     RiffText(
                         s?.let { "${formatStorageSize(totalB)} used" } ?: "Measuring storage…",
                         style = RiffText.rowTitle,
@@ -154,7 +149,7 @@ internal fun StorageSettingsCard(
         // 2. Downloads + Cache breakdown with inline per-row confirmations.
         Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
             StorageRow(
-                dot = STORAGE_COLOR_DOWNLOADS,
+                dot = RiffStorageCard.downloads,
                 label = "Downloads",
                 detail = s?.let { "${counted(it.downloads, "song")} · ${formatStorageSize(it.downloadsBytes)}" } ?: "…",
                 actionLabel = "Open",
@@ -163,7 +158,7 @@ internal fun StorageSettingsCard(
             )
 
             StorageRow(
-                dot = STORAGE_COLOR_CACHE,
+                dot = RiffStorageCard.cache,
                 label = "Playback cache",
                 detail = s?.let { "${counted(it.cacheSongs, "song")} · ${formatStorageSize(it.cacheBytes)}" } ?: "…",
                 actionLabel = "Clear",
@@ -180,7 +175,7 @@ internal fun StorageSettingsCard(
             }
 
             StorageRow(
-                dot = STORAGE_COLOR_EXTRAS,
+                dot = RiffStorageCard.extras,
                 label = "Artwork",
                 detail = s?.let { formatStorageSize(it.artworkBytes) } ?: "…",
                 actionLabel = "Clear",
@@ -197,7 +192,7 @@ internal fun StorageSettingsCard(
             }
 
             StorageRow(
-                dot = STORAGE_COLOR_EXTRAS,
+                dot = RiffStorageCard.extras,
                 label = "Lyrics",
                 detail = s?.let { formatStorageSize(it.lyricsBytes) } ?: "…",
                 actionLabel = "Clear",
@@ -214,7 +209,7 @@ internal fun StorageSettingsCard(
             }
 
             StorageRow(
-                dot = STORAGE_COLOR_EXTRAS,
+                dot = RiffStorageCard.extras,
                 label = "Sing instrumentals",
                 detail = s?.let { formatStorageSize(it.singBytes) } ?: "…",
                 actionLabel = "Clear",
@@ -223,7 +218,7 @@ internal fun StorageSettingsCard(
             )
 
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                Modifier.fillMaxWidth().padding(vertical = RiffDesktop.detailGap),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -231,7 +226,7 @@ internal fun StorageSettingsCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(RiffSpace.item),
                 ) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(STORAGE_COLOR_OTHER))
+                    Box(Modifier.size(RiffStorageCard.legendDot).clip(CircleShape).background(RiffStorageCard.other))
                     RiffText("Other app data", style = RiffText.body)
                 }
                 RiffText(s?.let { formatStorageSize(it.otherBytes) } ?: "…", color = RiffColors.muted)
@@ -242,7 +237,7 @@ internal fun StorageSettingsCard(
 
         // 3. Automatic retention policy clearly separated from one-time manual cleanup.
         Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap)) {
                 RiffText("Auto-remove unused playback cache", style = RiffText.body)
                 RiffText(
                     "Automatically clears cached streams not played within this window. Downloads are kept.",
@@ -316,15 +311,15 @@ internal fun StorageSettingsCard(
 private fun StorageUsageBar(downloadsB: Long, cacheB: Long, extrasB: Long, otherB: Long) {
     val total = (downloadsB + cacheB + extrasB + otherB).coerceAtLeast(1L).toFloat()
     val segments = listOf(
-        STORAGE_COLOR_DOWNLOADS to downloadsB,
-        STORAGE_COLOR_CACHE to cacheB,
-        STORAGE_COLOR_EXTRAS to extrasB,
-        STORAGE_COLOR_OTHER to otherB,
+        RiffStorageCard.downloads to downloadsB,
+        RiffStorageCard.cache to cacheB,
+        RiffStorageCard.extras to extrasB,
+        RiffStorageCard.other to otherB,
     ).filter { it.second > 0L }
     Row(
-        Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50))
-            .background(RiffColors.white.copy(alpha = 0.08f)),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        Modifier.fillMaxWidth().height(RiffStorageCard.barHeight).clip(RoundedCornerShape(50))
+            .background(RiffColors.white.copy(alpha = RiffOpacity.border)),
+        horizontalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap),
     ) {
         if (segments.isEmpty()) {
             Spacer(Modifier.fillMaxWidth().fillMaxHeight())
@@ -339,7 +334,7 @@ private fun StorageUsageBar(downloadsB: Long, cacheB: Long, extrasB: Long, other
 
 @Composable
 private fun StorageDivider() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(RiffColors.white.copy(alpha = 0.08f)))
+    Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffColors.white.copy(alpha = RiffOpacity.border)))
 }
 
 @Composable
@@ -377,7 +372,7 @@ private fun StorageRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.item),
         ) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+            Box(Modifier.size(RiffStorageCard.legendDot).clip(CircleShape).background(dot))
             Column {
                 RiffText(label, style = RiffText.body)
                 RiffText(detail, style = RiffText.subtitle, color = RiffColors.muted)

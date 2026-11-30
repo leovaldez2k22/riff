@@ -172,6 +172,8 @@ class SheetsTest {
                 s.nodes().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "Pitch (Key)" } },
                 "the sheet offers a Pitch (Key) slider",
             )
+            s.host.awaitIdle().get(20, java.util.concurrent.TimeUnit.SECONDS)
+            assertFalse(NativeAudioState.loaded, "The offscreen speed sheet should use the test tempo processor")
         } finally { s.scene.close() }
     }
 }

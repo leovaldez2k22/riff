@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlin.math.PI
 import kotlin.math.cos
@@ -254,17 +253,17 @@ internal fun DesktopStartupOverlay(
                 val spreadX = (size.width / shortSide).coerceAtLeast(1f)
                 val primaryRadius = shortSide * .5f
                 val secondaryRadius = shortSide * .325f
-                val primaryGlow = Brush.radialGradient(listOf(Color(look.accent).copy(alpha = .36f), Color.Transparent),
+                val primaryGlow = Brush.radialGradient(listOf(Color(look.accent).copy(alpha = RiffStartup.primaryGlowAlpha), Color.Transparent),
                     origin, primaryRadius)
-                val secondaryGlow = Brush.radialGradient(listOf(Color(look.glowSecondary).copy(alpha = .30f), Color.Transparent),
+                val secondaryGlow = Brush.radialGradient(listOf(Color(look.glowSecondary).copy(alpha = RiffStartup.secondaryGlowAlpha), Color.Transparent),
                     origin, secondaryRadius)
-                val markSizePx = minOf(272.dp.toPx(), shortSide * .46f)
+                val markSizePx = minOf(RiffStartup.maxMarkSize.toPx(), shortSide * .46f)
                 val clipTilePath = Path()
                 val tempShapePath = Path()
                 val ribbonPaths = List(desktopStartupRibbons.size) { Path() }
                 onDrawBehind {
                     val t = reveal.floatValue
-                    drawRect(Color(0xFF080A12))
+                    drawRect(RiffStartup.backdrop)
                     val glowAlpha = sin(t * PI).toFloat().coerceAtLeast(0f)
                     if (glowAlpha > 0f) {
                         val bloom = .36f + 1.6f * t
@@ -364,7 +363,7 @@ private fun DrawScope.drawDesktopStartupMark(
         }
         IconDesign.Stripes -> {
             val dark = Color(look.tile ?: 0xFF09090B)
-            val stripeColor = Color(look.accent).copy(alpha = 0.22f * tileAlpha)
+            val stripeColor = Color(look.accent).copy(alpha = RiffStartup.stripeAlpha * tileAlpha)
             val u = side / 108f
             val travel = (1f - desktopStartupEaseOutCubic(progress)) * 28f * u
             withTileClip {
@@ -397,7 +396,7 @@ private fun DrawScope.drawDesktopStartupMark(
                         val pop = desktopStartupSmoothStep(distNorm * 0.35f, distNorm * 0.35f + 0.45f, progress)
                         if (pop > 0.01f) {
                             drawCircle(
-                                color = dotColor.copy(alpha = 0.28f * pop),
+                                color = dotColor.copy(alpha = RiffStartup.sparkAlpha * pop),
                                 radius = 2.5f * u * pop,
                                 center = Offset(tileLeft + gx * u, tileTop + gy * u),
                             )
@@ -460,7 +459,7 @@ private fun DrawScope.drawDesktopStartupMark(
     }
 
     val arrival = desktopStartupEaseInOutCubic(progress)
-    val travelMargin = maxOf(48.dp.toPx(), markSizePx * .43f)
+    val travelMargin = maxOf(RiffStartup.minTravelMargin.toPx(), markSizePx * .43f)
     val baseAmplitude = if (look.design == IconDesign.E) 6.0f else 5.2f
     val amplitude = baseAmplitude * desktopStartupSmoothStep(0f, .12f, progress) *
         (1f - desktopStartupSmoothStep(.72f, 1f, progress))
@@ -488,7 +487,7 @@ private fun DrawScope.drawDesktopStartupMark(
                 val colour = if (ribbonIndex == 0) topColor else bottomColor
                 translate(left = desktopStartupRibbons[ribbonIndex].direction * distance) {
                     if (outline) {
-                        drawPath(path, colour.copy(alpha = 0.26f), style = Stroke(width = 6.4f * ribbonScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawPath(path, colour.copy(alpha = RiffStartup.ribbonAlpha), style = Stroke(width = 6.4f * ribbonScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
                         drawPath(path, colour, style = Stroke(width = 3.2f * ribbonScale, cap = StrokeCap.Round, join = StrokeJoin.Round))
                     } else {
                         drawPath(path, colour)

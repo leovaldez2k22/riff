@@ -13,7 +13,7 @@ class LazySourceHostTest {
         val sent = CopyOnWriteArrayList<AudioCommand>()
         val needs = CopyOnWriteArrayList<String>()
         val bridge = DesktopAudioBridge(runtimeFactory = { emit ->
-            DesktopAudioRuntime({ event -> if (event is AudioEvent.NeedSource) needs += event.entryId; emit(event) }, { TestPcmOutput() }, TestDecoderFactory)
+            DesktopAudioRuntime({ event -> if (event is AudioEvent.NeedSource) needs += event.entryId; emit(event) }, { TestPcmOutput() }, TestDecoderFactory, routeMonitorFactory = IdleTestOutputMonitor)
         }, onCommand = { sent += it })
         val tracks = FixtureTracks.all
         val entries = List(5_000) { QueueEntry("q$it", tracks[it % tracks.size]) }

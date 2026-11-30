@@ -12,9 +12,17 @@ class PublicFeedTest {
     @get:Rule internal val hosts=DesktopHostTestFixture()
     private fun waitFor(condition:()->Boolean){val end=System.nanoTime()+8_000_000_000;while(!condition()){check(System.nanoTime()<end){"Public feed did not settle"};Thread.sleep(5)}}
     @Test fun completeCacheKeepsEpisodeDurationsAndSeeAllBeyondTwentySevenCards() {
-        val cards=List(40){n->ProviderHomeCard("Episode $n","Show",null,videoId="episode"+n.toString().padStart(4,'0'),kind=CatalogKind.Episode,durationMs=120000L+n)}
-        val shelves=listOf(ProviderHomeSection("Shows",cards,ProviderMoreEndpoint("VLshows","real-params")))
-        assertEquals(shelves,decodePublicFeed(encodePublicFeed(shelves)))
+        val explicitArtwork = "https://i.ytimg.com/vi/episode0000/sddefault.jpg"
+        val cards = List(40) { n ->
+            ProviderHomeCard("Episode $n", "Show", explicitArtwork.takeIf { n == 0 },
+                videoId = "episode" + n.toString().padStart(4, '0'), kind = CatalogKind.Episode, durationMs = 120000L + n)
+        }
+        val shelves = listOf(ProviderHomeSection("Shows", cards, ProviderMoreEndpoint("VLshows", "real-params")))
+        // An older cached video card with no thumbnail gets the same fallback as a newly parsed card.
+        val expectedCards = cards.map { card ->
+            card.copy(artworkUrl = card.artworkUrl ?: "https://i.ytimg.com/vi/" + card.videoId + "/hqdefault.jpg")
+        }
+        assertEquals(listOf(shelves.single().copy(cards = expectedCards)), decodePublicFeed(encodePublicFeed(shelves)))
     }
     @Test fun actualPublicFeedCacheReturnsOfflineAndNewCategoryFencesOldCompletion()=runBlocking {
         val offline=AtomicBoolean(false);val gate=CompletableDeferred<Unit>();val started=AtomicBoolean(false)

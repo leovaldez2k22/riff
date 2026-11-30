@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.*
 import androidx.compose.foundation.window.WindowDraggableArea
 import java.awt.Dimension
@@ -42,6 +41,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+
+private const val SMOKE_TEST_EXIT_GRACE_MS = 1_000L
 
 fun main(rawArgs: Array<String>) {
     val args=WindowsLaunchArguments.recover(rawArgs)
@@ -355,7 +356,7 @@ fun main(rawArgs: Array<String>) {
                             check(chrome.verifyInstalled()) { "Native frame hook/style did not survive AWT initialization" }
                         }
                         println("RIFF_FIRST_COMPOSE_FRAME wallTimeMs=${System.currentTimeMillis()} uiScale=${window.graphicsConfiguration.defaultTransform.scaleX} heapBytes=${Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()}")
-                        kotlinx.coroutines.delay(1000)
+                        kotlinx.coroutines.delay(SMOKE_TEST_EXIT_GRACE_MS)
                         quit()
                     }
                 }
@@ -464,7 +465,7 @@ fun main(rawArgs: Array<String>) {
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
                     val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
-                    Box(Modifier.fillMaxSize().background(Color(0xFF080A12))) {
+                    Box(Modifier.fillMaxSize().background(RiffStartup.backdrop)) {
                     if (shellReady || hostSnapshot.windowMode != WindowMode.Main) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
                         rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,

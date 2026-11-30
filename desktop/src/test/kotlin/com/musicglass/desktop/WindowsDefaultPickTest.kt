@@ -16,7 +16,11 @@ class WindowsDefaultPickTest {
 
     private fun withHost(switch: (String) -> Boolean, block: (DesktopHost, HostContext) -> Unit) {
         val root = kotlin.io.path.createTempDirectory("windows-default-pick-").toFile()
-        val bridge = DesktopAudioBridge(runtimeFactory = { sink -> DesktopAudioRuntime(sink, { TestPcmOutput() }, TestDecoderFactory) })
+        val bridge = DesktopAudioBridge(runtimeFactory = { sink ->
+            DesktopAudioRuntime(sink, { TestPcmOutput() }, TestDecoderFactory,
+                endpointEnumerator = { listOf(AudioEndpoint(speakers, "Laptop speakers", isDefault = true)) },
+                routeMonitorFactory = IdleTestOutputMonitor)
+        })
         val host = DesktopHost(audioBridge = bridge, directory = root, executor = Executor { it.run() }, audioExecutor = Executor { it.run() },
             enableDataLayer = false, searchProvider = { emptyList() }, catalogGateway = { DesktopCatalogPage(emptyList(), null) })
         val context = DesktopHost::class.java.getDeclaredField("context").apply { isAccessible = true }.get(host) as HostContext

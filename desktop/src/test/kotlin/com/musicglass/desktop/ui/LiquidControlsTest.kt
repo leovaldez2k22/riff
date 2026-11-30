@@ -14,9 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
@@ -26,6 +24,7 @@ import kotlinx.coroutines.delay
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -34,10 +33,10 @@ import kotlin.test.assertTrue
  */
 class LiquidControlsTest {
     private fun rig(content: @Composable () -> Unit, size: IntSize = IntSize(360, 240),
-        block: suspend (ImageComposeScene) -> Unit) = withOffscreenUi { ui ->
+        quality: GlassQuality = GlassQuality.Full, block: suspend (ImageComposeScene) -> Unit) = withOffscreenUi { ui ->
         val scene = ImageComposeScene(size.width, size.height, Density(1f), ui) {
             RiffTheme(false) {
-                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
+                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(quality)) {
                     Box(Modifier.fillMaxSize().background(RiffColors.ink)) { content() }
                 }
             }
@@ -89,19 +88,27 @@ class LiquidControlsTest {
     }
 
     @Test fun theSwitchThumbIsAtTheStartWhenOffAndAtTheEndWhenOn() {
-        val on = mutableStateOf(false)
-        rig(size = IntSize(160, 80), content = {
-            Box(Modifier.size(64.dp, 48.dp)) { RiffLiquidSwitch(on.value) }
-        }) { scene ->
-            scene.frames()
-            val off = whiteSpan(scene.pixels(), 24)
-            assertTrue(off != null, "the white thumb is drawn")
-            assertEquals(2, off!!.first, "off, the 40 dp thumb starts 2 dp in")
-            on.value = true
-            scene.frames()
-            val shown = whiteSpan(scene.pixels(), 24)
-            assertTrue(shown != null, "the thumb is still drawn")
-            assertEquals(22, shown!!.first, "on, it has travelled the 20 dp")
+        for (quality in listOf(GlassQuality.Solid, GlassQuality.Full)) {
+            val on = mutableStateOf(false)
+            rig(size = IntSize(160, 80), quality = quality, content = {
+                Box(Modifier.size(64.dp, 48.dp)) { RiffLiquidSwitch(on.value) }
+            }) { scene ->
+                scene.frames()
+                val off = assertNotNull(whiteSpan(scene.pixels(), 24), "$quality: the white thumb is drawn")
+                on.value = true
+                scene.frames()
+                val shown = assertNotNull(whiteSpan(scene.pixels(), 24), "$quality: the white thumb is still drawn")
+                if (quality == GlassQuality.Solid) {
+                    assertEquals(2, off.first, "the 40 dp thumb starts 2 dp inside the track")
+                    assertEquals(22, shown.first, "the thumb travels 20 dp")
+                    // The trailing antialiased pixel can cross the threshold on the lighter checked track.
+                    assertTrue(off.second in 40..41 && shown.second in 60..61, "solid thumb spans: $off, $shown")
+                } else {
+                    // The solid span anchors the geometry. Kyant shading changes which edge pixels cross the white threshold.
+                    assertTrue(off.first in 2..3 && off.second in 39..41, "off glass thumb: $off")
+                    assertTrue(shown.first in 22..23 && shown.second in 59..61, "on glass thumb: $shown")
+                }
+            }
         }
     }
 

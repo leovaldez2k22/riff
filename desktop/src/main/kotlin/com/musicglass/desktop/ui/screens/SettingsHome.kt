@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
 
 /** PLAN.md Task 13.17 (phone Phase S, 0.40.0): the eight sections on Settings' opening page, in the phone's order. */
 internal enum class SettingsTile(val label: String, val summary: String, val section: SettingsSection, val color: Color,
@@ -91,9 +90,9 @@ internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, acc
         // Combined (A+B+C) Settings layout: persistent left category rail on wide windows + Back button,
         // compact top chip switcher on narrow windows.
         BoxWithConstraints(modifier.fillMaxSize().padding(start = RiffSpace.screenEdge, end = pageEnd, top = RiffSpace.screenEdge)) {
-            val useRail = maxWidth >= 760.dp
+            val useRail = maxWidth >= RiffSettingsRail.breakpoint
             if (useRail) {
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(RiffSettingsRail.contentGap)) {
                     SettingsInspectorRail(section, account, openSection, { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account)) })
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -326,16 +325,16 @@ private fun SettingsInspectorRail(
     onAccount: () -> Unit,
 ) {
     val activeTile = settingsTileFor(active)
-    Row(Modifier.width(196.dp).fillMaxHeight().padding(bottom = RiffPlayerBar.clearance)) {
+    Row(Modifier.width(RiffSettingsRail.width).fillMaxHeight().padding(bottom = RiffPlayerBar.clearance)) {
         Column(
-            Modifier.weight(1f).fillMaxHeight().padding(end = 12.dp),
+            Modifier.weight(1f).fillMaxHeight().padding(end = RiffSettingsRail.dividerGap),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(Modifier.weight(1f).riffVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f).riffVerticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(RiffDesktop.microInset)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    Modifier.fillMaxWidth().padding(bottom = RiffSettingsRail.headerBottomInset),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RiffDesktop.cardInset),
                 ) {
                     Box(
                         Modifier.size(RiffHome.arrow).riffGlass(RiffGlassRole.Pill, CircleShape, tint = RiffColors.white.copy(alpha = RiffHome.softFill))
@@ -349,45 +348,45 @@ private fun SettingsInspectorRail(
                 }
                 SettingsTile.entries.forEach { tile ->
                     val selected = tile == activeTile
-                    val shape = RoundedCornerShape(10.dp)
+                    val shape = RoundedCornerShape(RiffDesktop.controlRadius)
                     Row(
                         Modifier.fillMaxWidth().clip(shape)
                             .then(
-                                if (selected) Modifier.background(Color.White.copy(alpha = 0.12f), shape)
-                                    .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+                                if (selected) Modifier.background(Color.White.copy(alpha = RiffOpacity.selectionWash), shape)
+                                    .border(RiffDesktop.hairline, RiffSettingsRail.selectedRim, shape)
                                 else Modifier
                             )
                             .riffClickable(focusShape = shape, role = Role.Button, label = tile.label) { onSelect(tile.section) }
-                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                            .padding(horizontal = RiffDesktop.cardInset, vertical = RiffSettingsRail.itemVerticalInset)
                             .testTag("settings_rail:${tile.label}"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RiffDesktop.cardInset),
                     ) {
                         RiffIcon(
                             settingsTileIcon(tile),
                             tint = if (selected) LocalAccent.current else RiffColors.muted,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(RiffSettingsRail.icon),
                         )
                         RiffText(
                             tile.short,
                             style = if (selected) RiffText.rowTitle else RiffText.body,
-                            color = if (selected) RiffColors.white else RiffColors.white.copy(alpha = 0.72f),
+                            color = if (selected) RiffColors.white else RiffSettingsRail.inactiveText,
                             maxLines = 1,
                         )
                     }
                 }
             }
-            val accountShape = RoundedCornerShape(12.dp)
+            val accountShape = RoundedCornerShape(RiffSettingsRail.accountRadius)
             Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp).clip(accountShape)
-                    .background(Color.White.copy(alpha = 0.045f), accountShape)
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), accountShape)
+                Modifier.fillMaxWidth().padding(top = RiffDesktop.cardInset).clip(accountShape)
+                    .background(RiffSettingsRail.accountFill, accountShape)
+                    .border(RiffDesktop.hairline, RiffSettingsRail.divider, accountShape)
                     .riffClickable(focusShape = accountShape, role = Role.Button, label = "Account settings", onClick = onAccount)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = RiffDesktop.cardInset, vertical = RiffSettingsRail.accountVerticalInset),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(RiffDesktop.cardInset),
             ) {
-                AccountPortrait(account, Modifier.size(28.dp))
+                AccountPortrait(account, Modifier.size(RiffSettingsRail.accountPortrait))
                 Column(Modifier.weight(1f)) {
                     RiffText(
                         when (account) {
@@ -412,6 +411,6 @@ private fun SettingsInspectorRail(
                 }
             }
         }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.08f)))
+        Box(Modifier.width(RiffDesktop.hairline).fillMaxHeight().background(RiffSettingsRail.divider))
     }
 }

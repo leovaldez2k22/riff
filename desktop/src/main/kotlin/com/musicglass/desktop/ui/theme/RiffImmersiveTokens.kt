@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.sp
  * window is narrower than [stackBelowAspect] (about 1000 x 800).
  */
 internal object RiffImmersive {
+    val handoffArcLift = 20.dp
     const val leftParts = 9f
     const val rightParts = 7f
     /** The horizontal fade's share of the artwork's width, smoothstepped. */

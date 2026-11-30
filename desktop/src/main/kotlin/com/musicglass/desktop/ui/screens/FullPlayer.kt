@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.musicglass.desktop.sync.WifiSyncAction
 import com.musicglass.desktop.sync.desktopRepeatFromSync
@@ -229,7 +228,7 @@ internal fun RiffFullPlayer(
                 val targetTopLeft = if (stacked) Offset((with(density) { maxWidth.toPx() } - squarePx) / 2f,
                     with(density) { RiffImmersive.sidePad.toPx() }) else Offset.Zero
                 val targetRect = Rect(targetTopLeft, Size(squarePx, coverHeightPx))
-                val arcLiftPx = with(density) { 20.dp.toPx() }
+                val arcLiftPx = with(density) { RiffImmersive.handoffArcLift.toPx() }
                 val flightCornerShape = remember { RoundedCornerShape(RiffPlayerBar.artworkCorner) }
                 // Owner fix 4: the colour and the artwork are the player's own recorded backdrop, so the Pill glass above
                 // bends the player rather than the dark page underneath it. Bypass Kyant layer recording during the
@@ -522,7 +521,7 @@ private fun PlayerColumn(
     @Composable fun controlsGroups() { Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
             if (motion.reduced) {
-                alpha = 1f; translationY = 0f
+                alpha = RiffOpacity.opaque; translationY = 0f
             } else {
                 val shown = motionRamp(carry(), RiffTurntable.riseStart, 1f)
                 alpha = shown
@@ -536,7 +535,7 @@ private fun PlayerColumn(
         }
         Column(Modifier.phoneScaled(heightShare).fillMaxWidth().padding(vertical = RiffSpace.block).graphicsLayer {
             if (motion.reduced) {
-                alpha = 1f; translationY = 0f
+                alpha = RiffOpacity.opaque; translationY = 0f
             } else {
                 val shown = motionRamp(carry(), 0.22f, 0.92f)
                 alpha = shown
@@ -1216,7 +1215,7 @@ internal fun Modifier.playerArtworkEdgeFade(strength: () -> Float = { 1f }): Mod
         val fadeWidth = (size.width - fadeStart).coerceAtLeast(1f)
         val stops = Array(EDGE_FADE_STOPS) { index ->
             val x = index / (EDGE_FADE_STOPS - 1f)
-            x to Color.Black.copy(alpha = 1f - smoothFade(x))
+            x to Color.Black.copy(alpha = RiffOpacity.opaque - smoothFade(x))
         }
         val mask = Brush.horizontalGradient(*stops, startX = fadeStart, endX = size.width)
         onDrawWithContent {

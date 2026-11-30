@@ -1,7 +1,6 @@
 package com.musicglass.desktop
 
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -30,7 +29,7 @@ class ClockAfterRestartTest {
         val outputs = CopyOnWriteArrayList<MovingOutput>()
         val bridge = DesktopAudioBridge(runtimeFactory = { emit ->
             DesktopAudioRuntime(emit, decoderFactory = TestDecoderFactory, analysisDirectory = File(root, "analysis"),
-                deviceOutputFactory = { MovingOutput().also { outputs += it } })
+                deviceOutputFactory = { MovingOutput().also { outputs += it } }, routeMonitorFactory = IdleTestOutputMonitor)
         })
         val songs = FixtureTracks.all.take(2)
         val host = DesktopHost(bridge, root, describeSource = { key, _ -> DurableAudioSource.Provider(key) },

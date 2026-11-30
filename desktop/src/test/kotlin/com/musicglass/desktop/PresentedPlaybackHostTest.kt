@@ -26,7 +26,8 @@ class PresentedPlaybackHostTest {
         val sent=CopyOnWriteArrayList<AudioCommand>()
         val queue=FixtureTracks.all.take(3).mapIndexed{i,song->QueueEntry("q$i",song.copy(sourcePath=File(directory,"fixture-$i.audio").absolutePath))}
         val bridge=DesktopAudioBridge(runtimeFactory={emit->val endpoint=HeldOutput().also{outputs+=it};DesktopAudioRuntime(emit,{endpoint},PcmDecoderFactory{path->TestDecoderFactory.open(queue.firstOrNull{it.song.playbackSource==path}?.song?.id?:path)},
-            tempo={decoder,rate->SkippingTempo(decoder,rate)},analysisDirectory=File(directory,"analysis"))},onCommand={sent+=it})
+            tempo={decoder,rate->SkippingTempo(decoder,rate)},analysisDirectory=File(directory,"analysis"),routeMonitorFactory=IdleTestOutputMonitor,
+            endpointEnumerator={listOf(AudioEndpoint("stable-headset","Test headphones"))})},onCommand={sent+=it})
         val host=DesktopHost(bridge,directory=directory,lyricsLookup=LocalOnlyTestLyricsLookup,initialState=HostSnapshot(queueEntries=queue,currentEntryId="q0",currentTrack=queue[0].song,
             playbackPositionMs=queue[0].song.durationMs-2300,crossfadeEnabled=true,blendLengthMs=2000,repeatMode=repeat),describeSource={key,_->DurableAudioSource.Provider(key)},
             enableDataLayer=enableDataLayer,searchProvider={emptyList()})

@@ -14,13 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.unit.dp
 
 /**
  * Recovery R3.1: settings-style rows built on the kit's faces. The row is the one semantic control; the drawn switch
@@ -75,11 +73,11 @@ import androidx.compose.ui.unit.dp
         }}.focusable()) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             RiffText(label,style=RiffText.body)
-            val pillShape=RoundedCornerShape(6.dp)
-            Box(Modifier.riffGlass(RiffGlassRole.Pill,pillShape,tint=Color.White.copy(alpha=0.075f))
-                .border(1.dp,Color.White.copy(alpha=0.09f),pillShape)
-                .padding(horizontal=8.dp,vertical=2.dp)) {
-                RiffText(valueText(value),style=RiffText.subtitle,color=RiffColors.white.copy(alpha=0.92f))
+            val pillShape=RoundedCornerShape(RiffSliderValue.radius)
+            Box(Modifier.riffGlass(RiffGlassRole.Pill,pillShape,tint=RiffSliderValue.fill)
+                .border(RiffDesktop.hairline,RiffSliderValue.rim,pillShape)
+                .padding(horizontal=RiffSliderValue.horizontalInset,vertical=RiffDesktop.detailGap)) {
+                RiffText(valueText(value),style=RiffText.subtitle,color=RiffSliderValue.text)
             }
         }
         Spacer(Modifier.height(RiffDesktop.detailGap))

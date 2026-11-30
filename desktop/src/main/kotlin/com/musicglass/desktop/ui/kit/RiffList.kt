@@ -21,7 +21,6 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
@@ -31,8 +30,8 @@ import kotlinx.coroutines.flow.collect
  * nothing is drawn at their edge and no edge strip takes a press.
  */
 
-private val RIFF_LIST_CACHE_WINDOW = LazyLayoutCacheWindow(ahead = 400.dp, behind = 300.dp)
-private val RIFF_ROW_CACHE_WINDOW = LazyLayoutCacheWindow(ahead = 280.dp, behind = 200.dp)
+private val RIFF_LIST_CACHE_WINDOW = LazyLayoutCacheWindow(ahead = RiffScrolling.listCacheAhead, behind = RiffScrolling.listCacheBehind)
+private val RIFF_ROW_CACHE_WINDOW = LazyLayoutCacheWindow(ahead = RiffScrolling.rowCacheAhead, behind = RiffScrolling.rowCacheBehind)
 
 @Composable internal fun rememberRiffLazyListState(
     initialFirstVisibleItemIndex: Int = 0,

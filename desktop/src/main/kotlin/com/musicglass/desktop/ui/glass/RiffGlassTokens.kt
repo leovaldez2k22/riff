@@ -196,3 +196,20 @@ internal object RiffBridgeTokens {
     const val FILL_ALPHA = 0.28f
     const val READY_ALPHA = 0.85f
 }
+
+/** Shared strengths for the Kyant switch and slider thumb. */
+internal object RiffLiquidThumb {
+    val shadowColor = Color.Black.copy(alpha = 0.14f)
+
+    fun highlightAlpha(press: Float) = (0.45f + 0.55f * press).coerceIn(0f, 1f)
+    fun surfaceColor(press: Float) = Color.White.copy(alpha = (0.94f - 0.88f * press).coerceIn(0f, 1f))
+}
+
+internal object RiffGlassShadows {
+    val dockRadius = 8.dp
+    val dockColor = Color.Black.copy(alpha = 0.22f)
+    val controlRadius = 4.dp
+    val controlColor = Color.Black.copy(alpha = 0.10f)
+    val cardInnerRadius = 3.dp
+    const val cardInnerAlpha = 0.18f
+}

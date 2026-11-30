@@ -20,7 +20,6 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
-import androidx.compose.ui.unit.dp
 
 private val LIGHTWEIGHT_GLASS_ROLES = setOf(
     RiffGlassRole.Card,
@@ -31,9 +30,9 @@ private val LIGHTWEIGHT_GLASS_ROLES = setOf(
 )
 
 private val GLASS_HIGHLIGHT_PROVIDER: () -> Highlight = { Highlight.Default }
-private val DOCK_POPUP_SHADOW_PROVIDER: () -> Shadow = { Shadow(radius = 8.dp, color = Color.Black.copy(alpha = 0.22f)) }
-private val CONTROL_SHADOW_PROVIDER: () -> Shadow = { Shadow(radius = 4.dp, color = Color.Black.copy(alpha = 0.10f)) }
-private val CARD_INNER_SHADOW_PROVIDER: () -> InnerShadow = { InnerShadow(radius = 3.dp, alpha = 0.18f) }
+private val DOCK_POPUP_SHADOW_PROVIDER: () -> Shadow = { Shadow(radius = RiffGlassShadows.dockRadius, color = RiffGlassShadows.dockColor) }
+private val CONTROL_SHADOW_PROVIDER: () -> Shadow = { Shadow(radius = RiffGlassShadows.controlRadius, color = RiffGlassShadows.controlColor) }
+private val CARD_INNER_SHADOW_PROVIDER: () -> InnerShadow = { InnerShadow(radius = RiffGlassShadows.cardInnerRadius, alpha = RiffGlassShadows.cardInnerAlpha) }
 
 /**
  * Lag fix #8: under Frost / Reduced, high-count cards, chips, pills, fields and controls use lightweight

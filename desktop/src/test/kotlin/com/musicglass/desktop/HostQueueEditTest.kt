@@ -13,7 +13,7 @@ class HostQueueEditTest {
         val sent = CopyOnWriteArrayList<AudioCommand>()
         val outputs = CopyOnWriteArrayList<TestPcmOutput>()
         val bridge = DesktopAudioBridge(runtimeFactory = { emit ->
-            DesktopAudioRuntime(emit, { TestPcmOutput().also { outputs += it } }, PcmDecoderFactory { source -> if (source == slowSource) Thread.sleep(400); TestDecoderFactory.open(source) }, tempo = { decoder, rate -> SkippingTempo(decoder, rate) })
+            DesktopAudioRuntime(emit, { TestPcmOutput().also { outputs += it } }, PcmDecoderFactory { source -> if (source == slowSource) Thread.sleep(400); TestDecoderFactory.open(source) }, tempo = { decoder, rate -> SkippingTempo(decoder, rate) }, routeMonitorFactory = IdleTestOutputMonitor)
         }, onCommand = { sent += it })
         val tracks = FixtureTracks.all
         val queue = List(entries) { QueueEntry("q$it", tracks[it % tracks.size]) }
