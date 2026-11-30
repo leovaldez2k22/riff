@@ -38,7 +38,7 @@ internal fun lyricsOffsetKey(key:Key,alt:Boolean):Long?=if(!alt)null else when(k
                 snap={kotlin.math.round(it/100f)*100f},
                 valueText={"${kotlin.math.round(it).toInt()} ms"},
             )
-            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){RiffButton("Reset to 0 s",{onChange(DESKTOP_LYRICS_OFFSET_MS)});RiffButton("Done",onDismiss,emphasis=ButtonEmphasis.Primary)}
+            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){RiffButton("Reset",{onChange(DESKTOP_LYRICS_OFFSET_MS)});RiffButton("Done",onDismiss,emphasis=ButtonEmphasis.Primary)}
         }
     }
 }

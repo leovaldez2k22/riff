@@ -6,10 +6,11 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
 /**
- * Owner, 20 November (bug 17): the desktop starts lyrics on time (0 s), unlike the phone's 0.2 s lead. Only a timing the
- * owner set (the preferences row) moves them; the offset cached beside each document was the old default.
+ * Owner, 30 November (0.45.0): the desktop's lyrics default to +0.2 s, the same as the phone's (this replaces the
+ * 20 November 0 s default, bug 17). Only a timing the owner set (the preferences row) moves them; the offset cached beside
+ * each document is not a choice and is ignored.
  */
-internal const val DESKTOP_LYRICS_OFFSET_MS = 0L
+internal const val DESKTOP_LYRICS_OFFSET_MS = 200L
 
 internal data class LyricsCandidate(val id:String,val title:String,val artist:String,val durationMs:Long,val raw:String,val format:String,val source:String,val url:String,val instrumental:Boolean=false)
 

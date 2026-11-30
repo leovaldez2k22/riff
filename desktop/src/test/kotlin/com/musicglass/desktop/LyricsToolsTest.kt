@@ -142,8 +142,8 @@ class LyricsToolsTest {
                 "Lyrics offset" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
             }
             val setOffset=assertNotNull(slider.config.getOrNull(SemanticsActions.SetProgress)?.action)
-            assertTrue(setOffset(200f));frames();assertEquals(200L,value.offsetMs)
-            tap(scene,"Reset to 0 s");frames();assertEquals(0L,value.offsetMs)
+            assertTrue(setOffset(500f));frames();assertEquals(500L,value.offsetMs)
+            tap(scene,"Reset");frames();assertEquals(DESKTOP_LYRICS_OFFSET_MS,value.offsetMs)
             scene.sendKeyEvent(KeyEvent(key=Key.Escape,type=KeyEventType.KeyDown));frames();assertFalse(scene.renderedText().contains("Lyrics timing"))
         }finally{scene.close()}
     }
