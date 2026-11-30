@@ -9,6 +9,14 @@ Reviewed against `2b7e14ba` on 30 November 2026. The review covers Riff and Riff
 - Android foreground download cleanup belongs to the job that currently owns the service.
 - One-tap pairing uses the same four ASCII digits on devices with different system locales.
 
+## Fixed for 0.45.0 (owner, 30 November 2026)
+
+The three High findings below were fixed before release, on the owner's word:
+
+- Oversized playlists: a playlist record now declares its full song count, and the phone and the laptop apply it only when every song arrived; 0.40.0 records are refused where they could have been cut (ca0b42e3).
+- Interrupted backup: each owner's new copy is written whole beside the old one before the real file is rewritten from it, so a complete copy always exists (d53a5e85).
+- Output monitoring: a monitor that will not start or stop is reported as `OUTPUT_MONITOR_FAILED` and retried; it no longer fails queue setup or device switching (ae899c7c).
+
 ## Next fixes by priority
 
 | Priority | Affected apps | Finding and next step |
