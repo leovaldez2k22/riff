@@ -35,13 +35,13 @@ The owner paused the release work here. Pick it up from **Where it stopped**.
 
 ## Where it stopped
 
-The emulator lane had just started: Riff on API 30 (`riff-glass-30` on port 5580). It was stopped at the owner's request during instrumentation, so it has no result. The emulator is shut down, its stale device lock is removed, and Gradle daemons are stopped. Nothing is installed anywhere except on that emulator.
+The emulator lane had just started (its emulator was started with a window by mistake; run it headless, as below): Riff on API 30 (`riff-glass-30` on port 5580). It was stopped at the owner's request during instrumentation, so it has no result. The emulator is shut down, its stale device lock is removed, and Gradle daemons are stopped. Nothing is installed anywhere except on that emulator.
 
 To restart, from Git Bash in the repo:
 
 ```
 export ANDROID_AVD_HOME="$PWD/.toolchain/avd" ANDROID_HOME="$PWD/.toolchain/sdk" ANDROID_SDK_ROOT="$PWD/.toolchain/sdk"
-"$ANDROID_HOME/emulator/emulator.exe" -avd riff-glass-30 -port 5580 -no-snapshot-save -no-boot-anim -no-audio   # in the background; boots in about 50 s
+"$ANDROID_HOME/emulator/emulator.exe" -avd riff-glass-30 -port 5580 -no-window -no-snapshot-save -no-boot-anim -no-audio   # headless, in the background; boots in about 50 s
 python scripts/quality/verify.py --lane emulator --allow-install --serial emulator-5580 --edition riff
 ```
 
