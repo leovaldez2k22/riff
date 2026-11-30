@@ -95,7 +95,7 @@ internal object PhaseFourPlayerPanelsGallery {
         Box(androidx.compose.ui.Modifier.fillMaxSize()) {
             RiffFullPlayer(
                 state = FullPlayerState(FixtureTracks.all.first().copy(title = "Cinnamon Girl", artist = "Lana Del Rey"),
-                    true, false, .6f, false, RepeatMode.Off, false, true, false, false, null, "This PC", null),
+                    true, false, .6f, false, RepeatMode.Off, false, true, false, null, "This PC", null),
                 position = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(42_000L) },
                 progress = 1f, onClose = {}, dispatch = {}, onSeek = {}, onTogglePlay = {}, onNext = {},
                 onPrevious = {}, onToggleShuffle = {}, onToggleRepeat = {}, onVolume = {}, onLike = {},

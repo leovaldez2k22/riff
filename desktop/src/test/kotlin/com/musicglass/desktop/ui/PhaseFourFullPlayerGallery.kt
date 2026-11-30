@@ -75,7 +75,7 @@ internal object PhaseFourFullPlayerGallery {
             RiffTheme(false) {
                 Box(Modifier.fillMaxSize()) {
                     RiffFullPlayer(
-                        state = FullPlayerState(song, true, false, .6f, false, RepeatMode.Off, false, true, false,
+                        state = FullPlayerState(song, true, false, .6f, false, RepeatMode.Off, false, true,
                             false, null, "This PC", null, artwork = gradientArtwork()),
                         position = remember { mutableStateOf(42_000L) }, progress = 1f, onClose = {}, dispatch = {},
                         onSeek = {}, onTogglePlay = {}, onNext = {}, onPrevious = {}, onToggleShuffle = {},
@@ -132,7 +132,7 @@ internal object PhaseFourFullPlayerGallery {
             val anchor = remember { mutableStateOf<Rect?>(Rect(360f, 620f, 460f, 720f)) }
             androidx.compose.runtime.CompositionLocalProvider(LocalPlayerBarArtwork provides anchor) {
                 RiffFullPlayer(
-                    state = FullPlayerState(song, true, false, .6f, false, RepeatMode.Off, false, true, false,
+                    state = FullPlayerState(song, true, false, .6f, false, RepeatMode.Off, false, true,
                         false, null, "This PC", null),
                     position = remember { mutableStateOf(42_000L) }, progress = progress.value, onClose = {},
                     dispatch = {}, onSeek = {}, onTogglePlay = {}, onNext = {}, onPrevious = {}, onToggleShuffle = {},

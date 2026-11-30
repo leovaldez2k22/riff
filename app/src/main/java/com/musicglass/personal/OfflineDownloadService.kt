@@ -93,9 +93,23 @@ class OfflineDownloadService:Service() {
             OfflineDownloadScheduler.resumeManualLater(this);if(work?.isActive!=true) stopSelf();return START_NOT_STICKY
         }
         // A second start while a run is active changes nothing: the run picks up newly queued songs itself.
-        if(work?.isActive!=true) work=scope.launch {
-            try {val finished=OfflineDownloadEngine.run(this@OfflineDownloadService,false,runtimeFor(this@OfflineDownloadService)) {manager.notify(703,notification(it))};if(!finished) OfflineDownloadScheduler.resumeManualLater(this@OfflineDownloadService)}
-            finally {stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}
+        if (work?.isActive != true) {
+            val next = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    val finished = OfflineDownloadEngine.run(this@OfflineDownloadService, false, runtimeFor(this@OfflineDownloadService)) {
+                        manager.notify(703, notification(it))
+                    }
+                    if (!finished) OfflineDownloadScheduler.resumeManualLater(this@OfflineDownloadService)
+                } finally {
+                    if (work === coroutineContext.job) {
+                        work = null
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
+                }
+            }
+            work = next
+            next.start()
         }
         return START_NOT_STICKY
     }

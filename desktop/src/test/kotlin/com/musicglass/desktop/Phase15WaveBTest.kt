@@ -54,7 +54,6 @@ class Phase15WaveBTest {
             repeatMode = RepeatMode.Off,
             sing = false,
             saved = false,
-            accountLike = false,
             visualizerShown = false,
             sleepText = null,
             outputName = "This PC",

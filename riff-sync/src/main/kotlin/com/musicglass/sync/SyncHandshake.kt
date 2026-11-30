@@ -32,7 +32,7 @@ data class OneTapRequest(val phoneId: String, val phoneName: String, val sasCode
 
 private fun sasCodeFrom(digest: ByteArray): String {
     val n = ((digest[0].toInt() and 0xFF) shl 8) or (digest[1].toInt() and 0xFF)
-    return "%04d".format(n % 10_000)
+    return "%04d".format(java.util.Locale.ROOT, n % 10_000)
 }
 
 /** Ephemeral DH + SAS transcript keys for One-Tap Pairing (user verifies the 4-digit SAS code and clicks Allow on PC). */

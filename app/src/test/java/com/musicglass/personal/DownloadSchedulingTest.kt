@@ -7,7 +7,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -119,6 +122,39 @@ class DownloadSchedulingTest {
         assertEquals(listOf(DownloadState.Queued,DownloadState.Queued),listOf("schedule001","schedule002").map {store.song(scope,it)!!.status})
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
     }
+    @Test fun cancelledDownloadLeavesTheReplacementForegroundNotificationAttached() {
+        val previousRuntime = OfflineDownloadService.runtimeFor
+        val first = TestCoroutineScheduler()
+        val second = TestCoroutineScheduler()
+        var io = StandardTestDispatcher(first)
+        OfflineDownloadService.runtimeFor = { service ->
+            val runtime = previousRuntime(service)
+            runtime.copy(dispatchers = runtime.dispatchers.copy(io = io))
+        }
+        val controller = Robolectric.buildService(OfflineDownloadService::class.java).create()
+        val service = controller.get()
+        val shadow = shadowOf(service)
+        val looper = shadowOf(Looper.getMainLooper())
+        try {
+            service.onStartCommand(null, 0, 1)
+            assertTrue(shadow.isLastForegroundNotificationAttached)
+            service.onStartCommand(Intent().setAction("pause"), 0, 2)
+            io = StandardTestDispatcher(second)
+            service.onStartCommand(null, 0, 3)
+
+            first.runCurrent()
+            looper.idle()
+
+            assertTrue("The replacement still owns the notification", shadow.isLastForegroundNotificationAttached)
+            assertFalse(shadow.isForegroundStopped)
+        } finally {
+            controller.destroy()
+            second.runCurrent()
+            looper.idle()
+            OfflineDownloadService.runtimeFor = previousRuntime
+        }
+    }
+
     @Test fun pauseFromTheNotificationPausesWhatTheUserAskedForAndNothingElse() {
         val scope=store.currentScope
         store.enqueue(ProviderTrack("schedule001","Song","Artist"),scope=scope)

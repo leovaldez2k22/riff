@@ -49,7 +49,7 @@ class PlayerPanelsTest {
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
                     Box(Modifier.fillMaxSize()) {
                         RiffFullPlayer(
-                            state = FullPlayerState(song, true, false, .6f, false, RepeatMode.Off, false, true, false,
+                            state = FullPlayerState(song, true, false, .6f, false, RepeatMode.Off, false, true,
                                 false, null, "This PC", null),
                             position = remember { mutableStateOf(0L) }, progress = 1f, onClose = {}, dispatch = {},
                             onSeek = {}, onTogglePlay = {}, onNext = {}, onPrevious = {}, onToggleShuffle = {},

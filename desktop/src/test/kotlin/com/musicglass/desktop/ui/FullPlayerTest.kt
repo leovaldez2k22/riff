@@ -60,12 +60,12 @@ class FullPlayerTest {
 
     private fun withPlayer(width: Int = 1440, height: Int = 900, open: Boolean = true,
         lyric: String? = "And the sky turned over", track: SongItem = song,
-        showStatsForNerds: Boolean = true, block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
+        showStatsForNerds: Boolean = true, snapshot: HostSnapshot? = null, block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val dispatch = mutableListOf<DesktopCommand>()
         val closed = mutableListOf<Boolean>()
         val position = mutableStateOf(42_000L)
-        val state = FullPlayerState(track, true, false, .6f, false, RepeatMode.Off, false, true, false,
+        val state = snapshot?.let { fullPlayerState(it, lyric) } ?: FullPlayerState(track, true, false, .6f, false, RepeatMode.Off, false, true,
             visualizerShown = false, sleepText = null, outputName = "This PC", lyricLine = lyric,
             showStatsForNerds = showStatsForNerds)
         val scene = ImageComposeScene(width, height, Density(1f), ui) {
@@ -87,6 +87,22 @@ class FullPlayerTest {
         }
         try { block(Rig(scene, dispatch, closed)) } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
+    @Test fun anEligibleUnlikedSongStillShowsTheLikeAction() = withPlayer(snapshot = HostSnapshot(
+        currentTrack = song.copy(id = "youtube:fx000000001", scope = "guest"),
+        accountState = AccountState.SignedIn(fakeMusicProfile),
+        accountToken = accountWriteUiToken,
+        isCurrentTrackSaved = false,
+    )) { rig ->
+        rig.settle()
+        assertTrue("Like" in rig.descriptions())
+        assertFalse("Remove like" in rig.descriptions())
+    }
+
+    @Test fun aLikedSongShowsTheRemoveLikeAction() = withPlayer { rig ->
+        rig.settle()
+        assertTrue("Remove like" in rig.descriptions())
     }
 
     @Test fun theRightColumnIsThePhonesOrder() = withPlayer { r ->
