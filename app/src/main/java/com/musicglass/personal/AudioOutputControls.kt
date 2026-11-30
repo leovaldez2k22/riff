@@ -136,16 +136,13 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
     // The slider sets the volume itself while it is dragged; the observer then leaves it alone, so the thumb does not jump.
     var dragging by remember { mutableStateOf(false) }
     LaunchedEffect(audio, context) {
-        val (maxV, curV, castOk) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            Triple(
-                audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
-                audio.getStreamVolume(AudioManager.STREAM_MUSIC),
-                castAvailable(context),
-            )
+        val (maxV, curV) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) to
+                audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         }
         maxVolume = maxV
         if (!dragging) volume = curV
-        canCast = castOk
+        canCast = castAvailable(context)
     }
     // Read once, then again only when the system says something changed (3.4.4): no binder calls on a timer while the
     // player is open. Every listener is removed when the controls leave the screen.

@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import android.content.Context
+import androidx.annotation.MainThread
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,7 +63,9 @@ import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.musicglass.sync.RemoteCommand
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /*
  * Feature 19: the speakers and TVs on this Wi-Fi, under the player's output pill. Choosing one starts a Cast session;
@@ -70,10 +73,24 @@ import kotlinx.coroutines.launch
  */
 
 /** Cast works only with Google Play services; without them the pill opens the system's output switcher as before. */
+internal suspend fun castAvailable(
+    context: Context,
+    playServicesAvailable: (Context) -> Boolean = {
+        GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(it) == ConnectionResult.SUCCESS
+    },
+    castReady: (Context) -> Boolean = ::castReadyOnMain,
+): Boolean {
+    if (!withContext(Dispatchers.IO) { playServicesAvailable(context) }) return false
+    return withContext(Dispatchers.Main.immediate) { castReady(context) }
+}
+
+@MainThread
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-internal fun castAvailable(context: Context): Boolean =
-    GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS &&
-        Cast.getSingletonInstance(context).let { cast -> if (cast.needsInitialization()) cast.initialize(); cast.castContextLoadFailure == null }
+private fun castReadyOnMain(context: Context): Boolean {
+    val cast = Cast.getSingletonInstance(context)
+    if (cast.needsInitialization()) cast.initialize()
+    return cast.castContextLoadFailure == null
+}
 
 /** The speaker playing now, or null when nothing is cast. */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
