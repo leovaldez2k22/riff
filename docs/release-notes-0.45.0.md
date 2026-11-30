@@ -57,14 +57,19 @@ These apply to new installs, and to anyone who never changed the setting:
 
 ## Candidate
 
-_To be filled in when the signed candidates are built: the commit, the branch, the checks that passed, and the table of files below._
+Built on 1 December 2026 from commit `81ae3627` (branch `phone-0.45.0-rc1`, tag `v0.45.0`), in a clean checkout. Checks that passed on that commit or just before it:
+
+- PR lane, both editions: PASS_LOCAL on `81ae3627`.
+- Emulator lanes: Riff and Riff+ on Android 11 (API 30) and Android 16 (API 36). Riff on Android 16 failed once on a leftover temporary file in the export/import test and passed when run again.
+- Desktop lane PASS_LOCAL, and the full desktop suite: 2,021 tests, no failures (`455808ff`; only documents changed after it).
+- The release build's own unit tests and lint for both editions, the release-content check, the pinned certificate, and the Windows package audit (8 native libraries, no test files). Riff for Windows uses Satoshi.
 
 | File | Package, version | Size | SHA-256 |
 |---|---|---:|---|
-| `riff-0.45.0.apk` (Riff) | `com.musicglass.personal`, 0.45.0 (38) | | |
-| `riff-plus-0.45.0.apk` (Riff+) | `com.musicglass.personal`, 0.45.0 (38) | | |
-| `Riff-0.45.0.msi` (Riff for Windows, unsigned) | Riff 0.45.0, per-user MSI, Windows 10 22H2 / 11 x64 | | |
-| `riff-0.45.0-source.zip` | the corresponding source, as tagged `v0.45.0` | | in `SHA256SUMS.txt` |
+| `riff-0.45.0.apk` (Riff) | `com.musicglass.personal`, 0.45.0 (38) | 10.4 MiB | `08649aee301eedef7f340bee99d92825aa5548b9dc7d2eb01bf0d6b1f85f30ea` |
+| `riff-plus-0.45.0.apk` (Riff+) | `com.musicglass.personal`, 0.45.0 (38) | 128.8 MiB | `26dde12efed647d390bd15e1ad796f37260b358c43dc371f7cb97f32ae9de9b0` |
+| `Riff-0.45.0.msi` (Riff for Windows, unsigned) | Riff 0.45.0, per-user MSI, Windows 10 22H2 / 11 x64 | 225.9 MiB | `ca5f3df68e2f10a7bae29e7921964eb4dc08c4850e058dd74c2193ea17365a63` |
+| `riff-0.45.0-source.zip` | the corresponding source, as tagged `v0.45.0` | 105.5 MiB | `b851991b22f7ee0603ada7478f15a943d1e5e467e6d13fe37d41430e72e24545` |
 
 ## Verifying a package
 
