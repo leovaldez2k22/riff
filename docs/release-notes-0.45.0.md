@@ -1,0 +1,70 @@
+# Riff 0.45.0 (version code 38)
+
+**Android 11 or later**, 64-bit ARM phones, and **Riff for Windows** on Windows 10 (22H2) or Windows 11, 64-bit. Both phone editions use the same certificate as 0.20.0 to 0.40.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so either **updates 0.40.0 in place**: downloads, the queue, history and settings are kept. Riff for Windows installs over 0.40.0 and keeps its data in `%LOCALAPPDATA%\Riff\stable\`.
+
+**Update the phone and the PC together.** Wi-Fi sync in 0.45.0 refuses a playlist that may have been cut short on the way (see Fixes), and only 0.45.0 says when a playlist arrived whole. Between 0.45.0 and 0.40.0, long playlists may stop syncing until both are updated.
+
+## Wi-Fi sync: one tap to pair
+
+- **One-tap pairing.** In Settings → Devices, tap your PC. Both screens show the same 4-digit check code; click **Allow** on the PC. There is no 8-digit code to type any more.
+- **Scan to pair.** Riff for Windows shows a QR code the phone can scan to pair.
+- **Connect by address** uses the same one-tap pairing.
+- **Phone hotspots.** A PC on the phone's hotspot reconnects by itself after the hotspot restarts.
+- **Pinned covers.** Speed Dial songs pinned on the phone keep their pictures on Riff for Windows.
+- Sync is steadier: it keeps every change it acknowledges, handles a laptop that drops off the network, retries with more than one laptop, and the phone and the PC now file a signed-in account's data under the same account.
+
+## Smoother and faster
+
+**On the phone (Riff and Riff+):** faster scrolling, smoother player transitions, a lighter lyrics blur at 120 Hz and quicker artwork thumbnails across Home and Library. In Riff+: faster cold starts, smooth dragging on the custom colour wheel, less memory while Sing is off, and lighter Night mode and 3D sound.
+
+**On Windows:** Riff opens faster, the full player opens without a pause the first time, scrolling with the mouse wheel is smoother, text is sharper, and the app is about 87 MB smaller on disk. **Glass quality** (Settings → Look & feel → Glass) is back: **Full**, **Frost** or **Solid**, for slower PCs.
+
+## The look
+
+- **Start-up animation.** The opening wave now matches the icon design and colour you picked, on the phone and on Windows, including custom colours.
+- Riff for Windows: dialogs use the current background, playlist rows are tidier, settings and sliders are cleaner, album pages show the album artist, and artwork is sharper.
+- Dragging a song in the Windows queue scrolls the list when you reach its top or bottom edge.
+
+## New defaults
+
+These apply to new installs, and to anyone who never changed the setting:
+
+- **Lyrics light up 0.2 s later** on the phone than before. The lyrics timing control still moves them for any song, and **Reset** returns to the new default.
+- **Songs stream at High quality** on Wi-Fi and mobile data (it was Medium). **Data saver** still keeps it low.
+- **Skip silence** at the end of songs, and in every gap, is on.
+- **Resume on Bluetooth** and **Pause on mute** are on.
+- **Haptics** are Strong.
+- Downloads may use up to **8 GB** (it was 4 GB on the phone and 2 GB on Windows).
+
+## Fixes
+
+- **Long playlists are never cut short by Wi-Fi sync.** A playlist too large to send in one go (over 5,000 songs, or about 700 KB) was cut to fit, and the other device then replaced its copy with the shorter one, losing the rest. Now each device keeps its own copy of such a playlist instead.
+- **An interrupted backup keeps a good copy.** If the phone was switched off, ran out of space or closed Riff while the automatic backup was being written, the backup could be left empty. Riff now writes the new backup in full before replacing the old one, so there is always a complete copy to restore.
+- **Riff for Windows plays even when it can't watch your audio devices.** If Windows would not let Riff watch for headphones being plugged in or removed, songs failed to load and switching output failed. Riff now plays as usual, says it can't watch the devices, and tries again the next time you play.
+- The player's indicators, restarting a download, and the pairing code are fixed.
+- Encore mixes respect Never play straight away, Encore's quick estimates match the summary, M4A export is offered only where it works, and an update in progress is picked up correctly after Riff restarts.
+- Riff for Windows: the library refreshes only what changed, a burst of song requests no longer stops the player, a scan of your music folders survives a crash, and a failed setting can be retried.
+- Cast is checked from the right place at start-up on the phone.
+
+## Known limits
+
+- **The 8-hour playback test on Windows was not repeated** for 0.45.0. It passed on 28 November 2026 for 0.40.0; since then the audio engine itself has not changed, but the code that feeds it songs and the default quality (now High) have.
+- **Very long playlists (over 5,000 songs, or about 700 KB) don't sync** between the phone and the PC; each keeps its own copy.
+- **Sleep timer and the widget's Pause act on the phone, not the Cast device**, while casting.
+- **Riff for Windows:** the installer is still **not signed** (Windows shows **Windows protected your PC**: choose **More info**, then **Run anyway**), and it still does not update itself; download new versions from GitHub Releases. Not checked: a clean-PC or Windows 10 install, "Open with Riff", and a screen reader. Premium-quality audio is never picked, on the phone too.
+- The limits listed for [0.40.0](release-notes-0.40.0.md) still apply, except where this list changes them.
+
+## Candidate
+
+_To be filled in when the signed candidates are built: the commit, the branch, the checks that passed, and the table of files below._
+
+| File | Package, version | Size | SHA-256 |
+|---|---|---:|---|
+| `riff-0.45.0.apk` (Riff) | `com.musicglass.personal`, 0.45.0 (38) | | |
+| `riff-plus-0.45.0.apk` (Riff+) | `com.musicglass.personal`, 0.45.0 (38) | | |
+| `Riff-0.45.0.msi` (Riff for Windows, unsigned) | Riff 0.45.0, per-user MSI, Windows 10 22H2 / 11 x64 | | |
+| `riff-0.45.0-source.zip` | the corresponding source, as tagged `v0.45.0` | | in `SHA256SUMS.txt` |
+
+## Verifying a package
+
+Check the files against `SHA256SUMS.txt`, and the APK's certificate with `apksigner verify --print-certs` against the value above. The source archive builds with the commands in the [README](../README.md).
