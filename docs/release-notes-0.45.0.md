@@ -29,7 +29,7 @@
 
 These apply to new installs, and to anyone who never changed the setting:
 
-- **Lyrics light up 0.2 s later** on the phone than before. The lyrics timing control still moves them for any song, and **Reset** returns to the new default.
+- **Lyrics timing starts at +0.2 s**, on the phone and on Windows: each line lights up 0.2 s before its time in the lyrics, which matches the singing better. The lyrics timing control still moves them for any song, and **Reset** returns to +0.2 s. Songs whose timing you set yourself keep it.
 - **Songs stream at High quality** on Wi-Fi and mobile data (it was Medium). **Data saver** still keeps it low.
 - **Skip silence** at the end of songs, and in every gap, is on.
 - **Resume on Bluetooth** and **Pause on mute** are on.

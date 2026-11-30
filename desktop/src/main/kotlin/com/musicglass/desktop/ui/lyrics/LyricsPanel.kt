@@ -84,7 +84,7 @@ private fun RemotePhoneLyrics(
     val blur = remoteState?.third ?: true
     LaunchedEffect(host, track.id, attempt) {
         val document = host?.lookupLyricsForPhone(track)
-        status = if (document != null) LyricsLoadState.Loaded(document)
+        status = if (document != null) LyricsLoadState.Loaded(document, DESKTOP_LYRICS_OFFSET_MS)
             else LyricsLoadState.Failed("No lyrics found for this song.")
     }
     val loaded = status as? LyricsLoadState.Loaded
