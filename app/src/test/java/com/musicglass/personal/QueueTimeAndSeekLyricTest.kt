@@ -51,6 +51,8 @@ class QueueTimeAndSeekLyricTest {
         val lyrics = PlayerLyrics.of(LyricsDocument("test", "", listOf(LyricLine(1_000, 4_000, "First line", knownEnd = true), LyricLine(20_000, 24_000, "Second line", knownEnd = true))))!!
         assertEquals("First line", seekLyricLine(lyrics, 2_000))
         assertEquals("Second line", seekLyricLine(lyrics, 21_000))
+        assertNull(seekLyricLine(lyrics, 19_799))
+        assertEquals("Second line", seekLyricLine(lyrics, 19_800))
         assertNull("an instrumental gap shows the quality label again", seekLyricLine(lyrics, 12_000))
     }
 

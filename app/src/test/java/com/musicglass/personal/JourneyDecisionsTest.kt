@@ -69,18 +69,18 @@ class JourneyDecisionsTest {
     // ---- UX06: lyrics timing
 
     @Test fun lyricsTimingStartsAtItsDefaultStepsInsideItsLimitsAndResetReturnsToTheDefault() {
-        assertEquals(0L, DEFAULT_LYRICS_OFFSET_MS)
+        assertEquals(200L, DEFAULT_LYRICS_OFFSET_MS)
         var closed = false
         compose.setContent {
             var offset by remember { mutableLongStateOf(DEFAULT_LYRICS_OFFSET_MS) }
             LyricsTimingDialog(offset, { offset = it }) { closed = true }
         }
         val value = { compose.onNodeWithTag("lyrics_offset_value") }
-        value().assertTextEquals("+0.0s")
-        compose.onNodeWithTag("lyrics_offset_plus").performClick(); value().assertTextEquals("+0.1s")
-        repeat(2) { compose.onNodeWithTag("lyrics_offset_minus").performClick() }
+        value().assertTextEquals("+0.2s")
+        compose.onNodeWithTag("lyrics_offset_plus").performClick(); value().assertTextEquals("+0.3s")
+        repeat(4) { compose.onNodeWithTag("lyrics_offset_minus").performClick() }
         value().assertTextEquals("-0.1s")
-        compose.onNodeWithTag("lyrics_offset_reset").performClick(); value().assertTextEquals("+0.0s")
+        compose.onNodeWithTag("lyrics_offset_reset").performClick(); value().assertTextEquals("+0.2s")
         compose.onNodeWithText("Done").performClick(); assertTrue(closed)
     }
     @Test fun lyricsTimingCannotLeaveItsLimits() {

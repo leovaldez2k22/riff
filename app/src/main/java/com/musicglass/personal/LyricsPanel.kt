@@ -40,7 +40,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 
-internal const val DEFAULT_LYRICS_OFFSET_MS = 0L
+internal const val DEFAULT_LYRICS_OFFSET_MS = 200L
 
 /**
  * Q18-056: a frame drawn from the position read now reaches the screen about two refreshes later (the frame being
@@ -374,7 +374,7 @@ internal fun lyricsOffsetLabel(offsetMs: Long) = string(R.string.x_seconds_short
 internal fun lyricsOffsetStep(offsetMs: Long, later: Boolean) =
     (offsetMs + if (later) LYRICS_OFFSET_STEP_MS else -LYRICS_OFFSET_STEP_MS).coerceIn(-LYRICS_OFFSET_LIMIT_MS, LYRICS_OFFSET_LIMIT_MS)
 
-/** Moves the highlight earlier or later for this recording. Reset returns to the default, which is not zero. */
+/** Moves the highlight earlier or later for this recording. Reset restores the default offset. */
 @Composable
 internal fun LyricsTimingDialog(offsetMs: Long, onOffset: (Long) -> Unit, onDismiss: () -> Unit) {
     FrostedAlertDialog(onDismissRequest = onDismiss,
