@@ -336,9 +336,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 val nextIndex=main.nextMediaItemIndex
                 val nextItem=if(nextIndex>=0) main.getMediaItemAt(nextIndex) else null
                 val skipNext=nextItem==null || crossfadeSkipsItem(nextItem) || skipBlend(item,nextItem)
-                // Avoid running smart-blend planning every 200 ms during the early part of long tracks.
-                val dur = main.duration
-                if (dur > 0 && dur - main.currentPosition > 90_000L) continue
+                if (main.duration.let { it > 0 && it - main.currentPosition > 90_000L }) continue // No blend planning every 200 ms early in long tracks.
                 // Automix stage 1: the analysed end and outro move the blend; without them it is the plain one, with the bass swap.
                 val blend=if(nextIndex>=0 && !skipNext && effectiveBlendMode(prefs)!=BlendMode.Crossfade) smart(item,main.getMediaItemAt(nextIndex)) else null
                 val plan=blend?.plan?.takeIf {main.duration>0 && it.endMs<=main.duration}

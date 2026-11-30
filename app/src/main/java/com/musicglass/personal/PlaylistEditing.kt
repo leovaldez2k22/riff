@@ -169,8 +169,8 @@ internal suspend fun scanPlaylistsForTracks(
                     Column(Modifier.weight(1f)) {
                         Text(card.title,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         when {
-                            alreadyIn -> Text("Already in playlist",style=MaterialTheme.typography.bodySmall,color=Muted,maxLines=1)
-                            matched>0 -> Text("$matched of ${targetIds.size} already in playlist",style=MaterialTheme.typography.bodySmall,color=Muted,maxLines=1)
+                            alreadyIn -> Text(string(R.string.playlist_already_in),style=MaterialTheme.typography.bodySmall,color=Muted,maxLines=1)
+                            matched>0 -> Text(string(R.string.playlist_partly_in,matched,targetIds.size),style=MaterialTheme.typography.bodySmall,color=Muted,maxLines=1)
                         }
                     }
                 }

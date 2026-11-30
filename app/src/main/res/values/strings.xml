@@ -1398,6 +1398,14 @@
     <string name="wifi_sync_looking">Looking for Riff on a laptop…</string>
     <string name="wifi_sync_none_found">No laptop found. Open Riff on your laptop on the same Wi-Fi. Some Wi-Fi at colleges, offices and cafés stops devices talking to each other: try the hotspot on your phone, or connect by address.</string>
     <string name="wifi_sync_by_address">Connect by address</string>
+    <string name="wifi_sync_onetap_allow">Click Allow on %1$s to connect.\n\nMatch code: %2$s</string>
+    <string name="wifi_sync_onetap_connecting">Connecting to %1$s…</string>
+    <string name="wifi_sync_use_code">Use 8-digit code</string>
+    <string name="wifi_sync_scan_qr">Scan PC QR code</string>
+    <string name="wifi_sync_scan_qr_help">Point at the QR code under Settings → Devices in Riff on your PC.</string>
+    <string name="wifi_sync_scan_qr_wrong">Not a Riff Wi-Fi sync QR code.</string>
+    <string name="playlist_already_in">Already in playlist</string>
+    <string name="playlist_partly_in">%1$d of %2$d already in playlist</string>
     <string name="wifi_sync_by_address_help">The address the laptop shows under Wi-Fi sync, such as 192.168.1.20 or a Tailscale name.</string>
     <string name="wifi_sync_address">Address</string>
     <string name="wifi_sync_next">Next</string>
