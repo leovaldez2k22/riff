@@ -59,10 +59,8 @@ class AccountAudioTest {
  }
  @Test fun realPrivatePipeTransfersRotationWithoutCredentialsInArgsOrEnvironment(): Unit = runBlocking {
     val marker="pipe-only-fake-"+java.util.UUID.randomUUID();val secret=fakeMusicSession("pipe-A",marker);val owner=musicScopeFor(secret.syncId)
-    val nativeBefore=System.getProperty("riff.native.dir");if(nativeBefore==null)System.setProperty("riff.native.dir",File("build/native").absolutePath)
     var launches=0
-    try {
-    DesktopAudioBridge(workerClassPath=File(checkNotNull(System.getProperty("riff.test.runtime.classpath.file"))).readText(),workerMainClass=AccountAudioPipeFixture::class.java.name,inspectLaunch={builder->
+    DesktopAudioBridge(workerClassPath=File(checkNotNull(System.getProperty("riff.test.runtime.classpath.file"))).readText(),workerMainClass=AccountAudioPipeFixture::class.java.name,workerNativeDirectory={null},inspectLaunch={builder->
         launches++;assertTrue(builder.command().none{it.contains(marker)});assertTrue(builder.environment().values.none{it.contains(marker)})
     }).use{bridge->
         fun probe()=bridge.sendCommand(AudioCommand.ProbeMedia(bridge.nextId(),"riff-music:$owner:fx000000001"),15).success
@@ -82,7 +80,6 @@ class AccountAudioTest {
         bridge.restartWorker();assertFalse(probe());assertTrue(bridge.sendCommand(AudioCommand.MusicSessionUpdate(bridge.nextId(),3,secret),15).success);assertTrue(probe())
         assertEquals(2,launches)
     }
-    }finally{if(nativeBefore==null)System.clearProperty("riff.native.dir")}
  }
  @Test fun workerScopeFenceAndExpiryAreExplicitAndWipeClosesTheClient(){
     val closed=AtomicInteger();val reported=mutableListOf<Pair<String,Long>>();val secret=fakeMusicSession("A");val owner=musicScopeFor("A")

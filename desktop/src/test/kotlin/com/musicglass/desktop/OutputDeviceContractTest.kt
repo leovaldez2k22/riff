@@ -70,7 +70,7 @@ class OutputDeviceContractTest {
         val queue=FixtureTracks.all.take(2).mapIndexed{i,song->QueueEntry("q$i",song)}
         val bridge=DesktopAudioBridge(runtimeFactory={emit->
             if(runtimes.incrementAndGet()>1){restarting.countDown();restartGate?.await(10,TimeUnit.SECONDS)}
-            DesktopAudioRuntime(emit,decoderFactory=TestDecoderFactory,analysisDirectory=File(root,"analysis"),endpointEnumerator=enumerator,deviceOutputFactory={id->opened+=id;if(id=="missing"&&unavailable?.get()==true)throw AudioDeviceLostException(IOException("Endpoint removed"));HeldOutput().also{it.failRender.set(failNewRender.get());outputs+=it}})
+            DesktopAudioRuntime(emit,decoderFactory=TestDecoderFactory,analysisDirectory=File(root,"analysis"),endpointEnumerator=enumerator,routeMonitorFactory=IdleTestOutputMonitor,deviceOutputFactory={id->opened+=id;if(id=="missing"&&unavailable?.get()==true)throw AudioDeviceLostException(IOException("Endpoint removed"));HeldOutput().also{it.failRender.set(failNewRender.get());outputs+=it}})
         },onCommand={sent+=it})
         val host=DesktopHost(bridge,root,initialState=HostSnapshot(queueEntries=queue,currentEntryId="q0",currentTrack=queue[0].song,playbackPositionMs=12345),describeSource={key,_->DurableAudioSource.Provider(key)},enableDataLayer=false,searchProvider={emptyList()})
         fun idle(){host.awaitIdle().get(25,TimeUnit.SECONDS)}

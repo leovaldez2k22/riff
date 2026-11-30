@@ -13,7 +13,9 @@ internal class DesktopAudioBridge(
     /** Sees every command before it is sent. Tests count with it (PLAN.md Task 2.10); production passes nothing. */
     private val onCommand: (AudioCommand) -> Unit = {},
     private val workerMainClass:String="com.musicglass.desktop.AudioWorkerMain",
-    private val inspectLaunch:((ProcessBuilder)->Unit)?=null
+    private val inspectLaunch:((ProcessBuilder)->Unit)?=null,
+    /** Child fixtures can omit the native path without changing the parent JVM property. */
+    private val workerNativeDirectory: () -> String? = { checkNotNull(System.getProperty("riff.native.dir")) },
 ) : AutoCloseable {
     private val desiredSing=java.util.concurrent.atomic.AtomicReference<AudioCommand.SetSing?>()
     fun setSingPolicy(enabled:Boolean,generation:Long){
@@ -128,8 +130,10 @@ internal class DesktopAudioBridge(
         } else {
             val java = File(System.getProperty("java.home"), "bin/java${DesktopOs.executableSuffix}")
             check(java.isFile) { "No packaged worker launcher or development Java launcher" }
-            ProcessBuilder(java.absolutePath, "-Driff.native.dir=${checkNotNull(System.getProperty("riff.native.dir"))}",
-                "-Driff.data.dir=${DesktopPaths.root.absolutePath}", "-cp", workerClassPath, workerMainClass)
+            val args = mutableListOf(java.absolutePath)
+            workerNativeDirectory()?.let { args += "-Driff.native.dir=$it" }
+            args += listOf("-Driff.data.dir=${DesktopPaths.root.absolutePath}", "-cp", workerClassPath, workerMainClass)
+            ProcessBuilder(args)
         }.also{inspectLaunch?.invoke(it)}.redirectError(ProcessBuilder.Redirect.INHERIT).start()
         val connectionGeneration=++generation
         published()

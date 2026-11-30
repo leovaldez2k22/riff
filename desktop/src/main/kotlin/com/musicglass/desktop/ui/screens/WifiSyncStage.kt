@@ -15,7 +15,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.musicglass.sync.encodeSyncPairingQr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -162,11 +161,11 @@ internal fun WifiSyncStage(
                     val expires = state.pairingExpiresAtMs
                     Row(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(RiffWifiPairing.cardGap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (qrPayload != null) {
-                            SyncPairingQrCode(qrPayload, Modifier.size(144.dp))
+                            SyncPairingQrCode(qrPayload, Modifier.size(RiffWifiPairing.qrSize))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
                             if (code != null && expires != null) {
@@ -425,8 +424,8 @@ private fun PairedPhoneRow(
 @Composable
 private fun SyncPairingQrCode(payload: String, modifier: Modifier = Modifier) {
     val matrix = remember(payload) { blendMatrix(payload) }
-    val shape = RoundedCornerShape(12.dp)
-    Box(modifier.clip(shape).background(Color.White).padding(8.dp)) {
+    val shape = RoundedCornerShape(RiffWifiPairing.qrRadius)
+    Box(modifier.clip(shape).background(Color.White).padding(RiffWifiPairing.qrQuietZone)) {
         Canvas(
             Modifier.fillMaxSize()
                 .testTag("wifi_sync_qr_code")

@@ -14,7 +14,6 @@ import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import java.awt.event.MouseWheelEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +33,6 @@ private const val SMOOTH_SCROLL_DECAY_PER_SEC = 13.5f
 private const val SMOOTH_SCROLL_SETTLE_PX = 0.35f
 private const val SMOOTH_SCROLL_STREAK_WINDOW_NS = 150_000_000L
 private const val SMOOTH_SCROLL_MAX_MOMENTUM = 1.45f
-private val SMOOTH_SCROLL_LINE_DP = 34.dp
 
 /**
  * Distinguishes notched discrete mouse-wheel events (whole-number wheel rotations) from continuous
@@ -170,7 +168,7 @@ internal fun Modifier.riffSmoothWheelScroll(
     val reduced = LocalMotionPolicy.current.reduced
     val scope = rememberCoroutineScope()
     val controller = remember(scrollable) { SmoothScrollController() }
-    val lineHeightPx = with(LocalDensity.current) { SMOOTH_SCROLL_LINE_DP.toPx() }
+    val lineHeightPx = with(LocalDensity.current) { RiffScrolling.lineDistance.toPx() }
     var viewportPx by remember(scrollable) { mutableFloatStateOf(0f) }
     val latestForward by rememberUpdatedState(canScrollForward)
     val latestBackward by rememberUpdatedState(canScrollBackward)

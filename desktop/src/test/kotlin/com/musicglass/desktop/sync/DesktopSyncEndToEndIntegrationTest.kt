@@ -200,8 +200,10 @@ class DesktopSyncEndToEndIntegrationTest {
                 waitUntil { val s = controller.activeSession(phoneId.id); s != null && s !== oldServerSession && s.open }
                 val plAfterReconnectId = playlists.create(Scopes.GUEST, "After Reconnect")
                 now.addAndGet(1_000L)
-                controller.notifyLocalDataChanged()
+                // An incoming merge can refresh SQLite before the local-change notification arrives.
+                syncStore.refresh(now.get())
                 val afterRecord = syncStore.current(SyncKind.Playlist.key, "guest", plAfterReconnectId)
+                controller.notifyLocalDataChanged()
                 val serverCursor = syncStore.cursor(phoneId.id)
                 val serverSession2 = controller.activeSession(phoneId.id)
                 waitUntil(detail = {

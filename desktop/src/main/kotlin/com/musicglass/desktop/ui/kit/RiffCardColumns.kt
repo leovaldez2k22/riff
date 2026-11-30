@@ -16,7 +16,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 
 /**
  * The sections of one [RiffCardColumns] page: [item] and [wideItem] flow in a clean single-column settings list
@@ -49,9 +48,9 @@ internal fun cardColumnCount(width: Float, minColumn: Float, gap: Float): Int =
             modifier.fillMaxSize().riffEdgeFade().riffVerticalScroll(rememberScrollState())
                 .padding(bottom = clearance),
         ) {
-            Column(Modifier.widthIn(max = 1040.dp).fillMaxWidth()) {
+            Column(Modifier.widthIn(max = RiffCardGrid.maxWidth).fillMaxWidth()) {
                 entries.forEachIndexed { index, entry ->
-                    if (index > 0) Spacer(Modifier.height(14.dp))
+                    if (index > 0) Spacer(Modifier.height(RiffCardGrid.rowGap))
                     key(entry.key ?: "section:$index") {
                         Box(Modifier.fillMaxWidth()) { entry.content() }
                     }

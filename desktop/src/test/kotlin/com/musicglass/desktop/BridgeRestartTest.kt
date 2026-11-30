@@ -36,10 +36,10 @@ internal object BridgeRestartFixture {
  */
 class BridgeRestartTest {
     private fun bridge(hangFirst: Boolean, launches: AtomicInteger): DesktopAudioBridge {
-        if (System.getProperty("riff.native.dir") == null) System.setProperty("riff.native.dir", File("build/native").absolutePath)
         return DesktopAudioBridge(
             workerClassPath = File(checkNotNull(System.getProperty("riff.test.runtime.classpath.file"))).readText(),
             workerMainClass = BridgeRestartFixture::class.java.name,
+            workerNativeDirectory = { null },
             inspectLaunch = { builder ->
                 val first = launches.incrementAndGet() == 1
                 builder.environment()["RIFF_FIXTURE_HANG"] = if (hangFirst && first) "1" else "0"

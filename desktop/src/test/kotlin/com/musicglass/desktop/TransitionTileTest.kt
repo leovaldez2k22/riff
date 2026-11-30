@@ -24,18 +24,18 @@ class TransitionTileTest {
         fun frames(){repeat(8){Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000L).close()}}
         fun all()=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}
         try {
-            frames();val slider=all().single{it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Crossfade length in seconds")==true}
+            frames();val slider=all().single{it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Crossfade length")==true}
             val range=slider.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)
             assertEquals(1f..12f,assertNotNull(range).range)
             assertTrue(assertNotNull(slider.config.getOrNull(SemanticsActions.SetProgress)?.action).invoke(100f));frames()
             assertEquals(12000,length)
-            assertTrue(assertNotNull(all().single{it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Crossfade length in seconds")==true}.config.getOrNull(SemanticsActions.SetProgress)?.action).invoke(-10f));frames()
+            assertTrue(assertNotNull(all().single{it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Crossfade length")==true}.config.getOrNull(SemanticsActions.SetProgress)?.action).invoke(-10f));frames()
             assertEquals(1000,length)
             val smart=all().first{it.config.getOrNull(SemanticsProperties.Text)?.any{it.text=="Smart"}==true}.boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Press,smart,buttons=PointerButtons(isPrimaryPressed=true))
             scene.sendPointerEvent(PointerEventType.Release,smart,buttons=PointerButtons());frames()
             assertEquals(BlendMode.Smart,mode);assertTrue(enabled)
-            assertTrue(all().none{it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Crossfade length in seconds")==true})
+            assertTrue(all().none{it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Crossfade length")==true})
             assertEquals(Triple(true,BlendMode.Smart,1000),updates.last())
             // Overnight wireframe, 22 November 2026: while off, the modes and length are hidden, not shown under "off".
             enabled=false;frames()

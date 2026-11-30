@@ -140,7 +140,7 @@ internal class WindowsChrome(
 internal fun wmNchittestResult(region:Int):Long = if(region!=0) region.toLong() else 1L
 
 /**
- * Compose Desktop's [androidx.compose.ui.awt.ComposeWindow] renders an invisible 8.dp `UndecoratedWindowResizer` border
+ * Compose Desktop's [androidx.compose.ui.awt.ComposeWindow] renders an invisible 8 dp `UndecoratedWindowResizer` border
  * over undecorated windows even when maximized, emitting resize cursors inside `HTCLIENT`. Disable it whenever Windows
  * native chrome owns resizing (all Windows placements) or whenever the window is maximized on any OS.
  */

@@ -374,8 +374,9 @@ internal class DesktopWifiSyncController(
     fun notifyLocalDataChanged() {
         val store = syncStore ?: return
         if (!phones.isEnabled()) return
-        val changed = store.refresh(clock())
-        if (changed <= 0) return
+        // A reconnect or an incoming merge can already have logged the edit. Each peer's cursor
+        // determines whether there is still something to send.
+        store.refresh(clock())
         for ((peerId, session) in activeSessions) {
             if (session.open && phones.canSync(peerId)) {
                 runCatching { session.push() }.onFailure { error ->

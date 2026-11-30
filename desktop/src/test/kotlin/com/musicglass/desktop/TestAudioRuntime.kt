@@ -41,7 +41,29 @@ internal val TestDecoderFactory=PcmDecoderFactory { source ->
         override fun close(){}
     }
 }
-internal fun testAudioBridge(directory:java.io.File?=null,decoder:PcmDecoderFactory=TestDecoderFactory)=DesktopAudioBridge(runtimeFactory = { emit -> DesktopAudioRuntime(emit,{TestPcmOutput()},decoder,analysisDirectory=java.io.File(directory?:DesktopPaths.root,"automix"),routeMonitorFactory=OutputRouteMonitorFactory{_,_,_,_->AutoCloseable{}},musicSessions=WorkerMusicSessions({ _, _ -> object:WorkerMusicSessions.AccountAudioClient{override fun open(id:String)=emptyAccountBytes();override fun close(){}}})) })
+// Fixtures with no route events can still acknowledge the host’s default-enabled output watch.
+internal val IdleTestOutputMonitor = OutputRouteMonitorFactory { _, _, _, _ -> AutoCloseable {} }
+
+internal fun testAudioBridge(directory: File? = null, decoder: PcmDecoderFactory = TestDecoderFactory) =
+    DesktopAudioBridge(runtimeFactory = { emit ->
+        DesktopAudioRuntime(
+            emit, { TestPcmOutput() }, decoder,
+            analysisDirectory = File(directory ?: DesktopPaths.root, "automix"),
+            endpointEnumerator = { emptyList() },
+            routeMonitorFactory = IdleTestOutputMonitor,
+            musicSessions = WorkerMusicSessions({ _, _ ->
+                object : WorkerMusicSessions.AccountAudioClient {
+                    override fun open(id: String) = emptyAccountBytes()
+                    override fun close() = Unit
+                }
+            }),
+            pitchProcessor = { source, rate, steps ->
+                object : PcmDecoder by SkippingTempo(source, rate) {
+                    override val pitchSemitones = steps
+                }
+            },
+        )
+    })
 /**
  * PLAN.md Task 2.12, test only: a tempo stage without native SoundTouch. Each output frame is the source frame at
  * `n x rate`, so content time advances at [playbackRate] per output frame, as through [TempoDecoder]. Not audio-quality.

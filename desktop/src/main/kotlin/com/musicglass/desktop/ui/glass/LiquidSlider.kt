@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -141,13 +140,13 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
                             Highlight.Ambient.copy(
                                 width = Highlight.Ambient.width / 1.5f,
                                 blurRadius = Highlight.Ambient.blurRadius / 1.5f,
-                                alpha = (0.45f + 0.55f * press).coerceIn(0f, 1f),
+                                alpha = RiffLiquidThumb.highlightAlpha(press),
                             )
                         },
                         shadow = {
                             Shadow(
                                 radius = RiffLiquidSlider.shadow,
-                                color = Color.Black.copy(alpha = 0.14f),
+                                color = RiffLiquidThumb.shadowColor,
                             )
                         },
                         innerShadow = {
@@ -157,7 +156,7 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
                             )
                         },
                         onDrawSurface = {
-                            drawRect(Color.White.copy(alpha = (0.94f - 0.88f * press).coerceIn(0f, 1f)))
+                            drawRect(RiffLiquidThumb.surfaceColor(press))
                         },
                     ),
                 )

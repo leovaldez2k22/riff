@@ -18,7 +18,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 internal enum class SettingsSection(val label:String) { Appearance("Look & feel"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Library("Library"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),Scrobbling("Scrobbling"),DataTransfer("Data transfer"),WifiSync("Wi-Fi sync"),Lyrics("Lyrics"),Downloads("Downloads & data") }
@@ -79,7 +78,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                     if(shown.gradient)FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
                                         ShellBackground.gradients.forEach{g->GradientSwatch(g,g==shown){dispatch(DesktopCommand.SetShellBackground(g.key))}}
                                     }
-                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=0.07f)))
+                                    Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffSettingsStudio.rowDivider))
                                     val qualityChoices = listOf(GlassQuality.Full, GlassQuality.Frost, GlassQuality.Solid)
                                     val qualityIndex = qualityChoices.indexOf(if (state.glassQuality == GlassQuality.Reduced) GlassQuality.Frost else state.glassQuality).coerceAtLeast(0)
                                     RiffSegmentedRow("Glass quality", listOf("Full", "Frost", "Solid"), qualityIndex,
@@ -94,10 +93,10 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                     RiffSwitchRow("Reduced motion",reducedMotion,{dispatch(DesktopCommand.SetReducedMotion(it))})
                                     RiffSegmentedRow("Calm transitions",MotionPace.entries.map{it.key.replaceFirstChar{c->c.uppercase()}},
                                         MotionPace.entries.indexOf(motionPaceFrom(state.motionPace)),{dispatch(DesktopCommand.SetMotionPace(MotionPace.entries[it].key))},"motion_pace")
-                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=0.07f)))
+                                    Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffSettingsStudio.rowDivider))
                                     RiffSwitchRow("Show visualizer",state.visualizerShown,{dispatch(DesktopCommand.SetVisualizerShown(it))})
                                     RiffSwitchRow("Mood filters",state.moodFiltersEnabled,{dispatch(DesktopCommand.SetMoodFilters(it))})
-                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=0.07f)))
+                                    Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffSettingsStudio.rowDivider))
                                     RiffText("App icon",style=RiffText.rowTitle)
                                     val iconDesign = IconDesign.of(state.iconStyle)
                                     val iconPreset = resolvedDesktopIconPreset(state.accent, state.accentMode, state.customAccentColor)
@@ -248,7 +247,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                     RiffTooltip("Turns down songs YouTube Music marks as loud. Local files keep their level.") {
                                         RiffSwitchRow("Normalize provider volume",state.normalizationEnabled,{dispatch(DesktopCommand.SetNormalization(it))})
                                     }
-                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=0.07f)))
+                                    Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffSettingsStudio.rowDivider))
                                     val headphones = com.musicglass.desktop.audio.hasActiveHeadphoneOutput(outputDevices.endpoints, state.outputDeviceId)
                                     RiffSwitchRow("3D sound on headphones", state.spatialAudioEnabled, { dispatch(DesktopCommand.SetSpatialAudio(it)) })
                                     RiffText(
@@ -284,7 +283,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             left={
                                 SettingsCard("Playback speed",Modifier.fillMaxHeight()) {
                                     PlaybackSpeedControls()
-                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=0.07f)))
+                                    Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffSettingsStudio.rowDivider))
                                     StudioSectionEyebrow("Transitions")
                                     TransitionTile(state.crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}
                                     if (state.crossfadeEnabled && state.blendMode != com.musicglass.desktop.automix.BlendMode.Crossfade) {
@@ -499,19 +498,19 @@ private data class StudioStat(val label: String, val value: String, val accent: 
 
 /** Glanceable live-status strip across the top of a settings section (Design B). */
 @Composable private fun StudioStatusStrip(items: List<StudioStat>) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(RiffSettingsStudio.statusRadius)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= 560.dp) items.size.coerceAtLeast(1) else 2
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val columns = if (maxWidth >= RiffSettingsStudio.statusBreakpoint) items.size.coerceAtLeast(1) else 2
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSettingsStudio.labelGap)) {
             items.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffDesktop.cardInset)) {
                     row.forEach { stat ->
                         Column(
                             Modifier.weight(1f).clip(shape)
-                                .background(Color.White.copy(alpha = 0.05f), shape)
-                                .border(1.dp, Color.White.copy(alpha = 0.085f), shape)
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                .background(Color.White.copy(alpha = RiffOpacity.surface), shape)
+                                .border(RiffDesktop.hairline, RiffSettingsStudio.statusRim, shape)
+                                .padding(horizontal = RiffDesktop.compactInset, vertical = RiffDesktop.cardInset),
+                            verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap),
                         ) {
                             RiffText(stat.label, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
                             RiffText(
@@ -530,9 +529,9 @@ private data class StudioStat(val label: String, val value: String, val accent: 
 }
 
 @Composable private fun StudioSectionEyebrow(title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(LocalAccent.current))
-        RiffText(title, style = RiffText.rowTitle, color = RiffColors.white.copy(alpha = 0.86f))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSettingsStudio.labelGap)) {
+        Box(Modifier.size(RiffSettingsStudio.eyebrowDot).clip(CircleShape).background(LocalAccent.current))
+        RiffText(title, style = RiffText.rowTitle, color = RiffSettingsStudio.eyebrowText)
     }
 }
 
@@ -542,13 +541,13 @@ private data class StudioStat(val label: String, val value: String, val accent: 
     right: @Composable () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 640.dp) {
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (maxWidth >= RiffSettingsStudio.pairBreakpoint) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(RiffDesktop.compactInset)) {
                 Box(Modifier.weight(1f).fillMaxHeight()) { left() }
                 Box(Modifier.weight(1f).fillMaxHeight()) { right() }
             }
         } else {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffDesktop.compactInset)) {
                 left()
                 right()
             }
@@ -561,23 +560,23 @@ private data class StudioStat(val label: String, val value: String, val accent: 
     left: @Composable ColumnScope.() -> Unit,
     right: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    val surface = Color(0xFF141118).copy(alpha = 0.62f)
+    val shape = RoundedCornerShape(RiffDesktop.panelRadius)
+    val surface = RiffSettingsStudio.benchFill
     BoxWithConstraints(
         Modifier.fillMaxWidth().clip(shape).background(surface, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
-            .padding(16.dp),
+            .border(RiffDesktop.hairline, RiffSettingsStudio.benchRim, shape)
+            .padding(RiffSettingsStudio.benchInset),
     ) {
-        if (maxWidth >= 600.dp) {
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (maxWidth >= RiffSettingsStudio.splitBreakpoint) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(RiffSettingsStudio.splitGap)) {
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(RiffSpace.item), content = left)
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.08f)))
+                Box(Modifier.width(RiffDesktop.hairline).fillMaxHeight().background(RiffSettingsStudio.splitDivider))
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight), content = right)
             }
         } else {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.item), content = left)
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+                Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffSettingsStudio.splitDivider))
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight), content = right)
             }
         }
@@ -586,12 +585,12 @@ private data class StudioStat(val label: String, val value: String, val accent: 
 
 /** Frosted translucent studio bench (Design B + C): clean glass fill, hairline rim, accent eyebrow dot. */
 @Composable private fun SettingsCard(title:String?,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    val surface = Color(0xFF141118).copy(alpha = 0.62f)
+    val shape = RoundedCornerShape(RiffDesktop.panelRadius)
+    val surface = RiffSettingsStudio.benchFill
     Column(
         modifier.fillMaxWidth().clip(shape).background(surface, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.09f), shape)
-            .padding(16.dp),
+            .border(RiffDesktop.hairline, RiffSettingsStudio.benchRim, shape)
+            .padding(RiffSettingsStudio.benchInset),
         verticalArrangement=Arrangement.spacedBy(RiffSpace.item),
     ) {
         if(!title.isNullOrBlank()) StudioSectionEyebrow(title)
@@ -603,11 +602,11 @@ private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleS
 
 /** A sleek frosted glass navigation row showing its current value beside a chevron. */
 @Composable internal fun SettingsLinkCard(title:String,value:String,modifier:Modifier=Modifier,onClick:()->Unit) {
-    val shape=RoundedCornerShape(14.dp)
-    val surface=Color(0xFF141118).copy(alpha=0.62f)
+    val shape=RoundedCornerShape(RiffSettingsStudio.linkRadius)
+    val surface=RiffSettingsStudio.benchFill
     Row(modifier.fillMaxWidth().clip(shape).background(surface,shape)
-        .border(1.dp,Color.White.copy(alpha=0.09f),shape)
-        .riffClickable(label="$title, $value",onClick=onClick).padding(horizontal=16.dp,vertical=14.dp).testTag("settings_link:$title"),
+        .border(RiffDesktop.hairline,RiffSettingsStudio.benchRim,shape)
+        .riffClickable(label="$title, $value",onClick=onClick).padding(horizontal=RiffSettingsStudio.benchInset,vertical=RiffDesktop.compactInset).testTag("settings_link:$title"),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         RiffText(title,style=RiffText.rowTitle,modifier=Modifier.weight(1f))
         RiffText(value,style=RiffText.subtitle,color=RiffColors.muted,maxLines=1)
