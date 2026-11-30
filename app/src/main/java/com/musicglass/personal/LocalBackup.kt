@@ -63,8 +63,8 @@ internal class LocalBackup(context: Context, private val transfer: LocalDataTran
             for (owner in transfer.inventory()) {
                 // The account's opaque key, the same after a reinstall, so its file is found again.
                 val name = backupFileName(owner.kind, if (owner.kind == OwnerKind.Provider) exportScopeDigest(app, owner.key) else null)
-                val outcome = transfer.export(setOf(owner.key), { folder.output(name) })
-                if (outcome is ExportOutcome.Done) written += name else { failed++; failedNames += name }
+                if (writeGeneration(folder, name) { sink -> transfer.export(setOf(owner.key), sink) }) written += name
+                else { failed++; failedNames += name }
             }
             // Q18-078: copies Android numbered ("riff-backup-phone (1)") while an earlier install's file held the name
             // go once the name itself is written, which the folder the user chose allows. Only a copy that a restore
@@ -83,7 +83,7 @@ internal class LocalBackup(context: Context, private val transfer: LocalDataTran
             // account, one whose export just failed, or one this install never wrote is left alone.
             val waitingNames = pendingFiles().mapTo(HashSet()) { it.name }
             val before = prefs.getStringSet("written", emptySet()).orEmpty()
-            (before - written - failedNames - waitingNames).forEach { runCatching { folder.delete(it) } }
+            (before - written - failedNames - waitingNames).forEach { runCatching { folder.delete(it) }; runCatching { folder.delete(backupStagingName(it)) } }
             val now = wallTime()
             val kept = written + (before intersect failedNames)
             prefs.edit { putStringSet("written", kept); if (failed == 0) putLong("last_at", now) }
@@ -91,6 +91,33 @@ internal class LocalBackup(context: Context, private val transfer: LocalDataTran
             event("local_backup action=write files=${written.size} failed=$failed")
             if (failed == 0) BackupOutcome.Done(written.size) else BackupOutcome.Failed(failed)
         }
+    }
+
+    /**
+     * Writes one owner's file without ever leaving it with no complete copy (audit revision, 30 November 2026, High:
+     * "an interrupted automatic backup can truncate the last good copy"). The new copy is written whole beside the old
+     * one first, under [backupStagingName]; only then is [name] rewritten from it, and the staged copy removed last.
+     * Cut short at any moment, the folder still holds a complete file a restore picks: the old [name], or the staged
+     * new copy. A cut-short file has no end line, so a restore skips it ([RejectReason.Truncated]).
+     */
+    private suspend fun writeGeneration(folder: BackupFolder, name: String,
+        export: suspend (sink: () -> OutputStream) -> ExportOutcome): Boolean {
+        val staged = backupStagingName(name)
+        if (export { folder.output(staged) } !is ExportOutcome.Done) {
+            // Whatever the failed export left under the staged name is incomplete: it goes, and [name] is untouched.
+            try { folder.delete(staged) } catch (_: IOException) {} catch (_: SecurityException) {}
+            return false
+        }
+        val copied = try {
+            val files = folder.list()
+            val open = files[staged] ?: files.entries.firstOrNull { backupUnnumberedName(it.key) == staged }?.value
+                ?: throw IOException("staged copy missing")
+            folder.output(name).use { out -> open().use { it.copyTo(out, 1 shl 16) } }
+            true
+        } catch (_: IOException) { false } catch (_: SecurityException) { false }
+        // A failed rewrite keeps the complete staged copy, which a restore uses in place of the cut-short [name].
+        if (copied) try { folder.delete(staged) } catch (_: IOException) {} catch (_: SecurityException) {}
+        return copied
     }
 
     /**
@@ -107,13 +134,17 @@ internal class LocalBackup(context: Context, private val transfer: LocalDataTran
             // Two files of one owner (Android numbers a name it cannot reuse): the newest that holds anything is
             // used. Each file is read for its date first; only the chosen one of each owner is opened again.
             class Dated(val base: String, val name: String, val at: Long, val empty: Boolean)
+            val unreadableBases = mutableSetOf<String>()
             val dated = files.mapNotNull { (name, open) ->
                 when (val opened = transfer.open(open)) {
                     is ImportOpen.Ready -> Dated(backupBaseName(name)!!, name, opened.plan.exportedAt, opened.plan.total == 0)
                         .also { transfer.discard(opened.plan) }
-                    else -> { unreadable++; null }
+                    else -> { unreadableBases += backupBaseName(name)!!; null }
                 }
             }
+            // An owner counts as unreadable only when none of its copies reads: a copy cut short by an interrupted
+            // backup beside a complete staged one is expected, and the complete one is used.
+            unreadable += (unreadableBases - dated.mapTo(HashSet()) { it.base }).size
             val newest = dated.groupBy { it.base }.mapValues { (_, all) -> all.maxWith(compareBy({ !it.empty }, { it.at })).name }
             for ((base, name) in newest) {
                 val plan = (transfer.open(files.getValue(name)) as? ImportOpen.Ready)?.plan ?: run { unreadable++; null } ?: continue
@@ -166,7 +197,10 @@ internal class LocalBackup(context: Context, private val transfer: LocalDataTran
             prefs.edit { putBoolean("enabled", on) }; enabled = on
             if (on) return@withLock 0
             val folder = folder(); val names = prefs.getStringSet("written", emptySet()).orEmpty()
-            val removed = names.count { runCatching { folder.delete(it) }.isSuccess }
+            val removed = names.count { name ->
+                runCatching { folder.delete(backupStagingName(name)) }
+                runCatching { folder.delete(name) }.isSuccess
+            }
             prefs.edit { remove("written"); remove("last_at") }; lastBackupAt = 0L
             removed
         }
@@ -217,9 +251,19 @@ internal fun backupFileName(kind: OwnerKind, accountDigest: String?): String = B
     OwnerKind.Provider -> "account-" + accountDigest.orEmpty().removePrefix("s2_").filter(Char::isLetterOrDigit).take(16)
 } + BACKUP_SUFFIX
 
-/** The name without the " (1)" Android adds when it cannot reuse one; null for a file that is not a backup. */
+/** The name without the " (1)" Android adds when it cannot reuse one. */
+internal fun backupUnnumberedName(name: String): String = name.replace(Regex(""" \(\d+\)(?=\.jsonl$)"""), "")
+
+/** Where an owner's new copy is written whole before it replaces [name] (see LocalBackup.writeGeneration). */
+internal fun backupStagingName(name: String): String = name.removeSuffix(BACKUP_SUFFIX) + BACKUP_STAGING_MARK + BACKUP_SUFFIX
+private const val BACKUP_STAGING_MARK = ".next"
+
+/**
+ * The owner's file name: without the " (1)" Android adds when it cannot reuse one, and without the staging mark, so a
+ * staged copy is read as one more copy of its owner's file. Null for a file that is not a backup.
+ */
 internal fun backupBaseName(name: String): String? {
-    val base = name.replace(Regex(""" \(\d+\)(?=\.jsonl$)"""), "")
+    val base = backupUnnumberedName(name).replace(Regex("""${Regex.escape(BACKUP_STAGING_MARK)}(?=\.jsonl$)"""), "")
     return base.takeIf { it.startsWith(BACKUP_PREFIX) && it.endsWith(BACKUP_SUFFIX) && '/' !in it }
 }
 
@@ -246,7 +290,8 @@ internal class MediaStoreBackupFolder(private val resolver: ContentResolver, fol
     }
     override fun list() = uris().mapValues { (_, uri) -> { resolver.openInputStream(uri) ?: throw IOException("unavailable") } }
     /** Riff's own file for [name], also when Android had to number it because an earlier install's file has the name. */
-    private fun own(name: String) = uris().let { all -> all[name] ?: all.entries.firstOrNull { backupBaseName(it.key) == name }?.value }
+    // Only Android's numbering is ignored here, never the staging mark: [name]'s staged copy is a different file.
+    private fun own(name: String) = uris().let { all -> all[name] ?: all.entries.firstOrNull { backupUnnumberedName(it.key) == name }?.value }
     override fun output(name: String): OutputStream {
         val uri = own(name) ?: resolver.insert(collection, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, BACKUP_MIME)
