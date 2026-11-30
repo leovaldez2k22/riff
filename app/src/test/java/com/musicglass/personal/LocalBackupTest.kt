@@ -222,6 +222,54 @@ class LocalBackupTest {
         assertTrue(settings.reduceMotion)
     }
 
+    /**
+     * Audit revision, 30 November 2026 (High): the phone dies halfway through rewriting an owner's file. The folder
+     * still holds a complete copy (the staged one), a new install restores everything from it, and reports no failure.
+     */
+    @Test fun aRewriteCutShortStillLeavesACompleteCopyThatIsRestored() = runBlocking {
+        var cutShort: String? = null
+        val dyingFolder = object : BackupFolder {
+            override fun list() = documents.listFiles().orEmpty().associate { f -> f.name to { f.inputStream() as InputStream } }
+            override fun output(name: String): OutputStream {
+                val out = File(documents, name).outputStream()
+                if (name != cutShort) return out
+                // Truncated on open, a few bytes land, then the phone dies.
+                return object : OutputStream() {
+                    var bytes = 0
+                    override fun write(b: Int) { if (++bytes > 40) { out.close(); throw java.io.IOException("process killed") }; out.write(b) }
+                    override fun close() = out.close()
+                }
+            }
+            override fun delete(name: String) { File(documents, name).delete() }
+        }
+        val install = Install()
+        val backup = LocalBackup(context, install.transfer, Dispatchers.Unconfined, clock::wallTimeMillis, shared = { dyingFolder }, picked = { null },
+            pendingDir = File(context.filesDir, "backup-pending-test"))
+        install.play(DEVICE_LOCAL_SCOPE_KEY, 1)
+        assertEquals(BackupOutcome.Done(1), backup.backUp(force = true))
+        assertEquals("a finished backup leaves no staged copy", listOf("riff-backup-phone.jsonl"), install.folder.names())
+
+        clock.advance(60_000); install.play(DEVICE_LOCAL_SCOPE_KEY, 2)
+        cutShort = "riff-backup-phone.jsonl"
+        assertEquals(BackupOutcome.Failed(1), backup.backUp(force = true))
+        assertEquals(listOf("riff-backup-phone.jsonl", backupStagingName("riff-backup-phone.jsonl")), install.folder.names())
+        assertTrue("the real file was cut short", File(documents, "riff-backup-phone.jsonl").length() <= 40)
+
+        uninstall()
+        val fresh = Install()
+        val outcome = fresh.backup.restore(fresh.folder)
+        assertEquals(1, outcome.restored); assertEquals("the cut-short copy is not reported as a failure", 0, outcome.failed)
+        assertEquals(setOf("Song 1", "Song 2"), fresh.plays(DEVICE_LOCAL_SCOPE_KEY))
+    }
+
+    @Test fun aStagedCopyIsReadAsOneMoreCopyOfItsOwnersFile() {
+        assertEquals("riff-backup-phone.next.jsonl", backupStagingName("riff-backup-phone.jsonl"))
+        assertEquals("riff-backup-phone.jsonl", backupBaseName("riff-backup-phone.next.jsonl"))
+        assertEquals("riff-backup-phone.jsonl", backupBaseName("riff-backup-phone.next (1).jsonl"))
+        assertEquals("riff-backup-phone.next.jsonl", backupUnnumberedName("riff-backup-phone.next (1).jsonl"))
+        assertEquals(null, backupBaseName("notes.next.txt"))
+    }
+
     /** M3 H6: a transient export failure for one owner must keep that owner's last good backup file on disk. */
     @Test fun aFailedExportKeepsThatOwnersLastGoodBackupFile() = runBlocking {
         var failFor: String? = null
