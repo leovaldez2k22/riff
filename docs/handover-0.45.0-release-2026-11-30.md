@@ -1,5 +1,31 @@
 # Handover: 0.45.0 release, paused 30 November 2026 (about 21:30 IST)
 
+> **Update, 1 December 2026, 05:30: done. Only publishing is left, and the owner does it.** The owner gave the go-ahead on the night of 30 November.
+>
+> - **Desktop lyrics timing** defaults to +0.2 s, like the phone (455808ff). The 120 lyrics tests pass.
+> - **Emulator runs**, all PASS:
+>   - Riff and Riff+ on API 30.
+>   - Riff+ on API 36.
+>   - Riff on API 36 failed once, in `LocalDataTransferDeviceTest#exportThenImportAfterTheDataIsGoneRestoresItAndStartsNothing` (a leftover file in `cache/local-data-transfer`), and passed when run again. The cause is not found; it looks like a one-off.
+> - **Desktop:** lane PASS_LOCAL. Full suite: 2,021 tests, 0 failures.
+> - **PR lane:** PASS_LOCAL on 81ae3627 (`pr-20261130T193346Z`).
+> - **Signed candidates** from 81ae3627, built in the clean worktree `C:\Volume D\Riff-0.45.0`:
+>   - Riff 10.4 MiB and Riff+ 128.8 MiB, both with certificate e45ac43b…;
+>   - the MSI, 225.9 MiB; the package audit passes and it contains Satoshi;
+>   - the source zip.
+>
+>   They are in `artifacts/release/0.45.0-rc1`. The digests are in `docs/release-notes-0.45.0.md` (bbd147ea).
+> - **GitHub:**
+>   - pushed `work/0.50.0-overnight` and `phone-0.45.0-rc1`;
+>   - tag `v0.45.0` (annotated) is on 81ae3627;
+>   - `main` was fast-forwarded to bbd147ea;
+>   - the **draft** release "Riff 0.45.0" holds five files, each digest checked against the local copy.
+> - **Not done:**
+>   - `docs/desktop/sbom.md` was not regenerated from the 0.45.0 image.
+>   - The signing password is still stored as plain text.
+> - **After the owner publishes:** update the "Releases" line in CLAUDE.md, and mark 0.45.0 published in the CHANGELOG.
+
+
 The owner paused the release work here. Pick it up from **Where it stopped**.
 
 - **Branch:** `work/0.50.0-overnight`. The name is a leftover: the version is **0.45.0, code 38**, for the phone and the desktop app alike.
