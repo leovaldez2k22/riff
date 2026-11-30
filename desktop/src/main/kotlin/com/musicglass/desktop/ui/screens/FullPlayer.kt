@@ -93,7 +93,7 @@ internal val LocalPlayerCover = androidx.compose.runtime.staticCompositionLocalO
 /** The player's own state, read once by the overlay so its column stays simple. */
 internal data class FullPlayerState(
     val track: SongItem, val playing: Boolean, val buffering: Boolean, val volume: Float, val shuffle: Boolean,
-    val repeatMode: RepeatMode, val sing: Boolean, val saved: Boolean, val accountLike: Boolean,
+    val repeatMode: RepeatMode, val sing: Boolean, val saved: Boolean,
     val visualizerShown: Boolean, val sleepText: String?, val outputName: String, val lyricLine: String?,
     /** A gallery-only stand-in for the artwork (a photo-like gradient), so the glass has something to bend. */
     val artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
@@ -116,7 +116,7 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?, include
     track = snapshot.currentTrack, playing = snapshot.playWhenReady, buffering = snapshot.isBuffering,
     volume = snapshot.volume, shuffle = snapshot.isShuffle, repeatMode = snapshot.repeatMode,
     sing = snapshot.singEnabled, saved = snapshot.isCurrentTrackSaved,
-    accountLike = canLikeOnAccount(snapshot.currentTrack, snapshot), visualizerShown = snapshot.visualizerShown,
+    visualizerShown = snapshot.visualizerShown,
     sleepText = sleepRemainingLabel(snapshot.sleep), outputName = outputDeviceName(snapshot), lyricLine = lyricLine,
     replay = snapshot.replayTarget(), entryId = snapshot.currentEntryId,
     formatLine = snapshot.audioFormat?.takeIf { it.entryId == snapshot.currentEntryId }?.text,
@@ -128,7 +128,7 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?, include
     val output = projected ?: snapshot.remotePhoneOutput() ?: return@let local
     local.copy(track = output.track, playing = output.now.playing, buffering = false, volume = output.now.volume,
         shuffle = output.now.shuffle, repeatMode = desktopRepeatFromSync(output.now.repeat), sing = false,
-        saved = false, accountLike = false, visualizerShown = false, outputName = output.name, remoteName = output.name,
+        saved = false, visualizerShown = false, outputName = output.name, remoteName = output.name,
         projectedLyrics = projected != null, lyricLine = null, replay = null, entryId = null, formatLine = null)
 }
 
@@ -530,7 +530,7 @@ private fun PlayerColumn(
             }
         }) {
             val partner = state.partner?.let { it.copy(artwork = it.artwork ?: rememberTrackArtworkBitmap(it.song)) }
-            TurntableStage(state.track, artwork, state.shape, state.playing, state.saved || state.accountLike, position,
+            TurntableStage(state.track, artwork, state.shape, state.playing, state.saved, position,
                 partner, partnerPosition, onSeek, onTogglePlay, onNext, onPrevious, onLike, Modifier.fillMaxSize(),
                 animating = !settled)
         }
@@ -578,10 +578,10 @@ private fun PlayerColumn(
                                 dispatch(DesktopCommand.OpenArtistDetail(state.track.artistId ?: "artist:${state.track.artist}"))
                             }.semantics { contentDescription = "Player artist" })
                     }
-                     PlayerFlatIcon("Like", if (state.saved || state.accountLike) LocalAccent.current else RiffColors.white, target,
+                     PlayerFlatIcon(if (state.saved) "Remove like" else "Like", if (state.saved) LocalAccent.current else RiffColors.white, target,
                         onClick = onLike) { tint ->
                         // Owner, 16 November: like is a heart everywhere on the desktop.
-                        RiffLikeIcon(state.saved || state.accountLike, tint, Modifier.size(accessory))
+                        RiffLikeIcon(state.saved, tint, Modifier.size(accessory))
                     }
                     var anchor by remember { mutableStateOf(Rect.Zero) }
                      PlayerFlatIcon("More song options", RiffColors.white, target, onClick = { onMore(anchor) },
@@ -623,9 +623,7 @@ private fun PlayerColumn(
             }
         }
         if (state.visualizerShown) group(2) {
-            CompositionLocalProvider(LocalLyricsVisible provides true) {
-                Box(Modifier.height(RiffImmersive.visualizerHeight)) { VisualizerStrip(true) }
-            }
+            Box(Modifier.height(RiffImmersive.visualizerHeight)) { VisualizerStrip(true) }
         }
         val lyricHost = LocalDesktopHost.current
         group(3) {

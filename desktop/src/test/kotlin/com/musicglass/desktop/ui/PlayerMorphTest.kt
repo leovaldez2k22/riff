@@ -77,7 +77,7 @@ class PlayerMorphTest {
                             .semantics { contentDescription = "Bar artwork" })
                         RiffFullPlayer(
                             state = FullPlayerState(song, true, false, .5f, false, RepeatMode.Off, false, false,
-                                false, false, null, "This PC", null),
+                                false, null, "This PC", null),
                             position = remember { mutableStateOf(0L) }, progress = progress, onClose = {},
                             dispatch = {}, onSeek = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
                             onToggleShuffle = {}, onToggleRepeat = {}, onVolume = {}, onLike = {}, onLyrics = {},

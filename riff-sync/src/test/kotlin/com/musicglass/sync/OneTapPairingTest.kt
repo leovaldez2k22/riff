@@ -1,5 +1,6 @@
 package com.musicglass.sync
 
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
@@ -40,15 +41,21 @@ class OneTapPairingTest {
 
         val (phoneLink, laptopLink) = linkPair()
         val serverResult = AtomicReference<PairedPeer?>()
-        val t = thread { serverResult.set(laptopSync.serve(laptopLink)) }
-        val pairedLaptop = PhoneSync.pairOneTap(phoneLink, phoneMe, onCode = { phoneSeenCode.set(it) })
-        t.join(5_000)
+        val previousLocale = Locale.getDefault(Locale.Category.FORMAT)
+        val pairedLaptop = try {
+            Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("ar-EG"))
+            val server = thread { serverResult.set(laptopSync.serve(laptopLink)) }
+            PhoneSync.pairOneTap(phoneLink, phoneMe, onCode = { phoneSeenCode.set(it) })
+                .also { server.join(5_000) }
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, previousLocale)
+        }
 
         val req = laptopSeen.get()
         assertNotNull(req)
         assertEquals("Pixel", req!!.phoneName)
         assertEquals(4, req.sasCode.length)
-        assertTrue(req.sasCode.all(Char::isDigit))
+        assertTrue(req.sasCode.all { it in '0'..'9' })
         assertEquals(req.sasCode, phoneSeenCode.get())
 
         val storedPhone = phones.find("phone-1")
