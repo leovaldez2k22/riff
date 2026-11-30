@@ -5,10 +5,14 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import com.musicglass.sync.ChangeBatch
+import com.musicglass.sync.SYNC_PLAYLIST_COUNT_FIELD
+import com.musicglass.sync.SYNC_PLAYLIST_MAX_BYTES
 import com.musicglass.sync.SyncKind
 import com.musicglass.sync.SyncRecord
 import com.musicglass.sync.SyncStore
 import com.musicglass.sync.mergeRecord
+import com.musicglass.sync.syncPlaylistComplete
+import com.musicglass.sync.syncPlaylistFitting
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -138,29 +142,32 @@ internal fun syncHistorySetting(enabled: Boolean, days: Int?): ByteArray =
     JSONObject().put("on", enabled).put("days", days ?: 0).toString().toByteArray()
 
 /** Maximum serialized byte size for one synced playlist record (leaves headroom under SYNC_MAX_FRAME). */
-internal const val MAX_SYNC_PLAYLIST_BYTES = 700 * 1024
+internal const val MAX_SYNC_PLAYLIST_BYTES = SYNC_PLAYLIST_MAX_BYTES
 
-/** A playlist on this phone as one record: its name, when it was made, and its songs in order (bounded under 1 MiB). */
+/**
+ * A playlist on this phone as one record: its name, when it was made, its full song count and its songs in order
+ * (bounded under 1 MiB). A playlist too large for one record carries only the songs that fit, and its count says so:
+ * every receiver then keeps its own copy ([syncPlaylistComplete]) instead of losing the rest.
+ */
 internal fun syncPlaylistBody(list: PhonePlaylist): ByteArray {
-    val header = JSONObject().put("name", list.name).put("at", list.createdAt)
+    val header = JSONObject().put("name", list.name).put("at", list.createdAt).put(SYNC_PLAYLIST_COUNT_FIELD, list.songs.size)
+    val encoded = list.songs.map { encodeRecord(DataRecord.PhoneSong(list.id, it.track)) }
+    val headerBytes = header.toString().toByteArray().size + 32
+    val fitting = syncPlaylistFitting(headerBytes, encoded.asSequence().map { it.toByteArray().size + 2 })
     val songs = JSONArray()
-    var approxBytes = header.toString().toByteArray().size + 32
-    for (entry in list.songs) {
-        val encoded = encodeRecord(DataRecord.PhoneSong(list.id, entry.track))
-        val entryBytes = encoded.toByteArray().size + 2
-        if (approxBytes + entryBytes > MAX_SYNC_PLAYLIST_BYTES && songs.length() > 0) break
-        songs.put(JSONObject(encoded))
-        approxBytes += entryBytes
-    }
+    encoded.take(fitting).forEach { songs.put(JSONObject(it)) }
     return header.put("songs", songs).toString().toByteArray()
 }
 
+/** The playlist a record holds, or null when it does not parse or holds only part of the playlist. */
 internal fun parseSyncPlaylist(id: String, body: ByteArray, now: Long): PhonePlaylist? = runCatching {
     val o = JSONObject(String(body))
     val songs = o.optJSONArray("songs") ?: JSONArray()
+    val declared = if (o.has(SYNC_PLAYLIST_COUNT_FIELD)) o.getInt(SYNC_PLAYLIST_COUNT_FIELD) else null
+    if (!syncPlaylistComplete(songs.length(), declared, body.size)) return null
     PhonePlaylist(id, o.optString("name").take(300).ifBlank { return null }, o.optLong("at"), (0 until songs.length()).mapNotNull { i ->
         (parseRecord(OwnerKind.Provider, songs.getJSONObject(i), now) as? DataRecord.PhoneSong)?.let { PhonePlaylistSong(java.util.UUID.randomUUID().toString(), it.track) }
-    }.take(IMPORT_MAX_ROWS))
+    })
 }.getOrNull()
 
 /** The id of a saved-list entry and of a never-play entry: what makes it unique within its account. */

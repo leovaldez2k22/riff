@@ -165,7 +165,7 @@ class WifiSyncStoresTest {
         assertEquals(listOf("fxsong00123"), showing.onlineFavorites.map { it.videoId })
     }
 
-    @Test fun `syncPlaylistBody bounds huge playlists under SYNC_MAX_FRAME while staying parseable`() {
+    @Test fun `syncPlaylistBody sends a huge playlist marked partial, and no receiver applies it`() {
         val longTitle = "Very Long Track Title For Mobile Sync Frame Budget ".repeat(3)
         val longArtist = "Featured Artist Ensemble ".repeat(3)
         val songs = (0 until 4_500).map { i ->
@@ -178,8 +178,27 @@ class WifiSyncStoresTest {
         val body = syncPlaylistBody(huge)
         assertTrue("playlist body must stay within budget: ${body.size}", body.size <= MAX_SYNC_PLAYLIST_BYTES)
         assertTrue("playlist body must stay under SYNC_MAX_FRAME", body.size < com.musicglass.sync.SYNC_MAX_FRAME)
-        val parsed = parseSyncPlaylist("pl-huge", body, now)!!
-        assertEquals("Huge Mobile Playlist", parsed.name)
-        assertTrue("bounded playlist keeps a large prefix of songs: ${parsed.songs.size}", parsed.songs.size in 500..4_499)
+        val o = org.json.JSONObject(String(body))
+        assertEquals("the record declares every song the phone holds", 4_500, o.getInt("n"))
+        assertTrue("only part of them fit: ${o.getJSONArray("songs").length()}", o.getJSONArray("songs").length() in 500..4_499)
+        // Audit revision, 30 November 2026: applying it would delete the songs it left out on the other device.
+        assertEquals(null, parseSyncPlaylist("pl-huge", body, now))
+    }
+
+    @Test fun `a whole playlist round-trips with its count`() {
+        val songs = (0 until 3).map { PhonePlaylistSong("row-$it", ProviderTrack("fxpl%07d".format(it), "Song $it", "Artist")) }
+        val body = syncPlaylistBody(PhonePlaylist("pl-small", "Small", 1_700_000_000_000L, songs))
+        assertEquals(3, org.json.JSONObject(String(body)).getInt("n"))
+        assertEquals(songs.map { it.track.videoId }, parseSyncPlaylist("pl-small", body, now)!!.songs.map { it.track.videoId })
+    }
+
+    @Test fun `an older sender's record without a count still applies unless it could have been cut`() {
+        val songs = (0 until 2).map { PhonePlaylistSong("row-$it", ProviderTrack("fxpl%07d".format(it), "Song $it", "Artist")) }
+        val legacy = org.json.JSONObject(String(syncPlaylistBody(PhonePlaylist("pl-old", "Old", 1L, songs)))).apply { remove("n") }
+        assertEquals(2, parseSyncPlaylist("pl-old", legacy.toString().toByteArray(), now)!!.songs.size)
+        val cut = org.json.JSONObject(legacy.toString()).put("songs", org.json.JSONArray().apply {
+            repeat(5_000) { put(org.json.JSONObject(legacy.getJSONArray("songs").getJSONObject(0).toString())) }
+        })
+        assertEquals(null, parseSyncPlaylist("pl-old", cut.toString().toByteArray(), now))
     }
 }
