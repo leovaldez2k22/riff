@@ -32,10 +32,17 @@ internal class DesktopAudioRuntime(
         if(command.generation<routeFloor)return
         routeFloor=command.generation
         if(routePolicy?.let{it.generation==command.generation&&it.enabled==command.enabled}==true)return
-        routeMonitor?.close();routeMonitor=null;routePolicy=command
+        val previous=routeMonitor;routeMonitor=null;routePolicy=command
+        // Audit revision, 30 November 2026 (High): monitoring is an extra. A monitor that will not stop or will not
+        // start is reported as OUTPUT_MONITOR_FAILED (the host shows it and retries with the next generation); it never
+        // fails the command, so queue setup (LoadQueue's WatchOutput) and device switching (SetOutputDevice) go on.
+        try{previous?.close()}catch(error:Exception){monitorFailed(command.generation)}
         if(command.enabled){val factory=routeMonitorFactory?:run{check(!injectedOutput){"Injected outputs need an injected route monitor"};OutputRouteMonitorFactory{endpoint,generation,send,failed->NativeOutputRouteMonitor(endpoint,generation,send,failed)}}
-        routeMonitor=factory.open(if(injectedOutput)outputDeviceId else effectiveOutputId(),command.generation,routeEmit){routeEmit(AudioEvent.Fault(command.generation,0,"OUTPUT_MONITOR_FAILED","Windows output monitoring failed; toggle the route controls off and on to retry",false))}}
+        routeMonitor=try{factory.open(if(injectedOutput)outputDeviceId else effectiveOutputId(),command.generation,routeEmit){monitorFailed(command.generation)}}
+        catch(error:Exception){monitorFailed(command.generation);null}}
     }
+    private fun monitorFailed(generation:Long)=routeEmit(AudioEvent.Fault(generation,0,"OUTPUT_MONITOR_FAILED",
+        "Riff can't watch your audio devices right now, so it won't pause or resume when one is plugged in or removed. Music keeps playing, and Riff tries again the next time you play.",false))
 
     private val singKeys=java.util.concurrent.ConcurrentHashMap<String,String>()
     @Volatile private var singEnabled=false
@@ -183,5 +190,6 @@ internal class DesktopAudioRuntime(
         ({ try { mixer.finishPlaying(ack); AudioResult(command.requestId,true,mixer.getTimelineEpoch(),details=playingDetails()) } catch (t: Throwable) { failed(command,t) } })
     } catch (t: Throwable) { val result=failed(command,t); ({ result }) }
 
-    @Synchronized override fun close() {if(closed)return;closed=true;try{routeMonitor?.close();routeMonitor=null}finally{try{visualizer.close();mixer.close()}finally{musicSessions.close()}}}
+    // A monitor that will not stop must not keep the mixer and sessions open (audit revision, 30 November 2026).
+    @Synchronized override fun close() {if(closed)return;closed=true;try{runCatching{routeMonitor?.close()};routeMonitor=null}finally{try{visualizer.close();mixer.close()}finally{musicSessions.close()}}}
 }
