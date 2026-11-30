@@ -2,7 +2,20 @@
 
 Newest first. Release candidates before 0.9.0-rc16 were recorded only in the README; their text is kept here unchanged. Detailed implementation and verification records are in `docs/`.
 
-## 0.40.0 (code 37) — not yet published
+## 0.45.0 (code 38) — not yet published
+
+Release notes: `docs/release-notes-0.45.0.md`. Android 11 or later and Windows 10 22H2 or later, the same certificate as 0.40.0. Riff and Riff+ install over 0.40.0; Riff for Windows installs over 0.40.0.
+
+- Wi-Fi sync: one-tap pairing with a 4-digit check code, QR pairing from Riff for Windows, connect by address, reconnection after a phone hotspot restarts, pinned Speed Dial covers on Windows, and steadier sync (every acknowledged change kept, a laptop that drops off the network, more than one laptop, one account key on both sides).
+- A playlist record now declares its song count, and a cut-short copy is never applied; a playlist over 5,000 songs or about 700 KB stays on its own device.
+- The phone's automatic backup is written in full beside the old one before replacing it, so a complete copy always exists.
+- Riff for Windows plays when it cannot watch the audio devices, and retries the watch on the next play.
+- Faster scrolling, transitions and thumbnails on the phone; faster start-up, a lighter install (about 87 MB smaller) and the Glass quality setting (Full, Frost, Solid) on Windows. The start-up wave follows the chosen icon and colour on both.
+- New defaults: lyrics timing +0.2 s on the phone and on Windows, High stream quality, skip silence on, Resume on Bluetooth and Pause on mute on, Strong haptics, an 8 GB download budget.
+- Static-check and test fixes before release: strings moved to resources, two files brought back under 700 lines, a lint indentation error, and two flaky tests.
+- Known in 0.45.0: the 8-hour Windows playback test was not repeated (owner, 30 November); emulator lanes ran on Android 11 (API 30) and Android 16 (API 36) only; the sleep timer and the widget's Pause act on the phone while casting; the Windows installer is still unsigned and does not update itself.
+
+## 0.40.0 (code 37) — published 28 November 2026
 
 Phone: the release notes are `docs/release-notes-0.40.0.md` (Android 11 or later, signed rc2 candidates of 28 November 2026). The desktop app ships with it.
 

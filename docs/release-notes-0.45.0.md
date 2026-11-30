@@ -48,6 +48,7 @@ These apply to new installs, and to anyone who never changed the setting:
 
 ## Known limits
 
+- **Tested on Android 11 and Android 16 emulators only** for 0.45.0 (both editions); Android 12 to 15 were not run this time, though Riff 0.40.0 passed on Android 12 and 13.
 - **The 8-hour playback test on Windows was not repeated** for 0.45.0. It passed on 28 November 2026 for 0.40.0; since then the audio engine itself has not changed, but the code that feeds it songs and the default quality (now High) have.
 - **Very long playlists (over 5,000 songs, or about 700 KB) don't sync** between the phone and the PC; each keeps its own copy.
 - **Sleep timer and the widget's Pause act on the phone, not the Cast device**, while casting.
