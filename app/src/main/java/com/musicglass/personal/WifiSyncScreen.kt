@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musicglass.sync.CopiedSettings
 import com.musicglass.sync.SyncFailure
@@ -143,10 +142,10 @@ internal object PendingWifiSyncQr {
                     when {
                         err != null -> Text(err, color = Pink, modifier = Modifier.testTag("wifi_sync_onetap_problem"))
                         sas != null -> Text(
-                            "Click Allow on $pairingName to connect.\n\nMatch code: $sas",
+                            string(R.string.wifi_sync_onetap_allow, pairingName, sas),
                             modifier = Modifier.testTag("wifi_sync_onetap_code"),
                         )
-                        else -> Text("Connecting to $pairingName…")
+                        else -> Text(string(R.string.wifi_sync_onetap_connecting, pairingName))
                     }
                 }
             },
@@ -157,7 +156,7 @@ internal object PendingWifiSyncQr {
                         oneTap = null; oneTapCode = null; oneTapProblem = null
                         pairing = host to port
                     },
-                ) { Text("Use 8-digit code") }
+                ) { Text(string(R.string.wifi_sync_use_code)) }
             },
             dismissButton = {
                 TextButton(onClick = { oneTap = null; oneTapCode = null; oneTapProblem = null }) {
@@ -193,16 +192,16 @@ internal object PendingWifiSyncQr {
     if (scanningQr && Edition.hasQrScanner) {
         FrostedAlertDialog(
             onDismissRequest = { scanningQr = false; qrProblem = null },
-            title = { Text("Scan PC QR code") },
+            title = { Text(string(R.string.wifi_sync_scan_qr)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
                     Text(
-                        qrProblem ?: "Point at the QR code under Settings → Devices in Riff on your PC.",
+                        qrProblem ?: string(R.string.wifi_sync_scan_qr_help),
                         color = if (qrProblem != null) Pink else Muted,
                         fontSize = RiffType.detail,
                     )
                     Edition.QrScannerView(
-                        modifier = Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(14.dp)),
+                        modifier = Modifier.fillMaxWidth().height(RiffQrScanner.height).clip(RoundedCornerShape(RiffRadius.card)),
                     ) { raw ->
                         val parsedQr = parseSyncPairingQr(raw)
                         val fallbackAddr = if (parsedQr == null) parseTypedAddress(raw) else null
@@ -221,7 +220,7 @@ internal object PendingWifiSyncQr {
                                 pairingName = fallbackAddr.first
                                 oneTap = fallbackAddr
                             }
-                            else -> qrProblem = "Not a Riff Wi-Fi sync QR code."
+                            else -> qrProblem = string(R.string.wifi_sync_scan_qr_wrong)
                         }
                     }
                 }
@@ -341,7 +340,7 @@ internal object PendingWifiSyncQr {
                         TextButton(
                             onClick = { uiHaptic(); qrProblem = null; scanningQr = true },
                             modifier = Modifier.testTag("wifi_sync_scan_qr"),
-                        ) { Text("Scan PC QR code", color = Pink) }
+                        ) { Text(string(R.string.wifi_sync_scan_qr), color = Pink) }
                         TextButton(
                             onClick = { uiHaptic(); askAddress = true },
                             modifier = Modifier.testTag("wifi_sync_by_address"),

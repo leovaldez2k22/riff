@@ -428,6 +428,9 @@ internal object RiffSettings {
     val big = 26.sp
 }
 
+/** One-tap Wi-Fi pairing: the phone's camera view for the PC's QR code. */
+internal object RiffQrScanner { val height = 250.dp }
+
 internal object RiffRadius {
     val artwork = 12.dp
     val card = 14.dp
