@@ -1347,14 +1347,29 @@ internal fun RiffPlayerHost(
                 modifier = modifier, panel = snapshot.playerPanel,
                 onPanel = { dispatch(DesktopCommand.SetPlayerPanel(it)) },
                 overlayBackdrop = overlayBackdrop, preparedArtwork = preparedArtwork)
+        }
+        if (inMain) {
+            val activeBackdrop = if (present) overlayBackdrop else LocalRiffBackdrop.current
             CompositionLocalProvider(
-                LocalRiffBackdrop provides overlayBackdrop,
-                LocalPageBackdrop provides overlayBackdrop,
+                LocalRiffBackdrop provides activeBackdrop,
+                LocalPageBackdrop provides activeBackdrop,
             ) {
                 if (snapshot.backgroundPanelOpen) {
                     AboutSongOverlay(snapshot.backgroundTrack ?: snapshot.asPresented().currentTrack, dispatch)
                 }
                 SingOverlay(snapshot.sing) { dispatch(DesktopCommand.Sing(it, snapshot.accountToken, snapshot.sing.key)) }
+                M4aExportOverlay(snapshot.m4aExport, dispatch)
+                AccountWriteOverlay(snapshot.accountWrite, dispatch)
+                snapshot.wifiSync.pendingOneTapPair?.let { request ->
+                    RiffGlassDialog(
+                        title = "Connect ${request.phoneName}?",
+                        body = "Verify code ${request.code} matches your phone to pair and sync.",
+                        confirm = "Allow",
+                        dismiss = "Decline",
+                        onConfirm = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.RespondOneTapPair(request.requestId, true))) },
+                        onDismiss = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.RespondOneTapPair(request.requestId, false))) },
+                    )
+                }
             }
         }
     }
