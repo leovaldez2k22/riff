@@ -25,6 +25,26 @@ class RouteContractTest {
    assertTrue(r.execute(AudioCommand.WatchOutput(7,4,true)).success);assertEquals(3,opened.size)
   };assertEquals(3,events.size);assertEquals(3,closes)
  }
+ /** Audit revision, 30 November 2026 (High): an unavailable monitor is reported, never a failed queue setup or device switch. */
+ @Test fun aMonitorThatWillNotStartIsReportedAndQueueSetupAndDeviceSwitchingGoOn(){
+  val events=mutableListOf<AudioEvent>();var opens=0
+  DesktopAudioRuntime({events+=it},outputFactory={error("No audio output may open")},routeMonitorFactory=OutputRouteMonitorFactory{_,_,_,_->opens++;throw IllegalStateException("routeWatchOpen failed")}).use{r->
+   assertTrue(r.execute(AudioCommand.WatchOutput(1,1,true)).success,"LoadQueue's WatchOutput still succeeds")
+   val fault=events.filterIsInstance<AudioEvent.Fault>().single()
+   assertEquals("OUTPUT_MONITOR_FAILED",fault.errorCode);assertEquals(1L,fault.sequenceNumber)
+   assertTrue(r.execute(AudioCommand.SetOutputDevice(2,"headset")).success,"switching devices still succeeds")
+   assertEquals(2,opens,"it tried again with the new device")
+   assertTrue(r.execute(AudioCommand.WatchOutput(3,2,true)).success,"the host's next generation retries");assertEquals(3,opens)
+  }
+ }
+ @Test fun aMonitorThatWillNotStopIsReportedAndReplaced(){
+  val events=mutableListOf<AudioEvent>();var opens=0
+  DesktopAudioRuntime({events+=it},outputFactory={error("No audio output may open")},routeMonitorFactory=OutputRouteMonitorFactory{_,_,_,_->opens++;AutoCloseable{error("Output monitor did not stop")}}).use{r->
+   assertTrue(r.execute(AudioCommand.WatchOutput(1,1,true)).success)
+   assertTrue(r.execute(AudioCommand.SetOutputDevice(2,"headset")).success);assertEquals(2,opens)
+   assertEquals("OUTPUT_MONITOR_FAILED",events.filterIsInstance<AudioEvent.Fault>().single().errorCode)
+  }
+ }
  @Test fun injectedOutputsRequireInjectedMonitorsRatherThanTouchingHardware(){
   DesktopAudioRuntime({},outputFactory={error("No output")}).use{r->assertFalse(r.execute(AudioCommand.Handshake(9,"riff-audio/2.17",0)).success);assertTrue(r.execute(AudioCommand.Handshake(10,AudioProtocol.BUILD_ID,0)).success);assertFalse(r.execute(AudioCommand.WatchOutput(1,1,true)).success)}
  }

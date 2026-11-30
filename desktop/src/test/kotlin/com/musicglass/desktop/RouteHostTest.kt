@@ -44,7 +44,7 @@ class RouteHostTest {
  @Test fun monitorFailureIsVisibleAndCancelsAnArmedResume():Unit=runBlocking{rig{h,watches->
   waitFor{watches.isNotEmpty()};val w=watches.last();w.event();waitFor{h.snapshot.outputRouteState==w.last}
   h.dispatch(DesktopCommand.SetPlaying(true));waitFor{h.snapshot.isPlaying};w.event(mute=true);waitFor{!h.snapshot.isPlaying};w.fail(java.io.IOException("fixture"))
-  waitFor{h.snapshot.notificationMessage?.contains("monitoring failed")==true};w.event();delay(80);assertFalse(h.snapshot.playWhenReady)
+  waitFor{h.snapshot.notificationMessage?.contains("can't watch your audio devices")==true};w.event();delay(80);assertFalse(h.snapshot.playWhenReady)
  }}
  @Test fun delayedPauseAcknowledgementsUseTheCurrentIntentForUnmuteAndDeviceLoss():Unit=runBlocking{
   for(scenario in listOf("unmute","manual")){
