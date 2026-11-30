@@ -8,6 +8,8 @@ dependencies {
     implementation("org.xerial:sqlite-jdbc:3.51.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+    // The shared sync rules, such as when a received playlist is whole (audit revision, 30 November 2026).
+    implementation(project(":riff-sync"))
     testImplementation(kotlin("test-junit"))
 }
 sqldelight { databases { create("LibraryDb") { packageName.set("com.musicglass.data.db") } } }

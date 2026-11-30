@@ -1,6 +1,11 @@
 package com.musicglass.data
 
 import java.time.ZoneId
+import com.musicglass.sync.SYNC_PLAYLIST_COUNT_FIELD
+import com.musicglass.sync.SYNC_PLAYLIST_MAX_BYTES
+import com.musicglass.sync.SYNC_PLAYLIST_MAX_SONGS
+import com.musicglass.sync.syncPlaylistComplete
+import com.musicglass.sync.syncPlaylistFitting
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -148,7 +153,9 @@ class SyncDataBridge(
                         it.remoteId == null && it.id !in setOf("android-favorites", "android-playlist", "android-recents")
                     }) {
                         if (!p.id.matches(Regex("[A-Za-z0-9-]{1,64}"))) continue
-                        val songs = PlaylistRepository(store).entries(scope, p.id, 5000).mapNotNull { entry ->
+                        val playlists = PlaylistRepository(store)
+                        val total = playlists.count(scope, p.id)
+                        val songs = playlists.entries(scope, p.id, SYNC_PLAYLIST_MAX_SONGS).mapNotNull { entry ->
                             val t = entry.track
                             val vid = t.id.removePrefix("youtube:")
                             if (!t.id.startsWith("youtube:") || !vid.matches(videoRegex)) return@mapNotNull null
@@ -161,7 +168,9 @@ class SyncDataBridge(
                                 t.artistId?.takeIf { it.matches(idRegex) }?.let { put("artistId", it) }
                             }
                         }
-                        out[Triple("playlist", account, p.id)] = encodeBoundedPlaylist(p.title.take(300), p.updatedMs.coerceAtLeast(0L), songs)
+                        // A playlist longer than one record can read is sent marked partial, so no device replaces its copy with it.
+                        val declared = if (total > SYNC_PLAYLIST_MAX_SONGS) total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() else songs.size
+                        out[Triple("playlist", account, p.id)] = encodeBoundedPlaylist(p.title.take(300), p.updatedMs.coerceAtLeast(0L), songs, declared)
                     }
                     // Play history
                     store.forEachRow(
@@ -207,7 +216,7 @@ class SyncDataBridge(
             "history" -> applyPlay(scope, obj)
             "saved" -> applySaved(scope, obj)
             "never_play" -> applyNeverPlay(scope, obj)
-            "playlist" -> applyPlaylist(scope, id, obj)
+            "playlist" -> applyPlaylist(scope, id, obj, body.size)
             "hidden" -> applyHidden(id, obj)
             else -> null
         }
@@ -397,12 +406,18 @@ class SyncDataBridge(
         }.toString().toByteArray(Charsets.UTF_8)
     }
 
-    private fun applyPlaylist(scope: String, id: String, o: JsonObject): ByteArray? {
+    /**
+     * Replaces this playlist with the record's songs, only when the record holds all of them: a partial record (an
+     * oversized playlist, or a 0.40.0 sender's cut-short one) is refused, so the songs it left out are not deleted here.
+     */
+    private fun applyPlaylist(scope: String, id: String, o: JsonObject, bodyBytes: Int): ByteArray? {
         if (!id.matches(Regex("[A-Za-z0-9-]{1,64}"))) return null
         val name = o.str("name", 300).ifBlank { return null }
         val at = (o.num("at") ?: now()).coerceAtLeast(0L)
         val rawSongs = runCatching { o["songs"]?.jsonArray }.getOrNull() ?: JsonArray(emptyList())
-        val tracks = rawSongs.take(5000).mapNotNull { el ->
+        val declared = o[SYNC_PLAYLIST_COUNT_FIELD]?.let { (it as? JsonPrimitive)?.takeUnless { p -> p.isString }?.longOrNull?.coerceIn(-1L, Int.MAX_VALUE.toLong())?.toInt() ?: -1 }
+        if (!syncPlaylistComplete(rawSongs.size, declared, bodyBytes)) return null
+        val tracks = rawSongs.mapNotNull { el ->
             val s = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
             val vid = s.str("id", 32).takeIf { it.matches(videoRegex) } ?: return@mapNotNull null
             TrackRecord(
@@ -448,31 +463,26 @@ class SyncDataBridge(
                 t.artistId?.takeIf { it.matches(idRegex) }?.let { put("artistId", it) }
             }
         }
-        return encodeBoundedPlaylist(name, at, canonicalSongObjects)
+        return encodeBoundedPlaylist(name, at, canonicalSongObjects, canonicalSongObjects.size)
     }
 
     /**
      * DESK-DATA-02: bounds serialized playlist payloads well below the 1 MiB sync frame limit so a large playlist
      * never overflows `SYNC_MAX_FRAME` and silently kills desktop->phone sync.
      */
-    private fun encodeBoundedPlaylist(name: String, at: Long, songs: List<JsonObject>, maxBytes: Int = MAX_SYNC_PLAYLIST_BYTES): ByteArray {
+    private fun encodeBoundedPlaylist(name: String, at: Long, songs: List<JsonObject>, declared: Int): ByteArray {
         val headerOverhead = buildJsonObject {
             put("name", name)
             put("at", at)
+            put(SYNC_PLAYLIST_COUNT_FIELD, declared)
             put("songs", JsonArray(emptyList()))
         }.toString().toByteArray(Charsets.UTF_8).size
-        val kept = mutableListOf<JsonObject>()
-        var bytes = headerOverhead
-        for (song in songs) {
-            val songBytes = song.toString().toByteArray(Charsets.UTF_8).size + 1
-            if (bytes + songBytes > maxBytes) break
-            kept += song
-            bytes += songBytes
-        }
+        val fitting = syncPlaylistFitting(headerOverhead, songs.asSequence().map { it.toString().toByteArray(Charsets.UTF_8).size + 1 })
         return buildJsonObject {
             put("name", name)
             put("at", at)
-            put("songs", buildJsonArray { kept.forEach(::add) })
+            put(SYNC_PLAYLIST_COUNT_FIELD, declared)
+            put("songs", buildJsonArray { songs.take(fitting).forEach(::add) })
         }.toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -511,7 +521,7 @@ class SyncDataBridge(
         const val ACCOUNT_DEVICE = "device"
         const val ACCOUNT_GUEST = "guest"
         /** Safe per-playlist payload ceiling below the 1 MiB encrypted sync frame limit. */
-        const val MAX_SYNC_PLAYLIST_BYTES: Int = 700 * 1024
+        const val MAX_SYNC_PLAYLIST_BYTES: Int = SYNC_PLAYLIST_MAX_BYTES
 
         /** Matches Android's `AccountSession.providerScope(stableId)` wire account key byte-for-byte. */
         fun androidWireAccountForStableId(stableId: String): String {

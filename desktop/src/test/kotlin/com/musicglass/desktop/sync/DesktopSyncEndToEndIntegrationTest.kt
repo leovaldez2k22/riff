@@ -188,8 +188,11 @@ class DesktopSyncEndToEndIntegrationTest {
                 val hugeRecord = phoneStore.current(SyncKind.Playlist.key, "guest", hugePlId)!!
                 assertTrue(hugeRecord.body.size <= SyncDataBridge.MAX_SYNC_PLAYLIST_BYTES, "playlist body must stay within byte budget: ${hugeRecord.body.size}")
                 assertTrue(hugeRecord.body.size < SYNC_MAX_FRAME, "playlist body must stay below SYNC_MAX_FRAME")
-                val hugeSongs = Json.parseToJsonElement(hugeRecord.body.toString(Charsets.UTF_8)).jsonObject["songs"]!!.jsonArray
-                assertTrue(hugeSongs.size in 500..4499, "bounded playlist should keep a large prefix of songs: ${hugeSongs.size}")
+                val hugeBody = Json.parseToJsonElement(hugeRecord.body.toString(Charsets.UTF_8)).jsonObject
+                val hugeSongs = hugeBody["songs"]!!.jsonArray
+                assertTrue(hugeSongs.size in 500..4499, "only part of the playlist fits one record: ${hugeSongs.size}")
+                // Audit revision, 30 November 2026: the record says it is partial, so no receiver replaces its copy with it.
+                assertEquals("4500", hugeBody["n"].toString(), "the record declares the playlist's full song count")
 
                 // 7. Reconnect: close first phone session, wait for server teardown, reconnect on a fresh socket, and sync a new edit
                 val oldServerSession = controller.activeSession(phoneId.id)
