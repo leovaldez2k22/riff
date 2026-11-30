@@ -617,7 +617,7 @@ class MusicPlaybackService : MediaLibraryService() {
         val nonce=args.getString("sessionNonce")?:return false
         return !sessions.accepts(provider.session.value.copy(generation=args.getLong("sessionGeneration"),nonce=nonce))
     }
-    /** Feature 6: Bluetooth resume and pause on mute; both off unless switched on. */
+    /** Feature 6: Bluetooth resume and pause on mute. */
     private var routeWatch:RouteWatch?=null
     private var networkCallback:android.net.ConnectivityManager.NetworkCallback?=null
     /** Play was asked for while the selected entry is in a failed state. */

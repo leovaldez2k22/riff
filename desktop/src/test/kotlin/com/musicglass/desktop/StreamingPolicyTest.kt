@@ -32,7 +32,9 @@ class StreamingPolicyTest {
             assertFailsWith<IllegalArgumentException>{AudioIpcTransport.writeCommand(DataOutputStream(rejected),command.copy(policy=policy.copy(cacheSizeBytes=budget)))}
             assertEquals(0,rejected.size())
         }
-        val old=DesktopStreamingPolicy();assertEquals(AudioQuality.AUTO,old.quality(WindowsNetworkCost.Result(null)))
+        val defaults=DesktopStreamingPolicy()
+        assertEquals(AudioQuality.HIGH,defaults.quality(WindowsNetworkCost.Result(1)))
+        assertEquals(AudioQuality.HIGH,defaults.quality(WindowsNetworkCost.Result(null)))
     }
     @Test fun encodedCacheIdentityIncludesEffectiveQualityBitrateAndOriginalPolicy(){
         val root=kotlin.io.path.createTempDirectory("riff-stream-key-").toFile()

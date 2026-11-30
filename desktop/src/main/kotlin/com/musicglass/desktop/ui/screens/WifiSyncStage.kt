@@ -114,7 +114,7 @@ internal fun WifiSyncStage(
                     checked = state.enabled,
                     onCheckedChange = { on -> dispatch(DesktopCommand.WifiSync(WifiSyncAction.SetEnabled(on))) },
                 )
-                if (!state.enabled && !state.firewallNoticeSeen) {
+                if (!state.firewallNoticeSeen) {
                     RiffText(SYNC_FIREWALL_NOTICE, color = RiffColors.muted, maxLines = 4, modifier = Modifier.testTag("wifi_sync_firewall_notice"))
                 }
                 if (state.deviceName.isNotBlank()) {

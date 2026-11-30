@@ -69,7 +69,8 @@ internal fun hapticRecipe(cue: HapticCue): List<HapticStep> {
 
 /** The owner's Haptic strength setting: a multiplier on every step, never past the primitive's full strength. */
 internal enum class HapticStrength(val key: String, val factor: Float) { Light("light", .6f), Normal("normal", 1f), Strong("strong", 1.45f) }
-internal fun hapticStrengthFrom(key: String?) = HapticStrength.entries.firstOrNull { it.key == key } ?: HapticStrength.Normal
+internal fun hapticStrengthFrom(key: String?) =
+    if (key == null) HapticStrength.Strong else HapticStrength.entries.firstOrNull { it.key == key } ?: HapticStrength.Normal
 internal fun hapticScale(step: HapticStep, strength: HapticStrength) = (step.scale * strength.factor).coerceIn(0f, 1f)
 
 /** Plays a cue's recipe; false when this phone cannot, so the caller falls back to the view's feedback. */

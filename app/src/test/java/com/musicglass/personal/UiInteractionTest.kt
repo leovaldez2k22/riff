@@ -49,7 +49,7 @@ class UiInteractionTest {
         assertTrue(hapticScale(tick,HapticStrength.Light)<hapticScale(tick,HapticStrength.Normal))
         assertTrue(hapticScale(tick,HapticStrength.Normal)<hapticScale(tick,HapticStrength.Strong))
         assertEquals(1f,hapticScale(hapticRecipe(HapticCue.Play).single(),HapticStrength.Strong),0f)
-        assertEquals(HapticStrength.Normal,hapticStrengthFrom(null));assertEquals(HapticStrength.Strong,hapticStrengthFrom("strong"))
+        assertEquals(HapticStrength.Strong,hapticStrengthFrom(null));assertEquals(HapticStrength.Normal,hapticStrengthFrom("normal"))
     }
     @Test fun volumeUsesRealStepsAndIntensityPreservesContinuousValues() {
         val volume=SliderHapticTracker(SliderHaptics.Volume)

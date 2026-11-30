@@ -72,7 +72,7 @@ internal data class PendingOneTapPair(
 
 /** UI and diagnostics view of desktop Wi-Fi sync. Redacts [pairingCode] in [toString] so it is never logged. */
 internal data class WifiSyncUiState(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val firewallNoticeSeen: Boolean = false,
     val firewallPromptOpen: Boolean = false,
     val deviceName: String = "",
@@ -175,7 +175,7 @@ internal class DesktopWifiSyncController(
     private val mutableState = MutableStateFlow(snapshotLocked())
     val state: StateFlow<WifiSyncUiState> = mutableState
 
-    /** Starts the listener if the user previously left Wi-Fi sync turned on. */
+    /** Starts the listener when Wi-Fi sync is enabled. */
     fun startIfEnabled() = synchronized(lock) {
         if (phones.isEnabled() && listener == null) startListenerLocked()
         publishLocked()

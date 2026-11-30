@@ -14,7 +14,7 @@ import androidx.media3.common.Player
 import kotlin.math.abs
 
 /**
- * Feature 6 (owner, Q6): two switches, both off by default. Resume after Bluetooth reconnects: when a Bluetooth
+ * Feature 6 (owner, Q6): two switches, both on by default. Resume after Bluetooth reconnects: when a Bluetooth
  * output going away paused playback, the same output coming back within [BT_RESUME_WINDOW_MS] plays again. Pause on
  * mute: playing music pauses when the media volume reaches zero, and turning it up again plays it (owner, 10 November
  * 2026: always, with no time limit), unless the music was started or a call came in since.
@@ -24,6 +24,8 @@ import kotlin.math.abs
  */
 internal const val BT_RESUME_KEY = "bluetooth_resume"
 internal const val MUTE_PAUSE_KEY = "pause_on_mute"
+internal const val DEFAULT_BT_RESUME = true
+internal const val DEFAULT_PAUSE_ON_MUTE = true
 internal const val BT_RESUME_WINDOW_MS = 10 * 60_000L
 /** How far apart Android's "becoming noisy" pause and the output's removal may arrive and still be one event. */
 internal const val BT_PAIR_MS = 3_000L
@@ -117,11 +119,11 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     }
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
-            if (!prefs.getBoolean(BT_RESUME_KEY, false)) return
+            if (!prefs.getBoolean(BT_RESUME_KEY, DEFAULT_BT_RESUME)) return
             removed.firstNotNullOfOrNull { it.routeKey() }?.let { resume.routeGone(it, SystemClock.elapsedRealtime()) }
         }
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
-            if (!resume.waiting || !prefs.getBoolean(BT_RESUME_KEY, false)) return
+            if (!resume.waiting || !prefs.getBoolean(BT_RESUME_KEY, DEFAULT_BT_RESUME)) return
             val now = SystemClock.elapsedRealtime(); val call = inCall(audioManager.mode)
             if (added.mapNotNull { it.routeKey() }.distinct().any { resume.routeBack(it, now, call) }) {
                 handler.removeCallbacks(settle); handler.postDelayed(settle, BT_SETTLE_MS)
@@ -133,7 +135,7 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     private val volume = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) {
             val local = isLocal()
-            val enabled = prefs.getBoolean(MUTE_PAUSE_KEY, false)
+            val enabled = prefs.getBoolean(MUTE_PAUSE_KEY, DEFAULT_PAUSE_ON_MUTE)
             val level = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             val previous = lastLevel; lastLevel = level
             if (mutePaused && level > 0) {
@@ -156,7 +158,7 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     /** From the player's listener: a pause for becoming noisy may be resumed; any other change ends the wait. */
     fun playWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
         if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
-            if (prefs.getBoolean(BT_RESUME_KEY, false)) resume.noisyPause(SystemClock.elapsedRealtime())
+            if (prefs.getBoolean(BT_RESUME_KEY, DEFAULT_BT_RESUME)) resume.noisyPause(SystemClock.elapsedRealtime())
         } else { resume.cancel(); handler.removeCallbacks(settle) }
         // The mute's own pause arrives here too; only playing again (by anyone) ends the wait for the volume.
         if (playWhenReady) mutePaused = false

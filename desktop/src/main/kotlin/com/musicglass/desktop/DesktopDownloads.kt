@@ -25,7 +25,7 @@ internal class DesktopDownloads(
     private val store:SqliteLibraryRepository,
     private val directory:File,
     private val openSource:suspend (String)->CachedByteSource,
-    private val quotaBytes:Long=2L*1024*1024*1024,
+    private val quotaBytes:Long=8L*1024*1024*1024,
     private val maximumTrackBytes:Long=128L*1024*1024,
     private val verify:(File)->Unit=::verifyDownloadedAudio,
     private val checkpoint:(DownloadCheckpoint)->Unit={},
