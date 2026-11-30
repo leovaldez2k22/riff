@@ -68,7 +68,7 @@ internal class OfflineMusicStore private constructor(private val context:Context
     val root=File(context.filesDir,"offline-music-v1")
     val smartEnabled get()=prefs.getBoolean("smart_enabled",false)
     val allowMobileData get()=prefs.getBoolean("allow_mobile_data",false)
-    val budgetBytes get()=prefs.getLong("budget_bytes",4L*1024*1024*1024)
+    val budgetBytes get()=prefs.getLong("budget_bytes",8L*1024*1024*1024)
     val currentScope get()=YouTubeMusicProvider.shared(context).storageScopeKey()
     /** Every scope that owns rows; used to recognise an account's existing data without reading it. */
     @Synchronized fun scopes():Set<String> = db.readableDatabase.rawQuery("SELECT DISTINCT scope FROM songs",null).use {c->buildSet {while(c.moveToNext()) add(c.getString(0))}}

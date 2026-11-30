@@ -108,6 +108,14 @@ class DesktopPairedPhonesTest {
         assertTrue(predicate(), "Condition did not become true within $timeoutMs ms")
     }
 
+    @Test fun syncDefaultsToOnAndAnExplicitOffSurvivesRestart() {
+        val dir = folder.newFolder("sync-defaults")
+        val phones = DesktopPairedPhones(dir)
+        assertTrue(phones.isEnabled())
+        phones.setEnabled(false)
+        assertFalse(DesktopPairedPhones(dir).isEnabled())
+    }
+
     @Test fun pairsThroughListenerSealsKeyWithDpapiOnlyAndForgetRefusesReconnect() {
         val dir = folder.newFolder("sync-dpapi")
         val now = AtomicLong(1_700_000_000_000L)

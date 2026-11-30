@@ -18,9 +18,9 @@ class NetworkQualityTest {
     @Before fun clean() { prefs.edit().clear().commit() }
 
     @Test fun anEarlierSingleChoiceCarriesOverToBoth() {
-        prefs.edit().putString(SONG_QUALITY_KEY, SongQuality.High.key).commit()
-        assertEquals(SongQuality.High, networkSongQuality(prefs, metered = false))
-        assertEquals(SongQuality.High, networkSongQuality(prefs, metered = true))
+        prefs.edit().putString(SONG_QUALITY_KEY, SongQuality.Medium.key).commit()
+        assertEquals(SongQuality.Medium, networkSongQuality(prefs, metered = false))
+        assertEquals(SongQuality.Medium, networkSongQuality(prefs, metered = true))
     }
 
     @Test fun eachNetworkKeepsItsOwnOnceChosen() {
@@ -34,8 +34,9 @@ class NetworkQualityTest {
         assertEquals(SongQuality.High, reopened.unmeteredQuality)
     }
 
-    @Test fun nothingChosenIsMedium() {
-        assertEquals(SongQuality.Medium, networkSongQuality(prefs, metered = true))
+    @Test fun bothNetworksDefaultToHigh() {
+        assertEquals(SongQuality.High, networkSongQuality(prefs, metered = false))
+        assertEquals(SongQuality.High, networkSongQuality(prefs, metered = true))
     }
 
     @Test fun dataSaverAndDownloadsStillWin() {

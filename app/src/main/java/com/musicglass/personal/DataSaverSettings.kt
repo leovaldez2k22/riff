@@ -9,10 +9,11 @@ import com.metrolist.innertubex.extraction.AudioQuality
 internal const val DATA_SAVER_PREFS = "streaming_data"
 internal const val SONG_QUALITY_KEY = "song_quality"
 
-/** Q18-099: the quality chosen for streamed songs, kept per phone. Medium is what Riff always asked for. */
+/** Q18-099: the quality chosen for streamed songs, kept per phone. High is the default. */
 internal enum class SongQuality(val key: String) { High("high"), Medium("medium"), Low("low") }
 
-internal fun songQualityFrom(key: String?): SongQuality = SongQuality.entries.firstOrNull { it.key == key } ?: SongQuality.Medium
+internal fun songQualityFrom(key: String?): SongQuality =
+    if (key == null) SongQuality.High else SongQuality.entries.firstOrNull { it.key == key } ?: SongQuality.Medium
 
 /** Read at resolution time so an already running song isn't interrupted by a settings change. */
 internal class DataSaverSettings(context: Context) {
@@ -49,7 +50,7 @@ internal fun networkSongQuality(prefs: android.content.SharedPreferences, metere
         ?: prefs.getString(SONG_QUALITY_KEY, null))
 
 /** Downloads always ask for the best; Data saver wins over the chosen quality while it is on. */
-internal fun streamingAudioQuality(dataSaver: Boolean, download: Boolean, song: SongQuality = SongQuality.Medium): AudioQuality = when {
+internal fun streamingAudioQuality(dataSaver: Boolean, download: Boolean, song: SongQuality = SongQuality.High): AudioQuality = when {
     download -> AudioQuality.HIGH
     dataSaver -> AudioQuality.LOW
     else -> when (song) { SongQuality.High -> AudioQuality.HIGH; SongQuality.Medium -> AudioQuality.AUTO; SongQuality.Low -> AudioQuality.LOW }

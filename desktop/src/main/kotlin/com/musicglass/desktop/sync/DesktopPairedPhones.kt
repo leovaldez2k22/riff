@@ -250,7 +250,7 @@ internal class DesktopPairedPhones(
         }
         return StoredSyncState(
             identityId = prim(root, "identityId")?.contentOrNull?.takeIf { it.isNotBlank() && it.length <= 64 },
-            enabled = prim(root, "enabled")?.booleanOrNull ?: false,
+            enabled = prim(root, "enabled")?.booleanOrNull ?: true,
             firewallNoticeSeen = prim(root, "firewallNoticeSeen")?.booleanOrNull ?: false,
             touchRemoteEnabled = prim(root, "touchRemoteEnabled")?.booleanOrNull ?: false,
             phones = phones,
@@ -303,7 +303,7 @@ internal class DesktopPairedPhones(
 
     private data class StoredSyncState(
         val identityId: String? = null,
-        val enabled: Boolean = false,
+        val enabled: Boolean = true,
         val firewallNoticeSeen: Boolean = false,
         val touchRemoteEnabled: Boolean = false,
         val phones: List<PairedPhoneRecord> = emptyList(),

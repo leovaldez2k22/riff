@@ -4,8 +4,8 @@ import com.metrolist.innertubex.extraction.AudioQuality
 
 internal enum class StreamQuality(val key:String){High("high"),Medium("medium"),Low("low")}
 internal data class DesktopStreamingPolicy(
-    val unmeteredQuality:StreamQuality=StreamQuality.Medium,
-    val meteredQuality:StreamQuality=StreamQuality.Medium,
+    val unmeteredQuality:StreamQuality=StreamQuality.High,
+    val meteredQuality:StreamQuality=StreamQuality.High,
     val dataSaver:Boolean=false,
     val cacheSizeBytes:Long=256L*1024*1024
 ){

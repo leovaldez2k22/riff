@@ -19,20 +19,20 @@ class DataSaverTest {
     @Test fun settingSurvivesReopeningAndControlsStreamQualityWithoutLoweringDownloads() {
         val settings=DataSaverSettings(context)
         assertFalse(settings.enabled)
-        assertEquals(AudioQuality.AUTO,streamingAudioQuality(settings.enabled,false))
+        assertEquals(AudioQuality.HIGH,streamingAudioQuality(settings.enabled,false))
         settings.updateEnabled(true)
         val restored=DataSaverSettings(context)
         assertTrue(restored.enabled)
         assertEquals(AudioQuality.LOW,streamingAudioQuality(restored.enabled,false))
         assertEquals(AudioQuality.HIGH,streamingAudioQuality(restored.enabled,true))
         restored.updateEnabled(false)
-        assertEquals(AudioQuality.AUTO,streamingAudioQuality(DataSaverSettings(context).enabled,false))
+        assertEquals(AudioQuality.HIGH,streamingAudioQuality(DataSaverSettings(context).enabled,false))
         assertEquals(AudioQuality.HIGH,streamingAudioQuality(false,true))
     }
 
     /** Q18-099: High, Medium or Low for streamed songs; Data saver wins while it is on and downloads stay HIGH. */
     @Test fun songQualityIsKeptAndMapsToTheLibrarysQuality() {
-        assertEquals(SongQuality.Medium,DataSaverSettings(context).songQuality)
+        assertEquals(SongQuality.High,DataSaverSettings(context).songQuality)
         assertEquals(AudioQuality.HIGH,streamingAudioQuality(false,false,SongQuality.High))
         assertEquals(AudioQuality.AUTO,streamingAudioQuality(false,false,SongQuality.Medium))
         assertEquals(AudioQuality.LOW,streamingAudioQuality(false,false,SongQuality.Low))

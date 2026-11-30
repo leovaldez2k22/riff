@@ -21,9 +21,9 @@ class SettingsStoreTest {
 
     private val preset = EQ_PRESETS.keys.first { it != "Flat" }
     private val changed = DesktopSettings(
-        singEnabled=true,visualizerShown=true,djMode=com.musicglass.desktop.automix.DjMode.BuildUp,resumeOutput=true,pauseOnMute=true,
+        singEnabled=true,visualizerShown=true,djMode=com.musicglass.desktop.automix.DjMode.BuildUp,resumeOutput=false,pauseOnMute=false,
         glassQuality = GlassQuality.Frost, glassIntensity = 0.8f, frostedGlass = false, frostIntensity = 0.4f, accent = "violet", accentTint = false, accentMode = AccentMode.Custom.key, customAccentColor = 0xFF42C8F5, iconStyle = IconDesign.Duotone.key, playerLyricLine = false, playerStats = true, analyseAhead = false, nightMode = com.musicglass.desktop.audio.NightModePreset.Medium.key, vocalClarity = com.musicglass.desktop.audio.VocalClarityLevel.Plus6.key, spatialAudioEnabled = true, shellBackground = "glow", reducedMotion = true, motionPace = "quick", sidebarPlaylistSort = "title", lyricsBlur=false, lyricsTranslation=true, closeToTray = true, globalShortcutsEnabled = true, sidebarWidthDp = 300f, inspectorWidthDp = 300f,
-        outputDeviceId="{stable-endpoint}",alwaysOnTop = true, crossfadeEnabled = true,skipAllSilence=true,skipEndSilence=true,unmeteredQuality=StreamQuality.High,meteredQuality=StreamQuality.Low,dataSaver=true,cacheSizeBytes=512L*1024*1024,blendMode=com.musicglass.desktop.automix.BlendMode.Smart,blendLengthMs=9000,
+        outputDeviceId="{stable-endpoint}",alwaysOnTop = true, crossfadeEnabled = true,skipAllSilence=true,skipEndSilence=true,unmeteredQuality=StreamQuality.Medium,meteredQuality=StreamQuality.Low,dataSaver=true,cacheSizeBytes=512L*1024*1024,blendMode=com.musicglass.desktop.automix.BlendMode.Smart,blendLengthMs=9000,
         equalizer = EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = EQ_PRESETS.getValue(preset), preset = preset),
         eqPreset = preset, volumeBoost = true,boostPercent=250, normalizationEnabled = true, episodePlaybackRate = 1.5f,
         searchSuggestionsEnabled = false, lyricsRomanMode = LyricsRomanMode.Both,
@@ -31,6 +31,15 @@ class SettingsStoreTest {
         homeMood=HomeMood("Focus","FEmusic_home","focus-params"),speedDialPins=listOf(ProviderHomeCard("Pinned","",null,browseId="VLpin",kind=CatalogKind.Playlist)),moodFiltersEnabled=false,
         showStatsForNerds=false,
     )
+
+    @Test fun olderSettingsMissingTheFieldsUseTheNewDefaults() {
+        val settings = DesktopSettings.fromJson(Json.parseToJsonElement("{\"version\":1}").jsonObject)
+        assertTrue(settings.resumeOutput)
+        assertTrue(settings.pauseOnMute)
+        assertEquals(StreamQuality.High, settings.unmeteredQuality)
+        assertEquals(StreamQuality.High, settings.meteredQuality)
+        assertEquals(256L * 1024 * 1024, settings.cacheSizeBytes)
+    }
 
     @Test fun roundTripKeepsEveryField() {
         val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
