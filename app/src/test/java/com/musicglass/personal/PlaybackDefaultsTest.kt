@@ -27,7 +27,8 @@ class PlaybackDefaultsTest {
     }
 
     @Test fun downloadBudgetDefaultsToEightGigabytesAndKeepsSavedOverrides() {
-        val store = OfflineMusicStore.get(context)
+        // Its own store: the shared one from OfflineMusicStore.get keeps the preferences of whichever test made it first.
+        val store = OfflineMusicStore::class.java.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }.newInstance(context)
         assertEquals(8L * 1024 * 1024 * 1024, store.budgetBytes)
         context.getSharedPreferences("offline_settings", Context.MODE_PRIVATE)
             .edit().putLong("budget_bytes", 4L * 1024 * 1024 * 1024).commit()

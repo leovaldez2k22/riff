@@ -95,8 +95,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         if (!partialHeadDue(bytes, partialBytes[item.mediaId], envelopes[key]?.let { it.loudnessDb.size.toLong() * ENVELOPE_BLOCK_MS })) return
         partialBytes[item.mediaId] = bytes
         val began = runtime.clocks.monotonicMillis()
-            // Run heavy decode/ML analysis at background priority so it never starves audio/UI threads.
-            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+        // Run heavy decode/ML analysis at background priority so it never starves audio/UI threads.
+        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
         val envelope = try {
             TrackAnalysis.cachedPrefix(context, item, bytes)?.let {
                 TrackAnalysis.envelope(context, it, item.mediaMetadata.durationMs?.takeIf { d -> d > 0 }, head = true, beatModel = model, beats = beats, partial = true,
