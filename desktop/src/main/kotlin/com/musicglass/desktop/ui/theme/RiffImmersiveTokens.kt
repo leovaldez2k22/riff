@@ -153,4 +153,6 @@ internal object RiffQueuePanel {
     val handleWidth = 22.dp
     val handleBar = 3.dp
     val handleGap = 5.dp
+    val edgeScrollZone = 64.dp
+    val dropIndicatorHeight = 2.dp
 }
