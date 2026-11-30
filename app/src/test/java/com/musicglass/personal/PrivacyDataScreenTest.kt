@@ -40,7 +40,7 @@ import java.lang.reflect.Proxy
 class PrivacyDataScreenTest {
     @get:Rule val compose = createComposeRule()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
-    private val notices = mutableListOf<String>()
+    private val notices = java.util.concurrent.CopyOnWriteArrayList<String>() // The screen adds from another thread while a wait prints it.
     private val playbackCalls = mutableListOf<String>()
     private var container: AppContainer? = null
     private val processField = AppContainer::class.java.getDeclaredField("process").apply { isAccessible = true }
