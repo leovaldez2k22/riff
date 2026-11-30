@@ -225,21 +225,6 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
 
                 Box(Modifier.fillMaxSize().padding(start=clearance,top=RiffDesktop.titleBarHeight)) {
                     BlendStage(hostSnapshot.blend,host::dispatch)
-                    val playerCoversStage = hostSnapshot.playerOpen && hostSnapshot.windowMode == WindowMode.Main
-                    if(!playerCoversStage && hostSnapshot.backgroundPanelOpen)AboutSongOverlay(hostSnapshot.backgroundTrack?:hostSnapshot.asPresented().currentTrack,host::dispatch)
-                    M4aExportOverlay(hostSnapshot.m4aExport,host::dispatch)
-                    if(!playerCoversStage)SingOverlay(hostSnapshot.sing){host.dispatch(DesktopCommand.Sing(it,hostSnapshot.accountToken,hostSnapshot.sing.key))}
-                    AccountWriteOverlay(hostSnapshot.accountWrite,host::dispatch)
-                    hostSnapshot.wifiSync.pendingOneTapPair?.let { req ->
-                        RiffGlassDialog(
-                            title = "Connect ${req.phoneName}?",
-                            body = "Verify code ${req.code} matches your phone to pair and sync.",
-                            confirm = "Allow",
-                            dismiss = "Decline",
-                            onConfirm = { host.dispatch(DesktopCommand.WifiSync(com.musicglass.desktop.sync.WifiSyncAction.RespondOneTapPair(req.requestId, true))) },
-                            onDismiss = { host.dispatch(DesktopCommand.WifiSync(com.musicglass.desktop.sync.WifiSyncAction.RespondOneTapPair(req.requestId, false))) },
-                        )
-                    }
                 }
             }
 

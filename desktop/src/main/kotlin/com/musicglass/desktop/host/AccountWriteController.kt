@@ -129,7 +129,8 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                             if(cached!=null) matches[id]=targetVideoIds.count{it in cached.videoIds}
                             else uncached+=id
                         }
-                        val baseMessage="Choose a YouTube Music playlist. ${action.tracks.size-songs.size} unsupported selections left out."
+                        val omitted = action.tracks.size - songs.size
+                        val baseMessage = if (omitted > 0) "${counted(omitted, "unsupported selection")} left out." else null
                         fun publish(scanning:Boolean){
                             show(AccountWriteView(AccountWritePhase.Playlists,expected,playlists=playlists,tracks=songs,
                                 message=baseMessage,playlistMatches=matches.toMap(),scanningPlaylists=scanning))

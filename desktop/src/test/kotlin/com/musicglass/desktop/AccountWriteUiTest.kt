@@ -5,6 +5,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.input.pointer.*
+import com.musicglass.desktop.sync.PendingOneTapPair
 import kotlinx.coroutines.delay
 import org.junit.Test
 import kotlin.test.*
@@ -28,6 +29,83 @@ class AccountWriteUiTest {
         assertEquals(AccountWriteAction.ConfirmCopy(accountWriteUiToken),assertIs<DesktopCommand.AccountWrite>(commands.single()).action)
     }finally{scene.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
  }
+ @Test fun sharedPopupsUseTheBackdropOfTheVisibleScreen() = withOffscreenUi { ui ->
+    var snapshot by mutableStateOf(HostSnapshot(
+        currentTrack = FixtureTracks.all.first(),
+        accountWrite = accountWriteUiFixture(AccountWritePhase.Playlists),
+    ))
+    lateinit var workspace: RiffBackdrop
+    lateinit var player: RiffBackdrop
+    val scene = ImageComposeScene(1000, 800, Density(1f), ui) {
+        RiffTheme(true) {
+            workspace = rememberRiffBackdrop()
+            player = rememberRiffBackdrop()
+            CompositionLocalProvider(LocalRiffBackdrop provides workspace, LocalPageBackdrop provides workspace) {
+                RiffPlayerHost(snapshot, remember { mutableStateOf(0L) }, {}, overlayBackdrop = player) {}
+            }
+        }
+    }
+    try {
+        frames(scene)
+        assertEquals(1, workspace.pageReaders)
+        assertEquals(0, player.pageReaders)
+
+        snapshot = snapshot.copy(playerOpen = true)
+        frames(scene)
+        assertEquals(0, workspace.pageReaders)
+        assertEquals(1, player.pageReaders)
+
+        val playerState = snapshot.copy(accountWrite = AccountWriteView())
+        val popups = listOf(
+            "M4A export" to playerState.copy(m4aExport = M4aView(phase = M4aPhase.Inspecting)),
+            "Sing" to playerState.copy(sing = SingView(open = true)),
+            "About this song" to playerState.copy(backgroundPanelOpen = true),
+            "Pairing approval" to playerState.copy(wifiSync = playerState.wifiSync.copy(
+                pendingOneTapPair = PendingOneTapPair("fixture", "phone", "Fixture phone", "0123", Long.MAX_VALUE),
+            )),
+        )
+        for ((label, popup) in popups) {
+            snapshot = popup
+            frames(scene)
+            assertEquals(0, workspace.pageReaders, label)
+            assertEquals(1, player.pageReaders, label)
+
+            snapshot = popup.copy(playerOpen = false)
+            frames(scene)
+            assertEquals(1, workspace.pageReaders, label)
+            assertEquals(0, player.pageReaders, label)
+        }
+    } finally {
+        scene.close()
+    }
+ }
+
+ @Test fun playlistRowsKeepDuplicateStatusSeparateAndDispatchTheChosenPlaylist() = withOffscreenUi { ui ->
+    val fixture = accountWriteUiFixture(AccountWritePhase.Playlists)
+    val view = fixture.copy(
+        playlists = fixture.playlists + fixture.playlists.single().copy(title = "Already in this mix", browseId = "VLfull"),
+        tracks = listOf(FixtureTracks.all.first()),
+        playlistMatches = mapOf("VLfull" to 1),
+        message = null,
+    )
+    val commands = mutableListOf<DesktopCommand>()
+    val scene = ImageComposeScene(800, 600, Density(1f), ui) {
+        RiffTheme(true) { AccountWritePanel(view, commands::add) }
+    }
+    try {
+        frames(scene)
+        val rows = nodes(scene).filter { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("account_playlist_VL") == true }
+        assertEquals(2, rows.size)
+        assertEquals(rows[0].boundsInRoot.width, rows[1].boundsInRoot.width)
+        assertTrue(rows[1].config.contains(SemanticsProperties.Disabled))
+        assertTrue(scene.renderedText().containsAll(listOf("Already in this mix", "Already added", "Cancel")))
+        click(scene, "Fixture destination")
+        assertEquals(AccountWriteAction.Add("VLfixture", accountWriteUiToken), assertIs<DesktopCommand.AccountWrite>(commands.single()).action)
+    } finally {
+        scene.close()
+    }
+ }
+
  @Test fun accountSelectionActionIsHiddenWithoutAConnectionAndVisibleWithOne()=withOffscreenUi{ui->
     var connected by mutableStateOf(false);var calls=0;val scene=ImageComposeScene(900,800,Density(1f),ui){RiffTheme(true){SelectionActionBar(2,onClear={},onNext={},onQueue={},onDownload={},onPlaylist={},onAccountPlaylist=if(connected)({calls++})else null)}}
     try{frames(scene);assertFalse(scene.renderedText().contains("Add to playlist (account)"));connected=true;frames(scene);click(scene,"Add to playlist (account)");assertEquals(1,calls)}finally{scene.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
