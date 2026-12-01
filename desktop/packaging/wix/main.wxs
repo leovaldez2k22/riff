@@ -123,6 +123,17 @@
     <Property Id="WixShellExecTarget" Value="[INSTALLDIR]Riff.exe" />
     <CustomAction Id="LaunchRiffApp" BinaryKey="WixCA" DllEntry="WixShellExec" Impersonate="yes" />
 
+    <!-- Owner, 1 December 2026: jpackage's installers delete their whole install folder on removal (util:RemoveFolderEx,
+         whose path each installed version keeps under HKCU\Software\<vendor>\Riff\<version>; 0.40.0 had no vendor,
+         so its key is Software\Unknown\Riff). Up to 0.45.0 that folder was
+         %LOCALAPPDATA%\Riff, which also holds Riff's data in its stable folder, so updating from 0.40.0 or uninstalling
+         wiped the library, downloads and settings. Riff now installs into %LOCALAPPDATA%\Riff App (build.gradle.kts,
+         -install-dir; a two-level folder such as Programs\Riff fails WiX's ICE64), and before an earlier version is removed its recorded folder is forgotten, so that removal takes
+         only its own files and leaves the data. -->
+    <CustomAction Id="RiffKeepDataCmd" Property="WixQuietExecCmdLine"
+      Value="&quot;[System64Folder]cmd.exe&quot; /d /c &quot;reg.exe delete &quot;HKCU\Software\Riff\Riff&quot; /f /reg:64 &amp; reg.exe delete &quot;HKCU\Software\Unknown\Riff&quot; /f /reg:64 &amp; exit 0&quot;" />
+    <CustomAction Id="RiffKeepData" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
+
     <UIRef Id="JpUI"/>
     <UI>
       <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchRiffApp">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed</Publish>
@@ -149,6 +160,8 @@
       <?ifndef JpAllowDowngrades ?>
       <Custom Action="JpDisallowDowngrade" After="JpFindRelatedProducts">JP_DOWNGRADABLE_FOUND</Custom>
       <?endif?>
+      <Custom Action="RiffKeepDataCmd" Before="RiffKeepData">NOT Installed</Custom>
+      <Custom Action="RiffKeepData" Before="RemoveExistingProducts">NOT Installed</Custom>
       <RemoveExistingProducts Before="CostInitialize"/>
       <Custom Action="JpFindRelatedProducts" After="FindRelatedProducts"/>
     </InstallExecuteSequence>
