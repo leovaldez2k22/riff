@@ -281,6 +281,8 @@ val packageRiffMsi = tasks.register<Exec>("packageRiffMsi") {
         "--name", "Riff", "--vendor", "Riff", "--description", "Riff — Glass Music Player",
         "--app-version", riffDesktopVersion, "--resource-dir", wixStaged.get().asFile.absolutePath,
         "--icon", project.file("packaging/riff.ico").absolutePath, "--win-dir-chooser", "--win-per-user-install",
+        // Owner, 1 December 2026: never the folder that holds Riff's data (%LOCALAPPDATA%\Riff\stable); see main.wxs.
+        "--install-dir", "Riff App",
         "--win-menu", "--win-menu-group", "Riff", "--win-shortcut", "--win-shortcut-prompt",
         "--win-upgrade-uuid", "6C31D8DF-8C9B-4F7D-B8D5-A1E2F3B4C5D6")
     doFirst {
