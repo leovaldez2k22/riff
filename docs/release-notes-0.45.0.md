@@ -40,6 +40,7 @@ These apply to new installs, and to anyone who never changed the setting:
 
 - **Long playlists are never cut short by Wi-Fi sync.** A playlist too large to send in one go (over 5,000 songs, or about 700 KB) was cut to fit, and the other device then replaced its copy with the shorter one, losing the rest. Now each device keeps its own copy of such a playlist instead.
 - **An interrupted backup keeps a good copy.** If the phone was switched off, ran out of space or closed Riff while the automatic backup was being written, the backup could be left empty. Riff now writes the new backup in full before replacing the old one, so there is always a complete copy to restore.
+- **QR pairing works on PCs with VirtualBox, VMware, Hyper-V or a VPN.** The QR code named the first address Windows listed, which could be a virtual adapter the phone can't reach. It now names the Wi-Fi or Ethernet address.
 - **Riff for Windows plays even when it can't watch your audio devices.** If Windows would not let Riff watch for headphones being plugged in or removed, songs failed to load and switching output failed. Riff now plays as usual, says it can't watch the devices, and tries again the next time you play.
 - The player's indicators, restarting a download, and the pairing code are fixed.
 - Encore mixes respect Never play straight away, Encore's quick estimates match the summary, M4A export is offered only where it works, and an update in progress is picked up correctly after Riff restarts.
@@ -57,19 +58,19 @@ These apply to new installs, and to anyone who never changed the setting:
 
 ## Candidate
 
-Built on 1 December 2026 from commit `81ae3627` (branch `phone-0.45.0-rc1`, tag `v0.45.0`), in a clean checkout. Checks that passed on that commit or just before it:
+Built on 1 December 2026 in a clean checkout. The phone apps are from commit `81ae3627` (branch `phone-0.45.0-rc1`). Riff for Windows and the source are from `5f4484d5` (branch `phone-0.45.0-rc2`, tag `v0.45.0`), which adds one Windows fix: the pairing QR code names the PC's Wi-Fi or Ethernet address, not a virtual adapter's (such as VirtualBox's). That installer replaced the first one on 1 December, before anyone else had downloaded it. The phone apps' code is the same in both commits. Checks that passed on that commit or just before it:
 
 - PR lane, both editions: PASS_LOCAL on `81ae3627`.
 - Emulator lanes: Riff and Riff+ on Android 11 (API 30) and Android 16 (API 36). Riff on Android 16 failed once on a leftover temporary file in the export/import test and passed when run again.
-- Desktop lane PASS_LOCAL, and the full desktop suite: 2,021 tests, no failures (`455808ff`; only documents changed after it).
+- Desktop lane PASS_LOCAL on `5f4484d5`: 2,022 tests, no failures.
 - The release build's own unit tests and lint for both editions, the release-content check, the pinned certificate, and the Windows package audit (8 native libraries, no test files). Riff for Windows uses Satoshi.
 
 | File | Package, version | Size | SHA-256 |
 |---|---|---:|---|
 | `riff-0.45.0.apk` (Riff) | `com.musicglass.personal`, 0.45.0 (38) | 10.4 MiB | `08649aee301eedef7f340bee99d92825aa5548b9dc7d2eb01bf0d6b1f85f30ea` |
 | `riff-plus-0.45.0.apk` (Riff+) | `com.musicglass.personal`, 0.45.0 (38) | 128.8 MiB | `26dde12efed647d390bd15e1ad796f37260b358c43dc371f7cb97f32ae9de9b0` |
-| `Riff-0.45.0.msi` (Riff for Windows, unsigned) | Riff 0.45.0, per-user MSI, Windows 10 22H2 / 11 x64 | 225.9 MiB | `ca5f3df68e2f10a7bae29e7921964eb4dc08c4850e058dd74c2193ea17365a63` |
-| `riff-0.45.0-source.zip` | the corresponding source, as tagged `v0.45.0` | 105.5 MiB | `b851991b22f7ee0603ada7478f15a943d1e5e467e6d13fe37d41430e72e24545` |
+| `Riff-0.45.0.msi` (Riff for Windows, unsigned) | Riff 0.45.0, per-user MSI, Windows 10 22H2 / 11 x64 | 225.9 MiB | `81547d3951183abe7895d6aa46217128e16463334594a3079c58d660fa854692` |
+| `riff-0.45.0-source.zip` | the corresponding source, as tagged `v0.45.0` | 105.5 MiB | `4fbf3ea155dc6dfaa642f4918ad49d226dc42fa4f2001ca292c9eee8f4f290ac` |
 
 ## Verifying a package
 
