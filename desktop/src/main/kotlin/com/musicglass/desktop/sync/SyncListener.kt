@@ -96,18 +96,38 @@ internal fun filterSyncBindAddresses(candidates: Iterable<InetAddress>): List<In
     return ipv4 + other
 }
 
-/** Every up non-loopback local interface address on this PC, or loopback alone when offline; never 0.0.0.0. */
+/**
+ * Adapters that link this PC only to itself, a virtual machine, a container or a VPN. A phone on the Wi-Fi can't reach
+ * them. Owner, 1 December 2026: VirtualBox's host-only adapter (192.168.56.1) came before Wi-Fi in Windows' list, so the
+ * pairing QR code named an address the phone could not reach.
+ */
+private val VIRTUAL_ADAPTER = Regex(
+    """virtualbox|vboxnet|vmware|vmnet|hyper-v|vethernet|\bwsl\b|docker|virbr|\bveth|\btap\b|tap-windows|\btun\b|wintun|""" +
+        "wireguard|openvpn|nordvpn|tailscale|zerotier|npcap|loopback|bluetooth",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun isVirtualSyncAdapter(name: String?, displayName: String?): Boolean =
+    VIRTUAL_ADAPTER.containsMatchIn("${name.orEmpty()} ${displayName.orEmpty()}")
+
+/**
+ * Every up non-loopback local interface address on this PC, or loopback alone when offline; never 0.0.0.0. Real
+ * Wi-Fi and Ethernet adapters come first, because the pairing QR code and "Connect by address" show the first address;
+ * virtual adapters are still bound, last.
+ */
 internal fun localSyncBindAddresses(): List<InetAddress> {
-    val found = mutableListOf<InetAddress>()
+    val real = mutableListOf<InetAddress>()
+    val virtual = mutableListOf<InetAddress>()
     val interfaces = runCatching { NetworkInterface.getNetworkInterfaces() }.getOrNull()
     if (interfaces != null) {
         for (iface in Collections.list(interfaces)) {
             val up = runCatching { iface.isUp && !iface.isLoopback }.getOrDefault(false)
             if (!up) continue
-            found += Collections.list(iface.inetAddresses)
+            val into = if (isVirtualSyncAdapter(iface.name, iface.displayName)) virtual else real
+            into += Collections.list(iface.inetAddresses)
         }
     }
-    return filterSyncBindAddresses(found).ifEmpty { listOf(InetAddress.getLoopbackAddress()) }
+    return filterSyncBindAddresses(real + virtual).ifEmpty { listOf(InetAddress.getLoopbackAddress()) }
 }
 
 /**

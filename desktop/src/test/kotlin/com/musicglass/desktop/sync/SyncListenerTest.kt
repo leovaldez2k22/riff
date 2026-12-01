@@ -220,6 +220,31 @@ class SyncListenerTest {
         assertTrue(events.any { it is SyncConnectionEvent.RefusedRemote })
     }
 
+    @Test fun virtualAdaptersAreRecognisedSoTheQrCodeNamesTheWiFiAddress() {
+        // Owner, 1 December 2026: VirtualBox's host-only adapter was listed before Wi-Fi, and the QR code named it.
+        listOf(
+            "ethernet_32775" to "VirtualBox Host-Only Ethernet Adapter",
+            "vboxnet0" to "vboxnet0",
+            "eth5" to "VMware Virtual Ethernet Adapter for VMnet8",
+            "eth9" to "Hyper-V Virtual Ethernet Adapter",
+            "eth10" to "vEthernet (WSL)",
+            "docker0" to "docker0",
+            "virbr0" to "virbr0",
+            "net7" to "TAP-Windows Adapter V9",
+            "net8" to "OpenVPN Data Channel Offload for NordVPN",
+            "tailscale0" to "Tailscale Tunnel",
+            "net9" to "WireGuard Tunnel",
+            "eth11" to "Bluetooth Device (Personal Area Network)",
+        ).forEach { (name, display) -> assertTrue(isVirtualSyncAdapter(name, display), display) }
+        listOf(
+            "wireless_32768" to "Intel(R) Wi-Fi 6E AX211 160MHz",
+            "ethernet_32769" to "Realtek PCIe GbE Family Controller",
+            "wlan0" to "wlan0",
+            "enp3s0" to "enp3s0",
+            "eth0" to "Killer E2600 Gigabit Ethernet Controller",
+        ).forEach { (name, display) -> assertFalse(isVirtualSyncAdapter(name, display), display) }
+    }
+
     @Test fun filtersBindAddressesNeverWildcardAndStepsToNextFreePortWhenTaken() {
         val filtered = filterSyncBindAddresses(
             listOf(
