@@ -126,9 +126,9 @@ class UpdateEditionTest {
 
     @Test fun offSuppressesNoticesSwitchingAndAllNewRequests() = runBlocking {
         body = "[" + both("0.30.0") + "," + both("0.31.0") + "]"
-        val updates = checker(ReleaseEdition.current); updates.checkNow(); assertNotNull(updates.pendingNotice)
+        val updates = checker(ReleaseEdition.current); updates.checkNow(); assertNotNull(updates.promptDue())
         updates.updateEnabled(false)
-        assertNull(updates.pendingNotice); assertNull(updates.switchAvailable)
+        assertNull(updates.promptDue()); assertNull(updates.switchAvailable)
         val before = requests
         assertEquals(UpdateResult.Disabled, updates.checkNow())
         assertEquals(UpdateResult.Disabled, updates.checkIfDue())

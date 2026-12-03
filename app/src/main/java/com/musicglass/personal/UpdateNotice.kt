@@ -200,9 +200,14 @@ internal class UpdateChecker(
     /** The newest release known to be newer than the install, from the last answer. Kept across restarts. */
     var available by mutableStateOf(storedRelease()); private set
     private var switchRelease by mutableStateOf(storedSwitchRelease())
-    private var noticed by mutableStateOf(prefs.getString(KEY_NOTICED, null))
-    /** [available], when its notice has not been shown yet. Each version gets one notice. */
-    val pendingNotice get() = available?.takeIf { enabled && it.version.toString() != noticed }
+    val installedVersion get() = installed
+    private val answers = UpdatePromptAnswers(prefs, installed, clocks)
+    /** [available], when Home should offer it now (item 2): not skipped, and not already put to the user today. */
+    fun promptDue(): PublishedRelease? = available?.takeIf { enabled && answers.due(it.version) }
+    /** The pop-up for [release] is on screen, or was answered with Later: it waits for the next day. */
+    fun promptSeen(release: PublishedRelease) = answers.seen(release.version)
+    /** Skip this version: nothing until a newer one. Settings, About still offers it. */
+    fun promptSkipped(release: PublishedRelease) = answers.skip(release.version)
     /** A switch never also updates the version, and never appears for a local/preview build. */
     val switchAvailable: EditionSwitch? get() {
         if (!enabled || !configured || !isReleaseBuild(identity)) return null
@@ -215,12 +220,6 @@ internal class UpdateChecker(
     fun updateEnabled(value: Boolean) {
         enabled = value
         prefs.edit().putBoolean(KEY_ENABLED, value).apply()
-    }
-
-    /** The notice for [release] was shown (and dismissed, or acted on). It is not shown again. */
-    fun noticeShown(release: PublishedRelease) {
-        noticed = release.version.toString()
-        prefs.edit().putString(KEY_NOTICED, noticed).apply()
     }
 
     /** The automatic check: at most once a day, and not on a metered network while Data saver is on. */
@@ -385,7 +384,6 @@ internal class UpdateChecker(
         private const val KEY_LAST_ASKED = "last_asked"
         private const val KEY_VERSION = "newer_version"
         private const val KEY_PAGE = "newer_page"
-        private const val KEY_NOTICED = "noticed_version"
         private const val KEY_ASSETS = "newer_assets"
         private const val KEY_SWITCH_VERSION = "switch_version"
         private const val KEY_SWITCH_PAGE = "switch_page"

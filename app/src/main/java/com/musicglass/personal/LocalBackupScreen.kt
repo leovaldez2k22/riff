@@ -127,7 +127,8 @@ internal enum class BackupAsk { TurnOn, BackUpNow, Restore }
     val context = LocalContext.current
     val backup = remember(context) { AppContainer.get(context).localBackup }
     var offer by remember { mutableStateOf(false) }
-    LaunchedEffect(backup) { offer = suspendCatching { backup.shouldOfferRestore() }.getOrDefault(false) }
+    LaunchedEffect(backup) { offer = suspendCatching { backup.shouldOfferRestore() }.getOrDefault(false); StartQuestions.restoreAsked = true }
+    androidx.compose.runtime.SideEffect { StartQuestions.restoreOpen = offer }
     val restore = rememberBackupRestore(onNotice, onRestored)
     if (offer) FrostedAlertDialog(onDismissRequest = { offer = false; backup.restoreDeclined() },
         title = { Text(string(R.string.restore_your_riff_backup)) },
