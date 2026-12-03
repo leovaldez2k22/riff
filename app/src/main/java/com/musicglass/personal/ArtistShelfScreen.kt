@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -49,6 +49,18 @@ internal fun ArtistShelfScreen(model: ShellModel, bottom: Dp, route: Route.Artis
     playback: PlaybackGateway, onNotice: (String) -> Unit) {
     val more = remember(route) { ProviderMoreEndpoint(route.browseId, route.params) }
     val scope = rememberCoroutineScope()
+    ArtistShelfGrid(route, bottom, provider.authRevision, loadPage = { provider.artistShelfPage(more, it) }, onBack = model::back,
+        onOpen = { card -> openCatalogCard(model, card) { scope.launch { playRealTrack(provider, playback, it, onNotice) } } })
+}
+
+/** The screen without its provider: [loadPage] answers one page for a token, null for the first. */
+@Composable
+internal fun ArtistShelfGrid(route: Route.ArtistShelf, bottom: Dp, revision: Any?, loadPage: suspend (String?) -> Result<CatalogPage>,
+    onBack: () -> Unit, onOpen: (ProviderHomeCard) -> Unit) {
+    val scope = rememberCoroutineScope()
+    // Item 1 of 0.46.0: one list whose entries carry their card. Keys in a second list were one composition older than the
+    // cards when a page arrived, and the grid asked that older list for a key it did not have. Each record is in the list once,
+    // so its own id is a key that a later page never changes (5.3.2).
     var cards by remember(route) { mutableStateOf<List<ProviderHomeCard>>(emptyList()) }
     var next by remember(route) { mutableStateOf<String?>(null) }
     var loading by remember(route) { mutableStateOf(true) }
@@ -58,14 +70,14 @@ internal fun ArtistShelfScreen(model: ShellModel, bottom: Dp, route: Route.Artis
 
     suspend fun load(token: String?) {
         loading = true; error = null
-        provider.artistShelfPage(more, token).fold(onSuccess = { page ->
+        loadPage(token).fold(onSuccess = { page ->
             val seen = cards.mapTo(HashSet()) { it.key() }
             cards = cards + page.cards.filter { seen.add(it.key()) }
             next = tokens.next(page.next)
         }, onFailure = { error = it.message ?: string(R.string.collection_is_unavailable) })
         loading = false
     }
-    LaunchedEffect(route, provider.authRevision, retry) { cards = emptyList(); next = null; tokens = PageTokens(); load(null) }
+    LaunchedEffect(route, revision, retry) { cards = emptyList(); next = null; tokens = PageTokens(); load(null) }
 
     val grid = rememberLazyGridState()
     val nearEnd by remember { derivedStateOf {
@@ -73,22 +85,20 @@ internal fun ArtistShelfScreen(model: ShellModel, bottom: Dp, route: Route.Artis
         last >= grid.layoutInfo.totalItemsCount - SHELF_PREFETCH_ITEMS
     } }
     LaunchedEffect(route) {
-        snapshotFlow { nearEnd }.collect { if (it && !loading && next != null && error == null) load(next) }
+        // Waits for a page to finish as well, so a page too short to fill the screen brings the next (AND-LIBRARY-01).
+        snapshotFlow { if (nearEnd && !loading && error == null) next else null }.collect { if (it != null) load(it) }
     }
 
     val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    fun open(card: ProviderHomeCard) = openCatalogCard(model, card) { scope.launch { playRealTrack(provider, playback, it, onNotice) } }
-    // 5.3.2: keyed by each card's own id, so a page that arrives later does not re-key the cards above it.
-    val keys = remember(cards) { occurrenceKeys(cards) { it.key() } }
     LazyVerticalGrid(GridCells.Adaptive(RiffGrid.cell), state = grid,
         modifier = Modifier.fillMaxSize().testTag("artist_shelf_grid"),
         contentPadding = PaddingValues(start = RiffSpace.screenEdge, end = RiffSpace.screenEdge,
             top = statusInset + RiffSpace.tight, bottom = bottom),
         horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-        item(span = { GridItemSpan(maxLineSpan) }) { BackHeading(route.title, model::back) }
-        itemsIndexed(cards, key = { index, _ -> keys[index] }, contentType = { _, _ -> "card" }) { _, card ->
-            Column(Modifier.cardPeek(card, RiffRadius.card) { open(card) }.testTag("artist_shelf_card")) {
+        item(span = { GridItemSpan(maxLineSpan) }) { BackHeading(route.title, onBack) }
+        items(cards, key = { it.key() }, contentType = { "card" }) { card ->
+            Column(Modifier.cardPeek(card, RiffRadius.card) { onOpen(card) }.testTag("artist_shelf_card")) {
                 CatalogArtwork(card.artworkUrl, card.key(), Modifier.fillMaxWidth()
                     .aspectRatio(if (card.kind == CatalogKind.Song) 16f / 9f else 1f).clip(RoundedCornerShape(RiffRadius.card)))
                 Spacer(Modifier.height(RiffSpace.item))
