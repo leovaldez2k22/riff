@@ -62,9 +62,10 @@ internal fun screenOffset(source: Offset, glass: Offset): Offset = source - glas
     val bends = style.quality != GlassQuality.Frost
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val canvas = remember { CanvasProbe() }
-    return probeCanvas(canvas).drawBackdrop(source, shape = { shape }, highlight = { canvas.highlight(Highlight.Default) }, shadow = null,
+    val fresh = rememberFreshGlass(source, RiffMenu.blur * intensity.coerceIn(0f, 1.5f))
+    return probeCanvas(canvas).drawBackdrop(fresh ?: source, shape = { shape }, highlight = { canvas.highlight(Highlight.Default) }, shadow = null,
         effects = {
-            vibrancy(); blur(RiffMenu.blur.toPx() * intensity.coerceIn(0f, 1.5f))
+            if (fresh == null) { vibrancy(); blur(RiffMenu.blur.toPx() * intensity.coerceIn(0f, 1.5f)) }
             if (bends) {
                 val lens = kyantProofLens(look.heightDp.dp.toPx(), look.amountDp.dp.toPx(), size.width, size.height)
                 lens(lens.first, lens.second, chromaticAberration = true)
