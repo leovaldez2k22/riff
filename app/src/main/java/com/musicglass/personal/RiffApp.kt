@@ -29,11 +29,9 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.ui.input.key.*
 import androidx.compose.runtime.Composable
@@ -274,24 +272,9 @@ internal fun RiffApp() {
     // Everything the shell does when the playback state changes, in a child that draws nothing (3.4.3): a change
     // recomposes that child, not the shell and every screen under it.
     PlaybackRootEffects(playback, model, collections, lyricsRepository, provider, snackbar)
-    // Q12A: one notice per newer version, which the user can dismiss. Feature 3: in a release build its action offers
-    // the in-app download; otherwise it opens the release page.
     val updates = remember(context) { AppContainer.get(context).updates }
     val installer = remember(context) { AppContainer.get(context).installer }
     LaunchedEffect(installer) { installer.reconcile() }
-    UpdateInstallHost(installer, updates.pageHosts)
-    val updateNotice = updates.pendingNotice
-    LaunchedEffect(updateNotice) {
-        val release = updateNotice ?: return@LaunchedEffect
-        updates.noticeShown(release)
-        val target = updates.updateTarget?.takeIf { it.version == release.version }
-        val result = snackbar.showSnackbar(string(R.string.riff_version_is_available, release.version.toString()),
-            actionLabel = string(if (target != null) R.string.update_action else R.string.view_release), withDismissAction = true,
-            duration = SnackbarDuration.Long)
-        if (result == SnackbarResult.ActionPerformed) {
-            if (target != null) installer.offer(target) else openWebPage(context, release.page, updates.pageHosts)
-        }
-    }
     val density = LocalDensity.current.density
     val compact = LocalWindowInfo.current.containerSize.width / density < 390f ||
         LocalDensity.current.fontScale >= 1.3f
@@ -489,6 +472,9 @@ internal fun RiffApp() {
         }
         // Feature 29: once after an update, or the first-run tips on a new install.
         WhatsNewSheet(model)
+        UpdateInstallHost(installer, updates.pageHosts)
+        UpdatePromptHost(homeClear = model.tab == "Home" && model.route.isEmpty() && model.sheet.isEmpty() && !showPlayer && !keyboardOpen &&
+            cardPeek.card == null && StartQuestions.answered, updates, installer)
         if (model.sheet == "libraryShortcuts") {
             GlassSheet(onDismissRequest = { model.sheet = "mini" }) {
                 Column(Modifier.fillMaxWidth().preferredFrameRate(LocalUiRefreshRate.current).padding(horizontal = 24.dp)

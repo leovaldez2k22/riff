@@ -16,6 +16,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,7 +103,8 @@ internal fun tryWhatsNew(action: String, model: ShellModel) {
 @Composable
 internal fun WhatsNewSheet(model: ShellModel) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { if (whatsNewShowing == WhatsNewShow.None) whatsNewShowing = whatsNewAtStart(context) }
+    LaunchedEffect(Unit) { if (whatsNewShowing == WhatsNewShow.None) whatsNewShowing = whatsNewAtStart(context); StartQuestions.whatsNewAsked = true }
+    SideEffect { StartQuestions.whatsNewOpen = whatsNewShowing != WhatsNewShow.None }
     val show = whatsNewShowing
     if (show == WhatsNewShow.None) return
     val cards = remember(show) {

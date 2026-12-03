@@ -120,7 +120,7 @@ class UpdateNoticeTest {
             answer = script
             val checker = checker()
             assertEquals(UpdateResult.Failed(reason), checker.checkNow())
-            assertNull(checker.available); assertNull(checker.pendingNotice)
+            assertNull(checker.available); assertNull(checker.promptDue())
             assertNotNull(updateResultText(UpdateResult.Failed(reason)))
         }
         conditions = conditions.copy(validated = false)
@@ -144,22 +144,55 @@ class UpdateNoticeTest {
         assertNull(checker().available)
     }
 
-    @Test fun oneNoticePerVersionAndADismissedVersionStaysDismissed() = runBlocking {
+    @Test fun laterWaitsForTheNextDayAndSkipWaitsForANewerVersion() = runBlocking {
         val first = checker()
         first.checkNow()
-        val notice = first.pendingNotice!!
-        first.noticeShown(notice)
-        assertNull(first.pendingNotice)
+        assertEquals("0.11.0", first.promptDue()!!.version.toString())
+        first.promptSeen(first.promptDue()!!)
+        assertNull(first.promptDue())
         assertNotNull("the About row still offers it", first.available)
-        // After a restart and another answer naming the same version, no second notice.
-        val restarted = checker()
-        assertNull(restarted.pendingNotice)
-        restarted.checkNow()
-        assertNull(restarted.pendingNotice)
-        // A later version gets its own notice.
+        // Not again today, also after a restart; tomorrow from the saved answer, without a new check.
+        assertNull(checker().promptDue())
+        clock.advance(24 * 60 * 60 * 1000L)
+        val before = requests.size
+        val tomorrow = checker()
+        assertEquals("0.11.0", tomorrow.promptDue()!!.version.toString())
+        assertEquals(before, requests.size)
+        // A clock that is set back asks again; it never goes silent.
+        tomorrow.promptSeen(tomorrow.promptDue()!!)
+        clock.wall -= 40L * 24 * 60 * 60 * 1000
+        assertNotNull(tomorrow.promptDue())
+        // Skipped: quiet for good, until a newer one.
+        tomorrow.promptSkipped(tomorrow.promptDue()!!)
+        clock.advance(90L * 24 * 60 * 60 * 1000)
+        assertNull(tomorrow.promptDue()); assertNull(checker().promptDue())
         answer = { reply(it, 200, releases("v0.12.0")) }
+        val restarted = checker()
         restarted.checkNow()
-        assertEquals("0.12.0", restarted.pendingNotice!!.version.toString())
+        assertEquals("0.12.0", restarted.promptDue()!!.version.toString())
+        // A newer one found on the day of a Later is a new question.
+        restarted.promptSeen(restarted.promptDue()!!)
+        answer = { reply(it, 200, releases("v0.12.1")) }
+        restarted.checkNow()
+        assertEquals("0.12.1", restarted.promptDue()!!.version.toString())
+    }
+
+    @Test fun theInstalledVersionIsNeverOfferedAndItsAnswersAreForgotten() = runBlocking {
+        val first = checker()
+        first.checkNow()
+        first.promptSeen(first.available!!); first.promptSkipped(first.available!!)
+        assertNull(checker(installed = "0.11.0").promptDue())
+        assertTrue(prefs.all.keys.none { it.startsWith("prompt_") || it == "skipped_version" })
+    }
+
+    @Test fun theOldNoticeMarkDoesNotHideThePopUpAndTheSettingDoes() = runBlocking {
+        prefs.edit().putString("noticed_version", "0.11.0").commit()
+        val checker = checker()
+        checker.checkNow()
+        assertNotNull(checker.promptDue())
+        assertFalse(prefs.contains("noticed_version"))
+        checker.updateEnabled(false)
+        assertNull(checker.promptDue())
     }
 
     @Test fun offMeansNoRequestAtAll() = runBlocking {
@@ -247,7 +280,7 @@ class UpdateNoticeTest {
         // The FileProvider still shares only the lyric cards: an APK is never exposed through it.
         assertFalse("update" in File("src/main/res/xml/shared_files.xml").readText())
         // The release page opens through the Q15 check, which allows HTTPS on the listed hosts only.
-        val shell = File("src/main/java/com/musicglass/personal/RiffApp.kt").readText() + File("src/main/java/com/musicglass/personal/SettingsSections.kt").readText()
+        val shell = File("src/main/java/com/musicglass/personal/UpdatePrompt.kt").readText() + File("src/main/java/com/musicglass/personal/SettingsSections.kt").readText()
         assertEquals(3, Regex("""openWebPage\(context, ?(?:\w+\.)+page, ?updates\.pageHosts\)""").findAll(shell).count())
     }
 }
