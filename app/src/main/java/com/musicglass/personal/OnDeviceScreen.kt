@@ -99,7 +99,9 @@ internal fun OnDeviceScreen(model: ShellModel, bottom: androidx.compose.ui.unit.
     val index = remember(tracks) { CatalogIndex(tracks.map { track ->
         CatalogEntry("local-${track.id}", track.title, track.artist, track.album)
     }) }
-    val results = remember(index, query) { index.search(query) }
+    // The songs themselves, not places in [tracks]: that state can shrink (access taken away, a file deleted) before the
+    // next composition, and the list would then ask for a place that is gone. The same fault closed "See all" (0.46.0, item 1).
+    val results = remember(index, query) { index.search(query).map { tracks[it] } }
     ScreenList(model, bottom) {
         item { BackHeading(string(R.string.library), model::back) }
         item { ScreenTitle(string(R.string.on_device), string(R.string.audio_files_indexed_by_android_on_this)) }
@@ -130,8 +132,7 @@ internal fun OnDeviceScreen(model: ShellModel, bottom: androidx.compose.ui.unit.
                 ContentEmpty(if (tracks.isEmpty()) string(R.string.no_music_files_were_found_on_this)
                     else string(R.string.no_audio_files_match_this_search))
             }
-            items(results, key = { tracks[it].id }) { position ->
-                val track = tracks[position]
+            items(results, key = { it.id }) { track ->
                 Row(Modifier.fillMaxWidth().height(64.dp)
                     .then(if (motion.reduced) Modifier else Modifier.animateItem())
                     .motionClickable { SongTaps.tapped("local:${track.id}"); playback.playLocal(track) }
