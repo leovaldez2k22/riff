@@ -49,7 +49,7 @@ internal object EncoreWidgets {
                 val (quick, week) = suspendCatching {
                     val process = AppContainer.get(app)
                     process.stateReady.await()
-                    val scopes = listOfNotNull(OfflineMusicStore.get(app).currentScope.takeIf { it != UNVERIFIED_SCOPE_KEY }, DEVICE_LOCAL_SCOPE_KEY)
+                    val scopes = encoreScopes(OfflineMusicStore.get(app).currentScope)
                     val days = process.encore.daily(scopes, EncorePeriod(EncoreRange.Week, today.minusDays(6), today.plusDays(1)))
                     process.encore.quick(scopes, EncorePeriod.containing(EncoreRange.Day, today, EncorePeriod.firstDayOfWeek(), null)) to
                         LongArray(7) { days[today.minusDays(6L - it)] ?: 0L }

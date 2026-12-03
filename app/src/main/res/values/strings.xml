@@ -1146,6 +1146,9 @@
     <string name="encore_open_privacy">Open Privacy and data</string>
     <string name="encore_watch">Watch your Encore</string>
     <string name="encore_this_week_value">%1$s this week</string>
+    <string name="toybox_card_title">Your %1$d</string>
+    <string name="toybox_card_text">Come and play with it</string>
+    <string name="toybox_put_away">Put away</string>
     <string name="encore_story_day">Your day in Encore</string>
     <string name="encore_story_week">Your week in Encore</string>
     <string name="encore_story_month">Your month in Encore</string>

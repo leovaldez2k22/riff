@@ -68,7 +68,7 @@ import kotlin.math.abs
     val scope = rememberCoroutineScope()
     val revision by process.history.revision.collectAsStateWithLifecycle()
     val accountKey = remember(provider.authRevision, provider.storageRevision) { provider.storageScopeKey() }
-    val scopes = remember(accountKey) { listOfNotNull(accountKey.takeIf { it != UNVERIFIED_SCOPE_KEY }, DEVICE_LOCAL_SCOPE_KEY) }
+    val scopes = remember(accountKey) { encoreScopes(accountKey) }
     val today = remember(revision) { LocalDate.now() }
     val firstDay = remember { EncorePeriod.firstDayOfWeek() }
     var rangeIndex by rememberSaveable { mutableIntStateOf(EncoreRange.Week.ordinal) }
@@ -132,14 +132,18 @@ import kotlin.math.abs
         }
     }
     val current = summary
+    // A year that is over (or nearly) has its own story; one with too little in it keeps the ordinary one.
+    val toyYear = period.start.year.takeIf { range == EncoreRange.Year && toyboxOpens(it, today) }
+    val toyReady = rememberToyboxReady(scopes, toyYear, process) == true
     ScreenList(model, bottom) {
         item(key = "back") { BackHeading(string(R.string.library), model::back) }
         item(key = "title") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { ScreenTitle(string(R.string.encore)) }
-                if (current != null && !current.empty) StoryRing(current, seen = encoreStorySeen(context, current.period)) { story = current.period }
+                if (current != null && !current.empty) StoryRing(current, seen = encoreStorySeen(context, current.period)) { if (toyReady && toyYear != null) ToyboxActivity.open(context, toyYear) else story = current.period }
             }
         }
+        if (toyboxSeason(today) != null) item(key = "toybox") { ToyboxCard(provider, process = process) }
         item(key = "periods") {
             GlassSegmented(EncoreRange.entries.map(::encoreRangeLabel), rangeIndex, { rangeIndex = it; anchor = today.toString() }, "encore_range",
                 onLongPress = { index -> story = EncorePeriod.containing(EncoreRange.entries[index], today, firstDay, historyStart) })
@@ -399,7 +403,7 @@ private fun openItem(item: EncoreItem, model: ShellModel, provider: YouTubeMusic
     val accountKey = remember(provider.authRevision, provider.storageRevision) { provider.storageScopeKey() }
     var week by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(accountKey, revision) {
-        val scopes = listOfNotNull(accountKey.takeIf { it != UNVERIFIED_SCOPE_KEY }, DEVICE_LOCAL_SCOPE_KEY)
+        val scopes = encoreScopes(accountKey)
         week = withContext(process.runtime.dispatchers.io) {
             suspendCatching {
                 process.stateReady.await()
