@@ -113,6 +113,13 @@ internal data class EncoreSummary(
     fun top(kind: String, sort: EncoreSort = EncoreSort.Minutes) = tops[sort]?.get(kind).orEmpty()
 }
 
+/** Debug builds only: an invented listener's scope, shown in Encore's place so its pages can be looked at with a year in them. Set by src/debug. */
+@Volatile internal var encoreSampleScope: String? = null
+
+/** Whose plays Encore reads: the signed-in [account]'s (once verified) and the phone's own files. */
+internal fun encoreScopes(account: String): List<String> = encoreSampleScope?.takeIf { BuildConfig.DEBUG }?.let(::listOf)
+    ?: listOfNotNull(account.takeIf { it != UNVERIFIED_SCOPE_KEY }, DEVICE_LOCAL_SCOPE_KEY)
+
 internal const val ENCORE_TOP_LIMIT = 100
 internal const val ENCORE_STREAK_MS = 10 * 60_000L
 internal const val ENCORE_SESSION_GAP_MS = 20 * 60_000L

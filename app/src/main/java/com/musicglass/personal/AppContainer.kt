@@ -152,6 +152,8 @@ internal class AppContainer(context: Context, val runtime: RuntimeDependencies =
     }
     /** Feature 12: the Encore page's reads, with genres from the optional lookup when it is on. */
     val encore: EncoreRepository by lazy { EncoreRepository(libraryState, genres = { names -> encoreGenres.cached(names) }) }
+    /** The year-end story (0.46.0). */
+    val toybox: ToyboxRepository by lazy { ToyboxRepository(libraryState, encore, ToyboxMemory(app), genres = { names -> encoreGenres.cached(names) }) }
     val encoreGenres: EncoreGenres by lazy {
         EncoreGenres(libraryState, runtime.httpCalls, runtime.clocks::wallTimeMillis, enabled = { encoreGenresOn(app) },
             unmetered = { !MeteredNetwork.metered(app) })

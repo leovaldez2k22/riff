@@ -85,7 +85,7 @@ internal fun buildEncoreMixes(context: Context, process: AppContainer, scopes: L
     val context = LocalContext.current
     val process = remember(context) { AppContainer.get(context) }
     val accountKey = remember(provider.authRevision, provider.storageRevision) { provider.storageScopeKey() }
-    val scopes = remember(accountKey) { listOfNotNull(accountKey.takeIf { it != UNVERIFIED_SCOPE_KEY }, DEVICE_LOCAL_SCOPE_KEY) }
+    val scopes = remember(accountKey) { encoreScopes(accountKey) }
     val neverRev = NeverPlayStore.get(context).revision
     var mixes by remember(scopes) { mutableStateOf<List<EncoreMix>>(emptyList()) }
     LaunchedEffect(scopes, neverRev) {

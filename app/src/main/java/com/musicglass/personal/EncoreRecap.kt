@@ -76,7 +76,7 @@ internal object EncoreRecap {
         val container = AppContainer.get(context)
         container.stateReady.await()
         val account = container.provider.storageScopeKey()
-        val scopes = listOfNotNull(account.takeIf { it != UNVERIFIED_SCOPE_KEY }, DEVICE_LOCAL_SCOPE_KEY)
+        val scopes = encoreScopes(account)
         val (listened, top) = container.encore.quick(scopes, EncorePeriod.containing(EncoreRange.Week, encoreRecapDay(today), EncorePeriod.firstDayOfWeek(), null))
         if (listened <= 0) return
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
@@ -84,6 +84,14 @@ internal object EncoreRecap {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, string(R.string.encore_recap_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(context, JOB, Intent(AppShortcut.Encore.action).setClass(context, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val toy = toyboxSeason(today)?.takeIf { year -> ToyboxMemory(context).let { !it.opened(year) && it.announce(year) { container.toybox.ready(scopes, year) } } }
+        if (toy != null) {
+            manager.notify(JOB, Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle(string(R.string.toybox_card_title, toy)).setContentText(string(R.string.toybox_card_text)).setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(context, JOB + 1, ToyboxActivity.intent(context, toy), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
+            prefs(context).edit().putString(SENT_KEY, week).apply()
+            return
+        }
         val text = top?.let { string(R.string.encore_recap_text_top, encoreDuration(listened), it.title) } ?: string(R.string.encore_recap_text, encoreDuration(listened))
         manager.notify(JOB, Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(string(R.string.encore_recap_title)).setContentText(text).setContentIntent(open).setAutoCancel(true).build())
