@@ -1,9 +1,5 @@
 package com.musicglass.personal
 
-import androidx.compose.ui.unit.roundToIntRect
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.draw.clip
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -12,11 +8,6 @@ import android.media.AudioDeviceInfo
 import android.media.MediaRouter2
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,26 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.rounded.Airplay
-import androidx.compose.material.icons.rounded.CastConnected
-import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Earbuds
-import androidx.compose.material.icons.rounded.SpeakerGroup
-import androidx.compose.material.icons.rounded.FormatListBulleted
-import androidx.compose.material.icons.rounded.SpeakerNotes
 import androidx.compose.material.icons.rounded.VolumeDown
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,10 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.musicglass.sync.RemoteCommand
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -85,6 +58,15 @@ internal fun routeDeviceType(sdk: Int, hasRoute: Boolean, routeType: () -> Int):
         else->-1
     }
 }
+
+/**
+ * The same for a phone that cannot be asked (Android 11 and 12): the Bluetooth device the route is named after, or else a
+ * cable, or else the phone itself. [outputs] are the connected devices' types and names.
+ */
+internal fun connectedOutputType(outputs: List<Pair<Int, String>>, routeName: String): Int =
+    outputs.firstOrNull { (type, name) -> type in setOf(8, 23, 26, 27) && name.isNotBlank() && name.equals(routeName, ignoreCase = true) }?.first
+        ?: outputs.firstOrNull { it.first in setOf(3, 4, 11, 22) }?.first
+        ?: if (outputs.any { it.first in setOf(8, 23, 26, 27) }) -1 else AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
 
 /** Uses the system music stream and the platform's own phone/Bluetooth output picker. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -154,12 +136,14 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
             val routed = if(Build.VERSION.SDK_INT>=33) runCatching {audio.getAudioDevicesForAttributes(mediaAttributes)}.getOrDefault(emptyList()) else emptyList()
             val route=router.systemController.selectedRoutes.firstOrNull()
             val device=routed.firstOrNull()
-            val type=device?.type ?: routeDeviceType(Build.VERSION.SDK_INT,route!=null) {if(Build.VERSION.SDK_INT>=34) route!!.type else -1}
+            val type=device?.type ?: if(Build.VERSION.SDK_INT<34 && route!=null) connectedOutputType(
+                audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map {it.type to it.productName?.toString().orEmpty()},route.name.toString())
+                else routeDeviceType(Build.VERSION.SDK_INT,route!=null) {if(Build.VERSION.SDK_INT>=34) route!!.type else -1}
             routeName=if(type in setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)) string(R.string.this_phone)
                 else device?.productName?.toString()?.takeIf(String::isNotBlank) ?:route?.name?.toString()?:string(R.string.audio_output)
             routeKind=outputKind(type,routeName)
             castName=if(canCast) castingTo(context) else null
-            castName?.let {routeName=it;routeKind=OutputKind.Speaker}
+            castName?.let {routeName=it;routeKind=OutputKind.Cast}
         }
         val devices = object : android.media.AudioDeviceCallback() {
             override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = readRoute()
@@ -211,34 +195,12 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
             Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = White.copy(alpha = .5f),
                 modifier = Modifier.size(RiffPlayer.volumeIcon))
         }
-        Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).height(62.dp).clickable(onClick = hapticClick(onLyrics))
-                .testTag("player_lyrics"), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Rounded.SpeakerNotes, contentDescription = string(R.string.open_lyrics), tint = White,
-                    modifier = Modifier.size(RiffPlayer.bottomIcon))
-            }
-            Column(Modifier.weight(1f).height(62.dp).clickable { uiHaptic(); if (canCast || laptop != null) picking = true else phoneOutputs() }.semantics { contentDescription = string(R.string.change_audio_output_x_x, outputKindLabel, outputName) }
-                .onGloballyPositioned { outputBounds = it.boundsInWindow().roundToIntRect() }.testTag("player_output"), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
-                // Feature 34's pill lost its glass at the owner's request (phone checks 29 Oct, item 4): the icon stands alone.
-                Box(Modifier.size(RiffPlayer.pillWidth, RiffPlayer.pillHeight), contentAlignment = Alignment.Center) {
-                    Icon(if (remote != null) Icons.Rounded.Computer else if(castName!=null) Icons.Rounded.CastConnected else when(routeKind) {OutputKind.Phone->Icons.Rounded.Smartphone;OutputKind.Earphones->Icons.Rounded.Earbuds;OutputKind.Headphones->Icons.Rounded.Headphones;OutputKind.Speaker->Icons.Rounded.SpeakerGroup}, contentDescription = null, tint = if (remote != null) Pink else White,
-                        modifier = Modifier.size(RiffPlayer.bottomIcon))
-                }
-                if (!largeText) {
-                    Text(outputName, color = if (remote != null) Pink else White.copy(alpha = .55f), fontSize = RiffPlayer.deviceName, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 4.dp))
-                }
-            }
-            Column(Modifier.weight(1f).height(62.dp).clickable(enabled = remote == null, onClick = hapticClick(onQueue))
-                .testTag("player_queue_bottom"), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Rounded.FormatListBulleted, contentDescription = queueLabel, tint = if (remote != null) White.copy(alpha = .38f) else White,
-                    modifier = Modifier.size(RiffPlayer.bottomIcon))
-            }
-        }
+        PlayerBottomRow(
+            output = if (remote != null) OutputKind.Laptop else if (castName != null) OutputKind.Cast else routeKind,
+            outputName = outputName.takeUnless { largeText }, remote = remote != null,
+            outputLabel = string(R.string.change_audio_output_x_x, outputKindLabel, outputName), queueLabel = queueLabel,
+            onLyrics = onLyrics, onOutput = { uiHaptic(); if (canCast || laptop != null) picking = true else phoneOutputs() },
+            onOutputBounds = { outputBounds = it }, onQueue = onQueue)
     }
     CastPicker(picking, outputBounds, castName, onPhoneOutputs = phoneOutputs, onDismiss = { picking = false },
         canCast = canCast, link = link, localPlaying = localPlaying, onNotice = onNotice,
