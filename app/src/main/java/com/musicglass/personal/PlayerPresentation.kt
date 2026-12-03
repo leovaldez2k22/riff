@@ -534,7 +534,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                                 morphCopyAlpha(pNow()) * t else morphCopyAlpha(pNow()) * morphRestyle(t)
                         })
                 val controlHeight = fullHeight - (bottomInset + 10f).dp - heroHeight
-                val groupGap = ((controlHeight - 284.dp) / 3f).coerceAtLeast(0.dp)
+                val groupGap = ((controlHeight - 294.dp) / 3f).coerceAtLeast(0.dp)
                 val targetCenterY = heroHeight + 148.dp + groupGap * 2f
                 val miniIconY = (miniHeight - 24.dp) / 2f
                 val (miniPlayX, miniPlayY) = miniPosition("play", miniWidth - 84.dp, miniIconY)

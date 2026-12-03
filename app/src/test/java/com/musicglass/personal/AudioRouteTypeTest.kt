@@ -30,7 +30,38 @@ class AudioRouteTypeTest {
     }
 
     @Test fun anUnknownTypeLeavesTheNameToDecideTheIcon() {
-        assertEquals(OutputKind.Earphones, outputKind(routeDeviceType(31, true, neverAsked), "Fixture Buds"))
+        assertEquals(OutputKind.WirelessEarphones, outputKind(routeDeviceType(31, true, neverAsked), "Fixture Buds"))
         assertEquals(OutputKind.Speaker, outputKind(routeDeviceType(31, true, neverAsked), "Phone"))
+    }
+
+    @Test fun everyOutputGetsItsOwnIcon() {
+        assertEquals(OutputKind.Phone, outputKind(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "This phone"))
+        assertEquals(OutputKind.WiredEarphones, outputKind(AudioDeviceInfo.TYPE_WIRED_HEADSET, "CPH0000"))
+        assertEquals(OutputKind.Headphones, outputKind(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, "CPH0000"))
+        assertEquals(OutputKind.Headphones, outputKind(AudioDeviceInfo.TYPE_USB_HEADSET, "USB-C Audio"))
+        assertEquals(OutputKind.WirelessEarphones, outputKind(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Galaxy Buds Pro"))
+        assertEquals(OutputKind.WirelessEarphones, outputKind(AudioDeviceInfo.TYPE_BLE_HEADSET, "AirPods Pro"))
+        assertEquals(OutputKind.Headphones, outputKind(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "AirPods Max"))
+        assertEquals(OutputKind.Tv, outputKind(AudioDeviceInfo.TYPE_HDMI, "HDMI"))
+        assertEquals(OutputKind.Tv, outputKind(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Living room TV"))
+        assertEquals(OutputKind.Laptop, outputKind(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Someone's MacBook"))
+        assertEquals(OutputKind.entries.size, OutputKind.entries.map { it.icon.name }.toSet().size)
+    }
+
+    @Test fun aClearNameWinsOverTheKindOfConnection() {
+        assertEquals(OutputKind.Speaker, outputKind(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, "Desk speaker"))
+        assertEquals(OutputKind.WiredEarphones, outputKind(AudioDeviceInfo.TYPE_USB_HEADSET, "USB-C Earphones"))
+        assertEquals(OutputKind.Headphones, outputKind(AudioDeviceInfo.TYPE_WIRED_HEADSET, "Studio headphones"))
+    }
+
+    @Test fun beforeApi33TheConnectedDevicesNameTheRoute() {
+        val phone = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE to "sdk", AudioDeviceInfo.TYPE_BUILTIN_SPEAKER to "sdk")
+        val buds = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP to "Galaxy Buds Pro"
+        val cable = AudioDeviceInfo.TYPE_WIRED_HEADSET to "sdk"
+        assertEquals(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, connectedOutputType(phone, "Phone"))
+        assertEquals(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, connectedOutputType(phone + buds, "Galaxy Buds Pro"))
+        assertEquals(AudioDeviceInfo.TYPE_WIRED_HEADSET, connectedOutputType(phone + cable, "Headphones"))
+        // Connected, but the route has another name: the name decides, as before.
+        assertEquals(-1, connectedOutputType(phone + buds, "Living room"))
     }
 }

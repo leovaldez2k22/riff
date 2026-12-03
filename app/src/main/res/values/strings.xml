@@ -341,6 +341,9 @@
     <string name="earlier_queue_restored_paused">Earlier queue restored, paused</string>
     <string name="earlier_searches_deleted">Earlier searches deleted</string>
     <string name="earphones">Earphones</string>
+    <string name="wired_earphones">Wired earphones</string>
+    <string name="laptop">Laptop</string>
+    <string name="tv">TV</string>
     <string name="education">Education</string>
     <string name="episode">Episode</string>
     <string name="export_cancelled_no_file_was_written">Export cancelled. No file was written.</string>
@@ -1235,6 +1238,10 @@
     <string name="switch_get_plus">Get Riff+</string>
     <string name="switch_to_riff">Switch to Riff</string>
     <string name="update_action">Update</string>
+    <string name="update_prompt_installed">You have %1$s.</string>
+    <string name="update_prompt_size">Download: %1$s</string>
+    <string name="update_prompt_later">Later</string>
+    <string name="update_prompt_skip">Skip this version</string>
     <string name="update_install_title">Install %1$s?</string>
     <string name="update_install_body">Downloads %1$s from GitHub and installs it.</string>
     <string name="update_install_metered">You\'re on a metered network, so this may use your data allowance.</string>

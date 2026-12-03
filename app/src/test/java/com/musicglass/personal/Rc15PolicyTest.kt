@@ -36,7 +36,7 @@ class Rc15PolicyTest {
         assertTrue(moodPhotoQuery("Workout").contains("running"));assertTrue(moodPhotoQuery("Focus").contains("library"))
     }
     @Test fun selectedOutputTypeAndProductNameChooseDistinctIcons() {
-        assertEquals(OutputKind.Phone,outputKind(2,"Phone"));assertEquals(OutputKind.Earphones,outputKind(8,"Galaxy Buds Pro"))
+        assertEquals(OutputKind.Phone,outputKind(2,"Phone"));assertEquals(OutputKind.WirelessEarphones,outputKind(8,"Galaxy Buds Pro"))
         assertEquals(OutputKind.Headphones,outputKind(8,"WH-1000XM5"));assertEquals(OutputKind.Speaker,outputKind(8,"JBL Flip 6"))
         assertEquals(OutputKind.Speaker,outputKind(24,"Living room"));assertEquals(OutputKind.Headphones,outputKind(4,"Wired headphones"))
     }

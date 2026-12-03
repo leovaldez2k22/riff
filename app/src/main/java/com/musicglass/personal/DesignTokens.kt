@@ -217,10 +217,6 @@ internal object RiffPlayer {
     val activeDot = 4.dp
     val volumeIcon = 20.dp
     val volumeInset = 8.dp
-    val bottomIcon = 24.dp
-    val pillHeight = 44.dp
-    val pillWidth = 64.dp
-    val deviceName = 11.sp
 }
 
 /** Feature 16: the stats for nerds panel. */

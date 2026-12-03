@@ -23,13 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.Speaker
-import androidx.compose.material.icons.rounded.SpeakerNotes
-import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -219,14 +213,14 @@ internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntR
                 }
             }
             if (link.canProjectToLaptop()) {
-                OutputRow(Icons.Rounded.SpeakerNotes, string(R.string.wifi_sync_project_lyrics), laptop.name, "player_project_lyrics") {
+                OutputRow(PlayerIcons.Lyrics, string(R.string.wifi_sync_project_lyrics), laptop.name, "player_project_lyrics") {
                     onDismiss()
                     onProjectLyrics()
                 }
             }
             SongActionDivider()
         }
-        OutputRow(Icons.Rounded.Smartphone, string(R.string.this_phone), string(R.string.phone_bluetooth_and_headphones), "cast_phone") {
+        OutputRow(PlayerIcons.Phone, string(R.string.this_phone), string(R.string.phone_bluetooth_and_headphones), "cast_phone") {
             if (casting != null) Cast.getSingletonInstance(context).endCurrentSession(true)
             onDismiss()
             if (link?.controllingLaptop == true) link.controlLaptop(false) else onPhoneOutputs()
@@ -237,7 +231,7 @@ internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntR
             modifier = Modifier.padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item))
         routes.forEach { route ->
             val playing = route.isSelected && casting != null
-            OutputRow(if (playing) Icons.Rounded.CastConnected else if (route.deviceType == MediaRouter.RouteInfo.DEVICE_TYPE_TV) Icons.Rounded.Tv else Icons.Rounded.Speaker,
+            OutputRow(if (playing) PlayerIcons.Cast else if (route.deviceType == MediaRouter.RouteInfo.DEVICE_TYPE_TV) PlayerIcons.Tv else PlayerIcons.Speaker,
                 route.name, if (playing) string(R.string.casting_to_x, route.name) else route.description.orEmpty(), "cast_route") {
                 link?.controlLaptop(false)
                 if (!playing) MediaRouter.getInstance(context).selectRoute(route)
@@ -246,7 +240,7 @@ internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntR
         }
         if (routes.isEmpty()) Text(string(R.string.looking_for_speakers), color = White.copy(alpha = .55f), style = RiffMenu.text,
             modifier = Modifier.padding(horizontal = RiffMenu.edge, vertical = RiffSpace.rowGap).testTag("cast_looking"))
-        if (casting != null) OutputRow(Icons.Rounded.CastConnected, string(R.string.stop_casting), casting, "cast_stop") {
+        if (casting != null) OutputRow(PlayerIcons.Cast, string(R.string.stop_casting), casting, "cast_stop") {
             Cast.getSingletonInstance(context).endCurrentSession(true); onDismiss()
         }
     }
@@ -353,7 +347,7 @@ private fun SlideToMoveAudioBar(label: String, pull: Boolean, tag: String, onTri
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                if (pull) Icons.Rounded.Smartphone else Icons.Rounded.ChevronRight,
+                if (pull) PlayerIcons.Phone else Icons.Rounded.ChevronRight,
                 contentDescription = null,
                 tint = if (ready || dragging) androidx.compose.ui.graphics.Color.Black else White,
                 modifier = Modifier.size(RiffMenu.icon),
