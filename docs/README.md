@@ -22,6 +22,8 @@ For people building or changing it:
   - [Wi-Fi sync and remote control plan](wifi-sync-and-remote-plan-2026-11-14.md) (14 November): phone Phases 1 to 4 and the laptop side ship in 0.40.0, shown in every build; the 24 November live test stands for the cross-device checks (owner, 27 November). [Touch remote plan](touch-remote-plan-2026-11-23.md) (23 November): both directions built into the protocol, inactive
   - [Riff+ feature ideas: viability, work and size](riff-plus-feature-viability-2026-11-24.md) (24 November): eight surviving ideas plus appearance; all except plain-English lyric timing (#1) were approved and ship in 0.40.0
   - [Phone plan (moved into 0.40.0 except lyric timing)](phone-plan-after-0.40.0-2026-11-24.md) (24 November, updated 26 November): Phases S, 0, 1, 1b, 2, 3, 5, 6 and 7 (inactive) all ship in 0.40.0; only Phase 4 (plain-English lyric timing) stays out
+  - [Implementation plan for 0.46.0](implementation-plan-0.46.0-2026-12-04.md) (4 December): order, steps and checks for every item, with the log of what is built
+  - [Visual changes and bugs for 0.46.0](misc-fixes-0.46.0-2026-12-03.md): the owner's finalized list, with every design decision and prototype
   - [Misc fixes for 0.40.0](misc-fixes-0.40.0-2026-11-20.md): M1 to M3, closed and approved on 23 November; M3's source is the [mobile bug survey](quality/mobile-bug-survey-2026-11-20.md)
   - [Playback startup speed plan](playback-startup-speed-plan-2026-11-25.md) (25 November): Phases 1–5 implemented for 0.40.0 (including HTTP/3 streaming on Android 12+)
   - [Android 11 support handoff](handoff-android-11-2026-11-06.md) (6 November, updated 25–26 November): API 30 support back in 0.40.0, emulator lanes passing on API 30, 31, 33 and 36 for both editions
