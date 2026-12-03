@@ -488,7 +488,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     queue.playProviderStream(player,args,request,ticket) {staleSession(args)}
                 }
             }
-        }).setSessionActivity(sessionActivity).build()
+        }).setSessionActivity(sessionActivity).setBitmapLoader(SessionArtwork(this,serviceScope).also {it.attach(player)}).build()
         restoreSleepTimerAfterRestart()
         // The newest of this owner's queue and the on-device queue, read off the main thread once older
         // state has been moved. A queue from before owners existed is never loaded here.
