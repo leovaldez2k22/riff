@@ -23,9 +23,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -42,7 +44,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Density
 import coil3.compose.AsyncImage
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** The colours of one time of day: the wall, and the sky from the top down. */
@@ -84,11 +90,14 @@ private fun DrawScope.stars(high: Float, light: Float) {
 /** The wall of the building: fine rows of brick, darker at both sides. [first]: the top floor has no ledge over it. */
 internal fun Modifier.radioWall(wall: Color, first: Boolean): Modifier = drawWithCache {
     val sides = Brush.horizontalGradient(0f to Color.Black.copy(alpha = .3f), .09f to Color.Transparent, .91f to Color.Transparent, 1f to Color.Black.copy(alpha = .3f))
-    val step = RiffRadio.dust.toPx(); val ledge = RiffRadio.floorEdge.toPx(); val ledgeInk = lerp(wall, Color.White, .22f)
+    // The rows of brick are one small picture, repeated: drawn one by one they were most of what this page draws.
+    val step = RiffRadio.dust.roundToPx().coerceAtLeast(2); val row = ImageBitmap(1, step)
+    androidx.compose.ui.graphics.Canvas(row).drawRect(0f, 0f, 1f, density, Paint().apply { color = Color.White.copy(alpha = .022f) })
+    val bricks = ShaderBrush(ImageShader(row, TileMode.Repeated, TileMode.Repeated)); val ledge = RiffRadio.floorEdge.toPx(); val ledgeInk = lerp(wall, Color.White, .22f)
     val under = Brush.verticalGradient(listOf(Color.Black.copy(alpha = .35f), Color.Transparent), ledge, ledge * 2.4f)
     onDrawBehind {
         drawRect(wall); drawRect(sides)
-        var y = step; while (y < size.height) { drawRect(Color.White.copy(alpha = .022f), Offset(0f, y), Size(size.width, density)); y += step }
+        drawRect(bricks, Offset(0f, step.toFloat()), Size(size.width, (size.height - step).coerceAtLeast(0f)))
         if (!first) { drawRect(under, Offset(0f, ledge), Size(size.width, ledge * 1.4f)); drawRect(ledgeInk, size = Size(size.width, ledge)) }
     }
 }
@@ -140,8 +149,8 @@ internal fun Modifier.radioWall(wall: Color, first: Boolean): Modifier = drawWit
     Column(Modifier.clickable(role = Role.Button) { uiHaptic(); rooms.from(key); onOpen(station) }.semantics { contentDescription = spoken }.testTag("radio_window")) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(RiffRadio.frame).onGloballyPositioned { rooms.windowAt(key, it) }
             .windowFrame({ if (playing) Pink else glow.value }, playing, on::value)) {
-            AsyncImage(if (large) station.middle else station.small, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = RiffRadio.corner, topEnd = RiffRadio.corner))
-                .graphicsLayer { alpha = on.value }.drawWithContent { drawContent(); drawRect(RiffRadio.night.copy(alpha = windowDim(station.listeners))) })
+            AsyncImage(if (large) station.middle else station.small, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(GlassTop)
+                .graphicsLayer { alpha = on.value }, colorFilter = remember(station.listeners) { ColorFilter.tint(RiffRadio.night.copy(alpha = windowDim(station.listeners)), BlendMode.SrcOver) })
             Spacer(Modifier.matchParentSize().windowBars(if (large) 3 else 2))
         }
         Sill(wall)
@@ -168,13 +177,43 @@ private const val FIRST_LIGHT_MS = 80L; private const val ALL_LIT_MS = 1100
 @Composable private fun Sill(wall: Color) = Spacer(Modifier.fillMaxWidth().height(RiffRadio.sill).drawBehind { val out = RiffRadio.sill.toPx()
     drawRect(Color.Black.copy(alpha = .28f), Offset(-out, out * .7f), Size(size.width + 2 * out, out)); drawRect(lerp(wall, Color.White, .32f), Offset(-out, 0f), Size(size.width + 2 * out, out)) })
 
+/** Round at the top only. The outline is round all over and goes on below the picture: one that is round in places is cut with a mask, which is slow. */
+private val GlassTop = object : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+    val r = with(density) { RiffRadio.corner.toPx() }; return Outline.Rounded(RoundRect(0f, 0f, size.width, size.height + r, CornerRadius(r))) } }
+
 /** The frame, and the light that falls on the wall around it. */
 private fun Modifier.windowFrame(light: () -> Color, playing: Boolean, on: () -> Float): Modifier = drawWithCache {
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); val f = RiffRadio.frame.toPx(); val corner = RiffRadio.corner.toPx() + f
+    val f = RiffRadio.frame.toPx(); val corner = CornerRadius(RiffRadio.corner.toPx() + f); val glow = WindowGlow.of(RiffRadio.glow.toPx() * (if (playing) 1.2f else 1f), corner.x)
+    val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG); val frame = Size(size.width + 2 * f, size.height + 2 * f)
     onDrawBehind {
-        drawIntoCanvas { paint.color = RiffRadio.frameInk.toArgb(); paint.setShadowLayer(RiffRadio.glow.toPx() * (if (playing) 1.2f else 1f), 0f, 0f, light().copy(alpha = (if (playing) .6f else .52f) * on()).toArgb())
-            it.nativeCanvas.drawRoundRect(-f, -f, size.width + f, size.height + f, corner, corner, paint) }
-        if (playing) drawRoundRect(Pink, Offset(-f, -f), Size(size.width + 2 * f, size.height + 2 * f), CornerRadius(corner))
+        paint.color = light().copy(alpha = (if (playing) .6f else .52f) * on()).toArgb()
+        drawIntoCanvas { glow.draw(it.nativeCanvas, -f, -f, frame.width, frame.height, paint) }
+        drawRoundRect(if (playing) Pink else RiffRadio.frameInk, Offset(-f, -f), frame, corner)
+    }
+}
+/**
+ * The blurred edge of a round rectangle, made once for every window and coloured when it is drawn. As a shadow of each window it was blurred
+ * again in every frame, which took half of what this page draws. Kept small, since it is soft: its corners are drawn as they are, its sides pulled long.
+ */
+internal class WindowGlow(radius: Float, corner: Float) {
+    private val sigma = radius * .57735f + .5f
+    /** How far it reaches out of the rectangle and into it, in pixels of the screen. */
+    val out = ceil(sigma * 3 / SHRINK).toInt() * SHRINK; private val into = ceil(sigma * 2.4f / SHRINK).toInt() * SHRINK
+    private val o = out / SHRINK; private val part = (out + into) / SHRINK; private val side = part * 2 + 1
+    val picture: android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ALPHA_8).also {
+        android.graphics.Canvas(it).drawRoundRect(o.toFloat(), o.toFloat(), (side - o).toFloat(), (side - o).toFloat(), corner / SHRINK, corner / SHRINK,
+            android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { maskFilter = android.graphics.BlurMaskFilter(radius / SHRINK, android.graphics.BlurMaskFilter.Blur.NORMAL) }) }
+    private val from = android.graphics.Rect(); private val to = android.graphics.Rect()
+    fun draw(canvas: android.graphics.Canvas, x: Float, y: Float, width: Float, height: Float, paint: android.graphics.Paint) {
+        val w = minOf(into, (width / 2).toInt()); val h = minOf(into, (height / 2).toInt())
+        val xs = intArrayOf(x.roundToInt() - out, x.roundToInt() + w, (x + width).roundToInt() - w, (x + width).roundToInt() + out); val ys = intArrayOf(y.roundToInt() - out, y.roundToInt() + h, (y + height).roundToInt() - h, (y + height).roundToInt() + out)
+        val u = intArrayOf(0, o + w / SHRINK, side - o - w / SHRINK, side); val v = intArrayOf(0, o + h / SHRINK, side - o - h / SHRINK, side)
+        for (row in 0..2) for (column in 0..2) if (row != 1 || column != 1) { // The middle lies under the frame.
+            from.set(u[column], v[row], u[column + 1], v[row + 1]); to.set(xs[column], ys[row], xs[column + 1], ys[row + 1]); if (!to.isEmpty) canvas.drawBitmap(picture, from, to, paint) }
+    }
+    companion object {
+        private const val SHRINK = 4; private val made = HashMap<Pair<Float, Float>, WindowGlow>()
+        fun of(radius: Float, corner: Float): WindowGlow { if (made.size > 4) made.clear(); return made.getOrPut(radius to corner) { WindowGlow(radius, corner) } }
     }
 }
 private fun Modifier.windowBars(panes: Int = 2): Modifier = drawWithContent { drawContent(); val w = RiffRadio.bars.toPx()

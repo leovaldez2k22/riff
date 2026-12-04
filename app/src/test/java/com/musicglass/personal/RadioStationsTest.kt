@@ -48,6 +48,11 @@ class RadioStationsTest {
     @Test fun theListIsOfTenKindsEachChannelOnce() {
         assertEquals(radioCategories, radioChannels.map { it.category }.distinct().sortedBy(radioCategories::indexOf)); assertEquals(radioChannels.size, radioChannels.map { it.handle.lowercase() }.toSet().size)
     }
+    /** Asked by its id, a channel answers in an eighth of its page. */
+    @Test fun eachChannelCanBeAskedByItsId() {
+        assertEquals(radioChannels.size, radioChannels.map { it.id }.filter { Regex("UC[A-Za-z0-9_-]{22}").matches(it) }.toSet().size)
+        assertTrue(channelStreamsBody("UCSJ4gkVC6NrvII8umztf0Ow").toString().startsWith("{\"browseId\":\"UCSJ4gkVC6NrvII8umztf0Ow\",\"params\""))
+    }
     @Test fun aFloorKnowsWhoIsOffAir() {
         val channels = listOf(lofiGirl, radioChannels.first { it.handle == "CollegeMusic" }, noise)
         val floors = radioFloors(mapOf("LofiGirl" to radioStations(listOf(card("lofi", 12)), lofiGirl), "CollegeMusic" to emptyList()), emptyList(), "Yours", channels)

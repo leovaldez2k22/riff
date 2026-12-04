@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -94,7 +95,8 @@ internal fun encoreFactWords(fact: EncoreFact, range: EncoreRange, today: LocalD
     val night = fact is EncoreFact.Late || (fact as? EncoreFact.Kind)?.personality == EncorePersonality.NightOwl; val morning = (fact as? EncoreFact.Kind)?.personality == EncorePersonality.EarlyBird
     val url = fact.song?.artwork; val tone = pageTone(rememberArtworkTargetColorState(url).value)
     val ground = when { night -> NIGHT; morning -> MORNING; else -> Brush.linearGradient(listOf(lerp(tone, Color.White, .14f), lerp(tone, Color.Black, .2f))) }; val shape = RoundedCornerShape(RiffEncorePage.factCorner)
-    BoxWithConstraints(Modifier.fillMaxWidth().height(high).shadow(RiffSpace.item, shape).background(ground).clickable(enabled = fact.song != null, role = Role.Button, onClick = onOpen).testTag("encore_fact_$place")) {
+    // Kept as one picture while it slides: the covers on it, each turned and with a shadow, are too much to draw again in every frame.
+    BoxWithConstraints(Modifier.fillMaxWidth().height(high).shadow(RiffSpace.item, shape).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.background(ground).clickable(enabled = fact.song != null, role = Role.Button, onClick = onOpen).testTag("encore_fact_$place")) {
         val wide = maxWidth; val k = min(wide.value / 353f, 1.25f)
         if (near) Box(Modifier.fillMaxWidth().height(RiffEncorePage.factStage)) { if (night) Light(MOON, .5f, k) else if (morning) Light(SUN, .7f, k); Stage(fact, k, wide) }
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = RiffEncorePage.factEdge, vertical = RiffSpace.section), Alignment.BottomStart) { Text(words, color = White, style = RiffEncorePage.says, maxLines = 4, overflow = TextOverflow.Ellipsis) }
