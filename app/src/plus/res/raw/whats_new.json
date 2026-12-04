@@ -1,25 +1,30 @@
 {
-  "version": 38,
+  "version": 39,
   "cards": [
     {
-      "title": "One-tap Wi-Fi sync",
-      "body": "Tap your PC in Devices to connect with a 4-digit check code and one click on Allow, with no 8-digit code to type.",
-      "action": "settings"
-    },
-    {
-      "title": "Smoother everywhere",
-      "body": "Faster scrolling, smoother player transitions, lighter lyrics blur at 120 Hz and quicker artwork thumbnails across Home and Library.",
-      "action": "player"
-    },
-    {
-      "title": "Lighter Riff+ audio and startup",
-      "body": "Faster cold starts, fluid custom accent wheel dragging, lower memory use when Sing is off and lighter Night mode and 3D sound processing.",
-      "action": "settings"
-    },
-    {
-      "title": "Pinned covers sync cleanly",
-      "body": "Speed Dial songs pinned on your phone now keep their thumbnails when synced to Riff on Windows.",
+      "title": "Pages made of covers",
+      "body": "Home, Library, Search and artist pages are new. Each page takes its colour from the cover in front, and your library is a field of covers you can drag.",
       "action": ""
+    },
+    {
+      "title": "Encore, as a heap",
+      "body": "Everything you played lies in a heap, as large as the time you spent with it. Pick covers up, throw them, or tilt the phone.",
+      "action": "encore"
+    },
+    {
+      "title": "Radio and Podcasts",
+      "body": "Radio is a building of lit windows with Listen and Watch. Podcasts have their own player, and Riff remembers where you stopped.",
+      "action": ""
+    },
+    {
+      "title": "Eight new widgets",
+      "body": "Small, Bar, Cover, Player, Up next, Ring, Speed dial and Encore, in the colour of the song. Find them in Settings under Widgets.",
+      "action": "settings"
+    },
+    {
+      "title": "A queue that tells the time",
+      "body": "The next songs are the largest, and each says when it starts. Hold one to move it, swipe to remove it.",
+      "action": "player"
     }
   ]
 }
