@@ -2,6 +2,15 @@
 
 Newest first. Release candidates before 0.9.0-rc16 were recorded only in the README; their text is kept here unchanged. Detailed implementation and verification records are in `docs/`.
 
+## 0.46.0 (code 39) — not published
+
+Draft release notes: `docs/release-notes-0.46.0.md`. Phone only; the same certificate as 0.45.0.
+
+- New pages: Home, Library, Search, artist, See all, Radio, Podcasts with a player for episodes, and Encore. New queue, eight new widgets and Toybox, the story of the year.
+- New player icons, and an update window on Home in place of the bar at the bottom.
+- Fixed: See all closed Riff on a repeated record; stale glass on Android 12; the notification's cover came late; Riff closed when it was opened after a widget had started it; live stations began hours behind and loaded video nobody watched.
+- What was checked, and what was not: the log in `docs/implementation-plan-0.46.0-2026-12-04.md`.
+
 ## 0.45.0 (code 38) — published 1 December 2026
 
 Release notes: `docs/release-notes-0.45.0.md`. Android 11 or later and Windows 10 22H2 or later, the same certificate as 0.40.0. Riff and Riff+ install over 0.40.0; Riff for Windows installs over 0.40.0.
