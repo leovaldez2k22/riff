@@ -112,7 +112,7 @@ internal fun widgetCover(preset: Int, room: WidgetRoom): Pair<Int, Int> {
     return when (preset) {
         WIDGET_SMALL -> minOf(h, maxOf(w - 62, w / 3)) to h
         WIDGET_BAR -> minOf(h, w * 2 / 5) to h
-        WIDGET_COVER -> w to minOf(w, maxOf(h - COVER_WORDS, h * 2 / 5))
+        WIDGET_COVER -> w to minOf(w * 3 / 2, maxOf(h - COVER_WORDS, h * 2 / 5))
         WIDGET_PLAYER -> minOf(h, maxOf(w - PLAYER_BUTTONS, w / 3)) to h
         WIDGET_UP_NEXT -> (if (upNextList(room)) minOf(158, w * 9 / 20) else minOf(h - 20, w * 9 / 20)).let { it to it }
         else -> minOf(w, h - RING_BUTTONS).coerceAtLeast(60).let { it to it }

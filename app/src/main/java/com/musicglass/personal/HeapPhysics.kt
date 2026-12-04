@@ -190,7 +190,7 @@ internal fun heapCount(width: Float, height: Float, balls: Boolean) = minOf(if (
 internal fun heapSizes(time: List<Long>, width: Float, height: Float, balls: Boolean): List<Float> {
     if (time.isEmpty()) return emptyList()
     val first = time.first().coerceAtLeast(1); val most = (width * .45f).coerceIn(120f, 190f); val share = if (balls) .8f else 1f; val want = width * height * (if (balls) .6f else .56f) * (height / 375f).coerceIn(.8f, 1f)
-    fun size(k: Float, ms: Long) = (k * sqrt(ms.coerceAtLeast(0).toFloat() / first)).coerceIn(HEAP_LEAST, most)
+    fun size(k: Float, ms: Long) = (k * sqrt(ms.coerceAtLeast(1).toFloat() / first)).coerceIn(HEAP_LEAST, most)
     var low = 1f; var high = 400f
     repeat(26) { val k = (low + high) / 2; if (time.sumOf { (size(k, it) * size(k, it) * share).toDouble() } < want) low = k else high = k }
     return time.map { size(low, it) }

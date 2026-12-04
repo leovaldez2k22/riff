@@ -110,7 +110,7 @@ private fun encoreCoverSizes(time: List<Long>, floor: EncoreFloor): List<Float> 
     val most = if (floor.height < ENCORE_LOW && floor.y == 0f) minOf(floor.width * .56f, floor.height * .72f) else minOf(floor.width * .5f, floor.height * .62f)
     val least = minOf(if (floor.height < ENCORE_LOW) 34f else 50f, most); val first = time.first().coerceAtLeast(1)
     val want = floor.width * floor.height * .78f; var low = 1f; var high = 400f
-    fun size(k: Float, ms: Long) = (k * kotlin.math.sqrt(ms.coerceAtLeast(0).toFloat() / first)).coerceIn(least, most)
+    fun size(k: Float, ms: Long) = (k * kotlin.math.sqrt(ms.coerceAtLeast(1).toFloat() / first)).coerceIn(least, most)
     repeat(24) { val k = (low + high) / 2; if (time.sumOf { (size(k, it) * size(k, it)).toDouble() } < want) low = k else high = k }
     return time.map { size(low, it) }
 }
