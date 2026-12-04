@@ -10,6 +10,7 @@ Draft release notes: `docs/release-notes-0.46.0.md`. Phone only; the same certif
 - New player icons, and an update window on Home in place of the bar at the bottom.
 - Fixed: See all closed Riff on a repeated record; stale glass on Android 12; the notification's cover came late; Riff closed when it was opened after a widget had started it; live stations began hours behind and loaded video nobody watched.
 - Fixed: the low-tick vibration closed Riff on Android 11 (pause, select, refuse); songs that YouTube Music marks as podcast episodes are songs when they name an artist and no show.
+- Fixed: live stations failed on about half of the starts (YouTube's `tcl` player build). Opening Radio loads about 2 MB instead of 11.
 - What was checked, and what was not: the log in `docs/implementation-plan-0.46.0-2026-12-04.md`.
 
 ## 0.45.0 (code 38) — published 1 December 2026

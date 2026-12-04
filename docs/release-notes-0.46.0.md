@@ -32,10 +32,11 @@
 - The notification shows the next song's cover with its title, sharper and without black bars, and a download's cover offline.
 - Riff no longer closes when it is opened after a widget started it.
 - Live stations start at the live moment; they could start hours behind.
+- Live stations no longer fail at random with "could not be reached". YouTube hands out its player in two builds, and Riff could read only one of them. This was in 0.45.0 as well.
 - Phones older than Android 13 showed a speaker as the icon for themselves.
 
 ## Known limits
 
-- Not yet checked on a real phone: see the [plan's log](implementation-plan-0.46.0-2026-12-04.md) for what each part still needs.
+- Checked on one phone, signed out; signed-in pages with real data still need a look: see the [plan's log](implementation-plan-0.46.0-2026-12-04.md) for what each part still needs.
 - The notification that kept the old cover on one Android 12 phone could not be made to happen here, so that fix is not proven.
 - The limits listed for [0.45.0](release-notes-0.45.0.md) still apply, except where this page changes them.
