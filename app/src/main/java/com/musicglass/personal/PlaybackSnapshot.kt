@@ -95,7 +95,9 @@ internal fun decodePlaybackSnapshotDetailed(text: String, checkpoint: QueueCheck
         require(!id.startsWith("local:") || local!=null)
         SavedQueueItem(id,str("title").orEmpty().take(MAX_TEXT),str("artist").orEmpty().take(MAX_TEXT),
             validProviderArtworkUrl(str("art")),str("album").orEmpty().take(MAX_TEXT),str("artistId")?.takeIf(CATALOG_ID::matches),str("albumId")?.takeIf(CATALOG_ID::matches),
-            q["live"]?.jsonPrimitive?.booleanOrNull==true,local,q["music"]?.jsonPrimitive?.booleanOrNull?:true,
+            q["live"]?.jsonPrimitive?.booleanOrNull==true,local,
+            // Up to 0.45.0 a song that its label also put into a podcast was saved as an episode. It names its artist; an episode names its show, or neither.
+            q["music"]?.jsonPrimitive?.booleanOrNull?:true || q["live"]?.jsonPrimitive?.booleanOrNull!=true && str("artistId")?.startsWith("UC")==true && str("albumId")==null,
             q["ms"]?.jsonPrimitive?.longOrNull?.takeIf {it in 1..MAX_SAVED_DURATION_MS}?:0,q["auto"]?.jsonPrimitive?.booleanOrNull==true)
     }}.getOrNull()?:return SnapshotDecode.Invalid("item")
     if(queue.isEmpty()) return SnapshotDecode.Invalid("empty")

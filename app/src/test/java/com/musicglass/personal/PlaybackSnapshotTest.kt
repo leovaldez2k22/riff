@@ -5,6 +5,13 @@ import org.junit.Test
 
 class PlaybackSnapshotTest {
     private val queue=(0..6).map {SavedQueueItem("yt:abcdefghij$it","Track $it","Artist",album="Album",albumId="MPRE_album")}
+    @Test fun aSongThatWasSavedAsAnEpisodeIsASongAgain() {
+        fun read(item:SavedQueueItem)=decodePlaybackSnapshot(encodePlaybackSnapshot(PlaybackSnapshot(listOf(item),0,0)))!!.queue.single().music
+        val saved=SavedQueueItem("yt:aaaaaaaaaaa","Title","Name",music=false)
+        assertEquals(true,read(saved.copy(artistId="UCaaaaaaaaaaaaaaaaaaaaaa")))
+        assertEquals(false,read(saved));assertEquals(false,read(saved.copy(artistId="UCaaaaaaaaaaaaaaaaaaaaaa",albumId="MPSPPLaaaaaaaa")))
+        assertEquals(false,read(saved.copy(artistId="UCaaaaaaaaaaaaaaaaaaaaaa",live=true)))
+    }
     @Test fun fourthAlbumSongKeepsPreviousAndFollowingSongsInOrder() {
         val saved=PlaybackSnapshot(queue,3,41234,true,2)
         assertEquals(saved,decodePlaybackSnapshot(encodePlaybackSnapshot(saved)))
