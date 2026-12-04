@@ -1542,4 +1542,13 @@
     <string name="records">Records</string>
     <string name="top_songs">Top songs</string>
     <string name="x_radio">%1$s radio</string>
+    <string name="latest">Latest</string>
+    <string name="most_popular">Most popular</string>
+    <string name="order_colour">Colour</string>
+    <string name="order_newest">Newest</string>
+    <string name="order_popular">Popular</string>
+    <string name="order_title">A to Z</string>
+    <string name="show_as_field">Show as a field</string>
+    <string name="show_as_posters">Show as posters</string>
+    <string name="x_most_popular">%1$s most popular</string>
 </resources>

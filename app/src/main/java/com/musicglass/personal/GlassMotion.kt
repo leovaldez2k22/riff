@@ -107,6 +107,10 @@ internal object GlassMotion {
     /** Settings tiles come in one after another, this far apart. */
     /** Something thrown along a row by a finger: it goes on and settles on a place. */
     fun <T> thrown(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else spring(dampingRatio = .87f, stiffness = 190f)
+    /** A field of covers that comes to rest on one of them. */
+    fun <T> drifts(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else spring(dampingRatio = .91f, stiffness = 120f)
+    /** The same field opening from its middle. */
+    fun <T> unfolds(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else tween((900 * policy.scale).toInt(), easing = calmEasing)
     /** Bars that grow in one after the other. */
     fun <T> grown(place: Int, policy: MotionPolicy): FiniteAnimationSpec<T> =
         if (policy.reduced) snap() else tween((ambientMs * policy.scale).toInt(), (place * staggerMs * 2 * policy.scale).toInt(), calmEasing)

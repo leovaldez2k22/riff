@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -230,6 +231,13 @@ abstract class AccessibilitySweepCases {
         val page = catalogPage(kotlinx.serialization.json.Json.parseToJsonElement(requireNotNull(javaClass.getResourceAsStream("/quality/artists/abba.json")).reader().readText()))
         clean { ArtistPage(ShellModel(), 0.dp, "UCfixture", page, p, player.gateway, {}) }
     }
+    private fun wall(posters: Boolean) {
+        val page = catalogPage(kotlinx.serialization.json.Json.parseToJsonElement(requireNotNull(javaClass.getResourceAsStream("/quality/artists/disc.json")).reader().readText()))
+        clean { RecordWallPage(Route.ArtistShelf("MPADsweep$posters", "x", "Albums · ABBA"), 0.dp, 0, RecordDetails { Result.success(page) }, null, false, { Result.success(page) }, {}, {}, { _, _ -> }) }
+        if (posters) { compose.onNode(androidx.compose.ui.test.hasTestTag("artist_shelf_view")).performClick(); everywhere() }
+    }
+    @Test fun recordField() = wall(false)
+    @Test fun recordPosters() = wall(true)
     @Test fun player() {
         val p = provider()
         clean { NowPlayingPanel(player.gateway, LocalCollections(context), p, onClose = {}, onSwipeDrag = { _, _ -> }, onSwipeRelease = {},
