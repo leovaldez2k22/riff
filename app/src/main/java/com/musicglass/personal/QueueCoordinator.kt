@@ -463,6 +463,15 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         }
     }
 
+    /** 0.46.0: autoplay's song [entry] now stands among the user's own, so "New ones" leaves it alone and the page lists it as theirs. */
+    fun choose(player: Player, entry: String) {
+        val index = (player.currentMediaItemIndex + 1 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).entryId() == entry } ?: return
+        if (!autoEntries.remove(entry)) return
+        val item = player.getMediaItemAt(index)
+        val extras = Bundle(item.mediaMetadata.extras ?: Bundle.EMPTY).apply { putBoolean(AUTOMATIC, false) }
+        player.replaceMediaItem(index, item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build())
+    }
+
     /**
      * Owner, 13 Nov: the queue's refresh button. The songs autoplay added after the one playing go; the ones the user
      * chose stay where they are. A fresh batch follows, seeded by the song playing now. Songs taken out stay in

@@ -56,7 +56,8 @@ POSITION_READS = (re.compile(r"\.positionMs\b(?!\s*=[^=])"), re.compile(r"\.posi
 SIZE_CEILING = 700
 MEASURES = Path(__file__).with_name("static_checks_measures.json")
 RAW_MEASURE = re.compile(r"(?<![\w.])\d+(?:\.\d+)?f?\.(?:dp|sp)\b")
-TOKEN_FILE = "DesignTokens.kt"
+# PageTokens.kt holds the sizes of the pages added in 0.46.0: DesignTokens.kt is near the size ceiling.
+TOKEN_FILES = ("DesignTokens.kt", "PageTokens.kt")
 SHOWN_LITERAL = re.compile(r'(?:\bText\(|\b(?:contentDescription|stateDescription|paneTitle)\s*=\s*|\.setContent(?:Title|Text)\(|\bonNotice\(|\bToast\.makeText\([^,]+,)\s*"((?:[^"\\$]|\\.|\$\{(?:[^{}"]|"(?:[^"\\]|\\.)*"|\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*\})*\}|\$)*)"')
 TEMPLATE = re.compile(r"\$\{(?:[^{}\"]|\"(?:[^\"\\]|\\.)*\"|\{(?:[^{}\"]|\"(?:[^\"\\]|\\.)*\")*\})*\}|\$\w+|\\u[0-9A-Fa-f]{4}|\\.")
 WORD = re.compile(r"[^\W\d_]{2,}")
@@ -211,7 +212,7 @@ def check(path, findings, suspending):
                 findings.site("lifecycle", path, n, lines[n - 1], "collect with collectAsStateWithLifecycle so a stopped screen stops collecting")
             if any(pattern.search(line) for pattern in POSITION_READS):
                 findings.site("position", path, n, lines[n - 1], "a per-frame value is read here")
-        if findings.measures is not None and path.name != TOKEN_FILE:
+        if findings.measures is not None and path.name not in TOKEN_FILES:
             count = len(RAW_MEASURE.findall(code))
             allowed = findings.measures.get(path.name, 0)
             if count:

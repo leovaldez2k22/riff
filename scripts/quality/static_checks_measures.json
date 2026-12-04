@@ -1,7 +1,7 @@
 {
  "_note": "Raw dp and sp measures still written in each screen file. See the measures rule in static_checks.py. Counts only go down.",
  "AccountScreen.kt": 20,
- "AudioOutputControls.kt": 8,
+ "AudioOutputControls.kt": 3,
  "CapsuleSlider.kt": 1,
  "CatalogScreens.kt": 24,
  "CollectionTools.kt": 8,
@@ -12,7 +12,6 @@
  "GlassCategoryChip.kt": 5,
  "HomeFeed.kt": 59,
  "ImmersiveCollection.kt": 45,
- "InlineQueue.kt": 32,
  "LibraryHistoryScreens.kt": 24,
  "LibraryShortcuts.kt": 14,
  "LocalDataTransferScreen.kt": 22,
