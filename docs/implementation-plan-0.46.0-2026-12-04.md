@@ -481,6 +481,8 @@ Add a row for each finished item: what was built, what differs from the plan and
 | 4 Dec | 12 Queue | 3204f03a | Built: covers by how soon a song plays, start times, the song's own colour, history, hold or handle to drag, swipe to remove with Undo, Autoplay under its own heading. 13 new tests, both editions; checked on Android 16 at 393 x 873, 360 x 640, landscape and 200% text beside the prototype | TalkBack by ear, a real phone's frame times and glass |
 | 4 Dec | 3 Artist page | af48b289 | New page for every "UC…" link (`ArtistPage.kt`, `ArtistSongs.kt`, `RecordShelf.kt`); data read from YouTube's own answers (`ProviderCardFacts.kt`, fixtures of five artists). Focused tests pass in Riff and Riff+. Seen beside the prototype on Android 16 with Tame Impala, ABBA and Rock Burwell, at 360 x 640 with 200% text and in landscape. Two faults found and fixed: the hidden sleeve took the taps of the record's songs; sharp covers came back as "soft" ones. | Signed in; Android 11 and 12; frame times on a phone; a record playing (disc out and turning) seen only in tests |
 | 4 Dec | 4 "See all" | e0b6073b | Drift (a field of covers to drag) and a wall of posters, kinds, four orders, the lifted record. Focused tests pass in Riff and Riff+; seen on Android 16 with ABBA's 17 albums and 10 singles at 393 x 873, 360 x 640, 200% text and landscape, beside the prototype; offline page seen | Frame times with about 300 records, the glass on a phone, Android 11 and 12, signed-in "UC…" links |
+| 4 Dec | 8 Library | f95cbcfc | A field of covers to drag (or a list), kinds, orders, History, Downloads and On this phone always in view, Encore's card, playlists on this phone, shuffle. `LibraryPage.kt`, `LibraryField.kt`, `LibraryList.kt`, `LibraryItems.kt`. Focused tests pass in Riff and Riff+. Seen on Android 16 with 49 sample items beside the prototype at 393 x 873, 360 x 640, 200% text and landscape, and signed out in the real app | Signed in with the owner's library; frame times with 300 to 2,000 items; Android 11 and 12 |
+| 4 Dec | 10 Search | f95cbcfc | The field at the bottom, the best match as a cover that grows, what shares its name, shelves by kind, recent finds with pictures, lyrics lines. `SearchPage.kt`, `SearchDock.kt`, `SearchBest.kt`, `SearchResults.kt`, `SearchRecent.kt`. Focused tests pass in Riff; six screen baselines recorded again and looked at. Seen on Android 16 with real answers (hello, tame impala, currents, brat) at 393 x 873, 360 x 640, 200% text and landscape | Signed in; voice search by speaking; a real phone's typing speed; Android 11 and 12 |
 
 ### Decisions made during the night of 4 December
 
@@ -516,3 +518,18 @@ The owner left every decision of this plan to the build. Each one that a reader 
 | 26 | 4 See all | Colour sorts the records already loaded and loads no more | Each needs its cover; loading hundreds would cost time and data |
 | 27 | 4 See all | The lifted record rises in a dialog instead of flying from its tile | Simple and steady; back, TalkBack and large text work by themselves |
 | 28 | 4 See all | View and order are remembered for the same artist while the app runs | Enough for going back and forth, nothing to store |
+| 29 | 8 Library | Liked songs is first in Playlists; in All it keeps YouTube's place, or the fifth | The order of All is what was used last, and Liked songs should not push it down |
+| 30 | 8 Library | "Playlists on this phone" is a card of its own after Liked songs | They are not YouTube's, so they cannot stand among them |
+| 31 | 8 Library | A phone on its side always shows the list, with the head in it | The field has no room there |
+| 32 | 8 Library | Signed out, All shows songs saved on this phone, playlists on this phone and the sign-in button | There is nothing else to show |
+| 33 | 8 Library | The History filter is gone; the History button opens the history page | Two ways to the same thing |
+| 34 | 8 Library | Shuffle of Liked songs takes the whole list, up to 2,000 songs | Shuffling only what is loaded repeats the same songs |
+| 35 | 8 Library | With text over 130% the three buttons scroll sideways and list names get two lines | They were cut |
+| 36 | 10 Search | A search is kept only when the typing ends or something is opened | Half-typed words filled the history |
+| 37 | 10 Search | A tap on a suggestion puts it in the field, and its results follow with the keyboard open | As in the prototype; it replaces the arrow |
+| 38 | 10 Search | "Also called X" appears when two artists share the first result's name | With one there is nothing to tell apart |
+| 39 | 10 Search | Finds with pictures stay on this phone and are not synced | Only the words are in the sync format; changing it would break 0.45.0 on the other side |
+| 40 | 10 Search | Where YouTube names no album, a row shows the plays ("2M plays") | Answers for every kind often leave the album out; the prototype's lengths are not sent there |
+| 41 | 10 Search | Live results are in the Videos shelf | There is no kind of their own in YouTube's answer |
+| 42 | 10 Search | The shade behind the tab bar is not drawn over the keyboard | It made the field grey while typing |
+| 43 | all pages | A black cover gives a dark grey page, not a black one | Buttons were invisible on black |
