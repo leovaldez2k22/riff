@@ -127,7 +127,7 @@ import kotlinx.coroutines.launch
             sections.similar?.let { shelf -> item("similar") { Column(Modifier.padding(top = RiffArtist.section)) {
                 PageHeading(shelf.title)
                 LazyRow(contentPadding = PaddingValues(horizontal = RiffArtist.edge), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) { itemsIndexed(shelf.cards, key = { i, c -> "$i:${c.key()}" }) { _, card ->
-                    Column(Modifier.width(RiffArtist.fan).cardPeek(card, RiffArtist.smallCorner) { open(card) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.width(RiffArtist.fan).cardPeek(card, RiffArtist.smallCorner) { open(card) }.padding(bottom = RiffSpace.rowGap), horizontalAlignment = Alignment.CenterHorizontally) {
                         CatalogArtwork(card.artworkUrl, card.key(), Modifier.size(RiffArtist.fan).clip(CircleShape))
                         Text(card.title, color = White, style = RiffArtist.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = RiffSpace.item))
                         Text(card.facts?.count ?: card.subtitle, color = PageColour.dim, style = RiffArtist.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -201,7 +201,7 @@ internal fun barShown(item: Int, offset: Int, hero: Float, bar: Float): Float = 
         }
         if (shelf.cards.size > 1) LazyRow(Modifier.padding(top = RiffSpace.block), contentPadding = PaddingValues(horizontal = RiffArtist.edge), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
             itemsIndexed(shelf.cards.drop(1), key = { i, c -> "$i:${c.key()}" }) { _, card ->
-                Column(Modifier.width(RiffArtist.video).cardPeek(card, RiffArtist.smallCorner) { onOpen(card) }) {
+                Column(Modifier.width(RiffArtist.video).cardPeek(card, RiffArtist.smallCorner) { onOpen(card) }.padding(bottom = RiffSpace.rowGap)) {
                     CatalogArtwork(card.artworkUrl, card.key(), Modifier.fillMaxWidth().aspectRatio(WIDE).clip(RoundedCornerShape(RiffArtist.smallCorner)))
                     Text(card.title, color = White, style = RiffArtist.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = RiffSpace.item))
                     Text(card.facts?.count ?: card.subtitle, color = PageColour.dim, style = RiffArtist.small, maxLines = 1, overflow = TextOverflow.Ellipsis)

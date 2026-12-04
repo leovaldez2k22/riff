@@ -14,7 +14,7 @@ class FeaturePolicyTest {
     }
     @Test fun forgottenFavouritesAreImmediatelyAfterQuickPicks() {
         val names=listOf("Forgotten favourites","Trending","Quick picks","Albums for you")
-        assertEquals(listOf("Trending","Quick picks","Forgotten favourites","Albums for you"),orderedHomeShelves(names.map {ProviderHomeSection(it,emptyList())}).map {it.title})
+        assertEquals(listOf("Quick picks","Forgotten favourites","Albums for you","Trending"),orderedHomeShelves(names.map {ProviderHomeSection(it,emptyList())}).map {it.title})
     }
     @Test fun failedPlaylistEditsAreNeverReportedAsSaved() {
         assertTrue(playlistEditAccepted("""{"status":"STATUS_SUCCEEDED"}"""))

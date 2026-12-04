@@ -330,7 +330,7 @@ internal fun RiffApp() {
     val appView=androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.SideEffect {frostedBackdrop.view=appView}
     // Feature 22: the gesture previews the close of the player, or the way back from a pushed page.
-    val backGesture = RiffBackHandler(enabled = !keyboardOpen && (model.sheet.isNotEmpty() || model.route.isNotEmpty() || model.tab != "Home"),
+    val backGesture = RiffBackHandler(enabled = !keyboardOpen && (model.sheet.isNotEmpty() || model.route.isNotEmpty() || model.tab != "Home" || model.homeMood.isNotEmpty()),
         reduced = motion.reduced) { model.back() }
     val pagePreview = if (model.sheet.isEmpty() && model.route.isNotEmpty()) Modifier.pageBackPreview(backGesture) else Modifier
 

@@ -196,7 +196,6 @@
     <string name="back_to_player">Back to player</string>
     <string name="back_to_riff">Back to Riff</string>
     <string name="back_to_x">Back to %1$s</string>
-    <string name="background_photo">Background photo</string>
     <string name="blend_the_end_of_each_song_into">Blend the end of each song into the next</string>
     <string name="boost_level">Boost level</string>
     <string name="business">Business</string>
@@ -306,7 +305,6 @@
     <string name="delete_the_earlier_queue">Delete the earlier queue?</string>
     <string name="delete_unassigned_plays">Delete unassigned plays</string>
     <string name="discover_shows">Discover shows</string>
-    <string name="discover_your_music">Discover your music</string>
     <string name="dismiss">Dismiss</string>
     <string name="dismiss_notice">Dismiss notice</string>
     <string name="done">Done</string>
@@ -364,7 +362,6 @@
     <string name="finding_words">Finding words…</string>
     <string name="follow_lyrics">Follow lyrics</string>
     <string name="for_you">For you</string>
-    <string name="forgotten_favourites">Forgotten favourites</string>
     <string name="from_an_account">From an account</string>
     <string name="from_another_account">From another account</string>
     <string name="from_earlier_versions">From earlier versions</string>
@@ -384,7 +381,6 @@
     <string name="haptic_strong">Strong</string>
     <string name="headphones">Headphones</string>
     <string name="health">Health</string>
-    <string name="hello_x">Hello, %1$s</string>
     <string name="hidden_items">hidden items</string>
     <string name="high_contrast_controls">High-contrast controls</string>
     <string name="history">History</string>
@@ -515,7 +511,6 @@
     <string name="paused_starts_again_from_the_beginning">Paused · starts again from the beginning</string>
     <string name="pending">Pending</string>
     <string name="phone_speaker">Phone speaker</string>
-    <string name="photo_credits">Photo credits</string>
     <string name="pin_to_speed_dial">Pin to speed dial</string>
     <string name="pinned">Pinned</string>
     <string name="pinned_to_speed_dial">Pinned to speed dial</string>
@@ -543,7 +538,6 @@
     <string name="previous_track">Previous track</string>
     <string name="privacy_and_data">Privacy and data</string>
     <string name="provider_playback_is_unavailable">Provider playback is unavailable</string>
-    <string name="public_domain">Public domain</string>
     <string name="queue">Queue</string>
     <string name="queue_autoplay">Autoplay</string>
     <string name="queue_autoplay_on">Autoplay on</string>
@@ -741,7 +735,6 @@
     <string name="sign_in_again_to_access_account_content">Sign in again to access account content</string>
     <string name="sign_in_again_to_sort_this_playlist">Sign in again to sort this playlist</string>
     <string name="sign_in_to_edit_youtube_music_playlists">Sign in to edit YouTube Music playlists</string>
-    <string name="sign_in_to_find_your_forgotten_favourites">Sign in to find your forgotten favourites.</string>
     <string name="sign_in_to_like_songs_on_youtube">Sign in to like songs on YouTube Music</string>
     <string name="sign_in_to_save_albums_on_youtube">Sign in to save albums on YouTube Music</string>
     <string name="sign_in_to_save_songs">Sign in to save songs</string>
@@ -782,7 +775,6 @@
     <string name="songs_you_play_will_appear_here">Songs you play will appear here.</string>
     <string name="sort_x">Sort: %1$s</string>
     <string name="sorting_playlist">Sorting playlist…</string>
-    <string name="speed_dial">Speed dial</string>
     <string name="speed_dial_is_full">Speed dial is full. Unpin something first.</string>
     <string name="sports">Sports</string>
     <string name="starting_once_all_songs_load">Starting once all songs load</string>
@@ -864,8 +856,6 @@
     <string name="view_album">View album</string>
     <string name="view_artist">View artist</string>
     <string name="view_credits">View credits</string>
-    <string name="view_licence">View licence</string>
-    <string name="view_original_photo">View original photo</string>
     <string name="voice_recognition_failed_try_again_or_type">Voice recognition failed. Try again or type a search.</string>
     <string name="voice_recognition_is_unavailable_on_this_dev">Voice recognition is unavailable on this device.</string>
     <string name="voice_recognition_needs_a_network_connection">Voice recognition needs a network connection on this device.</string>
@@ -877,7 +867,6 @@
     <string name="waiting_for_all_songs">Waiting for all songs…</string>
     <string name="waiting_to_download">Waiting to download</string>
     <string name="waiting_to_save_artwork_and_lyrics">Waiting to save artwork and lyrics</string>
-    <string name="welcome_back">Welcome back</string>
     <string name="wi_fi_and_mobile_data">Wi-Fi and mobile data</string>
     <string name="wide">Wide</string>
     <string name="widgets">Widgets</string>
@@ -905,7 +894,6 @@
     <string name="youtube_music_did_not_return_a_sorted">YouTube Music did not return a sorted track list</string>
     <string name="youtube_music_did_not_save_the_like">YouTube Music did not save the like. Try again.</string>
     <string name="youtube_music_did_not_supply_this_playlist">YouTube Music did not supply this playlist entry\'s ID</string>
-    <string name="youtube_music_hasn_t_offered_this_shelf">YouTube Music hasn\'t offered this shelf for your account yet.</string>
     <string name="youtube_music_home_is_unavailable_http_x">YouTube Music home is unavailable (HTTP %1$s)</string>
     <string name="youtube_music_is_having_trouble_try_again">YouTube Music is having trouble. Try again later.</string>
     <string name="youtube_music_is_limiting_requests_try_again">YouTube Music is limiting requests. Try again shortly.</string>
@@ -1570,4 +1558,15 @@
     <string name="remember_a_line">Remember a line?</string>
     <string name="songs_albums_artists">Songs, albums, artists</string>
     <string name="video">Video</string>
+    <string name="good_morning">Good morning</string>
+    <string name="good_morning_x">Good morning, %1$s</string>
+    <string name="good_afternoon">Good afternoon</string>
+    <string name="good_afternoon_x">Good afternoon, %1$s</string>
+    <string name="good_evening">Good evening</string>
+    <string name="good_evening_x">Good evening, %1$s</string>
+    <string name="play_all_of_x">Play all of %1$s</string>
+    <string name="moods">Moods</string>
+    <string name="what_mood">What are you in the mood for?</string>
+    <string name="everything">Everything</string>
+    <string name="leave_x">Leave %1$s</string>
 </resources>

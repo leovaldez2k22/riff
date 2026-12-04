@@ -370,6 +370,7 @@ internal class ShellModel {
                 routes = if (stack.size == 1) routes - root else routes + (root to stack.dropLast(1))
             }
             root != RootTab.Home -> show(RootTab.Home)
+            else -> homeMood = ""
         }
     }
 

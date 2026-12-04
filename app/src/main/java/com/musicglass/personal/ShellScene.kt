@@ -141,7 +141,7 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
                     "Podcasts", "Radio" -> MediaExploreScreen(model, totalBottomPadding, tab, provider, playback, onNotice)
                     "Search" -> SongSelectionHost(screen.key,provider,playback,onNotice) {CatalogSearchScreen(model,totalBottomPadding,playback,provider,onNotice)}
                     "Library" -> SongSelectionHost(screen.key,provider,playback,onNotice) {AccountLibraryScreen(model,totalBottomPadding,collections,playback,provider,onNotice)}
-                    else -> HomeFeedScreen(model, totalBottomPadding, playback, collections, provider, onNotice, onCategoryBounds)
+                    else -> HomeFeedScreen(model, totalBottomPadding, playback, collections, provider, onNotice)
                 }
                 // W5: Home and Library are where an expired session shows first (empty Library, failing likes).
                 if ((tab == "Home" || tab == "Library") && provider.sessionState == SessionState.Expired && !expiredBannerDismissed)

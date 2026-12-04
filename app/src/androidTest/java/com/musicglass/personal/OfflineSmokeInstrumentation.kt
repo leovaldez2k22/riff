@@ -379,10 +379,6 @@ class OfflineSmokeInstrumentation:Instrumentation() {
                     val speed=homeSpeedDialCandidates(emptyList(),home);val listen=home.filter {it.title.contains("listen again",true)}.flatMap {it.cards}
                     check(listen.filter {it.kind==CatalogKind.Song && !it.podcastLike()}.take(SPEED_DIAL_SIZE).all {c->speed.any {it.key()==c.key()}})
                     result.putString("home",JSONObject().put("shelves",home.size).put("speed_dial",speed.size).put("listen_again",listen.size).toString());sendStatus(1,Bundle(result))
-                    val photos=MoodPhotos.get(targetContext);val mood=provider.homeMoods.firstOrNull {it.title.contains("relax",true)}?.title?:"Relax"
-                    val photo=photos.refresh(mood);check(photo!=null && photo.file.length()>0) {"No daily photograph was downloaded for $mood: ${photos.lastStatus}"}
-                    check(photo===photos.refresh(mood)) {"A current day's photo was fetched twice"}
-                    result.putString("photo",JSONObject().put("mood",mood).put("day",photo.day).put("id",photo.id).put("bytes",photo.file.length()).put("author",photo.author).put("license",photo.license).put("page",photo.page).toString());sendStatus(2,Bundle(result))
                     val radio=provider.liveStations("All").getOrThrow();check(radio.isNotEmpty());check(radio===provider.liveStations("All").getOrThrow())
                     val ids=radio.flatMap {it.cards}.map {it.videoId};check(ids.size==ids.toSet().size)
                     result.putString("radio",JSONObject().put("channels",radio.size).put("streams",ids.size).put("names",org.json.JSONArray(radio.map {it.title})).toString());sendStatus(3,Bundle(result))

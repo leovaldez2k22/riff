@@ -38,7 +38,9 @@ internal data class ProviderMoreEndpoint(val browseId: String, val params: Strin
 @androidx.compose.runtime.Immutable
 internal data class ProviderHomeSection(val title: String, val cards: List<ProviderHomeCard>,
     /** Null when YouTube sent no "See all" for this shelf; then none is shown. */
-    val more: ProviderMoreEndpoint? = null)
+    val more: ProviderMoreEndpoint? = null,
+    /** What YouTube says over the name of some shelves ("SNUG MUSIC THAT FEELS LIKE A HUG"). */
+    val line: String = "")
 /** [email] comes from the account menu when YouTube includes it; it is shown on the phone and never logged. */
 /** [handle] (@name) stands in for the address where YouTube's account menu gives none (Q18-040). */
 internal data class ProviderProfile(val name: String, val artworkUrl: String?, val email: String? = null, val handle: String? = null)

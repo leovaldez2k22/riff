@@ -50,7 +50,7 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun PitchControl(playback: PlaybackGateway) = PitchSteps(playback)
     @androidx.compose.runtime.Composable
-    override fun HomeMixes(provider: YouTubeMusicProvider, playback: PlaybackGateway) = EncoreMixShelf(provider, playback)
+    override fun HomeMixes(provider: YouTubeMusicProvider, playback: PlaybackGateway, onCover: (String?) -> Unit) = EncoreMixShelf(provider, playback, onCover)
     override fun onActivityCreate(activity: android.app.Activity) = Appearance.onActivityCreate(activity)
     override fun startupLook(context: Context) = Appearance.choice(context).startupLook()
     override fun widgetAccent(context: Context): Int? = Appearance.widgetAccent(context)

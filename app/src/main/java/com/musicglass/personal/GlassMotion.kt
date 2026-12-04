@@ -119,6 +119,8 @@ internal object GlassMotion {
         if (policy.reduced) snap() else tween((ambientMs * policy.scale).toInt(), (place * staggerMs * 2 * policy.scale).toInt(), calmEasing)
     /** Search: the cover of the best match grows to the page's width, and another one takes its place. */
     const val bestGrowMs = 420
+    /** Home: a forgotten favourite gets its colour back. */
+    const val rememberedMs = 700
     const val bestSwapMs = 340
     /** One turn of a record. */
     const val discMs = 3_600
