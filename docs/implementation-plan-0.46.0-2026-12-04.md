@@ -566,3 +566,11 @@ The owner left every decision of this plan to the build. Each one that a reader 
 | 68 | 9 Encore | No comparison when the history only began inside the period before | "572 h more than last year" said nothing |
 | 69 | 9 Encore | A finger along the clock's ring turns it, one across it scrolls the page | The clock is nearly as wide as the screen |
 | 70 | 9 Encore | The old clock, rings and bar chart stay for the stories and the history page | They were not part of the new design |
+| 71 | 11 Widgets | With an accent chosen in Riff+, the accent is the ground of every widget, not only of its buttons | It is what the accent did to the old widgets' buttons; now the ground is the only coloured part |
+| 72 | 11 Widgets | The heart stays on Bar, Cover, Player and Up next. Where a song cannot be liked, Cover shows Previous in its place, the others nothing | No empty places |
+| 73 | 11 Widgets | The new cover slides in over the old one, always from the same side | A widget does not know whether Next or Previous was pressed, and Android cannot move both at once |
+| 74 | 11 Widgets | Encore's heap holds this week's songs, at most nine | Today is often empty; the week never starts over at midnight |
+| 75 | 11 Widgets | The widget picker shows pictures with invented covers, not live previews | Android 11 to 14 cannot show live ones, and no artist's cover is shipped |
+| 76 | 11 Widgets | A cover that does not load is asked for again four times, a little later each time | On a slow network the note would otherwise stay for the whole song |
+| 77 | 11 Widgets | While the next song loads, the button stays on Pause | It shows what a tap does; it used to change back and forth with every skip |
+| 78 | 11 Widgets | AND-LIBRARY-2-01 (widget and page count different listening) is not real any more | Both read the same account; only the refresh when the account changes or Riff is left was missing, and is added |
