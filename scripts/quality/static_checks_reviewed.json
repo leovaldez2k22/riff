@@ -1,6 +1,7 @@
 {
   "_note": "Each entry covers the lines of one file that contain the fragment. See static_checks.py. An entry that matches nothing fails the check.",
   "cancellation": [
+    {"file": "ToyboxActivity.kt", "contains": "        runCatching {", "reason": "Around PixelCopy.request, an ordinary call. What suspends is launched inside its callback, in a coroutine of its own."},
     {"file": "PlaybackGateway.kt", "contains": "} catch (error: Exception) {", "reason": "A listener on a controller future, run on the main executor. There is no coroutine here to cancel."},
     {"file": "PlaybackGateway.kt", "contains": "catch(_:Exception){commandError=PlaybackFailure(PlaybackFailureKind.CollectionRejected)", "reason": "A listener on a command future, run on the main executor. There is no coroutine here to cancel."},
     {"file": "PlaybackGateway.kt", "contains": "} catch (_: Exception) {", "reason": "A listener on a command future, run on the main executor. There is no coroutine here to cancel."},
@@ -23,7 +24,10 @@
     {"file": "NowPlaying.kt", "contains": "val position = if(live) 0f else if (dragging) preview else playback.positionMs", "reason": "SeekSlider: the seek bar alone, the one composable that redraws with the position on every tick."},
     {"file": "NowPlaying.kt", "contains": "derivedStateOf { playback.positionMs / 1000 }", "reason": "Inside derivedStateOf: the seek control and its clocks recompose once a second, not on every tick (3.4.3)."},
     {"file": "NowPlaying.kt", "contains": "derivedStateOf { (duration - playback.positionMs.coerceIn(0L, duration)) / 1000 }", "reason": "Inside derivedStateOf: the remaining-time clock changes once a second, not on every tick (3.4.3)."},
-    {"file": "InlineQueue.kt", "contains": "derivedStateOf {playback.positionMs/60_000}", "reason": "Inside derivedStateOf: the queue's time left is composed again once a minute, not on every tick (owner, 13 Nov)."},
+    {"file": "QueuePage.kt", "contains": "derivedStateOf { playback.positionMs / 60_000 }", "reason": "Inside derivedStateOf: the queue's time left is composed again once a minute, not on every tick (owner, 13 Nov)."},
+    {"file": "QueuePage.kt", "contains": "else System.currentTimeMillis() + ((s.durationMs - playback.positionMs)", "reason": "Inside snapshotFlow: when the song ends is worked out off composition, and the page hears of it only when it moves."},
+    {"file": "QueuePage.kt", "contains": "derivedStateOf { playback.positionMs; ((at - System.currentTimeMillis())", "reason": "Inside derivedStateOf: the next song's minutes are composed again once a minute."},
+    {"file": "QueueRows.kt", "contains": "(playback.positionMs.toFloat() / state.durationMs)", "reason": "Inside drawBehind: the progress line only draws again."},
     {"file": "LyricsPanel.kt", "contains": "snapshotFlow { playback.positionMs }", "reason": "Read inside a snapshotFlow in an effect, not in composition; only the active line's index reaches the screen."},
     {"file": "PlayerPresentation.kt", "contains": "miniDrag.target = morph.position.value", "reason": "Read once in a drag callback when the drag starts, not in composition."},
     {"file": "PlayerPresentation.kt", "contains": "fullDrag.target = morph.position.value", "reason": "Read once in a drag callback when the drag starts, not in composition."},

@@ -668,11 +668,6 @@ internal fun contrastRatio(foreground: Color, background: Color): Double {
 }
 
 /** The buttons above the queue. */
-internal object RiffQueue {
-    val buttonHeight = 40.dp
-    val buttonIcon = 18.dp
-}
-
 /** The sleep timer's list and boxes. */
 internal object RiffSleep {
     /** Four and a half rows, so the half row says there is more; the rows are 48 dp. */

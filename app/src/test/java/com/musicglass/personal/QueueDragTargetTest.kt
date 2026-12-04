@@ -19,4 +19,12 @@ class QueueDragTargetTest {
         assertEquals(1351f, queueDraggedTop(1400f, 0, 1500, 149), 0f)
         assertEquals(600f, queueDraggedTop(600f, 0, 1500, 149), 0f)
     }
+    /** Rows of 130 and 60: the held one changes places at a neighbour's middle, and a still finger never swaps it back. */
+    @Test fun aHeldRowChangesPlacesAtTheMiddleOfItsNeighbour() {
+        assertEquals(0, queueDragStep(195f, QueueSlot(0, 130), QueueSlot(190, 60)))
+        assertEquals(1, queueDragStep(221f, QueueSlot(0, 130), QueueSlot(190, 60)))
+        assertEquals("just moved down past it, so the small row is now above", 0, queueDragStep(221f, QueueSlot(130, 60), null))
+        assertEquals(-1, queueDragStep(64f, QueueSlot(0, 130), null))
+        assertEquals(0, queueDragStep(64f, null, null))
+    }
 }

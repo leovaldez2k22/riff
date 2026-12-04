@@ -82,7 +82,7 @@ internal interface EditionFeatures {
     fun SingStorageRow(onNotice: (String) -> Unit)
     /** Feature 18: the queue's action for it, beside Reshuffle; Riff shows nothing. */
     @androidx.compose.runtime.Composable
-    fun QueueOrderAction(playback: PlaybackGateway, glass: RiffBackdrop?, modifier: androidx.compose.ui.Modifier)
+    fun QueueOrderAction(playback: PlaybackGateway)
     /** Phase 2 & 6.1 (Riff+): Night mode, Vocal clarity, and 3D sound tiles on Sound settings; empty in Riff. */
     @androidx.compose.runtime.Composable
     fun SoundExtras() = Unit

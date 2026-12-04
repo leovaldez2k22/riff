@@ -62,7 +62,7 @@ internal object Edition : EditionFeatures {
     override fun AppearancePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) = AppearanceScreen(model, bottom)
     override val queueOrder = true
     @androidx.compose.runtime.Composable
-    override fun QueueOrderAction(playback: PlaybackGateway, glass: RiffBackdrop?, modifier: androidx.compose.ui.Modifier) = DjOrderAction(playback, glass, modifier)
+    override fun QueueOrderAction(playback: PlaybackGateway) = DjOrderAction(playback)
     override val songBackground = true
     override val sing = true
     @androidx.compose.runtime.Composable

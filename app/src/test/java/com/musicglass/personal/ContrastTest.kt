@@ -114,4 +114,14 @@ class ContrastTest {
             atLeast(RiffContrast.text, Pink, surface, "the chosen one")
         }
     }
+
+    /** 0.46.0: a page in a cover's colour, whatever the cover: second lines stay readable on it and on its buttons. */
+    @Test fun everyPageColourIsDarkEnoughForItsSecondLines() {
+        val covers = listOf(Color.White, Color.Black, Color.Yellow, Color.Cyan, Color.Green, Color.Red, Color.Blue, Color.Gray, Color(0xFFFFE9C9), Color(0xFF9EA7B8))
+        for (cover in covers) {
+            val page = pageTone(cover)
+            for (surface in listOf(page, PageColour.button.compositeOver(page), PageColour.held.compositeOver(page)))
+                atLeast(RiffContrast.text, PageColour.dim.compositeOver(surface), surface, "second lines on $cover")
+        }
+    }
 }

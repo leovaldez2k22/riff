@@ -27,17 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.sp
 
-internal object PlayerBottom {
-    val icon = 30.dp
-    /** One line for the three icons and one under it for the device's name, so a name never moves an icon. */
-    val iconLine = 44.dp
-    val nameLine = 20.dp
-    val row = 72.dp
-    val name = 14.sp
-    /** The middle column's share beside 1 for each side: room for a longer name. */
-    const val MIDDLE = 1.45f
-}
-
 /** Lyrics, where the sound plays, and the queue (item 15). [outputName] is null with large text. */
 @Composable
 internal fun PlayerBottomRow(output: OutputKind, outputName: String?, remote: Boolean, outputLabel: String, queueLabel: String,

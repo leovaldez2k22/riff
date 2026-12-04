@@ -27,10 +27,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import kotlinx.coroutines.withContext
 
-/** The story's own colours, sizes and toys: the card looks like the page it opens, not like Riff's glass. */
+/** The story's own colours and toys: the card looks like the page it opens, not like Riff's glass. */
 private object ToyCard {
-    val height = 112.dp
-    val year = 40.sp
     val pink = Color(0xFFFF2E93)
     val orange = Color(0xFFFF6A1A)
     val toys = listOf(Triple(.70f, .26f, .17f) to Color(0xFFC6F21B), Triple(.80f, .84f, .30f) to Color(0xFF6B2BFF), Triple(.94f, .74f, .13f) to Color(0xFF22D3EE))
@@ -62,7 +60,7 @@ internal fun toyboxOpens(year: Int, today: LocalDate): Boolean = year < today.ye
 }
 
 @Composable internal fun ToyboxCardFace(year: Int, modifier: Modifier = Modifier, onOpen: () -> Unit, onPutAway: (() -> Unit)? = null) {
-    Box(modifier.fillMaxWidth().heightIn(min = ToyCard.height).clip(RoundedCornerShape(RiffRadius.card)).background(Brush.linearGradient(listOf(ToyCard.pink, ToyCard.orange)))
+    Box(modifier.fillMaxWidth().heightIn(min = RiffToyCard.height).clip(RoundedCornerShape(RiffRadius.card)).background(Brush.linearGradient(listOf(ToyCard.pink, ToyCard.orange)))
         .drawBehind {
             ToyCard.toys.forEach { (at, color) ->
                 val r = size.height * at.third; val c = Offset(size.width * at.first, size.height * at.second)
@@ -72,7 +70,7 @@ internal fun toyboxOpens(year: Int, today: LocalDate): Boolean = year < today.ye
         }
         .clickable { uiHaptic(); onOpen() }.testTag("toybox_card")) {
         Column(Modifier.align(Alignment.CenterStart).padding(RiffSpace.block)) {
-            Text(string(R.string.toybox_card_title, year), color = Color.White, fontSize = ToyCard.year, fontWeight = FontWeight.Black)
+            Text(string(R.string.toybox_card_title, year), color = Color.White, fontSize = RiffToyCard.year, fontWeight = FontWeight.Black)
             Text(string(R.string.toybox_card_text), color = Color.White, style = RiffText.rowTitle)
         }
         if (onPutAway != null) IconButton({ uiHaptic(); onPutAway() }, Modifier.align(Alignment.TopEnd).testTag("toybox_put_away")) {

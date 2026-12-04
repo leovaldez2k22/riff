@@ -414,7 +414,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 }
                 if(customCommand.customAction==RESHUFFLE_QUEUE) {queue.queueOrder.reshuffle(player);persistence.save(player);return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))}
                 if(customCommand.customAction==REFRESH_SUGGESTIONS) {
-                    queue.refreshSuggestions(player);persistence.save(player)
+                    args.getString("chosen")?.let {queue.choose(player,it)}?:queue.refreshSuggestions(player);persistence.save(player)
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 if(customCommand.customAction==LOAD_MORE_QUEUE) {

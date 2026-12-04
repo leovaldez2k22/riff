@@ -78,8 +78,8 @@ class M3Batch5Test {
     }
 
     @Test fun l12_inlineQueueAutoScrollCancelTitleMarqueeRtlAndMoodsCr() {
-        val queue = File("src/main/java/com/musicglass/personal/InlineQueue.kt").readText()
-        assertTrue("L12: InlineQueue must cancel prior autoScroll before launching a new one",
+        val queue = File("src/main/java/com/musicglass/personal/QueueDrag.kt").readText()
+        assertTrue("L12: QueueDrag must cancel prior autoScroll before launching a new one",
             queue.contains("autoScroll?.cancel()"))
         val marquee = File("src/main/java/com/musicglass/personal/PlayerTitleMarquee.kt").readText()
         assertTrue("L12: PlayerTitleMarquee must handle LayoutDirection.Rtl fade edge",

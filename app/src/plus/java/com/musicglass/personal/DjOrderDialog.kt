@@ -62,10 +62,10 @@ internal fun djDetail(facts: DjFacts?, stays: Boolean): String {
 }
 
 /** Feature 18 (Riff+): the queue's DJ order pill, beside Reshuffle. */
-@Composable internal fun DjOrderAction(playback: PlaybackGateway, glass: RiffBackdrop?, modifier: Modifier) {
+@Composable internal fun DjOrderAction(playback: PlaybackGateway) {
     var open by remember { mutableStateOf(false) }
     val state = playback.state
-    QueueActionPill(state.queue.size - state.index - 1 >= 2, glass, string(R.string.dj_order), Icons.Rounded.GraphicEq, "queue_dj_order", modifier) {
+    QueueActionButton(state.queue.size - state.index - 1 >= 2, string(R.string.dj_order), Icons.Rounded.GraphicEq, "queue_dj_order") {
         uiHaptic(); open = true
     }
     if (open) DjOrderDialog(playback) { open = false }

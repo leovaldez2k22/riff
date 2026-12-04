@@ -71,9 +71,9 @@ internal interface PlaybackGateway {
     fun setPitchSteps(steps:Int) {}
     /** Q18-096: the open queue reached its last song; asks for more recommendations. */
     fun loadMoreQueue() {}
-    /** Owner, 13 Nov: a fresh batch in place of the songs autoplay added after the current one. */
+    /** Owner, 13 Nov: a fresh batch in place of the songs autoplay added after the current one, but not those [chooseQueueItem] made the user's own. */
     fun refreshSuggestions() {}
-    /** The whole queue in a new order, around the song playing. */
+    fun chooseQueueItem(entryId: String) {}
     fun reshuffleQueue() {}
     /** Feature 18 (Riff+): the entries put to play next, which keep their place in a new order; null with no player. */
     suspend fun queuePinned(): Set<String>? = null
@@ -83,7 +83,6 @@ internal interface PlaybackGateway {
     suspend fun nerdStats(): Bundle? = null
     fun pause()
     fun resume()
-    /** Tries the selected entry again after a failure, and plays it. */
     fun retry() = resume()
     fun next()
     /** The Previous button: starts the song again once it has played past 10 s (F3). */
@@ -405,6 +404,7 @@ internal class MusicPlaybackGateway(context: Context,
     }
     override fun loadMoreQueue() = withPlayer {it.sendCustomCommand(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
     override fun refreshSuggestions() = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle.EMPTY)}
+    override fun chooseQueueItem(entryId: String) = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle().apply {putString("chosen",entryId)})}
     override fun reshuffleQueue() = withPlayer {it.sendCustomCommand(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
     override fun setSleepTimer(minutes:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("minutes",minutes)})}
     override fun setSleepTimerSongs(songs:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("songs",songs)})}

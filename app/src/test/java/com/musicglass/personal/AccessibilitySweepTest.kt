@@ -151,7 +151,9 @@ abstract class AccessibilitySweepCases {
             val touch = node.touchBoundsInRoot; val seen = node.boundsInRoot
             // A small control borrows the space around it. That is only a 48 dp target if no neighbour claims the
             // same space: where two regions overlap by more than a hair, a press there can go to either.
-            val shared = if (seen.width >= min && seen.height >= min) null else pressable.firstOrNull { other ->
+            // One cut off by the edge of the screen it scrolls on is whole once scrolled to, as above.
+            val cut = scrolls(node) && (seen.height < node.size.height - 1 || seen.width < node.size.width - 1)
+            val shared = if (cut || seen.width >= min && seen.height >= min) null else pressable.firstOrNull { other ->
                 other.id != node.id && !other.within(node) && !node.within(other) &&
                     other.touchBoundsInRoot.intersect(touch).let { it.width > 2 * scale && it.height > 2 * scale }
             }

@@ -231,7 +231,6 @@
     <string name="compact">Compact</string>
     <string name="connected_to_youtube_music">Connected to YouTube Music</string>
     <string name="connection_lost_waiting_to_reconnect">Connection lost; waiting to reconnect</string>
-    <string name="continue_playing">Continue Playing</string>
     <string name="continue_to_riff">Continue to Riff</string>
     <string name="copy_playback_diagnostics">Copy playback diagnostics</string>
     <string name="could_not_add_to_queue">Could not add to queue</string>
@@ -546,6 +545,14 @@
     <string name="provider_playback_is_unavailable">Provider playback is unavailable</string>
     <string name="public_domain">Public domain</string>
     <string name="queue">Queue</string>
+    <string name="queue_autoplay">Autoplay</string>
+    <string name="queue_autoplay_on">Autoplay on</string>
+    <string name="queue_new_ones">New ones</string>
+    <string name="queue_played">Played</string>
+    <string name="queue_in_a_moment">In a moment</string>
+    <string name="queue_in_minutes">In %1$d min</string>
+    <string name="queue_time_artist">%1$s · %2$s</string>
+    <string name="queue_ends_at">Ends at %1$s</string>
     <string name="queuing_downloads">Queuing downloads…</string>
     <string name="radio">Radio</string>
     <string name="reading_audio_files">Reading audio files</string>
