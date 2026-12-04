@@ -1551,4 +1551,23 @@
     <string name="show_as_field">Show as a field</string>
     <string name="show_as_posters">Show as posters</string>
     <string name="x_most_popular">%1$s most popular</string>
+    <string name="auto_playlist">Auto playlist</string>
+    <string name="find_in_x">Find in %1$s</string>
+    <string name="find_in_your_library">Find in your library</string>
+    <string name="library_n_loaded">%1$d loaded so far</string>
+    <string name="library_part_missing">Part of your library could not be loaded</string>
+    <string name="nothing_matches_x">Nothing matches “%1$s”</string>
+    <string name="options_for_x">Options for %1$s</string>
+    <string name="recent">Recent</string>
+    <string name="show_as_list">Show as a list</string>
+    <string name="you_typed_x">You typed “%1$s”</string>
+    <string name="also_called_x">Also called %1$s</string>
+    <string name="other_songs">Other songs</string>
+    <string name="best_match">Best match</string>
+    <string name="start_radio">Start radio</string>
+    <string name="search_everything">Search everything</string>
+    <string name="a_line_you_remember">A line you remember</string>
+    <string name="remember_a_line">Remember a line?</string>
+    <string name="songs_albums_artists">Songs, albums, artists</string>
+    <string name="video">Video</string>
 </resources>

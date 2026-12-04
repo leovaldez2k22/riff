@@ -393,12 +393,8 @@ private fun openItem(item: EncoreItem, model: ShellModel, provider: YouTubeMusic
     }
 }
 
-/**
- * Feature 12.6: the Encore card at the top of Library: this week's time and the story ring. As Home's Sunday row
- * ([sunday]) it names the week that is ending and stays away until that week has some listening.
- */
-@Composable internal fun EncoreLibraryCard(model: ShellModel, provider: YouTubeMusicProvider, sunday: Boolean = false,
-    process: AppContainer = AppContainer.get(LocalContext.current)) {
+/** How long was listened this week, or in the week a Sunday looks back on. Null until it is known. */
+@Composable internal fun encoreWeek(provider: YouTubeMusicProvider, sunday: Boolean = false, process: AppContainer = AppContainer.get(LocalContext.current)): Long? {
     val revision by process.history.revision.collectAsStateWithLifecycle()
     val accountKey = remember(provider.authRevision, provider.storageRevision) { provider.storageScopeKey() }
     var week by remember { mutableStateOf<Long?>(null) }
@@ -411,6 +407,16 @@ private fun openItem(item: EncoreItem, model: ShellModel, provider: YouTubeMusic
             }.getOrNull()
         }
     }
+    return week
+}
+
+/**
+ * Feature 12.6: the Encore card at the top of Library: this week's time and the story ring. As Home's Sunday row
+ * ([sunday]) it names the week that is ending and stays away until that week has some listening.
+ */
+@Composable internal fun EncoreLibraryCard(model: ShellModel, provider: YouTubeMusicProvider, sunday: Boolean = false,
+    process: AppContainer = AppContainer.get(LocalContext.current)) {
+    val week = encoreWeek(provider, sunday, process)
     if (sunday && (week ?: 0L) <= 0L) return
     Row(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.card, backdrop = LocalPageBackdrop.current, kyant = true).clip(RoundedCornerShape(RiffRadius.card))
         .clickable { uiHaptic(); model.push(Route.Encore) }.padding(RiffSpace.block).testTag(if (sunday) "home_encore" else "library_encore"),

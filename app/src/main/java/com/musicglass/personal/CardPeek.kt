@@ -124,7 +124,8 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
  * [corner] is the card's corner radius, so the undimmed cut-out matches its shape.
  */
 @Composable internal fun Modifier.cardPeek(card: ProviderHomeCard, corner: Dp, onOpen: () -> Unit): Modifier {
-    val peek = LocalCardPeek.current
+    // The Library's way to the playlists on this phone is no collection, so it has no options.
+    val peek = LocalCardPeek.current.takeIf { card.browseId != PHONE_PLAYLISTS }
     val source = remember { MutableInteractionSource() }
     val coords = remember { object { var value: androidx.compose.ui.layout.LayoutCoordinates? = null } }
     fun currentBounds(): Rect = coords.value?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
@@ -205,7 +206,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
         } else {
             SongActionItem("Open") { peek.openCard() }
             SendBrowseCollectionToLaptopActions(held.browseId, held.kind, provider, scope, onNotice) { peek.dismiss() }
-            held.browseId?.let { id -> SongActionItem("Share") { peek.dismiss(); share("${held.title}\n${collectionLink(id)}") } }
+            held.browseId?.takeIf { it != LIKED_MUSIC }?.let { id -> SongActionItem("Share") { peek.dismiss(); share("${held.title}\n${collectionLink(id)}") } }
             // Encore keys an album by its browse id and an artist by their channel; a playlist has no history of its own.
             held.browseId?.let { id ->
                 if (id.startsWith("UC")) EncoreHistoryAction(EncoreKind.ARTIST, encoreArtistKey(id), held.title) { peek.dismiss() }

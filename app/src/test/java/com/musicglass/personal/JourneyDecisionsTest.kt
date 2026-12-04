@@ -60,7 +60,7 @@ class JourneyDecisionsTest {
         assertEquals(0, compose.count("content_problem"))
         // What works without an account is offered, and signing in is one press away.
         compose.onNodeWithTag("library_history").assertExists()
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Sign in to YouTube Music"))
+        compose.onNodeWithTag("library_downloads").assertExists()
         compose.onNodeWithText("Sign in to YouTube Music").performClick()
         assertEquals(Route.Account, model.current)
         assertTrue(w.calls.isEmpty())

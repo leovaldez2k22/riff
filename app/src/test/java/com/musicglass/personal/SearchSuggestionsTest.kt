@@ -2,10 +2,9 @@ package com.musicglass.personal
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Feature 24: the suggestion response's two sections, and the top result shown only for an artist or album. */
+/** Feature 24: the suggestion response's two sections. */
 class SearchSuggestionsTest {
     private val response = """
         {"contents":[
@@ -40,13 +39,5 @@ class SearchSuggestionsTest {
 
     @Test fun anEmptyResponseSuggestsNothing() {
         assert(parseSearchSuggestions(Json.parseToJsonElement("{}"), "x").isEmpty)
-    }
-
-    @Test fun theTopResultIsAnArtistOrAlbumInAllOnly() {
-        val artist = ProviderHomeCard("The Beatles", "Artist", null, browseId = "UCbeatles01", kind = CatalogKind.Artist)
-        val song = ProviderHomeCard("Help!", "The Beatles", null, videoId = "abcdefghijk", kind = CatalogKind.Song)
-        assertEquals(artist, searchTopResult(listOf(artist, song), "All"))
-        assertNull(searchTopResult(listOf(artist, song), "Artists"))
-        assertNull(searchTopResult(listOf(song, artist), "All"))
     }
 }

@@ -122,7 +122,7 @@ internal fun RecordWallPage(route: Route.ArtistShelf, bottom: Dp, revision: Any?
             else -> {
                 fun line(i: Int) = listOfNotNull(about(cards[i]).ifBlank { null }, if (byColour || wall.order != RecordOrder.Popular) null else if (i == 0) string(R.string.most_popular) else string(R.string.x_most_popular, ordinal(i + 1))).joinToString(" · ")
                 DriftField(drift, cards, Modifier.fillMaxSize(), top = top, bottom = bottom + RiffPosters.caption, describe = { i -> cards.getOrNull(i)?.let { it.title + ", " + line(i) }.orEmpty() }) { tap(cards[it]) }
-                front?.let { card -> Caption(card, line(drift.middle), here(card), wall.moreProblem, bottom, { uiHaptic(); onPlay(card, null) }) { scope.launch { wall.more() } } }
+                front?.let { card -> DriftCaption(card, line(drift.middle), here(card), wall.moreProblem, bottom, { uiHaptic(); onPlay(card, null) }, { scope.launch { wall.more() } }) }
             }
         }
         val kindName = wall.kinds.getOrNull(wall.kind)?.title ?: route.title.substringBefore(" · ")
@@ -137,26 +137,6 @@ internal fun RecordWallPage(route: Route.ArtistShelf, bottom: Dp, revision: Any?
 private const val COLOURS_AT_ONCE = 4
 /** Records without a cover stand after every colour. */
 private const val NO_COLOUR = 20f
-
-@Composable private fun BoxScope.Caption(card: ProviderHomeCard, line: String, on: Boolean, problem: String?, bottom: Dp, onPlay: () -> Unit, onMore: () -> Unit) {
-    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().drawBehind { drawRect(Brush.verticalGradient(0f to Color.Transparent, .5f to Color.Black.copy(alpha = .5f), 1f to Color.Black.copy(alpha = .62f))) }
-        .padding(start = RiffArtist.edge, end = RiffArtist.edge, top = RiffPosters.captionTop, bottom = bottom + RiffSpace.rowPad), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (problem != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(problem, color = White, style = RiffArtist.small, modifier = Modifier.weight(1f, false))
-            TextButton(hapticClick(onMore), Modifier.testTag("artist_shelf_retry")) { Text(string(R.string.try_again), color = White) }
-        }
-        Row(Modifier.widthIn(max = RiffArtist.widest), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = RiffSpace.rowGap)) {
-                Text(card.title, color = White, style = RiffArtist.heads, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("drift_title"))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
-                    if (card.facts?.explicit == true) ExplicitMark()
-                    Text(line, color = PageColour.dim, style = RiffArtist.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("drift_line"))
-                }
-            }
-            RoundAction(if (on) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (on) R.string.pause else R.string.play), "drift_play", light = true, onClick = onPlay)
-        }
-    }
-}
 
 @Composable private fun WallHead(title: String, line: String, posters: Boolean, tone: State<Color>, wall: RecordWall, order: RecordOrder, progress: Float?, problem: String?,
     onBack: () -> Unit, onView: (() -> Unit)?, onKind: (Int) -> Unit, onOrder: (RecordOrder) -> Unit, onRetry: () -> Unit) {

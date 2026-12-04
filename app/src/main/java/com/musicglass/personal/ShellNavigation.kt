@@ -277,6 +277,7 @@ internal class ShellModel {
     }
     /** The last search shown, kept in memory so that coming back to Search shows it again where it was. Never saved. */
     var searchSnapshot: SearchSnapshot? = null
+    var library: LibraryItems? = null
     private var searchOwner: String? = null
     /**
      * The search on screen belongs to the owner it was made under. When the owner changes, the query, its
@@ -285,7 +286,7 @@ internal class ShellModel {
      */
     fun searchOwnerIs(owner: String) {
         if (searchOwner != null && searchOwner != owner) {
-            searchQuery = ""; searchFilter = "All"; searchSort = "Relevance"; searchSnapshot = null
+            searchQuery = ""; searchFilter = "All"; searchSort = "Relevance"; searchSnapshot = null; library = null
         }
         searchOwner = owner
     }
