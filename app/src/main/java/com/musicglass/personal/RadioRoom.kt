@@ -54,7 +54,7 @@ import java.time.LocalTime
 import kotlin.math.sin
 
 /** A window's rectangle growing to the whole screen. */
-private class OpeningShape(private val window: Rect, private val p: Float) : Shape {
+internal class OpeningShape(private val window: Rect, private val p: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rounded(RoundRect(lerp(window, Rect(Offset.Zero, size), p), CornerRadius(with(density) { RiffRadio.corner.toPx() } * (1 - p))))
 }
@@ -82,7 +82,8 @@ private class OpeningShape(private val window: Rect, private val p: Float) : Sha
     // A quick swipe past five rooms starts one station: the one it comes to rest at.
     LaunchedEffect(pager, order) { snapshotFlow { pager.settledPage to pager.isScrollInProgress }.collectLatest { (page, moving) -> if (moving) return@collectLatest
         delay(REST_MS); val station = order[page % order.size]
-        if (station.id != (rooms.tuning?.id ?: playback.state.mediaId.removePrefix("yt:"))) rooms.tune(station) { playStation(provider, playback, it) } } }
+        // Where something else has just been started, the room is on its way out and starts nothing.
+        if ((rooms.tuning != null || playback.state.live) && station.id != (rooms.tuning?.id ?: playback.state.mediaId.removePrefix("yt:"))) rooms.tune(station) { playStation(provider, playback, it) } } }
     val heard = rooms.tuning == null && state.mediaId == "yt:" + shown.id && state.playing
     val waiting = !rooms.trouble && (rooms.tuning != null || (state.mediaId == "yt:" + shown.id && state.wantsPlayback && !state.playing))
     val full = rooms.full

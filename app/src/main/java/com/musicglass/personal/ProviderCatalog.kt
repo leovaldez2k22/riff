@@ -157,7 +157,8 @@ internal fun parseCatalogCards(root: JsonElement): List<ProviderHomeCard> {
                             catalogValue(item["playlistItemData"],"playlistSetVideoId")?:catalogValue(item,"setVideoId"),playlistEntryAddedAt(item),
                             notInterestedToken(item["menu"]),catalogDurationMs(item),
                             video?.takeIf {catalogValue(item,"musicVideoType")=="MUSIC_VIDEO_TYPE_OMV"}?.let {creditsSongId(item["menu"])?.takeIf {song->song!=it}},cardFacts(item))
-                        result[card.key()] = card
+                        // An episode's own kind of row says more, and in other places.
+                        result[card.key()] = if (item === node["musicMultiRowListItemRenderer"]) episodeCard(card, item) else card
                     }
                 }
                 node.entries.filterNot {it.key=="counterpart"}.forEach {visit(it.value)}

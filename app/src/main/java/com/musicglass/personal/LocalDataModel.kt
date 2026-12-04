@@ -18,11 +18,13 @@ internal enum class OwnerKind(val word: String) { Device("device"), Guest("guest
 internal data class SectionCounts(val settings: Int = 0, val hidden: Int = 0, val saved: Int = 0, val recents: Int = 0,
     val searches: Int = 0, val plays: Int = 0, val downloads: Int = 0, val pins: Int = 0,
     /** 0.30.0: the never-play list, and playlists on this phone with their songs. */
-    val neverPlay: Int = 0, val phoneLists: Int = 0, val phoneSongs: Int = 0) {
-    val total get() = settings + hidden + saved + recents + searches + plays + downloads + pins + neverPlay + phoneLists + phoneSongs
+    val neverPlay: Int = 0, val phoneLists: Int = 0, val phoneSongs: Int = 0,
+    /** 0.46.0: how far episodes were heard. */
+    val episodes: Int = 0) {
+    val total get() = settings + hidden + saved + recents + searches + plays + downloads + pins + neverPlay + phoneLists + phoneSongs + episodes
     operator fun plus(o: SectionCounts) = SectionCounts(settings + o.settings, hidden + o.hidden, saved + o.saved, recents + o.recents,
         searches + o.searches, plays + o.plays, downloads + o.downloads, pins + o.pins,
-        neverPlay + o.neverPlay, phoneLists + o.phoneLists, phoneSongs + o.phoneSongs)
+        neverPlay + o.neverPlay, phoneLists + o.phoneLists, phoneSongs + o.phoneSongs, episodes + o.episodes)
 }
 
 /** One owner whose data can be put in a file. [key] is where the stores keep it; it is not written to the file. */
@@ -103,5 +105,7 @@ internal sealed interface DataRecord {
     /** 0.30.0: a playlist on this phone, then each of its songs in order, in records of their own (a line is short). */
     data class PhoneList(val id: String, val name: String, val createdAt: Long) : DataRecord
     data class PhoneSong(val listId: String, val track: ProviderTrack) : DataRecord
+    /** 0.46.0: how far an owner has heard an episode. */
+    data class Episode(val place: EpisodePlace) : DataRecord
 }
 

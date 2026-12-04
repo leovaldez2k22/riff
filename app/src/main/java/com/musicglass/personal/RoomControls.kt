@@ -57,7 +57,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
     var timer by remember { mutableStateOf(false) }; var menu by remember { mutableStateOf(false) }; var stats by remember { mutableStateOf(false) }
     if (timer) SleepTimerDialog(playback) { timer = false }
     if (stats) Edition.statsUi?.Panel(playback, onNotice) { stats = false }
-    if (menu) StationSheet(station, playback, onNotice, { menu = false }, { menu = false; timer = true }, { menu = false; stats = true }, { menu = false; onEqualizer() })
+    if (menu) PlayerSheet(station.title, station.id, playback, onNotice, { menu = false }, { menu = false; timer = true }, { menu = false; stats = true }, { menu = false; onEqualizer() })
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.rowPad, vertical = RiffSpace.item), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             RoomButton(Icons.Rounded.KeyboardArrowDown, string(R.string.back_to_the_building), "room_back", ground = Color.Black.copy(alpha = .45f), size = RiffSpace.touch) { uiHaptic(); onBack() }
@@ -105,14 +105,15 @@ private const val LARGE_TEXT = 1.5f
     }
 }
 
-/** What the player offers for a song and a station can have too: where it plays, how loud, until when. */
-@Composable private fun StationSheet(station: RadioStation, playback: PlaybackGateway, onNotice: (String) -> Unit, onClose: () -> Unit, onTimer: () -> Unit, onStats: () -> Unit, onEqualizer: () -> Unit) {
+/** What the player offers for a song and a station or an episode can have too: where it plays, how loud, until when. */
+@Composable internal fun PlayerSheet(title: String, id: String, playback: PlaybackGateway, onNotice: (String) -> Unit, onClose: () -> Unit, onTimer: () -> Unit, onStats: () -> Unit, onEqualizer: () -> Unit, more: @Composable () -> Unit = { }) {
     val context = LocalContext.current
     GlassSheet(onClose) { Column(Modifier.verticalScroll(rememberScrollState()).testTag("station_options")) {
         Box(Modifier.padding(horizontal = RiffSpace.screenEdge)) { AudioOutputControls(null, null, onNotice) { playback.state.playing } }
         SongActionItem("Sleep timer") { uiHaptic(); onTimer() }
         SongActionItem("Equalizer") { uiHaptic(); onEqualizer() }
-        SongActionItem("Share") { uiHaptic(); onClose(); context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, station.title + "\n" + WATCH_LINK + station.id), null)) }
+        more()
+        SongActionItem("Share") { uiHaptic(); onClose(); context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, title + "\n" + WATCH_LINK + id), null)) }
         if (Edition.statsUi != null) SongActionItem("Stats for nerds") { uiHaptic(); onStats() }
         Spacer(Modifier.height(RiffSpace.block))
     } }

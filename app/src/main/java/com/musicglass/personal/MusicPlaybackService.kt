@@ -55,7 +55,7 @@ class MusicPlaybackService : MediaLibraryService() {
         val id=player.currentMediaItem?.mediaId?.takeIf {it.startsWith("yt:")}?.removePrefix("yt:").orEmpty()
         buttonVideoId.value=id
         val state=MediaButtonState(likeable=id.isNotEmpty() && provider.signedIn && !isLive(player.currentMediaItem),
-            liked=provider.songLikes[id]==true,shuffle=player.shuffleModeEnabled)
+            liked=provider.songLikes[id]==true,shuffle=player.shuffleModeEnabled,episode=isEpisode(player.currentMediaItem))
         if(state==mediaButtonState) return
         mediaButtonState=state
         session?.setMediaButtonPreferences(mediaButtons(state))
@@ -72,6 +72,7 @@ class MusicPlaybackService : MediaLibraryService() {
         widgetTicker=serviceScope.launch {while(true) {delay(WIDGET_TICK_MS);if(power.isInteractive) RiffWidgets.tick(this@MusicPlaybackService,player)}}
     }
     private fun pressMediaButton(player:Player,action:String):Int {
+        if(episodeSkip(player,action)) return SessionResult.RESULT_SUCCESS
         if(action==TOGGLE_SHUFFLE) {player.shuffleModeEnabled=!player.shuffleModeEnabled;return SessionResult.RESULT_SUCCESS}
         val id=buttonVideoId.value
         if(id.isEmpty() || !provider.signedIn) return SessionError.ERROR_NOT_SUPPORTED
@@ -119,8 +120,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private val cacheHeard=CacheHeard {s,id->serviceScope.launch(Dispatchers.IO) {runCatching {MusicDiskCache.markHeard(this@MusicPlaybackService,s,id)}}}
     private val cacheSkips=CacheSkips {s,id->cleanCacheLater(this,"skip") {CacheRules.skipped(it,s,id)}}
     private val snapshotPrefs by lazy {getSharedPreferences("last_playback",MODE_PRIVATE)}
-    private var taskRemoved=false
-    private var saveJob: Job?=null
+    private var taskRemoved=false; private var saveJob: Job?=null; private var episodes:EpisodeKeeper?=null
     private val persistence:PlaybackPersistence by lazy {AppContainer.get(this).let {process->PlaybackPersistence(process.snapshots,{process.stateReady},{offline.currentScope},{queue.radioSeed},events={events.append(it)})}}
     private val history by lazy {AppContainer.get(this).history}
     private val plays=LogicalPlays()
@@ -330,7 +330,7 @@ class MusicPlaybackService : MediaLibraryService() {
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        mainPlayer = player
+        mainPlayer = player; AppContainer.get(this).let {c->serviceScope.launch {c.followEpisodePlaces()};episodes=EpisodeKeeper(serviceScope,player,c.episodePlaces,{offline.currentScope},{historyEnabled(this)},runtime.clocks::wallTimeMillis,EncoreWriter::post)}
         liveLocalAudioPositionMs = { player.currentPosition.coerceAtLeast(0L) }
         provider.onAppReturn = {mainPlayer?.let(sources::readySelected)}
         val shown = WaitingSessionPlayer(player) { recovery.masksError }.also {
@@ -377,8 +377,8 @@ class MusicPlaybackService : MediaLibraryService() {
                 if(isOwnController(controller.packageName,controller.uid,packageName,android.os.Process.myUid())) super.onAddMediaItems(mediaSession,controller,mediaItems)
                 else Futures.transform(car.add(mediaItems) {queue.carItem(it)},{it.toMutableList()},com.google.common.util.concurrent.MoreExecutors.directExecutor())
 
-            override fun onCustomCommand(session: MediaSession,
-                controller: MediaSession.ControllerInfo, customCommand: SessionCommand,
+            override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent) = episodeKey(player,intent)
+            override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand,
                 args: Bundle): ListenableFuture<SessionResult> {
                 if (!isOwnController(controller.packageName, controller.uid, packageName, android.os.Process.myUid())) {
                     // Feature 23: the lock screen and the car may press Like and Shuffle; nothing else of the app's.
@@ -648,8 +648,7 @@ class MusicPlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         StartupDiagnostics.point(StartupDiagnostics.Stage.ServiceDestroy, StartupDiagnostics.Kind.Source)
-        encore.ended(EncoreEnded.STOPPED)
-        recovery.clear()
+        encore.ended(EncoreEnded.STOPPED);episodes?.close();episodes=null;recovery.clear()
         CacheProtection.release("player");sources.longSongs.stop()
         networkCallback?.let {callback-> runCatching {getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback)}}
         networkCallback=null

@@ -49,7 +49,7 @@ private const val RETENTION_NAME = "music_collections.$RETENTION_KEY"
 // ---- the file
 
 private val VIDEO_ID = PLAYABLE_ID
-private val PROVIDER_ID = Regex("[A-Za-z0-9_-]{1,64}")
+internal val PROVIDER_ID = Regex("[A-Za-z0-9_-]{1,64}")
 private val HIDDEN_KEY = Regex("[A-Za-z0-9_-]{1,128}")
 private val PHONE_LIST_ID = Regex("[A-Za-z0-9-]{1,64}")
 /** Most songs of all the phone playlists of one section that are read. */
@@ -92,6 +92,7 @@ internal fun encodeRecord(record: DataRecord): String = when (record) {
             if (!record.entry.music) o.put("music", false)
         }
     is DataRecord.Pin -> pinRecord(record.card)
+    is DataRecord.Episode -> episodeRecord(record.place)
     is DataRecord.NeverPlay -> JSONObject().put("t", "never_play").put("key", record.entry.key).put("artist", record.entry.artist)
         .put("name", record.entry.name.take(180)).put("at", record.entry.at.coerceAtLeast(0))
     is DataRecord.PhoneList -> JSONObject().put("t", "phone_list").put("pid", record.id).put("name", record.name.take(300)).put("at", record.createdAt.coerceAtLeast(0))
@@ -145,6 +146,7 @@ internal fun parseRecord(kind: OwnerKind, o: JSONObject, now: Long): DataRecord?
     // The never-play list and phone playlists belong to an account or to signed-out listening, never to the device.
     "never_play" -> if (kind == OwnerKind.Device) null else NeverPlayEntry(o.text("key", 64), o.flag("artist", false), o.text("name"),
         (o.whole("at") ?: 0L).coerceIn(0L, now + DAY_MS)).takeIf(::neverPlayValid)?.let(DataRecord::NeverPlay)
+    EPISODE_RECORD -> if (kind == OwnerKind.Device) null else parseEpisodeRecord(o, now)?.let(DataRecord::Episode)
     "phone_list" -> if (kind == OwnerKind.Device) null else o.text("pid", 64).takeIf(PHONE_LIST_ID::matches)?.let { id ->
         DataRecord.PhoneList(id, o.text("name", 300).filter { it >= ' ' }.trim().ifBlank { "Playlist" }, (o.whole("at") ?: 0L).coerceIn(0L, now + DAY_MS)) }
     "phone_song" -> if (kind == OwnerKind.Device) null else o.text("pid", 64).takeIf(PHONE_LIST_ID::matches)?.let { id ->
@@ -219,6 +221,7 @@ private class Admission {
             is DataRecord.NeverPlay -> "never_play" to NEVER_PLAY_LIMIT
             is DataRecord.PhoneList -> "phone_list" to PHONE_PLAYLISTS_LIMIT
             is DataRecord.PhoneSong -> "phone_song" to PHONE_SONG_CAP
+            is DataRecord.Episode -> EPISODE_RECORD to EPISODE_PLACES_KEPT
         }
         val count = (seen["$section/$name"] ?: 0) + 1
         seen["$section/$name"] = count
@@ -277,6 +280,7 @@ private fun SectionCounts.with(record: DataRecord) = when (record) {
     is DataRecord.NeverPlay -> copy(neverPlay = neverPlay + 1)
     is DataRecord.PhoneList -> copy(phoneLists = phoneLists + 1)
     is DataRecord.PhoneSong -> copy(phoneSongs = phoneSongs + 1)
+    is DataRecord.Episode -> copy(episodes = episodes + 1)
 }
 
 /**
@@ -327,7 +331,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
             recents = storedCollection(app, key, "online_history").size, searches = searches().count(key),
             plays = history.count(key), downloads = downloads().downloadList(key).size,
             neverPlay = neverPlay().entries(key).size,
-            phoneLists = phoneLists().lists(key).size, phoneSongs = phoneLists().lists(key).sumOf { it.songs.size })
+            phoneLists = phoneLists().lists(key).size, phoneSongs = phoneLists().lists(key).sumOf { it.songs.size }, episodes = episodePlaces(db.readableDatabase, key).size)
     }
 
     /**
@@ -338,7 +342,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
         val collectionKey = Regex("account_(.+)_online_(?:favorites|playlist|history)")
         val keys = history.scopes() + downloads().scopes() + searches().owners() +
             prefs("music_collections").all.keys.mapNotNull { collectionKey.matchEntire(it)?.groupValues?.get(1) } +
-            neverPlay().owners() + phoneLists().owners()
+            neverPlay().owners() + phoneLists().owners() + episodeOwners(db.readableDatabase)
         val active = owner().key
         val accounts = keys.filter { kindOf(it) == OwnerKind.Provider && it != UNVERIFIED_SCOPE_KEY }.distinct().sortedBy { it != active }
         (listOf(DEVICE_LOCAL_SCOPE_KEY, GUEST_SCOPE_KEY) + accounts).map { ExportOwner(it, kindOf(it), counts(it)) }
@@ -380,6 +384,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
                             searches().stored(source.key).forEach { put(DataRecord.Search(it)) }
                             downloads().downloadList(source.key).forEach { put(DataRecord.Download(it)) }
                             neverPlay().entries(source.key).forEach { put(DataRecord.NeverPlay(it)) }
+                            episodePlaces(db.readableDatabase, source.key).filter(::validPlace).forEach { put(DataRecord.Episode(it)) }
                             // A playlist's YouTube Music copy stays out: it names that account's playlist.
                             phoneLists().lists(source.key).forEach { list ->
                                 put(DataRecord.PhoneList(list.id, list.name, list.createdAt))
@@ -489,7 +494,7 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
         /** By owner, then by the playlist's id in the file; a song before its playlist's record has nowhere to go. */
         val phoneLists = LinkedHashMap<String, LinkedHashMap<String, PhonePlaylist>>()
         val phoneSongs = HashMap<Pair<String, String>, MutableList<PhonePlaylistSong>>()
-        var plays = 0; var present = 0; var expired = 0; var full = 0; var left = 0
+        var plays = 0; var episodes = 0; var present = 0; var expired = 0; var full = 0; var left = 0
     }
 
     /**
@@ -556,6 +561,8 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
                         is DataRecord.Search -> got.searches.getOrPut(to) { mutableListOf() } += record.query
                         is DataRecord.Download -> got.downloads.getOrPut(to) { mutableListOf() } += record.track
                         is DataRecord.Hidden -> got.hidden += record.entry
+                        // The place heard last stays, from here or from the file.
+                        is DataRecord.Episode -> if (putEpisodePlace(d, to, record.place)) got.episodes++ else got.present++
                         is DataRecord.Pin -> got.pins += record.card
                         is DataRecord.Setting -> got.settings[record.name] = record.value
                         is DataRecord.NeverPlay -> got.neverPlay.getOrPut(to) { mutableListOf() } += record.entry
@@ -571,11 +578,11 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
         } catch (error: Stopped) { return ImportOutcome.Cancelled }
         catch (error: FileRejected) { return ImportOutcome.Rejected(error.reason) }
         catch (error: Exception) { return ImportOutcome.Failed(error::class.simpleName ?: "error") }
-        if (got.plays > 0) history.changed()
+        if (got.plays > 0) history.changed(); if (got.episodes > 0) history.episodesChanged()
         checkpoint("history_committed")
 
         val notStored = mutableListOf<String>()
-        var added = SectionCounts(plays = got.plays); var present = got.present; var full = got.full; var kept = 0
+        var added = SectionCounts(plays = got.plays, episodes = got.episodes); var present = got.present; var full = got.full; var kept = 0
         /** One kind of data, one write. A failure is named and the kinds after it are still tried. */
         suspend fun store(name: String, wanted: Boolean, block: suspend () -> Boolean) {
             if (!wanted) return

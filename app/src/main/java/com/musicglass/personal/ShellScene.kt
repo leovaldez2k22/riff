@@ -139,7 +139,7 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
             else androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                 when (tab) {
                     "Radio" -> RadioPage(model, totalBottomPadding, provider, playback, onNotice)
-                    "Podcasts" -> MediaExploreScreen(model, totalBottomPadding, tab, provider, playback, onNotice)
+                    "Podcasts" -> PodcastPage(model, totalBottomPadding, provider, playback)
                     "Search" -> SongSelectionHost(screen.key,provider,playback,onNotice) {CatalogSearchScreen(model,totalBottomPadding,playback,provider,onNotice)}
                     "Library" -> SongSelectionHost(screen.key,provider,playback,onNotice) {AccountLibraryScreen(model,totalBottomPadding,collections,playback,provider,onNotice)}
                     else -> HomeFeedScreen(model, totalBottomPadding, playback, collections, provider, onNotice)

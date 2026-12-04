@@ -1593,4 +1593,33 @@
     </plurals>
     <string name="playing_now">Playing now</string>
     <string name="leave_full_screen">Leave full screen</string>
+    <string name="x_comma_x">%1$s, %2$s</string>
+    <string name="n_h">%1$d h</string>
+    <string name="look_inside">Look inside</string>
+    <string name="next_episode">Next episode</string>
+    <string name="episode_before">Episode before</string>
+    <string name="starts_at_x">Starts at %1$s</string>
+    <string name="inside_x">Inside %1$s</string>
+    <string name="sound_only">Sound only</string>
+    <string name="from_the_start">From the start</string>
+    <string name="nothing_this_short">Nothing this short</string>
+    <string name="minutes_you_have">Minutes you have</string>
+    <string name="how_long_have_you_got">How long have you got?</string>
+    <string name="shows_for_you">Shows for you</string>
+    <string name="carry_on">Carry on</string>
+    <string name="x_left">%1$s left</string>
+    <string name="older_episodes">Older episodes</string>
+    <string name="newest">Newest</string>
+    <string name="chapters">Chapters</string>
+    <string name="back_n_seconds">Back %1$d seconds</string>
+    <string name="forward_n_seconds">Forward %1$d seconds</string>
+    <plurals name="n_episodes_fit">
+        <item quantity="one">%1$d episode fits</item>
+        <item quantity="other">%1$d episodes fit</item>
+    </plurals>
+    <plurals name="n_episode_places">
+        <item quantity="one">%1$d episode place</item>
+        <item quantity="other">%1$d episode places</item>
+    </plurals>
+    <string name="more_episode_options">More episode options</string>
 </resources>

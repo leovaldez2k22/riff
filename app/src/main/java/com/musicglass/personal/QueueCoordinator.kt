@@ -352,7 +352,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         if (shouldPlay) releaseOldSlots(oldSlots)
         chosenEntry = player.currentMediaItem?.entryId()
         growingCollection = prepared.growing
-        if (prepared.automatic) tracks.firstOrNull()?.takeIf { !it.isLive }?.let { radioSeed = it.videoId }
+        // YouTube's radio for an episode is songs that have nothing to do with it.
+        if (prepared.automatic) tracks.firstOrNull()?.takeIf { !it.isLive && it.isMusic }?.let { radioSeed = it.videoId }
         player.setPlaylistMetadata(MediaMetadata.Builder().setTitle(prepared.title).setSubtitle(if (prepared.title.isBlank()) "Album order" else "Collection order").build())
         // A pause made after this was asked for wins: the queue loads, silent.
         if (shouldPlay) { player.prepare(); player.play() } else player.playWhenReady = false
@@ -405,7 +406,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
             player.repeatMode = Player.REPEAT_MODE_OFF; player.prepare()
             if (order.autoplay(ticket, true)) player.play() else player.playWhenReady = false
             events.append("provider_stream_selected")
-            if (!track.isLive) { radioSeed = videoId; replenish(player) }
+            if (!track.isLive && track.isMusic) { radioSeed = videoId; replenish(player) }
         }
         return SessionResult(SessionResult.RESULT_SUCCESS)
     }

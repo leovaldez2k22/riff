@@ -325,3 +325,82 @@ internal object RiffRadio {
     val shopLight = Color(0xFFFFE3B0)
     val shopInk = Color(0xFF2A1D10)
 }
+
+/** Podcasts: the film under an episode, the ruler of minutes, a show and the player for episodes. */
+object RiffPodcast {
+    val ground = Color(0xFF0C0C0F)
+    val celluloid = Color(0xFF08080A)
+    val frame = 78.dp
+    val film = 66.dp
+    val holes = 11.dp
+    val frameGap = 1.5.dp
+    val holeStep = 15.dp
+    val hole = 7.dp
+    val holeHigh = 5.dp
+    val holeEdge = 3.dp
+    val mark = 2.dp
+    val needle = 3.dp
+    val card = 313.dp
+    val cardWide = 420.dp
+    val roomy = 600.dp
+    val cardCorner = 16.dp
+    val edge = 20.dp
+    val gap = 12.dp
+    val who = 52.dp
+    val smallCorner = 10.dp
+    val showSmall = 34.dp
+    val bar = 4.dp
+    val headTop = 14.dp
+    val stageTop = 18.dp
+    val between = 34.dp
+    val minute = 7.dp
+    val ruler = 104.dp
+    val tickUnder = 28.dp
+    val tickLong = 20.dp
+    val tickShort = 12.dp
+    val markUnder = 52.dp
+    val markWide = 5.dp
+    val markLow = 20.dp
+    val markTall = 44.dp
+    val row = 84.dp
+    val rowPad = 7.dp
+    val thumb = 124.dp
+    val thumbHigh = 70.dp
+    val show = 141.dp
+    val showCorner = 12.dp
+    val tile = 262.dp
+    val tileCorner = 14.dp
+    val tileGap = 14.dp
+    val find = 56.dp
+    val findCorner = 18.dp
+    val findPad = 18.dp
+    val showTop = 64.dp
+    val showCover = 148.dp
+    val newestCorner = 18.dp
+    val control = 52.dp
+    val play = 76.dp
+    val playIcon = 38.dp
+    val skipIcon = 36.dp
+    val chapterTime = 60.dp
+    val chapterEdge = 2.dp
+    val playerTop = 76.dp
+    val cover = 262.dp
+    val coverLeast = 120.dp
+    val coverCorner = 20.dp
+    val pageWidest = 560.dp
+    val episode = TextStyle(fontFamily = InterDisplayFamily, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+    val moment = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+    val line = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum")
+    val minutes = TextStyle(fontFamily = InterDisplayFamily, fontSize = 46.sp, lineHeight = 51.sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp, fontFeatureSettings = "tnum")
+    val unit = 22.sp
+    val tick = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp, lineHeight = 16.sp, color = Color(0xC7F9F8FC))
+    val head = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+    val title = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+    val strong = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+    val showName = TextStyle(fontFamily = InterFamily, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
+    val showTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
+    val newest = TextStyle(fontFamily = InterDisplayFamily, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
+    val about = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 21.sp)
+    val chapter = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+    val skip = TextStyle(fontFamily = InterFamily, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+}

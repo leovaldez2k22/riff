@@ -317,6 +317,8 @@ internal fun RiffApp() {
     }
     LaunchedEffect(showPlayer) { if (!showPlayer) { rooms.from(null); rooms.left() } }
     val inRoom = !controllingLaptop && (rooms.tuning != null || playback.state.live)
+    val inEpisode = !controllingLaptop && !inRoom && !playback.state.music && playback.state.mediaId.startsWith("yt:")
+    LaunchedEffect(inEpisode, model.sheet) { if (inEpisode && model.sheet == "lyrics") model.sheet = "mini" }
     LaunchedEffect(inRoom, model.sheet) { if (inRoom && model.sheet in setOf("queue", "lyrics")) model.sheet = "mini" }
     val bottomInset = WindowInsets.navigationBars.getBottom(LocalDensity.current)
     var area by remember { mutableStateOf(IntSize.Zero) }
@@ -408,6 +410,11 @@ internal fun RiffApp() {
                 if (inRoom) RadioRoomHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, rooms, playback, provider, miniBounds,
                     onFailureAction = { if (it == FailureAction.Skip) playback.next() else if (it == FailureAction.SignIn) { model.sheet = ""; model.push(Route.Account) } else playback.retry() },
                     onNotice = { scope.launch { snackbar.showSnackbar(it) } })
+                else if (inEpisode) EpisodePlayerHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, rooms, playback, provider, miniBounds, { miniElementBounds["art"] },
+                    onFailureAction = { if (it == FailureAction.Skip) playback.next() else if (it == FailureAction.SignIn) { model.sheet = ""; model.push(Route.Account) } else playback.retry() },
+                    onNotice = { scope.launch { snackbar.showSnackbar(it) } },
+                    onDrag = { delta, time -> if (!paned) player.dragFull(delta, time, area.height) },
+                    onRelease = { velocity -> if (!paned) player.releaseFull(velocity, model.sheet.isNotEmpty(), motion, area.height) { model.sheet = "" } })
                 else PlayerMorphHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, compact, playerOutput, collections,
                     bottomInset / density, miniBounds, miniElementBounds, player.draggingFull, provider,
                     onNotice = { scope.launch { snackbar.showSnackbar(it) } },
