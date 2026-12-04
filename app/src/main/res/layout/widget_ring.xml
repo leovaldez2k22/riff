@@ -10,7 +10,7 @@
             <ImageView android:id="@+id/widget_ground" android:layout_width="44dp" android:layout_height="44dp" android:layout_gravity="center" android:src="@drawable/widget_round" android:importantForAccessibility="no" />
             <ImageButton android:id="@+id/widget_previous" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/widget_button" android:padding="11dp" android:scaleType="fitCenter" android:src="@drawable/widget_previous" android:contentDescription="@string/widget_previous" />
         </FrameLayout>
-        <FrameLayout android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="46dp">
+        <FrameLayout android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="36dp">
             <ImageView android:id="@+id/widget_ground_2" android:layout_width="44dp" android:layout_height="44dp" android:layout_gravity="center" android:src="@drawable/widget_round" android:importantForAccessibility="no" />
             <ImageButton android:id="@+id/widget_next" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/widget_button" android:padding="11dp" android:scaleType="fitCenter" android:src="@drawable/widget_next" android:contentDescription="@string/widget_next" />
         </FrameLayout>

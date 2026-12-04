@@ -121,7 +121,7 @@ internal fun homeGreeting(hour: Int, name: String?): String {
                     ContentProblem(message, onRetry = { refresh++ }, onSignIn = { model.push(Route.Account) })
                     // With no connection at all, the songs that play anyway are one tap away (owner, 13 Nov).
                     if (offlineDownloadsShortcut(error, phoneHasInternet(context))) Text(string(R.string.go_to_downloads), color = Pink, style = RiffArtist.title,
-                        modifier = Modifier.heightIn(min = RiffSpace.touch).wrapContentHeight().testTag("home_go_downloads").clickable(role = Role.Button) { uiHaptic(); model.push(Route.Downloads) }.padding(horizontal = RiffSpace.item))
+                        modifier = Modifier.heightIn(min = RiffSpace.touch).wrapContentHeight().testTag("home_go_downloads").clickable(role = Role.Button) { uiHaptic(); model.push(Route.Downloads) }.padding(horizontal = RiffSpace.rowGap))
                 }
             } }
             if (speed.isNotEmpty()) item(key = "speed_dial", contentType = "speed_dial") { HomeSpeedDial(speed, pinnedKeys, ::open) }

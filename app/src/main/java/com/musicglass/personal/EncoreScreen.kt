@@ -156,7 +156,7 @@ import kotlinx.coroutines.withContext
                     item(key = "top_end") { EncoreTopEnd(top.size, all, current.habits.sources) { all = !all } }
                 }
                 if (below != null && below.days.isNotEmpty()) { val months = encoreMonths(period, historyStart, today).filter { m -> range == EncoreRange.Month || current.daily.any { it.value > 0 && it.key.year == m.year && it.key.month == m.month } }; val most = current.daily.filterKeys { day -> months.any { it.year == day.year && it.month == day.month } }.values.maxOrNull() ?: 0
-                    item(key = "every_day") { Column(between) { EncoreHeading(string(R.string.encore_calendar)); EncoreWeekdays(firstDay) } }
+                    if (months.isNotEmpty()) item(key = "every_day") { Column(between) { EncoreHeading(string(R.string.encore_calendar)); EncoreWeekdays(firstDay) } }
                     itemsIndexed(months, key = { _, it -> "month:$it" }, contentType = { _, _ -> "month" }) { _, month -> EncoreMonth(month, months.size > 1, current.daily, below.days, most, firstDay, today, ::go) }
                 }
             }
