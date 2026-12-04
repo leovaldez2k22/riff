@@ -74,6 +74,8 @@ internal class YouTubeMusicProvider(context: Context,
         fun shared(context:Context):YouTubeMusicProvider=AppContainer.get(context).provider
     }
     private val sessionManager = ProviderSessionManager(context, dependencies)
+    /** For what is kept on the phone beside the account. */
+    internal val appContext get() = sessionManager.appContext
     private val catalog = ProviderCatalogRepository(sessionManager)
     private val library = ProviderLibraryRepository(sessionManager, catalog)
     private val streams = ProviderStreamResolver(context, sessionManager)
@@ -126,7 +128,10 @@ internal class YouTubeMusicProvider(context: Context,
     suspend fun artistShelfPage(more:ProviderMoreEndpoint,token:String?)=catalog.artistShelfPage(more,token)
     override fun partialCollection(id:String)=catalog.partialCollection(id)
     suspend fun podcastSections(genre:String="For you")=catalog.podcastSections(genre)
-    suspend fun liveStations(category:String="Featured")=catalog.liveStations(category)
+    /** The sound of a station alone was refused: for a week stations use the playlist with the picture, unseen. */
+    fun refuseLiveSound()=streams.refuseLiveSound()
+    fun givesLiveSound()=streams.givesLiveSound()
+    suspend fun radioChannel(channel:RadioChannel)=catalog.radioChannel(channel)
     suspend fun homeSections()=catalog.homeSections("")
     override suspend fun homeSections(mood:String)=catalog.homeSections(mood)
     suspend fun search(query:String)=catalog.search(query)

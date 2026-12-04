@@ -30,9 +30,10 @@ import androidx.compose.ui.unit.sp
 /** Lyrics, where the sound plays, and the queue (item 15). [outputName] is null with large text. */
 @Composable
 internal fun PlayerBottomRow(output: OutputKind, outputName: String?, remote: Boolean, outputLabel: String, queueLabel: String,
-    onLyrics: () -> Unit, onOutput: () -> Unit, onOutputBounds: (IntRect) -> Unit, onQueue: () -> Unit) {
+    onLyrics: (() -> Unit)?, onOutput: () -> Unit, onOutputBounds: (IntRect) -> Unit, onQueue: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth()) {
-        Column(Modifier.weight(1f).height(PlayerBottom.row).clickable(onClick = hapticClick(onLyrics)).testTag("player_lyrics"),
+        // A station has neither lyrics nor a queue.
+        if (onLyrics != null) Column(Modifier.weight(1f).height(PlayerBottom.row).clickable(onClick = hapticClick(onLyrics)).testTag("player_lyrics"),
             horizontalAlignment = Alignment.CenterHorizontally) {
             BottomIcon(PlayerIcons.Lyrics, White, "player_lyrics_icon", string(R.string.open_lyrics))
         }
@@ -45,7 +46,7 @@ internal fun PlayerBottomRow(output: OutputKind, outputName: String?, remote: Bo
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = RiffSpace.tight))
             }
         }
-        Column(Modifier.weight(1f).height(PlayerBottom.row).clickable(enabled = !remote, onClick = hapticClick(onQueue))
+        if (onQueue != null) Column(Modifier.weight(1f).height(PlayerBottom.row).clickable(enabled = !remote, onClick = hapticClick(onQueue))
             .testTag("player_queue_bottom"), horizontalAlignment = Alignment.CenterHorizontally) {
             BottomIcon(PlayerIcons.Queue, if (remote) White.copy(alpha = .38f) else White, "player_queue_icon", queueLabel)
         }

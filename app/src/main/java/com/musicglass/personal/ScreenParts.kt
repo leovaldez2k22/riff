@@ -93,14 +93,15 @@ internal fun Modifier.blockTouchesBelow(): Modifier = pointerInput(Unit) {
 }
 
 internal suspend fun playRealTrack(provider: YouTubeMusicProvider, playback: PlaybackGateway,
-    track: ProviderTrack, onNotice: (String) -> Unit,video:Boolean=false) {
+    track: ProviderTrack, onNotice: (String) -> Unit,video:Boolean=false,openLive:Boolean=true) {
     StartupDiagnostics.request()
     SongTaps.tapped("yt:${track.videoId}")
     if(!video && !track.isLive) {playback.playSong(track);return}
     val revision = provider.authRevision
-    kotlinx.coroutines.withTimeoutOrNull(if(track.isLive) 60_000 else 30_000) {provider.resolve(track.videoId,track.isLive,video=video || track.isLive)}.let {result->
+    if(track.isLive) PlaybackModes.start(provider.appContext,true)
+    kotlinx.coroutines.withTimeoutOrNull(if(track.isLive) 60_000 else 30_000) {provider.resolve(track.videoId,track.isLive,video=video || PlaybackModes.picture)}.let {result->
         if(revision!=provider.authRevision) return
-        result?.fold(onSuccess={playback.playProvider(track,it);if(track.isLive) (playback as? MusicPlaybackGateway)?.onLivePlay?.invoke(track)},
+        result?.fold(onSuccess={playback.playProvider(track,it);if(track.isLive && openLive) (playback as? MusicPlaybackGateway)?.onLivePlay?.invoke(track)},
             onFailure={onNotice(if(track.isLive) string(R.string.live_stream_unavailable_try_refreshing_radio) else it.message?:string(R.string.this_song_is_unavailable))})
             ?: onNotice(string(R.string.preparing_playback_timed_out_try_again))
     }

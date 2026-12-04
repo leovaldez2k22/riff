@@ -192,7 +192,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                         return@DeferredProviderSource createMediaSource(queue.providerItem(track, standIn, queue.keepEntry(item)))
                     }
                     val start = android.os.SystemClock.elapsedRealtime()
-                    val stream = StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, if (entry == selectedForDiagnostics) StartupDiagnostics.Kind.Source else StartupDiagnostics.Kind.Preload) { withinLookupDeadline(if (track.isLive) 60_000L else 30_000L) { provider.resolve(track.videoId, track.isLive, video = track.isLive) }.getOrThrow() }
+                    val stream = StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, if (entry == selectedForDiagnostics) StartupDiagnostics.Kind.Source else StartupDiagnostics.Kind.Preload) { withinLookupDeadline(if (track.isLive) 60_000L else 30_000L) { provider.resolve(track.videoId, track.isLive) }.getOrThrow() }
                     events.append("selected_stream_ready ms=${android.os.SystemClock.elapsedRealtime() - start}")
                     queue.remember(item, stream)
                     audio.learnLoudness(item, stream.loudnessDb)
@@ -242,6 +242,12 @@ internal class PlaybackSources(private val context: Context, private val scope: 
             DataSource.Factory { ChunkedStreamDataSource(addressed.createDataSource(), pinned.contentLength) }
         } else source
         val default = DefaultDataSource.Factory(context, upstream)
+        if (item.localConfiguration?.mimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8) {
+            val head = LiveHead(System::currentTimeMillis); val sound = item.localConfiguration?.uri?.let(::isLiveSound) == true
+            return androidx.media3.exoplayer.hls.HlsMediaSource.Factory(if (sound) DataSource.Factory { LiveSoundDataSource(default.createDataSource(), head, provider::refuseLiveSound) } else default)
+                .setPlaylistParserFactory(CheapestFirstPlaylists(MeteredNetwork.metered(context) || dataSaverOn(context)))
+                .createMediaSource(item.buildUpon().setLiveConfiguration(LIVE_DISTANCE).build())
+        }
         val dataSource = if (item.localConfiguration?.uri?.scheme in setOf("https", "sabr") && item.mediaMetadata.extras?.getBoolean("live") != true && item.mediaMetadata.extras?.getBoolean("video") != true)
             longSongs.reads(item, MusicDiskCache.audioFactory(context, default), stream?.contentLength?.takeIf { directAudio })
             else default

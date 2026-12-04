@@ -278,31 +278,15 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         // The token just used is never handed back as the next one: the caller would ask for the same page for ever.
         tracks to next?.takeUnless {it==token}
     }
-    suspend fun liveStations(category:String="Featured"):Result<List<ProviderHomeSection>> = providerResult {
-        feedCache.get(feedKey(radioFeedKey(category))) {liveStationsFresh(category).getOrThrow()}
-    }
-    private val radioGate=kotlinx.coroutines.sync.Semaphore(3)
-    private suspend fun liveStationsFresh(category:String):Result<List<ProviderHomeSection>> = providerResult {
-        val shelves=coroutineScope {channelsForRadio(category).map {channel->async(dependencies.dispatchers.io) {
-            feedCache.get(feedKey("radio-channel:${channel.handle}")) {RadioShelf(loadRadioChannel(channel))}.shelf
-        }}.awaitAll().filterNotNull()}
-        val unique=uniqueRadioShelves(shelves)
-        if(category=="Featured") check(unique.isNotEmpty()) {string(R.string.no_live_stations_could_be_reached_try)}
-        unique
-    }
-    private data class RadioShelf(val shelf:ProviderHomeSection?)
-    private suspend fun loadRadioChannel(channel:RadioChannel):ProviderHomeSection? {
-            radioGate.acquire()
-            return try {withTimeoutOrNull(18_000) {
-                val response=http.get("https://www.youtube.com/@${channel.handle}/streams") {
-                    header("User-Agent","Mozilla/5.0");header("Accept-Language","en-US,en;q=0.9")
-                }
-                if(response.status.value>=400) null else {
-                    val root=youtubeInitialData(response.bodyAsText())
-                    val cards=root?.let(::parseCatalogCards).orEmpty().filter {it.kind==CatalogKind.Live && it.videoId!=null}.map {it.copy(subtitle=channel.name)}
-                    if(cards.isEmpty()) null else ProviderHomeSection(channel.name,cards)
-                }
-            }} catch(e:CancellationException) {throw e} catch(_:Exception) {null} finally {radioGate.release()}
+    /** What [channel] has on air now; empty when nothing, null when it could not be asked. */
+    suspend fun radioChannel(channel:RadioChannel):List<ProviderHomeCard>? = withContext(dependencies.dispatchers.io) {
+        try {withTimeoutOrNull(18_000) {
+            val response=http.get("https://www.youtube.com/@${channel.handle}/streams") {
+                header("User-Agent","Mozilla/5.0");header("Accept-Language","en-US,en;q=0.9")
+            }
+            if(response.status.value>=400) null else youtubeInitialData(response.bodyAsText())?.let {root->
+                parseCatalogCards(root).filter {it.kind==CatalogKind.Live && it.videoId!=null}.map {it.copy(subtitle=channel.name)}}
+        }} catch(e:CancellationException) {throw e} catch(_:Exception) {null}
     }
 
     suspend fun search(query: String): Result<List<ProviderTrack>> =

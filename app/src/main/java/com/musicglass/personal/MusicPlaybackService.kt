@@ -238,9 +238,8 @@ class MusicPlaybackService : MediaLibraryService() {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .setUsage(C.USAGE_MEDIA).build(), true)
             // Decoded PCM is required for amplification, including at unity gain.
-            trackSelectionParameters = trackSelectionParameters.buildUpon().setAudioOffloadPreferences(
-                androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.Builder()
-                    .setAudioOffloadMode(androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED).build()).build()
+            trackSelectionParameters = soundOnly(trackSelectionParameters)
+            PictureSwitch(serviceScope, this, this@MusicPlaybackService, queue::reloadPicture)
             setHandleAudioBecomingNoisy(true)
             nerdStats?.let { addAnalyticsListener(it.listener) }
             addAnalyticsListener(StartupAudioListener())

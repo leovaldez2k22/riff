@@ -71,7 +71,7 @@ internal fun connectedOutputType(outputs: List<Pair<Int, String>>, routeName: St
 /** Uses the system music stream and the platform's own phone/Bluetooth output picker. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
+internal fun AudioOutputControls(onLyrics: (() -> Unit)?, onQueue: (() -> Unit)?,
     onNotice: (String) -> Unit = {}, localPlaying: () -> Boolean = { false }) {
     val link = wifiSyncLink
     val laptop = link?.connected

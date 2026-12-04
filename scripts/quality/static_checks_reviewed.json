@@ -34,6 +34,8 @@
     {"file": "RiffApp.kt", "contains": "derivedStateOf { sceneHasChrome && (paned || playerMorph.position.value < .999f", "reason": "Inside derivedStateOf: the shell recomposes only when the result flips, not on every frame of the drag."},
     {"file": "RiffApp.kt", "contains": "derivedStateOf { paned || model.sheet.isNotEmpty() || playerMorph.position.value > MORPH_SHOWN }", "reason": "Inside derivedStateOf: the shell recomposes only when the result flips, not on every frame of the drag."},
     {"file": "RiffApp.kt", "contains": "miniMorph = { playerMorph.position.value },", "reason": "Passed as a lambda and read in the mini player's draw and layout phases, so the shell is not recomposed."},
+    {"file": "RiffApp.kt", "contains": "it.progress = { playerMorph.position.value }", "reason": "Passed as a lambda and read where the Radio building is drawn, so the shell is not recomposed."},
+    {"file": "RiffApp.kt", "contains": "RadioRoomHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }},", "reason": "Passed as a lambda and read where the room is drawn, as for the player."},
     {"file": "RiffApp.kt", "contains": "PlayerMorphHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }},", "reason": "Passed as a lambda and read where the player is drawn, so the shell and the screens under it are not recomposed."},
     {"file": "ReplayPeak.kt", "contains": "snapshotFlow { playback.state.playing && playback.positionMs >= REPLAY_LOOKUP_AFTER_MS }", "reason": "Read inside a snapshotFlow in an effect, not in composition; it only waits for the song to have played a few seconds before the lookup."}
   ],

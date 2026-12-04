@@ -247,6 +247,9 @@ internal fun RiffApp() {
     // derived state below, so a drag or a settle redraws the player and not the screens under it.
     val player = remember { PlayerPresentationState() }
     val playerMorph = player.morph
+    // 0.46.0: a station has a room in the place of the player.
+    val rooms = remember(scope) { RadioRooms(scope).also { it.progress = { playerMorph.position.value } } }
+    PictureSeen()
     LaunchedEffect(playerMorph) { playerMorph.run() }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, player) {
@@ -268,7 +271,7 @@ internal fun RiffApp() {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(model.sheet.isNotEmpty(), motion) { player.sheetChanged(model.sheet.isNotEmpty(), motion) }
+    LaunchedEffect(model.sheet.isNotEmpty(), motion) { if (model.sheet.isEmpty()) rooms.closing(); player.sheetChanged(model.sheet.isNotEmpty(), motion) }
     // Everything the shell does when the playback state changes, in a child that draws nothing (3.4.3): a change
     // recomposes that child, not the shell and every screen under it.
     PlaybackRootEffects(playback, model, collections, lyricsRepository, provider, snackbar)
@@ -312,6 +315,9 @@ internal fun RiffApp() {
     val showPlayer by remember(model, playerMorph, paned) {
         derivedStateOf { paned || model.sheet.isNotEmpty() || playerMorph.position.value > MORPH_SHOWN }
     }
+    LaunchedEffect(showPlayer) { if (!showPlayer) { rooms.from(null); rooms.left() } }
+    val inRoom = !controllingLaptop && (rooms.tuning != null || playback.state.live)
+    LaunchedEffect(inRoom, model.sheet) { if (inRoom && model.sheet in setOf("queue", "lyrics")) model.sheet = "mini" }
     val bottomInset = WindowInsets.navigationBars.getBottom(LocalDensity.current)
     var area by remember { mutableStateOf(IntSize.Zero) }
     var miniBounds by remember { mutableStateOf<Rect?>(null) }
@@ -334,7 +340,7 @@ internal fun RiffApp() {
         reduced = motion.reduced) { model.back() }
     val pagePreview = if (model.sheet.isEmpty() && model.route.isNotEmpty()) Modifier.pageBackPreview(backGesture) else Modifier
 
-    CompositionLocalProvider(LocalShellModel provides model,LocalGlassBounds provides categoryBounds,LocalGlassChips provides categoryChips,
+    CompositionLocalProvider(LocalShellModel provides model,LocalRadioRooms provides rooms,LocalGlassBounds provides categoryBounds,LocalGlassChips provides categoryChips,
         LocalFrostedBackdrop provides frostedBackdrop,LocalRiffBackdrop provides glassBackdrop,LocalPageBackdrop provides pageBackdrop,LocalGlassStyle provides glassStyle,LocalFrostedIntensity provides if(accessibility.solidControls) -1f else accessibility.frostedIntensity,
         LocalSongCrossfade provides SongCrossfadeState.active,
         androidx.compose.foundation.LocalOverscrollFactory provides StretchOverscrollFactory,LocalAccessibilitySettings provides accessibility,LocalStatusBarRequests provides statusBar,
@@ -391,7 +397,7 @@ internal fun RiffApp() {
             }
             if (railed && showChrome) GlassRail(model, Modifier.align(Alignment.CenterStart)
                 .padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start).asPaddingValues()).padding(start = RiffShell.railEdge))
-            val playerArea = if (paned) Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(paneWidth) else Modifier.fillMaxSize()
+            val playerArea = if (paned && !rooms.full) Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(paneWidth) else Modifier.fillMaxSize()
             if(model.sheet=="lyrics" || isTransitionActive) Box(playerArea.background(Ink).blockTouchesBelow())
             AnimatedVisibility(visible=model.sheet!="lyrics",
                 enter=fadeIn(GlassMotion.timed(GlassMotion.playerMs,motion)) + slideInVertically(GlassMotion.timed(GlassMotion.playerMs,motion)) { -it/14 },
@@ -399,7 +405,10 @@ internal fun RiffApp() {
                 modifier = if (model.sheet.isNotEmpty() && !paned) playerArea.playerBackPreview(backGesture) else playerArea) {
             CompositionLocalProvider(LocalLyricsVisibilityScope provides this) {
             if (showPlayer) {
-                PlayerMorphHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, compact, playerOutput, collections,
+                if (inRoom) RadioRoomHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, rooms, playback, provider, miniBounds,
+                    onFailureAction = { if (it == FailureAction.Skip) playback.next() else if (it == FailureAction.SignIn) { model.sheet = ""; model.push(Route.Account) } else playback.retry() },
+                    onNotice = { scope.launch { snackbar.showSnackbar(it) } })
+                else PlayerMorphHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, compact, playerOutput, collections,
                     bottomInset / density, miniBounds, miniElementBounds, player.draggingFull, provider,
                     onNotice = { scope.launch { snackbar.showSnackbar(it) } },
                     onMorphDrag = { delta, time -> if (!paned) player.dragFull(delta, time, area.height) },

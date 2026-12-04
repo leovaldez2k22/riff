@@ -136,7 +136,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         .setUri("catalog://${track.videoId}").setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
             .setAlbumTitle(track.album).setArtworkUri(artwork?.let(Uri::fromFile) ?: validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse))
             .setDurationMs(track.durationMs)
-            .setExtras(Bundle().apply { putString(ENTRY_ID, entryId); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putBoolean("video", track.isLive); putBoolean("music", track.isMusic); putBoolean(AUTOMATIC, automatic) }).build()).build()
+            .setExtras(Bundle().apply { putString(ENTRY_ID, entryId); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putBoolean("video", false); putBoolean("music", track.isMusic); putBoolean(AUTOMATIC, automatic) }).build()).build()
     /** An entry with its stream. The stream's address and headers stay in this process and are never saved. */
     fun providerItem(listedTrack: ProviderTrack, stream: ProviderStream, entryId: String = newEntryId(), tail: Boolean = false): MediaItem {
         val track = resolvedPlaybackTrack(listedTrack, stream)
@@ -152,7 +152,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         val videoUri = stream.sabrVideoBootstrap?.let { Uri.parse("sabrvideo://${sabr(it)}") } ?: stream.videoUrl?.let(Uri::parse)
         videoUri?.let(::headers)
         held[slot] = Held(sabrKeys, headerUris)
-        val extra = Bundle().apply { putString(ENTRY_ID, entryId); putString("videoUri", videoUri?.toString()); putBoolean("video", videoUri != null || track.isLive || stream.includesVideo); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putString("profileId", stream.profileId); putString("sourceVideoId", stream.sourceVideoId ?: track.videoId); putBoolean("music", track.isMusic); putInt("itag", stream.itag); putInt("bitrate", stream.bitrate); putBoolean(AUTOMATIC, entryId in autoEntries) }
+        val extra = Bundle().apply { putString(ENTRY_ID, entryId); putString("videoUri", videoUri?.toString()); putBoolean("video", videoUri != null || stream.includesVideo); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putString("profileId", stream.profileId); putString("sourceVideoId", stream.sourceVideoId ?: track.videoId); putBoolean("music", track.isMusic); putInt("itag", stream.itag); putInt("bitrate", stream.bitrate); putBoolean(AUTOMATIC, entryId in autoEntries) }
         val hls = stream.mimeType?.contains("mpegurl", true) == true
         // HLS forbids MediaItem custom cache keys; live/video also bypass the audio cache.
         val cacheKey = if (!hls && !track.isLive && !stream.includesVideo && videoUri == null)
@@ -401,7 +401,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         } else {
             resetForNewQueue()
             queuedIds.add(videoId)
-            player.setMediaItem(providerItem(track, stream).also { chosenEntry = it.entryId() }, args.getLong("position", 0L).coerceAtLeast(0))
+            player.setMediaItem(providerItem(track, stream).also { chosenEntry = it.entryId() }, if (track.isLive) androidx.media3.common.C.TIME_UNSET else args.getLong("position", 0L).coerceAtLeast(0))
             player.repeatMode = Player.REPEAT_MODE_OFF; player.prepare()
             if (order.autoplay(ticket, true)) player.play() else player.playWhenReady = false
             events.append("provider_stream_selected")
@@ -532,16 +532,26 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         // A catalog entry reaches this point too: its own source only repeats a plain lookup, which could not refresh the
         // attestation or leave out a refused profile. A usable download would have become a file entry already.
         val started = generation
-        val video = track.isLive || previous?.includesVideo == true || extras?.getBoolean("video") == true
+        val video = previous?.includesVideo == true || extras?.getBoolean("video") == true
         return try {
             if (step.action == RecoveryAction.RefreshAttestation) provider.invalidateAttestation()
             val stream = provider.resolve(sourceId, track.isLive, step.excluded, video = video).getOrThrow()
             if (started != generation || player.currentMediaItem !== item) return AttemptOutcome.Obsolete
             val fresh = providerItem(track, stream, keepEntry(item))
             replacement = fresh
-            if (selfChange.run { replaceFailedStream(player, item, fresh, if (track.isLive) 0L else null) }) AttemptOutcome.Applied else AttemptOutcome.Obsolete
+            if (selfChange.run { replaceFailedStream(player, item, fresh, if (track.isLive) androidx.media3.common.C.TIME_UNSET else null) }) AttemptOutcome.Applied else AttemptOutcome.Obsolete
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { AttemptOutcome.Failed(fault(item, e)) }
+    }
+    /** The entry again with its picture or without it: the old stream plays on until the new one is found. */
+    suspend fun reloadPicture(entry: String, picture: Boolean): Boolean {
+        val player = player() ?: return false; val item = player.currentMediaItem?.takeIf { it.entryId() == entry } ?: return false
+        val track = trackFromItem(item); val started = generation
+        // Without sound alone Listen and Watch are one playlist: nothing is asked again.
+        val same = streamFor(item)?.takeIf { track.isLive && it.mimeType?.contains("mpegurl", true) == true && !isLiveSound(android.net.Uri.parse(it.url)) && !provider.givesLiveSound() }?.copy(includesVideo = picture)
+        val stream = same ?: provider.resolve(if (track.isLive) track.videoId else item.mediaMetadata.extras?.getString("sourceVideoId") ?: track.videoId, track.isLive, video = picture).getOrNull() ?: return false
+        if (started != generation || player.currentMediaItem !== item) return false
+        return selfChange.run { replaceFailedStream(player, item, providerItem(track, stream, keepEntry(item)), if (track.isLive) androidx.media3.common.C.TIME_UNSET else null) }
     }
     /** An automatic entry that cannot be played is passed over; one the user chose never is. */
     fun skipUnavailable(entry: String): Boolean {
