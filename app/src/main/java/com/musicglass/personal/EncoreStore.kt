@@ -51,11 +51,14 @@ internal fun encoreArtists(artist: String, artistId: String?): List<Pair<String,
 
 private class EncoreRow(val kind: String, val key: String, val title: String, val subtitle: String, val artwork: String?)
 
+/** An album's key in the daily totals: its id, or its name with the artist's. */
+internal fun encoreAlbumKey(album: String, albumId: String?, artist: String) = albumId?.takeIf(String::isNotBlank) ?: "name:" + album.lowercase(Locale.ROOT) + "\u0000" + artist.lowercase(Locale.ROOT)
+
 /** The song, album and artist rows one play adds to. An album is counted only when it is known. */
 private fun encoreRows(mediaId: String, title: String, artist: String, artwork: String?, album: String?, albumId: String?, artistId: String?) =
     buildList {
         add(EncoreRow(EncoreKind.SONG, mediaId, title, artist, artwork))
-        if (!album.isNullOrBlank()) add(EncoreRow(EncoreKind.ALBUM, albumId?.takeIf(String::isNotBlank) ?: "name:" + album.lowercase(Locale.ROOT) + "\u0000" + artist.lowercase(Locale.ROOT),
+        if (!album.isNullOrBlank()) add(EncoreRow(EncoreKind.ALBUM, encoreAlbumKey(album, albumId, artist),
             album, artist, artwork))
         encoreArtists(artist, artistId).forEach { (key, name) -> add(EncoreRow(EncoreKind.ARTIST, key, name, "", null)) }
     }

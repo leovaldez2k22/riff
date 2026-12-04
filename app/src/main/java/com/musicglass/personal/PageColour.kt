@@ -22,6 +22,8 @@ internal object PageColour {
     const val CONTRAST = 4.5
     /** The artist page: deeper, so its rows and records stand out (the prototype's own colours measure this). */
     const val DEEP = 8.4
+    /** Encore: its lower half is words on the bare page. */
+    const val ENCORE = 6.0
     const val EASE_MS = 500
     /** The strongest channel of the darkest page. */
     const val DARKEST = .2f

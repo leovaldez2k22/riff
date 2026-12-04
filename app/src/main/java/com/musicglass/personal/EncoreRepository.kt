@@ -108,7 +108,13 @@ internal data class EncoreSummary(
     val goldenHour: Int?,
     val personality: EncorePersonality?,
     val milestones: List<EncoreMilestone>,
-    val historyStart: LocalDate?) {
+    val historyStart: LocalDate?,
+    /** The period before up to the same point, when this one still runs; otherwise the same as [previousListenedMs]. */
+    val previousSoFarMs: Long? = previousListenedMs,
+    /** True while the period still runs. */
+    val running: Boolean = false,
+    /** Listening per day, for every range. */
+    val daily: Map<LocalDate, Long> = calendar) {
     val empty get() = plays == 0 && listenedMs == 0L
     fun top(kind: String, sort: EncoreSort = EncoreSort.Minutes) = tops[sort]?.get(kind).orEmpty()
 }
@@ -126,6 +132,8 @@ internal const val ENCORE_SESSION_GAP_MS = 20 * 60_000L
 /** Plays recorded before listening time was kept count as this much, or their length if shorter. */
 internal const val ENCORE_ESTIMATE_MS = 3 * 60_000L
 internal const val ENCORE_GENRE_KIND = "genre"
+/** The most months the page shows day by day, the latest first. */
+internal const val ENCORE_CALENDAR_MONTHS = 12L
 
 /** "Night owl" and the rest, from the hours and habits; null when nothing stands out. Rules shown under the label. */
 internal fun encorePersonality(hours: LongArray, discovery: Float?, topArtistShare: Float?): EncorePersonality? {
@@ -302,7 +310,7 @@ internal class EncoreRepository(private val db: LibraryStateDb, private val zone
                 val current = top(scopes, period, kind, sort)
                 if (previous == null) current else encoreRanked(current, top(scopes, previous, kind, sort))
             }
-            genreTop(lists[EncoreKind.ARTIST].orEmpty(), sort)?.let { lists + (ENCORE_GENRE_KIND to it) } ?: lists
+            genreTop(lists[EncoreKind.ARTIST].orEmpty(), lists[EncoreKind.SONG].orEmpty(), sort)?.let { lists + (ENCORE_GENRE_KIND to it) } ?: lists
         }
         val artists = tops[EncoreSort.Minutes]?.get(EncoreKind.ARTIST).orEmpty()
         val first = firstHeard(scopes)
@@ -327,23 +335,75 @@ internal class EncoreRepository(private val db: LibraryStateDb, private val zone
             counts[EncoreKind.ALBUM] ?: 0, previousMs, bars(period, daily, hourly), hours, weekHours, tops, habits,
             if (period.range == EncoreRange.Day || period.range == EncoreRange.Week) emptyMap() else daily,
             hours.withIndex().filter { it.value > 0 }.maxByOrNull { it.value }?.index,
-            encorePersonality(hours, discovery, topArtistShare), milestones, historyStart)
+            encorePersonality(hours, discovery, topArtistShare), milestones, historyStart, previous?.let { soFar(scopes, period, it, now) ?: previousMs },
+            period.range != EncoreRange.All && period.contains(Instant.ofEpochMilli(now).atZone(zone()).toLocalDate()), daily)
     }
 
+    /**
+     * What was listened in [previous] up to the point [period] has reached: the same day of it, at this time of day. Null when the
+     * period is over. A month longer than the one before is compared with the whole of it.
+     */
+    fun soFar(scopes: List<String>, period: EncorePeriod, previous: EncorePeriod, now: Long): Long? {
+        val here = Instant.ofEpochMilli(now).atZone(zone()); val today = here.toLocalDate(); if (!period.contains(today)) return null
+        val same = if (period.range == EncoreRange.Year) today.minusYears(1) else previous.start.plusDays(ChronoUnit.DAYS.between(period.start, today))
+        if (!same.isBefore(previous.end)) return null
+        val whole = totals(scopes, previous.copy(end = same)).second
+        val day = hourly(scopes, previous.copy(start = same, end = same.plusDays(1))).sumOf { (_, hour, ms) -> when { hour < here.hour -> ms; hour == here.hour -> ms * here.minute / 60; else -> 0L } }
+        val cut = same.atTime(here.toLocalTime()).atZone(zone()).toInstant().toEpochMilli()
+        return whole + day + estimate(plays(scopes, previous).filter { it.playedAt < cut }, now)
+    }
+
+    /** The plays of [period] with their covers, in order. */
+    fun rows(scopes: List<String>, period: EncorePeriod, now: Long): List<ToyPlay> { val (from, to) = range(period)
+        return db.readableDatabase.rawQuery("SELECT played_at,media_id,title,artist,album,listened_ms,duration_ms,ended,artwork,album_id FROM history_events WHERE ${scopeIn(scopes)} AND music=1 " +
+            "AND played_at>=? AND played_at<? ORDER BY played_at", (scopes + from.toString() + minOf(to, now + 1).toString()).toTypedArray()).use { c ->
+            buildList { while (c.moveToNext()) add(ToyPlay(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5), if (c.isNull(6)) null else c.getLong(6), c.getInt(7), c.getString(8), c.getString(9)?.takeIf(String::isNotBlank))) } } }
+
+    /** What was played most in each day, month or year ([letters] of the date: 10, 7 or 4) of [period], by the first day of each. The album where it is known. */
+    fun covers(scopes: List<String>, period: EncorePeriod, letters: Int): Map<LocalDate, EncoreItem> =
+        // With MAX, SQLite takes the other columns from the row that has it.
+        db.readableDatabase.rawQuery("SELECT part,kind,key,title,subtitle,artwork,plays,ms,MAX(ms*1000+plays*2+(kind='album')) FROM (SELECT substr(day,1,$letters) AS part,kind,key,MAX(title) AS title,MAX(subtitle) AS subtitle," +
+            "MAX(artwork) AS artwork,SUM(plays) AS plays,SUM(listened_ms) AS ms FROM stats_daily WHERE ${scopeIn(scopes)} AND kind IN ('song','album') AND day>=? AND day<? GROUP BY part,kind,key) GROUP BY part",
+            dayArgs(scopes, period)).use { c -> buildMap { while (c.moveToNext()) put(LocalDate.parse(c.getString(0) + "-01-01".takeLast(10 - letters)),
+            EncoreItem(c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getInt(6), c.getLong(7))) } }
+
+    /** The last day before [period] with any listening, and the first one after it. */
+    fun nearestHeard(scopes: List<String>, period: EncorePeriod): List<LocalDate> = listOf("SELECT MAX(day) FROM stats_daily WHERE ${scopeIn(scopes)} AND kind='song' AND day<?" to period.start,
+        "SELECT MIN(day) FROM stats_daily WHERE ${scopeIn(scopes)} AND kind='song' AND day>=?" to period.end).mapNotNull { (query, day) ->
+        db.readableDatabase.rawQuery(query, (scopes + day.toString()).toTypedArray()).use { c -> if (c.moveToFirst() && !c.isNull(0)) LocalDate.parse(c.getString(0)) else null } }
+
+    /** The page below the heap (0.46.0). */
+    fun more(scopes: List<String>, summary: EncoreSummary, today: LocalDate, now: Long): EncoreMore { val period = summary.period
+        val rows = rows(scopes, period, now); val letters = when (summary.bars.firstOrNull()?.opens?.range) { EncoreRange.Month -> 7; EncoreRange.Year -> 4; else -> 10 }
+        val first = firstHeard(scopes)
+        val met = if (summary.historyStart?.isBefore(period.start) != true) emptyList() else summary.top(EncoreKind.ARTIST).filter { first[it.title.lowercase()]?.let(period::contains) == true }
+        val calendar = if (summary.calendar.isEmpty()) emptyMap() else covers(scopes, period.copy(start = maxOf(period.start, minOf(period.end, today).minusMonths(ENCORE_CALENDAR_MONTHS - 1).withDayOfMonth(1))), 10)
+        return EncoreMore(period, if (period.range == EncoreRange.Day) emptyMap() else if (letters == 10 && period.range == EncoreRange.Month) calendar else covers(scopes, period, letters), calendar,
+            encoreHours(summary.hours, rows, zone()), encoreFacts(summary, rows, met, zone()), encoreCoins(coinDays(scopes, first)), onThisDay(scopes, today), forgottenDays(scopes, today)) }
+
+    private fun coinDays(scopes: List<String>, first: Map<String, LocalDate>): List<CoinDay> { val met = first.values.groupingBy { it }.eachCount()
+        return db.readableDatabase.rawQuery("SELECT day,SUM(plays),SUM(listened_ms) FROM stats_daily WHERE ${scopeIn(scopes)} AND kind='song' GROUP BY day", scopes.toTypedArray()).use { c ->
+            buildList { while (c.moveToNext()) { val day = LocalDate.parse(c.getString(0)); add(CoinDay(day, c.getInt(1), c.getLong(2), met[day] ?: 0)) } } } }
+
+    /** [forgotten], each with the day it was last played. */
+    fun forgottenDays(scopes: List<String>, today: LocalDate, limit: Int = 12): List<Pair<EncoreItem, LocalDate>> = forgotten(scopes, today, limit = limit).map { item ->
+        item to db.readableDatabase.rawQuery("SELECT MAX(day) FROM stats_daily WHERE ${scopeIn(scopes)} AND kind='song' AND key=?", (scopes + item.key).toTypedArray()).use { c -> c.moveToFirst(); LocalDate.parse(c.getString(0)) } }
+
     /** Genres from the artists' time, each artist's split across its top two genres; null when genres are off or unknown. */
-    private fun genreTop(artists: List<EncoreItem>, sort: EncoreSort): List<EncoreItem>? {
+    private fun genreTop(artists: List<EncoreItem>, songs: List<EncoreItem>, sort: EncoreSort): List<EncoreItem>? {
         val lookup = genres ?: return null
         val found = lookup(artists.map { it.title })
         if (found.isEmpty()) return null
-        val totals = HashMap<String, Pair<Double, Double>>()
+        val totals = HashMap<String, Pair<Double, Double>>(); val pictures = HashMap<String, String>()
         artists.forEach { artist ->
             val names = found[artist.title].orEmpty().take(2).takeIf { it.isNotEmpty() } ?: return@forEach
             names.forEach { genre ->
+                if (genre !in pictures) songs.firstOrNull { it.subtitle.contains(artist.title, ignoreCase = true) && it.artwork != null }?.let { pictures[genre] = it.artwork!! }
                 val (ms, plays) = totals[genre] ?: (0.0 to 0.0)
                 totals[genre] = (ms + artist.listenedMs.toDouble() / names.size) to (plays + artist.plays.toDouble() / names.size)
             }
         }
-        return totals.map { (genre, value) -> EncoreItem(ENCORE_GENRE_KIND, genre, genre, "", null, value.second.toInt(), value.first.toLong()) }
+        return totals.map { (genre, value) -> EncoreItem(ENCORE_GENRE_KIND, genre, genre, "", pictures[genre], value.second.toInt(), value.first.toLong()) }
             .sortedWith(if (sort == EncoreSort.Plays) compareByDescending<EncoreItem> { it.plays }.thenByDescending { it.listenedMs }
                 else compareByDescending<EncoreItem> { it.listenedMs }.thenByDescending { it.plays })
             .take(ENCORE_TOP_LIMIT).takeIf { it.isNotEmpty() }

@@ -51,20 +51,12 @@ internal class ToyboxRepository(private val db: LibraryStateDb, private val enco
         val summary = encore.summary(scopes, p, now)
         val songs = encore.top(scopes, p, EncoreKind.SONG, EncoreSort.Plays, Int.MAX_VALUE)
         val artists = summary.top(EncoreKind.ARTIST)
-        val rows = rows(scopes, p, now)
+        val rows = encore.rows(scopes, p, now)
         val earlier = encore.historyStart(scopes)?.takeIf { it.isBefore(p.start) }
         return toyboxFacts(ToyYear(year, zone(), java.time.Instant.ofEpochMilli(now).atZone(zone()).toLocalDate(), name.trim().substringBefore(' ').take(16),
             memory.seed(year), sound, summary.listenedMs, summary.plays, summary.artists, encore.daily(scopes, p), summary.hours, songs, artists, summary.top(ENCORE_GENRE_KIND),
             summary.habits.discovery, if (earlier == null) 0 else newArtists(scopes, p), summary.habits.completion, summary.historyStart, rows,
             genres(rows.map { it.lead }.distinct()), if (earlier == null) emptyList() else left(scopes, p), memory.past(year - 1), memory.scenes(year)))
-    }
-
-    private fun rows(scopes: List<String>, p: EncorePeriod, now: Long): List<ToyPlay> {
-        val from = p.start.atStartOfDay(zone()).toInstant().toEpochMilli(); val to = p.end.atStartOfDay(zone()).toInstant().toEpochMilli()
-        return db.readableDatabase.rawQuery("SELECT played_at,media_id,title,artist,album,listened_ms,duration_ms,ended FROM history_events WHERE scope IN ${marks(scopes)} AND music=1 " +
-            "AND played_at>=? AND played_at<? ORDER BY played_at", (scopes + from.toString() + minOf(to, now + 1).toString()).toTypedArray()).use { c ->
-            buildList { while (c.moveToNext()) add(ToyPlay(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5), if (c.isNull(6)) null else c.getLong(6), c.getInt(7))) }
-        }
     }
 
     /** Artists whose first day in all of history falls in [p]. */

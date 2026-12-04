@@ -48,6 +48,10 @@ internal fun encorePeriodLabel(period: EncorePeriod, today: LocalDate, locale: L
     }
 }
 
+/** The stepper's words inside a line: "this week", "since 5 Oct", "October 2026". */
+internal fun encorePeriodInside(period: EncorePeriod, today: LocalDate, locale: Locale = Locale.getDefault()): String { val label = encorePeriodLabel(period, today, locale)
+    return if (label in listOf(R.string.encore_today, R.string.encore_yesterday, R.string.encore_this_week, R.string.encore_last_week).map { string(it) } || period.range == EncoreRange.All) label.replaceFirstChar { it.lowercase(locale) } else label }
+
 /** "the week before", for the headline's change. */
 internal fun encorePreviousName(range: EncoreRange): String = string(when (range) {
     EncoreRange.Day -> R.string.encore_prev_day; EncoreRange.Week -> R.string.encore_prev_week

@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,15 +16,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -42,11 +40,8 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import java.time.DayOfWeek
-import java.time.LocalDate
 import java.time.format.TextStyle
-import java.time.temporal.ChronoUnit
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -199,43 +194,6 @@ private val Faint = White.copy(alpha = .08f)
         }
         val detail = chosen?.let { (r, h) -> string(R.string.encore_heat_cell, days[r].getDisplayName(TextStyle.FULL, locale), encoreHourLabel(h), encoreDuration(rows[r][h])) }
         detail?.let { Text(it, color = White, fontSize = RiffType.detail) }
-    }
-}
-
-/** One square a day, shaded by time listened; weeks run across, scrolling when there are many. Tap a day to open it. */
-@Composable internal fun EncoreCalendar(daily: Map<LocalDate, Long>, period: EncorePeriod, firstDay: DayOfWeek, onOpen: (EncorePeriod) -> Unit) {
-    val start = period.start.minusDays(Math.floorMod(period.start.dayOfWeek.value - firstDay.value, 7).toLong())
-    val weeks = (ChronoUnit.DAYS.between(start, period.end) + 6) / 7
-    val top = daily.values.maxOrNull()?.coerceAtLeast(1L)?.toFloat() ?: 1f
-    val latestOpen by rememberUpdatedState(onOpen)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cell: Dp = if (weeks <= 6) maxWidth / 7 else RiffEncore.rankArt / 3
-        val across = period.range == EncoreRange.Month
-        val width = if (across) maxWidth else cell * weeks.toInt()
-        val height = if (across) cell * weeks.toInt() else cell * 7
-        Box(Modifier.fillMaxWidth().then(if (across) Modifier else Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE)))) {
-            Canvas(Modifier.width(width).height(height).testTag("encore_calendar").pointerInput(daily, period, start, across, cell) {
-                detectTapGestures { offset ->
-                    val side = cell.toPx()
-                    val (week, weekday) = if (across) (offset.y / side).toInt() to (offset.x / side).toInt() else (offset.x / side).toInt() to (offset.y / side).toInt()
-                    val day = start.plusDays(week * 7L + weekday.coerceIn(0, 6))
-                    if (period.contains(day)) { uiHaptic(); latestOpen(EncorePeriod(EncoreRange.Day, day, day.plusDays(1))) }
-                }
-            }.semantics { contentDescription = string(R.string.encore_calendar_summary, daily.count { it.value > 0 }) }) {
-                val side = cell.toPx(); val gap = RiffEncore.cellGap.toPx(); val corner = CornerRadius(RiffEncore.cellCorner.toPx())
-                var day = start; var index = 0
-                while (day.isBefore(period.end)) {
-                    val week = index / 7; val weekday = index % 7
-                    if (period.contains(day)) {
-                        val ms = daily[day] ?: 0L
-                        val x = (if (across) weekday else week) * side; val y = (if (across) week else weekday) * side
-                        drawRoundRect(if (ms > 0) Pink.copy(alpha = .18f + .82f * (ms / top)) else Faint, Offset(x + gap / 2, y + gap / 2),
-                            Size(side - gap, side - gap), corner)
-                    }
-                    day = day.plusDays(1); index++
-                }
-            }
-        }
     }
 }
 

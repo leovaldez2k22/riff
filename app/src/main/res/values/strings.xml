@@ -212,7 +212,6 @@
     <string name="choose_where_to_save">Choose where to save</string>
     <string name="circle">Circle</string>
     <string name="clear">Clear</string>
-    <string name="clear_all">Clear all</string>
     <string name="clear_cache">Clear cache</string>
     <string name="clear_history_of_audio_on_this_phone">Clear history of audio on this phone</string>
     <string name="clear_history_of_x">Clear history of %1$s</string>
@@ -329,7 +328,6 @@
     <string name="downloading_again">Downloading again</string>
     <string name="downloading_x">Downloading %1$s%%</string>
     <string name="downloading_x_2">Downloading %1$s</string>
-    <string name="downloading_x_x_ready">Downloading %1$s · %2$s ready</string>
     <string name="downloads">Downloads</string>
     <string name="downloads_2">downloads</string>
     <string name="downloads_are_recorded_by_name_only_nothing">Downloads are recorded by name only. Nothing was downloaded.</string>
@@ -552,7 +550,6 @@
     <string name="reading_the_file">Reading the file</string>
     <string name="ready_offline_x">Ready offline · %1$s</string>
     <string name="ready_when_you_are">Ready when you are</string>
-    <string name="recent_searches">Recent searches</string>
     <string name="recently_played">Recently played</string>
     <string name="recently_played_2">recently played</string>
     <string name="reconnect_account">Reconnect account</string>
@@ -722,7 +719,6 @@
     <string name="share_song_link">Share song.link</string>
     <string name="show_older_plays">Show older plays</string>
     <string name="showing_the_first_2_000_songs_this">Showing the first 2,000 songs. This collection has more than Riff can load.</string>
-    <string name="shows_and_episodes_for_you">Shows and episodes for you</string>
     <string name="shuffle">Shuffle</string>
     <string name="shuffle_album">Shuffle album</string>
     <string name="shuffle_downloads">Shuffle downloads</string>
@@ -770,7 +766,6 @@
     <string name="song_quality_medium">Medium</string>
     <string name="song_saved_in_x_playlists">Song saved in %1$s playlists</string>
     <string name="songs">Songs</string>
-    <string name="songs_albums_artists_and_playlists">Songs, albums, artists and playlists</string>
     <string name="songs_you_play_will_appear_here">Songs you play will appear here.</string>
     <string name="sort_x">Sort: %1$s</string>
     <string name="sorting_playlist">Sorting playlist…</string>
@@ -879,7 +874,6 @@
     <string name="your_session_has_expired_reconnect_to_contin">Your session has expired. Reconnect to continue.</string>
     <string name="your_session_has_expired_reconnect_your_yout">Your session has expired. Reconnect your YouTube Music account.</string>
     <string name="your_youtube_music_account">Your YouTube Music account</string>
-    <string name="your_youtube_music_collection">Your YouTube Music collection</string>
     <string name="your_youtube_music_session_has_expired_sign">Your YouTube Music session has expired. Sign in again from Account.</string>
     <string name="youtube_music_account_connected">YouTube Music account connected</string>
     <string name="youtube_music_could_not_apply_this_sort">YouTube Music could not apply this sort preference. Please reload and retry.</string>
@@ -991,8 +985,6 @@
     <string name="summary_updates">Updates</string>
     <string name="stats_for_nerds">Stats for nerds</string>
     <string name="copy">Copy</string>
-    <string name="put_x_in_search">Put %1$s in the search field</string>
-    <string name="top_result">Top result</string>
     <string name="suggestions">Suggestions</string>
     <string name="search_suggestions">Search suggestions</string>
     <string name="search_suggestions_detail">What you type is sent to YouTube Music as you type it.</string>
@@ -1044,10 +1036,7 @@
     <string name="encore_percent">%1$d%%</string>
     <string name="encore_value_line">%1$s · %2$s</string>
     <string name="encore_listening_time">Listening time</string>
-    <string name="encore_change_up">▲ %1$s more than %2$s</string>
-    <string name="encore_change_down">▼ %1$s less than %2$s</string>
     <string name="encore_personality">Listening personality</string>
-    <string name="encore_personality_line">Listening personality: %1$s</string>
     <string name="encore_night_owl">Night owl</string>
     <string name="encore_night_owl_rule" formatted="false">Over 40% of your listening is after 10 PM.</string>
     <string name="encore_early_bird">Early bird</string>
@@ -1056,33 +1045,21 @@
     <string name="encore_loyal_rule">Your top artist has over a quarter of your time.</string>
     <string name="encore_explorer">Explorer</string>
     <string name="encore_explorer_rule" formatted="false">Over 30% of your time went to artists new to you.</string>
-    <string name="encore_peak_hours">Peak hours</string>
     <string name="encore_golden_hour">Your golden hour: %1$s</string>
     <string name="encore_heat_cell">%1$s at %2$s · %3$s in total</string>
-    <string name="encore_by_minutes">Minutes</string>
-    <string name="encore_by_plays">Plays</string>
     <string name="encore_top_songs">Top songs</string>
     <string name="encore_top_albums">Top albums</string>
     <string name="encore_top_artists">Top artists</string>
     <string name="encore_top_genres">Top genres</string>
     <string name="encore_new">NEW</string>
     <string name="encore_show_fewer">Show fewer</string>
-    <string name="encore_habits">Listening habits</string>
     <string name="encore_streak">Streak</string>
-    <string name="encore_longest_session">Longest session</string>
     <string name="encore_discovery">Discovery</string>
-    <string name="encore_completion">Finished, not skipped</string>
-    <string name="encore_most_repeated">Most repeated</string>
-    <string name="encore_repeated_value">%1$s · %2$d× in a day</string>
-    <string name="encore_sources">Sources</string>
     <string name="encore_source_stream">Streaming</string>
     <string name="encore_source_download">Downloads</string>
     <string name="encore_source_device">On this phone</string>
     <string name="encore_calendar">Every day</string>
     <string name="encore_over_time">Over time</string>
-    <string name="encore_calendar_summary">Calendar: music on %1$d days</string>
-    <string name="encore_milestones">Milestones</string>
-    <string name="encore_milestone_line">★ %1$s</string>
     <string name="encore_milestone_10h">10 hours listened</string>
     <string name="encore_milestone_100h">100 hours listened</string>
     <string name="encore_milestone_1000h">1,000 hours listened</string>
@@ -1093,7 +1070,6 @@
     <string name="encore_on_this_day">On this day</string>
     <string name="encore_your_week">Your week in Encore</string>
     <!-- Feature 12, Export -->
-    <string name="encore_save_csv">Save top lists as CSV</string>
     <string name="encore_csv_saved">Top lists saved</string>
     <string name="encore_csv_failed">Couldn\'t save the top lists</string>
     <!-- Feature 12, home widget -->
@@ -1129,7 +1105,6 @@
     <string name="encore_history_rank">This year</string>
     <string name="encore_history_rank_value">No. %1$d</string>
     <string name="encore_history_none">Nothing yet. Encore starts counting this the first time you listen to it.</string>
-    <string name="encore_forgotten">Forgotten favourites</string>
     <string name="encore_open_on_phone">This song is a file on the phone. Play it from On this phone.</string>
     <string name="encore_find_genres">Find genres for your artists</string>
     <string name="encore_find_genres_detail">Sends artist names to MusicBrainz, on Wi-Fi only.</string>
@@ -1622,4 +1597,63 @@
         <item quantity="other">%1$d episode places</item>
     </plurals>
     <string name="more_episode_options">More episode options</string>
+    <string name="encore_settings">Encore settings</string>
+    <string name="encore_more_than">%1$s more than %2$s</string>
+    <string name="encore_less_than">%1$s less than %2$s</string>
+    <string name="encore_by_now_yesterday">by now yesterday</string>
+    <string name="encore_by_now_last_week">by now last week</string>
+    <string name="encore_by_now_last_month">by now last month</string>
+    <string name="encore_by_now_last_year">by now last year</string>
+    <string name="encore_biggest_day">%1$s was your biggest day</string>
+    <string name="encore_biggest_month">%1$s was your biggest month</string>
+    <string name="encore_biggest_year">%1$s was your biggest year</string>
+    <string name="encore_mostly">%1$s, mostly %2$s</string>
+    <string name="encore_your_hour">Your hour is %1$s</string>
+    <string name="encore_never_at_hour">You never play music at this hour</string>
+    <string name="encore_hour_of_day">Hour of the day</string>
+    <string name="encore_by_weekday">By day of the week</string>
+    <string name="encore_only_you">Only you did this</string>
+    <string name="encore_fact_repeat_day">You played %1$s %2$d times in one day.</string>
+    <string name="encore_fact_repeat_on">You played %1$s %2$d times on %3$s.</string>
+    <string name="encore_fact_late">You were still up, with %1$s.</string>
+    <string name="encore_fact_session_day">%1$d songs without a break.</string>
+    <string name="encore_fact_session_on">%1$d songs without a break on %2$s.</string>
+    <string name="encore_fact_session_from">It began with %1$s and ended with %2$s.</string>
+    <string name="encore_fact_session_same">It started and ended with %1$s.</string>
+    <string name="encore_fact_skipped">You skipped %1$s %2$d times, and still came back.</string>
+    <string name="encore_fact_met">You met %1$s, and spent %2$s together.</string>
+    <string name="encore_fact_finished">of the songs you started, you played to the end.</string>
+    <string name="encore_fact_streak">in a row with at least ten minutes of music.</string>
+    <string name="encore_fact_kind">%1$s. %2$s</string>
+    <string name="encore_by_time">By time</string>
+    <string name="encore_by_plays_short">By plays</string>
+    <string name="encore_loved">You used to love these</string>
+    <string name="encore_last_played">%1$s. Last played %2$s</string>
+    <string name="encore_coin_hours">hours</string>
+    <string name="encore_coin_plays">plays</string>
+    <string name="encore_coin_artists">artists</string>
+    <string name="encore_coin_days">days in a row</string>
+    <string name="encore_struck_on">Struck on</string>
+    <string name="encore_coin_so_far">%1$s so far</string>
+    <string name="encore_coin_reached">%1$s %2$s, reached %3$s</string>
+    <string name="encore_coin_waiting">%1$s %2$s, %3$s so far</string>
+    <string name="encore_play_back">Now play it back</string>
+    <string name="encore_save_as_playlist">Save as playlist</string>
+    <string name="encore_save_as_csv">Save as CSV</string>
+    <string name="encore_listened">listened</string>
+    <string name="encore_first_played">first played</string>
+    <string name="encore_number">Number %1$d</string>
+    <string name="encore_number_in">Number %1$d, %2$s</string>
+    <string name="encore_history_button">History</string>
+    <string name="encore_go_to">Go to %1$s</string>
+    <string name="encore_estimated">Time from before Riff counted it is estimated.</string>
+    <string name="encore_finding_genres">Finding genres…</string>
+    <string name="encore_heap">What you played, sized by time</string>
+    <string name="encore_heap_cover">%1$s, %2$s, number %3$d</string>
+    <string name="encore_choose_bar">Choose one</string>
+    <string name="encore_more_tops">See all %1$d</string>
+    <plurals name="encore_n_genres"><item quantity="one">%1$d genre</item><item quantity="other">%1$d genres</item></plurals>
+    <plurals name="encore_n_coins"><item quantity="one">%1$d coin so far</item><item quantity="other">%1$d coins so far</item></plurals>
+    <plurals name="encore_plays_word"><item quantity="one">play</item><item quantity="other">plays</item></plurals>
+    <string name="encore_failed">Your listening couldn’t be read.</string>
 </resources>
