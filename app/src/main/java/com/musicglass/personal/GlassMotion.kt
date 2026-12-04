@@ -105,6 +105,13 @@ internal object GlassMotion {
             dampingRatio = .42f,
             stiffness = Spring.StiffnessMedium / (policy.scale * policy.scale).coerceAtLeast(.01f))
     /** Settings tiles come in one after another, this far apart. */
+    /** Something thrown along a row by a finger: it goes on and settles on a place. */
+    fun <T> thrown(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else spring(dampingRatio = .87f, stiffness = 190f)
+    /** Bars that grow in one after the other. */
+    fun <T> grown(place: Int, policy: MotionPolicy): FiniteAnimationSpec<T> =
+        if (policy.reduced) snap() else tween((ambientMs * policy.scale).toInt(), (place * staggerMs * 2 * policy.scale).toInt(), calmEasing)
+    /** One turn of a record. */
+    const val discMs = 3_600
     const val staggerMs = 35
     /** And no tile waits longer than this, however far down the page. */
     const val staggerMaxMs = 280

@@ -30,7 +30,8 @@ internal data class ProviderHomeCard(val title: String, val subtitle: String,
     /** The row's stated length (Q18-093); null when YouTube shows none. */
     val durationMs:Long?=null,
     /** The audio track of a row that points at the music video, see [albumAudioTracks]. */
-    val songId:String?=null)
+    val songId:String?=null,
+    val facts:CardFacts?=null)
 /** Feature 8: where a shelf's "See all" leads: YouTube's browse id, and its params for grids of albums, singles or videos. */
 @androidx.compose.runtime.Immutable
 internal data class ProviderMoreEndpoint(val browseId: String, val params: String? = null)
@@ -134,6 +135,7 @@ internal class YouTubeMusicProvider(context: Context,
     suspend fun artistFor(track:ProviderTrack)=catalog.artistFor(track)
     suspend fun albumFor(videoId:String,known:String?)=catalog.albumFor(videoId,known)
     suspend fun recommendations(videoId:String)=catalog.recommendations(videoId,null)
+    suspend fun artistRadio(radio:ProviderRadio)=catalog.recommendations(radio.videoId.orEmpty(),null,radio.playlistId,radio.params?:"wAEB").map {it.first}
     override suspend fun recommendations(videoId:String,token:String?)=catalog.recommendations(videoId,token)
     override suspend fun videoFor(track:ProviderTrack)=catalog.videoFor(track)
     override suspend fun lyricsFor(videoId:String,durationMs:Long)=catalog.lyricsFor(videoId,durationMs)

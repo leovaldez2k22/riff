@@ -58,3 +58,69 @@ internal object RiffQueuePage {
     val scrollEdge = 90.dp
     val barWidest = 520.dp
 }
+
+/** Records: the sleeve, the disc and the marks around them (artist page, "See all", Library). */
+internal object RiffRecord {
+    val equalizer = 22.dp
+    val vinyl = androidx.compose.ui.graphics.Color(0xFF17171A)
+    val groove = androidx.compose.ui.graphics.Color(0xFF2B2B30)
+    val hole = androidx.compose.ui.graphics.Color(0xFF0C0C0E)
+    val corner = 8.dp
+    val lift = 16.dp
+    val grooves = 3.dp
+    val line = 1.dp
+}
+
+/** The artist page. */
+internal object RiffArtist {
+    val edge = 20.dp
+    val heroMost = 430.dp
+    val heroLeast = 300.dp
+    val bar = 56.dp
+    val action = 52.dp
+    val barButton = 44.dp
+    val section = 32.dp
+    val heading = 56.dp
+    val song = 68.dp
+    val songCorner = 16.dp
+    val between = 8.dp
+    /** The bar of a song starts under its cover, this far in. */
+    val playsFrom = 56.dp
+    val playsFade = 12.dp
+    val stage = 356.dp
+    val album = 222.dp
+    val albumTop = 112.dp
+    val single = 190.dp
+    val singleTop = 128.dp
+    /** How far the records beside the front one stand, and each one after that. */
+    val albumStep = 112.dp
+    val singleStep = 100.dp
+    val farStep = 50.dp
+    /** A finger's way for one record. */
+    val drag = 130.dp
+    val discAlbum = 54.dp
+    val discSingle = 50.dp
+    val discPlaying = 104.dp
+    val panelTop = 10.dp
+    val panelUnder = 28.dp
+    val track = 44.dp
+    val trackNumber = 22.dp
+    val trackLength = 38.dp
+    val info = 60.dp
+    val video = 214.dp
+    /** Shelves of other things, square covers. */
+    val other = 154.dp
+    val videoCorner = 20.dp
+    val smallCorner = 14.dp
+    val fan = 108.dp
+    val widest = 620.dp
+    val name = TextStyle(fontFamily = InterDisplayFamily, fontSize = 44.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp)
+    val heads = TextStyle(fontFamily = InterDisplayFamily, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
+    val record = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+    val title = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+    val body = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 23.sp)
+    val small = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontFeatureSettings = RiffText.TABULAR)
+    val tiny = TextStyle(fontFamily = InterFamily, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+    val number = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+    val button = TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+}

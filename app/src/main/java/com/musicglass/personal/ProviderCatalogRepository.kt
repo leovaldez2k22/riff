@@ -252,16 +252,15 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             parseQueueTracks(json.parseToJsonElement(response.bodyAsText())).firstOrNull {it.videoId==videoId}?.albumId
         }
     }
-    suspend fun recommendations(videoId: String)=recommendations(videoId,null)
-    suspend fun recommendations(videoId: String, token: String?): Result<Pair<List<ProviderTrack>,String?>> = providerResult {
+    suspend fun recommendations(videoId: String, token: String? = null, playlistId: String = "RDAMVM$videoId", params: String = "wAEB"): Result<Pair<List<ProviderTrack>,String?>> = providerResult {
         val revision=authRevision
-        val response=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId,playlistId="RDAMVM$videoId",params="wAEB",continuation=token)
+        val response=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId.ifBlank {null},playlistId=playlistId,params=params,continuation=token)
         check(response.status.value<400) {string(R.string.up_next_is_unavailable)}
         val root=json.parseToJsonElement(response.bodyAsText())
         var tracks=parseQueueTracks(root)
         var next=catalogContinuation(root)
         if(tracks.none {it.videoId!=videoId} && next!=null && next!=token) {
-            val more=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId,playlistId="RDAMVM$videoId",params="wAEB",continuation=next)
+            val more=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId.ifBlank {null},playlistId=playlistId,params=params,continuation=next)
             if(more.status.value<400) {
                 val data=json.parseToJsonElement(more.bodyAsText());tracks=(tracks+parseQueueTracks(data)).distinctBy(ProviderTrack::videoId);next=catalogContinuation(data)
             }

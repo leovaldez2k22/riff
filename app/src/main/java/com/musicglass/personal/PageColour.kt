@@ -17,6 +17,8 @@ internal object PageColour {
     /** Over a glass bar, whose words stand on whatever passes under it. */
     val bar = Color.Black.copy(alpha = .3f)
     const val CONTRAST = 4.5
+    /** The artist page: deeper, so its rows and records stand out (the prototype's own colours measure this). */
+    const val DEEP = 8.4
     const val EASE_MS = 500
 }
 
@@ -24,12 +26,23 @@ internal object PageColour {
  * [cover]'s colour as a page under white text: as bright as the rest of Riff draws it, and darker only where [PageColour.dim]
  * would not reach 4.5 to 1 (white, yellow and pale covers).
  */
-internal fun pageTone(cover: Color): Color {
+internal fun pageTone(cover: Color, contrast: Double = PageColour.CONTRAST): Color {
     var tone = cover.readableArtworkTone()
-    while (contrastRatio(PageColour.dim.compositeOver(tone), tone) < PageColour.CONTRAST) tone = Color(tone.red * .95f, tone.green * .95f, tone.blue * .95f)
+    while (contrastRatio(PageColour.dim.compositeOver(tone), tone) < contrast) tone = Color(tone.red * .95f, tone.green * .95f, tone.blue * .95f)
     return tone
 }
 
 /** The page colour of the cover at [url], easing from the one before it. Read it while drawing, not while composing. */
-@Composable internal fun rememberPageTone(url: String?): State<Color> =
-    animateColorAsState(pageTone(rememberArtworkTargetColorState(url).value), GlassMotion.timed(PageColour.EASE_MS, LocalMotionPolicy.current), label = "page colour")
+@Composable internal fun rememberPageTone(url: String?, contrast: Double = PageColour.CONTRAST): State<Color> =
+    animateColorAsState(pageTone(rememberArtworkTargetColorState(url).value, contrast), GlassMotion.timed(PageColour.EASE_MS, LocalMotionPolicy.current), label = "page colour")
+
+/** How much black a ground in [cover]'s own colours needs under white words, with [light] more white on it. Never none. */
+internal fun coverShade(cover: Color, light: Float = 0f): Color {
+    var shade = .1f
+    while (shade < .8f) {
+        val ground = Color.White.copy(alpha = light).compositeOver(Color.Black.copy(alpha = shade).compositeOver(cover.copy(alpha = 1f)))
+        if (contrastRatio(PageColour.dim.compositeOver(ground), ground) >= PageColour.CONTRAST) break
+        shade += .04f
+    }
+    return Color.Black.copy(alpha = shade)
+}
