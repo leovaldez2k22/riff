@@ -33,6 +33,7 @@ private const val SEARCH_PREFS="search_history"
 /** The single list earlier builds shared between every account. It is never shown; see Earlier data. */
 private const val LEGACY_SEARCH_KEY="queries"
 private fun searchKey(owner:String)="queries_$owner"
+private fun findsKey(owner:String)="finds_$owner"
 private fun readQueries(text:String?):List<String> =
     runCatching {val a=JSONArray(text ?: "[]");(0 until a.length()).map {a.getString(it)}.take(SEARCH_HISTORY_LIMIT)}.getOrDefault(emptyList())
 
@@ -72,26 +73,40 @@ internal class SearchHistory internal constructor(context:Context,private val di
 
     var entries by mutableStateOf(emptyList<String>())
         private set
+    /** 0.46.0: what was opened from them, with its picture. On this phone only: sync, export and import carry the texts. */
+    var finds by mutableStateOf(emptyList<SearchFind>())
+        private set
 
     /** Call from the UI (main thread). Shows [ownerKey]'s searches; another owner's are dropped from view at once. */
     suspend fun bind(ownerKey:String) {
-        if(owner!=ownerKey) {owner=ownerKey;entries=emptyList();loaded=false;removedBeforeLoad.clear();clearedBeforeLoad=false}
+        if(owner!=ownerKey) {owner=ownerKey;entries=emptyList();finds=emptyList();loaded=false;removedBeforeLoad.clear();clearedBeforeLoad=false}
         if(loaded) return
         if(ownerKey==UNVERIFIED_SCOPE_KEY) {loaded=true;return}
-        val stored=withContext(disk) {readQueries(prefs.getString(searchKey(ownerKey),null))}
+        val (stored,pictures)=withContext(disk) {readQueries(prefs.getString(searchKey(ownerKey),null)) to readFinds(prefs.getString(findsKey(ownerKey),null))}
         if(owner!=ownerKey || loaded) return
         val merged=mergeLoadedHistory(stored,entries,removedBeforeLoad,clearedBeforeLoad)
+        finds=findsOf(if(clearedBeforeLoad) finds else finds+pictures,merged)
         entries=merged;loaded=true;removedBeforeLoad.clear();clearedBeforeLoad=false
         if(merged!=stored) save()
     }
-    fun record(query:String) {entries=updatedSearchHistory(entries,query);save()}
-    fun remove(query:String) {entries=entries.filterNot {it==query};if(!loaded) removedBeforeLoad+=query;save()}
-    fun clear() {entries=emptyList();if(!loaded) clearedBeforeLoad=true;save()}
+    /** [opened] is what the search led to, if it led to anything. */
+    fun record(query:String,opened:ProviderHomeCard?=null) {
+        entries=updatedSearchHistory(entries,query)
+        if(opened!=null && query.isNotBlank()) finds=listOf(SearchFind(entries.first(),opened))+finds
+        finds=findsOf(finds,entries);save()
+    }
+    fun remove(query:String) {entries=entries.filterNot {it==query};finds=findsOf(finds,entries);if(!loaded) removedBeforeLoad+=query;save()}
+    /** Takes [find] off; its text stays only where it led to something else as well. */
+    fun remove(find:SearchFind) {
+        finds=finds-find
+        if(finds.none {it.text.equals(find.text,true)}) entries.firstOrNull {it.equals(find.text,true)}?.let(::remove) else save()
+    }
+    fun clear() {entries=emptyList();finds=emptyList();if(!loaded) clearedBeforeLoad=true;save()}
     private fun save() {
         if(!loaded) return // bind() merges and saves once the stored list is known
         val key=owner?.takeIf {it!=UNVERIFIED_SCOPE_KEY}?.let(::searchKey) ?: return
-        val snapshot=JSONArray(entries).toString()
-        scope.launch {prefs.edit().putString(key,snapshot).apply()}
+        val snapshot=JSONArray(entries).toString();val pictures=finds;val picturesKey=findsKey(owner?:return)
+        scope.launch {prefs.edit().putString(key,snapshot).putString(picturesKey,writeFinds(pictures)).apply()}
     }
 
     suspend fun count(ownerKey:String):Int=withContext(disk) {readQueries(prefs.getString(searchKey(ownerKey),null)).size}
@@ -103,10 +118,10 @@ internal class SearchHistory internal constructor(context:Context,private val di
      */
     @SuppressLint("UseKtx","ApplySharedPref") // The result of commit() is the outcome reported to the user.
     suspend fun clearOwner(ownerKey:String):Int? {
-        val shown=if(owner==ownerKey) entries.size.also {entries=emptyList();if(!loaded) clearedBeforeLoad=true} else 0
+        val shown=if(owner==ownerKey) entries.size.also {entries=emptyList();finds=emptyList();if(!loaded) clearedBeforeLoad=true} else 0
         return withContext(disk) {
             val stored=readQueries(prefs.getString(searchKey(ownerKey),null)).size
-            if(prefs.edit().remove(searchKey(ownerKey)).commit()) maxOf(stored,shown) else null
+            if(prefs.edit().remove(searchKey(ownerKey)).remove(findsKey(ownerKey)).commit()) maxOf(stored,shown) else null
         }
     }
 
@@ -160,9 +175,10 @@ internal class SearchHistory internal constructor(context:Context,private val di
     suspend fun removeStored(ownerKey:String,query:String):Boolean {
         val done=withContext(disk) {
             val own=readQueries(prefs.getString(searchKey(ownerKey),null));val kept=own.filterNot {it.equals(query,true)}
-            kept.size==own.size || prefs.edit().putString(searchKey(ownerKey),JSONArray(kept).toString()).commit()
+            kept.size==own.size || prefs.edit().putString(searchKey(ownerKey),JSONArray(kept).toString())
+                .putString(findsKey(ownerKey),writeFinds(findsOf(readFinds(prefs.getString(findsKey(ownerKey),null)),kept))).commit()
         }
-        if(done && ownerKey==owner && loaded) entries=entries.filterNot {it.equals(query,true)}
+        if(done && ownerKey==owner && loaded) {entries=entries.filterNot {it.equals(query,true)};finds=findsOf(finds,entries)}
         return done
     }
 

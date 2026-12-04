@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -79,6 +80,8 @@ internal object RiffPosters {
     /** Over this far covers sink into the page under the heading and above the caption. */
     val sink = 66.dp
     val fieldCorner = 14.dp
+    /** Round the cover that is playing, before the field makes it smaller. */
+    val ring = 5.dp
     val gap = 2.dp
     val corner = 0.dp
     /** The band of colour under a small tile's picture. */
@@ -106,6 +109,74 @@ internal object RiffPosters {
         TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
         TextStyle(fontFamily = InterDisplayFamily, fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp),
         TextStyle(fontFamily = InterDisplayFamily, fontSize = 32.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp))
+}
+
+/** The Library: its head, its field and its list. */
+internal object RiffLibrary {
+    val head = 184.dp
+    /** Lower than this the field has no room. */
+    val low = 520.dp
+    val shortcut = 54.dp
+    val shortcutCorner = 17.dp
+    val shortcutSide = 10.dp
+    val line = 1.dp
+    val row = 74.dp
+    val cover = 58.dp
+    val coverCorner = 9.dp
+    val coverGap = 14.dp
+    /** The list sinks into the page under the head over this far. */
+    val soft = 18.dp
+    val ground = Color.Black.copy(alpha = .27f)
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+    val shortcutName = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp)
+    val shortcutLine = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp, lineHeight = 16.sp, fontFeatureSettings = RiffText.TABULAR)
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp)
+}
+
+/** Search: the best match as a large cover, the list under it, and the field at the bottom. */
+internal object RiffSearch {
+    val field = 58.dp
+    val fieldEdge = 16.dp
+    /** Between the field and the keyboard. */
+    val overKeys = 10.dp
+    /** The shell's own gap over the mini player is wider than the field needs. */
+    val overChrome = 6.dp
+    val best = 140.dp
+    val bestCorner = 15.dp
+    val bestTop = 12.dp
+    val bestUnder = 26.dp
+    val slide = 120.dp
+    val button = 54.dp
+    /** On a wide or a low window the cover stays beside its name. */
+    val widest = 600.dp
+    val low = 480.dp
+    val bestWide = 220.dp
+    val row = 68.dp
+    val cover = 58.dp
+    val coverCorner = 10.dp
+    val tile = 216.dp
+    val tileRound = 150.dp
+    val tileWide = 300.dp
+    val tileCorner = 16.dp
+    val found = 300.dp
+    val foundTyping = 232.dp
+    val foundCorner = 22.dp
+    /** A cover's share of the window's height at most. */
+    const val FOUND_SHARE = .36f
+    const val FOUND_SHARE_TYPING = .27f
+    val gridTile = 172.dp
+    val ink = Color(0xFF111111)
+    val hint = Color(0xFF55555F)
+    val paper = Color(0xFFF9F8FC)
+    val ground = Color(0xFF34343C)
+    val chip = Color(0xA8141418)
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp)
+    val input = TextStyle(fontFamily = InterFamily, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp, color = ink)
+    val bestSmall = TextStyle(fontFamily = InterDisplayFamily, fontSize = 27.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)
+    val bestLarge = TextStyle(fontFamily = InterDisplayFamily, fontSize = 36.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp)
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.25).sp)
+    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.sp, lineHeight = 19.sp, fontFeatureSettings = RiffText.TABULAR)
+    val words = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
 }
 
 /** The artist page. */

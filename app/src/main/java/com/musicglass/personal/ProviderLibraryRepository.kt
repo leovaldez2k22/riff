@@ -92,7 +92,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
         old.filter {c->latest.none {it.key()==c.key()}}.forEach {dropCollection(it.browseId.orEmpty())}
         collectionCache.put(feedKey("library:$libraryRevision:Playlists"),CatalogPage(latest))
         libraryPlaylistSnapshot=latest;libraryScanRevision++
-        cachedLibrary("All")?.let {collectionCache.put(feedKey("library:$libraryRevision:All"),it.copy(cards=it.cards.filterNot {c->c.kind==CatalogKind.Playlist}+latest))}
+        cachedLibrary("All")?.let {collectionCache.put(feedKey("library:$libraryRevision:All"),it.copy(cards=it.cards.filter {c->c.kind!=CatalogKind.Playlist || c.browseId=="VLLM" || latest.any {l->l.key()==c.key()}}))}
         latest
     }
     fun refreshLibraryIndex() {runtimeScope.launch {if(signedIn) scanLibraryPlaylists()}}

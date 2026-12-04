@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 
 /** 0.46.0: the pages that take their colour from the cover in view. */
 internal object PageColour {
@@ -16,18 +17,22 @@ internal object PageColour {
     val held = Color.Black.copy(alpha = .34f)
     /** Over a glass bar, whose words stand on whatever passes under it. */
     val bar = Color.Black.copy(alpha = .3f)
+    /** Where a cover is about to be. */
+    val slot = Color.White.copy(alpha = .08f)
     const val CONTRAST = 4.5
     /** The artist page: deeper, so its rows and records stand out (the prototype's own colours measure this). */
     const val DEEP = 8.4
     const val EASE_MS = 500
+    /** The strongest channel of the darkest page. */
+    const val DARKEST = .2f
 }
 
 /**
  * [cover]'s colour as a page under white text: as bright as the rest of Riff draws it, and darker only where [PageColour.dim]
- * would not reach 4.5 to 1 (white, yellow and pale covers).
+ * would not reach 4.5 to 1 (white, yellow and pale covers). A black cover gives dark grey, so buttons still stand out.
  */
 internal fun pageTone(cover: Color, contrast: Double = PageColour.CONTRAST): Color {
-    var tone = cover.readableArtworkTone()
+    var tone = cover.readableArtworkTone().let { if (maxOf(it.red, it.green, it.blue) >= PageColour.DARKEST) it else lerp(it, Color.White, (PageColour.DARKEST - maxOf(it.red, it.green, it.blue)) / (1f - maxOf(it.red, it.green, it.blue))) }
     while (contrastRatio(PageColour.dim.compositeOver(tone), tone) < contrast) tone = Color(tone.red * .95f, tone.green * .95f, tone.blue * .95f)
     return tone
 }
