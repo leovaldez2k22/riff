@@ -79,6 +79,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     playback:PlaybackGateway,onNotice:(String)->Unit) {
     val shownRoute=LocalCollectionRoute.current
     val scope=rememberCoroutineScope();val id=shownRoute?.id?:model.selectedPlaylistId;val routeTitle=shownRoute?.title?:model.selectedCollectionTitle
+    if(showId(id)) {key(id) {PodcastShowPage(model,bottom,id,routeTitle,provider,playback)};return}
     var page by remember(id) { mutableStateOf(provider.cachedCollection(id)) };var loading by remember(id) { mutableStateOf(true) }
     var error by remember(id) { mutableStateOf<String?>(null) };var retry by remember(id) { mutableIntStateOf(0) }
     var moreError by remember(id) { mutableStateOf<String?>(null) }
@@ -116,36 +117,6 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
                 }
             },enabled=!loading) {Text(string(R.string.load_more))} }
         }
-    }
-}
-@Composable internal fun MediaExploreScreen(model:ShellModel,bottom:Dp,title:String,provider:YouTubeMusicProvider,
-    playback:PlaybackGateway,onNotice:(String)->Unit) {
-    val scope=rememberCoroutineScope();val genre=model.podcastGenre
-    val epoch by provider.feedCache.revision.collectAsStateWithLifecycle()
-    val cacheKey="podcasts:$genre"
-    var shelves by remember(title,genre,provider.authRevision) {mutableStateOf(provider.cachedFeed(cacheKey).orEmpty())}
-    var loading by remember {mutableStateOf(true)};var error by remember {mutableStateOf<String?>(null)};var retry by remember {mutableIntStateOf(0)}
-    
-    LaunchedEffect(title,genre,provider.authRevision,epoch,retry) {
-        loading=provider.cachedFeed(cacheKey)==null;error=null
-        val result=provider.podcastSections(genre)
-        result.fold(onSuccess={shelves=it},onFailure={error=it.message});loading=false
-    }
-    fun open(card:ProviderHomeCard)=openCatalogCard(model,card) {scope.launch {playRealTrack(provider,playback,it,onNotice)}}
-    ScreenList(model,bottom) {
-        item { ScreenTitle(title,string(R.string.shows_and_episodes_for_you)) }
-        item {Row(Modifier.fillMaxWidth().fullBleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf("For you","Tech","True crime","Politics","Science","History","Comedy","Business","Health","Education","Sports").forEach {g->
-                GlassCategoryChip(g,key="podcast:$g",selected=genre==g,tag="podcast_genre_${g.lowercase().replace(' ','_')}") {model.podcastGenre=g}}
-        }}
-
-        if(loading && shelves.isEmpty()) item(key="state:loading") {ListSkeleton(string(R.string.loading_x, title))}
-        error?.let {item(key="state:problem") {ContentProblem(it,onRetry={retry++},onSignIn={model.push(Route.Account)})}}
-        shelves.forEachIndexed {i,shelf->item(key="explore:$i"){HomeCardShelf(shelf.title,shelf.cards,180.dp,maxCards=12,onOpen=::open)}}
-        if(!loading && error==null && shelves.isEmpty()) item(key="state:empty") {ContentEmpty(string(R.string.no_recommended_shows_available_yet))}
-        item {ToolLink(string(R.string.find_a_podcast)) {
-            model.searchQuery="podcasts";model.searchFilter="Podcasts";model.select("Search")
-        }}
     }
 }
 internal suspend fun enqueueRealTrack(provider:YouTubeMusicProvider,playback:PlaybackGateway,

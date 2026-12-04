@@ -111,6 +111,8 @@ internal class YouTubeMusicProvider(context: Context,
 
     // ---- catalog
     internal val feedCache get() = catalog.feedCache
+    /** The pictures YouTube keeps of an episode. */
+    internal val films by lazy { FilmStore(sessionManager.http) { loadSheet(appContext, it) } }
     internal val collectionCache get() = catalog.collectionCache
     val homeMoods get() = catalog.homeMoods
     fun feedKey(key:String)=catalog.feedKey(key)

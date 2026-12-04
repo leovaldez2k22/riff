@@ -577,4 +577,18 @@ class LocalDataTransferTest {
         // Neither is the device's: a device section with them is not read.
         assertTrue(fresh.plan(file("""{"t":"owner","kind":"device"}""", """{"t":"never_play","key":"${id(9)}","artist":false}""")).malformed > 0)
     }
+    @Test fun howFarEpisodesWereHeardTravelsWithTheAccountAndTheLastHeardStays() {
+        wipe()
+        val source = Phone(); fun Phone.put(place: EpisodePlace) = db.write { putEpisodePlace(it, accountA, place) }
+        fun place(n: Int, at: Long, heard: Long) = EpisodePlace(id(n), "Episode $n", "Show", "MPSPPLshow", null, at, 3_600_000, false, heard)
+        source.put(place(1, 600_000, 50)); source.put(place(2, 700_000, 60))
+        val bytes = source.exported(accountA)
+        wipe()
+        val fresh = Phone(); fresh.put(place(2, 900_000, 61))
+        assertEquals(2, fresh.plan(bytes).sections.single().counts.episodes)
+        val report = fresh.report(bytes); assertEquals(1, report.added.episodes)
+        assertEquals(listOf(place(2, 900_000, 61), place(1, 600_000, 50)), episodePlaces(fresh.db.readableDatabase, accountA))
+        assertEquals(0, fresh.report(bytes).added.episodes)
+        assertTrue(fresh.plan(file("""{"t":"owner","kind":"device"}""", episodeRecord(place(3, 1, 1)).toString())).malformed > 0)
+    }
 }

@@ -17,7 +17,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import java.io.File
@@ -150,6 +153,11 @@ internal class AppContainer(context: Context, val runtime: RuntimeDependencies =
         HistoryRepository(libraryState, epochs, runtime.clocks::wallTimeMillis, retentionDays = { historyRetentionDays(app) },
             keepEncoreTotals = { keepEncoreTotals(app) })
     }
+    /** How far each owner's episodes have been heard (0.46.0). */
+    val episodePlaces: EpisodePlaces by lazy { EpisodePlaces(libraryState, epochs) }
+    /** Keeps [episodePlaces] with the owner, for the pages and the player. Runs until it is cancelled; call on the main thread. */
+    suspend fun followEpisodePlaces() = combine(provider.session, history.episodes) { _, _ -> provider.storageScopeKey() }
+        .collectLatest { scope -> val read = withContext(runtime.dispatchers.io) { episodePlaces.read(scope) }; episodePlaces.show(scope, read) }
     /** Feature 12: the Encore page's reads, with genres from the optional lookup when it is on. */
     val encore: EncoreRepository by lazy { EncoreRepository(libraryState, genres = { names -> encoreGenres.cached(names) }) }
     /** The year-end story (0.46.0). */

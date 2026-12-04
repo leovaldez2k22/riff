@@ -37,6 +37,10 @@
     {"file": "RiffApp.kt", "contains": "it.progress = { playerMorph.position.value }", "reason": "Passed as a lambda and read where the Radio building is drawn, so the shell is not recomposed."},
     {"file": "RiffApp.kt", "contains": "RadioRoomHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }},", "reason": "Passed as a lambda and read where the room is drawn, as for the player."},
     {"file": "RiffApp.kt", "contains": "PlayerMorphHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }},", "reason": "Passed as a lambda and read where the player is drawn, so the shell and the screens under it are not recomposed."},
+    {"file": "EpisodePlayer.kt", "contains": "{ { if (held) moment else playback.positionMs } }", "reason": "Passed as a lambda and read where the film, the chapter bars and the moment are drawn, or inside derivedStateOf by whole seconds."},
+    {"file": "EpisodePlayer.kt", "contains": "onStart = { moment = playback.positionMs; held = true }", "reason": "Read once when a finger takes the film, not in composition."},
+    {"file": "EpisodePlayer.kt", "contains": "onSkip = { seek(playback.positionMs + it * 1000L) }", "reason": "Read once in a tap, not in composition."},
+    {"file": "RiffApp.kt", "contains": "EpisodePlayerHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }},", "reason": "Passed as a lambda and read where the episode's player is drawn, as for the player."},
     {"file": "ReplayPeak.kt", "contains": "snapshotFlow { playback.state.playing && playback.positionMs >= REPLAY_LOOKUP_AFTER_MS }", "reason": "Read inside a snapshotFlow in an effect, not in composition; it only waits for the song to have played a few seconds before the lookup."}
   ],
   "strings": [
