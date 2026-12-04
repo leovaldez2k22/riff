@@ -260,6 +260,8 @@ internal fun RiffApp() {
                 StartupDiagnostics.services(context)
                 player.stopped(model.sheet.isNotEmpty())
                 provider.appLeft()
+                // What the widgets show may have changed here: pins, the account, what was heard.
+                SpeedDialWidgets.refresh(context); EncoreWidgets.refresh(context)
             }
             if (event == Lifecycle.Event.ON_START) {
                 playback.foregrounded()

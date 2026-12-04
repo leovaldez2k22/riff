@@ -494,12 +494,12 @@ class MusicPlaybackService : MediaLibraryService() {
         serviceScope.launch {
             val stored=persistence.loadNewest()
             queueLoaded=true
-            if(stored==null) {mediaKeyHold.letGo();return@launch}
-            if(persistence.closed || player.mediaItemCount>0) {mediaKeyHold.handedOver();return@launch}
+            if(stored==null) {if(!widgetControls.queueRead()) mediaKeyHold.letGo();return@launch}
+            if(persistence.closed || player.mediaItemCount>0) {if(!widgetControls.queueRead()) mediaKeyHold.handedOver();return@launch}
             // Play pressed while the queue was still loading: from a widget, or a media key that started the app.
             val wanted=player.playWhenReady
             internally {queue.restore(player,stored)}
-            mediaKeyHold.handedOver()
+            if(!widgetControls.queueRead()) mediaKeyHold.handedOver()
             StartupDiagnostics.state(StartupDiagnostics.Stage.QueueRestore, player)
             if(wanted) {player.prepare();player.play()} else if(provider.appOnScreen) sources.readySelected(player)
         }
@@ -531,22 +531,13 @@ class MusicPlaybackService : MediaLibraryService() {
 
     private val mediaKeyHold=MediaKeyHold(this)
     private var queueLoaded=false
+    private val widgetControls by lazy {WidgetControls(this,serviceScope,mediaKeyHold,{mainPlayer},::retryPlayback,{player,action->pressMediaButton(player,action)}) {tracks,title,done->
+        queueCommand(replaces=true,prepare={queue.prepareTracks(tracks,title,offline.currentScope)}) {ticket,prepared->mainPlayer?.takeIf {prepared.items.isNotEmpty()}?.let {queue.install(it,prepared,ticket) {false}}?:SessionResult(SessionError.ERROR_BAD_VALUE)}
+            .addListener(done,com.google.common.util.concurrent.MoreExecutors.directExecutor())}}
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         if(mediaKeyNeedsHold(intent?.action,mainPlayer?.mediaItemCount?:0)) {mediaKeyHold.start();if(queueLoaded) mediaKeyHold.letGo()}
         val result=super.onStartCommand(intent,flags,startId)
-        if(intent?.action==WIDGET_CONTROL && intent.getStringExtra("widgetToken")==RiffWidgets.token(this)) {
-            val player=mainPlayer?:return result
-            if(player.mediaItemCount==0) return result
-            when(intent.getStringExtra("command")) {
-                "toggle"->if(toggleShouldPause(player.isPlaying,player.playWhenReady,player.playbackState==Player.STATE_IDLE,player.playbackState==Player.STATE_ENDED)) player.pause() else retryPlayback(player)
-                "previous"->{player.previousOrRestart();if(player.playbackState==Player.STATE_IDLE) player.prepare();player.play()}
-                "next"->{player.seekToNextMediaItem();if(player.playbackState==Player.STATE_IDLE) player.prepare();player.play()}
-                "like"->pressMediaButton(player,TOGGLE_LIKE)
-                "shuffle"->pressMediaButton(player,TOGGLE_SHUFFLE)
-                // Large's Up next rows: the song one or two on, in the order it will play.
-                "queue"->player.indexAhead(intent.getIntExtra("ahead",1).coerceIn(1,2))?.let {player.seekTo(it,0);if(player.playbackState==Player.STATE_IDLE) player.prepare();player.play()}
-            }
-        }
+        widgetControls.received(intent)
         return result
     }
 

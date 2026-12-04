@@ -13,6 +13,7 @@
   "blocking": [
     {"file": "WifiSyncStores.kt", "contains": "fun refresh(): Int = runBlocking", "reason": "The blocking connection and manual Sync now paths refresh before opening a batch on their I/O workers."},
     {"file": "WifiSyncStores.kt", "contains": "val written = runBlocking", "reason": "SyncSession calls the synchronous store on its background reader before acknowledging a batch. Store writes must finish before the acknowledgement."},
+    {"file": "UpNextWidgetService.kt", "contains": "override fun onDataSetChanged() = runBlocking", "reason": "Android calls RemoteViewsFactory.onDataSetChanged on a thread of its own and waits for it: the list must be filled when it returns. Loading a cover is bounded."},
     {"file": "SolverService.kt", "contains": "runBlocking {", "reason": "Binder threads and onDestroy of the separate solver process, which has no screen and plays no audio."},
     {"file": "StreamUrlDataSource.kt", "contains": "runBlocking(Dispatchers.IO) { withinLookupDeadline(30_000)", "reason": "ResolvingDataSource resolves inside DataSource.open, a blocking call made on the player's loader thread, never the main thread. Only when the address has expired; bounded to 30 s."}
   ],

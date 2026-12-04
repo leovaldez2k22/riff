@@ -329,6 +329,10 @@ internal class QueueCoordinator(private val context: Context, private val scope:
             repeat = args.getInt("repeat", Player.REPEAT_MODE_OFF).takeIf { it in Player.REPEAT_MODE_OFF..Player.REPEAT_MODE_ALL } ?: Player.REPEAT_MODE_OFF)
     }
 
+    /** Any thread: [tracks] as a whole new queue that plays at once, asked for by a home widget. One song goes on with its radio. */
+    fun prepareTracks(tracks: List<ProviderTrack>, title: String, scope: String): PreparedQueue { val playable = tracks.filter { it.videoId.matches(PLAYABLE_ID) }
+        return PreparedQueue(playable, playable.map { buildCatalogItem(it, newEntryId(), offline.indexedArtwork(scope, it.videoId)) }, 0, shuffle = false, title, autoplay = true, automatic = playable.size == 1) }
+
     /** Main thread: puts a [prepareCatalogQueue] result on the player. Only checks and player changes are left here. */
     fun install(player: Player, prepared: PreparedQueue, ticket: PlaybackCommandOrder.Ticket, stale: () -> Boolean): SessionResult {
         if (stale() || order.superseded(ticket)) return SessionResult(SessionError.INFO_CANCELLED)
