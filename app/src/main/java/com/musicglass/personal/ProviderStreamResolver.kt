@@ -72,7 +72,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     /** Clients googlevideo refused past a stream's first range, and until when (wall time) songs avoid them. */
     private val refused=mutableMapOf<String,Long>()
     private val configStore = RemotePlayerConfigStore(http, AppPlayerConfigRepository(context))
-    private val configParser = YtConfigParserImpl(http, innerTube, configStore)
+    private val configParser:YtConfigParser = PlainPlayers(YtConfigParserImpl(http, innerTube, configStore))
     private val streamTokens = AndroidStreamTokenProvider(context.applicationContext, http, onEvent = { playbackEvents.append(it) })
     // The library needs one of its own ciphers to build the extractor. It is replaced by the :solver bridge
     // before any use; if that fails, online resolution is refused (requireSolver) and this one never runs.
@@ -325,17 +325,19 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             if(soundOfLive && !isLiveSound(android.net.Uri.parse(stream.audioUrl))) return@withContext failure(IllegalStateException("This station gives no sound alone"))
             val hls=stream.mimeType?.contains("mpegurl",ignoreCase=true)==true
             val audioUrl=if(hls) prepareYoutubeHlsManifest(stream.audioUrl) {challenge ->
-                val config=try {configParser.fetchConfig(videoId,useLoginCookies=false)} catch(_:IllegalStateException) {configParser.fetchEmbeddedConfig(videoId,useLoginCookies=false)}
-                playbackEvents.append("manifest_challenge_found")
                 val challengeUrl="https://manifest.googlevideo.com/videoplayback?n=$challenge"
-                val solveStarted=dependencies.clocks.monotonicMillis()
-                // Asked as a format's address, the way a song's is: the library's single-address call tries its old
-                // solver first, which on player 11a45ffb ran 56 s before falling back, so radio never started (31 Oct).
-                val solved=requireSolver().processFormats(config.playerUrl,listOf(hlsChallengeFormat(challengeUrl))).firstOrNull()?.url
-                    ?.toHttpUrl()?.queryParameter("n")?.takeIf {it!=challenge}
-                    ?: requireSolver().processNParameter(config.playerUrl,challengeUrl)?.toHttpUrl()?.queryParameter("n")
-                playbackEvents.append("manifest_challenge_solved ms=${dependencies.clocks.monotonicMillis()-solveStarted}")
-                solved
+                // The page and the embedded page can name different players, and one whose challenge is not solved is not the last word (5 Dec).
+                solveWithPlayers(listOf({configParser.fetchConfig(videoId,useLoginCookies=false).playerUrl},{configParser.fetchEmbeddedConfig(videoId,useLoginCookies=false).playerUrl})) {player->
+                    playbackEvents.append("manifest_challenge_found")
+                    val solveStarted=dependencies.clocks.monotonicMillis()
+                    // Asked as a format's address, the way a song's is: the library's single-address call tries its old
+                    // solver first, which on player 11a45ffb ran 56 s before falling back, so radio never started (31 Oct).
+                    val solved=requireSolver().processFormats(player,listOf(hlsChallengeFormat(challengeUrl))).firstOrNull()?.url
+                        ?.toHttpUrl()?.queryParameter("n")?.takeIf {it!=challenge}
+                        ?: requireSolver().processNParameter(player,challengeUrl)?.toHttpUrl()?.queryParameter("n")?.takeIf {it!=challenge}
+                    playbackEvents.append("manifest_challenge_${if(solved==null) "unsolved" else "solved"} ms=${dependencies.clocks.monotonicMillis()-solveStarted}")
+                    solved
+                }
             } else stream.audioUrl
             playbackEvents.append("manifest_ready hls=$hls")
             val videoUrl=stream.videoUrl?.takeUnless {it==stream.audioUrl}
