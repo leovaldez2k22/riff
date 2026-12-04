@@ -17,7 +17,6 @@ class MainActivity : ComponentActivity() {
         Edition.onActivityCreate(this)
         AppContainer.get(this).stateReady // Starts on IO; nothing here waits for it.
         AppContainer.get(this).prefetchHome()
-        configureArtworkLoader(this)
         requestSmoothRefreshRate()
         // Feature 33: edge to edge with white status icons by default; screens over a light picture turn them dark
         // (StatusBarTone.kt). The deprecated systemUiVisibility forced white everywhere.

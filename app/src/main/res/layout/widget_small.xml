@@ -1,0 +1,16 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_shape" android:clipToOutline="true">
+    <ImageView android:id="@+id/widget_ground" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/widget_ground" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical">
+        <FrameLayout android:layout_width="wrap_content" android:layout_height="match_parent">
+            <ImageView android:id="@+id/widget_before" android:layout_width="wrap_content" android:layout_height="match_parent" android:adjustViewBounds="true" android:visibility="gone" android:importantForAccessibility="no" />
+            <ViewFlipper android:id="@+id/widget_covers" android:layout_width="wrap_content" android:layout_height="match_parent" android:inAnimation="@anim/widget_cover_in" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <LinearLayout android:id="@+id/widget_words" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="12dp" android:paddingEnd="4dp" android:visibility="invisible" android:orientation="vertical">
+            <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/nothing_playing" android:textColor="#F9F8FC" android:textSize="16sp" android:textStyle="bold" android:letterSpacing="-0.02" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end" />
+            <TextView android:id="@+id/widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="#F0F9F8FC" android:textSize="14sp" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <FrameLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:paddingStart="0dp" android:paddingEnd="12dp">
+            <ImageButton android:id="@+id/widget_toggle" android:layout_width="50dp" android:layout_height="50dp" android:background="@drawable/widget_play_button" android:padding="14dp" android:scaleType="fitCenter" android:src="@drawable/widget_toggle" android:contentDescription="@string/play" android:layout_gravity="center" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

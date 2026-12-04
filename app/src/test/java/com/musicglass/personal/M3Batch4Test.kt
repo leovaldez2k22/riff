@@ -130,21 +130,13 @@ class M3Batch4Test {
             collections.contains("fun flush("))
     }
 
-    @Test fun m25_widgetReapplyClearsStaleBackdropAndColorFilters() {
-        val bmp = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
-        val first = RiffWidgets.views(context, R.layout.widget_large, 4, 1,
-            RiffWidgets.WidgetState("A", "B", playing = true, available = true, liked = true, shuffle = true), bmp, bmp)
-        val root = first.apply(context, android.widget.FrameLayout(context))
-        val second = RiffWidgets.views(context, R.layout.widget_large, 4, 1,
-            RiffWidgets.WidgetState("C", "D", playing = false, available = true, liked = false, shuffle = false), null, null)
-        second.reapply(context, root)
-        val backdropView = root.findViewById<ImageView>(R.id.widget_backdrop)
-        assertFalse("M25: reapplying null backdrop must replace previous BitmapDrawable with widget_backdrop_idle",
-            backdropView.drawable is android.graphics.drawable.BitmapDrawable)
-        val src = File("src/main/java/com/musicglass/personal/RiffWidgets.kt").readText()
-        assertTrue("M25: widget like/shuffle color filters must reset to 0 when untinted",
-            src.contains("\"setColorFilter\",if(accent!=null && state.liked==true) accent else 0") &&
-                src.contains("\"setColorFilter\",if(accent!=null && state.shuffle) accent else 0"))
+    @Test fun m25_aWidgetUsedAgainKeepsNothingOfTheSongBefore() {
+        val cover = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888); fun look(tone: Int) = RiffWidgets.Look(cover, tone)
+        val root = RiffWidgets.views(context, WIDGET_UP_NEXT, 1, WidgetState("A", "B", playing = true, available = true, liked = true, shuffle = true), look(1)).apply(context, android.widget.FrameLayout(context))
+        RiffWidgets.views(context, WIDGET_UP_NEXT, 1, WidgetState("C", "", available = true, liked = false), look(2)).reapply(context, root)
+        assertEquals("one cover, the new one", 1, root.findViewById<android.view.ViewGroup>(R.id.widget_covers).childCount)
+        assertEquals("Like", root.findViewById<ImageView>(R.id.widget_like).contentDescription.toString().take(4))
+        assertEquals(android.view.View.GONE, root.findViewById<android.view.View>(R.id.widget_artist).visibility)
     }
 
     @Test fun m26_rtlFixesInChipsMorphSlidersSelectionDoubleTapAndKyantTabs() {

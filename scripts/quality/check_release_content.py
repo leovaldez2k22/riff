@@ -325,7 +325,7 @@ def check_edition_payload(names, dex, edition, size):
 
 def check_edition_components(manifest, edition):
     names = {item.get("name") for kind in ("receiver", "service") for item in manifest.all(kind)}
-    required = {"com.musicglass.personal.EncoreWidget", "com.musicglass.personal.EncoreRecapJob"}
+    required = {"com.musicglass.personal." + name for name in ("EncoreWidget", "SpeedDialWidget", "UpNextWidgetService", "EncoreRecapJob")}
     telemetry = any(item.get("name") == "ai.onnxruntime.TelemetryInitializer" for item in manifest.all("provider"))
     aliases = {item.get("name"): item.get("enabled") for item in manifest.all("activity-alias") if item.get("name") in LAUNCHER_ALIASES}
     launchers = sum(1 for item in manifest.all("activity") + manifest.all("activity-alias")

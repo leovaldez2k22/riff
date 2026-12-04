@@ -32,10 +32,4 @@ class EncoreExportTest {
     @Test fun theFileIsNamedForItsPeriod() {
         assertEquals("riff-encore-week-2026-10-26.csv", encoreCsvName(week))
     }
-
-    @Test fun theWidgetSaysNothingYetUntilTheFirstPlay() {
-        assertEquals("Nothing yet", encoreWidgetLines(0, null).first)
-        assertEquals("Most played: Song", encoreWidgetLines(3_600_000, "Song").second)
-        assertEquals("", encoreWidgetLines(3_600_000, null).second)
-    }
 }

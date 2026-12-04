@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Riff</string>
-<string name="widget_compact_name">Riff · Compact</string><string name="widget_compact_description">Compact music controls with current song artwork</string>
-<string name="widget_wide_name">Riff · Wide</string><string name="widget_wide_description">Wide music controls with current song artwork</string>
-<string name="widget_artwork_name">Riff · Artwork</string><string name="widget_artwork_description">Artwork music controls with current song artwork</string>
-<string name="widget_player_name">Riff · Player</string><string name="widget_player_description">Player music controls with current song artwork</string>
-<string name="widget_large_name">Riff · Large</string><string name="widget_large_description">Large music controls with current song artwork</string>
-<string name="widget_circle_name">Riff · Circle</string><string name="widget_circle_description">Circle music controls with current song artwork</string>
-<string name="widget_toggle">Play or pause</string><string name="widget_previous">Previous song</string><string name="widget_next">Next song</string><string name="widget_artwork">Open Riff</string>
-    <string name="about_build_identity">Riff · %1$s (%2$d)\n%3$s</string>
+<string name="widget_small_name">Small</string><string name="widget_small_description">Cover and play</string>
+<string name="widget_bar_name">Bar</string><string name="widget_bar_description">One row: cover, like, play and next</string>
+<string name="widget_cover_name">Cover</string><string name="widget_cover_description">The whole cover, with like, play and next</string>
+<string name="widget_player_name">Player</string><string name="widget_player_description">Cover, name and every button</string>
+<string name="widget_up_next_name">Up next</string><string name="widget_up_next_description">The song playing and the ones after it</string>
+<string name="widget_ring_name">Ring</string><string name="widget_ring_description">A round cover with the song running around it</string>
+<string name="widget_dial_name">Speed dial</string><string name="widget_dial_description">Your first eight: one tap plays</string>
+<string name="widget_previous">Previous song</string><string name="widget_next">Next song</string>    <string name="about_build_identity">Riff · %1$s (%2$d)\n%3$s</string>
     <plurals name="a_queue_of_n_songs"><item quantity="one">a queue of %1$d song</item><item quantity="other">a queue of %1$d songs</item></plurals>
     <plurals name="a_queue_of_n_songs_was_saved"><item quantity="one">A queue of %1$d song was saved by an earlier version. It was not loaded automatically because it may belong to another account.</item><item quantity="other">A queue of %1$d songs was saved by an earlier version. It was not loaded automatically because it may belong to another account.</item></plurals>
     <plurals name="n_accounts_restore_when_they_sign_in"><item quantity="one">%1$d account is restored when it signs in.</item><item quantity="other">%1$d accounts are restored when they sign in.</item></plurals>
@@ -210,7 +210,6 @@
     <string name="checking_your_account_try_again_in_a">Checking your account. Try again in a moment.</string>
     <string name="choose_an_editable_playlist">Choose an editable playlist</string>
     <string name="choose_where_to_save">Choose where to save</string>
-    <string name="circle">Circle</string>
     <string name="clear">Clear</string>
     <string name="clear_cache">Clear cache</string>
     <string name="clear_history_of_audio_on_this_phone">Clear history of audio on this phone</string>
@@ -226,7 +225,6 @@
     <string name="collection_is_unavailable">Collection is unavailable</string>
     <string name="collection_order">Collection order</string>
     <string name="comedy">Comedy</string>
-    <string name="compact">Compact</string>
     <string name="connected_to_youtube_music">Connected to YouTube Music</string>
     <string name="connection_lost_waiting_to_reconnect">Connection lost; waiting to reconnect</string>
     <string name="continue_to_riff">Continue to Riff</string>
@@ -405,7 +403,6 @@
     <string name="keep_history_for_x">Keep history for %1$s?</string>
     <string name="kept_for_x">Kept for %1$s</string>
     <string name="kept_on_this_phone">Kept on this phone</string>
-    <string name="large">Large</string>
     <string name="less">Less</string>
     <string name="library">Library</string>
     <string name="library_shortcuts">Library shortcuts</string>
@@ -520,7 +517,6 @@
     <string name="playback_could_not_connect_x">Playback could not connect: %1$s</string>
     <string name="playback_diagnostics_copied">Playback diagnostics copied</string>
     <string name="playback_stopped_unexpectedly_tap_play_to_co">Playback stopped unexpectedly. Tap play to continue.</string>
-    <string name="player">Player</string>
     <string name="playing_now_x_of_x">Playing now, %1$s of %2$s</string>
     <string name="playlist">Playlist</string>
     <string name="playlist_saved_to_youtube_music">Playlist saved to YouTube Music</string>
@@ -549,7 +545,6 @@
     <string name="reading_audio_files">Reading audio files</string>
     <string name="reading_the_file">Reading the file</string>
     <string name="ready_offline_x">Ready offline · %1$s</string>
-    <string name="ready_when_you_are">Ready when you are</string>
     <string name="recently_played">Recently played</string>
     <string name="recently_played_2">recently played</string>
     <string name="reconnect_account">Reconnect account</string>
@@ -861,7 +856,6 @@
     <string name="waiting_to_download">Waiting to download</string>
     <string name="waiting_to_save_artwork_and_lyrics">Waiting to save artwork and lyrics</string>
     <string name="wi_fi_and_mobile_data">Wi-Fi and mobile data</string>
-    <string name="wide">Wide</string>
     <string name="widgets">Widgets</string>
     <string name="word_synced">Word synced</string>
     <string name="x_minutes">%1$s minutes</string>
@@ -1073,13 +1067,10 @@
     <string name="encore_csv_saved">Top lists saved</string>
     <string name="encore_csv_failed">Couldn\'t save the top lists</string>
     <!-- Feature 12, home widget -->
-    <string name="encore_widget_name">Encore today</string>
-    <string name="encore_widget_description">Today\'s listening time and most played song</string>
-    <string name="encore_widget_label">Today in Encore</string>
+    <string name="encore_widget_name">Encore</string>
+    <string name="encore_widget_description">What you heard today and this week</string>
     <string name="encore_widget_none">Nothing yet</string>
-    <string name="encore_widget_none_detail">Play something to start today</string>
     <string name="encore_widget_top">Most played: %1$s</string>
-    <string name="encore_widget_week">This week: %1$s</string>
     <!-- Feature 12, weekly recap -->
     <string name="encore_recap">Weekly recap</string>
     <string name="encore_recap_channel">Weekly recap</string>
@@ -1656,4 +1647,6 @@
     <plurals name="encore_n_coins"><item quantity="one">%1$d coin so far</item><item quantity="other">%1$d coins so far</item></plurals>
     <plurals name="encore_plays_word"><item quantity="one">play</item><item quantity="other">plays</item></plurals>
     <string name="encore_failed">Your listening couldn’t be read.</string>
+    <string name="widget_dial_none">Play something in Riff to fill this</string>
+    <string name="widget_dial_pause">Pause %1$s</string>
 </resources>

@@ -95,7 +95,7 @@ import kotlinx.coroutines.withContext
         SettingsTile(SettingsSection.Downloads,"downloads",R.string.settings_downloads_and_data,Icons.Rounded.DownloadDone,Sky,R.string.settings_keywords_downloads,
             string(if(dataSaver.enabled) R.string.summary_data_saver_on else if(smartDownloads) R.string.summary_smart_downloads_on else R.string.summary_data_saver_off)),
         SettingsTile(SettingsSection.Library,"library",R.string.settings_library_and_privacy,Icons.Rounded.Lock,Coral,R.string.settings_keywords_library,
-            hidden.entries.size.takeIf {it>0}?.let {string(R.string.summary_x_not_interested,it)} ?: string(R.string.summary_x_widgets,riffWidgetPresets.size)),
+            hidden.entries.size.takeIf {it>0}?.let {string(R.string.summary_x_not_interested,it)} ?: string(R.string.summary_x_widgets,riffWidgetChoices.size)),
         SettingsTile(SettingsSection.About,"about",R.string.about,Icons.Rounded.Info,Stone,R.string.settings_keywords_about,
             BuildConfig.VERSION_NAME))
     fun matches(tile:SettingsTile)=query.isBlank() || listOf(string(tile.title),tile.summary,string(tile.keywords)).any {it.contains(query.trim(),ignoreCase=true)}
@@ -263,9 +263,9 @@ internal fun songQualityLabel(choice:SongQuality) = string(when(choice) {
     val context=androidx.compose.ui.platform.LocalContext.current
     val manager=remember(context) {android.appwidget.AppWidgetManager.getInstance(context)}
     // M1: a launcher that cannot add widgets from an app shows no rows, rather than a how-to.
-    if(manager.isRequestPinAppWidgetSupported) riffWidgetPresets.forEach {preset->
-        SettingsLinkRow(preset.title,icon=Icons.Rounded.Widgets,tag="widget_add_${preset.title.lowercase()}") {
-            manager.requestPinAppWidget(android.content.ComponentName(context,preset.receiver),null,null)
+    if(manager.isRequestPinAppWidgetSupported) riffWidgetChoices.forEach {(name,receiver)->
+        SettingsLinkRow(string(name),icon=Icons.Rounded.Widgets,tag="widget_add_${receiver.simpleName}") {
+            manager.requestPinAppWidget(android.content.ComponentName(context,receiver),null,null)
         }
     }
 }

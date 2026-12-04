@@ -247,6 +247,7 @@ public final class EditionSwitchProbe extends Instrumentation {
     private static String text(View view) {
         StringBuilder value = new StringBuilder();
         if (view instanceof TextView) value.append(((TextView) view).getText());
+        if (view.getContentDescription() != null) value.append(view.getContentDescription());
         if (view instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) value.append(text(((ViewGroup) view).getChildAt(i)));
         return value.toString();
     }

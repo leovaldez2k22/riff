@@ -99,7 +99,7 @@ internal fun homeGreeting(hour: Int, name: String?): String {
     // The cover at the front of each part of the page; the part crossing the middle gives the page its colour.
     val fronts = remember(mood) { mutableStateMapOf<Any, String?>() }
     val lookedAt by remember(list, fronts) { derivedStateOf { val line = list.layoutInfo.viewportEndOffset * LOOK; list.layoutInfo.visibleItemsInfo.lastOrNull { it.offset < line && fronts[it.key] != null }?.key } }
-    LaunchedEffect(speed) { fronts["speed_dial"] = speed.firstOrNull()?.artworkUrl }
+    LaunchedEffect(speed) { fronts["speed_dial"] = speed.firstOrNull()?.artworkUrl; if (all && feedReady) SpeedDialWidgets.shown(context, speed, pinnedKeys) }
     val cover = lookedAt?.let { fronts[it] } ?: fronts["speed_dial"]
     val tone = rememberPageTone(cover)
     val playingId by remember(playback) { derivedStateOf { playback.state.mediaId.removePrefix("yt:") } }

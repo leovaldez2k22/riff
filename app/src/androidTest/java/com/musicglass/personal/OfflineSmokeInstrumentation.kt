@@ -451,7 +451,7 @@ class OfflineSmokeInstrumentation:Instrumentation() {
                 val checks=org.json.JSONArray()
                 runOnMainSync {
                     riffWidgetPresets.forEachIndexed {index,preset->
-                        val views=RiffWidgets.views(targetContext,preset.layout,index,1000+index,RiffWidgets.WidgetState("A long song title to validate truncation","Original artist"),null)
+                        val views=RiffWidgets.views(targetContext,index,1000+index,WidgetState("A long song title to validate truncation","Original artist"),null)
                         val root=views.apply(targetContext,android.widget.FrameLayout(targetContext))
                         val density=targetContext.resources.displayMetrics.density
                         root.measure(android.view.View.MeasureSpec.makeMeasureSpec((if(index==0) 180 else 330)*density.toInt(),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec((if(index<2) 90 else 300)*density.toInt(),android.view.View.MeasureSpec.EXACTLY))

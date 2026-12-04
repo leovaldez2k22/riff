@@ -229,7 +229,7 @@ internal object Appearance {
         } else {
             Color(choice.appAccent)
         }
-        RiffWidgets.refresh(context); EncoreWidgets.refresh(context)
+        RiffWidgets.refresh(context); EncoreWidgets.refresh(context); SpeedDialWidgets.refresh(context)
     }
 
     /** Phase 3: updates the app accent from the playing song's cover wash when Match artwork is active (app-only). */
