@@ -281,10 +281,13 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     /** What [channel] has on air now; empty when nothing, null when it could not be asked. */
     suspend fun radioChannel(channel:RadioChannel):List<ProviderHomeCard>? = withContext(dependencies.dispatchers.io) {
         try {withTimeoutOrNull(18_000) {
-            val response=http.get("https://www.youtube.com/@${channel.handle}/streams") {
+            // The page with the same list is eight times as large, which counts with some fifty channels.
+            val list=if(channel.id.isEmpty()) null else http.post("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false") {
+                contentType(ContentType.Application.Json);setBody(TextContent(channelStreamsBody(channel.id).toString(),ContentType.Application.Json))
+            }.takeIf {it.status.value<400}?.let {json.parseToJsonElement(it.bodyAsText())}?.takeIf {catalogRenderer(it,"twoColumnBrowseResultsRenderer")!=null}
+            (list ?: http.get("https://www.youtube.com/@${channel.handle}/streams") {
                 header("User-Agent","Mozilla/5.0");header("Accept-Language","en-US,en;q=0.9")
-            }
-            if(response.status.value>=400) null else youtubeInitialData(response.bodyAsText())?.let {root->
+            }.takeIf {it.status.value<400}?.let {youtubeInitialData(it.bodyAsText())})?.let {root->
                 parseCatalogCards(root).filter {it.kind==CatalogKind.Live && it.videoId!=null}.map {it.copy(subtitle=channel.name)}}
         }} catch(e:CancellationException) {throw e} catch(_:Exception) {null}
     }

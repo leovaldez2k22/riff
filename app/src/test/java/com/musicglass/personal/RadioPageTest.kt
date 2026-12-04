@@ -26,13 +26,13 @@ class RadioPageTest {
     private lateinit var world: ProviderWorld
     @After fun close() { if (::world.isInitialized) world.close(); PlaybackModes.watch = false }
     private fun live(id: String, title: String, count: String) = """{"lockupViewModel":{"contentId":"$id","metadata":{"lockupMetadataViewModel":{"title":{"content":"$title"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"$count watching"}}]}]}}}},"contentImage":{"thumbnailViewModel":{"overlays":[{"badge":{"text":"LIVE","badgeStyle":"THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"}}]}}}}"""
-    private fun page(vararg streams: String) = ProviderWorld.Reply("<script>var ytInitialData = {\"contents\":[${streams.joinToString(",")}]};</script>")
+    private fun page(vararg streams: String) = ProviderWorld.Reply("{\"contents\":{\"twoColumnBrowseResultsRenderer\":{\"tabs\":[${streams.joinToString(",")}]}}}")
     private val resolver get() = world.runtime.resolver as ScriptedResolver
     private val model = ShellModel(); private val player = RecordingGateway(); private val notices = ArrayList<String>()
     private lateinit var rooms: RadioRooms
 
     private fun building(answer: (String) -> ProviderWorld.Reply) {
-        world = ProviderWorld(context).apply { route = { call -> answer(call.endpoint.substringAfter('@').substringBefore('/')) } }; resolver.enqueue()
+        world = ProviderWorld(context).apply { route = { call -> answer(radioChannels.firstOrNull { it.id == call.field("browseId") }?.handle ?: ("page of " + call.endpoint.substringAfter('@').substringBefore('/'))) } }; resolver.enqueue()
         compose.mainClock.autoAdvance = false
         compose.setContent { CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context), LocalMotionPolicy provides MotionPolicy(true, 1f)) { RiffTheme {
             val scope = rememberCoroutineScope(); rooms = remember { RadioRooms(scope) }
@@ -51,6 +51,11 @@ class RadioPageTest {
         assertTrue("the other channels of the floor are dark", compose.count("radio_dark") > 0)
         compose.onAllNodesWithTag("radio_dark").onFirst().performClick()
         compose.mainClock.advanceTimeByFrame(); assertEquals(1, notices.size)
+    }
+    @Test fun aChannelThatDoesNotAnswerToItsIdIsAskedForItsPage() {
+        building { when (it) { "page of LofiGirl" -> ProviderWorld.Reply("<script>var ytInitialData = ${lofi.body};</script>"); "LofiGirl" -> ProviderWorld.Reply("", 400); else -> page() } }
+        until("radio_window")
+        compose.onNodeWithContentDescription("lofi hip hop radio", substring = true).assertIsDisplayed()
     }
     @Test fun aTapStepsInAndTheOpenRoomKnowsItsWindow() {
         building { if (it == "LofiGirl") lofi else page() }
