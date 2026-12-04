@@ -48,7 +48,7 @@ class RiffApplication : Application() {
         StartupDiagnostics.installTraceFile(this, role.name.lowercase())
         CrashRecorder.install(this, role)
         // Before anyone can ask for a picture: a widget or a headset button starts the app without its window.
-        configureArtworkLoader(this)
+        if (role == ProcessRole.Main) configureArtworkLoader(this)
         if (role == ProcessRole.Main) Thread({ runCatching { recordProcessExits(this) } }, "riff-exit-records").start()
     }
 }

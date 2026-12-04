@@ -115,7 +115,7 @@ class PlayerConfigBoundaryTest {
             assertFalse("$name in the solver process", name in solver)
         // The application object makes nothing but the crash recorder outside the main process.
         val start = code("Strings.kt").substringAfter("class RiffApplication").substringAfter("override fun onCreate()").substringBefore("\n    }")
-        assertEquals(listOf("super.onCreate()", "val role = processRole(getProcessName(), packageName)", "StartupDiagnostics.installTraceFile(this, role.name.lowercase())", "CrashRecorder.install(this, role)",
+        assertEquals(listOf("super.onCreate()", "val role = processRole(getProcessName(), packageName)", "StartupDiagnostics.installTraceFile(this, role.name.lowercase())", "CrashRecorder.install(this, role)", "if (role == ProcessRole.Main) configureArtworkLoader(this)",
             "if (role == ProcessRole.Main) Thread({ runCatching { recordProcessExits(this) } }, \"riff-exit-records\").start()"),
             start.lines().map(String::trim).filter { it.isNotEmpty() && it != "{" })
     }

@@ -143,13 +143,16 @@ internal object RiffWidgets {
     /** For the list when Android starts it before any widget was drawn. */
     suspend fun listNow(app: Context): UpNext = listed ?: state(app).let { UpNext(it.next, it.next.map { null }, WidgetPictures.tone(app, it)) }
 
-    private fun picture(context: Context, preset: Int, room: WidgetRoom, source: Bitmap?, tone: Int, mark: Boolean): Bitmap {
-        val (wide, high) = widgetCover(preset, room); val w = WidgetPictures.px(context, wide); val h = WidgetPictures.px(context, high); val c = WidgetPictures.corner(context)
+    internal fun picture(context: Context, preset: Int, room: WidgetRoom, source: Bitmap?, tone: Int, mark: Boolean): Bitmap {
+        val (wide, high) = widgetCover(preset, room)
+        // A picture has a largest size. Where one side meets it, the other gives way as well: the launcher gives the cover the shape of its picture.
+        val most = WidgetPictures.px(context, maxOf(wide, high)); val part = most / maxOf(wide, high).coerceAtLeast(1).toFloat()
+        val w = (wide * part).toInt().coerceAtLeast(1); val h = (high * part).toInt().coerceAtLeast(1); val c = WidgetPictures.corner(context) * part / context.resources.displayMetrics.density
         // Up next's cover has only its inner corner round; before Android 12 each also carries the corners of the widget it touches.
         return when (preset) {
             WIDGET_RING -> WidgetPictures.ring(context, source, w, tone, mark)
             WIDGET_COVER -> WidgetPictures.cover(context, source, w, h, tone, mark, floatArrayOf(c, c, 0f, 0f))
-            WIDGET_UP_NEXT -> WidgetPictures.cover(context, source, w, h, tone, mark, floatArrayOf(c, 0f, WidgetPictures.px(context, 22).toFloat(), if (upNextList(room)) 0f else c))
+            WIDGET_UP_NEXT -> WidgetPictures.cover(context, source, w, h, tone, mark, floatArrayOf(c, 0f, 22 * part, if (upNextList(room)) 0f else c))
             else -> WidgetPictures.cover(context, source, w, h, tone, mark, floatArrayOf(c, 0f, 0f, c))
         }
     }

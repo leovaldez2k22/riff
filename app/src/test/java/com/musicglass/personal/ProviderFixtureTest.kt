@@ -87,6 +87,16 @@ class ProviderFixtureTest {
         assertEquals("MPSPPLfixtureShow0000001",podcasts[0].browseId)
         assertFalse("An episode is not music",podcasts[1].track()!!.isMusic)
     }
+    /** Seen on 5 December 2026: most of a playlist of songs came marked as podcast episodes, because their labels had put them into podcasts as well. */
+    @Test fun aSongThatItsLabelAlsoPutIntoAPodcastIsStillASong() {
+        fun row(page:String,id:String)="""{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"aaaaaaaaaaa"},"flexColumns":[
+            {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"The song","navigationEndpoint":{"browseEndpoint":{"browseId":"MPEDaaaaaaaaaaa","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"}}}}}]}}},
+            {"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"The one","navigationEndpoint":{"browseEndpoint":{"browseId":"$id","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"$page"}}}}}]}}}]}}"""
+        fun card(page:String,id:String)=parseCatalogCards(kotlinx.serialization.json.Json.parseToJsonElement(row(page,id))).single()
+        card("MUSIC_PAGE_TYPE_ARTIST","UCaaaaaaaaaaaaaaaaaaaaaa").let {assertEquals(CatalogKind.Song,it.kind);assertNull(it.browseId);assertEquals("The one",it.subtitle);assertTrue(it.track()!!.isMusic)}
+        assertEquals("an episode names its show",CatalogKind.Episode,card("MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE","MPSPPLone").kind)
+        assertEquals("or a channel that is no artist",CatalogKind.Episode,card("MUSIC_PAGE_TYPE_USER_CHANNEL","UCbbbbbbbbbbbbbbbbbbbbbb").kind)
+    }
     @Test fun theUnfilteredAnswerSuppliesTheProvidersOwnFilters() {
         val root=providerFixtureJson("search-mixed.json")
         assertEquals("fixture-songs-filter",catalogSearchFilter(root,"Songs"));assertEquals("fixture-albums-filter",catalogSearchFilter(root,"albums"))
