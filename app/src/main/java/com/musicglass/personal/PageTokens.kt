@@ -179,6 +179,37 @@ internal object RiffSearch {
     val words = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
 }
 
+/** Home: its head, its shelves and the moods. */
+internal object RiffHome {
+    val between = 34.dp
+    /** A page of songs, and how much of the next one shows. */
+    val songs = 356.dp
+    val nextSongs = 37.dp
+    val large = 262.dp
+    /** A mix, a forgotten favourite. */
+    val mix = 300.dp
+    val mixHigh = 318.dp
+    val mixCorner = 26.dp
+    val fanEdge = 14.dp
+    val fanTop = 46.dp
+    val fanSmall = 132.dp
+    val fanFront = 184.dp
+    val frontTop = 26.dp
+    val frontLift = 14.dp
+    val moodName = 190.dp
+    val mood = 150.dp
+    val moodAll = 60.dp
+    val moodHigh = 92.dp
+    val moodCorner = 20.dp
+    val moodCover = 74.dp
+    val moodOut = 6.dp
+    val ring = 3.dp
+    val head = TextStyle(fontFamily = InterDisplayFamily, fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp)
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+    val moodTitle = TextStyle(fontFamily = InterFamily, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
+}
+
 /** The artist page. */
 internal object RiffArtist {
     val edge = 20.dp

@@ -620,37 +620,6 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         return parseCatalogCards(node).firstOrNull()
     }
 
-    private fun parseHomeSections(root: JsonElement): List<ProviderHomeSection> {
-        val sections = mutableListOf<ProviderHomeSection>()
-        fun visit(node: JsonElement) {
-            when (node) {
-                is JsonObject -> {
-                    val shelf = listOf("musicCarouselShelfRenderer", "musicShelfRenderer",
-                        "musicImmersiveCarouselShelfRenderer")
-                        .firstNotNullOfOrNull { node[it] as? JsonObject }
-                    if (shelf != null) {
-                        val header = shelf["header"] as? JsonObject
-                        val title = providerText((header?.get("musicCarouselShelfBasicHeaderRenderer")
-                            as? JsonObject)?.get("title")).ifBlank {
-                            providerText(shelf["title"])
-                        }
-                        val cards = (shelf["contents"] as? JsonArray)
-                            ?.mapNotNull(::parseHomeCard)?.distinctBy {
-                                it.videoId ?: it.browseId ?: it.title
-                            }.orEmpty()
-                        if (title.isNotBlank() && cards.isNotEmpty())
-                            sections += ProviderHomeSection(title, cards)
-                    }
-                    node.values.forEach(::visit)
-                }
-                is JsonArray -> node.forEach(::visit)
-                else -> Unit
-            }
-        }
-        visit(root)
-        return sections.distinctBy(ProviderHomeSection::title)
-    }
-
     private fun parseTracks(root: JsonElement, limit: Int = 30): List<ProviderTrack> {
         return parseCatalogCards(root).mapNotNull { it.track() }.distinctBy(ProviderTrack::videoId).take(limit)
     }

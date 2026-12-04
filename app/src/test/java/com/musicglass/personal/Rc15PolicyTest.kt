@@ -2,7 +2,6 @@ package com.musicglass.personal
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
-import java.time.LocalDate
 class Rc15PolicyTest {
     private val track=ProviderTrack("video000001","Numb","Linkin Park")
     private fun renderer(id:String,title:String,type:String)="""{"playlistPanelVideoRenderer":{"videoId":"$id","title":{"simpleText":"$title"},"navigationEndpoint":{"watchEndpoint":{"videoId":"$id","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"$type"}}}}}}"""
@@ -28,13 +27,6 @@ class Rc15PolicyTest {
         val continuation="""{"videoId":"video000001","continuation":"next"}""";assertEquals(continuation,musicPairingRequest(continuation))
         assertEquals("invalid",musicPairingRequest("invalid"))
     }
-    @Test fun dailyPhotoChoiceNeverReusesPreviousAndIsStableForThatDay() {
-        val a=photoChoiceOrder(listOf("1","2","2","3"),"1","Relax","2026-10-02")
-        assertEquals(setOf("2","3"),a.toSet());assertEquals(a,photoChoiceOrder(listOf("1","2","2","3"),"1","Relax","2026-10-02"))
-        assertTrue(photoChoiceOrder(listOf("1"),"1","Relax","2026-10-02").isEmpty())
-        assertEquals("2026-10-02",photoDay(LocalDate.of(2026,10,2)))
-        assertTrue(moodPhotoQuery("Workout").contains("running"));assertTrue(moodPhotoQuery("Focus").contains("library"))
-    }
     @Test fun selectedOutputTypeAndProductNameChooseDistinctIcons() {
         assertEquals(OutputKind.Phone,outputKind(2,"Phone"));assertEquals(OutputKind.WirelessEarphones,outputKind(8,"Galaxy Buds Pro"))
         assertEquals(OutputKind.Headphones,outputKind(8,"WH-1000XM5"));assertEquals(OutputKind.Speaker,outputKind(8,"JBL Flip 6"))
@@ -57,13 +49,6 @@ class Rc15PolicyTest {
         assertEquals(30_000L,sleepTickDelay(90_000,60_000));assertEquals(60_000L,sleepTickDelay(120_000,60_000))
         assertEquals("0:03",sleepCountdown(2_500,0));assertEquals("0:02",sleepCountdown(2_500,500))
     }
-    @Test fun photoSearchRejectsNonPhotographsAndUntrustedSources() {
-        fun row(id:String,license:String="by-sa",url:String="https://live.staticflickr.com/1/photo.jpg",title:String="Mountain lake")="""{"id":"$id","title":"$title","url":"$url","creator":"Photographer","license":"$license","license_version":"4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","foreign_landing_url":"https://www.flickr.com/photos/1/2","width":1024,"height":768}"""
-        val id="f9812900-83f8-49a6-9d86-f2185f64e142"
-        val rows=Json.parseToJsonElement("""{"results":[${row(id)},${row(id,license="by-nc")},${row(id,title="Lake painting")},${row(id,url="https://staticflickr.com.evil.example/image.jpg")},${row("../../invalid")},${row(id,url="http://live.staticflickr.com/photo.jpg")}]}""").jsonObject
-        val photos=parseOpenversePhotos(rows);assertEquals(1,photos.size);assertEquals("CC BY-SA 4.0",photos.single().license);assertEquals("Photographer",photos.single().author)
-    }
-
     @Test fun glassCategoryLabelsAndBoundsFollowTheirTab() {
         assertTrue(categoryKeyVisible("radio:All","Radio"));assertFalse(categoryKeyVisible("radio:All","Home"))
         assertTrue(categoryKeyVisible("Relax","Home"));assertFalse(categoryKeyVisible("Relax","Radio"))

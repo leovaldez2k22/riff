@@ -46,7 +46,7 @@ internal interface EditionFeatures {
     fun PitchControl(playback: PlaybackGateway)
     /** Feature 13: Riff+'s mixes from Encore, a Home shelf below speed dial; Riff shows nothing. */
     @androidx.compose.runtime.Composable
-    fun HomeMixes(provider: YouTubeMusicProvider, playback: PlaybackGateway)
+    fun HomeMixes(provider: YouTubeMusicProvider, playback: PlaybackGateway, onCover: (String?) -> Unit)
     /** Feature 17: whether Riff+'s "About this song" is offered, and its panel; Riff offers neither. */
     val songBackground: Boolean
     @androidx.compose.runtime.Composable

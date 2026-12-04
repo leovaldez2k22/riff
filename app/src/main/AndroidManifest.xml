@@ -143,7 +143,6 @@
         <!-- Challenge solving runs here so a crash in it can't stop playback. -->
         <service android:name=".SolverService" android:process=":solver" android:exported="false" />
         <service android:name=".OfflineDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
-        <service android:name=".MoodPhotoRefreshJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".OfflineDownloadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".EncoreRecapJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".AnalysisAheadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />

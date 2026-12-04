@@ -123,7 +123,7 @@ internal const val STALE = .6f
     val round = card.kind == CatalogKind.Artist; val wide = shelfOf(card) == SearchShelf.Videos
     val words = if (round) TextAlign.Center else TextAlign.Start
     val line = when { round -> ""; wide -> listOfNotNull(playerArtistLabel(card.subtitle).takeIf(String::isNotBlank), card.durationMs?.let(::trackLength)).joinToString(" · "); else -> ownLine(card).replace(" • ", " · ") }
-    Column(modifier.then(if (dim) Modifier.alpha(STALE) else Modifier).cardPeek(card, RiffSearch.tileCorner, onOpen).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}")) {
+    Column(modifier.then(if (dim) Modifier.alpha(STALE) else Modifier).cardPeek(card, RiffSearch.tileCorner, onOpen).padding(bottom = RiffSpace.rowGap).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}")) {
         LargeCover(card, Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9 else 1f).clip(if (round) CircleShape else RoundedCornerShape(RiffSearch.tileCorner)), null, TILE_PX)
         Text(card.title, color = White, style = RiffSearch.name, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = words, modifier = Modifier.fillMaxWidth().padding(top = RiffSpace.item))
         if (line.isNotBlank()) Text(line, color = PageColour.dim, style = RiffSearch.line, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())

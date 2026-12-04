@@ -74,15 +74,6 @@ class ContrastTest {
             atLeast(RiffContrast.text, White, at(speedDialScrim, fraction).compositeOver(white), "a tile title at $fraction")
     }
 
-    @Test fun homeReadsOverAnyPhotograph() {
-        for (fraction in listOf(0f, .15f, .3f, .6f, 1f))
-            pictures.forEach { photo ->
-                val behind = at(moodScrim, fraction).compositeOver(photo)
-                atLeast(RiffContrast.text, Muted, behind, "a shelf's second line at $fraction")
-                atLeast(RiffContrast.text, White, behind, "a heading at $fraction")
-            }
-    }
-
     /** AmbientBackdrop's layers at one point of a [width] x [height] screen, as it draws them. */
     private fun ambient(palette: AmbientPalette, x: Float, y: Float, width: Float, height: Float): Color {
         fun mix(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, a.alpha + (b.alpha - a.alpha) * t)

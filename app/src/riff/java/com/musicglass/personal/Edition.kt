@@ -24,7 +24,7 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun PitchControl(playback: PlaybackGateway) = Unit
     @androidx.compose.runtime.Composable
-    override fun HomeMixes(provider: YouTubeMusicProvider, playback: PlaybackGateway) = Unit
+    override fun HomeMixes(provider: YouTubeMusicProvider, playback: PlaybackGateway, onCover: (String?) -> Unit) = Unit
     override val songBackground = false
     override val sing = false
     @androidx.compose.runtime.Composable

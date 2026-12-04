@@ -8,6 +8,7 @@ import com.metrolist.innertubex.extraction.AudioQuality
 
 internal const val DATA_SAVER_PREFS = "streaming_data"
 internal const val SONG_QUALITY_KEY = "song_quality"
+internal fun dataSaverOn(context: Context) = context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
 
 /** Q18-099: the quality chosen for streamed songs, kept per phone. High is the default. */
 internal enum class SongQuality(val key: String) { High("high"), Medium("medium"), Low("low") }

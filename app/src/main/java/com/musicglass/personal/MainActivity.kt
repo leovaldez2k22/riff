@@ -1,5 +1,7 @@
 package com.musicglass.personal
 
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import android.os.Bundle
 import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
@@ -38,9 +40,9 @@ class MainActivity : ComponentActivity() {
         requestSmoothRefreshRate()
         YouTubeMusicProvider.checkExistingFeedWindow()
         YouTubeMusicProvider.checkExistingSession()
-        MoodPhotos.get(this).foreground()
         AppContainer.get(this).checkForUpdatesIfDue()
         AppContainer.get(this).resumeWaitingDownloads()
+        lifecycleScope.launch { retireMoodPhotos(applicationContext) }
     }
 
     override fun onStop() {
