@@ -86,6 +86,13 @@ class WidgetsTest {
             }
         } }
     }
+    @Test fun aCoverKeepsItsShapeAlsoWhereItsPictureMeetsTheLargestSize() {
+        for (density in listOf(1f, 2.625f, 4f)) { context.resources.displayMetrics.density = density
+            riffWidgetPresets.indices.forEach { preset -> for (room in listOf(WidgetRoom(291, 390), WidgetRoom(214, 526), WidgetRoom(351, 206))) {
+                val (w, h) = widgetCover(preset, room); val picture = RiffWidgets.picture(context, preset, room, null, 0, false)
+                assertEquals("$preset $room $density", w / h.toFloat(), picture.width / picture.height.toFloat(), .02f)
+            } } }
+    }
     @Test fun progressMovesOnWhilePlayingAndBarIsFilledByIt() {
         assertEquals(250, WidgetProgress(30_000, 120_000, playing = false, atMs = 0).permille(now = 60_000))
         assertEquals(500, WidgetProgress(30_000, 120_000, playing = true, atMs = 0).permille(now = 30_000))

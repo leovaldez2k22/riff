@@ -1,0 +1,1 @@
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#29000000" /><corners android:bottomLeftRadius="@dimen/widget_corner" android:bottomRightRadius="@dimen/widget_corner" /></shape>

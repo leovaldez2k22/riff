@@ -25,6 +25,8 @@
 
 ## Fixes
 
+- On some phones with Android 11, pausing or selecting songs could close Riff: their vibration motor said it could do something that it cannot. This was in 0.45.0 as well.
+- Songs that a label had also put into a podcast are songs again: they count in Encore, and their playlists play as music.
 - **See all** on an artist's page no longer closes Riff when YouTube lists a record twice. The On device page had the same fault.
 - **Android 12:** glass no longer keeps showing the page you were on before.
 - The notification shows the next song's cover with its title, sharper and without black bars, and a download's cover offline.
