@@ -114,7 +114,10 @@ class LocalDataTransferDeviceTest {
         Thread.sleep(2_000)
         assertTrue(device.ids().isEmpty());assertFalse(device.onMain {device.controller.isPlaying})
         assertNull(process.snapshots.load(ownerA))
-        assertFalse(File(target.cacheDir,"local-data-transfer").listFiles().orEmpty().isNotEmpty())
+        // The backup of the phone may be writing its own file just now, the longer the more has been heard here.
+        fun left()=File(target.cacheDir,"local-data-transfer").listFiles().orEmpty().map {"${it.name} ${it.length()}"}
+        val until=System.currentTimeMillis()+30_000;while(left().isNotEmpty() && System.currentTimeMillis()<until) Thread.sleep(200)
+        assertEquals(emptyList<String>(),left())
 
         // The same file again adds nothing.
         val again=(runBlocking {process.localTransfer.import((open() as ImportOpen.Ready).plan)} as ImportOutcome.Finished).report
