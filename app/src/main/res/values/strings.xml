@@ -420,7 +420,6 @@
     <string name="listening_history">Listening history</string>
     <string name="listening_history_2">listening history</string>
     <string name="live">LIVE</string>
-    <string name="live_now_on_youtube">Live now on YouTube</string>
     <string name="live_radio">Live radio</string>
     <string name="live_radio_can_t_be_rewound">Live radio can\'t be rewound</string>
     <string name="live_stream_unavailable_try_refreshing_radio">Live stream unavailable. Try refreshing Radio.</string>
@@ -779,7 +778,6 @@
     <string name="sports">Sports</string>
     <string name="starting_once_all_songs_load">Starting once all songs load</string>
     <string name="starting_voice_search">Starting voice search…</string>
-    <string name="stations_appear_when_their_channels_are_live">Stations appear when their channels are live.</string>
     <string name="stopped_unexpectedly">Stopped unexpectedly</string>
     <string name="stopping">Stopping…</string>
     <string name="storage_budget">Storage budget</string>
@@ -1569,4 +1567,30 @@
     <string name="what_mood">What are you in the mood for?</string>
     <string name="everything">Everything</string>
     <string name="leave_x">Leave %1$s</string>
+    <string name="your_rooms">Your rooms</string>
+    <string name="off_air">Off air</string>
+    <string name="x_on_air">%1$d on air</string>
+    <string name="x_tuned_in">%1$s tuned in</string>
+    <string name="x_is_off_air">%1$s is off air now</string>
+    <string name="looking_for_stations">Looking for stations</string>
+    <string name="nothing_on_air">Nothing is on air</string>
+    <string name="back_to_the_building">Back to the building</string>
+    <string name="more_station_options">More station options</string>
+    <string name="station_not_reached">This station could not be reached</string>
+    <string name="take_out_of_your_rooms">Take out of Your rooms</string>
+    <string name="keep_in_your_rooms">Keep in Your rooms</string>
+    <string name="kept_in_your_rooms">Kept in Your rooms, on the top floor</string>
+    <string name="taken_out_of_your_rooms">Taken out of Your rooms</string>
+    <string name="room_above">Room above</string>
+    <string name="room_below">Room below</string>
+    <string name="full_screen">Full screen</string>
+    <string name="listen">Listen</string>
+    <string name="watch">Watch</string>
+    <string name="picture_not_available">The picture is not available</string>
+    <plurals name="stations_on_air">
+        <item quantity="one">%1$d station is on air</item>
+        <item quantity="other">%1$d stations are on air</item>
+    </plurals>
+    <string name="playing_now">Playing now</string>
+    <string name="leave_full_screen">Leave full screen</string>
 </resources>

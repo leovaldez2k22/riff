@@ -32,13 +32,6 @@ class Rc15PolicyTest {
         assertEquals(OutputKind.Headphones,outputKind(8,"WH-1000XM5"));assertEquals(OutputKind.Speaker,outputKind(8,"JBL Flip 6"))
         assertEquals(OutputKind.Speaker,outputKind(24,"Living room"));assertEquals(OutputKind.Headphones,outputKind(4,"Wired headphones"))
     }
-    @Test fun radioRowsContainOnlyUniqueLiveVideos() {
-        fun card(id:String,kind:CatalogKind)=ProviderHomeCard(title=id,subtitle="Channel",artworkUrl=null,videoId=id,kind=kind)
-        val rows=uniqueRadioShelves(listOf(ProviderHomeSection("A",listOf(card("one",CatalogKind.Live),card("old",CatalogKind.Song))),ProviderHomeSection("B",listOf(card("one",CatalogKind.Live),card("two",CatalogKind.Live)))))
-        assertEquals(listOf("one","two"),rows.flatMap {it.cards}.map {it.videoId});assertTrue(radioChannels.size>=40);assertTrue(radioCategories.size>=12)
-        assertEquals(radioChannels.size,radioChannels.map {it.handle.lowercase()}.toSet().size)
-        assertEquals("radio",radioFeedKey("Featured"));assertTrue(channelsForRadio("Jazz & café").all {it.category=="Jazz & café"})
-    }
     @Test fun countdownRoundsUpAndNeverShowsNegativeTime() {
         assertEquals("1:00",sleepCountdown(60_001,1));assertEquals("0:01",sleepCountdown(60_001,60_000));assertEquals("0:00",sleepCountdown(60_001,60_002))
         assertEquals(0f,sleepFadeGain(-5),0f);assertEquals(1f,sleepFadeGain(16000),0f);assertEquals(.5f,sleepFadeGain(7500),0f)

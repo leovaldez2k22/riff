@@ -116,7 +116,7 @@ internal fun parseCatalogCards(root: JsonElement): List<ProviderHomeCard> {
                     if(id?.matches(PLAYABLE_ID) == true && title.isNotBlank()) {
                         val creator = catalogLockupCreator(meta)
                         val card = ProviderHomeCard(title,creator?.first.orEmpty(),providerThumbnail(image),videoId=id,artistId=creator?.second,
-                            kind=if(live) CatalogKind.Live else CatalogKind.Song)
+                            kind=if(live) CatalogKind.Live else CatalogKind.Song,facts=if(live) watchingCount(meta)?.let {CardFacts(it,countNumber(it))} else null)
                         result[id] = card
                     }
                 }

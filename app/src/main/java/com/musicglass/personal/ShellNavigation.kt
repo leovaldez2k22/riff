@@ -312,7 +312,6 @@ internal class ShellModel {
     var searchQuery by mutableStateOf("")
     var homeMood by mutableStateOf("")
     var podcastGenre by mutableStateOf("For you")
-    var radioCategory by mutableStateOf("Featured")
     var libraryFilter by mutableStateOf("All")
     var searchSort by mutableStateOf("Relevance")
     var searchFilter by mutableStateOf("All")
@@ -338,7 +337,6 @@ internal class ShellModel {
             if (name == "Library") libraryFilter = "All"
             if (name == "Home") homeMood = ""
             if (name == "Podcasts") podcastGenre = "For you"
-            if (name == "Radio") radioCategory = "Featured"
             if (name == "Search") searchFocusRequest++
             lastTapMs = null; lastTapName = ""
         } else { lastTapMs = nowMs; lastTapName = name }

@@ -120,34 +120,31 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
 }
 @Composable internal fun MediaExploreScreen(model:ShellModel,bottom:Dp,title:String,provider:YouTubeMusicProvider,
     playback:PlaybackGateway,onNotice:(String)->Unit) {
-    val scope=rememberCoroutineScope();val genre=if(title=="Radio") model.radioCategory else model.podcastGenre
+    val scope=rememberCoroutineScope();val genre=model.podcastGenre
     val epoch by provider.feedCache.revision.collectAsStateWithLifecycle()
-    val cacheKey=if(title=="Radio") radioFeedKey(genre) else "podcasts:$genre"
+    val cacheKey="podcasts:$genre"
     var shelves by remember(title,genre,provider.authRevision) {mutableStateOf(provider.cachedFeed(cacheKey).orEmpty())}
     var loading by remember {mutableStateOf(true)};var error by remember {mutableStateOf<String?>(null)};var retry by remember {mutableIntStateOf(0)}
     
     LaunchedEffect(title,genre,provider.authRevision,epoch,retry) {
         loading=provider.cachedFeed(cacheKey)==null;error=null
-        val result=if(title=="Radio") provider.liveStations(genre) else provider.podcastSections(genre)
+        val result=provider.podcastSections(genre)
         result.fold(onSuccess={shelves=it},onFailure={error=it.message});loading=false
     }
     fun open(card:ProviderHomeCard)=openCatalogCard(model,card) {scope.launch {playRealTrack(provider,playback,it,onNotice)}}
     ScreenList(model,bottom) {
-        item { ScreenTitle(title,if(title=="Radio") string(R.string.live_now_on_youtube) else string(R.string.shows_and_episodes_for_you)) }
-        if(title=="Radio") item {Row(Modifier.fillMaxWidth().fullBleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            radioCategories.forEach {g->GlassCategoryChip(g,key="radio:$g",selected=genre==g) {model.radioCategory=g}}
-        }}
-        if(title=="Podcasts") item {Row(Modifier.fillMaxWidth().fullBleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        item { ScreenTitle(title,string(R.string.shows_and_episodes_for_you)) }
+        item {Row(Modifier.fillMaxWidth().fullBleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf("For you","Tech","True crime","Politics","Science","History","Comedy","Business","Health","Education","Sports").forEach {g->
                 GlassCategoryChip(g,key="podcast:$g",selected=genre==g,tag="podcast_genre_${g.lowercase().replace(' ','_')}") {model.podcastGenre=g}}
         }}
 
         if(loading && shelves.isEmpty()) item(key="state:loading") {ListSkeleton(string(R.string.loading_x, title))}
         error?.let {item(key="state:problem") {ContentProblem(it,onRetry={retry++},onSignIn={model.push(Route.Account)})}}
-        shelves.forEachIndexed {i,shelf->item(key="explore:$i"){HomeCardShelf(shelf.title,shelf.cards,180.dp,maxCards=if(title=="Radio") Int.MAX_VALUE else 12,onOpen=::open)}}
-        if(!loading && error==null && shelves.isEmpty()) item(key="state:empty") {ContentEmpty(if(title=="Radio") string(R.string.stations_appear_when_their_channels_are_live) else string(R.string.no_recommended_shows_available_yet))}
-        item {ToolLink(if(title=="Radio") string(R.string.find_more_live_stations) else string(R.string.find_a_podcast)) {
-            model.searchQuery=if(title=="Radio") "live radio" else "podcasts";model.searchFilter=if(title=="Radio") "All" else "Podcasts";model.select("Search")
+        shelves.forEachIndexed {i,shelf->item(key="explore:$i"){HomeCardShelf(shelf.title,shelf.cards,180.dp,maxCards=12,onOpen=::open)}}
+        if(!loading && error==null && shelves.isEmpty()) item(key="state:empty") {ContentEmpty(string(R.string.no_recommended_shows_available_yet))}
+        item {ToolLink(string(R.string.find_a_podcast)) {
+            model.searchQuery="podcasts";model.searchFilter="Podcasts";model.select("Search")
         }}
     }
 }

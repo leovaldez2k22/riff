@@ -263,3 +263,65 @@ internal object RiffArtist {
     val number = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
     val button = TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
 }
+
+/** Radio: the building and the rooms in it. */
+internal object RiffRadio {
+    val blur = 26.dp
+    val edge = 20.dp
+    /** How much of the page the sky takes; it goes on behind the chips and the roof. */
+    val sky = 116.dp
+    val skyAll = 220.dp
+    val roof = 132.dp
+    val moon = 46.dp
+    val bar = 76.dp
+    val floorTop = 20.dp
+    val floorEdge = 7.dp
+    val between = 13.dp
+    val rows = 16.dp
+    val glass = 69.dp
+    val window = 122.dp
+    val frame = 3.dp
+    val bars = 3.dp
+    val sill = 5.dp
+    val corner = 5.dp
+    val sillUnder = 1.dp
+    val glow = 26.dp
+    val dust = 14.dp
+    val shop = 132.dp
+    val awning = 24.dp
+    val slab = 52.dp
+    val round = 54.dp
+    val play = 78.dp
+    val playIcon = 38.dp
+    val icon = 26.dp
+    val top = 44.dp
+    val choice = 100.dp
+    val choiceIcon = 19.dp
+    val live = 8.dp
+    val shadeTop = 190.dp
+    val shadeBottom = 430.dp
+    val roomWidest = 480.dp
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.1).sp)
+    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.sp, lineHeight = 18.sp)
+    val floor = TextStyle(fontFamily = InterDisplayFamily, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
+    val largeName = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+    val count = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp)
+    val room = TextStyle(fontFamily = InterDisplayFamily, fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
+    val channel = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp, lineHeight = 20.sp)
+    val lamp = Color(0xFFFF4D5E)
+    val sun = Color(0xFFFFD9A0)
+    val shopGold = Color(0xFFF2B765)
+    val moonLight = Color(0xFFF4EFDC)
+    val frameInk = Color(0xFF0B0D16)
+    val unlit = Color(0xFF10131E)
+    val curtain = Color(0xFF191D2C)
+    val chip = Color(0x9E161828)
+    val night = Color(0xFF070912)
+    val playing = Color(0xFFFFB3D1)
+    val street = Color(0xFF101118)
+    val awningRed = Color(0xFFE0487F)
+    val awningWhite = Color(0xFFF6EEF2)
+    val shopLight = Color(0xFFFFE3B0)
+    val shopInk = Color(0xFF2A1D10)
+}
