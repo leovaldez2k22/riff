@@ -82,14 +82,7 @@ import kotlinx.coroutines.launch
             } finally { starting = false }
         }
     }
-    fun playRecord(card: ProviderHomeCard, at: Int?) {
-        val page = details.page(card)
-        if (at == null && page != null && page.albumTracks.any { it.videoId == playingId }) { playback.toggle(); return }
-        scope.launch {
-            val tracks = (page ?: details.want(card))?.let { recordTracks(card, it) }.orEmpty()
-            if (tracks.isEmpty()) onNotice(details.error(card) ?: string(R.string.collection_is_unavailable)) else playback.playCollection(tracks, (at ?: 0).coerceIn(tracks.indices), card.title)
-        }
-    }
+    fun playRecord(card: ProviderHomeCard, at: Int?) { scope.launch { details.play(card, at, playback, onNotice) } }
 
     val shown = { with(density) { barShown(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, heroHeight.toPx(), RiffArtist.bar.toPx()) } }
     Box(Modifier.fillMaxSize().drawBehind { drawRect(tone.value) }.testTag("artist_detail")) {

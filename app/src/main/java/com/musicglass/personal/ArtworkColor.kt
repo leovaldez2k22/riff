@@ -35,8 +35,18 @@ internal suspend fun artworkSample(context: android.content.Context, url: String
 }
 
 private val artworkColors=java.util.Collections.synchronizedMap(object:LinkedHashMap<String,Color>(64,.75f,true) {
-    override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Color>?)=size>100
+    override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Color>?)=size>400
 })
+/** The colour [url]'s cover is known by, worked out once. Null when it could not be loaded. */
+internal suspend fun artworkColour(context:android.content.Context,url:String):Color? = artworkColors[url] ?: withContext(Dispatchers.IO) {suspendCatching {
+    // The shared sample, scaled to the 72 px the palette was tuned on.
+    val sample=artworkSample(context,url)?:return@suspendCatching null
+    val scale=72f/maxOf(sample.width,sample.height)
+    val bitmap=if(scale>=1f) sample else android.graphics.Bitmap.createScaledBitmap(sample,(sample.width*scale).toInt().coerceAtLeast(1),(sample.height*scale).toInt().coerceAtLeast(1),true)
+    val pixels=IntArray(bitmap.width*bitmap.height)
+    bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
+    Color(0xFF000000.toInt() or dominantArtworkRgb(pixels))
+}.getOrNull()}?.also {artworkColors[url]=it}
 @Composable internal fun rememberArtworkColor(url:String?):Color = rememberArtworkColorState(url).value
 @Composable internal fun rememberArtworkTargetColorState(url:String?):State<Color> {
     val context=LocalContext.current
@@ -44,18 +54,7 @@ private val artworkColors=java.util.Collections.synchronizedMap(object:LinkedHas
     LaunchedEffect(url) {
         if(url==null) return@LaunchedEffect
         artworkColors[url]?.let {target.value=it;return@LaunchedEffect}
-        val color=withContext(Dispatchers.IO) {suspendCatching {
-            // The shared sample, scaled to the 72 px the palette was tuned on.
-            val sample=artworkSample(context,url)?:return@suspendCatching null
-            val scale=72f/maxOf(sample.width,sample.height)
-            val bitmap=if(scale>=1f) sample else android.graphics.Bitmap.createScaledBitmap(sample,(sample.width*scale).toInt().coerceAtLeast(1),(sample.height*scale).toInt().coerceAtLeast(1),true)
-            val pixels=IntArray(bitmap.width*bitmap.height)
-            bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
-            val rgb=dominantArtworkRgb(pixels)
-            Color(0xFF000000.toInt() or rgb)
-
-        }.getOrNull()}
-        color?.let {artworkColors[url]=it;target.value=it}
+        artworkColour(context,url)?.let {target.value=it}
     }
     return target
 }

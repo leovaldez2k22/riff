@@ -11,7 +11,7 @@ internal data class CatalogPage(val cards: List<ProviderHomeCard>, val next: Str
     val truncation:CollectionTruncation?=null,
     /** The song count the collection's header states (Q18-093), if it states an exact one. */
     val headerSongCount:Int?=null,
-    val artist:ArtistHeader?=null) {
+    val artist:ArtistHeader?=null,val records:RecordChoices?=null) {
     val selectedSort:CollectionSort? get()=sortEndpoints.entries.firstOrNull {it.value.selected}?.key
 }
 internal fun ProviderHomeCard.key() = videoId ?: browseId ?: "$title:$subtitle"
@@ -224,7 +224,7 @@ internal fun catalogPage(root: JsonElement): CatalogPage {
         catalogText(header?.get("straplineText")).ifBlank {catalogText(header?.get("strapline"))}.ifBlank {artistRun?.get("text")?.textOrNull.orEmpty()},
         catalogValue(header?.get("straplineText"),"browseId")?:catalogValue(artistRun,"browseId"),
         catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null || catalogValue(root,"isEditable")=="true" || catalogRenderer(root,"playlistEditEndpoint")!=null,collectionSortEndpoints(root),
-        headerSongCount=collectionHeaderSongCount(root),artist=artistHeader(root))
+        headerSongCount=collectionHeaderSongCount(root),artist=artistHeader(root),records=recordChoices(root))
 }
 
 private val rowLength=Regex("""(?:(\d{1,2}):)?(\d{1,2}):(\d{2})""")

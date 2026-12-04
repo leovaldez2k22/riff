@@ -71,6 +71,43 @@ internal object RiffRecord {
     val line = 1.dp
 }
 
+/** "See all" of an artist: the field and the wall of posters. */
+internal object RiffPosters {
+    val head = 128.dp
+    val caption = 76.dp
+    val captionTop = 64.dp
+    /** Over this far covers sink into the page under the heading and above the caption. */
+    val sink = 66.dp
+    val fieldCorner = 14.dp
+    val gap = 2.dp
+    val corner = 0.dp
+    /** The band of colour under a small tile's picture. */
+    val words = 46.dp
+    val side = 9.dp
+    val up = 5.dp
+    val upMost = 30.dp
+    val beside = 92.dp
+    /** From this width on the wall has equal tiles only, about this wide. */
+    val wide = 640.dp
+    val tile = 160.dp
+    /** Lower than this (a phone on its side) the field has no room between the head and the player. */
+    val low = 460.dp
+    val busy = 18.dp
+    val card = 420.dp
+    val cardCorner = 28.dp
+    val cardTop = 74.dp
+    val rise = 40.dp
+    val sleeve = 204.dp
+    val disc = 38.dp
+    val discPlaying = 62.dp
+    /** Names on a tile of a third, a half, two thirds and all of the width. */
+    val names = listOf(
+        TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold),
+        TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
+        TextStyle(fontFamily = InterDisplayFamily, fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp),
+        TextStyle(fontFamily = InterDisplayFamily, fontSize = 32.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp))
+}
+
 /** The artist page. */
 internal object RiffArtist {
     val edge = 20.dp

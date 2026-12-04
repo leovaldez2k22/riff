@@ -24,6 +24,14 @@ import kotlinx.coroutines.sync.withPermit
     }
 }
 
+/** Plays the record, or its song [at]. Asked for the record that is playing, it pauses it or goes on. */
+internal suspend fun RecordDetails.play(card: ProviderHomeCard, at: Int?, playback: PlaybackGateway, onNotice: (String) -> Unit) {
+    val known = page(card); val playing = playback.state.mediaId.removePrefix("yt:")
+    if (at == null && known != null && known.albumTracks.any { it.videoId == playing }) { playback.toggle(); return }
+    val tracks = (known ?: want(card))?.let { recordTracks(card, it) }.orEmpty()
+    if (tracks.isEmpty()) onNotice(error(card) ?: string(R.string.album_is_unavailable)) else playback.playCollection(tracks, (at ?: 0).coerceIn(tracks.indices), card.title)
+}
+
 /** An album's songs with what each of them leaves to the album: its name, cover and artist. */
 internal fun recordTracks(card: ProviderHomeCard, page: CatalogPage): List<ProviderTrack> = page.albumTracks.mapNotNull { it.track() }.map {
     it.copy(albumId = card.browseId, album = page.title.ifBlank { card.title }, artworkUrl = page.artworkUrl ?: it.artworkUrl ?: card.artworkUrl,
