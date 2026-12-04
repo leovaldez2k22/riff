@@ -22,7 +22,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** One play, as the facts read it. */
 internal data class ToyPlay(val at: Long, val key: String, val title: String, val artist: String, val album: String? = null,
-    val listenedMs: Long = 0, val durationMs: Long? = null, val ended: Int = EncoreEnded.PLAYING) {
+    val listenedMs: Long = 0, val durationMs: Long? = null, val ended: Int = EncoreEnded.PLAYING, val artwork: String? = null, val albumId: String? = null) {
     val credits: List<String> = encoreArtists(artist, null).map { it.second }
     val lead: String get() = credits.firstOrNull() ?: artist
 }

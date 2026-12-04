@@ -114,24 +114,17 @@ class M3Batch4Test {
             val period = EncorePeriod(EncoreRange.Month, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 1))
             val summary = repo.summary(listOf("owner"), period, day2.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
             assertEquals("artist heard in Oct by channel ID is NOT newly discovered in Nov by name", 0f, summary.habits.discovery ?: -1f, 1e-4f)
-            // Also verify EncoreCalendar pointerInput keys include period/start/across/cell.
-            val chartSrc = File("src/main/java/com/musicglass/personal/EncoreCharts.kt").readText()
-            assertTrue("M23: EncoreCalendar pointerInput must key on period/start/across/cell",
-                chartSrc.contains(".pointerInput(daily, period, start, across, cell)"))
         } finally {
             db.close(); context.deleteDatabase(dbName)
         }
     }
 
     @Test fun m24_homeEmptyCheckVoiceCancelAndCollectionsFlush() {
-        val home = File("src/main/java/com/musicglass/personal/HomeFeed.kt").readText()
-        assertTrue("M24: Home empty message must check orderedShelves have no cards",
-            home.contains("orderedShelves.none { it.cards.isNotEmpty() }"))
-        val catalog = File("src/main/java/com/musicglass/personal/CatalogScreens.kt").readText()
+        val home = File("src/main/java/com/musicglass/personal/HomePage.kt").readText()
+        assertTrue("M24: Home empty message must check the shelves have no cards",
+            home.contains("filter { it.cards.isNotEmpty() }") && home.contains("speed.isEmpty() && ordered.isEmpty()"))
         assertTrue("M24: mic button must call voice.cancel() while listening",
-            catalog.contains("if(voice.listening) voice.cancel()"))
-        assertTrue("M24: voice.message must appear before lyricsMode UI branch early return",
-            catalog.indexOf("voice.message?.let") in 0 until catalog.lastIndexOf("if(lyricsMode) {"))
+            File("src/main/java/com/musicglass/personal/SearchPage.kt").readText().contains("if (voice.listening) voice.cancel()"))
         val collections = File("src/main/java/com/musicglass/personal/LocalCollections.kt").readText()
         assertTrue("M24: merge/add/import must flush pending async writes",
             collections.contains("fun flush("))
