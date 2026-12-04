@@ -1529,4 +1529,17 @@
     <string name="wifi_sync_slide_to_pull">Slide to pull to this phone</string>
     <string name="wifi_sync_project_lyrics">Project lyrics</string>
     <string name="wifi_sync_projecting_lyrics">Projecting lyrics to %1$s</string>
+    <string name="all_n_songs">All %1$d songs</string>
+    <string name="explicit">Explicit</string>
+    <string name="live_shows">Live</string>
+    <string name="most_played">most played</string>
+    <string name="most_played_x">Most played: %1$s</string>
+    <string name="next_record">Next record</string>
+    <string name="on_screen">On screen</string>
+    <string name="open_album">Open album</string>
+    <string name="plays">plays</string>
+    <string name="previous_record">Previous record</string>
+    <string name="records">Records</string>
+    <string name="top_songs">Top songs</string>
+    <string name="x_radio">%1$s radio</string>
 </resources>

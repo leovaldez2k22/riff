@@ -30,11 +30,10 @@ import kotlinx.coroutines.launch
     // This screen's own collection; the model's is whichever screen is on top.
     val shown=LocalCollectionRoute.current
     val collectionId=shown?.id?:model.selectedPlaylistId;val collectionTitle=shown?.title?:model.selectedCollectionTitle
-    val artist=collectionId.startsWith("UC")
     val playlist=collectionId.startsWith("VL")
     val scope=rememberCoroutineScope();val tone=rememberArtworkColor(data.artworkUrl).readableArtworkTone()
     val context=LocalContext.current
-    val height=(LocalConfiguration.current.screenHeightDp*(if(artist) .5f else .57f)).dp
+    val height=(LocalConfiguration.current.screenHeightDp*.57f).dp
     var playlistTrack by remember {mutableStateOf<ProviderTrack?>(null)}
     playlistTrack?.let {PlaylistPicker(it,{playlistTrack=null},onNotice)}
     var removing by remember {mutableStateOf<ProviderHomeCard?>(null)}
@@ -74,8 +73,8 @@ import kotlinx.coroutines.launch
     }
     val ordered=remember(songs,sort,remoteSort) {collectionView(songs,"",if(remoteSort==sort) CollectionSort.Original else sort,{it.title},{it.subtitle},{it.addedAt},{it.album})}
     val visible=remember(songs,query,sort,remoteSort) {collectionView(songs,query,if(remoteSort==sort) CollectionSort.Original else sort,{it.title},{it.subtitle},{it.addedAt},{it.album})}
-    val tracks=remember(songs,data,playlist,artist,collectionId) {songs.mapNotNull {it.track()}.map {it.copy(albumId=if(playlist) it.albumId else collectionId,album=if(playlist) it.album else data.title,
-        artworkUrl=if(artist || playlist) it.artworkUrl else data.artworkUrl?:it.artworkUrl,artist=it.artist.ifBlank {if(playlist) "" else data.artistName},artistId=it.artistId?:data.artistId.takeUnless {playlist})}}
+    val tracks=remember(songs,data,playlist,collectionId) {songs.mapNotNull {it.track()}.map {it.copy(albumId=if(playlist) it.albumId else collectionId,album=if(playlist) it.album else data.title,
+        artworkUrl=if(playlist) it.artworkUrl else data.artworkUrl?:it.artworkUrl,artist=it.artist.ifBlank {if(playlist) "" else data.artistName},artistId=it.artistId?:data.artistId.takeUnless {playlist})}}
     // While later pages are still loading, hold the request so the queue gets the whole collection.
     var pendingPlay by remember(collectionId) {mutableStateOf<Pair<Int?,Boolean>?>(null)}
     var pendingDownload by remember(collectionId) {mutableStateOf(false)}
@@ -115,20 +114,20 @@ import kotlinx.coroutines.launch
         pendingPlay=null
         play(index,shuffle)
     }
-    LazyColumn(Modifier.fillMaxSize().background(tone).testTag(if(artist) "artist_detail" else if(playlist) "playlist_detail" else "album_detail"),
+    LazyColumn(Modifier.fillMaxSize().background(tone).testTag(if(playlist) "playlist_detail" else "album_detail"),
         contentPadding=PaddingValues(bottom=bottom)) {
         item {
             Box(Modifier.fillMaxWidth().height(height)) {
                 CatalogArtwork(data.artworkUrl,collectionId,Modifier.fillMaxSize().testTag("collection_artwork"))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha=.18f),.46f to Color.Transparent,1f to tone)))
                 Box(Modifier.statusBarsPadding().padding(horizontal=16.dp)) {BackHeading(string(R.string.back),model::back,overPicture=true)}
-                val canSendCollection = wifiSyncShown && !artist && tracks.isNotEmpty() && wifiSyncLink?.connected != null
+                val canSendCollection = wifiSyncShown && tracks.isNotEmpty() && wifiSyncLink?.connected != null
                 if(manageable || canSendCollection) Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal=RiffSpace.item)) {
                     IconButton({ uiHaptic(); playlistMenu=true},modifier=Modifier.testTag("playlist_options")) {
                         Icon(Icons.Rounded.MoreVert,string(R.string.playlist_options),tint=White)
                     }
                     SongActionMenu(playlistMenu,{playlistMenu=false}) {
-                        if (!artist) SendCollectionToLaptopActions(tracks, onNotice) { playlistMenu = false }
+                        SendCollectionToLaptopActions(tracks, onNotice) { playlistMenu = false }
                         if (manageable) {
                             SongActionItem(string(R.string.rename_playlist)) {playlistMenu=false;renaming=true}
                             SongActionItem(string(R.string.delete_playlist)) {playlistMenu=false;deleting=true}
@@ -136,21 +135,21 @@ import kotlinx.coroutines.launch
                     }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),
-                    horizontalAlignment=if(artist) Alignment.Start else Alignment.CenterHorizontally) {
-                    Text(shownTitle,color=White,fontSize=if(artist) 34.sp else 28.sp,
+                    horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text(shownTitle,color=White,fontSize=28.sp,
                         fontWeight=FontWeight.SemiBold,maxLines=3,overflow=TextOverflow.Ellipsis)
-                    if(!artist && data.artistName.isNotBlank()) Text(data.artistName,color=White.copy(alpha=.8f),fontSize=22.sp,
+                    if(data.artistName.isNotBlank()) Text(data.artistName,color=White.copy(alpha=.8f),fontSize=22.sp,
                         modifier=Modifier.padding(top=6.dp).then(if(data.artistId!=null) Modifier.clickable { uiHaptic(); model.openCollection(data.artistId,data.artistName)} else Modifier))
                     if(data.subtitle.isNotBlank() && data.subtitle.length<200) Text(data.subtitle,color=White.copy(alpha=.76f),
                         fontSize=RiffOverPicture.headerLine,modifier=Modifier.padding(top=RiffOverPicture.headerLineGap),maxLines=3)
-                    if(!artist) collectionSummary(data.headerSongCount,songs,complete)?.let {
+                    collectionSummary(data.headerSongCount,songs,complete)?.let {
                         Text(it,color=White.copy(alpha=.76f),fontSize=RiffOverPicture.headerLine,
                             modifier=Modifier.padding(top=RiffOverPicture.headerLineGap).testTag("collection_summary"))
                     }
                 }
             }
         }
-        if(!artist && tracks.isNotEmpty()) item {
+        if(tracks.isNotEmpty()) item {
             Row(Modifier.fillMaxWidth().padding(horizontal=28.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(14.dp)) {
                 FilledTonalIconButton({ uiHaptic(); play(tracks.indices.random(),true)},enabled=caps.playAll !is Capability.Unavailable,modifier=Modifier.size(52.dp).testTag("album_shuffle"),
@@ -166,7 +165,7 @@ import kotlinx.coroutines.launch
                 }
             }
         }
-        if(!artist && tracks.isNotEmpty()) item {
+        if(tracks.isNotEmpty()) item {
             OutlinedButton(onClick={uiHaptic();downloading=true;pendingDownload=true
                 if(!complete) onNotice(string(R.string.download_will_start_once_all_songs_load))},enabled=!downloading && caps.downloadAll !is Capability.Unavailable,
                 modifier=Modifier.fillMaxWidth().padding(horizontal=28.dp).testTag("collection_download_all"),shape=RoundedCornerShape(50)) {
@@ -189,7 +188,7 @@ import kotlinx.coroutines.launch
                 TextButton({ uiHaptic(); expanded=!expanded}) {Text(if(expanded) string(R.string.less) else string(R.string.more),color=White)}
             }
         }
-        if(!artist) item {CollectionTools(if(playlist) string(R.string.this_playlist) else string(R.string.this_album),query,{query=it},sort,{option->
+        item {CollectionTools(if(playlist) string(R.string.this_playlist) else string(R.string.this_album),query,{query=it},sort,{option->
             val endpoint=source.sortEndpoints[option]
             if(endpoint!=null) {
                 sorting=true
@@ -203,8 +202,8 @@ import kotlinx.coroutines.launch
         if(sorting) item {Text(string(R.string.sorting_playlist),color=Muted,modifier=Modifier.padding(horizontal=20.dp))}
         if(!complete) item {Text(string(R.string.loading_more_songs_x_so_far, songs.size),color=White.copy(alpha=.7f),fontSize=14.sp,
             modifier=Modifier.padding(horizontal=20.dp,vertical=8.dp).testTag("collection_loading_more"))}
-        if(!artist && query.isNotBlank() && visible.isEmpty()) item {Text(string(R.string.no_songs_match_this_search),color=Muted,modifier=Modifier.padding(20.dp))}
-        if(!artist) itemsIndexed(visible,key={_,entry->"album:${entry.index}:${entry.value.key()}"},contentType={_,_->if(playlist) "playlist_song" else "album_song"}) {_,entry->
+        if(query.isNotBlank() && visible.isEmpty()) item {Text(string(R.string.no_songs_match_this_search),color=Muted,modifier=Modifier.padding(20.dp))}
+        itemsIndexed(visible,key={_,entry->"album:${entry.index}:${entry.value.key()}"},contentType={_,_->if(playlist) "playlist_song" else "album_song"}) {_,entry->
             val index=entry.index;val card=entry.value
             var menu by remember {mutableStateOf(false)}
             val selection=LocalSongSelection.current;val occurrence="album:$index:${card.key()}"
@@ -240,11 +239,6 @@ import kotlinx.coroutines.launch
                     }
                 }
             }
-        } else data.shelves.forEachIndexed {i,shelf->item(key="artist-shelf:$i") {
-            Box(Modifier.padding(vertical=14.dp)) {HomeCardShelf(shelf.title,shelf.cards,154.dp,
-                onMore=shelf.more?.let { more -> { uiHaptic(); model.openArtistShelf(more, artistShelfTitle(shelf.title, data.title)) } }) {card->
-                openCatalogCard(model,card) {t->scope.launch {playRealTrack(provider,playback,t,onNotice)}}}
-            }
-        }}
+        }
     }
 }

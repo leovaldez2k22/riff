@@ -225,6 +225,11 @@ abstract class AccessibilitySweepCases {
         val model = ShellModel().apply { openCollection("VLPLfixtureOwned0000000001", "Fixture list") }
         clean { ImmersiveCollectionDetail(model, 0.dp, CatalogPage(rows, title = "Fixture list", albumTracks = rows, editable = true), p, player.gateway, {}) }
     }
+    @Test fun artist() {
+        val p = provider()
+        val page = catalogPage(kotlinx.serialization.json.Json.parseToJsonElement(requireNotNull(javaClass.getResourceAsStream("/quality/artists/abba.json")).reader().readText()))
+        clean { ArtistPage(ShellModel(), 0.dp, "UCfixture", page, p, player.gateway, {}) }
+    }
     @Test fun player() {
         val p = provider()
         clean { NowPlayingPanel(player.gateway, LocalCollections(context), p, onClose = {}, onSwipeDrag = { _, _ -> }, onSwipeRelease = {},

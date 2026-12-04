@@ -355,7 +355,7 @@ internal class ShellModel {
     /** Feature 8: opens an artist shelf's full list. False, and nothing opens, when YouTube sent no usable link. */
     fun openArtistShelf(more: ProviderMoreEndpoint, title: String): Boolean {
         // A playlist of songs ("VL…") is an ordinary collection, with its paging, sort and song menus.
-        if (more.browseId.startsWith("VL") && more.params == null) return openCollection(more.browseId, title)
+        if (more.browseId.startsWith("VL")) return openCollection(more.browseId, title)
         val shelf = Route.artistShelf(more.browseId, more.params, title) ?: return false
         push(shelf); return true
     }
