@@ -24,12 +24,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.focusable
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -45,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 private const val LIST_KEY = "library_list"
+/** Library uses the app's default dark glow / shell background, matching Home and Search (no cover-extracted backdrop). */
+internal const val LIBRARY_USES_COVER_BACKGROUND = false
 private fun libraryPrefs(context: Context) = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
 
 /** The Library tab: everything saved, as a field of covers to drag or as a list, with Downloads, On device and Encore above it. */
@@ -106,8 +105,6 @@ private val LIBRARY_KIND_OF = mapOf("Albums" to CatalogKind.Album, "Artists" to 
     val low = LocalConfiguration.current.screenHeightDp.dp < RiffLibrary.low
     var wantList by rememberSaveable { mutableStateOf(initialList || context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true) }
     val asList = wantList || low
-    var front by remember { mutableStateOf<ProviderHomeCard?>(null) }
-    val tone = rememberPageTone((front ?: view.cards.firstOrNull())?.artworkUrl)
     val density = LocalDensity.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     var headHeight by remember { mutableStateOf(RiffLibrary.head + status) }
@@ -128,10 +125,10 @@ private val LIBRARY_KIND_OF = mapOf("Albums" to CatalogKind.Album, "Artists" to 
         else -> ({ LibraryNothing(kind, onSearch) })
     }
     val signIn: (@Composable () -> Unit)? = if (signedIn) null else ({ PillAction(Icons.Rounded.AccountCircle, string(R.string.sign_in_to_youtube_music), "library_sign_in", light = true, onClick = hapticClick(onSignIn)) })
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(tone.value); drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = .2f), .5f to Color.Black.copy(alpha = .3f), 1f to Color.Black.copy(alpha = .6f))) }.testTag("library")) {
+    Box(Modifier.fillMaxSize().testTag("library")) {
         val more = { if (!source.loading) scope.launch { source.more() }; Unit }
-        if (asList || instead != null) LibraryList(kind, view.cards, source, if (low) Dp.Hairline else headHeight, bottom, head.takeIf { low }, instead, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null && view.cards.isNotEmpty() }, onOpen = { front = it; onOpen(it) }, onPlay = onPlay, onMore = more)
-        else LibraryField(kind, view.cards, source, stands, headHeight, bottom, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null }, onFront = { front = it }, onOpen = onOpen, onPlay = onPlay, onMore = more)
+        if (asList || instead != null) LibraryList(kind, view.cards, source, if (low) Dp.Hairline else headHeight, bottom, head.takeIf { low }, instead, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null && view.cards.isNotEmpty() }, onOpen = onOpen, onPlay = onPlay, onMore = more)
+        else LibraryField(kind, view.cards, source, stands, headHeight, bottom, signIn, ::line, ::isNow, playing, busy, ::canPlay, onRetry.takeIf { source.problem != null }, onFront = {}, onOpen = onOpen, onPlay = onPlay, onMore = more)
         if (!low) Box(Modifier.onSizeChanged { headHeight = with(density) { it.height.toDp() } }) { head() }
     }
 }
