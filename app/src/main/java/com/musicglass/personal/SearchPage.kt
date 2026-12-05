@@ -55,6 +55,8 @@ private const val SEARCH_DEBOUNCE_MS = 450L
 private const val SAME_NAME_ROWS = 5
 private const val SONG_ROWS = 4
 private const val SHELF_TILES = 10
+/** Search uses the app's default dark glow / shell background, not cover-extracted colours (review 5.3). */
+internal const val SEARCH_USES_COVER_BACKGROUND = false
 
 /** The Search tab: the field at the bottom, the best match as a large cover, and everything else under it. */
 @Composable internal fun CatalogSearchScreen(model: ShellModel, bottom: Dp, playback: PlaybackGateway, provider: YouTubeMusicProvider, onNotice: (String) -> Unit) {
@@ -175,17 +177,13 @@ private const val SHELF_TILES = 10
     LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start && typing) settle() } }
     var lastSearch by remember { mutableStateOf(model.searchQuery to model.searchFilter) }
     LaunchedEffect(model.searchQuery, model.searchFilter) { (model.searchQuery to model.searchFilter).let { if (it != lastSearch) { lastSearch = it; list.scrollToItem(0) } } }
-    var front by remember { mutableStateOf<ProviderHomeCard?>(null) }
     val finds = remember(history.finds, model.searchFilter) { if (everything) history.finds else history.finds.filter { shelfOf(it.card).filter == model.searchFilter } }
-    val cover = when { lyricsMode -> null; blank -> (finds.firstOrNull { it.card == front } ?: finds.firstOrNull())?.card; else -> shown.firstOrNull() }
-    val tone = rememberPageTone(cover?.artworkUrl)
-    val ground = { if (cover == null) RiffSearch.ground else tone.value }
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val hero = !blank && view.best != null && error == null
     val headFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (blank && !lyricsMode && model.searchFocusRequest == 0) runCatching { headFocus.requestFocus() } }
 
-    Column(Modifier.fillMaxSize().drawBehind { drawRect(ground()); drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .06f), Color.Black.copy(alpha = .4f)))) }.testTag("search")) {
+    Column(Modifier.fillMaxSize().testTag("search")) {
         Box(Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize().testTag("search_list"), state = list, contentPadding = PaddingValues(top = if (hero) Dp.Hairline else status + RiffSpace.tight, bottom = RiffSpace.screenEdge)) {
                 val inset = Modifier.padding(horizontal = RiffArtist.edge)
@@ -194,7 +192,7 @@ private const val SHELF_TILES = 10
                     blank -> {
                         if (!typing) item("head") { SearchHead(headFocus, history.entries.isNotEmpty()) { history.clear() } }
                         if (finds.isNotEmpty()) item("finds") {
-                            SearchFinds(finds, if (typing) min(RiffSearch.foundTyping, height * RiffSearch.FOUND_SHARE_TYPING) else min(RiffSearch.found, height * RiffSearch.FOUND_SHARE), { front = it }, ::open, history::remove, ::openArtist) }
+                            SearchFinds(finds, if (typing) min(RiffSearch.foundTyping, height * RiffSearch.FOUND_SHARE_TYPING) else min(RiffSearch.found, height * RiffSearch.FOUND_SHARE), {}, ::open, history::remove, ::openArtist) }
                         val texts = if (everything) history.entries.filter { t -> history.finds.none { it.text.equals(t, true) } } else emptyList()
                         items(texts, key = { "text:$it" }) { text -> SearchTextRow(text, { model.searchQuery = text; settle() }) { history.remove(text) } }
                         if (finds.isEmpty() && texts.isEmpty()) item("state:empty") { ContentEmpty(string(R.string.find_your_next_listen), inset) }
@@ -222,10 +220,10 @@ private const val SHELF_TILES = 10
                         } } }
                 }
             }
-            // What scrolls up passes under the page's own colour at the status bar; the large cover stands behind it.
+            // What scrolls up passes under a dark fade at the status bar; the large cover stands behind it.
             Box(Modifier.fillMaxWidth().height(status + RiffSpace.block).drawBehind {
                 val covered = if (hero && !typing && !beside) size.width - size.height else RiffSpace.item.toPx()
-                if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > covered) ground().let { drawRect(Brush.verticalGradient(.62f to it, 1f to it.copy(alpha = 0f))) }
+                if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > covered) drawRect(Brush.verticalGradient(.62f to Ink.copy(alpha = .85f), 1f to Color.Transparent))
             })
             // 5.6.2: drawn over the rows, so they do not move as it comes and goes.
             if (updating && shown.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth().height(RiffSpace.progressLine).align(Alignment.BottomStart).testTag("search_updating"), color = Pink, trackColor = Color.Transparent)

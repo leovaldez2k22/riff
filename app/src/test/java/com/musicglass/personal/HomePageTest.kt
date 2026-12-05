@@ -141,4 +141,10 @@ class HomePageTest {
         assertTrue("Greeting below title", greeting.top >= title.bottom)
         assertTrue("Moods does not overlap greeting", moods.top >= greeting.bottom || moods.left >= greeting.right)
     }
+
+    @Test fun homeUsesDefaultDarkGlowUnlessAMoodIsChosen() {
+        assertFalse(homeUsesMoodTint(""))
+        assertFalse(homeUsesMoodTint("   "))
+        assertTrue(homeUsesMoodTint("Relax"))
+    }
 }
