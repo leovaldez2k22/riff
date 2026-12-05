@@ -146,8 +146,8 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
         Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = RiffQueuePage.barEdge, end = RiffQueuePage.barEdge, bottom = RiffQueuePage.barBottom).widthIn(max = RiffQueuePage.barWidest).fillMaxWidth()
             .heightIn(min = RiffQueuePage.bar).riffGlass(GlassRole.Bar, RiffQueuePage.bar / 2, backdrop = behindBar, kyant = true).clip(RoundedCornerShape(RiffQueuePage.bar / 2)).background(PageColour.bar)
             .padding(horizontal = RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
-            QueueModeButton(state.shuffle, Icons.Rounded.Shuffle, string(R.string.shuffle)) { uiHaptic(HapticCue.Spin); playback.toggleShuffle() }
-            QueueModeButton(state.repeat != 0, if (state.repeat == 1) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, string(R.string.repeat), hapticClick(playback::cycleRepeat))
+            QueueModeButton(state.shuffle, RoundedTransportIcons.Shuffle, string(R.string.shuffle)) { uiHaptic(HapticCue.Spin); playback.toggleShuffle() }
+            QueueModeButton(state.repeat != 0, if (state.repeat == 1) RoundedTransportIcons.RepeatOne else RoundedTransportIcons.Repeat, string(R.string.repeat), hapticClick(playback::cycleRepeat))
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
                 if (left != null) Text(queueTimeLeftLabel(left.copy(autoplay = false)), color = White, style = RiffQueuePage.bold, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.testTag("queue_time_left"))
                 val under = if (ends != null) string(R.string.queue_ends_at, clock.format(Date(ends))) else if (left?.autoplay == true) string(R.string.queue_autoplay_on) else null
@@ -193,10 +193,10 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
     }
 }
 
-/** A queue mode (shuffle, repeat): light while on. */
+/** A queue mode (shuffle, repeat): light while on, matching the main player's rounded transport icons. */
 @Composable private fun QueueModeButton(on: Boolean, icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(Modifier.size(RiffQueuePage.round).clip(CircleShape).background(if (on) White else Color.Transparent).toggleable(on, role = Role.Switch) { onClick() }
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { Icon(icon, null, tint = if (on) Color.Black else White) }
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { Icon(icon, null, tint = if (on) Color.Black else White, modifier = Modifier.size(RiffPlayer.toggleIcon)) }
 }
 
 /** The queue page's view of the playback state: fields it never shows are left at their defaults (3.4.3). */
