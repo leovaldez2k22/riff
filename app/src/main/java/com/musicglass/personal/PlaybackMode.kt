@@ -94,6 +94,7 @@ private fun Player.showPicture(on: Boolean, context: Context) {
         .setMaxVideoSize(if (small) 854 else 1280, if (small) 480 else 720).build()
 }
 /** The player as songs need it: decoded sound only (amplification needs it), and no picture until one is asked for. */
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal fun soundOnly(now: TrackSelectionParameters): TrackSelectionParameters = now.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
     .setAudioOffloadPreferences(TrackSelectionParameters.AudioOffloadPreferences.Builder().setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED).build()).build()
 

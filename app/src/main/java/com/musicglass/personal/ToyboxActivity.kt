@@ -123,6 +123,7 @@ class ToyboxActivity : ComponentActivity() {
     /** No WebGL, a web view too old, or its process gone: the story in words; and if that fails too, back to Riff. */
     private fun failed() { starting?.cancel(); if (plain) finish() else { plain = true; quiet(); open() } }
 
+    @SuppressLint("ResourceType") // A font file is read like any raw one.
     private val client = object : StrictWebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
             val name = toyboxFile(request.url.toString())
