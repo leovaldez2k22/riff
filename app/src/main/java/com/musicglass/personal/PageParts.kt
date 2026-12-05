@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.Dp
 }
 /** One of two or three ways to look at a section. */
 @Composable internal fun ChoiceChip(label: String, chosen: Boolean, tag: String, ground: Color = White.copy(alpha = .15f), edge: Modifier = Modifier, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(if (chosen) White else ground).then(if (chosen) Modifier else edge).selectable(chosen, role = Role.Tab, onClick = onClick)
+    Box(Modifier.widthIn(min = RiffSpace.touch).heightIn(min = RiffSpace.touch).clip(CircleShape).background(if (chosen) White else ground).then(if (chosen) Modifier else edge).selectable(chosen, role = Role.Tab, onClick = onClick)
         .padding(horizontal = RiffSpace.block).testTag(tag), contentAlignment = Alignment.Center) {
         Text(label, color = if (chosen) Color.Black else White, style = RiffArtist.title, maxLines = 1)
     }
