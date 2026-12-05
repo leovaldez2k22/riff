@@ -84,6 +84,52 @@ class PhaseFEverywhereTest {
         compose.onNodeWithTag("album_length_0", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("4:02")
     }
 
+    @Test fun cardFactsExtractsPlayCountsFromBulletCombinedFixedSimpleAndViewCountFields() {
+        val json = kotlinx.serialization.json.Json
+        // Bullet-prefixed & combined single run ("Artist • 45M plays • 3:45")
+        val combined = json.parseToJsonElement("""{
+            "flexColumns": [
+                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Song"}]}}},
+                {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artist • 45M plays • 3:45"}]}}}
+            ]
+        }""") as kotlinx.serialization.json.JsonObject
+        assertEquals("45M plays", cardFacts(combined)?.count)
+        assertEquals(45_000_000L, cardFacts(combined)?.number)
+
+        // simpleText in shortViewCountText and lowercase k/m/b
+        val viewCount = json.parseToJsonElement("""{
+            "shortViewCountText": {"simpleText": "850k views"}
+        }""") as kotlinx.serialization.json.JsonObject
+        assertEquals("850k views", cardFacts(viewCount)?.count)
+        assertEquals(850_000L, cardFacts(viewCount)?.number)
+
+        // Play count in fixedColumns with a trailing plain number that must not overwrite it
+        val fixed = json.parseToJsonElement("""{
+            "fixedColumns": [
+                {"musicResponsiveListItemFixedColumnRenderer": {"text": {"simpleText": "1.2B plays"}}},
+                {"musicResponsiveListItemFixedColumnRenderer": {"text": {"simpleText": "3:20"}}}
+            ]
+        }""") as kotlinx.serialization.json.JsonObject
+        assertEquals("1.2B plays", cardFacts(fixed)?.count)
+        assertEquals(1_200_000_000L, cardFacts(fixed)?.number)
+
+        // Non-live lockupViewModel keeps its view count
+        val lockup = json.parseToJsonElement("""{
+            "lockupViewModel": {
+                "contentId": "aaaaaaaaaaa",
+                "metadata": {
+                    "lockupMetadataViewModel": {
+                        "title": {"content": "Track"},
+                        "metadata": {"contentMetadataViewModel": {"metadataRows": [{"metadataParts": [{"text": {"content": "12M views"}}]}]}}
+                    }
+                }
+            }
+        }""")
+        val parsed = parseCatalogCards(lockup).single()
+        assertEquals("12M views", parsed.facts?.count)
+        assertEquals(12_000_000L, parsed.facts?.number)
+    }
+
     // ---- 2.2: All text styles scaled by 0.88
 
     @Test fun allTextStylesAreScaledByZeroPointEightEight() {

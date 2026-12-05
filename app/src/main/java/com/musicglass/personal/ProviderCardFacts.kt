@@ -24,27 +24,54 @@ internal data class ProviderRadio(val videoId: String?, val playlistId: String, 
 @androidx.compose.runtime.Immutable
 internal data class ArtistHeader(val audience: String = "", val views: String = "", val radio: ProviderRadio? = null)
 
-private val shortCount = Regex("""^(\d+(?:[.,]\d+)*)\s?([KMB]?)\b""")
+private val shortCount = Regex("""^(\d+(?:[.,\u00A0\u202F]\d+)*)\s?([KMB]?)\+?\b""", RegexOption.IGNORE_CASE)
+private val countWords = setOf("plays", "play", "views", "view", "streams", "stream", "listens", "listen", "subscribers", "subscriber", "monthly audience", "watching", "")
+private val explicitPlayCountWords = setOf("plays", "play", "views", "view", "streams", "stream", "listens", "listen", "watching")
 /** "851M plays", "4.5M views", "7,146,539,479 views". Null for words it does not know: other languages shorten in other ways. */
 internal fun countNumber(text: String): Long? {
-    val (digits, unit) = shortCount.find(text.trim())?.destructured ?: return null
-    val rest = text.trim().substring(shortCount.find(text.trim())!!.value.length).trim().lowercase()
-    if (rest !in setOf("plays", "play", "views", "view", "subscribers", "subscriber", "monthly audience", "watching", "")) return null
-    return if (unit.isEmpty()) digits.replace(",", "").toLongOrNull()
-        else digits.replace(",", ".").toDoubleOrNull()?.let { (it * when (unit) { "K" -> 1e3; "M" -> 1e6; else -> 1e9 }).toLong() }
+    val clean = text.replace('\u00A0', ' ').replace('\u202F', ' ').trim()
+    val match = shortCount.find(clean) ?: return null
+    val (digits, unitRaw) = match.destructured
+    val unit = unitRaw.uppercase()
+    val rest = clean.substring(match.value.length).trim().lowercase()
+    if (rest !in countWords) return null
+    val normalizedDigits = digits.replace(" ", "")
+    return if (unit.isEmpty()) normalizedDigits.replace(",", "").replace(".", "").toLongOrNull()
+        else normalizedDigits.replace(",", ".").toDoubleOrNull()?.let { (it * when (unit) { "K" -> 1e3; "M" -> 1e6; else -> 1e9 }).toLong() }
+}
+
+private fun isExplicitCount(text: String): Boolean {
+    val clean = text.replace('\u00A0', ' ').replace('\u202F', ' ').trim()
+    val match = shortCount.find(clean) ?: return false
+    val (_, unitRaw) = match.destructured
+    val rest = clean.substring(match.value.length).trim().lowercase()
+    return rest in explicitPlayCountWords || (unitRaw.isNotEmpty() && rest in countWords)
 }
 
 private val yearWords = Regex("""(19|20)\d\d""")
 private val lengthWords = Regex("""(\d{1,2}:)?\d{1,2}:\d{2}""")
-private fun texts(node: JsonElement?): List<JsonObject> = ((node as? JsonObject)?.get("runs") as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+private val bulletSplit = Regex("""\s*[•·]\s*""")
+private fun plainSegments(node: JsonElement?): List<String> {
+    val obj = node as? JsonObject ?: return emptyList()
+    val raw = buildList {
+        obj["simpleText"]?.textOrNull?.let(::add)
+        (obj["runs"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+            ?.filter { it["navigationEndpoint"] == null }
+            ?.mapNotNull { it["text"]?.textOrNull }
+            ?.forEach(::add)
+    }
+    return raw.flatMap { it.split(bulletSplit) }.map(String::trim).filter { it.isNotEmpty() && it.any(Char::isDigit) }
+}
 
-/** Read by place and kind, never by English words: a count is a plain run with a digit that is no year, no length and no link. */
+/** Read by place and kind across subtitle, flexColumns, fixedColumns, and view-count fields without dropping counts. */
 internal fun cardFacts(item: JsonObject): CardFacts? {
-    val columns = (item["flexColumns"] as? JsonArray)?.drop(1)?.map { ((it as? JsonObject)?.get("musicResponsiveListItemFlexColumnRenderer") as? JsonObject)?.get("text") }.orEmpty()
-    val plain = (texts(item["subtitle"]) + columns.flatMap(::texts)).filter { it["navigationEndpoint"] == null }
-        .map { it["text"]?.textOrNull.orEmpty().trim() }.filter { it.any(Char::isDigit) }
+    val flex = (item["flexColumns"] as? JsonArray)?.drop(1)?.map { ((it as? JsonObject)?.get("musicResponsiveListItemFlexColumnRenderer") as? JsonObject)?.get("text") }.orEmpty()
+    val fixed = (item["fixedColumns"] as? JsonArray)?.map { ((it as? JsonObject)?.get("musicResponsiveListItemFixedColumnRenderer") as? JsonObject)?.get("text") }.orEmpty()
+    val extraNodes = listOf(item["subtitle"], item["secondTitle"], item["shortViewCountText"], item["viewCountText"])
+    val plain = (extraNodes + flex + fixed).flatMap(::plainSegments)
     val year = plain.lastOrNull { yearWords.matches(it) }?.toInt()
-    val count = plain.lastOrNull { it.first().isDigit() && !yearWords.matches(it) && !lengthWords.matches(it) }
+    val count = plain.lastOrNull { isExplicitCount(it) && !yearWords.matches(it) && !lengthWords.matches(it) }
+        ?: plain.lastOrNull { it.first().isDigit() && !yearWords.matches(it) && !lengthWords.matches(it) }
     val explicit = (item["subtitleBadges"] ?: item["badges"])?.toString()?.contains("MUSIC_EXPLICIT_BADGE") == true
     val wide = item["aspectRatio"]?.textOrNull?.contains("16_9") == true
     val description = catalogText(item["description"]).trim().takeIf { it.isNotEmpty() }
