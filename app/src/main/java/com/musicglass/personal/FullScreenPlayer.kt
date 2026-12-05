@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,11 +109,16 @@ import kotlin.math.abs
     var lastTapMs by remember { mutableLongStateOf(0L) }
     var lastTapSide by remember { mutableIntStateOf(0) }
 
+    // Commit overlay state inside a mutable snapshot so multi-field transitions apply atomically and wake Compose immediately.
+    fun commitOverlay(update: () -> Unit) {
+        Snapshot.withMutableSnapshot(update)
+    }
+
     BackHandler(enabled = true) {
         when {
-            locked -> unlockPrompt = true
-            settingsOpen -> settingsOpen = false
-            chaptersOpen -> chaptersOpen = false
+            locked -> commitOverlay { unlockPrompt = true }
+            settingsOpen -> commitOverlay { settingsOpen = false }
+            chaptersOpen -> commitOverlay { chaptersOpen = false }
             else -> onClose()
         }
     }
@@ -130,14 +136,14 @@ import kotlin.math.abs
     LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, locked, talkBack, interactionTick) {
         if (controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !locked && !talkBack) {
             delay(FS_HIDE_DELAY_MS)
-            controlsVisible = false
+            commitOverlay { controlsVisible = false }
         }
     }
     LaunchedEffect(unlockPrompt) {
-        if (unlockPrompt && locked) { delay(FS_HIDE_DELAY_MS); unlockPrompt = false }
+        if (unlockPrompt && locked) { delay(FS_HIDE_DELAY_MS); commitOverlay { unlockPrompt = false } }
     }
     LaunchedEffect(fitNotice) {
-        if (fitNotice != null) { delay(FS_HIDE_DELAY_MS / 2); fitNotice = null }
+        if (fitNotice != null) { delay(FS_HIDE_DELAY_MS / 2); commitOverlay { fitNotice = null } }
     }
 
     fun seekClamped(targetMs: Long) {
@@ -203,13 +209,13 @@ import kotlin.math.abs
                     }
                     if (!locked && !talkBack && draggedDown >= dragClosePx) { uiHaptic(); onClose(); return@awaitEachGesture }
                     if (moved) return@awaitEachGesture
-                    if (locked) { unlockPrompt = true; return@awaitEachGesture }
-                    if (talkBack) { controlsVisible = !controlsVisible; interactionTick++; return@awaitEachGesture }
+                    if (locked) { commitOverlay { unlockPrompt = true }; return@awaitEachGesture }
+                    if (talkBack) { commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }; return@awaitEachGesture }
 
                     val third = size.width / 3f
                     val side = when { downPos.x < third -> -1; downPos.x > third * 2f -> 1; else -> 0 }
                     if (side == 0) {
-                        controlsVisible = !controlsVisible; interactionTick++
+                        commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }
                     } else if (downTime - lastTapMs <= FS_SINGLE_TAP_DELAY_MS && lastTapSide == side) {
                         pendingTapJob?.cancel()
                         lastTapMs = 0L
@@ -219,7 +225,7 @@ import kotlin.math.abs
                         pendingTapJob?.cancel()
                         pendingTapJob = scope.launch {
                             delay(FS_SINGLE_TAP_DELAY_MS)
-                            controlsVisible = !controlsVisible; interactionTick++
+                            commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }
                         }
                     }
                 }
@@ -259,7 +265,7 @@ import kotlin.math.abs
             }.testTag("fs_locked_line"))
             if (unlockPrompt) {
                 HoldToUnlockButton(talkBack, Modifier.align(Alignment.BottomCenter).padding(bottom = RiffSpace.section)) {
-                    locked = false; unlockPrompt = false; controlsVisible = true; interactionTick++
+                    commitOverlay { locked = false; unlockPrompt = false; controlsVisible = true; interactionTick++ }
                 }
             }
         }
@@ -279,7 +285,7 @@ import kotlin.math.abs
                     }
                     FullScreenAudioControls(onNotice, { playback.state.playing }) { interactionTick++ }
                     RoomButton(Icons.Rounded.Settings, string(R.string.fs_settings), "fs_settings", ground = RiffFullPlayer.pill, size = RiffSpace.touch) {
-                        uiHaptic(); interactionTick++; settingsOpen = true; chaptersOpen = false
+                        uiHaptic(); commitOverlay { interactionTick++; settingsOpen = true; chaptersOpen = false }
                     }
                 }
 
@@ -304,9 +310,9 @@ import kotlin.math.abs
                     )
                     BottomControlRow(isLive, durationMs, liveOffsetMs, chapters, speed, at,
                         onGoLive = { uiHaptic(); interactionTick++; playback.seekToLive() },
-                        onChapters = { uiHaptic(); interactionTick++; chaptersOpen = true; settingsOpen = false },
-                        onSettings = { uiHaptic(); interactionTick++; settingsOpen = true; chaptersOpen = false },
-                        onLock = { uiHaptic(HapticCue.Selection); locked = true; controlsVisible = false; unlockPrompt = false },
+                        onChapters = { uiHaptic(); commitOverlay { interactionTick++; chaptersOpen = true; settingsOpen = false } },
+                        onSettings = { uiHaptic(); commitOverlay { interactionTick++; settingsOpen = true; chaptersOpen = false } },
+                        onLock = { uiHaptic(HapticCue.Selection); commitOverlay { locked = true; controlsVisible = false; unlockPrompt = false } },
                         onLeave = { uiHaptic(); onClose() })
                 }
             }
@@ -325,12 +331,12 @@ import kotlin.math.abs
         AnimatedVisibility(visible = settingsOpen && !locked, modifier = Modifier.align(Alignment.CenterEnd),
             enter = slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it },
             exit = slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
-            FullScreenSettingsPanel(metered, isLive, playback, onSoundOnly = { settingsOpen = false; onSoundOnly() }, onClose = { settingsOpen = false; interactionTick++ })
+            FullScreenSettingsPanel(metered, isLive, playback, onSoundOnly = { commitOverlay { settingsOpen = false }; onSoundOnly() }, onClose = { commitOverlay { settingsOpen = false; interactionTick++ } })
         }
         AnimatedVisibility(visible = chaptersOpen && !locked, modifier = Modifier.align(Alignment.CenterEnd),
             enter = slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it },
             exit = slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
-            FullScreenChaptersPanel(chapters, at, onSeek = { seekClamped(it); playback.resume() }, onClose = { chaptersOpen = false; interactionTick++ })
+            FullScreenChaptersPanel(chapters, at, onSeek = { seekClamped(it); playback.resume() }, onClose = { commitOverlay { chaptersOpen = false; interactionTick++ } })
         }
     }
 }
