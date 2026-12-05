@@ -143,7 +143,9 @@ internal fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int = BA
 /** [deckScrim] darkens from the title down, [panelScrim] the whole panel behind the open queue. */
 internal class PlayerBackdropImages(val mesh: ImageBitmap, val blurred: ImageBitmap, val deckScrim: Float = 0f, val panelScrim: Float = 0f,
     /** M2: the page wash's darkening over this mesh ([washScrim]). */
-    val wash: Float = WASH_MIN_SCRIM)
+    val wash: Float = WASH_MIN_SCRIM,
+    /** Hybrid animated artwork: 4 quadrant anchor ARGB colours derived from [deckMesh] for [drawLivingBackdrop]. */
+    val anchors: IntArray = IntArray(4))
 
 /** How much light a colour sends, 0 to 1 (WCAG's relative luminance). */
 internal fun backdropLight(argb: Int): Float {
@@ -201,7 +203,7 @@ private fun backdropImages(bitmap: Bitmap): PlayerBackdropImages {
     }
     val blurred = Bitmap.createBitmap(blurredPixels, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX, Bitmap.Config.ARGB_8888)
     val (deckScrim, panelScrim) = backdropScrims(deck)
-    return PlayerBackdropImages(mesh.asImageBitmap(), blurred.asImageBitmap(), deckScrim, panelScrim, washScrim(deck))
+    return PlayerBackdropImages(mesh.asImageBitmap(), blurred.asImageBitmap(), deckScrim, panelScrim, washScrim(deck), quadrantAnchors(deck))
 }
 
 /** The cover's backdrop, made once and cached by address; null until it is ready or when the cover can't load. */
@@ -229,11 +231,11 @@ internal fun rememberPlayerBackdrop(url: String?): PlayerBackdropImages? {
  * art faded into nothing.
  */
 @Composable
-internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }) =
-    PlayerBackdrop(url, { fallback }, modifier, glass, queueShown)
+internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null) =
+    PlayerBackdrop(url, { fallback }, modifier, glass, queueShown, living)
 
 @Composable
-internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }) {
+internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null) {
     val images = rememberPlayerBackdrop(url)
     val motion = LocalMotionPolicy.current
     var shown by remember { mutableStateOf(images) }
@@ -256,8 +258,8 @@ internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modif
         val paint: DrawScope.() -> Unit = {
             drawRect(tone)
             // The new cover fades in over the old one; with no new cover the old one fades out.
-            outgoing?.let { drawPlayerBackdrop(it, if (incoming == null) 1f - progress else 1f, queue) }
-            incoming?.let { drawPlayerBackdrop(it, progress, queue) }
+            outgoing?.let { drawPlayerBackdrop(it, if (incoming == null) 1f - progress else 1f, queue, living) }
+            incoming?.let { drawPlayerBackdrop(it, progress, queue, living) }
         }
         if (glass != null && glass.readers > 0) {
             glass.layer.record(this, layoutDirection, size.toIntSize()) { paint() }
@@ -268,12 +270,14 @@ internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modif
     }
 }
 
-private fun DrawScope.drawPlayerBackdrop(images: PlayerBackdropImages, alpha: Float, queue: Float) {
+private fun DrawScope.drawPlayerBackdrop(images: PlayerBackdropImages, alpha: Float, queue: Float, living: LivingBackdropState? = null) {
     if (alpha <= 0f) return
     val seam = size.height * BACKDROP_SEAM
     val deck = IntSize(size.width.toInt(), (size.height - seam).toInt().coerceAtLeast(1))
     // The mesh fills the whole panel, so the art's faded lower edge melts into it.
     drawImage(images.mesh, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.Low)
+    // Living colour drift sits between the mesh and the blurred copy + contrast scrims so white text legibility & Kyant glass refraction stay intact.
+    living?.let { drawLivingBackdrop(images.anchors, it, alpha) }
     // Top-edge fade is pre-baked into images.blurred's alpha channel in backdropImages(), avoiding saveLayer/DstIn per frame.
     drawImage(images.blurred, dstOffset = IntOffset(0, seam.toInt()), dstSize = deck, alpha = BACKDROP_BLUR_ALPHA * alpha,
         filterQuality = FilterQuality.Low)
