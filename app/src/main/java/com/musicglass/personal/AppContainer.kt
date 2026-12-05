@@ -173,6 +173,8 @@ internal class AppContainer(context: Context, val runtime: RuntimeDependencies =
             AnimatedArtworkCache.onCleared = repo::clearMemory
         }
     }
+    /** On-demand play count enricher for playlists and Home song rows missing counts from browse responses. */
+    val playCounts: PlayCountEnricher by lazy { PlayCountEnricher(runtime) }
     val snapshots: PlaybackSnapshotRepository by lazy {
         PlaybackSnapshotRepository(libraryState, epochs, runtime.clocks::wallTimeMillis,
             File(app.filesDir, "unassigned/playback-snapshot-rejected.json"), eventLog::append)
@@ -244,6 +246,7 @@ internal class AppContainer(context: Context, val runtime: RuntimeDependencies =
             if (libraryState.upgradedFrom1) runCatching { history.rebuildEncore() }.onFailure { eventLog.append("encore_rebuild_failed kind=${it::class.simpleName}") }
             // Retention is applied when the app runs, at most once a day. Nothing waits for it.
             stateScope.launch { suspendCatching { localData.pruneIfDue() } }
+            stateScope.launch { suspendCatching { AnimatedArtworkDailyClear.onAppStart(app) } }
             Unit
         }
     }

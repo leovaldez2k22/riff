@@ -77,10 +77,14 @@ internal fun searchByName(cards: List<ProviderHomeCard>): List<ProviderHomeCard>
     return cards.sortedWith { a, b -> collator.compare(withoutArticle(a.title), withoutArticle(b.title)) }
 }
 
-/** "Adele · 25"; the album is left out where it only repeats the song. The length has a place of its own. */
-internal fun songLine(card: ProviderHomeCard): String = listOfNotNull(playerArtistLabel(card.subtitle).takeIf(String::isNotBlank), fromOf(card)).joinToString(" · ")
-/** Where a song is from, or how often it was played: an answer for every kind often names no album. */
-private fun fromOf(card: ProviderHomeCard) = albumOf(card) ?: card.facts?.count?.trim()?.takeIf(String::isNotEmpty)
+/** "Adele · 1.7B plays" (or album when plays are unavailable); the album is left out where it only repeats the song. */
+internal fun songLine(card: ProviderHomeCard, resolvedCount: String? = null): String =
+    listOfNotNull(playerArtistLabel(card.subtitle).takeIf(String::isNotBlank), fromOf(card, resolvedCount)).joinToString(" · ")
+/** Prefer play count whenever available (inline or enriched), falling back to album name. */
+private fun fromOf(card: ProviderHomeCard, resolvedCount: String? = null): String? =
+    card.facts?.count?.trim()?.takeIf(String::isNotEmpty)
+        ?: resolvedCount?.trim()?.takeIf(String::isNotEmpty)
+        ?: albumOf(card)
 private fun albumOf(card: ProviderHomeCard) = card.album.takeIf { it.isNotBlank() && nameKey(it) != nameKey(card.title) }
 /** Under a song that shares its name, whose artist stands above: "Live · 25". */
 internal fun sameNameLine(card: ProviderHomeCard): String = listOfNotNull(versionOf(card.title), fromOf(card)).joinToString(" · ")
