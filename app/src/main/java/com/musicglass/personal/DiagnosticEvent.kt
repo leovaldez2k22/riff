@@ -142,6 +142,8 @@ internal fun hostClass(host: String?): String {
         under("youtube.com") || under("youtu.be") || under("youtube-nocookie.com") -> "youtube"
         under("ytimg.com") || under("ggpht.com") || under("googleusercontent.com") -> "google_images"
         under("google.com") || under("gstatic.com") || under("googleapis.com") || googleCountryDomains.any(::under) -> "google"
+        under("apple.com") || under("mzstatic.com") -> "apple_music"
+        under("tidal.com") -> "tidal"
         else -> "other"
     }
 }
