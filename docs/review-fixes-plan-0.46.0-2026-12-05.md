@@ -109,4 +109,4 @@ Order set by the owner, 5 December:
 
 ## 9. Log
 
-(Empty: nothing built yet.)
+- **1.2 (Recap card & notification text):** Updated `toybox_card_text` in `app/src/main/res/values/strings.xml` to `"Your %1$d, ready to play"`, wired year formatting in `ToyboxCard.kt` and `EncoreRecap.kt` (`EncoreRecap.toyboxText(year)`). Checked: `EncoreWeeklyTest.toyboxRecapTextMatchesApprovedCopy` on Riff and Riff+ (`testRiffDebugUnitTest`, `testPlusDebugUnitTest`) and `static_checks.py`. Not yet checked: Home/Encore card visual screenshot (scheduled with Phase A Home screenshot pass).
