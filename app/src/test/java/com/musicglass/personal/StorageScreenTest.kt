@@ -24,7 +24,7 @@ class StorageScreenTest {
 
     @Test fun `every store has its row, and the age choice is saved`() {
         compose.setContent { MaterialTheme { Column { StorageScreen(ShellModel(), 0.dp) {} } } }
-        for (tag in listOf("storage_downloads", "settings_clear_cache", "storage_clear_unplayed", "storage_clear_lyrics", "storage_clear_artwork", "storage_other"))
+        for (tag in listOf("storage_downloads", "settings_clear_cache", "storage_clear_unplayed", "storage_clear_lyrics", "storage_clear_artwork", "storage_clear_animated_artwork", "storage_other"))
             compose.onNodeWithTag(tag, useUnmergedTree = true).assertExists()
         for (days in CACHE_AGE_CHOICES) compose.onNodeWithTag("storage_age_$days").assertExists()
         compose.onNodeWithTag("storage_age_90").performClick()
@@ -81,10 +81,12 @@ class StorageScreenTest {
         val cache = context.cacheDir
         File(cache, LYRICS_DIR).apply { mkdirs() }.resolve("a").writeBytes(ByteArray(100))
         File(cache, ARTWORK_DISK_DIR).apply { mkdirs() }.resolve("b").writeBytes(ByteArray(200))
+        File(cache, ANIMATED_ARTWORK_DIR).apply { mkdirs() }.resolve("c").writeBytes(ByteArray(150))
         File(cache, "player-script.js").writeBytes(ByteArray(300))
         val sizes = measureStorage(context)
-        assertTrue(sizes.lyricsBytes >= 100); assertTrue(sizes.artworkBytes >= 200); assertTrue(sizes.otherBytes >= 300)
+        assertTrue(sizes.lyricsBytes >= 100); assertTrue(sizes.artworkBytes >= 200)
+        assertTrue(sizes.animatedBytes >= 150); assertTrue(sizes.otherBytes >= 300)
         assertEquals(folderBytes(cache) - folderBytes(File(cache, AUDIO_CACHE_DIR)) - File(cache, "audio-cache-index-v1.tsv").length()
-            - sizes.lyricsBytes - sizes.artworkBytes, sizes.otherBytes)
+            - sizes.lyricsBytes - sizes.artworkBytes - sizes.animatedBytes, sizes.otherBytes)
     }
 }

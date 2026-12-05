@@ -117,6 +117,7 @@ internal class LocalDataController(context: Context, private val history: Histor
             part("plays not yet sent", runCatching { ScrobbleOutbox.get(app).clearScope(owner) }.getOrNull())
             // Cache reduction, rule 6: this account's cached songs.
             part("cached songs", runCatching { cleanCache(app, "account") { CacheRules.ofScope(it, owner) } }.getOrNull())
+            part("animated covers", runCatching { AnimatedArtworkCache.clearUrls(app); 0 }.getOrNull())
             val files = runCatching { downloads().deleteScope(owner) }.getOrNull()
             when {
                 files == null -> remaining += "downloads"
