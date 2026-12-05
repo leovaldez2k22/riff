@@ -412,7 +412,7 @@ internal fun RiffApp() {
                 if (inRoom) RadioRoomHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, rooms, playback, provider, miniBounds,
                     onFailureAction = { if (it == FailureAction.Skip) playback.next() else if (it == FailureAction.SignIn) { model.sheet = ""; model.push(Route.Account) } else playback.retry() },
                     onNotice = { scope.launch { snackbar.showSnackbar(it) } })
-                else if (inEpisode) EpisodePlayerHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, rooms, playback, provider, miniBounds, { miniElementBounds["art"] },
+                else if (inEpisode) EpisodePlayerHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, rooms, playback, provider, miniBounds, miniElementBounds,
                     onFailureAction = { if (it == FailureAction.Skip) playback.next() else if (it == FailureAction.SignIn) { model.sheet = ""; model.push(Route.Account) } else playback.retry() },
                     onNotice = { scope.launch { snackbar.showSnackbar(it) } },
                     onDrag = { delta, time -> if (!paned) player.dragFull(delta, time, area.height) },
