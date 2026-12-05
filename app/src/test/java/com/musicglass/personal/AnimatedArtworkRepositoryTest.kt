@@ -295,4 +295,31 @@ class AnimatedArtworkRepositoryTest {
         allowed.close()
         assertEquals(32, writtenBytes)
     }
+
+    @Test
+    fun daily4AmClearComputesBoundarySchedulesJobAndClearsMissedMorning() {
+        val zone = java.time.ZoneId.of("UTC")
+        // Before 4:00 AM -> next clear is today 04:00, latest boundary is yesterday.
+        val before4 = java.time.ZonedDateTime.of(2026, 12, 5, 3, 30, 0, 0, zone)
+        assertEquals(java.time.ZonedDateTime.of(2026, 12, 5, 4, 0, 0, 0, zone), nextDailyClearAt4Am(before4))
+        assertEquals(java.time.LocalDate.of(2026, 12, 4), latestDailyClearBoundary(before4))
+
+        // At/after 4:00 AM -> next clear is tomorrow 04:00, latest boundary is today.
+        val after4 = java.time.ZonedDateTime.of(2026, 12, 5, 4, 0, 0, 0, zone)
+        assertEquals(java.time.ZonedDateTime.of(2026, 12, 6, 4, 0, 0, 0, zone), nextDailyClearAt4Am(after4))
+        assertEquals(java.time.LocalDate.of(2026, 12, 5), latestDailyClearBoundary(after4))
+
+        // onAppStart initializes boundary on first launch, then clears once the next 4:00 AM passes.
+        context.getSharedPreferences("animated_artwork_maintenance", Context.MODE_PRIVATE).edit().clear().commit()
+        val urlFile = File(context.cacheDir, ANIMATED_ARTWORK_URLS_FILE).apply { writeText("cached-row") }
+        assertFalse(AnimatedArtworkDailyClear.onAppStart(context, before4))
+        assertTrue(urlFile.exists())
+
+        assertTrue(AnimatedArtworkDailyClear.onAppStart(context, after4))
+        assertFalse("Missed 4:00 AM clear must wipe animated cover cache", urlFile.exists())
+        // Repeat on same day after 4:00 AM does not re-clear.
+        urlFile.writeText("fresh-row")
+        assertFalse(AnimatedArtworkDailyClear.onAppStart(context, after4.plusHours(2)))
+        assertTrue(urlFile.exists())
+    }
 }

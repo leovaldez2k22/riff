@@ -1,5 +1,10 @@
 package com.musicglass.personal
 
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
 import android.content.Context
 import android.os.StatFs
 import androidx.media3.common.AudioAttributes
@@ -16,9 +21,18 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
 
 internal const val ANIMATED_ARTWORK_DIR = "animated-artwork-v1"
 internal const val ANIMATED_ARTWORK_URLS_FILE = "animated-artwork-urls-v1.tsv"
@@ -293,3 +307,95 @@ internal fun newAnimatedCoverPlayer(
             .setMaxVideoFrameRate(MAX_ANIMATED_VIDEO_FPS)
             .build()
     }
+
+private const val ANIMATED_ARTWORK_CLEAR_JOB = 15302
+private const val ANIMATED_ARTWORK_MAINT_PREFS = "animated_artwork_maintenance"
+private const val LAST_CLEAR_DAY_KEY = "last_clear_day"
+private val DAILY_CLEAR_AT: LocalTime = LocalTime.of(4, 0)
+private const val DAILY_CLEAR_WINDOW_MS = 15 * 60_000L
+
+/** Next local 04:00 boundary strictly after [now]. */
+internal fun nextDailyClearAt4Am(now: ZonedDateTime): ZonedDateTime {
+    val today4Am = now.toLocalDate().atTime(DAILY_CLEAR_AT).atZone(now.zone)
+    return if (now.isBefore(today4Am)) today4Am else today4Am.plusDays(1)
+}
+
+/** Most recent local 04:00 date boundary at or before [now] (used to catch missed clears after power-off). */
+internal fun latestDailyClearBoundary(now: ZonedDateTime): LocalDate =
+    if (now.toLocalTime().isBefore(DAILY_CLEAR_AT)) now.toLocalDate().minusDays(1) else now.toLocalDate()
+
+/**
+ * Clears the animated cover cache every day at 04:00 local time, independent of all other caches,
+ * charging state, idle state, or network conditions.
+ */
+internal object AnimatedArtworkDailyClear {
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(ANIMATED_ARTWORK_MAINT_PREFS, Context.MODE_PRIVATE)
+
+    fun schedule(context: Context, now: ZonedDateTime = ZonedDateTime.now()) {
+        val app = context.applicationContext
+        val scheduler = app.getSystemService(JobScheduler::class.java) ?: return
+        val next = nextDailyClearAt4Am(now)
+        val latency = (next.toInstant().toEpochMilli() - now.toInstant().toEpochMilli()).coerceAtLeast(1_000L)
+        val job = JobInfo.Builder(ANIMATED_ARTWORK_CLEAR_JOB, ComponentName(app, AnimatedArtworkClearJob::class.java))
+            .setMinimumLatency(latency)
+            .setOverrideDeadline(latency + DAILY_CLEAR_WINDOW_MS)
+            .setPersisted(true)
+            .build()
+        scheduler.schedule(job)
+    }
+
+    fun runDailyClear(context: Context, now: ZonedDateTime = ZonedDateTime.now()) {
+        val app = context.applicationContext
+        AnimatedArtworkCache.clear(app)
+        prefs(app).edit().putString(LAST_CLEAR_DAY_KEY, latestDailyClearBoundary(now).toString()).apply()
+        schedule(app, now)
+    }
+
+    /**
+     * Called on app start (IO thread): runs a catch-up clear if a 04:00 boundary passed while the device was off,
+     * and ensures the next 04:00 JobScheduler job is armed.
+     */
+    fun onAppStart(context: Context, now: ZonedDateTime = ZonedDateTime.now()): Boolean {
+        val app = context.applicationContext
+        val store = prefs(app)
+        val boundary = latestDailyClearBoundary(now).toString()
+        val last = store.getString(LAST_CLEAR_DAY_KEY, null)
+        val cleared = when {
+            last == null -> {
+                store.edit().putString(LAST_CLEAR_DAY_KEY, boundary).apply()
+                false
+            }
+            last != boundary -> {
+                AnimatedArtworkCache.clear(app)
+                store.edit().putString(LAST_CLEAR_DAY_KEY, boundary).apply()
+                true
+            }
+            else -> false
+        }
+        schedule(app, now)
+        return cleared
+    }
+}
+
+class AnimatedArtworkClearJob : JobService() {
+    private var work: Job? = null
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        work = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                AnimatedArtworkDailyClear.runDailyClear(this@AnimatedArtworkClearJob)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            jobFinished(params, false)
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean {
+        work?.cancel()
+        return true
+    }
+}

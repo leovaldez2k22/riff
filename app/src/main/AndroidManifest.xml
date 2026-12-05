@@ -145,6 +145,7 @@
         <service android:name=".OfflineDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".OfflineDownloadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".EncoreRecapJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".AnimatedArtworkClearJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".AnalysisAheadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     <receiver android:name=".CompactRiffWidget" android:exported="false" android:label="@string/widget_small_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_compact_info" /></receiver>
 <receiver android:name=".WideRiffWidget" android:exported="false" android:label="@string/widget_bar_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wide_info" /></receiver>
