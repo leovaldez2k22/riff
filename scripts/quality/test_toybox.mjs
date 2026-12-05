@@ -325,4 +325,91 @@ async function testShare() {
 }
 
 await testShare();
-console.log(`PASS: Toybox tap-to-advance verified across all ${catalog.ids.length} scenes + share asset gate`);
+
+// 4) Test item 1.4: Hold > 200ms on empty space pauses story timers & sound; release resumes; never counts as tap;
+// toys that use holds keep them.
+async function testHoldPause() {
+  const { ctx, stage, told, setNow } = makeDom();
+  ctx.CAT = catalog.CAT;
+  ctx.ACT = catalog.ACT;
+  ctx.TURN = catalog.TURN;
+  ctx.KITS = catalog.KITS;
+  ctx.hitL = () => null; // Empty space (not hitting a 3D letter)
+  ctx.on = true;
+  let suspended = 0, resumed = 0;
+  ctx.ac = {
+    currentTime: 1,
+    state: "running",
+    suspend() { this.state = "suspended"; suspended++; },
+    resume() { this.state = "running"; resumed++; },
+  };
+  ctx.storyPaused = false;
+  ctx.pauseSound = (p) => {
+    if (ctx.ac && ctx.on) p ? ctx.ac.suspend() : ctx.ac.resume();
+  };
+  ctx.setStoryPaused = (p) => {
+    if (ctx.storyPaused === p) return;
+    ctx.storyPaused = p;
+    ctx.pauseSound(p);
+    ctx.tell("pause", p ? "1" : "0");
+  };
+  vm.runInContext(read("hand.js"), ctx);
+
+  // Also verify loop.js respects storyPaused in adv() and sound.js defines pauseSound()
+  const loopSrc = read("loop.js");
+  const soundSrc = read("sound.js");
+  assert.ok(loopSrc.includes("storyPaused"), "loop.js must check storyPaused in adv()");
+  assert.ok(soundSrc.includes("function pauseSound"), "sound.js must define pauseSound()");
+
+  ctx.S = [{ id: "open", kind: "mark" }, { id: "card", kind: "card" }, { id: "end", kind: "card" }];
+  ctx.cur = 1;
+  ctx.st.kind = "card";
+  ctx.nextCalls = [];
+  ctx.goCalls = [];
+
+  // Press on empty space and hold > 200ms without moving
+  setNow(1000);
+  stage.dispatch("pointerdown", { clientX: ctx.W * 0.7, clientY: ctx.H * 0.5, pointerId: 1, pointerType: "touch", target: stage });
+  assert.equal(ctx.storyPaused, false, "Must not pause immediately on pointerdown");
+
+  await new Promise((r) => setTimeout(r, 230));
+  assert.equal(ctx.storyPaused, true, "Holding > 200ms on empty space must pause story timers");
+  assert.equal(suspended, 1, "Holding > 200ms must suspend sound");
+  assert.deepEqual(told[told.length - 1], ["pause", "1"]);
+
+  // Release after hold: resumes timers & sound, and NEVER advances/goes back
+  setNow(1240);
+  stage.dispatch("pointerup", { clientX: ctx.W * 0.7, clientY: ctx.H * 0.5, pointerId: 1, pointerType: "touch", target: stage });
+  assert.equal(ctx.storyPaused, false, "Release must resume story timers");
+  assert.equal(resumed, 1, "Release must resume sound");
+  assert.equal(ctx.nextCalls.length, 0, "Hold-pause must NEVER count as a tap to advance");
+  assert.equal(ctx.goCalls.length, 0, "Hold-pause must NEVER count as a tap to go back");
+
+  // Hold on a toy that uses holds ('mins' or 'eyes') MUST NOT pause the story
+  for (const toy of [{ id: "mins", kind: "mins" }, { id: "eyes", kind: "eyes" }]) {
+    ctx.S = [{ id: "open", kind: "mark" }, toy, { id: "end", kind: "card" }];
+    ctx.cur = 1;
+    ctx.st.kind = toy.kind;
+    setNow(2000);
+    stage.dispatch("pointerdown", { clientX: ctx.W * 0.5, clientY: ctx.H * 0.5, pointerId: 2, pointerType: "touch", target: stage });
+    await new Promise((r) => setTimeout(r, 230));
+    assert.equal(ctx.storyPaused, false, `Toy '${toy.id}' uses holds and must not trigger story hold-pause`);
+    setNow(2240);
+    stage.dispatch("pointerup", { clientX: ctx.W * 0.5, clientY: ctx.H * 0.5, pointerId: 2, pointerType: "touch", target: stage });
+  }
+
+  // Moving >= 10px before 200ms cancels the hold-pause timer
+  ctx.S = [{ id: "open", kind: "mark" }, { id: "card", kind: "card" }, { id: "end", kind: "card" }];
+  ctx.cur = 1;
+  ctx.st.kind = "card";
+  setNow(3000);
+  stage.dispatch("pointerdown", { clientX: ctx.W * 0.5, clientY: ctx.H * 0.5, pointerId: 3, pointerType: "touch", target: stage });
+  stage.dispatch("pointermove", { clientX: ctx.W * 0.5 + 20, clientY: ctx.H * 0.5, pointerId: 3, pointerType: "touch", target: stage });
+  await new Promise((r) => setTimeout(r, 230));
+  assert.equal(ctx.storyPaused, false, "Dragging >= 10px must cancel hold-pause");
+  setNow(3240);
+  stage.dispatch("pointerup", { clientX: ctx.W * 0.5 + 20, clientY: ctx.H * 0.5, pointerId: 3, pointerType: "touch", target: stage });
+}
+
+await testHoldPause();
+console.log(`PASS: Toybox tap-to-advance verified across all ${catalog.ids.length} scenes + share asset gate + hold-to-pause`);

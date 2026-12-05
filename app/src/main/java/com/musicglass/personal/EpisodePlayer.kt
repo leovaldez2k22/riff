@@ -49,15 +49,32 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+
+/** Transform that moves and scales a target rect from its mini-player rect [from] to its full rect [to] at [travel]. */
+internal data class SharedRectTransform(val translationX: Float, val translationY: Float, val scaleX: Float, val scaleY: Float)
+
+internal fun interpolateSharedRect(from: Rect, to: Rect, travel: Float): SharedRectTransform {
+    val t = travel.coerceIn(0f, 1f)
+    val sx = if (to.width > 0f) (from.width / to.width) + (1f - from.width / to.width) * t else 1f
+    val sy = if (to.height > 0f) (from.height / to.height) + (1f - from.height / to.height) * t else 1f
+    return SharedRectTransform(
+        translationX = (from.left - to.left) * (1f - t),
+        translationY = (from.top - to.top) * (1f - t),
+        scaleX = sx,
+        scaleY = sy,
+    )
+}
 
 /**
  * The player of an episode, in the song player's place: the show's cover or the moving picture, the episode's film as its seek bar,
  * back 15 and forward 30, and the chapters. Lyrics, Sing and Automix have no place here.
  */
-@Composable internal fun EpisodePlayerHost(progress: () -> Float, model: ShellModel, rooms: RadioRooms, playback: PlaybackGateway, provider: YouTubeMusicProvider, miniBounds: Rect?, miniArt: () -> Rect?, onFailureAction: (FailureAction) -> Unit, onNotice: (String) -> Unit, onDrag: (Float, Long) -> Unit, onRelease: (Float) -> Unit) {
+@Composable internal fun EpisodePlayerHost(progress: () -> Float, model: ShellModel, rooms: RadioRooms, playback: PlaybackGateway, provider: YouTubeMusicProvider, miniBounds: Rect?, miniElementBounds: Map<String, Rect>, onFailureAction: (FailureAction) -> Unit, onNotice: (String) -> Unit, onDrag: (Float, Long) -> Unit, onRelease: (Float) -> Unit) {
     val context = LocalContext.current; val motion = LocalMotionPolicy.current
     // Only the episode and how it plays: where it is, is read where it is drawn.
     val episode by remember(playback) { derivedStateOf { playback.state.let { Episode(it.mediaId.removePrefix("yt:"), it.title, it.artist, it.albumId?.takeIf(::showId), it.artworkUrl, (it.durationMs / 1000).toInt()) } } }
@@ -80,6 +97,12 @@ import kotlinx.coroutines.launch
 
     val tone = rememberPageTone(show?.cover ?: episode.picture); val scroll = rememberScrollState()
     var area by remember { mutableStateOf(Rect.Zero) }
+    var fullTitleBounds by remember { mutableStateOf<Rect?>(null) }
+    var fullShowBounds by remember { mutableStateOf<Rect?>(null) }
+    val pNow = remember(progress) { { progress().coerceIn(0f, 1f) } }
+    val moving by remember(pNow, motion.reduced) { derivedStateOf { !motion.reduced && pNow().let { it > MORPH_SHOWN && it < 1f } } }
+    val hasSharedTitle = miniElementBounds["title"] != null && !motion.reduced
+    val hasSharedShow = miniElementBounds["artist"] != null && !motion.reduced
     if (rooms.full && watch) {
         Box(Modifier.fillMaxSize().testTag("episode_full")) {
             FullScreenPlayer(
@@ -116,30 +139,40 @@ import kotlinx.coroutines.launch
             val bars = WindowInsets.safeDrawing.asPaddingValues()
             Column(Modifier.fillMaxSize().verticalScroll(scroll).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(bars.calculateTopPadding() + RiffPodcast.playerTop))
-                EpisodeFront(episode, show, film, length, watch, held, at, playback, if (watch) Modifier.width(min(wide, high * WATCH_SHARE * EPISODE_WIDE)).aspectRatio(EPISODE_WIDE) else Modifier.size(cover), progress, { area }, miniArt) { uiHaptic(); rooms.full = true }
-                Column(Modifier.fillMaxWidth().graphicsLayer { alpha = motionRamp(progress(), .45f, 1f) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                EpisodeFront(episode, show, film, length, watch, held, at, playback, if (watch) Modifier.width(min(wide, high * WATCH_SHARE * EPISODE_WIDE)).aspectRatio(EPISODE_WIDE) else Modifier.size(cover), pNow, { area }, { miniElementBounds["art"] }) { uiHaptic(); rooms.full = true }
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Column(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = RiffPodcast.edge).padding(top = RiffPodcast.findPad)) {
-                        Text(episode.title, color = White, style = RiffPodcast.episode, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("episode_title"))
-                        Row(Modifier.heightIn(min = RiffSpace.touch).clickable(enabled = episode.showId != null, role = Role.Button) { uiHaptic(); episode.showId?.let { model.sheet = ""; model.openCollection(it, episode.show) } }.testTag("episode_show"), verticalAlignment = Alignment.CenterVertically) {
+                        Text(episode.title, color = White, style = RiffPodcast.episode, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.onGloballyPositioned { fullTitleBounds = it.boundsInRoot() }
+                                .lyricsSharedBounds("song-title:${episode.id}")
+                                .graphicsLayer { alpha = if (hasSharedTitle) morphHandoff(pNow()) else motionRamp(pNow(), .45f, 1f) }
+                                .semantics { heading() }.testTag("episode_title"))
+                        Row(Modifier.heightIn(min = RiffSpace.touch).onGloballyPositioned { fullShowBounds = it.boundsInRoot() }
+                            .lyricsSharedBounds("song-artist:${episode.id}")
+                            .graphicsLayer { alpha = if (hasSharedShow) morphHandoff(pNow()) else motionRamp(pNow(), .45f, 1f) }
+                            .clickable(enabled = episode.showId != null, role = Role.Button) { uiHaptic(); episode.showId?.let { model.sheet = ""; model.openCollection(it, episode.show) } }.testTag("episode_show"), verticalAlignment = Alignment.CenterVertically) {
                             Text(show?.title ?: episode.show, color = PageColour.dim, style = RiffArtist.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             if (episode.showId != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = PageColour.dim) }
                     }
-                    FilmStrip(film, length, parts, string(R.string.position), "episode_film", at, onStart = { moment = playback.positionMs; held = true }, onEnd = { seek(moment); held = false }) { moment = it }
-                    Clocks(length, parts, at, Modifier.widthIn(max = wide))
-                    Controls(playback, length, Modifier.widthIn(max = wide), onSpeed = { speed = true }, onSkip = { seek(playback.positionMs + it * 1000L) }, onQueue = { model.sheet = "queue" })
-                    Box(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = RiffPodcast.edge)) {
-                        AudioOutputControls(null, null, onNotice) { playback.state.playing }
-                    }
-                    Column(Modifier.widthIn(max = wide).fillMaxWidth()) {
-                        val sleep by remember(playback) { derivedStateOf { playback.state.sleepDeadlineMs } }; val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
-                        Column(Modifier.padding(horizontal = RiffPodcast.edge)) { if (sleep > 0) SleepTimerCountdown(sleep) { timer = true }; PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction) }
-                        if (parts.isNotEmpty()) Chapters(parts, length, at) { seek(it); playback.resume() }
-                        aboutWithout(about, parts).takeIf { it.isNotBlank() }?.let { SelectionContainer { Text(it, color = White.copy(alpha = .86f), style = RiffPodcast.about, modifier = Modifier.padding(RiffPodcast.edge).testTag("episode_about")) } }
-                        Spacer(Modifier.height(bars.calculateBottomPadding() + RiffPodcast.between))
+                    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = motionRamp(pNow(), .45f, 1f) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        FilmStrip(film, length, parts, string(R.string.position), "episode_film", at, onStart = { moment = playback.positionMs; held = true }, onEnd = { seek(moment); held = false }) { moment = it }
+                        Clocks(length, parts, at, Modifier.widthIn(max = wide))
+                        Controls(playback, length, Modifier.widthIn(max = wide), onSpeed = { speed = true }, onSkip = { seek(playback.positionMs + it * 1000L) }, onQueue = { model.sheet = "queue" })
+                        Box(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = RiffPodcast.edge)) {
+                            AudioOutputControls(null, null, onNotice) { playback.state.playing }
+                        }
+                        Column(Modifier.widthIn(max = wide).fillMaxWidth()) {
+                            val sleep by remember(playback) { derivedStateOf { playback.state.sleepDeadlineMs } }; val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
+                            Column(Modifier.padding(horizontal = RiffPodcast.edge)) { if (sleep > 0) SleepTimerCountdown(sleep) { timer = true }; PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction) }
+                            if (parts.isNotEmpty()) Chapters(parts, length, at) { seek(it); playback.resume() }
+                            aboutWithout(about, parts).takeIf { it.isNotBlank() }?.let { SelectionContainer { Text(it, color = White.copy(alpha = .86f), style = RiffPodcast.about, modifier = Modifier.padding(RiffPodcast.edge).testTag("episode_about")) } }
+                            Spacer(Modifier.height(bars.calculateBottomPadding() + RiffPodcast.between))
+                        }
                     }
                 }
             }
-            TopBar(still, watch, scrolled = { scroll.value > 0 }, tone, Modifier.padding(top = bars.calculateTopPadding()), progress, { PlaybackModes.choose(context, station = false, watching = it) }, { uiHaptic(); model.sheet = "" }) { uiHaptic(); menu = true }
+            if (moving) EpisodeSharedTextOverlay(episode.title, show?.title ?: episode.show, area, miniElementBounds, fullTitleBounds, fullShowBounds, pNow)
+            TopBar(still, watch, scrolled = { scroll.value > 0 }, tone, Modifier.padding(top = bars.calculateTopPadding()), pNow, { PlaybackModes.choose(context, station = false, watching = it) }, { uiHaptic(); model.sheet = "" }) { uiHaptic(); menu = true }
         }
         AnimatedVisibility(model.sheet == "queue", enter = fadeIn(GlassMotion.timed(GlassMotion.playerMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.playerMs, motion))) {
             Box(Modifier.fillMaxSize().background(RiffPodcast.ground).blockTouchesBelow()) { InlineQueue(playback, provider, { model.sheet = "mini" }, onLike = ::like, onMore = { menu = true }) } }
@@ -156,15 +189,67 @@ private val HEADINGS = listOf("chapters", "timestamps", "time stamps", "timecode
 
 /** The show's cover, or the moving picture. It flies out of the mini player's little one. */
 @Composable private fun EpisodeFront(episode: Episode, show: PodcastShow?, film: EpisodeFilm?, length: Long, watch: Boolean, held: Boolean, at: () -> Long, playback: PlaybackGateway, size: Modifier, progress: () -> Float, area: () -> Rect, miniArt: () -> Rect?, onFull: () -> Unit) {
-    val motion = LocalMotionPolicy.current; var place by remember { mutableStateOf(Offset.Zero) }
-    Box(Modifier.onGloballyPositioned { place = it.positionInRoot() }.then(if (motion.reduced) Modifier else Modifier.animateContentSize(GlassMotion.timed(GlassMotion.screenMs, motion))).then(size)
-        .graphicsLayer { val p = progress().coerceIn(0f, 1f); val from = miniArt(); if (p >= 1f || motion.reduced || from == null || this.size.width <= 0f) return@graphicsLayer
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); val s = from.height / this.size.height; scaleX = s + (1 - s) * p; scaleY = scaleX
-            translationX = (from.left - place.x) * (1 - p); translationY = (from.top - place.y) * (1 - p) }
+    val motion = LocalMotionPolicy.current; var place by remember { mutableStateOf(Rect.Zero) }
+    Box(Modifier.onGloballyPositioned { place = it.boundsInRoot() }.then(if (motion.reduced) Modifier else Modifier.animateContentSize(GlassMotion.timed(GlassMotion.screenMs, motion))).then(size)
+        .graphicsLayer {
+            val p = progress().coerceIn(0f, 1f); val from = miniArt()
+            if (p >= 1f || motion.reduced || from == null || place.width <= 0f || place.height <= 0f) return@graphicsLayer
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+            val xform = interpolateSharedRect(from, place, morphTravel(p))
+            scaleX = xform.scaleX; scaleY = xform.scaleY
+            translationX = xform.translationX; translationY = xform.translationY
+        }
         .clip(RoundedCornerShape(if (watch) RiffSpace.item else RiffPodcast.coverCorner)).background(Color.Black).testTag("episode_picture")) {
         if (watch) { EpisodeScreen(episode, film, length, held, at, playback)
             Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.rowGap)) { RoomButton(Icons.Rounded.Fullscreen, string(R.string.full_screen), "episode_full_open", ground = Color.Black.copy(alpha = .5f), size = RiffSpace.touch, onClick = onFull) } }
         else CatalogArtwork(show?.cover ?: episode.picture, episode.id, modifier = Modifier.fillMaxSize())
+    }
+}
+
+/** Flying copies of the mini player's title and show that travel into [EpisodePlayerHost] on open/close (3.3). */
+@Composable private fun EpisodeSharedTextOverlay(title: String, showTitle: String, area: Rect, miniElements: Map<String, Rect>, fullTitle: Rect?, fullShow: Rect?, progress: () -> Float) {
+    val density = LocalDensity.current
+    val miniTitleRect = miniElements["title"]
+    val miniShowRect = miniElements["artist"]
+    if (miniTitleRect != null && fullTitle != null) {
+        val miniSize = miniTitleSize(density.fontScale)
+        val fromX = miniTitleRect.left - area.left; val fromY = miniTitleRect.top - area.top
+        val toX = fullTitle.left - area.left; val toY = fullTitle.top - area.top
+        val spot = Modifier.absoluteOffset {
+            val t = morphTravel(progress())
+            IntOffset((fromX + (toX - fromX) * t).roundToInt(), (fromY + (toY - fromY) * t).roundToInt())
+        }
+        Text(title, color = White, fontSize = miniSize, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = spot.width(with(density) { miniTitleRect.width.toDp() }).graphicsLayer {
+                val p = progress(); val t = morphTravel(p)
+                alpha = morphCopyAlpha(p) * (1f - morphRestyle(t))
+                val s = 1f + (RiffPodcast.episode.fontSize.value / miniSize.value - 1f) * t
+                scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+            }.testTag("episode_morph_title"))
+        Text(title, color = White, style = RiffPodcast.episode, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            modifier = spot.width(with(density) { fullTitle.width.toDp() }).graphicsLayer {
+                val p = progress(); val t = morphTravel(p)
+                alpha = morphCopyAlpha(p) * morphRestyle(t)
+                val start = miniSize.value / RiffPodcast.episode.fontSize.value
+                val s = start + (1f - start) * t
+                scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+            })
+    }
+    if (miniShowRect != null && fullShow != null) {
+        val fromX = miniShowRect.left - area.left; val fromY = miniShowRect.top - area.top
+        val toX = fullShow.left - area.left; val toY = fullShow.top - area.top
+        val spot = Modifier.absoluteOffset {
+            val t = morphTravel(progress())
+            IntOffset((fromX + (toX - fromX) * t).roundToInt(), (fromY + (toY - fromY) * t).roundToInt())
+        }
+        Text(showTitle, color = PageColour.dim, style = RiffArtist.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = spot.width(with(density) { fullShow.width.toDp() }).graphicsLayer {
+                val p = progress(); val t = morphTravel(p)
+                alpha = morphCopyAlpha(p)
+                val start = MINI_ARTIST_SIZE.value / RiffArtist.title.fontSize.value
+                val s = start + (1f - start) * t
+                scaleX = s; scaleY = s; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+            })
     }
 }
 /** What is watched: its still until the picture moves, and the film's own pictures while a finger looks for a place. */

@@ -93,7 +93,7 @@ import kotlinx.coroutines.launch
                     Box(Modifier.matchParentSize().drawBehind { drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = .32f), .26f to Color.Transparent, .45f to tone.value.copy(alpha = .1f), 1f to tone.value)) })
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = RiffArtist.edge).padding(top = RiffArtist.heroLeast / 2, bottom = RiffSpace.chipGap)) {
                         // The name leaves as the bar takes it over.
-                        Text(data.title, color = White, style = RiffArtist.name.copy(shadow = RiffOverPicture.textShadow), modifier = Modifier.graphicsLayer { alpha = 1f - shown() }.semantics { heading() }.testTag("artist_name"))
+                        Text(data.title, color = White, style = RiffArtist.name.copy(shadow = RiffOverPicture.textShadow), modifier = Modifier.graphicsLayer { alpha = heroNameAlpha(shown()) }.semantics { heading() }.testTag("artist_name"))
                         data.artist?.audience?.takeIf(String::isNotBlank)?.let { Text(it, color = White, style = RiffArtist.title.copy(shadow = RiffOverPicture.textShadow), modifier = Modifier.testTag("artist_audience")) }
                         FlowRow(Modifier.padding(top = RiffSpace.block), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowPad), verticalArrangement = Arrangement.spacedBy(RiffSpace.rowPad)) {
                             if (songs.isNotEmpty()) {
@@ -145,14 +145,29 @@ private const val ARTIST_SONGS = 5
 /** 0 while the picture is in view, 1 once the name has gone under the bar. */
 internal fun barShown(item: Int, offset: Int, hero: Float, bar: Float): Float = if (item > 0) 1f else ((offset - (hero - bar * 4f)) / bar).coerceIn(0f, 1f)
 
+/** Crossfade curve for the large hero artist name: fades out over the first 75% of the bar transition. */
+internal fun heroNameAlpha(shown: Float): Float = (1f - (shown / .75f)).coerceIn(0f, 1f)
+
+/** Crossfade curve for the sticky bar title: fades in from 20% to 100%, overlapping the hero name with no blank gap. */
+internal fun stickyTitleAlpha(shown: Float): Float = ((shown - .2f) / .8f).coerceIn(0f, 1f)
+
 @Composable private fun ArtistBar(name: String, tone: State<Color>, shown: () -> Float, onBack: () -> Unit, playing: Boolean?, onPlay: () -> Unit) {
-    val up by remember { derivedStateOf { shown() > .5f } }
-    Row(Modifier.fillMaxWidth().drawBehind { drawRect(tone.value.copy(alpha = shown())) }.statusBarsPadding().heightIn(min = RiffArtist.bar).padding(horizontal = RiffSpace.rowGap), verticalAlignment = Alignment.CenterVertically) {
+    val up by remember { derivedStateOf { stickyTitleAlpha(shown()) > .01f } }
+    Row(Modifier.fillMaxWidth().drawBehind {
+        val s = shown()
+        if (s > 0f) drawRect(Brush.verticalGradient(0f to tone.value, .72f to tone.value.copy(alpha = .92f), 1f to Color.Transparent), alpha = s)
+    }.statusBarsPadding().heightIn(min = RiffArtist.bar).padding(horizontal = RiffSpace.rowGap), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(RiffSpace.touch).clip(CircleShape).background(Color.Black.copy(alpha = .32f)).clickable(role = Role.Button, onClick = hapticClick(onBack)).testTag("artist_back"), contentAlignment = Alignment.Center) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, string(R.string.back), tint = White) }
         if (up) {
-            Text(name, color = White, style = RiffArtist.button, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = RiffSpace.item).graphicsLayer { alpha = (shown() - .5f) * 2f })
-            if (playing != null) RoundAction(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), "artist_bar_play", light = true, size = RiffSpace.touch, onClick = onPlay)
+            Text(name, color = White, style = RiffArtist.button, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = RiffSpace.item).graphicsLayer {
+                val a = stickyTitleAlpha(shown())
+                alpha = a
+                translationY = (1f - a) * RiffSpace.item.toPx()
+            }.testTag("artist_bar_title"))
+            if (playing != null) Box(Modifier.graphicsLayer { alpha = stickyTitleAlpha(shown()) }) {
+                RoundAction(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), "artist_bar_play", light = true, size = RiffSpace.touch, onClick = onPlay)
+            }
         }
     }
 }

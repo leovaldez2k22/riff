@@ -84,7 +84,7 @@ class PodcastPageTest {
         player.shown = state; model.sheet = "mini"
         compose.setContent { CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context), LocalMotionPolicy provides MotionPolicy(true, 1f)) { RiffTheme {
             val scope = rememberCoroutineScope(); val rooms = remember { RadioRooms(scope) }
-            EpisodePlayerHost({ 1f }, model, rooms, player.gateway, world.provider, null, { null }, { failure = it }, { notices += it }, { _, _ -> }, {}) } } }
+            EpisodePlayerHost({ 1f }, model, rooms, player.gateway, world.provider, null, emptyMap(), { failure = it }, { notices += it }, { _, _ -> }, {}) } } }
     }
     @Test fun theEpisodeHasItsControlsAndNoSongs() {
         open(); listOf("episode_close", "episode_more", "episode_speed", "episode_back", "episode_play", "episode_forward", "episode_queue", "mode_listen", "mode_watch").forEach { compose.onNodeWithTag(it).assertIsDisplayed().assertHasClickAction() }
