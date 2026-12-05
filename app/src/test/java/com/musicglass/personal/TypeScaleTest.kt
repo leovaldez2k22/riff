@@ -32,11 +32,11 @@ class TypeScaleTest {
         val styles = listOf(RiffText.largeTitle, RiffText.sectionHeading, RiffText.headline, RiffText.rowTitle, RiffText.body,
             RiffText.subtitle, RiffText.settingsRow, RiffText.settingsHelp)
         styles.forEach { style ->
-            val display = style.fontSize.value >= 20f
+            val display = style.fontSize.value >= 20f * RIFF_TYPE_SCALE - .05f
             assertEquals("${style.fontSize}", if (display) InterDisplayFamily else InterFamily, style.fontFamily)
             assertTrue("${style.fontSize} is tracked in", style.letterSpacing.value < 0f)
         }
-        assertEquals(-.9f, RiffText.largeTitle.letterSpacing.value)
-        assertEquals(34f, RiffText.largeTitle.fontSize.value)
+        assertEquals(-.9f * RIFF_TYPE_SCALE, RiffText.largeTitle.letterSpacing.value, .01f)
+        assertEquals(34f * RIFF_TYPE_SCALE, RiffText.largeTitle.fontSize.value, .01f)
     }
 }

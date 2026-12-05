@@ -223,11 +223,22 @@ import kotlinx.coroutines.launch
                     if(!playlist) Text("${index+1}",color=White.copy(alpha=.65f),fontSize=18.sp,modifier=Modifier.width(34.dp))
                     if(playlist) {
                         CatalogArtwork(card.artworkUrl,card.key(),Modifier.size(42.dp).clip(RoundedCornerShape(6.dp)).testTag("playlist_art_$index"))
+                        val artistText = playerArtistLabel(tracks.getOrNull(index)?.artist?:card.subtitle)
+                        val subtitle = listOfNotNull(artistText.takeIf {it.isNotBlank()}, card.facts?.count?.trim()?.takeIf {it.isNotEmpty()}).joinToString(" · ")
                         Column(Modifier.weight(1f).padding(start=10.dp,top=6.dp,bottom=6.dp)) {
                             Text(card.title,color=White,fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            Text(playerArtistLabel(tracks.getOrNull(index)?.artist?:card.subtitle),color=White.copy(alpha=.64f),fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("playlist_artist_$index"))
+                            Text(subtitle,color=White.copy(alpha=.64f),fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("playlist_artist_$index"))
                         }
-                    } else Text(card.title,color=White,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
+                    } else {
+                        val plays = card.facts?.count?.trim()?.takeIf {it.isNotEmpty()}
+                        Column(Modifier.weight(1f).padding(vertical=RiffSpace.chipGap)) {
+                            Text(card.title,color=White,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            if(plays!=null) Text(plays,color=White.copy(alpha=.64f),style=RiffArtist.small,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("album_plays_$index"))
+                        }
+                    }
+                    card.durationMs?.takeIf {it>0}?.let {ms->
+                        Text(trackLength(ms),color=White.copy(alpha=.64f),style=RiffArtist.small,maxLines=1,modifier=Modifier.padding(start=RiffSpace.item).testTag("album_length_$index"))
+                    }
                     Box {IconButton({ uiHaptic(); menu=true}) {Icon(Icons.Rounded.MoreVert,string(R.string.song_options),tint=White.copy(alpha=.6f))}
                         SongActionMenu(menu,{menu=false}) {
                             card.track()?.let {DownloadSongAction(it,onNotice,onDismiss={menu=false},scope=scope);AddToPlaylistAction(it,{menu=false}) {playlistTrack=it}}
