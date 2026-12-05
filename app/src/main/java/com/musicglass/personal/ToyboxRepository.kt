@@ -56,7 +56,8 @@ internal class ToyboxRepository(private val db: LibraryStateDb, private val enco
         return toyboxFacts(ToyYear(year, zone(), java.time.Instant.ofEpochMilli(now).atZone(zone()).toLocalDate(), name.trim().substringBefore(' ').take(16),
             memory.seed(year), sound, summary.listenedMs, summary.plays, summary.artists, encore.daily(scopes, p), summary.hours, songs, artists, summary.top(ENCORE_GENRE_KIND),
             summary.habits.discovery, if (earlier == null) 0 else newArtists(scopes, p), summary.habits.completion, summary.historyStart, rows,
-            genres(rows.map { it.lead }.distinct()), if (earlier == null) emptyList() else left(scopes, p), memory.past(year - 1), memory.scenes(year)))
+            genres(rows.map { it.lead }.distinct()), if (earlier == null) emptyList() else left(scopes, p), memory.past(year - 1), memory.scenes(year),
+            artists.firstOrNull()?.let { runCatching { encore.artistPhoto(scopes, it.title) }.getOrNull() }))
     }
 
     /** Artists whose first day in all of history falls in [p]. */

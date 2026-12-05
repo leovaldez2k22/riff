@@ -49,9 +49,9 @@ class ToyboxTest {
     }
     @After fun close() { db.close(); context.deleteDatabase(name); TimeZone.setDefault(zone) }
 
-    private fun play(at: LocalDateTime, song: Int, artist: String = "Artist ${song % 7}", minutes: Long = 4, title: String = "Song $song", music: Boolean = true, ended: Int = EncoreEnded.FINISHED) {
+    private fun play(at: LocalDateTime, song: Int, artist: String = "Artist ${song % 7}", minutes: Long = 4, title: String = "Song $song", music: Boolean = true, ended: Int = EncoreEnded.FINISHED, art: String? = "https://lh3.example/cover$song") {
         now = at.toInstant(ZoneOffset.UTC).toEpochMilli()
-        val entry = HistoryEntry("yt:song%07d".format(song), title, artist, null, now, music, "e-%06d".format(serial++), 240_000L, album = "Album ${song % 5}", source = EncoreSource.STREAM)
+        val entry = HistoryEntry("yt:song%07d".format(song), title, artist, art, now, music, "e-%06d".format(serial++), 240_000L, album = "Album ${song % 5}", source = EncoreSource.STREAM)
         history.record(entry, history.ticket("owner"))
         history.addListened("owner", entry.eventId, minutes * 60_000L, now)
         history.markEnded("owner", entry.eventId, ended)
@@ -183,6 +183,38 @@ class ToyboxTest {
         assertEquals("sea", next.toyText("room")); assertEquals("[]", next.getValue("keep").toString())
         memory.putAway(2026); assertTrue(memory.isPutAway(2026)); assertFalse(memory.isPutAway(2027))
         assertFalse("not ready yet", memory.announce(2026) { false }); assertTrue(memory.announce(2026) { true }); assertFalse("told once", memory.announce(2026) { true })
+    }
+
+    @Test fun theStoryKnowsWhereEachRealCoverComesFromAndNoOtherPicture() {
+        listen("2026-10-03", 30)
+        val urls = facts()!!.takeToyCoverUrls().first
+        val top = facts()!!.getValue("songs").jsonArray.map { it.jsonArray[0].jsonPrimitive.content }
+        assertEquals("https://lh3.example/cover${top[0].removePrefix("Song ")}", urls[ToyCover.SONG])
+        (0 until 5).forEach { assertEquals("https://lh3.example/cover${top[it].removePrefix("Song ")}", urls[ToyCover.top(it)]) }
+        assertTrue("the top artist has no photo saved, so the cover of one of their songs", urls[ToyCover.ARTIST]!!.startsWith("https://lh3.example/cover"))
+        assertEquals("no album was played six songs in a row", null, urls[ToyCover.ALBUM])
+        encore().saveArtistPhoto(listOf("owner"), facts()!!.toyText("art"), "https://lh3.example/photo")
+        assertEquals("Encore's saved photo comes first", "https://lh3.example/photo", facts()!!.takeToyCoverUrls().first[ToyCover.ARTIST])
+    }
+    @Test fun thePageGetsOnlyThePicturesThatCameAndNeverAnAddress() {
+        val urls = """{"song":"https://a/1","top0":"https://a/1","top1":"https://a/2","artist":"https://a/3","album":"https://a/4"}"""
+        ToyboxActivity.factsLoaderForTest = { _, _ -> Json.parseToJsonElement("""{"year":2026,"room":"studio","total":5,"coverUrls":$urls}""").jsonObject }
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        ToyboxActivity.coverFetchForTest = { url -> asked += url; if (url.endsWith("/3")) null else byteArrayOf(1, 2, 3) }
+        val controller = org.robolectric.Robolectric.buildActivity(ToyboxActivity::class.java, ToyboxActivity.intent(context, 2026))
+        try {
+            val activity = controller.setup().get()
+            repeat(20) { if (activity.factsScriptForTest == null) { Thread.sleep(50); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() } }
+            val script = activity.factsScriptForTest!!
+            assertFalse(script, script.contains("https://")); assertFalse(script.contains(TOY_COVER_URLS))
+            val cov = Json.parseToJsonElement(script.removePrefix("const FACTS=").removeSuffix(";")).jsonObject.getValue("cov").jsonObject
+            assertEquals("cov/song.jpg", cov.toyText("song")); assertEquals("cov/album.jpg", cov.toyText("album")); assertNull("its picture failed", cov["artist"])
+            assertEquals("""["cov/top0.jpg","cov/top1.jpg","","",""]""", cov.getValue("top").toString())
+            assertEquals("the song of the year is fetched once", 4, asked.size)
+        } finally {
+            ToyboxActivity.factsLoaderForTest = null; ToyboxActivity.coverFetchForTest = null
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test fun toyboxWaitsForSlowProviderAndNeverShowsSampleNumbers() {

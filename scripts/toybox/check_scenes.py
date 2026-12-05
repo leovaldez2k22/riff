@@ -19,6 +19,22 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 PAGE = ROOT / "app/src/main/assets/toybox"
 INTER = ROOT / "app/src/main/res/font/inter_variable.ttf"
 KINDS = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".woff2": "font/woff2", ".ttf": "font/ttf"}
+# Made-up covers for the pictures Riff hands the page (ToyboxCovers.kt): a colour and a letter each.
+COVERS = {"song": ("#3b2bd9", "S"), "artist": ("#f2a516", "A"), "album": ("#0d8f6a", "L"), **{f"top{i}": (c, str(i + 1)) for i, c in enumerate(["#3b2bd9", "#d9382b", "#2b9ad9", "#8a2bd9", "#d92b8a"])}}
+
+
+def cover_svg(slot):
+    colour, letter = COVERS[slot]
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="{colour}"/>'
+            f'<circle cx="70" cy="30" r="22" fill="#fff" opacity=".35"/><text x="12" y="88" font-size="52" font-family="Arial" font-weight="900" fill="#fff">{letter}</text></svg>')
+
+
+def with_covers(block):
+    block = dict(block)
+    block["cov"] = {"song": "cov/song.jpg", "artist": "cov/artist.jpg", "album": "cov/album.jpg", "top": [f"cov/top{i}.jpg" for i in range(5)]}
+    return block
+
+
 SIZES = {"tall": (393, 873), "small": (360, 640), "tablet": (800, 1280), "wide": (1280, 800)}
 
 # Every box of text inside the open scene, with whether it leaves the screen or sits on the controls.
@@ -33,6 +49,7 @@ def main():
     args.add_argument("--only")
     args.add_argument("--sizes", default="tall,small,tablet,wide")
     args.add_argument("--kinds", default="big,small,odd")
+    args.add_argument("--no-covers", action="store_true", help="the story as it is when no picture could be had")
     args.add_argument("--soft", action="store_true", help="draw without the graphics chip: slow, and the same on every computer")
     args = args.parse_args()
     bad = []
@@ -44,6 +61,8 @@ def main():
             for kind in args.kinds.split(","):
                 for room, theme in (("studio", "candy"), ("sea", "pearl")) if kind != "odd" else (("studio", "wool"),):
                     block = facts(kind, room, theme)
+                    if not args.no_covers:
+                        block = with_covers(block)
                     page = browser.new_page(bypass_csp=True, viewport={"width": w, "height": h}, device_scale_factor=1)
                     where = f"{size}/{kind}/{room}"
 
@@ -52,6 +71,8 @@ def main():
                         if not route.request.url.startswith("https://toybox.invalid/"):
                             bad.append(f"{where}: asked for {route.request.url}")
                             return route.abort()
+                        if "/cov/" in route.request.url and name.removesuffix(".jpg") in COVERS:
+                            return route.fulfill(body=cover_svg(name.removesuffix(".jpg")), content_type="image/svg+xml")
                         if name == "facts.js":
                             return route.fulfill(body="const FACTS=" + json.dumps(block), content_type="text/javascript")
                         file = INTER if name == "inter.ttf" else PAGE / name
