@@ -73,7 +73,7 @@ class LivingBackdropTest {
         assertFalse("Paused", livingBackdropShouldRun(true, false, false, false, false, false, 0f))
         assertFalse("Dragging", livingBackdropShouldRun(true, false, false, true, true, false, 0f))
         assertFalse("Queue open", livingBackdropShouldRun(true, false, false, true, false, true, 0f))
-        assertFalse("Video cover fully visible", livingBackdropShouldRun(true, false, false, true, false, false, 0.995f))
+        assertTrue("Lower deck stays alive while animated cover plays on top", livingBackdropShouldRun(true, false, false, true, false, false, 0.995f))
     }
 
     @Test fun lissajousPainterDrawsWithoutErrorAcrossFrames() {
