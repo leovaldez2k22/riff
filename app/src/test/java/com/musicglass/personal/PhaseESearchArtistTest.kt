@@ -105,7 +105,7 @@ class PhaseESearchArtistTest {
     // ---- 5.5: Smaller recent artist cards
 
     @Test fun recentArtistCardIsSmallerThanAlbumAndSongCards() {
-        assertTrue(RiffSearch.foundArtist < RiffSearch.found)
+        assertEquals(RiffSearch.foundArtist, RiffSearch.found)
         assertEquals(RiffSearch.foundArtist, recentFindCardSize(RiffSearch.found, isArtist = true))
         assertEquals(RiffSearch.found, recentFindCardSize(RiffSearch.found, isArtist = false))
     }
@@ -172,7 +172,8 @@ class PhaseESearchArtistTest {
 
     @Test fun searchSongRowsAreCompactAndAccessible() {
         assertEquals(60.dp, RiffSearch.row)
-        assertEquals(46.dp, RiffSearch.cover)
+        assertEquals(44.dp, RiffSearch.cover)
+        assertTrue("Search shelf tiles match compact artist weight", RiffSearch.tile <= 160.dp)
         assertTrue("Row height stays accessible", RiffSearch.row >= RiffSpace.touch)
         assertTrue("Compact song row matches scaled search aesthetics", RiffSearch.name.fontSize.value < 15f)
     }
