@@ -239,6 +239,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 .setUsage(C.USAGE_MEDIA).build(), true)
             // Decoded PCM is required for amplification, including at unity gain.
             trackSelectionParameters = soundOnly(trackSelectionParameters)
+            PlaybackModes.loadDefaultQuality(this@MusicPlaybackService)
             PictureSwitch(serviceScope, this, this@MusicPlaybackService, queue::reloadPicture)
             setHandleAudioBecomingNoisy(true)
             nerdStats?.let { addAnalyticsListener(it.listener) }

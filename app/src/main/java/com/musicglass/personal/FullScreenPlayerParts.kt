@@ -178,7 +178,6 @@ import kotlin.math.roundToInt
         }
         Spacer(Modifier.height(RiffSpace.item))
         Text(string(R.string.fs_quality), color = Muted, style = RiffFullPlayer.subtitle)
-        if (metered) Text(string(R.string.fs_quality_mobile_cap), color = RiffFullPlayer.pink, style = RiffFullPlayer.subtitle, modifier = Modifier.padding(top = RiffSpace.tight).testTag("fs_mobile_cap"))
         qualities.forEach { q ->
             val selected = PlaybackModes.quality == q
             SettingsRow(string(q.labelRes), selected, "fs_quality_${if (q == VideoQuality.Auto) "auto" else q.maxHeight}") {

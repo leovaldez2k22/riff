@@ -29,15 +29,15 @@ class FullScreenPlayerTest {
 
     @After fun reset() {
         PlaybackModes.watch = false
-        PlaybackModes.quality = VideoQuality.Auto
+        PlaybackModes.quality = DEFAULT_VIDEO_QUALITY
         PlaybackModes.captions = false
     }
 
-    @Test fun qualityCappedAt480pOnMobileData() {
-        assertEquals(listOf(VideoQuality.Auto, VideoQuality.P480, VideoQuality.P360, VideoQuality.P240, VideoQuality.P144), allowedQualities(metered = true))
+    @Test fun allVideoQualitiesAvailableOnMobileDataWithNo480pCap() {
+        assertEquals(VideoQuality.entries, allowedQualities(metered = true))
         assertEquals(VideoQuality.entries, allowedQualities(metered = false))
-        assertEquals(854 to 480, effectiveVideoSize(VideoQuality.P1080, metered = true))
-        assertEquals(854 to 480, effectiveVideoSize(VideoQuality.P720, metered = true))
+        assertEquals(1920 to 1080, effectiveVideoSize(VideoQuality.P1080, metered = true))
+        assertEquals(1280 to 720, effectiveVideoSize(VideoQuality.P720, metered = true))
         assertEquals(640 to 360, effectiveVideoSize(VideoQuality.P360, metered = true))
         assertEquals(1920 to 1080, effectiveVideoSize(VideoQuality.P1080, metered = false))
     }
@@ -149,7 +149,7 @@ class FullScreenPlayerTest {
         compose.onNodeWithTag("fs_play").assertIsDisplayed()
     }
 
-    @Test fun settingsPanelCapsQualityOnMobileDataAndSwitchesToSoundOnly() {
+    @Test fun settingsPanelAllows1080pOnMobileDataAndSwitchesToSoundOnly() {
         val player = RecordingGateway(PlaybackUiState(mediaId = "yt:ep1", title = "Deep Dive", artist = "The Show", playing = true, wantsPlayback = true, durationMs = 3_600_000L, positionMs = 300_000L))
         var soundOnlyCalled = false
         compose.setContent {
@@ -166,10 +166,10 @@ class FullScreenPlayerTest {
         compose.onNodeWithTag("fs_settings").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("fs_settings_panel").assertIsDisplayed()
-        assertEquals("720p hidden/disabled on mobile data", 0, compose.count("fs_quality_720"))
-        assertEquals("1080p hidden/disabled on mobile data", 0, compose.count("fs_quality_1080"))
-        compose.onNodeWithTag("fs_quality_480").assertIsDisplayed().performClick()
-        assertEquals(VideoQuality.P480, PlaybackModes.quality)
+        assertEquals("no mobile cap banner", 0, compose.count("fs_mobile_cap"))
+        compose.onNodeWithTag("fs_quality_1080").assertIsDisplayed()
+        compose.onNodeWithTag("fs_quality_720").assertIsDisplayed().performClick()
+        assertEquals(VideoQuality.P720, PlaybackModes.quality)
 
         compose.onNodeWithTag("fs_sound_only").performScrollTo().performClick()
         assertTrue(soundOnlyCalled)

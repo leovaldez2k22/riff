@@ -201,25 +201,26 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             )
         }
 
-    suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false):Result<ProviderStream> =
-        resolve(StreamRequest(videoId,live,excludedProfiles,video,download,chosenQuality(download)))
+    suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false,maxVideoHeight:Int=effectiveVideoSize(PlaybackModes.quality,false).second):Result<ProviderStream> =
+        resolve(StreamRequest(videoId,live,excludedProfiles,video,download,chosenQuality(download),maxVideoHeight))
 
     /** Signed URLs stay in a bounded RAM cache and never enter the durable music database. */
     override suspend fun resolve(request:StreamRequest):Result<ProviderStream> {
-        val (videoId,live,excludedProfiles,video,download,quality)=request
-        if(excludedProfiles.isNotEmpty()) return resolveFresh(videoId,live,excludedProfiles,video,download,quality)
+        val (videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)=request
+        if(excludedProfiles.isNotEmpty()) return resolveFresh(videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)
         val flight=synchronized(cacheLock) {
             val revision=streamRevision
-            val key="$authRevision:$videoId:$live:$video:$download:$quality:$revision"
+            val vCap = if (video) maxVideoHeight else 0
+            val key="$authRevision:$videoId:$live:$video:$download:$quality:$vCap:$revision"
             StartupDiagnostics.point(StartupDiagnostics.Stage.UrlCache, StartupDiagnostics.Kind.Provider, streamCache[key]?.let { it.expiresAtMs - dependencies.clocks.wallTimeMillis() } ?: -1L)
             streamCache[key]?.takeIf { reusableStream(it.expiresAtMs,dependencies.clocks.wallTimeMillis(),live) }?.let {return Result.success(it)}
             (streamFlights[key] ?: Flight(runtimeScope.async(start = CoroutineStart.LAZY) {
                 val result=withinLookupDeadline(60_000) {
-                    try {resolveFresh(videoId,live,emptySet(),video,download,quality)}
+                    try {resolveFresh(videoId,live,emptySet(),video,download,quality,maxVideoHeight)}
                     catch(e:CancellationException) {
                         currentCoroutineContext().ensureActive()
                         playbackEvents.append("provider_session_refresh_retry")
-                        dependencies.wait(150);resolveFresh(videoId,live,emptySet(),video,download,quality)
+                        dependencies.wait(150);resolveFresh(videoId,live,emptySet(),video,download,quality,maxVideoHeight)
                     }
                 }
                 val flightJob = currentCoroutineContext()[Job]
@@ -264,8 +265,8 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         // a late completion from publishing a rejected URL or removing a newer flight.
         streamFlights.keys.removeAll { it.contains(":$videoId:") }
     } }
-    private suspend fun resolveFresh(videoId: String, live: Boolean, excludedProfiles: Set<String>, video:Boolean,download:Boolean,quality:AudioQuality): Result<ProviderStream> {
-        val request=StreamRequest(videoId,live,excludedProfiles,video,download,quality)
+    private suspend fun resolveFresh(videoId: String, live: Boolean, excludedProfiles: Set<String>, video:Boolean,download:Boolean,quality:AudioQuality,maxVideoHeight:Int): Result<ProviderStream> {
+        val request=StreamRequest(videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)
         return try {
             StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, StartupDiagnostics.Kind.Provider) { dependencies.resolver?.resolve(request) ?: resolveLiveOr(request) }
         } catch (error: TimeoutCancellationException) {
@@ -283,7 +284,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         return if(!soundAlone || first.isSuccess) first else resolveUsingExtractor(request,false).onSuccess {refuseLiveSound()}
     }
     private suspend fun resolveUsingExtractor(request:StreamRequest,soundOfLive:Boolean):Result<ProviderStream> = withContext(dependencies.dispatchers.io) {
-        val (videoId,live,excludedProfiles,video,download,quality)=request
+        val (videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)=request
         val solverFailures=remoteCipher.unavailableCount
         fun failure(error:Throwable)=Result.failure<ProviderStream>(keepSolverCause(error,remoteCipher.unavailableCount!=solverFailures))
         try {
@@ -293,7 +294,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             val signedOut = !session.signedIn
             // A station's sound alone comes from the client that a picture must not use (LiveSound.kt).
             val pictured = video || (live && !soundOfLive)
-            val hints = streamHints(pictured,live,download,quality,premiumConfirmed(),signedOut)
+            val hints = streamHints(pictured,live,download,quality,premiumConfirmed(),signedOut,maxVideoHeight)
             val excluded = excludedProfiles + (if(pictured) setOf("WEB_REMIX","WEB_REMIX_SABR","ANDROID_MUSIC","IOS_MUSIC") else emptySet()) +
                 signedOutSongExclusions(signedOut,video,live,download)
             // Q18-089: a download asks WEB_REMIX first, the client that gives the best formats; any other answers if it cannot.
@@ -476,8 +477,8 @@ internal fun premiumOnlyFormat(itag: Int?): Boolean = itag == 774 || itag == 141
  * audio keeps the format selected for the quality setting. Q18-090: Premium is passed only once it is confirmed, and
  * only for high-quality audio, so the library tries its Premium-capable signed-in clients first.
  */
-internal fun streamHints(video: Boolean, live: Boolean, download: Boolean, quality: AudioQuality, premium: Boolean, signedOut: Boolean = false): ContentHints =
-    ContentHints(wantVideo = video, isLive = live, maxVideoHeight = if (quality == AudioQuality.LOW) 360 else 720).withStreamCapabilities(
+internal fun streamHints(video: Boolean, live: Boolean, download: Boolean, quality: AudioQuality, premium: Boolean, signedOut: Boolean = false, maxVideoHeight: Int = DEFAULT_VIDEO_QUALITY.maxHeight): ContentHints =
+    ContentHints(wantVideo = video, isLive = live, maxVideoHeight = if (quality == AudioQuality.LOW) minOf(maxVideoHeight, 360) else maxVideoHeight).withStreamCapabilities(
         allowHls = !download && video, allowSabr = video || live || download || signedOut, allowBoundedRange = download)
         .let { if (premium && quality == AudioQuality.HIGH && !video && !live) it.withPremium() else it }
 

@@ -54,4 +54,14 @@ class DataSaverTest {
         assertFalse(streamHints(video=false,live=false,download=false,quality=streamingAudioQuality(false,false,SongQuality.High),premium=false).premium)
         assertFalse("Data saver wins",streamHints(video=false,live=false,download=false,quality=streamingAudioQuality(true,false,SongQuality.High),premium=true).premium)
     }
+
+    @Test fun defaultVideoQualityIs1080pAndPersistsChanges() {
+        val settings = DataSaverSettings(context)
+        assertEquals(VideoQuality.P1080, settings.videoQuality)
+        assertEquals(1080, streamHints(video = true, live = false, download = false, quality = AudioQuality.HIGH, premium = false).maxVideoHeight)
+        settings.updateVideoQuality(VideoQuality.P720)
+        assertEquals(VideoQuality.P720, DataSaverSettings(context).videoQuality)
+        assertEquals(VideoQuality.P720, PlaybackModes.quality)
+        settings.updateVideoQuality(VideoQuality.P1080)
+    }
 }

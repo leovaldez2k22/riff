@@ -548,13 +548,15 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { AttemptOutcome.Failed(fault(item, e)) }
     }
-    /** The entry again with its picture or without it: the old stream plays on until the new one is found. */
-    suspend fun reloadPicture(entry: String, picture: Boolean): Boolean {
+    /** The entry again with its picture or without it; [forceFresh] drops cached stream and flushes buffer for an immediate quality switch. */
+    suspend fun reloadPicture(entry: String, picture: Boolean, forceFresh: Boolean = false): Boolean {
         val player = player() ?: return false; val item = player.currentMediaItem?.takeIf { it.entryId() == entry } ?: return false
         val track = trackFromItem(item); val started = generation
-        // Without sound alone Listen and Watch are one playlist: nothing is asked again.
-        val same = streamFor(item)?.takeIf { track.isLive && it.mimeType?.contains("mpegurl", true) == true && !isLiveSound(android.net.Uri.parse(it.url)) && !provider.givesLiveSound() }?.copy(includesVideo = picture)
-        val stream = same ?: provider.resolve(if (track.isLive) track.videoId else item.mediaMetadata.extras?.getString("sourceVideoId") ?: track.videoId, track.isLive, video = picture).getOrNull() ?: return false
+        val sourceId = if (track.isLive) track.videoId else item.mediaMetadata.extras?.getString("sourceVideoId") ?: track.videoId
+        if (forceFresh) provider.invalidateStream(sourceId)
+        // Without sound alone Listen and Watch are one playlist: nothing is asked again unless forcing a fresh resolution.
+        val same = if (forceFresh) null else streamFor(item)?.takeIf { track.isLive && it.mimeType?.contains("mpegurl", true) == true && !isLiveSound(android.net.Uri.parse(it.url)) && !provider.givesLiveSound() }?.copy(includesVideo = picture)
+        val stream = same ?: provider.resolve(sourceId, track.isLive, video = picture, maxVideoHeight = effectiveVideoSize(PlaybackModes.quality, false).second).getOrNull() ?: return false
         if (started != generation || player.currentMediaItem !== item) return false
         return selfChange.run { replaceFailedStream(player, item, providerItem(track, stream, keepEntry(item)), if (track.isLive) androidx.media3.common.C.TIME_UNSET else null) }
     }
