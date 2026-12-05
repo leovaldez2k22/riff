@@ -69,7 +69,7 @@ internal fun toyboxOpens(year: Int, today: LocalDate): Boolean = year < today.ye
         .clickable { uiHaptic(); onOpen() }.testTag("toybox_card")) {
         Column(Modifier.align(Alignment.CenterStart).padding(RiffSpace.block)) {
             Text(string(R.string.toybox_card_title, year), color = Color.White, fontSize = RiffToyCard.year, fontWeight = FontWeight.Black)
-            Text(string(R.string.toybox_card_text), color = Color.White, style = RiffText.rowTitle)
+            Text(string(R.string.toybox_card_text, year), color = Color.White, style = RiffText.rowTitle)
         }
         if (onPutAway != null) IconButton({ uiHaptic(); onPutAway() }, Modifier.align(Alignment.TopEnd).testTag("toybox_put_away")) {
             Icon(Icons.Rounded.Close, string(R.string.toybox_put_away), tint = Color.White)

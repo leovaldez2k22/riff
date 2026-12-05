@@ -67,6 +67,9 @@ internal object EncoreRecap {
     /** The week a recap is for, as its Encore period's first day. */
     internal fun weekKey(day: LocalDate) = EncorePeriod.containing(EncoreRange.Week, encoreRecapDay(day), EncorePeriod.firstDayOfWeek(), null).start.toString()
 
+    /** The year's story notification and card copy. */
+    internal fun toyboxText(year: Int): String = string(R.string.toybox_card_text, year)
+
     /** Posts this week's recap if it is due and there is something to say. */
     internal suspend fun post(context: Context) {
         val today = LocalDate.now()
@@ -87,7 +90,7 @@ internal object EncoreRecap {
         val toy = toyboxSeason(today)?.takeIf { year -> ToyboxMemory(context).let { !it.opened(year) && it.announce(year) { container.toybox.ready(scopes, year) } } }
         if (toy != null) {
             manager.notify(JOB, Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle(string(R.string.toybox_card_title, toy)).setContentText(string(R.string.toybox_card_text)).setAutoCancel(true)
+                .setContentTitle(string(R.string.toybox_card_title, toy)).setContentText(toyboxText(toy)).setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(context, JOB + 1, ToyboxActivity.intent(context, toy), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
             prefs(context).edit().putString(SENT_KEY, week).apply()
             return
