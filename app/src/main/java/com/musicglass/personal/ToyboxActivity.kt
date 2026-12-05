@@ -54,6 +54,8 @@ internal fun toyboxFile(url: String): String? = url.takeIf { it.startsWith(TOYBO
 class ToyboxActivity : ComponentActivity() {
     private var web: WebView? = null
     private var facts: String? = null
+    /** The story's pictures, by the page's name for each (ToyboxCovers.kt). */
+    private var covers: Map<String, ByteArray> = emptyMap()
     private var loading = true
     private var plain = false
     private var room = "studio"; private var total = 0
@@ -80,7 +82,7 @@ class ToyboxActivity : ComponentActivity() {
         showLoading()
         val loader = factsLoaderForTest
         lifecycleScope.launch {
-            val block = if (loader != null) {
+            val loaded = if (loader != null) {
                 suspendCatching { loader(this@ToyboxActivity, year) }.getOrNull()
             } else {
                 val container = AppContainer.get(this@ToyboxActivity)
@@ -92,7 +94,12 @@ class ToyboxActivity : ComponentActivity() {
                     }.getOrNull()
                 }
             }
-            if (block == null) { loading = false; finish(); return@launch }
+            if (loaded == null) { loading = false; finish(); return@launch }
+            val (coverUrls, bare) = loaded.takeToyCoverUrls()
+            val fetch = coverFetchForTest ?: { url: String -> fetchToyCover(this@ToyboxActivity, url) }
+            covers = if (coverUrls.isEmpty()) emptyMap() else withContext(kotlinx.coroutines.Dispatchers.IO) { loadToyCovers(coverUrls, fetch = fetch) }
+                .mapKeys { toyCoverFile(it.key) }
+            val block = bare.withToyCovers(covers.keys.mapNotNull(::toyCoverSlot).toSet())
             room = block.toyText("room"); total = block.toyText("total").toIntOrNull() ?: 0
             if (loader == null) {
                 val trackKeys = (block["trackIds"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull {
@@ -171,7 +178,10 @@ class ToyboxActivity : ComponentActivity() {
     @SuppressLint("ResourceType") // A font file is read like any raw one.
     private val client = object : StrictWebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-            val name = toyboxFile(request.url.toString())
+            val url = request.url.toString()
+            val picture = url.takeIf { it.startsWith(TOYBOX_ORIGIN) }?.removePrefix(TOYBOX_ORIGIN)?.let(covers::get)
+            if (picture != null) return WebResourceResponse("image/jpeg", null, ByteArrayInputStream(picture))
+            val name = toyboxFile(url)
             val body: InputStream? = try {
                 when (name) {
                     null -> null
@@ -257,6 +267,8 @@ class ToyboxActivity : ComponentActivity() {
         private const val YEAR = "year"
         /** Test hook: injects a slow or scripted year-facts loader without touching SQLite or sample data. */
         internal var factsLoaderForTest: (suspend (Context, Int) -> kotlinx.serialization.json.JsonObject?)? = null
+        /** Tests: how the story fetches a picture, in place of the image loader. */
+        internal var coverFetchForTest: (suspend (String) -> ByteArray?)? = null
         fun open(context: Context, year: Int) = context.startActivity(intent(context, year))
         fun intent(context: Context, year: Int): Intent = Intent(context, ToyboxActivity::class.java).putExtra(YEAR, year)
 

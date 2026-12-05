@@ -44,7 +44,9 @@ internal class ToyYear(
     val rows: List<ToyPlay>, val genresOf: Map<String, List<String>> = emptyMap(),
     /** Songs played ten times or more before this year and not once in it, most played first. */
     val left: List<String> = emptyList(),
-    val past: ToyPast? = null, val keep: List<String> = emptyList()) {
+    val past: ToyPast? = null, val keep: List<String> = emptyList(),
+    /** The top artist's photo as Encore saved it, for the story's pictures; null until Encore has found one. */
+    val artistPhoto: String? = null) {
 
     private val january = LocalDate.of(year, 1, 1)
     /** The first day the story tells of: 1 January, or the first play of someone who joined later. */
@@ -135,6 +137,7 @@ internal fun toyboxFacts(year: ToyYear): JsonObject? {
     fun ints(list: Iterable<Int>) = JsonArray(list.map { JsonPrimitive(it) })
     fun texts(list: Iterable<String>) = JsonArray(list.map(::text))
     val genreTime = year.genres.sumOf { it.listenedMs }
+    val albumRun = toyAlbumRun(year.rows)
     return JsonObject(linkedMapOf(
         "year" to JsonPrimitive(year.year), "name" to text(year.name), "th" to text(look(year, night, morning)), "room" to text(room),
         "seed" to JsonPrimitive(year.seed), "short" to JsonPrimitive(year.short), "n" to JsonPrimitive(year.span),
@@ -151,14 +154,16 @@ internal fun toyboxFacts(year: ToyYear): JsonObject? {
         "fan" to ints(artistDays.map(dayIndex).distinct()), "fandays" to JsonPrimitive(artistDays.size), "fanrun" to JsonPrimitive(toyRun(artistDays)),
         "arts" to JsonPrimitive(year.artistCount), "disc" to JsonPrimitive(year.discovery ?: variety), "fin" to JsonPrimitive(year.completion ?: .5f),
         "newA" to JsonPrimitive(if (year.discovery == null) 0 else year.newArtists),
-        "album" to (toyAlbumRun(year.rows)?.let { JsonArray(listOf(text(it.first), JsonPrimitive(it.second))) } ?: JsonNull),
+        "album" to (albumRun?.let { JsonArray(listOf(text(it.first), JsonPrimitive(it.second))) } ?: JsonNull),
         "gen" to JsonArray(year.genres.take(5).map { JsonArray(listOf(text(it.title), JsonPrimitive(percent(it.listenedMs, genreTime)))) }),
         "eras" to (toyEras(year)?.let(::texts) ?: JsonNull), "shift" to (toyShift(year)?.let { texts(listOf(it.first, it.second)) } ?: JsonNull),
         "rank" to ints(toyRace(year)), "dt" to texts(dayTitles.map { titles[it].orEmpty() }),
         "di" to ints((0 until 365).map { i -> songOfDay[LocalDate.of(year.year, 1, 1).plusDays(i.toLong())]?.let(dayTitles::indexOf) ?: -1 }),
         "q" to quirks.toJson(), "old" to texts(year.past?.kinds.orEmpty()), "keep" to texts(year.keep),
         "prev" to (year.past?.let { JsonObject(mapOf("total" to JsonPrimitive(it.totalMinutes))) } ?: JsonNull),
-        "sound" to JsonPrimitive(year.sound)))
+        "sound" to JsonPrimitive(year.sound),
+        // Read and taken out again by the story's window (ToyboxCovers.kt): the page never sees an address.
+        TOY_COVER_URLS to JsonObject(toyCoverUrls(year, year.artistPhoto, albumRun?.first).mapValues { JsonPrimitive(it.value) })))
 }
 
 /** The longest run of days in a row in [days], which are sorted and distinct. */
