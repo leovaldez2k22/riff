@@ -4,12 +4,12 @@ import android.content.Intent
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
@@ -27,11 +27,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -44,6 +47,7 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -58,7 +62,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.lens
@@ -67,7 +70,6 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** Everything the room says and offers, over its picture. */
 @Composable internal fun RoomControls(station: RadioStation, more: Boolean, kept: KeptRooms, playback: PlaybackGateway, playing: Boolean, trouble: Boolean, watch: Boolean, onFailureAction: (FailureAction) -> Unit, onNotice: (String) -> Unit,
@@ -124,12 +126,8 @@ import kotlin.math.roundToInt
 private const val LARGE_TEXT = 1.5f
 internal const val LISTEN_WATCH_SCALE = 1.08f
 
-/** Corner radius percent of the Listen/Watch pill: full capsule (50%) at rest, tighter while lifted/dragged. */
-internal fun listenWatchCornerPercent(pressProgress: Float, velocity: Float): Int {
-    val p = pressProgress.coerceIn(0f, 1f)
-    val speedSquash = (abs(velocity) * .25f).coerceAtMost(4f) * p
-    return (50f - 14f * p - speedSquash).roundToInt().coerceIn(32, 50)
-}
+/** Corner radius percent of the Listen/Watch pill: pure stadium/oval (50%) at rest and while lifted/dragged. */
+internal fun listenWatchCornerPercent(pressProgress: Float, velocity: Float): Int = 50
 
 /** Which mode a Listen/Watch drag settles on: past half switches, under half snaps back. */
 internal fun listenWatchTarget(fraction: Float, dragged: Boolean, currentWatch: Boolean): Boolean =
@@ -206,39 +204,45 @@ internal fun listenWatchTarget(fraction: Float, dragged: Boolean, currentWatch: 
         if (!dragged && target != fraction) { fraction = target; motion.animateToValue(target) }
     }
 
-    val pillBackdrop = rememberLayerBackdrop()
-    val magnified = rememberBackdrop(pillBackdrop) { draw ->
-        val p = motion.pressProgress
-        scale(lerp(1f, LISTEN_WATCH_SCALE, p)) { draw() }
-    }
+    val style = LocalGlassStyle.current
+    val bends = !solid && style.quality != GlassQuality.Frost
+    val tabsLayer = rememberLayerBackdrop()
     val canvas = remember { CanvasProbe() }
     val thumbOffsetX = {
         val travel = if (halfWidthPx > 0) halfWidthPx.toFloat() else fallbackTravel
         if (ltr) lerp(0f, travel, motion.value) else lerp(0f, -travel, motion.value)
     }
+    val glowModifier = Modifier.drawWithContent {
+        val p = motion.pressProgress
+        if (p > 0f && halfWidthPx > 0) {
+            drawRect(White.copy(alpha = .08f * p), blendMode = BlendMode.Plus)
+            val cx = (thumbOffsetX() + halfWidthPx / 2f).coerceIn(0f, size.width)
+            val light = White.copy(alpha = .15f * p)
+            drawRect(Brush.radialGradient(0f to light, .5f to light, 1f to Color.Transparent,
+                center = Offset(cx, size.height / 2f), radius = size.minDimension * 1.5f), blendMode = BlendMode.Plus)
+        }
+        drawContent()
+    }
+    val trackSurface = if (solid) Modifier.clip(CircleShape).background(Color(0xFF11131A), CircleShape).border(KyantProof.edge, White.copy(alpha = .72f), CircleShape)
+        else Modifier.clip(CircleShape).background(Color(0xFF14161D).copy(alpha = .56f), CircleShape).border(KyantProof.edge, White.copy(alpha = .18f), CircleShape)
 
     Box(Modifier.testTag("listen_watch_pill").then(if (talkBack) Modifier else motion.modifier), contentAlignment = Alignment.CenterStart) {
-        Box(Modifier.layerBackdrop(pillBackdrop).clip(CircleShape).background(Color.Black.copy(alpha = .4f)).padding(RiffSpace.tight)) {
-            if (halfWidthPx > 0 && pillHeightPx > 0) {
+        // Visible stadium bar: mirrors KyantLiquidTabBar with subtle growth on press, interactive radial glow, and plain white labels.
+        Box(Modifier.graphicsLayer {
+            val s = lerp(1f, 1.04f, motion.pressProgress); scaleX = s; scaleY = s
+        }.then(trackSurface).then(glowModifier).padding(RiffLiquidTabs.pillInset)) {
+            if (solid && halfWidthPx > 0 && pillHeightPx > 0) {
                 Box(Modifier.layout { measurable, _ ->
                     val placeable = measurable.measure(Constraints.fixed(halfWidthPx, pillHeightPx))
                     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                 }.graphicsLayer {
-                    translationX = thumbOffsetX()
-                    val p = motion.pressProgress
-                    if (solid) {
-                        scaleX = motion.scaleX
-                        scaleY = motion.scaleY
-                    } else {
-                        alpha = (1f - p).coerceIn(0f, 1f)
-                    }
-                    shape = RoundedCornerShape(listenWatchCornerPercent(p, motion.velocity))
-                    clip = true
-                }.background(White))
+                    translationX = thumbOffsetX(); scaleX = motion.scaleX; scaleY = motion.scaleY
+                    shape = CircleShape; clip = true
+                }.background(White.copy(alpha = .18f), CircleShape).border(KyantProof.edge, Pink.copy(alpha = .65f), CircleShape))
             }
             EqualHalvesRow(Modifier.onSizeChanged { halfWidthPx = it.width / 2; pillHeightPx = it.height }) {
-                @Composable fun half(on: Boolean, label: Int, icon: ImageVector, tag: String, value: Boolean, weight: Float) {
-                    val ink = lerp(White, Color.Black, weight.coerceIn(0f, 1f))
+                @Composable fun half(on: Boolean, label: Int, icon: ImageVector, tag: String, value: Boolean) {
+                    val ink = if (solid && on) Pink else White
                     Row(Modifier.widthIn(min = RiffRadio.choice).heightIn(min = RiffRadio.top).clip(CircleShape)
                         .selectable(on, role = Role.Tab) { if (!dragged) choose(value) }
                         .padding(horizontal = RiffSpace.rowPad).testTag(tag),
@@ -248,33 +252,55 @@ internal fun listenWatchTarget(fraction: Float, dragged: Boolean, currentWatch: 
                         Text(string(label), color = ink, style = RiffArtist.title, maxLines = 1)
                     }
                 }
-                val glassLift = if (solid) 0f else motion.pressProgress * .85f
-                half(!watch, R.string.listen, Icons.Rounded.Headphones, "mode_listen", false, (1f - motion.value) * (1f - glassLift))
-                half(watch, R.string.watch, Icons.Rounded.Visibility, "mode_watch", true, motion.value * (1f - glassLift))
+                half(!watch, R.string.listen, Icons.Rounded.Headphones, "mode_listen", false)
+                half(watch, R.string.watch, Icons.Rounded.Visibility, "mode_watch", true)
             }
         }
+        // Hidden pink magnified copy recorded into tabsLayer, identical to KyantLiquidTabBar's active-tab tinting architecture.
         if (!solid && halfWidthPx > 0 && pillHeightPx > 0) {
-            Box(Modifier.padding(RiffSpace.tight).layout { measurable, _ ->
+            Box(Modifier.clearAndSetSemantics {}.alpha(0f).layerBackdrop(tabsLayer).clip(CircleShape)
+                .background(Color(0xFF14161D).copy(alpha = .78f), CircleShape).then(glowModifier).padding(RiffLiquidTabs.pillInset)) {
+                EqualHalvesRow {
+                    @Composable fun pinkHalf(label: Int, icon: ImageVector) {
+                        Row(Modifier.widthIn(min = RiffRadio.choice).heightIn(min = RiffRadio.top)
+                            .graphicsLayer { val s = lerp(1f, RiffLiquidTabs.MAGNIFY, motion.pressProgress); scaleX = s; scaleY = s }
+                            .padding(horizontal = RiffSpace.rowPad),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap, Alignment.CenterHorizontally)) {
+                            if (LocalDensity.current.fontScale < LARGE_TEXT) Icon(icon, null, tint = Pink, modifier = Modifier.size(RiffRadio.choiceIcon))
+                            Text(string(label), color = Pink, style = RiffArtist.title, maxLines = 1)
+                        }
+                    }
+                    pinkHalf(R.string.listen, Icons.Rounded.Headphones)
+                    pinkHalf(R.string.watch, Icons.Rounded.Visibility)
+                }
+            }
+            // Frosted translucent stadium pill at rest that pops out into Kyant liquid glass on press/drag.
+            Box(Modifier.clearAndSetSemantics {}.padding(RiffLiquidTabs.pillInset).layout { measurable, _ ->
                 val placeable = measurable.measure(Constraints.fixed(halfWidthPx, pillHeightPx))
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }.graphicsLayer {
                 translationX = thumbOffsetX()
-                alpha = motion.pressProgress.coerceIn(0f, 1f)
             }.probeCanvas(canvas).drawBackdrop(
-                backdrop = magnified,
-                shape = { RoundedCornerShape(listenWatchCornerPercent(motion.pressProgress, motion.velocity)) },
+                backdrop = tabsLayer,
+                shape = { CircleShape },
                 effects = {
                     val p = motion.pressProgress
-                    lens(RiffLiquidTabs.lensHeight.toPx() * p, RiffLiquidTabs.lensAmount.toPx() * p, chromaticAberration = true)
+                    if (bends && p > 0.001f) lens(RiffLiquidTabs.lensHeight.toPx() * p, RiffLiquidTabs.lensAmount.toPx() * p, chromaticAberration = true)
                 },
-                highlight = { canvas.highlight(Highlight.Default.copy(alpha = motion.pressProgress)) },
+                highlight = { canvas.highlight(Highlight.Default.copy(alpha = lerp(.35f, 1f, motion.pressProgress))) },
                 shadow = { Shadow(radius = RiffLiquidSwitch.shadow, color = Color.Black.copy(alpha = .18f * motion.pressProgress)) },
                 innerShadow = { val p = motion.pressProgress; InnerShadow(radius = RiffLiquidTabs.innerShadow * p, alpha = p) },
                 layerBlock = {
                     scaleX = motion.scaleX
                     scaleY = motion.scaleY
                 },
-                onDrawSurface = { drawRect(White.copy(alpha = .2f * motion.pressProgress)) }
+                onDrawSurface = {
+                    val p = motion.pressProgress
+                    val (_, sheen) = bottomPillSurfaceAlphas(p)
+                    drawRect(White.copy(alpha = sheen))
+                    drawRect(Color.Black.copy(alpha = .03f * p))
+                }
             ))
         }
     }

@@ -42,13 +42,22 @@ class PhaseDMotionTest {
     // ---- 3.2, 4.5: Draggable Listen / Watch pill
 
     @Test fun listenWatchCornerAndTargetMath() {
-        assertEquals(50, listenWatchCornerPercent(pressProgress = 0f, velocity = 0f))
-        assertTrue("Pressed pill morphs corner radius tighter", listenWatchCornerPercent(pressProgress = 1f, velocity = 0f) < 50)
-        assertTrue("Resting corner stays within capsule bounds", listenWatchCornerPercent(pressProgress = 1f, velocity = 20f) in 28..50)
+        assertEquals("Resting pill is a pure stadium/oval", 50, listenWatchCornerPercent(pressProgress = 0f, velocity = 0f))
+        assertEquals("Pressed pill keeps pure stadium/oval shape", 50, listenWatchCornerPercent(pressProgress = 1f, velocity = 0f))
+        assertEquals("Fast drag keeps pure stadium/oval shape", 50, listenWatchCornerPercent(pressProgress = 1f, velocity = 20f))
         assertTrue("Drag past half switches to Watch", listenWatchTarget(fraction = 0.6f, dragged = true, currentWatch = false))
         assertFalse("Drag under half stays on Listen", listenWatchTarget(fraction = 0.35f, dragged = true, currentWatch = false))
         assertFalse("Drag past half back to left switches to Listen", listenWatchTarget(fraction = 0.4f, dragged = true, currentWatch = true))
         assertTrue("No drag keeps current choice", listenWatchTarget(fraction = 0.2f, dragged = false, currentWatch = true))
+    }
+
+    @Test fun bottomPillStaysFrostedAtRestAndLibraryUsesDefaultDarkGlow() {
+        assertFalse("Library page must use default dark glow, not cover extraction", LIBRARY_USES_COVER_BACKGROUND)
+        val defaultLook = kyantGlassLook(GLASS_INTENSITY_DEFAULT, FROSTED_GLASS_DEFAULT, FROSTED_INTENSITY_DEFAULT)
+        assertTrue("Active bottom pill enforces strong frost blur even at low frost setting", bottomPillBlurDp(defaultLook) >= BOTTOM_PILL_MIN_FROST_BLUR_DP)
+        val (restFrost, restSheen) = bottomPillSurfaceAlphas(0f)
+        assertTrue("Active bottom pill must have frosted tint at rest (not fully transparent)", restFrost >= 0.25f)
+        assertTrue("Active bottom pill must have subtle sheen at rest", restSheen > 0.1f)
     }
 
     @Test fun listenWatchDragPastHalfSwitchesAndShortDragSnapsBack() {
