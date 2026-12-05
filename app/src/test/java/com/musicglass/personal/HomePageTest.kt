@@ -110,4 +110,35 @@ class HomePageTest {
         compose.awaitTag("home_moods"); compose.onNodeWithTag("home_moods").assertHeightIsAtLeast(48.dp); compose.onNodeWithContentDescription("Leave Relax").performClick()
         compose.waitUntil(5_000) { model.homeMood.isEmpty() }
     }
+
+    @Test fun homeSubtitleColorUsesThemeSecondaryGreyWithReadableContrast() {
+        assertEquals(Muted, HOME_SUBTITLE_COLOR)
+        assertTrue(contrastRatio(HOME_SUBTITLE_COLOR, Ink) >= 4.5)
+        assertTrue(contrastRatio(HOME_SUBTITLE_COLOR, Raised) >= 4.5)
+    }
+
+    @Test fun homeShowsTitleAboveGreetingAndMoodsButton() {
+        val model = ShellModel().apply { homeMood = "Relax" }
+        page(model) { ProviderWorld.Reply("{}", 503) }
+        compose.awaitTag("home_title")
+        val title = compose.onNodeWithTag("home_title").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val greeting = compose.onNodeWithTag("home_greeting").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val moods = compose.onNodeWithTag("home_moods").assertIsDisplayed().assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+        assertTrue("Greeting sits below Home title: title.bottom=${title.bottom}, greeting.top=${greeting.top}", greeting.top >= title.bottom)
+        assertTrue("Moods sits below Home title: title.bottom=${title.bottom}, moods.top=${moods.top}", moods.top >= title.bottom)
+    }
+
+    @Test @Config(sdk = [36], qualifiers = "w360dp-h640dp", fontScale = 2f)
+    fun homeHeaderDoesNotOverlapAtLargeTextOnSmallPhone() {
+        val model = ShellModel().apply { homeMood = "Relax" }
+        page(model) { ProviderWorld.Reply("{}", 503) }
+        compose.awaitTag("home_title")
+        val title = compose.onNodeWithTag("home_title").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val settings = compose.onNodeWithTag("home_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+        val greeting = compose.onNodeWithTag("home_greeting").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val moods = compose.onNodeWithTag("home_moods").assertIsDisplayed().assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+        assertTrue("Title does not overlap settings", title.right <= settings.left)
+        assertTrue("Greeting below title", greeting.top >= title.bottom)
+        assertTrue("Moods does not overlap greeting", moods.top >= greeting.bottom || moods.left >= greeting.right)
+    }
 }

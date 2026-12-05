@@ -162,4 +162,46 @@ class SearchPageTest {
         compose.onNodeWithTag("search_forget").performClick()
         compose.waitUntil(5_000) { compose.count("search_find") == 0 && SearchHistory.get(context).entries.isEmpty() }
     }
+
+    @Test fun tappingArtistNameOpensArtistPageOrSearchesWithoutId() {
+        val model = ShellModel()
+        val withId = ProviderHomeCard("Hello", "Adele", null, videoId = "aaaaaaaaaaa", album = "25", artistId = "UCadele123")
+        val withoutId = ProviderHomeCard("Dreams", "Fleetwood Mac", null, videoId = "bbbbbbbbbbb", album = "Rumours")
+        val recentArtist = SearchFind("tame", currents)
+        compose.setContent {
+            CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context)) {
+                RiffTheme {
+                    androidx.compose.foundation.layout.Column {
+                        SearchBest(withId, large = true, beside = true, top = 0.dp, actions = BestActions(false, false, false, {}, {}),
+                            onArtist = { name, id -> openSearchArtist(model, name, id) }) {}
+                        SearchSongRow(withId, withId.title, songLine(withId), now = false, playing = false, dim = false,
+                            onArtist = { name, id -> openSearchArtist(model, name, id) }) {}
+                        SearchSongRow(withoutId, withoutId.title, songLine(withoutId), now = false, playing = false, dim = false,
+                            onArtist = { name, id -> openSearchArtist(model, name, id) }) {}
+                        SearchFinds(listOf(recentArtist), 160.dp, onFront = {}, onOpen = {}, onRemove = {},
+                            onArtist = { name, id -> openSearchArtist(model, name, id) })
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("search_artist_${withId.key()}").performClick()
+        compose.waitForIdle()
+        assertEquals(Route.Collection("UCadele123", "Adele"), model.current)
+
+        model.back()
+        compose.onNodeWithTag("search_best_artist_${withId.key()}").performClick()
+        compose.waitForIdle()
+        assertEquals(Route.Collection("UCadele123", "Adele"), model.current)
+
+        model.back()
+        compose.onNodeWithTag("search_artist_${currents.key()}").performClick()
+        compose.waitForIdle()
+        assertEquals(Route.Collection("UCtame", "Tame Impala"), model.current)
+
+        model.back()
+        compose.onNodeWithTag("search_artist_${withoutId.key()}").performClick()
+        compose.waitForIdle()
+        assertEquals("Fleetwood Mac", model.searchQuery)
+        assertEquals("Artists", model.searchFilter)
+    }
 }
