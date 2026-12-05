@@ -2,7 +2,7 @@
 
 Plan: [docs/implementation-plan-0.46.0-2026-12-04.md](../docs/implementation-plan-0.46.0-2026-12-04.md). Its section 15 has the log (what each commit did, what was checked and what was not) and 83 numbered decisions. This page is the short version.
 
-Work ran from 01:28 on 4 December to about 10:15 on 5 December, on the local branch `phone-0.46.0` (from 5ab66979, now the commit that adds this report, 41 commits). Nothing was pushed, tagged, merged or signed with the release key. Nothing was written to the YouTube Music account. Riff for Windows was not touched.
+Work ran from 01:28 on 4 December to about 10:15 on 5 December, on the local branch `phone-0.46.0` (from 5ab66979, 43 commits). Nothing was pushed, tagged, merged or signed with the release key. Nothing was written to the YouTube Music account. Riff for Windows was not touched.
 
 ## Finished
 
