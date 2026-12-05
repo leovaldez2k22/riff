@@ -45,6 +45,7 @@ class PhaseDMotionTest {
         assertEquals("Resting pill is a pure stadium/oval", 50, listenWatchCornerPercent(pressProgress = 0f, velocity = 0f))
         assertEquals("Pressed pill keeps pure stadium/oval shape", 50, listenWatchCornerPercent(pressProgress = 1f, velocity = 0f))
         assertEquals("Fast drag keeps pure stadium/oval shape", 50, listenWatchCornerPercent(pressProgress = 1f, velocity = 20f))
+        assertTrue("Inner pill expands beyond outer pill inset boundaries on touch", LISTEN_WATCH_SCALE > 1.2f)
         assertTrue("Drag past half switches to Watch", listenWatchTarget(fraction = 0.6f, dragged = true, currentWatch = false))
         assertFalse("Drag under half stays on Listen", listenWatchTarget(fraction = 0.35f, dragged = true, currentWatch = false))
         assertFalse("Drag past half back to left switches to Listen", listenWatchTarget(fraction = 0.4f, dragged = true, currentWatch = true))
