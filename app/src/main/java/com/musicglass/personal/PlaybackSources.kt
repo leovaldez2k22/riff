@@ -50,11 +50,14 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
     /** Cache reduction stage 4b: long songs read in pieces, and their rest fetched to disk once memory is full. */
     val longSongs = LongSongFetch(scope, { MusicDiskCache.get(context) }, events::append, ::isDataSaverOn)
-    /** Phase 3/5: warm DNS and active transport (HttpEngine QUIC or OkHttp) for a resolved direct googlevideo stream. */
+    /** Phase 3/5: warm DNS and active transport (HttpEngine QUIC or OkHttp) for resolved direct googlevideo audio & video streams. */
     private fun prewarmDirectStream(stream: ProviderStream) {
-        val host = MediaHostPrewarm.eligibleHost(stream, dataSaver = isDataSaverOn(), online = online()) ?: return
-        if (!MediaHostPrewarm.claimHost(host, android.os.SystemClock.elapsedRealtime())) return
-        scope.launch(Dispatchers.IO) { MediaHostPrewarm.warmHost(host, preconnect = { h -> MediaHttpTransport.preconnect(context, h, streamHttp) }) }
+        val hosts = MediaHostPrewarm.eligibleHosts(stream, dataSaver = isDataSaverOn(), online = online())
+        val now = android.os.SystemClock.elapsedRealtime()
+        for (host in hosts) {
+            if (!MediaHostPrewarm.claimHost(host, now)) continue
+            scope.launch(Dispatchers.IO) { MediaHostPrewarm.warmHost(host, preconnect = { h -> MediaHttpTransport.preconnect(context, h, streamHttp) }) }
+        }
     }
     /** The last entries looked up, numbered in the order first seen, so the log can tell a repeat from a new one. */
     private val lookups = LinkedHashMap<String, Int>()
@@ -86,10 +89,11 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         if (entry == aheadEntry) return
         aheadEntry = entry; ahead?.cancel()
         val videoId = next.mediaId.removePrefix("yt:")
+        val wantVideo = PlaybackModes.picture && takesPicture(next)
         ahead = scope.launch {
-            if (withContext(Dispatchers.IO) { offline.audio(offline.currentScope, videoId) } != null) return@launch
+            if (!wantVideo && withContext(Dispatchers.IO) { offline.audio(offline.currentScope, videoId) } != null) return@launch
             val start = android.os.SystemClock.elapsedRealtime()
-            provider.resolve(videoId).fold(
+            provider.resolve(videoId, video = wantVideo).fold(
                 onSuccess = { stream ->
                     events.append("stream_ahead_ready ms=${android.os.SystemClock.elapsedRealtime() - start}")
                     prewarmDirectStream(stream)
@@ -165,10 +169,11 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                 try {
                     val track = queue.trackFromItem(item)
                     val scopeKey = offline.currentScope
-                    val fromDisk = !track.isLive && item.mediaMetadata.extras?.getBoolean("video") != true
+                    val wantVideo = shouldResolveVideoOnLoad(item, PlaybackModes.picture)
+                    val fromDisk = !track.isLive && !wantVideo
                     // Phase 1.3: combine local download check, quality lookup, and disk-cache check into a single I/O hop.
                     val (bundle, quality, cachedHit) = withContext(Dispatchers.IO) {
-                        val b = localBundle(scopeKey, track)
+                        val b = if (wantVideo) null else localBundle(scopeKey, track)
                         val q = provider.streamQualityName()
                         val c = if (b == null && fromDisk) MusicDiskCache.playable(context, scopeKey, track.videoId, q) else null
                         Triple(b, q, c)
@@ -192,8 +197,9 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                         return@DeferredProviderSource createMediaSource(queue.providerItem(track, standIn, queue.keepEntry(item)))
                     }
                     val start = android.os.SystemClock.elapsedRealtime()
-                    val stream = StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, if (entry == selectedForDiagnostics) StartupDiagnostics.Kind.Source else StartupDiagnostics.Kind.Preload) { withinLookupDeadline(if (track.isLive) 60_000L else 30_000L) { provider.resolve(track.videoId, track.isLive) }.getOrThrow() }
+                    val stream = StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, if (entry == selectedForDiagnostics) StartupDiagnostics.Kind.Source else StartupDiagnostics.Kind.Preload) { withinLookupDeadline(if (track.isLive) 60_000L else 30_000L) { provider.resolve(track.videoId, track.isLive, video = wantVideo) }.getOrThrow() }
                     events.append("selected_stream_ready ms=${android.os.SystemClock.elapsedRealtime() - start}")
+                    prewarmDirectStream(stream)
                     queue.remember(item, stream)
                     audio.learnLoudness(item, stream.loudnessDb)
                     val ready = queue.providerItem(track, stream, queue.keepEntry(item))
@@ -233,6 +239,10 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         }
         val stream = queue.streamFor(item)
         val directAudio = isDirectAudio(stream, item.localConfiguration?.uri?.scheme, item.mediaMetadata.extras?.getBoolean("live") == true)
+        val directVideo = !directAudio && item.mediaMetadata.extras?.getBoolean("video") == true &&
+            item.mediaMetadata.extras?.getBoolean("live") != true &&
+            item.localConfiguration?.uri?.scheme == "https" &&
+            item.localConfiguration?.mimeType != androidx.media3.common.MimeTypes.APPLICATION_M3U8
         val upstream = if (directAudio) {
             val owner = provider.session.value
             val pinned = checkNotNull(stream)
@@ -244,6 +254,9 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                 fresh
             }
             DataSource.Factory { ChunkedStreamDataSource(addressed.createDataSource(), pinned.contentLength) }
+        } else if (directVideo) {
+            // Bounded range chunks keep googlevideo from throttling podcast/music video streams on initial buffer fill.
+            DataSource.Factory { ChunkedStreamDataSource(source.createDataSource()) }
         } else source
         val default = DefaultDataSource.Factory(context, upstream)
         if (item.localConfiguration?.mimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8) {
@@ -270,6 +283,10 @@ internal class PlaybackSources(private val context: Context, private val scope: 
 /** A song waiting to be played that a lookup could get ready. One that is playing, or about to, has its own lookup. */
 internal fun returnLookupWanted(playing: Boolean, playWhenReady: Boolean, scheme: String?, mediaId: String, live: Boolean): Boolean =
     !playing && !playWhenReady && scheme == "catalog" && !live && mediaId.startsWith("yt:")
+
+/** Whether [DeferredProviderSource] should request video immediately on first resolution instead of audio-only then reloading. */
+internal fun shouldResolveVideoOnLoad(item: MediaItem, watchPicture: Boolean): Boolean =
+    item.mediaMetadata.extras?.getBoolean("video") == true || (watchPicture && takesPicture(item))
 
 internal fun lookAheadWanted(playing: Boolean, currentMediaId: String?, nextScheme: String?, nextMediaId: String, nextLive: Boolean): Boolean =
     playing && nextScheme == "catalog" && !nextLive && nextMediaId.startsWith("yt:") && nextMediaId != currentMediaId

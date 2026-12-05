@@ -531,7 +531,7 @@ internal class MusicPlaybackGateway(context: Context,
             if(autoplay) {
                 PerfTrace.began("first_audio")
                 val selected = tracks[index]
-                if (!selected.isLive && selected.isMusic) {
+                if (!selected.isLive) {
                     tapPreResolveJob = catalogScope.launch(dependencies.dispatchers.io) {
                         tapOverlapResolve(appContext, selected, provider)
                     }

@@ -210,6 +210,25 @@ internal object MediaHostPrewarm {
         return host
     }
 
+    /** Returns all validated googlevideo CDN hosts (audio + separate direct video) eligible for pre-warming. */
+    fun eligibleHosts(stream: ProviderStream?, dataSaver: Boolean, online: Boolean): List<String> {
+        if (!online || dataSaver || stream == null) return emptyList()
+        val out = ArrayList<String>(2)
+        fun addIfDirect(rawUrl: String?, mimeType: String?, sabr: Boolean) {
+            if (sabr || rawUrl == null) return
+            if (mimeType?.contains("mpegurl", ignoreCase = true) == true) return
+            val url = rawUrl.toHttpUrlOrNull() ?: return
+            if (url.scheme != "https") return
+            val host = url.host.lowercase()
+            if (host == "googlevideo.com" || host.endsWith(".googlevideo.com")) {
+                if (host !in out) out += host
+            }
+        }
+        addIfDirect(stream.url, stream.mimeType, stream.sabrBootstrap != null)
+        addIfDirect(stream.videoUrl, stream.videoMimeType, stream.sabrVideoBootstrap != null)
+        return out
+    }
+
     /** Atomically claims a cooldown window for [host] so repeated resolutions do not re-probe the same CDN node. */
     fun claimHost(host: String, nowMs: Long): Boolean = synchronized(lock) {
         val last = warmed[host]
