@@ -204,4 +204,8 @@ class SearchPageTest {
         assertEquals("Fleetwood Mac", model.searchQuery)
         assertEquals("Artists", model.searchFilter)
     }
+
+    @Test fun searchUsesDefaultShellBackground() {
+        assertFalse(SEARCH_USES_COVER_BACKGROUND)
+    }
 }

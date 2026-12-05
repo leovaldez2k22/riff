@@ -42,9 +42,12 @@ internal fun homeGreeting(hour: Int, name: String?): String {
     return if (first == null) string(plain) else string(named, first)
 }
 
+/** Whether Home tints its background: only while a mood is active; default Home uses the app's dark glow. */
+internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
+
 /**
- * Home: the greeting, speed dial, and shelves in large covers. The page takes the colour of the cover looked at; a mood puts its own
- * shelves in place of everything.
+ * Home: the title, greeting, speed dial, and shelves in large covers. Uses the app's default dark glow (or chosen
+ * background setting); a mood tints the page and puts its own shelves in place of everything.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGateway, collections: LocalCollections, provider: YouTubeMusicProvider, onNotice: (String) -> Unit) {
@@ -96,12 +99,14 @@ internal fun homeGreeting(hour: Int, name: String?): String {
 
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val list = key(mood) { rememberLazyListState() }
-    // The cover at the front of each part of the page; the part crossing the middle gives the page its colour.
+    val tinted = homeUsesMoodTint(mood)
+    // Only tinted while a mood is active; default Home shows the shell's dark glow (review 2.1, owner 5 Dec).
     val fronts = remember(mood) { mutableStateMapOf<Any, String?>() }
-    val lookedAt by remember(list, fronts) { derivedStateOf { val line = list.layoutInfo.viewportEndOffset * LOOK; list.layoutInfo.visibleItemsInfo.lastOrNull { it.offset < line && fronts[it.key] != null }?.key } }
+    val lookedAt by remember(list, fronts, tinted) { derivedStateOf { if (!tinted) null else { val line = list.layoutInfo.viewportEndOffset * LOOK; list.layoutInfo.visibleItemsInfo.lastOrNull { it.offset < line && fronts[it.key] != null }?.key } } }
     LaunchedEffect(speed) { fronts["speed_dial"] = speed.firstOrNull()?.artworkUrl; if (all && feedReady) SpeedDialWidgets.shown(context, speed, pinnedKeys) }
-    val cover = lookedAt?.let { fronts[it] } ?: fronts["speed_dial"]
-    val tone = rememberPageTone(cover)
+    val cover = if (tinted) lookedAt?.let { fronts[it] } ?: fronts["speed_dial"] else null
+    val tone = if (tinted) rememberPageTone(cover) else null
+    val moodFallback = remember(mood) { if (tinted) moodColour(mood) else Color.Transparent }
     val playingId by remember(playback) { derivedStateOf { playback.state.mediaId.removePrefix("yt:") } }
     val playing by remember(playback) { derivedStateOf { playback.state.playing } }
     var choosing by remember { mutableStateOf(false) }
@@ -110,7 +115,10 @@ internal fun homeGreeting(hour: Int, name: String?): String {
     val pull = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = refreshing, state = pull,
         onRefresh = { uiHaptic(); refreshing = true; provider.feedCache.invalidate(provider.feedKey("home:$mood")); refresh++ },
-        modifier = Modifier.fillMaxSize().drawBehind { drawRect(if (cover == null) RiffSearch.ground else tone.value); drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .3f)))) }.testTag("home_pull_refresh"),
+        modifier = Modifier.fillMaxSize().then(if (tinted) Modifier.drawBehind {
+            drawRect(if (cover == null) moodFallback else tone!!.value)
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .3f))))
+        } else Modifier).testTag("home_pull_refresh"),
         indicator = { PullToRefreshDefaults.Indicator(state = pull, isRefreshing = refreshing, color = Pink, modifier = Modifier.align(Alignment.TopCenter).padding(top = status)) }) {
         LazyColumn(Modifier.fillMaxSize().testTag("home_list"), state = list, contentPadding = PaddingValues(top = status + RiffSpace.tight, bottom = bottom + RiffSpace.block)) {
             item(key = "home_heading", contentType = "home_heading") { HomeTop(mood, provider.homeMoods.isNotEmpty(), { uiHaptic(); if (all) choosing = true else model.homeMood = "" }, profile, { uiHaptic(); model.push(Route.Settings()) }) }
