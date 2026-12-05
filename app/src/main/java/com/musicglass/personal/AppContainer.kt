@@ -167,6 +167,12 @@ internal class AppContainer(context: Context, val runtime: RuntimeDependencies =
         EncoreGenres(libraryState, runtime.httpCalls, runtime.clocks::wallTimeMillis, enabled = { encoreGenresOn(app) },
             unmetered = { !MeteredNetwork.metered(app) })
     }
+    /** Opt-in animated cover lookup and bounded disk/memory cache. */
+    val animatedArtwork: AnimatedArtworkRepository by lazy {
+        AnimatedArtworkRepository(app, runtime).also { repo ->
+            AnimatedArtworkCache.onCleared = repo::clearMemory
+        }
+    }
     val snapshots: PlaybackSnapshotRepository by lazy {
         PlaybackSnapshotRepository(libraryState, epochs, runtime.clocks::wallTimeMillis,
             File(app.filesDir, "unassigned/playback-snapshot-rejected.json"), eventLog::append)
