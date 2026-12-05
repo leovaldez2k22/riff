@@ -112,5 +112,4 @@ internal object Edition : EditionFeatures {
     override val hasQrScanner: Boolean = true
     @androidx.compose.runtime.Composable
     override fun QrScannerView(modifier: androidx.compose.ui.Modifier, onCode: (String) -> Unit) = BlendScan(modifier, onCode)
-    override suspend fun detectFaces(bitmap: android.graphics.Bitmap) = detectFacesMlKit(bitmap)
 }
