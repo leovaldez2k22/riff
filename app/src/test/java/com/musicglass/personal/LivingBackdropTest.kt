@@ -21,17 +21,17 @@ class LivingBackdropTest {
     @Test fun preferencesHaveExpectedDefaultsAndExportOnlyLivingBackdrop() {
         context.getSharedPreferences("accessibility_display", Context.MODE_PRIVATE).edit().clear().commit()
         val settings = AccessibilitySettings(context)
-        assertTrue("Living backdrop defaults on (zero network)", settings.livingBackdrop)
-        assertFalse("Animated covers is opt-in (default off)", settings.animatedCovers)
-        assertTrue("Wi-Fi only defaults on", settings.animatedCoversWifiOnly)
+        assertFalse("Living backdrop defaults off", settings.livingBackdrop)
+        assertTrue("Animated covers defaults on", settings.animatedCovers)
+        assertFalse("Wi-Fi only defaults off", settings.animatedCoversWifiOnly)
 
-        settings.updateLivingBackdrop(false)
-        settings.updateAnimatedCovers(true)
-        settings.updateAnimatedCoversWifiOnly(false)
+        settings.updateLivingBackdrop(true)
+        settings.updateAnimatedCovers(false)
+        settings.updateAnimatedCoversWifiOnly(true)
         val reloaded = AccessibilitySettings(context)
-        assertFalse(reloaded.livingBackdrop)
-        assertTrue(reloaded.animatedCovers)
-        assertFalse(reloaded.animatedCoversWifiOnly)
+        assertTrue(reloaded.livingBackdrop)
+        assertFalse(reloaded.animatedCovers)
+        assertTrue(reloaded.animatedCoversWifiOnly)
 
         // Verify LocalDataTransfer exports living_backdrop ONLY, never animated_covers or animated_covers_wifi_only.
         val now = 1_760_000_000_000L
