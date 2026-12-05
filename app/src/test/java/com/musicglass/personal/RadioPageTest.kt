@@ -129,5 +129,10 @@ class RadioPageTest {
     @Test fun aSongFromElsewhereOpensItsOwnRoomFirst() {
         room(playing.copy(mediaId = "yt:zzzzzzzzzzz", title = "Other radio")); compose.onAllNodesWithText("Other radio").onFirst().assertIsDisplayed()
     }
+    @Test fun listenDriftRunsSeventyFivePercentSlower() {
+        assertEquals(0.0425f, RADIO_DRIFT_SPEED, 1e-6f)
+        assertEquals(0.0425f, advanceDriftPhase(0f, 1_000_000_000L), 1e-6f)
+        assertEquals(1.0f + 0.0425f * 2.5f, advanceDriftPhase(1.0f, 2_500_000_000L), 1e-6f)
+    }
 }
 private const val FIRST_WAIT_MS = 120_000L
