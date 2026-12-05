@@ -1,0 +1,110 @@
+# Plan: the owner's review of 0.46.0, 5 December 2026
+
+How to build [the owner's review list](owner-review-0.46.0-2026-12-05.md) on the local branch `phone-0.46.0`. **This is a plan only. Nothing is built until the owner says to start.** Item numbers are the review list's numbers. 1.7 is dropped (the season stays 1 December to 31 January).
+
+## Rules for every phase
+
+- Shared code goes in `app/src/main`; Plus-only code goes in `app/src/plus`. Text goes in `strings.xml`. Sizes go in `DesignTokens.kt` / `PageTokens.kt`. No file may pass 700 lines.
+- Write the test first where the behaviour can be tested: a failing Robolectric or Compose test, then the fix.
+- Screenshot each changed screen at 393 × 873 (and 873 × 393 for the full-screen player). Run the focused tests on Riff and Riff+.
+- Run `python scripts/quality/static_checks.py` before each commit. Make one commit per item, or per small group of items.
+- Run focused checks only between phases. Run one full PR lane (`python scripts/quality/verify.py --lane pr`) and the emulator lanes (API 30 and 36) at the end.
+- Use the debug app on the phone only (`com.musicglass.personal.debug`). Never touch the real Riff. Keep the volume guard off when the owner may be awake. Push, tag, sign and release only on the owner's word.
+- Do not change the speed dial, and do not bring back rejected designs. Album and playlist pages change only as far as 7.1 asks.
+- Log every item in section 9 of this file (what changed, what was checked, what was not).
+
+## Phase A: quick fixes (one sitting)
+
+| # | What | Where | Check |
+|---|---|---|---|
+| 1.2 | New card text. Proposed: "Your 2026, ready to play". The owner picks or rewrites it before the commit. | `strings.xml:1109` `toybox_card_text`, which also feeds the notification (`EncoreRecap.kt:90`) | Home and Encore card screenshots; the notification text in its unit test |
+| 2.3 | Artist names and play counts in secondary grey (the theme's existing secondary text colour, no new colour) | Home shelves: `HomeShelves.kt` subtitle lines | Screenshot; contrast at least 4.5 : 1 on the dark glow |
+| 4.4 | Drift 75 % slower: `DRIFT_SPEED` from 0.17 to 0.0425 | `RadioRoom.kt:177` | Unit test on the constant's use; the frame-time check from the overnight Radio speed test |
+| 5.1 | A tap on an artist's name opens the artist page | Search results and recent cards (`SearchResults.kt`, `SearchBest.kt`, `SearchRecent.kt`); use the `artistId` the card already carries | Compose test: tap the name, the artist route opens; with no `artistId`, run a search for the name, as other pages do |
+| 2.4 | A "Home" title at the top. The greeting and the moods button move down under it. | `HomePage.kt:159-160`; title style as the other pages' titles | Screenshot; 200 % text at 360 × 640 does not overlap; the moods button stays at least 48 dp |
+
+## Phase B: bugs to reproduce first
+
+| # | What | How |
+|---|---|---|
+| 1.1 | Placeholder numbers in Wrapped | First check whether the owner saw the **sample year** (debug build, switched on). Then sign in on the debug app (the owner's step) or use a recorded history fixture: the story must wait for the year to be built. Today the page is handed its data when it opens; if the data can arrive late, show the loading screen until it does, never the sample. Test: a fake slow provider, so no sample numbers reach the page. |
+| 1.3 | Tap to advance fails on some cards | `assets/toybox/hand.js:3`: the pointerdown handler. Suspects: scenes whose objects catch the tap (drag toys), and `e.target.closest("button")`. Rule to build: a short tap (under 250 ms, under 10 px of travel) in the right two thirds goes forward, in the left third goes back, on every scene. Toys still get drags and holds. Test it in the page's own test harness over all 212 scenes. |
+| 1.5 | Share before the assets have loaded | Today `share` runs once the page says it has drawn. Wait for `document.fonts.ready`, every `<img>`'s `decode()`, and two animation frames, then take the picture. Add a 3 s cap so Share never hangs. |
+| 2.1 | Home background back to the dark glow | Remove the cover-tone colour from Home (`HomePage.kt` and `pageTone` use; the doc line 46 changes too). Keep cover colour only where a setting asks for it, or on pages built on one album's art. Moods keep their own colour if the owner confirms (question 3). |
+| 5.3 | Search background back to the default | Same as 2.1, in `SearchPage.kt`. |
+
+## Phase C: the full-screen video player (3.1, 4.2, with 3.4, 4.1, 4.3)
+
+Build it as on [the agreed canvas](https://claude.ai/artifact/HSP5huBBEz9uj4ibN9DbCJ) and the spec under "Designs agreed" in the review list. One shared player for Podcasts and Radio.
+
+1. **The screen.** A new `FullScreenPlayer.kt` (and helpers so each file stays under 700 lines), landscape, edge to edge, system bars hidden. It is opened by the existing Fullscreen buttons (`EpisodePlayer.kt:153`, `RoomControls.kt:88`). Leave by drag down, by the button, or by Back.
+2. **Controls layer.** Tap to show; hide after 3 s of playing. Top: back, title and show, the output pill, volume and settings. Middle: −15 / play-pause / +30. Bottom: times, chapter, speed, chapters, lock, leave.
+3. **Timeline.** In Riff pink: played #ff4f8b, loaded at 55 %, the rest at 28 %; chapters as gaps. Holding it shows a thicker bar, the film frame (reuse `EpisodeFilm.kt` / `PodcastFilm.kt`), the time and the chapter name, and gives a haptic tick at each chapter.
+4. **Gestures.** Double tap on the left or right third adds 15 s / 30 s per tap, shown as a growing total. A single tap waits about 0.25 s. Drag down to leave; pinch to fill or fit. All gestures are off while locked and while TalkBack is on. Lock: a 3 px line, held to unlock.
+5. **Settings panel.** Quality (Auto down to 144p, at most 480p on mobile data), speed, captions, sleep timer, and sound only (keeps the place).
+6. **Output and volume on the player (3.4, 4.1).** Move them out of the "…" sheet onto the episode player and the radio room, reusing `AudioOutputControls.kt`. The full-screen player uses the same controls.
+7. **Radio (4.2, 4.3).** A LIVE mark in deep pink (#d81b60). The timeline runs only as far back as the station keeps, and forward stops at live. When more than 30 s behind the live edge, beyond the 30 s the station plays behind on purpose (decision 53), show "−m:ss behind live" and a Go live button. Tests: behind by 20 s gives no button, 45 s gives the button, a tap returns to the normal offset.
+
+Tests:
+- Compose tests for show/hide, the double-tap totals, lock, quality on mobile data, and Go live.
+- A device check on the phone in landscape: Watch for one episode and one station, at low volume.
+
+## Phase D: motion
+
+| # | What | How |
+|---|---|---|
+| 3.2, 4.5 | Draggable Listen / Watch pill in liquid glass | `ListenWatch` in `RoomControls.kt:99`. It pops out on drag (scale 1.08 with the Kyant glass lens), follows the finger with a spring, morphs its corner radius, and snaps back to its shape, size and colour on release. A drag past half the pill switches Listen/Watch. Android 11 gets solid glass, as elsewhere. It must stay usable with TalkBack (a plain toggle). |
+| 3.3 | Shared-element move from the mini player to the episode player | The music player already does this (`NowPlaying.kt`, `RiffApp.kt`, `SharedTransition`). Give the episode's art and title the same keys, and let the mini player open the episode screen through the same shared scope. Check that the music player's transition still passes its tests. |
+| 1.4 | Hold to pause the story | `hand.js`: holding for more than 200 ms without moving pauses the scene's timers and sound (`loop.js`, `sound.js`); release resumes it. A hold must not count as a tap (1.3). Toys that use holds keep them, so this pause applies only on empty space. |
+| 6.3 | Large artist name crossfades into a sticky title | `ArtistPage.kt`, `ArtistBar` (line 148) already takes a `shown` value. Crossfade the large name out as the small title fades in, over a gradient from the page tone to transparent. |
+
+## Phase E: Search and artist page
+
+| # | What | How |
+|---|---|---|
+| 5.2 | Smaller search field and tags | `SearchDock.kt`; new token sizes in `PageTokens.kt`. Touch targets stay at least 48 dp. |
+| 5.4 | A tag scrolls to its row | `SearchPage.kt`: the tags scroll the list to the row's key (`animateScrollToItem`), as the Radio building does. "See all" stays on the row itself. |
+| 5.5 | Smaller recent artist cards | `SearchRecent.kt`; new token size. |
+| 6.1 | Smooth colour bars | The top songs' colour bars (`ArtistSongs.kt`; confirm the exact drawing site first): draw them with anti-aliased `drawRoundRect` and a vertical gradient instead of the stepped fill. Screenshot at 3× zoom. |
+| 6.2 | A video thumbnail plays the video | Artist page videos open the Watch player (the episode / room Watch path), not sound alone. A music video that is also a song keeps Play as a song in its "…" sheet. |
+| 6.4 | Face-aware crop | Find faces in the artist picture with ML Kit face detection. It would add size to Riff, so ask first (question 4). The alternative without a library is Android's built-in `android.media.FaceDetector` (in the platform, no size cost). Crop to the box around all faces, plus a margin, and fall back to the top centre. Cache the crop per picture. Test: a group photo fixture keeps every face. |
+
+## Phase F: everywhere
+
+| # | What | How |
+|---|---|---|
+| 7.1 | Song length and plays on album and playlist pages | `ImmersiveCollection.kt` (`ImmersiveCollectionDetail`): add length and plays to each row, and nothing else on those pages. Lengths come from the track data. Plays are the user's own plays from Riff's history, or YouTube's view count (question 5). Check the file stays under 700 lines. |
+| 2.2 | Fonts 10–15 % smaller | Type scale in `DesignTokens.kt` (`RiffText`, `RiffSearch` and others), scaled by 0.88. This touches every page, so it comes last: fresh screenshots of every page, the 200 % text sweep, and the update of every screenshot test's golden image. |
+| 1.6 | The top song plays during the story | Plus a new owner check (question 1). Stream a 30–45 s part of the top song through the app's own player while the story is open, with audio focus. Toybox's own sound stays as the fallback when offline or on a failure. Sound-only stream; do not count it as a play in history. Stop it on leave, on pause (1.4) and on Share. |
+
+## Phase G: finish
+
+1. Run the full PR lane, plus the emulator lanes API 30 and 36 for both editions.
+2. Run the size check: Riff stays within +2 MiB of phase 0 (10.4 MiB) unless the owner says otherwise.
+3. Install the debug build on the phone (sample year on, as now). Send the owner a short list of what to look at.
+4. Do not push, tag or sign.
+
+## Questions for the owner (before the phase that needs each one)
+
+1. **1.6:** may the story stream the song on mobile data? Should it count as a play?
+2. **1.2:** is "Your 2026, ready to play" the text, or another?
+3. **2.1:** may moods still colour Home while one is chosen, or should Home always be the dark glow?
+4. **6.4:** use the platform face finder (no size cost, less accurate), or ML Kit (better, larger Riff)?
+5. **7.1:** "total plays": your own plays in Riff, or YouTube's play count?
+6. **2.2:** scale every text style, or only body and titles (leaving the Toybox and Encore display type as it is)?
+
+## Order and size
+
+| Phase | Items | Estimate |
+|---|---|---|
+| A | 1.2, 2.3, 4.4, 5.1, 2.4 | a few hours |
+| B | 1.1, 1.3, 1.5, 2.1, 5.3 | half a day |
+| C | 3.1, 4.2, 3.4, 4.1, 4.3 | two days |
+| D | 3.2, 4.5, 3.3, 1.4, 6.3 | a day |
+| E | 5.2, 5.4, 5.5, 6.1, 6.2, 6.4 | a day |
+| F | 7.1, 2.2, 1.6 | a day |
+| G | lane, sizes, phone | half a day |
+
+## 9. Log
+
+(Empty: nothing built yet.)

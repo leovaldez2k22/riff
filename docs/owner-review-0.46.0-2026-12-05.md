@@ -84,3 +84,7 @@ Canvas: https://claude.ai/artifact/HSP5huBBEz9uj4ibN9DbCJ (six landscape screens
 - Drag down: back to the episode player. Pinch: fill or fit.
 - Lock: touches are ignored until the lock is held. With the controls hidden only a 3 px progress line stays.
 - Radio: a LIVE mark (deep pink, for contrast), the timeline only as far back as the station keeps, forward stops at live; "−4:12 behind live" and a white Go live button with a pink dot when more than 30 s behind.
+
+## Plan
+
+The build plan for this list is [review-fixes-plan-0.46.0-2026-12-05.md](review-fixes-plan-0.46.0-2026-12-05.md) (written 5 Dec, not started).
