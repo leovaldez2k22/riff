@@ -87,6 +87,7 @@ internal class ExoToyboxAudioEngine(context: Context) : ToyboxAudioEngine {
         player = exo
     }
 
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     override fun play(stream: ProviderStream, startMs: Long, endMs: Long, onError: () -> Unit) {
         onErrorCallback = onError
         val exo = ensurePlayer()
