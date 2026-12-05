@@ -166,8 +166,9 @@ private const val LEAVING = .35f; private const val WAITING = .62f; private cons
         val top = if (full) (maxHeight - high) / 2 else ((maxHeight - high) * ABOVE)
         SideEffect { most = with(density) { ((wide - maxWidth) / 2).toPx() }.coerceAtLeast(0f) }
         Box(Modifier.align(Alignment.TopCenter).offset(y = top).wrapContentWidth(unbounded = true).requiredSize(wide, high).graphicsLayer { translationX = look.coerceIn(-most, most) }) {
-            AsyncImage(large, station.title, contentScale = ContentScale.Crop, onError = { if (large != station.middle) large = station.middle }, modifier = Modifier.fillMaxSize())
-            if (here && ready && watch && playback.state.video && playback.state.mediaId == "yt:" + station.id) NativeSongVideo(playback, Modifier.fillMaxSize())
+            val moves = here && ready && watch && playback.state.video && playback.state.mediaId == "yt:" + station.id
+            if (moves) NativeSongVideo(playback, Modifier.fillMaxSize())
+            if (!pictureCame(playback, station.id, moves)) AsyncImage(large, station.title, contentScale = ContentScale.Crop, onError = { if (large != station.middle) large = station.middle }, modifier = Modifier.fillMaxSize())
         }
         Spacer(Modifier.fillMaxSize().drawBehind { if (!full && shade > 0f) drawRect(RiffRadio.night.copy(alpha = shade)) })
     }

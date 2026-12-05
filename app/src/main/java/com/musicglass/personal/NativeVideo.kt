@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.flow.first
 
 @Composable internal fun NativeSongVideo(playback:PlaybackGateway,modifier:Modifier) {
     val context=LocalContext.current
@@ -21,4 +22,11 @@ import androidx.compose.ui.platform.LocalContext
         val width=minOf(maxWidth,maxHeight*ratio)
         AndroidView(factory={surface.also(playback::attachVideo)},modifier=Modifier.size(width,width/ratio),update={playback.attachVideo(it)})
     }
+}
+
+/** Whether the moving picture of [id] is there to be seen. Until then its still lies over the black of an empty surface. */
+@Composable internal fun pictureCame(playback: PlaybackGateway, id: String, moves: Boolean): Boolean {
+    var came by remember(id, moves) { mutableStateOf(false) }
+    if (moves && !came) LaunchedEffect(id) { snapshotFlow { playback.state.playing }.first { it }; came = true }
+    return moves && came
 }
