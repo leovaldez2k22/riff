@@ -112,4 +112,6 @@ internal object Edition : EditionFeatures {
     override val hasQrScanner: Boolean = true
     @androidx.compose.runtime.Composable
     override fun QrScannerView(modifier: androidx.compose.ui.Modifier, onCode: (String) -> Unit) = BlendScan(modifier, onCode)
+    @androidx.compose.runtime.Composable
+    override fun rememberArtworkPulse(active: Boolean, remote: Boolean): () -> Float = rememberPlusArtworkPulse(active, remote)
 }

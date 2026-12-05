@@ -24,12 +24,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.MotionPhotosAuto
 import androidx.compose.material.icons.rounded.MotionPhotosOff
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.ShuffleOn
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -287,6 +290,22 @@ import kotlin.math.sin
                 GlassSampleTile()
             },
             { BackgroundTile(preferences) },
+            {
+                BentoTile(Modifier.fillMaxWidth()) {
+                    SettingsToggleRow(string(R.string.living_backdrop), preferences.livingBackdrop, preferences::updateLivingBackdrop,
+                        Icons.Rounded.AutoAwesome, "settings_living_backdrop", string(R.string.living_backdrop_help))
+                    SettingsDivider()
+                    SettingsToggleRow(string(R.string.animated_covers), preferences.animatedCovers, preferences::updateAnimatedCovers,
+                        Icons.Rounded.MotionPhotosAuto, "settings_animated_covers", string(R.string.animated_covers_help))
+                    AnimatedVisibility(preferences.animatedCovers, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                        Column {
+                            SettingsDivider()
+                            SettingsToggleRow(string(R.string.animated_covers_wifi_only), preferences.animatedCoversWifiOnly, preferences::updateAnimatedCoversWifiOnly,
+                                Icons.Rounded.Wifi, "settings_animated_covers_wifi", string(R.string.animated_covers_wifi_only_help))
+                        }
+                    }
+                }
+            },
             {
                 BentoSlider(string(R.string.glass_intensity), "${(preferences.glassIntensity * 100).toInt()}%", Icons.Rounded.Opacity) {
                     CapsuleSlider(preferences.glassIntensity, preferences::updateGlassIntensity, valueRange = 0f..1.5f,

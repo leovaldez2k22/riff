@@ -46,15 +46,31 @@ import kotlin.math.sqrt
 /** The last [VisualizerTap.SIZE] mono samples, written by the audio thread, read by the bars' worker. */
 internal object VisualizerTap {
     const val SIZE = 2048
-    /** Null while no visualizer is shown: then the audio thread does nothing more than read this field. */
+    /** Null while no reader holds the tap: then the audio thread does nothing more than read this field. */
     @Volatile private var ring: FloatArray? = null
+    @Volatile private var readers = 0
     @Volatile var sampleRate = 48_000; private set
     /** How many samples were ever written; a reader that sees the same count twice knows nothing new came. */
     @Volatile var written = 0L; private set
 
     val active get() = ring != null
-    fun start() { if (ring == null) { ring = FloatArray(SIZE); written = 0 } }
-    fun stop() { ring = null; written = 0 }
+    /** Acquires the tap (ref-counted so VisualizerStrip and ArtworkPulse never cancel each other). */
+    @Synchronized fun acquire() {
+        if (readers++ == 0) {
+            ring = FloatArray(SIZE)
+            written = 0
+        }
+    }
+    /** Releases one tap reader; clears the ring only once the last reader lets go. */
+    @Synchronized fun release() {
+        if (readers <= 0) return
+        if (--readers == 0) {
+            ring = null
+            written = 0
+        }
+    }
+    fun start() = acquire()
+    fun stop() = release()
 
     /** Called by the audio thread with what it has just output; [pcm] is read from its position to its limit, not moved. */
     fun feed(pcm: ByteBuffer, channels: Int, rate: Int) {

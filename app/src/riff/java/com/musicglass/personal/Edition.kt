@@ -48,4 +48,6 @@ internal object Edition : EditionFeatures {
     override fun QueueOrderAction(playback: PlaybackGateway) = Unit
     override fun hasBeatModel(context: Context) = BeatModel.present(context)
     override fun beatAnalysis(context: Context) = BeatModel.get(context)
+    @androidx.compose.runtime.Composable
+    override fun rememberArtworkPulse(active: Boolean, remote: Boolean): () -> Float = { 0f }
 }
