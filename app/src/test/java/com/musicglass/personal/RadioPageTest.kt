@@ -38,7 +38,8 @@ class RadioPageTest {
             val scope = rememberCoroutineScope(); rooms = remember { RadioRooms(scope) }
             CompositionLocalProvider(LocalRadioRooms provides rooms) { Box(Modifier.fillMaxSize()) { RadioPage(model, 100.dp, world.provider, player.gateway, { notices += it }, hour = 22) } } } } }
     }
-    private fun until(tag: String) { compose.waitUntil(WAIT_MS) { compose.mainClock.advanceTimeByFrame(); compose.count(tag) > 0 }; repeat(5) { compose.mainClock.advanceTimeByFrame() } }
+    // The first test in a fresh Riff+ test process waits about 27 s for it to start, whichever test it is; a busy lane adds to that.
+    private fun until(tag: String) { compose.waitUntil(FIRST_WAIT_MS) { compose.mainClock.advanceTimeByFrame(); compose.count(tag) > 0 }; repeat(5) { compose.mainClock.advanceTimeByFrame() } }
     private val lofi = page(live("aaaaaaaaaaa", "lofi hip hop radio", "12K"), live("bbbbbbbbbbb", "synthwave radio", "300"))
 
     @Test fun eachStationHasAWindowOnTheFloorItsTitleNames() {
@@ -129,3 +130,4 @@ class RadioPageTest {
         room(playing.copy(mediaId = "yt:zzzzzzzzzzz", title = "Other radio")); compose.onAllNodesWithText("Other radio").onFirst().assertIsDisplayed()
     }
 }
+private const val FIRST_WAIT_MS = 120_000L
