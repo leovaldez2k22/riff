@@ -2,6 +2,9 @@ package com.musicglass.personal
 
 import android.content.Context
 import android.os.StatFs
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSink
@@ -11,6 +14,8 @@ import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import okhttp3.OkHttpClient
 import java.io.File
 import java.io.IOException
@@ -18,6 +23,9 @@ import java.io.IOException
 internal const val ANIMATED_ARTWORK_DIR = "animated-artwork-v1"
 internal const val ANIMATED_ARTWORK_URLS_FILE = "animated-artwork-urls-v1.tsv"
 internal const val ANIMATED_ARTWORK_MAX_BYTES = 150L * 1024 * 1024
+
+private const val MAX_ANIMATED_VIDEO_SIZE = 1280
+private const val MAX_ANIMATED_VIDEO_FPS = 30
 
 private const val MAX_URL_INDEX_ROWS = 512
 private const val URL_INDEX_TTL_MS = 14L * 86_400_000L
@@ -263,3 +271,25 @@ internal class FreeFloorDataSink(
         }
     }
 }
+
+/**
+ * Silent, audio-focus-free ExoPlayer capped to 1280p @ 30 fps with audio tracks disabled.
+ * Never steals or ducks Riff's main playback session.
+ */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal fun newAnimatedCoverPlayer(
+    context: Context,
+    dataSourceFactory: DataSource.Factory,
+): ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+    .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+    .build()
+    .apply {
+        volume = 0f
+        setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus = */ false)
+        repeatMode = Player.REPEAT_MODE_ONE
+        trackSelectionParameters = trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+            .setMaxVideoSize(MAX_ANIMATED_VIDEO_SIZE, MAX_ANIMATED_VIDEO_SIZE)
+            .setMaxVideoFrameRate(MAX_ANIMATED_VIDEO_FPS)
+            .build()
+    }
