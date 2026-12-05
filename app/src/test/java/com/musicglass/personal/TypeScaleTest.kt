@@ -39,4 +39,23 @@ class TypeScaleTest {
         assertEquals(-.9f * RIFF_TYPE_SCALE, RiffText.largeTitle.letterSpacing.value, .01f)
         assertEquals(34f * RIFF_TYPE_SCALE, RiffText.largeTitle.fontSize.value, .01f)
     }
+
+    @Test fun globalTypographyUsesBundledSfProDisplayOtfFonts() {
+        val required = listOf(
+            "sf_pro_display_regular.otf",
+            "sf_pro_display_medium.otf",
+            "sf_pro_display_bold.otf",
+            "sf_pro_display_semibold_italic.otf",
+        )
+        required.forEach { name ->
+            val file = File("src/main/res/font/$name")
+            assertTrue("Missing $name", file.isFile && file.length() > 100_000)
+            val magic = String(file.readBytes().copyOf(4))
+            assertEquals("Expected OpenType CFF header for $name", "OTTO", magic)
+        }
+        assertEquals(SfProDisplayFamily, InterFamily)
+        assertEquals(SfProDisplayFamily, InterDisplayFamily)
+        assertEquals(SfProDisplayFamily, GlassTypography.bodyLarge.fontFamily)
+        assertEquals(SfProDisplayFamily, GlassTypography.displayLarge.fontFamily)
+    }
 }
