@@ -154,9 +154,9 @@ internal object RiffSearch {
     val widest = 600.dp
     val low = 480.dp
     val bestWide = 220.dp
-    val row = 68.dp
-    val cover = 58.dp
-    val coverCorner = 10.dp
+    val row = 60.dp
+    val cover = 46.dp
+    val coverCorner = 8.dp
     val tile = 216.dp
     val tileRound = 150.dp
     val tileWide = 300.dp
@@ -179,8 +179,8 @@ internal object RiffSearch {
     val tagText = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp.scaled(), lineHeight = 17.sp.scaled(), fontWeight = FontWeight.SemiBold)
     val bestSmall = TextStyle(fontFamily = InterDisplayFamily, fontSize = 27.sp.scaled(), lineHeight = 29.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp.scaled())
     val bestLarge = TextStyle(fontFamily = InterDisplayFamily, fontSize = 36.sp.scaled(), lineHeight = 38.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp.scaled())
-    val name = TextStyle(fontFamily = InterFamily, fontSize = 17.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.25).sp.scaled())
-    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.scaled(), lineHeight = 19.sp.scaled(), fontFeatureSettings = RiffText.TABULAR)
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp.scaled(), lineHeight = 19.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.25).sp.scaled())
+    val line = TextStyle(fontFamily = InterFamily, fontSize = 13.sp.scaled(), lineHeight = 17.sp.scaled(), fontFeatureSettings = RiffText.TABULAR)
     val words = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp.scaled(), lineHeight = 35.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled())
 }
 

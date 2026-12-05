@@ -80,7 +80,7 @@ internal fun searchByName(cards: List<ProviderHomeCard>): List<ProviderHomeCard>
 /** "Adele · 25"; the album is left out where it only repeats the song. The length has a place of its own. */
 internal fun songLine(card: ProviderHomeCard): String = listOfNotNull(playerArtistLabel(card.subtitle).takeIf(String::isNotBlank), fromOf(card)).joinToString(" · ")
 /** Where a song is from, or how often it was played: an answer for every kind often names no album. */
-private fun fromOf(card: ProviderHomeCard) = albumOf(card) ?: card.facts?.takeIf { it.number != null }?.count
+private fun fromOf(card: ProviderHomeCard) = albumOf(card) ?: card.facts?.count?.trim()?.takeIf(String::isNotEmpty)
 private fun albumOf(card: ProviderHomeCard) = card.album.takeIf { it.isNotBlank() && nameKey(it) != nameKey(card.title) }
 /** Under a song that shares its name, whose artist stands above: "Live · 25". */
 internal fun sameNameLine(card: ProviderHomeCard): String = listOfNotNull(versionOf(card.title), fromOf(card)).joinToString(" · ")
@@ -139,7 +139,8 @@ internal fun splitArtistSegment(text: String, artistName: String): Triple<String
     val nameIsArtist = onArtist != null && artistName.isNotBlank() && name == artistName
     Row(modifier.fillMaxWidth().then(if (dim) Modifier.alpha(STALE) else Modifier).padding(end = RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
         val bottomPad = if (onArtist != null) RiffSpace.rowGap else RiffSpace.tight
-        Row(Modifier.weight(1f).cardPeek(card, RiffArtist.songCorner, onOpen).heightIn(min = RiffSearch.row).padding(start = RiffArtist.edge, top = RiffSpace.tight, bottom = bottomPad).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}"),
+        val topPad = if (onArtist != null) RiffSpace.progressLine else RiffSpace.tight
+        Row(Modifier.weight(1f).cardPeek(card, RiffArtist.songCorner, onOpen).heightIn(min = RiffSearch.row).padding(start = RiffArtist.edge, top = topPad, bottom = bottomPad).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap)) {
             Box(Modifier.size(RiffSearch.cover).onGloballyPositioned { place[0] = it.boundsInWindow() }.clip(RoundedCornerShape(RiffSearch.coverCorner)).background(PageColour.slot), contentAlignment = Alignment.Center) {
                 FieldCover(card.artworkUrl, card.key())
