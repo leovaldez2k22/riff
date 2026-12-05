@@ -116,11 +116,11 @@ flowchart TD
 
 | Stage | Status | Notes / Verification |
 |---|---|---|
-| **Step 0 — Context & Plan Sync** | Done | Re-read all live post-0.46.0 anchors and copied plan to `docs/animated-artwork-plan.md`. |
-| **Part A — Bug Fixes** | Pending | To be executed first in isolated commits before Stage 1. |
-| **Stage 1 — Prefs, Toggles, Pulse Seam** | Pending | — |
-| **Stage 2 — Living Backdrop** | Pending | — |
-| **Stage 3 — Models & Providers** | Pending | — |
-| **Stage 4 — Disk Cache, Repo & Storage UI** | Pending | — |
-| **Stage 5 — Silent Hero Video Player & Wiring** | Pending | — |
-| **Stage 6 — Docs & Dual-Edition PR Verification** | Pending | — |
+| **Step 0 — Context & Plan Sync** | Done | Re-read all live post-0.46.0 anchors and copied plan to `docs/animated-artwork-plan.md` (`b5b2ff89`). |
+| **Part A — Bug Fixes (1.1–4.2)** | Done | All 14 bug fixes implemented in isolated commits (`e2d95348`..`f57d8628`), verified with focused dual-edition tests and `static_checks.py` (0 findings). |
+| **Stage 1 — Prefs, Toggles, Pulse Seam** | Done | `AccessibilitySettings.kt`, `LocalDataTransfer.kt`, `SettingsSound.kt`, `strings.xml`, ref-counted `VisualizerTap`, `ArtworkPulse.kt` (`PEAK_FLOOR = 0.08f`), `Edition.rememberArtworkPulse` (`d048b5ec`). Verified via `SettingsPagesTest`, `EditionAudioTest`, `ArtworkPulseTest` on `riff` & `plus`. |
+| **Stage 2 — Living Backdrop** | Done | `LivingBackdrop.kt` (API 33+ AGSL `RuntimeShader` + API 30–32 zero-allocation radial Lissajous fallback), `PlayerBackdrop.kt` quadrant anchors, `NowPlaying.kt` wiring (`9fd63ff8`). Verified via `LivingBackdropTest` on `riff` & `plus`. |
+| **Stage 3 — Models & Providers** | Done | `AnimatedArtworkModels.kt`, `AnimatedArtworkProviders.kt` (cookie-free HTTPS + redirect allowlist, Apple Music JWT rotation/backoff, TIDAL UUID expansion), `DiagnosticEvent.kt` host classes (`76718732`). Verified via `AnimatedArtworkModelsTest`, `AnimatedArtworkProvidersTest`, `DiagnosticEventTest` on `riff` & `plus`. |
+| **Stage 4 — Disk Cache, Repo & Storage UI** | Done | `AnimatedArtworkCache.kt` (150 MiB `SimpleCache`, 2 GiB `FreeFloorDataSink`, TSV URL index), `AnimatedArtworkRepository.kt` (350 ms settle, provisional album-less miss upgrade, Data Saver & Wi-Fi-only gates, offline cached playback), `AppContainer.kt`, `StorageScreen.kt`, `LocalDataController.kt` (`97f0f0ed`). Verified via `AnimatedArtworkRepositoryTest`, `StorageScreenTest` on `riff` & `plus`. |
+| **Stage 5 — Silent Hero Video Player & Wiring** | Done | `AnimatedArtworkPlayer.kt` (`HeroArtwork`, `FadingVideoFrame`, API 31+ `RenderEffect` / API 30 `saveLayer`, orphan `SurfaceTexture` teardown), `newAnimatedCoverPlayer` placed in `AnimatedArtworkCache.kt` to satisfy screen-file direction check, wired in `NowPlaying.kt` (`38eb44cc`). Verified via `AnimatedArtworkPlayerTest`, `LivingBackdropTest` on `riff` & `plus`. |
+| **Stage 6 — Docs & Dual-Edition PR Verification** | Docs done; PR lane deferred | Updated `docs/privacy.md`, `docs/features.md`, `docs/animated-artwork-plan.md`; verified zero new third-party dependencies and `static_checks.py` (0 findings). Full `verify.py --lane pr` deferred at owner request to test Riff+ Debug APK first. |
