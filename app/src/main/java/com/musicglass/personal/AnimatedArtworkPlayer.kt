@@ -164,12 +164,8 @@ internal fun HeroArtwork(
     DisposableEffect(Unit) { onDispose { onVideoAlphaChanged(0f) } }
 
     Box(modifier) {
-        PlayerArtwork(
-            url = artworkUrl,
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (1f - videoAlpha).coerceIn(0f, 1f) },
-            blend = blend,
-        )
         if (!failedAll) {
+            // Keep TextureView underneath at alpha=1f so hardware-accelerated SurfaceTexture updates never stall on OEMs.
             AnimatedCoverSurface(
                 cover = activeCover,
                 playing = playing,
@@ -178,12 +174,19 @@ internal fun HeroArtwork(
                 queueOpen = queueOpen,
                 reducedMotion = motion.reduced,
                 blend = blend,
-                videoAlpha = { videoAlpha },
                 onFrameReadyChanged = { frameReady = it },
                 onPermanentFailure = {
                     frameReady = false
                     failedAll = true
                 },
+            )
+        }
+        val staticAlpha = (1f - videoAlpha).coerceIn(0f, 1f)
+        if (staticAlpha > 0.001f) {
+            PlayerArtwork(
+                url = artworkUrl,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = staticAlpha },
+                blend = blend,
             )
         }
     }
@@ -199,7 +202,6 @@ private fun AnimatedCoverSurface(
     queueOpen: Boolean,
     reducedMotion: Boolean,
     blend: () -> Float,
-    videoAlpha: () -> Float,
     onFrameReadyChanged: (Boolean) -> Unit,
     onPermanentFailure: () -> Unit,
 ) {
@@ -313,7 +315,9 @@ private fun AnimatedCoverSurface(
                     }
 
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                        if (firstFrameSeen && surface.timestamp != 0L) {
+                        val ready = firstFrameSeen ||
+                            (holder.player.playbackState == Player.STATE_READY && holder.player.videoSize.width > 0)
+                        if (ready && surface.timestamp != 0L) {
                             onFrameReadyChanged(true)
                         }
                     }
@@ -324,7 +328,7 @@ private fun AnimatedCoverSurface(
             frame.applyCrop(videoWidth, videoHeight)
             frame.updateFade(blend())
         },
-        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = videoAlpha().coerceIn(0f, 1f) },
+        modifier = Modifier.fillMaxSize(),
     )
 }
 

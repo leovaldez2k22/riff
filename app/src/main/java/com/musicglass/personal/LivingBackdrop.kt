@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -33,12 +34,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 internal const val LIVING_BACKDROP_FRAME_MS = 33L
-internal const val LIVING_BACKDROP_ALPHA = .50f
+internal const val LIVING_BACKDROP_ALPHA = .78f
 private const val LIVING_VIDEO_MUTE_THRESHOLD = .99f
 
 /**
- * Averages the 4 quadrants of the [grid] × [grid] [deck] mesh (already [deckTone]-adjusted) into 4 ARGB anchor
- * colours for the Living Backdrop. Zero extra bitmap reads.
+ * Extracts 4 rich quadrant ARGB anchor colours from the [grid] × [grid] [deck] mesh (already [deckTone]-adjusted).
+ * Blends each quadrant's mean with its most chromatic cell so monochrome covers stay monochrome while colourful covers
+ * retain distinct hues across lobes. Zero extra bitmap reads.
  */
 internal fun quadrantAnchors(deck: IntArray, grid: Int = BACKDROP_GRID): IntArray {
     val out = IntArray(4)
@@ -48,19 +50,26 @@ internal fun quadrantAnchors(deck: IntArray, grid: Int = BACKDROP_GRID): IntArra
         return out
     }
     val half = grid / 2
-    fun average(r0: Int, r1: Int, c0: Int, c1: Int): Int {
+    fun representative(r0: Int, r1: Int, c0: Int, c1: Int): Int {
         var r = 0L; var g = 0L; var b = 0L; var n = 0
+        var vivid = deck[r0 * grid + c0]; var bestChroma = -1
         for (row in r0 until r1) for (col in c0 until c1) {
             val p = deck[row * grid + col]
-            r += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; b += p and 0xFF; n++
+            val pr = (p shr 16) and 0xFF; val pg = (p shr 8) and 0xFF; val pb = p and 0xFF
+            r += pr; g += pg; b += pb; n++
+            val chroma = maxOf(pr, pg, pb) - minOf(pr, pg, pb)
+            if (chroma > bestChroma) { bestChroma = chroma; vivid = p }
         }
         val d = n.coerceAtLeast(1)
-        return (0xFF shl 24) or ((r / d).toInt() shl 16) or ((g / d).toInt() shl 8) or (b / d).toInt()
+        val mr = (r / d).toInt(); val mg = (g / d).toInt(); val mb = (b / d).toInt()
+        val vr = (vivid shr 16) and 0xFF; val vg = (vivid shr 8) and 0xFF; val vb = vivid and 0xFF
+        val fr = (mr + vr) / 2; val fg = (mg + vg) / 2; val fb = (mb + vb) / 2
+        return (0xFF shl 24) or (fr shl 16) or (fg shl 8) or fb
     }
-    out[0] = average(0, half, 0, half)
-    out[1] = average(0, half, half, grid)
-    out[2] = average(half, grid, 0, half)
-    out[3] = average(half, grid, half, grid)
+    out[0] = representative(0, half, 0, half)
+    out[1] = representative(0, half, half, grid)
+    out[2] = representative(half, grid, 0, half)
+    out[3] = representative(half, grid, half, grid)
     return out
 }
 
@@ -143,17 +152,23 @@ internal fun rememberLivingBackdropState(
         videoAlpha = if (coveredByVideo) 1f else 0f,
     )
     val pulse = Edition.rememberArtworkPulse(active = active, remote = remote)
-    val state = remember(preferences, motion, videoAlpha, pulse) {
+    val latestPreferences by rememberUpdatedState(preferences)
+    val latestMotion by rememberUpdatedState(motion)
+    val latestPowerSave by rememberUpdatedState(powerSave)
+    val latestVideoAlpha by rememberUpdatedState(videoAlpha)
+    val latestPulse by rememberUpdatedState(pulse)
+    // Keep one stable state instance across recompositions so phase never resets or decouples from the frame loop.
+    val state = remember {
         LivingBackdropState(
-            enabledProvider = { preferences.livingBackdrop },
-            reducedProvider = { motion.reduced },
-            powerSaveProvider = { powerSave },
-            videoAlphaProvider = videoAlpha,
-            pulseProvider = pulse,
+            enabledProvider = { latestPreferences.livingBackdrop },
+            reducedProvider = { latestMotion.reduced },
+            powerSaveProvider = { latestPowerSave },
+            videoAlphaProvider = { latestVideoAlpha() },
+            pulseProvider = { latestPulse() },
         )
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle, active) {
+    LaunchedEffect(lifecycle, active, state) {
         if (!active) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var last = 0L
@@ -237,7 +252,7 @@ internal class LissajousBackdropPainter {
     }
 
     private companion object {
-        val PERIODS = floatArrayOf(17f, 23f, 29f, 37f)
+        val PERIODS = floatArrayOf(9f, 12f, 15f, 19f)
         val PHASE_OFFSETS = floatArrayOf(0f, 1.57f, 3.14f, 4.71f)
         val BASE_X = floatArrayOf(0.28f, 0.72f, 0.30f, 0.70f)
         val BASE_Y = floatArrayOf(0.32f, 0.36f, 0.74f, 0.78f)
@@ -290,17 +305,17 @@ internal const val LIVING_MESH_AGSL = """
 
     half4 main(float2 coord) {
         float2 uv = coord / max(uSize, float2(1.0));
-        float warpX = 0.04 * cos(uv.y * 4.5 + uPhase * 0.25);
-        float warpY = 0.04 * sin(uv.x * 4.0 - uPhase * 0.21);
+        float warpX = 0.075 * cos(uv.y * 4.5 + uPhase * 0.55);
+        float warpY = 0.075 * sin(uv.x * 4.0 - uPhase * 0.47);
         float2 p = uv + float2(warpX, warpY);
 
-        float spread = 1.0 + 0.14 * uPulse;
-        float invR = 3.2 / (spread * spread);
+        float spread = 1.0 + 0.16 * uPulse;
+        float invR = 3.8 / (spread * spread);
 
-        float2 c0 = float2(0.28 + 0.22 * cos(uPhase * 0.37), 0.32 + 0.20 * sin(uPhase * 0.42));
-        float2 c1 = float2(0.72 + 0.22 * cos(uPhase * 0.27 + 1.57), 0.36 + 0.20 * sin(uPhase * 0.24 + 1.57));
-        float2 c2 = float2(0.30 + 0.22 * cos(uPhase * 0.22 + 3.14), 0.74 + 0.20 * sin(uPhase * 0.28 + 3.14));
-        float2 c3 = float2(0.70 + 0.22 * cos(uPhase * 0.17 + 4.71), 0.78 + 0.20 * sin(uPhase * 0.13 + 4.71));
+        float2 c0 = float2(0.28 + 0.28 * cos(uPhase * 0.72), 0.32 + 0.26 * sin(uPhase * 0.81));
+        float2 c1 = float2(0.72 + 0.28 * cos(uPhase * 0.56 + 1.57), 0.36 + 0.26 * sin(uPhase * 0.51 + 1.57));
+        float2 c2 = float2(0.30 + 0.28 * cos(uPhase * 0.48 + 3.14), 0.74 + 0.26 * sin(uPhase * 0.59 + 3.14));
+        float2 c3 = float2(0.70 + 0.28 * cos(uPhase * 0.39 + 4.71), 0.78 + 0.26 * sin(uPhase * 0.33 + 4.71));
 
         float w0 = lobe(p, c0, invR);
         float w1 = lobe(p, c1, invR);

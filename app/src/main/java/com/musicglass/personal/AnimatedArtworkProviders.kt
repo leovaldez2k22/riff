@@ -34,6 +34,7 @@ internal interface AnimatedArtworkProvider {
 }
 
 private val APPLE_SCRIPT_REGEX = Regex("""/assets/index(?:-legacy)?[~-][A-Za-z0-9_-]+\.js""")
+private val APPLE_ALBUM_URL_ID_REGEX = Regex("""/album/[^/]+/(\d+)""")
 private val JWT_REGEX = Regex("""ey[A-Za-z0-9_-]+\.ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""")
 private val COUNTRY_CODE_LOWER = Regex("""^[a-z]{2}$""")
 private val COUNTRY_CODE_UPPER = Regex("""^[A-Z]{2}$""")
@@ -85,9 +86,9 @@ internal fun newAnimatedArtworkHttpClient(allowLoopbackForTests: Boolean = false
     OkHttpClient.Builder()
         .connectionPool(artworkHttpClient.connectionPool)
         .dispatcher(artworkHttpClient.dispatcher)
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(8, TimeUnit.SECONDS)
-        .callTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
         .cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false)
         .followSslRedirects(false)
@@ -152,15 +153,16 @@ internal class AppleMusicArtworkProvider(
         val storefront = resolveStorefront()
         val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
         val searchUrl = "${apiBaseUrl.trimEnd('/')}/v1/catalog/$storefront/search" +
-            "?term=$encoded&types=songs&limit=10&extend=editorialVideo&include=albums"
+            "?term=$encoded&types=songs,albums&limit=10&extend=editorialVideo&include=albums"
 
         val body = executeWithTokenRetry(searchUrl) ?: return@suspendCatching null
         val root = parseJsonObject(body) ?: return@suspendCatching null
         val results = root.obj("results") ?: return@suspendCatching null
-        val songs = results.obj("songs")?.arr("data") ?: return@suspendCatching null
+        val songs = results.obj("songs")?.arr("data")
+        val searchAlbums = results.obj("albums")?.arr("data")
         val includedAlbums = indexIncludedAlbums(results, root)
 
-        val ranked = songs.mapNotNull { element ->
+        val ranked = songs?.mapNotNull { element ->
             val song = element as? JsonObject ?: return@mapNotNull null
             val attrs = song.obj("attributes") ?: return@mapNotNull null
             val hitTitle = attrs.str("name").orEmpty()
@@ -169,17 +171,30 @@ internal class AppleMusicArtworkProvider(
             val score = scoreAppleCandidate(title, artist, album, hitTitle, hitArtist, hitAlbum)
                 ?: return@mapNotNull null
             ScoredAppleSong(song, attrs, score)
-        }.sortedByDescending { it.score }
+        }?.sortedByDescending { it.score }.orEmpty()
 
-        var albumFollowUps = 0
+        // Step 1a: check inline editorialVideo on ranked songs or their directly included album.
         for (candidate in ranked) {
             val inlineVideo = candidate.attrs.obj("editorialVideo")
                 ?: candidate.albumId()?.let { includedAlbums[it]?.obj("attributes")?.obj("editorialVideo") }
             val coverFromInline = inlineVideo?.let { extractCover(videoId, it) }
             if (coverFromInline != null) return@suspendCatching coverFromInline
+        }
 
+        // Step 1b: check all albums returned in results.albums.data (catches alternate animated editions in 1 call).
+        val targetAlbums = buildList {
+            album?.takeIf { it.isNotBlank() }?.let(::add)
+            ranked.take(3).mapNotNull { it.attrs.str("albumName")?.takeIf { n -> n.isNotBlank() } }.forEach(::add)
+        }.distinct()
+        findCoverInAlbums(videoId, searchAlbums, artist, targetAlbums)?.let { return@suspendCatching it }
+
+        // Step 1c: bounded follow-up /albums/{id} fetches for ranked songs not already in includedAlbums.
+        var albumFollowUps = 0
+        val checkedAlbumIds = HashSet<String>(includedAlbums.keys)
+        for (candidate in ranked) {
             val albumId = candidate.albumId() ?: continue
-            if (albumFollowUps >= MAX_APPLE_ALBUM_LOOKUPS) continue
+            if (!checkedAlbumIds.add(albumId)) continue
+            if (albumFollowUps >= MAX_APPLE_ALBUM_LOOKUPS) break
             albumFollowUps++
             val albumUrl = "${apiBaseUrl.trimEnd('/')}/v1/catalog/$storefront/albums/$albumId?extend=editorialVideo"
             val albumBody = executeWithTokenRetry(albumUrl) ?: continue
@@ -192,8 +207,40 @@ internal class AppleMusicArtworkProvider(
             val coverFromAlbum = albumVideo?.let { extractCover(videoId, it) }
             if (coverFromAlbum != null) return@suspendCatching coverFromAlbum
         }
+
+        // Step 1d: one album-specific search when we know the album name (finds explicit/animated editions for deep cuts).
+        val primaryAlbum = targetAlbums.firstOrNull { !isCompilationOrPlaylistCandidate("", it) }
+        if (primaryAlbum != null) {
+            val albumQuery = listOf(cleanCatalogTitle(primaryAlbum), artist.trim())
+                .filter { it.isNotEmpty() }.joinToString(" ")
+            val encodedAlbum = URLEncoder.encode(albumQuery, StandardCharsets.UTF_8.name())
+            val albumSearchUrl = "${apiBaseUrl.trimEnd('/')}/v1/catalog/$storefront/search" +
+                "?term=$encodedAlbum&types=albums&limit=10&extend=editorialVideo"
+            val albumSearchBody = executeWithTokenRetry(albumSearchUrl)
+            val fallbackAlbums = albumSearchBody?.let(::parseJsonObject)?.obj("results")?.obj("albums")?.arr("data")
+            findCoverInAlbums(videoId, fallbackAlbums, artist, targetAlbums)?.let { return@suspendCatching it }
+        }
         null
     }.getOrNull()
+
+    private fun findCoverInAlbums(
+        videoId: String,
+        albums: JsonArray?,
+        wantArtist: String,
+        targetAlbums: List<String>,
+    ): AnimatedCover? {
+        if (albums == null || targetAlbums.isEmpty()) return null
+        for (elem in albums) {
+            val albumObj = elem as? JsonObject ?: continue
+            val attrs = albumObj.obj("attributes") ?: continue
+            val hitAlbum = attrs.str("name").orEmpty()
+            val hitArtist = attrs.str("artistName").orEmpty()
+            if (!matchesAppleAlbumCandidate(wantArtist, targetAlbums, hitAlbum, hitArtist)) continue
+            val ev = attrs.obj("editorialVideo") ?: continue
+            extractCover(videoId, ev)?.let { return it }
+        }
+        return null
+    }
 
     private fun resolveStorefront(): String {
         val cc = storefrontProvider().trim().lowercase(Locale.ROOT)
@@ -256,8 +303,11 @@ internal class AppleMusicArtworkProvider(
 
     private suspend fun scrapeToken(nowWall: Long): Pair<String, Long>? {
         val base = browseBaseUrl.trimEnd('/')
-        val browseHtml = fetch("$base/us/browse")?.takeIf { it.code in 200..299 }?.body ?: return null
-        val scripts = APPLE_SCRIPT_REGEX.findAll(browseHtml)
+        // /us/search (~337 KB) is ~8x lighter than /us/browse (~2.5 MB) and embeds the same asset bundle.
+        val html = fetch("$base/us/search")?.takeIf { it.code in 200..299 && APPLE_SCRIPT_REGEX.containsMatchIn(it.body) }?.body
+            ?: fetch("$base/us/browse")?.takeIf { it.code in 200..299 }?.body
+            ?: return null
+        val scripts = APPLE_SCRIPT_REGEX.findAll(html)
             .map { it.value }
             .distinct()
             .take(MAX_APPLE_SCRIPTS)
@@ -337,6 +387,7 @@ internal class AppleMusicArtworkProvider(
                 ?.firstOrNull()
                 ?.let { it as? JsonObject }
                 ?.str("id")
+                ?: attrs.str("url")?.let { APPLE_ALBUM_URL_ID_REGEX.find(it)?.groupValues?.getOrNull(1) }
     }
 }
 
