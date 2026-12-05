@@ -42,6 +42,7 @@
     {"file": "EpisodePlayer.kt", "contains": "onStart = { moment = playback.positionMs; held = true }", "reason": "Read once when a finger takes the film, not in composition."},
     {"file": "EpisodePlayer.kt", "contains": "onSkip = { seek(playback.positionMs + it * 1000L) }", "reason": "Read once in a tap, not in composition."},
     {"file": "RiffApp.kt", "contains": "EpisodePlayerHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }},", "reason": "Passed as a lambda and read where the episode's player is drawn, as for the player."},
+    {"file": "FullScreenPlayer.kt", "contains": "val at = remember(playback) { { if (scrubbing) scrubMs else playback.positionMs } }", "reason": "Passed as a lambda and read in drawBehind, scrub preview, or derivedStateOf by whole seconds, not in composition."},
     {"file": "ReplayPeak.kt", "contains": "snapshotFlow { playback.state.playing && playback.positionMs >= REPLAY_LOOKUP_AFTER_MS }", "reason": "Read inside a snapshotFlow in an effect, not in composition; it only waits for the song to have played a few seconds before the lookup."}
   ],
   "strings": [

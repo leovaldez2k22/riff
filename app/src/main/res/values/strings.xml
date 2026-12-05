@@ -1649,4 +1649,32 @@
     <string name="encore_failed">Your listening couldn’t be read.</string>
     <string name="widget_dial_none">Play something in Riff to fill this</string>
     <string name="widget_dial_pause">Pause %1$s</string>
+    <!-- Phase C: full-screen video player & Radio Go live -->
+    <string name="fs_settings">Settings</string>
+    <string name="fs_lock">Lock screen</string>
+    <string name="fs_unlock_hold">Hold to unlock</string>
+    <string name="fs_locked">Screen locked</string>
+    <string name="fs_chapters">Chapters</string>
+    <string name="fs_quality">Quality</string>
+    <string name="fs_quality_auto">Auto</string>
+    <string name="fs_quality_1080p">1080p</string>
+    <string name="fs_quality_720p">720p</string>
+    <string name="fs_quality_480p">480p</string>
+    <string name="fs_quality_360p">360p</string>
+    <string name="fs_quality_240p">240p</string>
+    <string name="fs_quality_144p">144p</string>
+    <string name="fs_quality_mobile_cap">Capped at 480p on mobile data</string>
+    <string name="fs_captions">Captions</string>
+    <string name="fs_captions_on">On</string>
+    <string name="fs_captions_off">Off</string>
+    <string name="fs_sound_only">Sound only</string>
+    <string name="fs_go_live">Go live</string>
+    <string name="fs_live_badge">LIVE</string>
+    <string name="fs_behind_live">−%1$s behind live</string>
+    <string name="fs_fill_screen">Fill screen</string>
+    <string name="fs_fit_screen">Fit screen</string>
+    <string name="fs_skip_back_total">−%1$ds</string>
+    <string name="fs_skip_fwd_total">+%1$ds</string>
+    <string name="fs_sleep_off">Off</string>
+    <string name="fs_sleep_minutes">%1$d min</string>
 </resources>

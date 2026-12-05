@@ -1,12 +1,8 @@
 package com.musicglass.personal
 
 import android.content.Intent
-import android.content.pm.ActivityInfo
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -43,9 +39,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -69,13 +62,20 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
             val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
             if (sleep > 0) SleepTimerCountdown(sleep) { timer = true }
             PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction)
+            val liveOffset by remember(playback) { derivedStateOf { playback.liveOffsetMs } }
             Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                 Row(Modifier.padding(bottom = RiffSpace.item), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
-                    Box(Modifier.size(RiffRadio.live).clip(CircleShape).background(if (trouble) PageColour.dim else Pink))
+                    Box(Modifier.size(RiffRadio.live).clip(CircleShape).background(if (trouble) PageColour.dim else RiffFullPlayer.liveBadge))
                     Text(when { trouble -> string(R.string.station_not_reached)
                         else -> listOfNotNull(if (station.listeners > 0) string(R.string.x_tuned_in, listenersShort(station.listeners)) else string(R.string.live), station.category.takeIf { it.isNotEmpty() }).joinToString(" · ") }, color = White, style = RiffArtist.small) }
                 Text(station.title, color = White, style = RiffRadio.room, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                 Text(station.channel, color = White.copy(alpha = .9f), style = RiffRadio.channel, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = RiffSpace.tight))
+            }
+            if (!trouble && shouldShowGoLive(liveOffset)) {
+                Row(Modifier.padding(top = RiffSpace.item), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
+                    Text(formatBehindLive(liveOffset), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("room_behind_live"))
+                    GoLiveButton({ uiHaptic(); playback.seekToLive() })
+                }
             }
             Row(Modifier.fillMaxWidth().padding(top = RiffSpace.screenEdge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 val mine = keeps(kept.rooms, station)
@@ -87,6 +87,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
                 RoomButton(Icons.Rounded.KeyboardArrowDown, string(R.string.room_below), "room_below", enabled = more) { uiHaptic(); onStep(1) }
                 RoomButton(Icons.Rounded.Fullscreen, string(R.string.full_screen), "room_full") { uiHaptic(); onFull() }
             }
+            Box(Modifier.padding(top = RiffSpace.rowGap)) { AudioOutputControls(null, null, onNotice) { playback.state.playing } }
         }
     }
 }
@@ -105,11 +106,10 @@ private const val LARGE_TEXT = 1.5f
     }
 }
 
-/** What the player offers for a song and a station or an episode can have too: where it plays, how loud, until when. */
+/** What the player offers for a station or an episode in its overflow sheet (volume and output live on the player itself). */
 @Composable internal fun PlayerSheet(title: String, id: String, playback: PlaybackGateway, onNotice: (String) -> Unit, onClose: () -> Unit, onTimer: () -> Unit, onStats: () -> Unit, onEqualizer: () -> Unit, more: @Composable () -> Unit = { }) {
     val context = LocalContext.current
     GlassSheet(onClose) { Column(Modifier.verticalScroll(rememberScrollState()).testTag("station_options")) {
-        Box(Modifier.padding(horizontal = RiffSpace.screenEdge)) { AudioOutputControls(null, null, onNotice) { playback.state.playing } }
         SongActionItem("Sleep timer") { uiHaptic(); onTimer() }
         SongActionItem("Equalizer") { uiHaptic(); onEqualizer() }
         more()
@@ -120,19 +120,6 @@ private const val LARGE_TEXT = 1.5f
 }
 private const val WATCH_LINK = "https://www.youtube.com/watch?v="
 
-/** The picture over the whole screen, the phone on its side, with nothing over it. Back, or a tap, returns. */
-@Composable internal fun FullPicture(onClose: () -> Unit) {
-    val activity = LocalActivity.current
-    BackHandler(onBack = onClose)
-    DisposableEffect(activity) {
-        if (activity == null) return@DisposableEffect onDispose { }
-        val before = activity.requestedOrientation; val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; bars.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { activity.requestedOrientation = before; bars.show(WindowInsetsCompat.Type.systemBars()) }
-    }
-    Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.leave_full_screen), role = Role.Button, onClick = onClose).testTag("room_full_close"))
-}
 /** Keeps the screen on while a picture plays, and only then. */
 @Composable internal fun KeepScreenOn(on: Boolean) { val view = LocalView.current; DisposableEffect(view, on) { view.keepScreenOn = on; onDispose { view.keepScreenOn = false } } }
 /** Nobody sees a picture with the app in the background: [PlaybackModes] hears of it here. */

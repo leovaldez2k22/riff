@@ -36,6 +36,10 @@ internal object PlaybackModes {
     var seen by mutableStateOf(true)
     /** Rises when a picture was asked for and could not be had; Listen goes on. */
     var failures by mutableIntStateOf(0)
+    /** Chosen video quality cap (Auto, 1080p..144p; capped at 480p on mobile data). */
+    var quality by mutableStateOf(VideoQuality.Auto)
+    /** Whether closed captions/subtitles are enabled on video playback. */
+    var captions by mutableStateOf(false)
     val picture get() = watch && seen
 
     private fun prefs(context: Context) = context.getSharedPreferences("playback_mode", Context.MODE_PRIVATE)
@@ -69,7 +73,8 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { moved++ }
         })
-        scope.launch { snapshotFlow { Triple(PlaybackModes.picture, PlaybackModes.seen, moved) }.collectLatest { (wanted, seen) ->
+        scope.launch { snapshotFlow { listOf(PlaybackModes.picture, PlaybackModes.seen, moved, PlaybackModes.quality, PlaybackModes.captions) }.collectLatest {
+            val wanted = PlaybackModes.picture; val seen = PlaybackModes.seen
             // A glance at another app should not cost a station two gaps.
             if (!wanted && !seen && PlaybackModes.watch) delay(LEAVE_MS)
             follow(wanted)
@@ -90,8 +95,11 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
 }
 private fun Player.showPicture(on: Boolean, context: Context) {
     val small = MeteredNetwork.metered(context) || dataSaverOn(context)
-    trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on)
-        .setMaxVideoSize(if (small) 854 else 1280, if (small) 480 else 720).build()
+    val (maxW, maxH) = effectiveVideoSize(PlaybackModes.quality, small)
+    trackSelectionParameters = trackSelectionParameters.buildUpon()
+        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on)
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !on || !PlaybackModes.captions)
+        .setMaxVideoSize(maxW, maxH).build()
 }
 /** The player as songs need it: decoded sound only (amplification needs it), and no picture until one is asked for. */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
