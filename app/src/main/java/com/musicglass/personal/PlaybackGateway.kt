@@ -582,7 +582,7 @@ internal class MusicPlaybackGateway(context: Context,
             putString("artist", track.artist)
             putString("artworkUrl", track.artworkUrl)
             putString("artistId",track.artistId);putString("albumId",track.albumId);putString("album",track.album)
-            putBoolean("live",track.isLive);putBoolean("enqueue",enqueue)
+            putBoolean("live",track.isLive);putBoolean("music",track.isMusic);putBoolean("enqueue",enqueue)
             putLong("position", startPositionMs.coerceAtLeast(0L))
             putBundle("headers", headers)
             YouTubeMusicProvider.shared(appContext).session.value.let {

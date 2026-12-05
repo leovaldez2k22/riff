@@ -209,9 +209,13 @@ internal class PlaybackSources(private val context: Context, private val scope: 
             }
         }
         item.mediaMetadata.extras?.getString("videoUri")?.let { videoUri ->
+            val videoMime = item.mediaMetadata.extras?.getString("videoMimeType")
             val extra = Bundle(item.mediaMetadata.extras).apply { remove("videoUri") }
             val sound = item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extra).build()).build()
-            val video = MediaItem.Builder().setMediaId("${item.mediaId}:video").setUri(videoUri).build()
+            val videoExtra = Bundle().apply { putBoolean("video", true); putBoolean("live", extra.getBoolean("live")) }
+            val video = MediaItem.Builder().setMediaId("${item.mediaId}:video").setUri(videoUri)
+                .apply { if (!videoMime.isNullOrBlank()) setMimeType(videoMime) }
+                .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setExtras(videoExtra).build()).build()
             return MergingMediaSource(true, createMediaSource(sound), createMediaSource(video))
         }
         if (item.localConfiguration?.uri?.scheme == "file") {

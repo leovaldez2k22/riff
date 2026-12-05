@@ -96,15 +96,16 @@ internal suspend fun playRealTrack(provider: YouTubeMusicProvider, playback: Pla
     track: ProviderTrack, onNotice: (String) -> Unit,video:Boolean=false,openLive:Boolean=true) {
     StartupDiagnostics.request()
     SongTaps.tapped("yt:${track.videoId}")
-    if(video && !track.isLive) PlaybackModes.choose(provider.appContext, station = false, watching = true)
-    else if(!track.isMusic && !track.isLive && playback.state.mediaId!="yt:${track.videoId}") PlaybackModes.start(provider.appContext,false)
-    if(!video && !track.isLive) {playback.playSong(track);return}
+    val chosen = if(video && !track.isLive) track.copy(isMusic = false) else track
+    if(video && !chosen.isLive) PlaybackModes.choose(provider.appContext, station = false, watching = true)
+    else if(!chosen.isMusic && !chosen.isLive && playback.state.mediaId!="yt:${chosen.videoId}") PlaybackModes.start(provider.appContext,false)
+    if(!video && !chosen.isLive) {playback.playSong(chosen);return}
     val revision = provider.authRevision
-    if(track.isLive) PlaybackModes.start(provider.appContext,true)
-    kotlinx.coroutines.withTimeoutOrNull(if(track.isLive) 60_000 else 30_000) {provider.resolve(track.videoId,track.isLive,video=video || PlaybackModes.picture)}.let {result->
+    if(chosen.isLive) PlaybackModes.start(provider.appContext,true)
+    kotlinx.coroutines.withTimeoutOrNull(if(chosen.isLive) 60_000 else 30_000) {provider.resolve(chosen.videoId,chosen.isLive,video=video || PlaybackModes.picture)}.let {result->
         if(revision!=provider.authRevision) return
-        result?.fold(onSuccess={playback.playProvider(track,it);if(track.isLive && openLive) (playback as? MusicPlaybackGateway)?.onLivePlay?.invoke(track)},
-            onFailure={onNotice(if(track.isLive) string(R.string.live_stream_unavailable_try_refreshing_radio) else it.message?:string(R.string.this_song_is_unavailable))})
+        result?.fold(onSuccess={playback.playProvider(chosen,it);if(chosen.isLive && openLive) (playback as? MusicPlaybackGateway)?.onLivePlay?.invoke(chosen)},
+            onFailure={onNotice(if(chosen.isLive) string(R.string.live_stream_unavailable_try_refreshing_radio) else it.message?:string(R.string.this_song_is_unavailable))})
             ?: onNotice(string(R.string.preparing_playback_timed_out_try_again))
     }
 }
