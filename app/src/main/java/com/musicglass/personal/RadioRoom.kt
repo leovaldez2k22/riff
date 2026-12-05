@@ -153,7 +153,7 @@ private const val LEAVING = .35f; private const val WAITING = .62f; private cons
     LaunchedEffect(here) { if (!here) { look = 0f; held = false } }
     if (here && moving && !motion.reduced && !held && !watch) LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         var last = withFrameNanos { it }; var t = kotlin.math.asin((look / (most * DRIFT).coerceAtLeast(1f)).coerceIn(-1f, 1f))
-        while (isActive) withFrameNanos { now -> t += (now - last) / 1e9f * DRIFT_SPEED; last = now; look = sin(t) * most * DRIFT } } }
+        while (isActive) withFrameNanos { now -> t = advanceDriftPhase(t, now - last); last = now; look = sin(t) * most * DRIFT } } }
     var large by remember(station.id) { mutableStateOf(station.large) }
     val ready by remember(settled) { derivedStateOf(settled) }
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().draggable(rememberDraggableState { held = true; look = (look + it).coerceIn(-most, most) }, Orientation.Horizontal, enabled = here && !full && !watch)) {
@@ -173,7 +173,9 @@ private const val LEAVING = .35f; private const val WAITING = .62f; private cons
         Spacer(Modifier.fillMaxSize().drawBehind { if (!full && shade > 0f) drawRect(RiffRadio.night.copy(alpha = shade)) })
     }
 }
-/** How far from side to side the picture drifts, of what there is, and how fast. */
-private const val DRIFT = .8f; private const val DRIFT_SPEED = .17f
+/** How far from side to side the picture drifts, of what there is, and how fast (75% slower than 0.17). */
+private const val DRIFT = .8f; internal const val RADIO_DRIFT_SPEED = .0425f
+/** Advances the Listen-mode drift phase by [elapsedNs] nanoseconds. */
+internal fun advanceDriftPhase(phase: Float, elapsedNs: Long): Float = phase + (elapsedNs / 1e9f) * RADIO_DRIFT_SPEED
 /** Where the whole picture stands when watching: a little over the middle. */
 private const val ABOVE = .36f
