@@ -97,10 +97,10 @@ internal class OpeningShape(private val window: Rect, private val p: Float) : Sh
     fun window() = (rooms.origin ?: miniBounds ?: Rect(area.left, area.bottom - 1, area.right, area.bottom)).translate(-area.left, -area.top)
     Box(Modifier.fillMaxSize().onGloballyPositioned { area = it.boundsInRoot() }.testTag("radio_room").semantics { paneTitle = shown.title }
         .graphicsLayer { val p = progress().coerceIn(0f, 1f); if (motion.reduced) alpha = p else if (p < 1f) { shape = OpeningShape(window(), p); clip = true } }.background(RiffRadio.frameInk)) {
-        Box(Modifier.fillMaxSize().graphicsLayer { val p = progress().coerceIn(0f, 1f); if (motion.reduced || p >= 1f) return@graphicsLayer
+        if (!full) Box(Modifier.fillMaxSize().graphicsLayer { val p = progress().coerceIn(0f, 1f); if (motion.reduced || p >= 1f) return@graphicsLayer
             val from = window(); val small = maxOf(from.height / size.height, from.width / (size.height * WIDE)); val s = small + (1 - small) * p
             scaleX = s; scaleY = s; translationX = (from.center.x - size.width / 2) * (1 - p); translationY = (from.center.y - size.height / 2) * (1 - p) }) {
-            Rooms(order, pager, playback, full, watch, heard, waiting, sky, settled = { progress() >= .999f })
+            Rooms(order, pager, playback, false, watch, heard, waiting, sky, settled = { progress() >= .999f })
         }
         if (!full) Box(Modifier.fillMaxSize().graphicsLayer { alpha = motionRamp(progress(), .6f, 1f) }.drawBehind {
             drawRect(Brush.verticalGradient(listOf(RiffRadio.night.copy(alpha = .62f), Color.Transparent), endY = RiffRadio.shadeTop.toPx()))
@@ -112,7 +112,14 @@ internal class OpeningShape(private val window: Rect, private val p: Float) : Sh
                 onFull = { if (!watch) PlaybackModes.choose(context, station = true, watching = true); rooms.full = true },
                 onEqualizer = { model.sheet = ""; model.push(Route.Settings(SettingsSection.Equalizer)) })
         }
-        if (full) FullPicture { rooms.full = false }
+        if (full) {
+            FullScreenPlayer(
+                title = shown.title, subtitle = shown.channel, isLive = true,
+                playback = playback, film = null, chapters = emptyList(),
+                onSoundOnly = { PlaybackModes.choose(context, station = true, watching = false); rooms.full = false },
+                onNotice = onNotice, onClose = { rooms.full = false },
+            ) { fill -> RoomPicture(shown, here = true, playback = playback, full = true, watch = true, dim = 0f, moving = false, settled = { true }, fill = fill) }
+        }
     }
 }
 private const val LAPS = 400
@@ -144,7 +151,7 @@ private const val LEAVING = .35f; private const val WAITING = .62f; private cons
  * The station's picture. Listening, it is as high as the screen and drifts from side to side until a finger takes over;
  * watching, all of it shows, and the moving picture lies over it once there is one.
  */
-@Composable private fun RoomPicture(station: RadioStation, here: Boolean, playback: PlaybackGateway, full: Boolean, watch: Boolean, dim: Float, moving: Boolean, settled: () -> Boolean) {
+@Composable private fun RoomPicture(station: RadioStation, here: Boolean, playback: PlaybackGateway, full: Boolean, watch: Boolean, dim: Float, moving: Boolean, settled: () -> Boolean, fill: Boolean = false) {
     val motion = LocalMotionPolicy.current
     val whole by animateFloatAsState(if (watch) 1f else 0f, GlassMotion.timed(GlassMotion.screenMs, motion), label = "whole picture")
     val shade by animateFloatAsState(dim, GlassMotion.timed(if (dim == WAITING) GlassMotion.pressMs else GlassMotion.artworkMs, motion), label = "room light")
@@ -167,7 +174,7 @@ private const val LEAVING = .35f; private const val WAITING = .62f; private cons
         SideEffect { most = with(density) { ((wide - maxWidth) / 2).toPx() }.coerceAtLeast(0f) }
         Box(Modifier.align(Alignment.TopCenter).offset(y = top).wrapContentWidth(unbounded = true).requiredSize(wide, high).graphicsLayer { translationX = look.coerceIn(-most, most) }) {
             val moves = here && ready && watch && playback.state.video && playback.state.mediaId == "yt:" + station.id
-            if (moves) NativeSongVideo(playback, Modifier.fillMaxSize())
+            if (moves) NativeSongVideo(playback, Modifier.fillMaxSize(), fill = fill)
             if (!pictureCame(playback, station.id, moves)) AsyncImage(large, station.title, contentScale = ContentScale.Crop, onError = { if (large != station.middle) large = station.middle }, modifier = Modifier.fillMaxSize())
         }
         Spacer(Modifier.fillMaxSize().drawBehind { if (!full && shade > 0f) drawRect(RiffRadio.night.copy(alpha = shade)) })

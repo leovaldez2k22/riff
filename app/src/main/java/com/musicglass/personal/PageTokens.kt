@@ -526,3 +526,43 @@ internal object RiffEncorePage {
     val stat = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
     val button1 = TextStyle(fontFamily = InterFamily, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
 }
+
+/** Full-screen landscape video player shared by Podcasts and Radio (review 3.1, 4.2, 4.3). */
+internal object RiffFullPlayer {
+    /** Riff pink: timeline played layer and Go live dot. Never red. */
+    val pink = Color(0xFFFF4F8B)
+    /** Deep pink for badges with white text (LIVE badge, >= 4.5:1 contrast). */
+    val liveBadge = Color(0xFFD81B60)
+    val loaded = Color(0xFFFF4F8B).copy(alpha = .55f)
+    val track = Color(0xFFFF4F8B).copy(alpha = .28f)
+    val panel = Color(0xEC111218)
+    val pill = Color.Black.copy(alpha = .48f)
+    val scrim = Color.Black.copy(alpha = .72f)
+    val edge = 20.dp
+    val barIdle = 4.dp
+    val barScrub = 8.dp
+    val barTouch = 36.dp
+    val chapterGap = 3.dp
+    val thumb = 14.dp
+    val thumbScrub = 18.dp
+    val previewWidth = 144.dp
+    val previewHeight = 81.dp
+    val previewCorner = 8.dp
+    val panelWidth = 310.dp
+    val play = 64.dp
+    val playIcon = 34.dp
+    val skip = 52.dp
+    val skipIcon = 30.dp
+    val volumeWidth = 108.dp
+    val liveDot = 8.dp
+    val dragClose = 96.dp
+    val badgePadH = 10.dp
+    val badgePadV = 4.dp
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
+    val subtitle = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp)
+    val badge = TextStyle(fontFamily = InterFamily, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = .5.sp)
+    val clock = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = RiffText.TABULAR)
+    val skipTotal = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = RiffText.TABULAR)
+    val panelTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
+    val panelRow = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+}

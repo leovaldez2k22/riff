@@ -60,7 +60,10 @@ internal interface PlaybackGateway {
     val positionMs: Long
     /** How far the current song has loaded, in its own time (13 Nov, the seek bar's loaded layer). */
     val bufferedMs: Long get() = 0L
+    val liveOffsetMs: Long get() = 0L
+    val seekableWindowMs: Long get() = 0L
     fun currentPositionMs(): Long = positionMs
+    fun seekToLive() {}
     fun toggle()
     fun setSleepTimer(minutes:Int)
     /** Feature 18: stop after [songs] more songs end, the one playing included (1 = "End of this song"). */
@@ -155,8 +158,9 @@ internal class MusicPlaybackGateway(context: Context,
     override var state by mutableStateOf(PlaybackUiState())
         private set
     override var positionMs by mutableLongStateOf(0L)
-    override var bufferedMs by mutableLongStateOf(0L)
-        private set
+    override var bufferedMs by mutableLongStateOf(0L); private set
+    override var liveOffsetMs by mutableLongStateOf(0L); private set
+    override var seekableWindowMs by mutableLongStateOf(0L); private set
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             // Queue rows are rebuilt only when the queue or a song's details changed (3.1.2); a crossfade's volume
@@ -191,10 +195,15 @@ internal class MusicPlaybackGateway(context: Context,
         else if (!handler.hasCallbacks(ticker)) handler.postDelayed(ticker, 500L)
     }
 
+    private fun updateLiveMetrics(player: Player) {
+        if (!player.isCurrentMediaItemLive) { liveOffsetMs = 0L; seekableWindowMs = 0L; return }
+        liveOffsetMs = player.currentLiveOffset.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.coerceAtLeast(0L) ?: 0L
+        seekableWindowMs = knownDurationMs(player)
+    }
     private fun tick() {
         val player = controller ?: return
         if (stale || ++quietTicks >= FULL_REFRESH_TICKS) refresh(readQueue = false)
-        else { positionMs = player.currentPosition.coerceAtLeast(0); bufferedMs = player.bufferedPosition.coerceAtLeast(0) }
+        else { positionMs = player.currentPosition.coerceAtLeast(0); bufferedMs = player.bufferedPosition.coerceAtLeast(0); updateLiveMetrics(player) }
     }
 
     init { connect() }
@@ -352,8 +361,7 @@ internal class MusicPlaybackGateway(context: Context,
                     item.mediaMetadata.durationMs?.takeIf { it > 0 },item.mediaMetadata.extras?.getBoolean(AUTOMATIC)==true)
             },
         )
-        positionMs = updated.positionMs
-        bufferedMs = player.bufferedPosition.coerceAtLeast(0)
+        positionMs = updated.positionMs; bufferedMs = player.bufferedPosition.coerceAtLeast(0); updateLiveMetrics(player)
         // Position ticks must not invalidate metadata, artwork, queue, and chrome.
         if (updated.copy(positionMs = state.positionMs) != state) state = updated
     }
@@ -418,6 +426,7 @@ internal class MusicPlaybackGateway(context: Context,
     override fun next() { transport(true); withPlayer { if(it.hasNextMediaItem()) PerfTrace.began("skip"); commandError = null; it.seekToNextMediaItem(); if(it.playbackState==Player.STATE_IDLE) it.prepare();it.play() } }
     override fun previous() { transport(true); withPlayer { commandError = null; it.previousOrRestart(); if(it.playbackState==Player.STATE_IDLE) it.prepare();it.play() } }
     override fun previousSong() { transport(true); withPlayer { commandError = null; it.previousSong(); if(it.playbackState==Player.STATE_IDLE) it.prepare();it.play() } }
+    override fun seekToLive() = withPlayer { it.seekToDefaultPosition(); if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() }
     override fun currentPositionMs(): Long = controller?.let { c -> if (!state.embedded && c.deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_LOCAL) liveLocalAudioPositionMs?.invoke() ?: c.currentPosition.coerceAtLeast(0) else c.currentPosition.coerceAtLeast(0) } ?: positionMs
     override fun seekTo(positionMs: Long) = withPlayer {
         it.seekTo(positionMs.coerceAtLeast(0))
@@ -645,46 +654,19 @@ internal class MusicPlaybackGateway(context: Context,
     }
 }
 
-/**
- * Play/pause decides on what the user sees. After a load error the player is idle but keeps
- * playWhenReady, so "pause if playWhenReady" made the first tap on Play do nothing visible
- * (found when a track change fell in a network drop, 2026-10-04). Idle always means play. So does ended (Q18-063):
- * a song played to its end keeps playWhenReady, and Play turned into a pause that changed nothing.
- */
+/** Play/pause decides on what the user sees. Idle and ended always mean play (Q18-063). */
 internal fun toggleShouldPause(isPlaying: Boolean, playWhenReady: Boolean, idle: Boolean, ended: Boolean = false): Boolean =
     !idle && !ended && (isPlaying || playWhenReady)
-
 /** Q18-076: a song waiting for a connection (not one the user paused) shows Pause; the song starts by itself on reconnect. */
 internal fun waitingForConnection(recovery: RecoveryReason?, held: Boolean): Boolean = recovery == RecoveryReason.Network && !held
-
 /** F3: once a song has played past this, Previous starts it again instead of going to the song before. */
 internal const val PREVIOUS_RESTARTS_AFTER_MS = 10_000L
-internal fun previousRestartsSong(positionMs: Long, hasPrevious: Boolean): Boolean =
-    !hasPrevious || positionMs > PREVIOUS_RESTARTS_AFTER_MS
-/** Previous from Riff's own buttons and widgets; the notification and headsets get the same rule from the player (setMaxSeekToPreviousPositionMs). */
-internal fun Player.previousOrRestart() {
-    if (previousRestartsSong(currentPosition, hasPreviousMediaItem())) seekTo(0) else seekToPreviousMediaItem()
-}
-/** A swipe back: the song before at any point; the first song of the queue, with none before it, starts again. */
-/**
- * Play as the user asked: after the last song has ended (Q18-063) the player sits at its end and play() alone does
- * nothing, so the song starts again from the beginning, as Media3's own play button does.
- */
-internal fun Player.playFromUser() {
-    if (playbackState == Player.STATE_ENDED) seekToDefaultPosition()
-    if (playbackState == Player.STATE_IDLE) prepare()
-    play()
-}
-
+internal fun previousRestartsSong(positionMs: Long, hasPrevious: Boolean): Boolean = !hasPrevious || positionMs > PREVIOUS_RESTARTS_AFTER_MS
+internal fun Player.previousOrRestart() { if (previousRestartsSong(currentPosition, hasPreviousMediaItem())) seekTo(0) else seekToPreviousMediaItem() }
+internal fun Player.playFromUser() { if (playbackState == Player.STATE_ENDED) seekToDefaultPosition(); if (playbackState == Player.STATE_IDLE) prepare(); play() }
 internal fun Player.previousSong() { if (hasPreviousMediaItem()) seekToPreviousMediaItem() else seekTo(0) }
-
-/**
- * Deleting the only item leaves an empty, paused queue. Deleting the current item when nothing follows
- * it selects the one before, paused at its start, where the player by itself would jump to the first.
- */
 internal fun removePlaybackQueueItem(player: Player, index: Int) {
-    val count = player.mediaItemCount
-    if (index !in 0 until count) return
+    val count = player.mediaItemCount; if (index !in 0 until count) return
     if (count == 1) player.pause()
     else if (index == player.currentMediaItemIndex) {
         val plan = removalPlan(count, index, index, player.nextMediaItemIndex, player.previousMediaItemIndex)
@@ -692,8 +674,5 @@ internal fun removePlaybackQueueItem(player: Player, index: Int) {
     }
     player.removeMediaItem(index)
 }
-
-/** Every fourth tick (two seconds) the playback state is rebuilt even when no listener reported a change. */
 internal const val FULL_REFRESH_TICKS = 4
-/** 4.6.4: a parcel holds a string as UTF-16, so 32 k characters is about 64 KiB, far below the binder limit. */
 internal const val INLINE_QUEUE_CHARS = 32 * 1024

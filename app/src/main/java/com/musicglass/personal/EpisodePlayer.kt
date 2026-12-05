@@ -80,7 +80,17 @@ import kotlinx.coroutines.launch
 
     val tone = rememberPageTone(show?.cover ?: episode.picture); val scroll = rememberScrollState()
     var area by remember { mutableStateOf(Rect.Zero) }
-    if (rooms.full && watch) { Box(Modifier.fillMaxSize().background(Color.Black).testTag("episode_full")) { EpisodeScreen(episode, film, length, held, at, playback); FullPicture { rooms.full = false } }; return }
+    if (rooms.full && watch) {
+        Box(Modifier.fillMaxSize().testTag("episode_full")) {
+            FullScreenPlayer(
+                title = episode.title, subtitle = show?.title ?: episode.show, isLive = false,
+                playback = playback, film = film, chapters = parts,
+                onSoundOnly = { PlaybackModes.choose(context, station = false, watching = false); rooms.full = false },
+                onNotice = onNotice, onClose = { rooms.full = false },
+            ) { fill -> EpisodeScreen(episode, film, length, held, at, playback, fill = fill) }
+        }
+        return
+    }
     val drag by rememberUpdatedState(onDrag); val release by rememberUpdatedState(onRelease)
     val pull = remember(scroll) { object : NestedScrollConnection { var down = 0f
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -117,6 +127,9 @@ import kotlinx.coroutines.launch
                     FilmStrip(film, length, parts, string(R.string.position), "episode_film", at, onStart = { moment = playback.positionMs; held = true }, onEnd = { seek(moment); held = false }) { moment = it }
                     Clocks(length, parts, at, Modifier.widthIn(max = wide))
                     Controls(playback, length, Modifier.widthIn(max = wide), onSpeed = { speed = true }, onSkip = { seek(playback.positionMs + it * 1000L) }, onQueue = { model.sheet = "queue" })
+                    Box(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = RiffPodcast.edge)) {
+                        AudioOutputControls(null, null, onNotice) { playback.state.playing }
+                    }
                     Column(Modifier.widthIn(max = wide).fillMaxWidth()) {
                         val sleep by remember(playback) { derivedStateOf { playback.state.sleepDeadlineMs } }; val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
                         Column(Modifier.padding(horizontal = RiffPodcast.edge)) { if (sleep > 0) SleepTimerCountdown(sleep) { timer = true }; PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction) }
@@ -155,10 +168,10 @@ private val HEADINGS = listOf("chapters", "timestamps", "time stamps", "timecode
     }
 }
 /** What is watched: its still until the picture moves, and the film's own pictures while a finger looks for a place. */
-@Composable private fun BoxScope.EpisodeScreen(episode: Episode, film: EpisodeFilm?, length: Long, held: Boolean, at: () -> Long, playback: PlaybackGateway) {
+@Composable private fun BoxScope.EpisodeScreen(episode: Episode, film: EpisodeFilm?, length: Long, held: Boolean, at: () -> Long, playback: PlaybackGateway, fill: Boolean = false) {
     val moves = playback.state.video && playback.state.mediaId == "yt:" + episode.id
     val came = pictureCame(playback, episode.id, moves)
-    if (moves) NativeSongVideo(playback, Modifier.fillMaxSize())
+    if (moves) NativeSongVideo(playback, Modifier.fillMaxSize(), fill = fill)
     if (!came) EpisodePicture(episode.copy(picture = null), Modifier.align(Alignment.Center).aspectRatio(EPISODE_WIDE), null)
     val seen by animateFloatAsState(if (held || !came) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "film over the picture")
     if (seen > 0f) Box(Modifier.align(Alignment.Center).aspectRatio(EPISODE_WIDE).graphicsLayer { alpha = seen }) { FilmPicture(film, length, "episode_moment", at) }

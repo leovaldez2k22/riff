@@ -1,0 +1,417 @@
+package com.musicglass.personal
+
+import android.content.pm.ActivityInfo
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+/**
+ * Shared landscape full-screen video player for Podcasts and Radio (review 3.1, 4.2, 4.3).
+ * Forces sensor landscape edge-to-edge with transient system bars and restores orientation on dispose.
+ */
+@Composable internal fun FullScreenPlayer(
+    title: String,
+    subtitle: String,
+    isLive: Boolean,
+    playback: PlaybackGateway,
+    film: EpisodeFilm?,
+    chapters: List<Chapter>,
+    metered: Boolean = MeteredNetwork.metered(LocalContext.current) || dataSaverOn(LocalContext.current),
+    onSoundOnly: () -> Unit,
+    onNotice: (String) -> Unit,
+    onClose: () -> Unit,
+    videoContent: @Composable BoxScope.(fill: Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val motion = LocalMotionPolicy.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val talkBack = remember(context) { context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
+
+    var controlsVisible by remember { mutableStateOf(true) }
+    var locked by remember { mutableStateOf(false) }
+    var unlockPrompt by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var chaptersOpen by remember { mutableStateOf(false) }
+    var fill by remember { mutableStateOf(false) }
+    var fitNotice by remember { mutableStateOf<String?>(null) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+
+    var scrubbing by remember { mutableStateOf(false) }
+    var scrubMs by remember { mutableLongStateOf(0L) }
+    val at = remember(playback) { { if (scrubbing) scrubMs else playback.positionMs } }
+    val buffered = remember(playback) { { playback.bufferedMs } }
+    val durationMs by remember(playback, isLive) { derivedStateOf { if (isLive) playback.seekableWindowMs.coerceAtLeast(playback.state.durationMs) else playback.state.durationMs } }
+    val playing by remember(playback) { derivedStateOf { playback.state.wantsPlayback } }
+    val speed by remember(playback) { derivedStateOf { playback.state.speed } }
+    val liveOffsetMs by remember(playback, isLive) { derivedStateOf { if (isLive) playback.liveOffsetMs else 0L } }
+
+    val doubleTap = remember { DoubleTapAccumulator() }
+    var skipFeedback by remember { mutableIntStateOf(0) }
+    var skipJob by remember { mutableStateOf<Job?>(null) }
+    var pendingTapJob by remember { mutableStateOf<Job?>(null) }
+    var lastTapMs by remember { mutableLongStateOf(0L) }
+    var lastTapSide by remember { mutableIntStateOf(0) }
+
+    BackHandler(enabled = true) {
+        when {
+            locked -> unlockPrompt = true
+            settingsOpen -> settingsOpen = false
+            chaptersOpen -> chaptersOpen = false
+            else -> onClose()
+        }
+    }
+    DisposableEffect(activity) {
+        if (activity == null) return@DisposableEffect onDispose {}
+        val before = activity.requestedOrientation
+        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { activity.requestedOrientation = before; bars.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+
+    // Auto-hide controls after 3 s of playing unless paused, scrubbing, locked, TalkBack, or panel open.
+    LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, locked, talkBack, interactionTick) {
+        if (controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !locked && !talkBack) {
+            delay(FS_HIDE_DELAY_MS)
+            controlsVisible = false
+        }
+    }
+    LaunchedEffect(unlockPrompt) {
+        if (unlockPrompt && locked) { delay(FS_HIDE_DELAY_MS); unlockPrompt = false }
+    }
+    LaunchedEffect(fitNotice) {
+        if (fitNotice != null) { delay(FS_HIDE_DELAY_MS / 2); fitNotice = null }
+    }
+
+    fun seekClamped(targetMs: Long) {
+        val clamped = if (isLive) clampLiveSeekMs(targetMs, durationMs) else targetMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        playback.seekTo(clamped)
+    }
+    fun skipBy(seconds: Int) {
+        interactionTick++
+        uiHaptic(if (seconds < 0) HapticCue.SkipBack else HapticCue.Skip)
+        seekClamped(at() + seconds * 1000L)
+    }
+    fun triggerDoubleTap(forward: Boolean) {
+        val total = doubleTap.tap(forward, SystemClock.uptimeMillis())
+        skipFeedback = total
+        skipBy(if (forward) FS_FORWARD_SECONDS else -FS_BACK_SECONDS)
+        skipJob?.cancel()
+        skipJob = scope.launch { delay(FS_DOUBLE_TAP_CHAIN_MS); skipFeedback = 0; doubleTap.clear() }
+    }
+
+    val dragClosePx = with(density) { RiffFullPlayer.dragClose.toPx() }
+    Box(Modifier.fillMaxSize().background(Color.Black).testTag("fs_player")) {
+        videoContent(fill)
+
+        // Gesture capture layer: single tap (0.25 s), double tap left/right thirds, drag down to leave, pinch to fill/fit.
+        Box(Modifier.fillMaxSize().testTag("fs_gesture_surface")
+            .pointerInput(locked, talkBack, isLive, durationMs) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val downPos = down.position
+                    val downTime = SystemClock.uptimeMillis()
+                    var draggedDown = 0f
+                    var pinched = false
+                    var moved = false
+                    var maxScale = 1f
+                    var minScale = 1f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.count { it.pressed }
+                        if (!locked && !talkBack && pressed >= 2) {
+                            val zoom = event.calculateZoom()
+                            if (zoom != 1f) {
+                                pinched = true
+                                maxScale = maxOf(maxScale, zoom)
+                                minScale = minOf(minScale, zoom)
+                                event.changes.forEach { it.consume() }
+                            }
+                        } else if (!locked && !talkBack && pressed == 1) {
+                            val c = event.changes.first()
+                            val delta = c.position - downPos
+                            if (delta.getDistance() > viewConfiguration.touchSlop) moved = true
+                            if (delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
+                        }
+                        if (pressed == 0) break
+                    }
+                    if (pinched) {
+                        val nextFill = if (maxScale > 1.05f) true else if (minScale < .95f) false else fill
+                        if (nextFill != fill) {
+                            fill = nextFill
+                            fitNotice = string(if (fill) R.string.fs_fill_screen else R.string.fs_fit_screen)
+                            uiHaptic(HapticCue.Selection)
+                        }
+                        return@awaitEachGesture
+                    }
+                    if (!locked && !talkBack && draggedDown >= dragClosePx) { uiHaptic(); onClose(); return@awaitEachGesture }
+                    if (moved) return@awaitEachGesture
+                    if (locked) { unlockPrompt = true; return@awaitEachGesture }
+                    if (talkBack) { controlsVisible = !controlsVisible; interactionTick++; return@awaitEachGesture }
+
+                    val third = size.width / 3f
+                    val side = when { downPos.x < third -> -1; downPos.x > third * 2f -> 1; else -> 0 }
+                    if (side == 0) {
+                        controlsVisible = !controlsVisible; interactionTick++
+                    } else if (downTime - lastTapMs <= FS_SINGLE_TAP_DELAY_MS && lastTapSide == side) {
+                        pendingTapJob?.cancel()
+                        lastTapMs = 0L
+                        triggerDoubleTap(forward = side > 0)
+                    } else {
+                        lastTapMs = downTime; lastTapSide = side
+                        pendingTapJob?.cancel()
+                        pendingTapJob = scope.launch {
+                            delay(FS_SINGLE_TAP_DELAY_MS)
+                            controlsVisible = !controlsVisible; interactionTick++
+                        }
+                    }
+                }
+            })
+
+        // Growing double-tap total feedback on the left or right third
+        if (skipFeedback != 0) {
+            val align = if (skipFeedback < 0) Alignment.CenterStart else Alignment.CenterEnd
+            val label = if (skipFeedback < 0) string(R.string.fs_skip_back_total, -skipFeedback) else string(R.string.fs_skip_fwd_total, skipFeedback)
+            Box(Modifier.align(align).padding(horizontal = RiffFullPlayer.edge).clip(CircleShape).background(RiffFullPlayer.pill)
+                .padding(horizontal = RiffSpace.block, vertical = RiffSpace.rowGap).testTag("fs_double_tap_total")) {
+                Text(label, color = White, style = RiffFullPlayer.skipTotal)
+            }
+        }
+        fitNotice?.let { msg ->
+            Box(Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block).clip(CircleShape).background(RiffFullPlayer.pill)
+                .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_fit_notice")) {
+                Text(msg, color = White, style = RiffFullPlayer.subtitle)
+            }
+        }
+
+        // Scrubbing chapter name at top
+        if (scrubbing && chapters.isNotEmpty()) {
+            val ch = chapters.getOrNull(chapterAt(chapters, at()))?.title.orEmpty()
+            if (ch.isNotBlank()) Box(Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block).clip(CircleShape).background(RiffFullPlayer.pill)
+                .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_scrub_chapter")) {
+                Text(ch, color = White, style = RiffFullPlayer.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+
+        // Locked state: 3 px progress line at bottom + Hold-to-unlock pill when tapped
+        if (locked) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(RiffSpace.tight).drawBehind {
+                val frac = if (durationMs > 0L) (at().toFloat() / durationMs).coerceIn(0f, 1f) else if (isLive) 1f else 0f
+                drawRect(RiffFullPlayer.track, Offset(0f, size.height - LOCKED_LINE_PX), Size(size.width, LOCKED_LINE_PX))
+                drawRect(RiffFullPlayer.pink, Offset(0f, size.height - LOCKED_LINE_PX), Size(size.width * frac, LOCKED_LINE_PX))
+            }.testTag("fs_locked_line"))
+            if (unlockPrompt) {
+                HoldToUnlockButton(talkBack, Modifier.align(Alignment.BottomCenter).padding(bottom = RiffSpace.section)) {
+                    locked = false; unlockPrompt = false; controlsVisible = true; interactionTick++
+                }
+            }
+        }
+
+        // Main controls overlay
+        val controlsContent: @Composable () -> Unit = {
+            Box(Modifier.fillMaxSize().drawBehind {
+                drawRect(Brush.verticalGradient(0f to RiffFullPlayer.scrim, .35f to Color.Transparent, .62f to Color.Transparent, 1f to RiffFullPlayer.scrim))
+            }.windowInsetsPadding(WindowInsets.safeDrawing)) {
+                // Top bar: back, title & show, output pill + volume slider, settings
+                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = RiffFullPlayer.edge, vertical = RiffSpace.item),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                    RoomButton(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.leave_full_screen), "fs_back", ground = RiffFullPlayer.pill, size = RiffSpace.touch) { uiHaptic(); onClose() }
+                    Column(Modifier.weight(1f)) {
+                        Text(title, color = White, style = RiffFullPlayer.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (subtitle.isNotBlank()) Text(subtitle, color = Muted, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    FullScreenAudioControls(onNotice, { playback.state.playing }) { interactionTick++ }
+                    RoomButton(Icons.Rounded.Settings, string(R.string.fs_settings), "fs_settings", ground = RiffFullPlayer.pill, size = RiffSpace.touch) {
+                        uiHaptic(); interactionTick++; settingsOpen = true; chaptersOpen = false
+                    }
+                }
+
+                // Middle controls: -15 / play-pause (white circle) / +30
+                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
+                    if (!isLive || durationMs > 0L) FsSkipButton(-FS_BACK_SECONDS) { skipBy(-FS_BACK_SECONDS) }
+                    RoomButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), "fs_play",
+                        ground = White, tint = Color.Black, size = RiffFullPlayer.play, iconSize = RiffFullPlayer.playIcon) {
+                        uiHaptic(); interactionTick++; playback.toggle()
+                    }
+                    if (!isLive || durationMs > 0L) FsSkipButton(FS_FORWARD_SECONDS) { skipBy(FS_FORWARD_SECONDS) }
+                }
+
+                // Bottom: timeline + bottom actions row
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = RiffFullPlayer.edge, vertical = RiffSpace.item)) {
+                    FullScreenTimeline(
+                        durationMs = durationMs, isLive = isLive, chapters = chapters, film = film,
+                        at = at, buffered = buffered, scrubbing = scrubbing,
+                        onScrubStart = { scrubMs = it; scrubbing = true; interactionTick++ },
+                        onScrubMove = { scrubMs = it; interactionTick++ },
+                        onScrubEnd = { seekClamped(it); scrubbing = false; interactionTick++ },
+                    )
+                    BottomControlRow(isLive, durationMs, liveOffsetMs, chapters, speed, at,
+                        onGoLive = { uiHaptic(); interactionTick++; playback.seekToLive() },
+                        onChapters = { uiHaptic(); interactionTick++; chaptersOpen = true; settingsOpen = false },
+                        onSettings = { uiHaptic(); interactionTick++; settingsOpen = true; chaptersOpen = false },
+                        onLock = { uiHaptic(HapticCue.Selection); locked = true; controlsVisible = false; unlockPrompt = false },
+                        onLeave = { uiHaptic(); onClose() })
+                }
+            }
+        }
+        if (motion.reduced) {
+            if (controlsVisible && !locked) controlsContent()
+        } else {
+            AnimatedVisibility(
+                visible = controlsVisible && !locked,
+                enter = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)),
+                exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion)),
+            ) { controlsContent() }
+        }
+
+        // Right-side Settings and Chapters drawers
+        AnimatedVisibility(visible = settingsOpen && !locked, modifier = Modifier.align(Alignment.CenterEnd),
+            enter = slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it },
+            exit = slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
+            FullScreenSettingsPanel(metered, isLive, playback, onSoundOnly = { settingsOpen = false; onSoundOnly() }, onClose = { settingsOpen = false; interactionTick++ })
+        }
+        AnimatedVisibility(visible = chaptersOpen && !locked, modifier = Modifier.align(Alignment.CenterEnd),
+            enter = slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it },
+            exit = slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
+            FullScreenChaptersPanel(chapters, at, onSeek = { seekClamped(it); playback.resume() }, onClose = { chaptersOpen = false; interactionTick++ })
+        }
+    }
+}
+
+private const val LOCKED_LINE_PX = 3f
+
+@Composable private fun BottomControlRow(
+    isLive: Boolean, durationMs: Long, liveOffsetMs: Long, chapters: List<Chapter>, speed: Float, at: () -> Long,
+    onGoLive: () -> Unit, onChapters: () -> Unit, onSettings: () -> Unit, onLock: () -> Unit, onLeave: () -> Unit,
+) {
+    val now by rememberUpdatedState(at)
+    val second by remember { derivedStateOf { now() / 1000L } }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        if (isLive) {
+            Box(Modifier.clip(CircleShape).background(RiffFullPlayer.liveBadge).padding(horizontal = RiffFullPlayer.badgePadH, vertical = RiffFullPlayer.badgePadV).testTag("fs_live_badge")) {
+                Text(string(R.string.fs_live_badge), color = White, style = RiffFullPlayer.badge)
+            }
+            if (shouldShowGoLive(liveOffsetMs)) {
+                Text(formatBehindLive(liveOffsetMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_behind_text"))
+                GoLiveButton(onGoLive)
+            }
+        } else {
+            Text(episodeClock(second * 1000L) + " / " + episodeClock(durationMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_clock"))
+            val currentChapter = chapters.getOrNull(chapterAt(chapters, second * 1000L))?.title.orEmpty()
+            if (currentChapter.isNotBlank()) {
+                Text(currentChapter, color = White, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).heightIn(min = RiffSpace.touch).wrapContentHeight().clickable(role = Role.Button, onClick = onChapters).testTag("fs_chapter_pill"))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (!isLive) {
+            Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill).clickable(role = Role.Button, onClick = onSettings)
+                .padding(horizontal = RiffSpace.rowGap).testTag("fs_speed"), contentAlignment = Alignment.Center) {
+                Text(playbackSpeedLabel(speed), color = White, style = RiffFullPlayer.clock)
+            }
+            if (chapters.isNotEmpty()) RoomButton(Icons.AutoMirrored.Rounded.List, string(R.string.fs_chapters), "fs_chapters", ground = RiffFullPlayer.pill, size = RiffSpace.touch, onClick = onChapters)
+        }
+        RoomButton(Icons.Rounded.Lock, string(R.string.fs_lock), "fs_lock", ground = RiffFullPlayer.pill, size = RiffSpace.touch, onClick = onLock)
+        RoomButton(Icons.Rounded.FullscreenExit, string(R.string.leave_full_screen), "room_full_close", ground = RiffFullPlayer.pill, size = RiffSpace.touch, onClick = onLeave)
+    }
+}
+
+/** White pill button with a Riff pink dot (#ff4f8b), shown when a Radio station is > 30 s behind its normal live offset. */
+@Composable internal fun GoLiveButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(White).clickable(role = Role.Button, onClick = onClick)
+        .padding(horizontal = RiffSpace.rowGap).testTag("fs_go_live"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
+        Box(Modifier.size(RiffFullPlayer.liveDot).clip(CircleShape).background(RiffFullPlayer.pink))
+        Text(string(R.string.fs_go_live), color = Color.Black, style = RiffArtist.title, maxLines = 1)
+    }
+}
+
+@Composable private fun FsSkipButton(seconds: Int, onClick: () -> Unit) {
+    val back = seconds < 0; val n = abs(seconds)
+    val words = string(if (back) R.string.back_n_seconds else R.string.forward_n_seconds, n)
+    Box(Modifier.size(RiffFullPlayer.skip).clip(CircleShape).background(RiffFullPlayer.pill)
+        .clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = words }
+        .testTag(if (back) "fs_back15" else "fs_fwd30"), contentAlignment = Alignment.Center) {
+        Icon(Icons.Rounded.Replay, null, tint = White, modifier = Modifier.size(RiffFullPlayer.skipIcon).graphicsLayer { if (!back) scaleX = -1f })
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
+            Text(n.toString(), color = White, style = RiffPodcast.skip, modifier = Modifier.padding(top = RiffSpace.progressLine))
+        }
+    }
+}
+
+@Composable private fun HoldToUnlockButton(talkBack: Boolean, modifier: Modifier, onUnlock: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val unlockText = string(R.string.fs_unlock_hold)
+    Row(modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill)
+        .then(if (talkBack) Modifier.clickable(role = Role.Button) { uiHaptic(HapticCue.Confirm); onUnlock() }
+        else Modifier.pointerInput(onUnlock) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                val job = scope.launch { delay(FS_UNLOCK_HOLD_MS); uiHaptic(HapticCue.Confirm); onUnlock() }
+                waitForUpOrCancellation()
+                job.cancel()
+            }
+        })
+        .padding(horizontal = RiffSpace.block).semantics { contentDescription = unlockText }.testTag("fs_unlock"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        Icon(Icons.Rounded.LockOpen, null, tint = White, modifier = Modifier.size(RiffSpace.icon))
+        Text(unlockText, color = White, style = RiffArtist.title)
+    }
+}

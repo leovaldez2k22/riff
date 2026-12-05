@@ -8,18 +8,25 @@ import android.media.AudioDeviceInfo
 import android.media.MediaRouter2
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.VolumeDown
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,13 +37,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import com.musicglass.sync.RemoteCommand
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -209,4 +222,62 @@ internal fun AudioOutputControls(onLyrics: (() -> Unit)?, onQueue: (() -> Unit)?
                 onNotice(string(R.string.wifi_sync_projecting_lyrics, laptop.name))
             }
         })
+}
+
+/** Compact output pill + volume slider for the full-screen video player's top bar, reusing the system audio/Cast controls. */
+@Composable internal fun FullScreenAudioControls(onNotice: (String) -> Unit, localPlaying: () -> Boolean, onInteraction: () -> Unit = {}) {
+    val context = LocalContext.current
+    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val router = remember(context) { MediaRouter2.getInstance(context) }
+    var maxVolume by remember(audio) { mutableIntStateOf(15) }
+    var volume by remember(audio) { mutableIntStateOf(8) }
+    var dragging by remember { mutableStateOf(false) }
+    var routeName by remember { mutableStateOf(string(R.string.this_phone)) }
+    var routeKind by remember { mutableStateOf(OutputKind.Phone) }
+    var canCast by remember(context) { mutableStateOf(false) }
+    var castName by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    var outputBounds by remember { mutableStateOf<androidx.compose.ui.unit.IntRect?>(null) }
+    val link = wifiSyncLink; val laptop = link?.connected
+    val phoneOutputs: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= 34) router.showSystemOutputSwitcher()
+        else runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+    }
+    LaunchedEffect(audio, context) {
+        val (maxV, curV) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) to audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        }
+        maxVolume = maxV; if (!dragging) volume = curV; canCast = castAvailable(context)
+        val route = router.systemController.selectedRoutes.firstOrNull()
+        val type = routeDeviceType(Build.VERSION.SDK_INT, route != null) { if (Build.VERSION.SDK_INT >= 34) route!!.type else -1 }
+        routeName = if (type in setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)) string(R.string.this_phone)
+            else route?.name?.toString()?.takeIf(String::isNotBlank) ?: string(R.string.this_phone)
+        routeKind = outputKind(type, routeName)
+        castName = if (canCast) castingTo(context) else null
+        castName?.let { routeName = it; routeKind = OutputKind.Cast }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        val outputLabel = string(R.string.change_audio_output_x_x, routeKind.label, routeName)
+        Row(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill)
+            .clickable(role = Role.Button) { uiHaptic(); onInteraction(); if (canCast || laptop != null) picking = true else phoneOutputs() }
+            .onGloballyPositioned { outputBounds = it.boundsInWindow().roundToIntRect() }
+            .padding(horizontal = RiffSpace.rowGap).semantics { contentDescription = outputLabel }.testTag("fs_output"),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
+            Icon(routeKind.icon, null, tint = White, modifier = Modifier.size(RiffPlayer.volumeIcon))
+            Text(routeName, color = White, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = RiffFullPlayer.volumeWidth))
+        }
+        Row(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill).padding(horizontal = RiffSpace.rowGap),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
+            Icon(if (volume == 0) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp, null, tint = White, modifier = Modifier.size(RiffPlayer.volumeIcon))
+            ThinSlider(value = volume.toFloat().coerceIn(0f, maxVolume.toFloat()), idle = RiffPlayer.volumeIdle, dragged = RiffPlayer.volumeDragged,
+                onValueChange = { next -> dragging = true; onInteraction(); volume = next.roundToInt().coerceIn(0, maxVolume); audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0) },
+                onValueChangeFinished = { dragging = false }, valueRange = 0f..maxVolume.toFloat(), haptics = SliderHaptics.Volume,
+                modifier = Modifier.width(RiffFullPlayer.volumeWidth).testTag("fs_volume").semantics {
+                    contentDescription = string(R.string.volume)
+                    stateDescription = if (volume == 0) string(R.string.muted) else "${volume * 100 / maxVolume.coerceAtLeast(1)} percent"
+                })
+        }
+    }
+    CastPicker(picking, outputBounds, castName, onPhoneOutputs = phoneOutputs, onDismiss = { picking = false },
+        canCast = canCast, link = link, localPlaying = localPlaying, onNotice = onNotice)
 }
