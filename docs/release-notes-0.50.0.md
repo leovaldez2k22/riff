@@ -1,4 +1,4 @@
-# Riff 0.46.0 (version code 39) — draft, not published
+# Riff 0.50.0 (version code 39) — draft, not published
 
 **Android 11 or later**, 64-bit ARM phones. Riff and Riff+ use the same certificate as 0.20.0 to 0.45.0 and update 0.45.0 in place: downloads, the queue, history, pins, settings and placed widgets are kept. Riff for Windows is not part of this version.
 

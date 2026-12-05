@@ -2,9 +2,9 @@
 
 Newest first. Release candidates before 0.9.0-rc16 were recorded only in the README; their text is kept here unchanged. Detailed implementation and verification records are in `docs/`.
 
-## 0.46.0 (code 39) — not published
+## 0.50.0 (code 39) — not published
 
-Draft release notes: `docs/release-notes-0.46.0.md`. Phone only; the same certificate as 0.45.0.
+Draft release notes: `docs/release-notes-0.50.0.md`. Built as 0.46.0 and renamed 0.50.0 by the owner (5 December); the version code stays 39. Phone only; the same certificate as 0.45.0.
 
 - New pages: Home, Library, Search, artist, See all, Radio, Podcasts with a player for episodes, and Encore. New queue, eight new widgets and Toybox, the story of the year.
 - New player icons, and an update window on Home in place of the bar at the bottom.
