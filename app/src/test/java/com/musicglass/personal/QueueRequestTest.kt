@@ -70,4 +70,14 @@ class QueueRequestTest {
         tapOverlapResolve(hasDownload = { false }, hasDiskCache = { false }, resolve = { throw java.io.IOException("net") })
         assertEquals(1, calls)
     }
+
+    @Test fun podcastEpisodePreResolvesWithVideoWhenWatchIsActive() {
+        val episode = ProviderTrack("fxep0000001", "Episode 1", "Podcast", isLive = false, isMusic = false)
+        val song = ProviderTrack("fxsong00001", "Song 1", "Artist", isLive = false, isMusic = true)
+        val live = ProviderTrack("fxlive00001", "Live", "Radio", isLive = true, isMusic = true)
+        assertEquals(true, tapOverlapWantVideo(episode, watchPicture = true))
+        assertEquals(false, tapOverlapWantVideo(episode, watchPicture = false))
+        assertEquals(false, tapOverlapWantVideo(song, watchPicture = true))
+        assertEquals(false, tapOverlapWantVideo(live, watchPicture = true))
+    }
 }

@@ -59,4 +59,21 @@ class NextSongPreloadTest {
         assertTrue("Preconnect still attempted safely after DNS failure", preconnected)
         MediaHostPrewarm.clearForTests()
     }
+
+    @Test fun prewarmCollectsDistinctDirectAudioAndVideoGooglevideoHosts() {
+        val merged = ProviderStream(
+            url = "https://rr1---sn-audio.googlevideo.com/videoplayback?id=1",
+            headers = emptyMap(),
+            mimeType = "audio/mp4",
+            videoUrl = "https://rr2---sn-video.googlevideo.com/videoplayback?id=2",
+            videoMimeType = "video/mp4",
+            includesVideo = true,
+        )
+        assertEquals(
+            listOf("rr1---sn-audio.googlevideo.com", "rr2---sn-video.googlevideo.com"),
+            MediaHostPrewarm.eligibleHosts(merged, dataSaver = false, online = true),
+        )
+        assertEquals(emptyList<String>(), MediaHostPrewarm.eligibleHosts(merged, dataSaver = true, online = true))
+        assertEquals(emptyList<String>(), MediaHostPrewarm.eligibleHosts(merged, dataSaver = false, online = false))
+    }
 }

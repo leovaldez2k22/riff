@@ -74,4 +74,13 @@ class PlaybackModeTest {
         assertFalse(isLiveSound(Uri.parse("https://manifest.googlevideo.com/api/manifest/hls_variant/x?source=yt_live_broadcast")))
     }
     @Test fun withoutSoundAloneTheCheapestWithGoodSoundComesFirst() { assertTrue(goodSound("mp4a.40.2,avc1.4D401E")); assertFalse(goodSound("mp4a.40.5,avc1.42C00B")); assertFalse(goodSound(null)) }
+    @Test fun podcastEpisodeRequestsVideoOnInitialLoadWhenWatchIsOn() {
+        fun item(music: Boolean, live: Boolean = false) = androidx.media3.common.MediaItem.Builder().setMediaId("yt:fxep0000001")
+            .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setExtras(android.os.Bundle().apply {
+                putBoolean("music", music); putBoolean("live", live); putBoolean("video", false)
+            }).build()).build()
+        assertTrue(shouldResolveVideoOnLoad(item(music = false), watchPicture = true))
+        assertFalse(shouldResolveVideoOnLoad(item(music = false), watchPicture = false))
+        assertFalse(shouldResolveVideoOnLoad(item(music = true), watchPicture = true))
+    }
 }
