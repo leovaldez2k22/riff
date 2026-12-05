@@ -91,24 +91,67 @@ internal fun kindLine(card: ProviderHomeCard): String = when {
 }
 internal fun searchSpoken(card: ProviderHomeCard): String = card.title + ", " + kindLine(card)
 
+/** Opens [artistName]'s artist page using [artistId], or searches for the artist when no id was sent. */
+internal fun openSearchArtist(model: ShellModel, artistName: String, artistId: String?) {
+    val clean = artistName.trim()
+    if (clean.isEmpty()) return
+    val opened = artistId?.takeIf(String::isNotBlank)?.let { model.openCollection(it, clean) } == true
+    if (!opened) {
+        model.searchQuery = clean
+        model.searchFilter = "Artists"
+    }
+}
+
+/** Finds [artistName] inside [text] as its own segment, returning (before, artist, after) or null. */
+internal fun splitArtistSegment(text: String, artistName: String): Triple<String, String, String>? {
+    if (artistName.isBlank() || text.isBlank()) return null
+    val idx = text.indexOf(artistName)
+    if (idx < 0) return null
+    return Triple(text.substring(0, idx), artistName, text.substring(idx + artistName.length))
+}
+
+/** A single-line subtitle whose artist name opens the artist page on tap. */
+@Composable internal fun ArtistSubtitleLine(text: String, suffix: String, artistName: String, artistId: String?, color: Color, style: androidx.compose.ui.text.TextStyle, tag: String, onArtist: ((String, String?) -> Unit)?, modifier: Modifier = Modifier) {
+    val split = remember(text, artistName, onArtist) { if (onArtist != null) splitArtistSegment(text, artistName) else null }
+    if (split == null) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            if (text.isNotBlank()) Text(text, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (suffix.isNotBlank()) Text(suffix, color = color, style = style, maxLines = 1)
+        }
+        return
+    }
+    val (before, artist, after) = split
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (before.isNotBlank()) Text(before, color = color, style = style, maxLines = 1)
+        Text(artist, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).clickable(role = Role.Button) { uiHaptic(); onArtist?.invoke(artist, artistId) }.testTag(tag))
+        val tail = after + suffix
+        if (tail.isNotBlank()) Text(tail, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** A song as a row: its cover, its name in up to two lines, and a length that is never cut. */
-@Composable internal fun SearchSongRow(card: ProviderHomeCard, name: String, line: String, now: Boolean, playing: Boolean, dim: Boolean, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+@Composable internal fun SearchSongRow(card: ProviderHomeCard, name: String, line: String, now: Boolean, playing: Boolean, dim: Boolean, modifier: Modifier = Modifier, subtitleColor: Color = PageColour.dim, onArtist: ((String, String?) -> Unit)? = null, onOpen: () -> Unit) {
     val peek = LocalCardPeek.current; val reduced = LocalMotionPolicy.current.reduced
     val cornerPx = with(LocalDensity.current) { RiffSearch.coverCorner.toPx() }
     val place = remember { arrayOf(Rect.Zero) }
+    val artistName = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
+    val nameIsArtist = onArtist != null && artistName.isNotBlank() && name == artistName
     Row(modifier.fillMaxWidth().then(if (dim) Modifier.alpha(STALE) else Modifier).padding(end = RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).cardPeek(card, RiffArtist.songCorner, onOpen).heightIn(min = RiffSearch.row).padding(start = RiffArtist.edge, top = RiffSpace.tight, bottom = RiffSpace.tight).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}"),
+        val bottomPad = if (onArtist != null) RiffSpace.rowGap else RiffSpace.tight
+        Row(Modifier.weight(1f).cardPeek(card, RiffArtist.songCorner, onOpen).heightIn(min = RiffSearch.row).padding(start = RiffArtist.edge, top = RiffSpace.tight, bottom = bottomPad).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap)) {
             Box(Modifier.size(RiffSearch.cover).onGloballyPositioned { place[0] = it.boundsInWindow() }.clip(RoundedCornerShape(RiffSearch.coverCorner)).background(PageColour.slot), contentAlignment = Alignment.Center) {
                 FieldCover(card.artworkUrl, card.key())
                 if (now) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f)), contentAlignment = Alignment.Center) { EqualizerMark(playing) }
             }
             Column(Modifier.weight(1f)) {
-                Text(name, color = White, style = RiffSearch.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(name, color = White, style = RiffSearch.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = if (nameIsArtist) Modifier.clickable(role = Role.Button) { uiHaptic(); onArtist.invoke(artistName, card.artistId) }.testTag("search_artist_${card.key()}") else Modifier)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (card.facts?.explicit == true) { ExplicitMark(); Spacer(Modifier.width(RiffSpace.chipGap)) }
-                    if (line.isNotBlank()) Text(line, color = PageColour.dim, style = RiffSearch.line, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    card.durationMs?.let { Text((if (line.isBlank()) "" else " · ") + trackLength(it), color = PageColour.dim, style = RiffSearch.line, maxLines = 1) }
+                    val duration = card.durationMs?.let { (if (line.isBlank()) "" else " · ") + trackLength(it) }.orEmpty()
+                    ArtistSubtitleLine(line, duration, artistName, card.artistId, subtitleColor, RiffSearch.line, "search_artist_${card.key()}", if (nameIsArtist) null else onArtist)
                 }
             }
         }
@@ -119,34 +162,37 @@ internal fun searchSpoken(card: ProviderHomeCard): String = card.title + ", " + 
 internal const val STALE = .6f
 
 /** Anything that is no song, as a picture with its name under it: round for an artist, wide for a video. */
-@Composable internal fun SearchTile(card: ProviderHomeCard, dim: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+@Composable internal fun SearchTile(card: ProviderHomeCard, dim: Boolean, modifier: Modifier, subtitleColor: Color = PageColour.dim, onArtist: ((String, String?) -> Unit)? = null, onOpen: () -> Unit) {
     val round = card.kind == CatalogKind.Artist; val wide = shelfOf(card) == SearchShelf.Videos
     val words = if (round) TextAlign.Center else TextAlign.Start
     val line = when { round -> ""; wide -> listOfNotNull(playerArtistLabel(card.subtitle).takeIf(String::isNotBlank), card.durationMs?.let(::trackLength)).joinToString(" · "); else -> ownLine(card).replace(" • ", " · ") }
+    val artistName = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
     Column(modifier.then(if (dim) Modifier.alpha(STALE) else Modifier).cardPeek(card, RiffSearch.tileCorner, onOpen).padding(bottom = RiffSpace.rowGap).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}")) {
         LargeCover(card, Modifier.fillMaxWidth().aspectRatio(if (wide) 16f / 9 else 1f).clip(if (round) CircleShape else RoundedCornerShape(RiffSearch.tileCorner)), null, TILE_PX)
         Text(card.title, color = White, style = RiffSearch.name, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = words, modifier = Modifier.fillMaxWidth().padding(top = RiffSpace.item))
-        if (line.isNotBlank()) Text(line, color = PageColour.dim, style = RiffSearch.line, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+        if (line.isNotBlank()) ArtistSubtitleLine(line, "", artistName, card.artistId, subtitleColor, RiffSearch.line, "search_artist_${card.key()}", if (round) null else onArtist, Modifier.fillMaxWidth())
     }
 }
 private const val TILE_PX = 544
 
-@Composable internal fun SearchTiles(cards: List<ProviderHomeCard>, stale: (ProviderHomeCard) -> Boolean, onOpen: (ProviderHomeCard) -> Unit) {
+@Composable internal fun SearchTiles(cards: List<ProviderHomeCard>, stale: (ProviderHomeCard) -> Boolean, onArtist: ((String, String?) -> Unit)? = null, onOpen: (ProviderHomeCard) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = RiffArtist.edge), horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap)) {
-        items(cards, key = { it.key() }) { card -> SearchTile(card, stale(card), Modifier.width(when { card.kind == CatalogKind.Artist -> RiffSearch.tileRound; shelfOf(card) == SearchShelf.Videos -> RiffSearch.tileWide; else -> RiffSearch.tile })) { onOpen(card) } }
+        items(cards, key = { it.key() }) { card -> SearchTile(card, stale(card), Modifier.width(when { card.kind == CatalogKind.Artist -> RiffSearch.tileRound; shelfOf(card) == SearchShelf.Videos -> RiffSearch.tileWide; else -> RiffSearch.tile }), onArtist = onArtist) { onOpen(card) } }
     }
 }
 
 /** The words typed, in the line of lyrics they come from, with the song under them. */
-@Composable internal fun LyricsHitRow(hit: LyricsSearchHit, query: String, onOpen: () -> Unit) {
+@Composable internal fun LyricsHitRow(hit: LyricsSearchHit, query: String, onArtist: ((String, String?) -> Unit)? = null, onOpen: () -> Unit) {
     val card = remember(hit.track) { hit.track.homeCard() }
+    val artist = remember(hit.track.artist) { playerArtistLabel(hit.track.artist) }
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(horizontal = RiffArtist.edge, vertical = RiffSpace.rowGap).testTag("lyrics_hit")) {
         Text(remember(hit, query) { markedWords(hit.excerpt, query) }, style = RiffSearch.words, maxLines = 4, overflow = TextOverflow.Ellipsis)
         Row(Modifier.padding(top = RiffSpace.rowGap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
             FieldCover(card.artworkUrl, card.key(), Modifier.size(RiffSpace.listArtwork).clip(RoundedCornerShape(RiffSearch.coverCorner)))
             Column(Modifier.weight(1f)) {
                 Text(hit.track.title, color = White, style = RiffArtist.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(playerArtistLabel(hit.track.artist), color = PageColour.dim, style = RiffArtist.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(artist, color = PageColour.dim, style = RiffArtist.small, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = if (onArtist != null && artist.isNotBlank()) Modifier.clickable(role = Role.Button) { uiHaptic(); onArtist(artist, hit.track.artistId) }.testTag("search_artist_${card.key()}") else Modifier)
             }
         }
     }

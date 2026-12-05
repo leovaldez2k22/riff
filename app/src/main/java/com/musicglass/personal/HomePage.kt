@@ -145,18 +145,24 @@ internal fun homeGreeting(hour: Int, name: String?): String {
 private const val LOOK = .49f
 private const val RECENT_SONGS = 24
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun HomeTop(mood: String, moods: Boolean, onMood: () -> Unit, profile: ProviderProfile?, onSettings: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.rowPad), verticalAlignment = Alignment.CenterVertically) {
-            // Nothing to choose from (offline, or the feed has not come yet): no button.
-            if (moods || mood.isNotBlank()) MoodButton(mood, onMood)
-            Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(start = RiffArtist.edge, end = RiffSpace.rowPad), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
+            Text(string(R.string.home), color = White, style = RiffSearch.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() }.testTag("home_title"))
             Box(Modifier.size(RiffSpace.touch).clip(CircleShape).background(PageColour.button).clickable(role = Role.Button, onClick = onSettings).testTag("home_settings"), contentAlignment = Alignment.Center) {
                 if (profile?.artworkUrl != null) AsyncImage(profile.artworkUrl, string(R.string.settings), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
                 else Icon(Icons.Rounded.AccountCircle, string(R.string.settings), tint = White)
             }
         }
         val greeting = if (mood.isBlank()) remember(profile?.name) { homeGreeting(LocalTime.now().hour, profile?.name) } else mood
-        Text(greeting, color = White, style = RiffSearch.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = RiffArtist.edge, end = RiffArtist.edge, top = RiffSpace.rowGap, bottom = RiffSpace.rowPad).semantics { heading() })
+        FlowRow(Modifier.fillMaxWidth().padding(start = RiffArtist.edge, end = RiffArtist.edge, top = RiffSpace.tight, bottom = RiffSpace.rowPad),
+            horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap), verticalArrangement = Arrangement.spacedBy(RiffSpace.item),
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(greeting, color = White, style = RiffHome.moodTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("home_greeting"))
+            // Nothing to choose from (offline, or the feed has not come yet): no button.
+            if (moods || mood.isNotBlank()) MoodButton(mood, onMood)
+        }
     }
 }

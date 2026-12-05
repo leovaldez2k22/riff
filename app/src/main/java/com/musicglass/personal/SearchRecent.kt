@@ -48,7 +48,7 @@ internal fun readFinds(stored: String?): List<SearchFind> {
 }
 
 /** The last things found, as covers to swipe through; [onFront] hears which one stands first. */
-@Composable internal fun SearchFinds(finds: List<SearchFind>, size: Dp, onFront: (ProviderHomeCard) -> Unit, onOpen: (ProviderHomeCard) -> Unit, onRemove: (SearchFind) -> Unit) {
+@Composable internal fun SearchFinds(finds: List<SearchFind>, size: Dp, onFront: (ProviderHomeCard) -> Unit, onOpen: (ProviderHomeCard) -> Unit, onRemove: (SearchFind) -> Unit, onArtist: ((String, String?) -> Unit)? = null) {
     val row = rememberLazyListState()
     val front by remember(finds) { derivedStateOf {
         val info = row.layoutInfo
@@ -59,12 +59,20 @@ internal fun readFinds(stored: String?): List<SearchFind> {
     LazyRow(state = row, flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start), contentPadding = PaddingValues(horizontal = RiffArtist.edge), horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap), modifier = Modifier.fillMaxWidth().testTag("search_finds")) {
         itemsIndexed(finds, key = { _, f -> f.card.key() }) { _, find ->
             val card = find.card
+            val isArtist = card.kind == CatalogKind.Artist
+            val artistName = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
             Column(Modifier.width(size).animateItem()) {
-                val corner = if (card.kind == CatalogKind.Artist) size / 2 else RiffSearch.foundCorner
+                val corner = if (isArtist) size / 2 else RiffSearch.foundCorner
                 LargeCover(card, Modifier.size(size).cardPeek(card, corner) { onOpen(card) }.testTag("search_find"), searchSpoken(card))
                 Row(Modifier.padding(start = RiffSpace.progressLine), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(top = RiffSpace.item)) {
-                        Text(card.title, color = White, style = RiffArtist.record, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(card.title, color = White, style = RiffArtist.record, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable(role = Role.Button) { uiHaptic(); if (isArtist && onArtist != null) onArtist(card.title, card.browseId ?: card.artistId) else onOpen(card) }
+                                .then(if (isArtist) Modifier.testTag("search_artist_${card.key()}") else Modifier))
+                        if (!isArtist && onArtist != null && artistName.isNotBlank()) {
+                            Text(artistName, color = PageColour.dim, style = RiffSearch.line, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable(role = Role.Button) { uiHaptic(); onArtist(artistName, card.artistId) }.testTag("search_artist_${card.key()}"))
+                        }
                         Text(string(R.string.you_typed_x, find.text), color = PageColour.dim, style = RiffSearch.line, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     ForgetButton(card.title) { onRemove(find) }

@@ -80,11 +80,14 @@ internal fun orderedHomeShelves(shelves: List<ProviderHomeSection>, ownMixes: Bo
 /** The line YouTube sends above some names, which it shouts: "Snug music that feels like a hug". */
 internal fun shelfLine(line: String): String = if (line.any(Char::isLowerCase)) line.trim() else line.trim().lowercase().replaceFirstChar(Char::uppercase)
 
+/** Secondary text colour on Home shelves: the theme's existing secondary grey, >= 4.5:1 on the dark glow. */
+internal val HOME_SUBTITLE_COLOR = Muted
+
 /** A shelf's name, with YouTube's own line over it and "Play all" where it is songs. */
 @Composable internal fun HomeHead(title: String, line: String = "", onPlay: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = RiffArtist.edge, end = RiffArtist.edge, top = RiffHome.between).heightIn(min = RiffSpace.touch).padding(bottom = RiffSpace.item), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
         Column(Modifier.weight(1f)) {
-            if (line.isNotBlank()) Text(shelfLine(line), color = PageColour.dim, style = RiffHome.line, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (line.isNotBlank()) Text(shelfLine(line), color = HOME_SUBTITLE_COLOR, style = RiffHome.line, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(title, color = White, style = RiffHome.head, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
         }
         if (onPlay != null) { val spoken = string(R.string.play_all_of_x, title)
@@ -117,7 +120,7 @@ internal fun shelfLine(line: String): String = if (line.any(Char::isLowerCase)) 
         else HomeRow(row) { itemsIndexed(cards, key = { i, _ -> keys[i] }, contentType = { _, _ -> kind }) { i, card ->
             if (kind == HomeShelfKind.Forgotten) ForgottenTile(card, { i == front && reached() }) { onOpen(card) }
             else SearchTile(card, false, Modifier.width(when {
-                card.kind == CatalogKind.Artist -> RiffSearch.tileRound; shelfOf(card) == SearchShelf.Videos -> RiffSearch.tileWide; large -> RiffHome.large; else -> RiffSearch.tile })) { onOpen(card) }
+                card.kind == CatalogKind.Artist -> RiffSearch.tileRound; shelfOf(card) == SearchShelf.Videos -> RiffSearch.tileWide; large -> RiffHome.large; else -> RiffSearch.tile }), subtitleColor = HOME_SUBTITLE_COLOR) { onOpen(card) }
         } }
     }
 }
@@ -135,7 +138,7 @@ internal const val HOME_ROWS = 4
     LazyRow(Modifier.fillMaxWidth(), row, flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start)) {
         itemsIndexed(pages, key = { _, page -> keys[page.first()] }, contentType = { _, _ -> "songs" }) { _, page ->
             Column(Modifier.width(width)) { page.forEach { i -> val card = cards[i]
-                key(keys[i]) { SearchSongRow(card, card.title, songLine(card), card.videoId != null && card.videoId == playingId, playing, false) { onOpen(card) } } } }
+                key(keys[i]) { SearchSongRow(card, card.title, songLine(card), card.videoId != null && card.videoId == playingId, playing, false, subtitleColor = HOME_SUBTITLE_COLOR) { onOpen(card) } } } }
         }
     }
 }
@@ -146,7 +149,7 @@ internal const val HOME_ROWS = 4
     Column(Modifier.width(RiffHome.mix).cardPeek(card, RiffSearch.foundCorner, onOpen).padding(bottom = RiffSpace.rowGap).testTag("catalog_${card.kind.name.lowercase()}_${card.key()}")) {
         LargeCover(card, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffSearch.foundCorner)).greyed { 1f - colour.value }, null)
         Text(card.title, color = White, style = RiffHome.name, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = RiffSpace.rowGap))
-        Text(playerArtistLabel(card.subtitle), color = PageColour.dim, style = RiffSearch.line, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(playerArtistLabel(card.subtitle), color = HOME_SUBTITLE_COLOR, style = RiffSearch.line, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 /** Takes the colour out, and a little light with it. [amount] is read while drawing. */
