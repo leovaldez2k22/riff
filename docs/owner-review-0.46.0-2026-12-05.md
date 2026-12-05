@@ -66,3 +66,21 @@ The owner's changes after looking at the overnight build (`phone-0.46.0`, report
 | # | Kind | Change | Note |
 |---|---|---|---|
 | 7.1 | Feature | Album and playlist pages, full layout: each song shows its length and total plays. | The owner's own request: the earlier rule kept those pages unchanged (memory, 3–4 December). Only these two values are asked for. |
+
+## Designs agreed
+
+### Full-screen video player (3.1, 4.2; with 3.4, 4.1 and 4.3), final on 5 December
+
+Canvas: https://claude.ai/artifact/HSP5huBBEz9uj4ibN9DbCJ (six landscape screens, 873 x 393). The owner: "looks good, lets finalize the design for the player". Not built yet.
+
+- A tap on the picture shows the controls; they hide after 3 s of playing.
+- Top: back to the episode player (or the room), title and show, the output pill and a volume slider on the player itself, settings.
+- Middle: back 15 s, play / pause (white circle), forward 30 s.
+- Bottom: time and length, the current chapter (a tap opens the chapters), speed, chapters, lock, leave full screen.
+- Timeline in Riff pink: played solid, loaded medium, the rest faint; chapters as gaps.
+- Holding the timeline: thicker bar, the episode's film frame and the time above the finger, the chapter name at the top, a haptic tick at each chapter.
+- Settings, a panel from the right: quality (Auto to 144p; at most 480p on mobile data), speed, captions, sleep timer, sound only (keeps the place).
+- Double tap the left / right third: back 15 s / forward 30 s; each further quick tap adds the same step, shown as a growing total from that edge, a tick per step. The middle third only shows the controls (a single tap waits about 0.25 s). Off while locked and with TalkBack.
+- Drag down: back to the episode player. Pinch: fill or fit.
+- Lock: touches are ignored until the lock is held. With the controls hidden only a 3 px progress line stays.
+- Radio: a LIVE mark (deep pink, for contrast), the timeline only as far back as the station keeps, forward stops at live; "−4:12 behind live" and a white Go live button with a pink dot when more than 30 s behind.
