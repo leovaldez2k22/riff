@@ -109,6 +109,8 @@ internal interface EditionFeatures {
     suspend fun timePlainLyrics(context: Context, mediaId: String, durationMs: Long, doc: LyricsDocument): LyricsDocument? = null
     fun hasBeatModel(context: Context): Boolean
     fun beatAnalysis(context: Context): BeatAnalysis?
+    /** Review 6.4: detects faces for artist hero cropping (platform FaceDetector in Riff, ML Kit in Riff+). */
+    suspend fun detectFaces(bitmap: android.graphics.Bitmap): List<NormalizedFaceBox> = detectFacesPlatform(bitmap)
 }
 
 /** The 16 startup animation variants matching Riff's 16 launcher icon designs. */

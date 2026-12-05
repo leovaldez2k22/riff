@@ -1677,4 +1677,5 @@
     <string name="fs_skip_fwd_total">+%1$ds</string>
     <string name="fs_sleep_off">Off</string>
     <string name="fs_sleep_minutes">%1$d min</string>
+    <string name="play_as_a_song">Play as a song</string>
 </resources>
