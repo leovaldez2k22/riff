@@ -63,7 +63,7 @@ internal class BestActions(val now: Boolean, val playing: Boolean, val busy: Boo
     if (beside) {
         Row(Modifier.fillMaxWidth().padding(start = RiffArtist.edge, end = RiffArtist.edge, top = top + RiffSearch.bestTop, bottom = RiffSpace.block), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffArtist.edge)) {
             BestCover(card, Modifier.size(if (large) RiffSearch.bestWide else RiffSearch.best).clip(RoundedCornerShape(RiffSearch.foundCorner)).testTag("search_top_result"), onOpen)
-            Column(Modifier.weight(1f)) { BestWords(card, RiffSearch.bestSmall, 3, onArtist); if (large) BestButtons(card, actions, onOpen) }
+            Column(Modifier.weight(1f)) { BestWords(card, RiffSearch.bestSmall, 3, onArtist, onOpen); if (large) BestButtons(card, actions, onOpen) }
         }
         return
     }
@@ -72,9 +72,9 @@ internal class BestActions(val now: Boolean, val playing: Boolean, val busy: Boo
     val under by remember { derivedStateOf { grow.value > .5f } }
     Layout({
         BestCover(card, Modifier.testTag("search_top_result"), onOpen)
-        if (under) Column(Modifier.padding(horizontal = RiffArtist.edge)) { BestWords(card, RiffSearch.bestLarge, 2, onArtist); BestButtons(card, actions, onOpen) }
+        if (under) Column(Modifier.padding(horizontal = RiffArtist.edge)) { BestWords(card, RiffSearch.bestLarge, 2, onArtist, onOpen); BestButtons(card, actions, onOpen) }
         // The cover says the same to a screen reader.
-        else Column(Modifier.clearAndSetSemantics { }.clickable(remember { MutableInteractionSource() }, null) { uiHaptic(); onOpen() }.heightIn(min = RiffSearch.best), verticalArrangement = Arrangement.Center) { BestWords(card, RiffSearch.bestSmall, 3, onArtist) }
+        else Column(Modifier.clearAndSetSemantics { }.clickable(remember { MutableInteractionSource() }, null) { uiHaptic(); onOpen() }.heightIn(min = RiffSearch.best), verticalArrangement = Arrangement.Center) { BestWords(card, RiffSearch.bestSmall, 3, onArtist, onOpen) }
     }, Modifier.fillMaxWidth()) { parts, constraints ->
         val p = grow.value; val width = constraints.maxWidth; val edge = RiffArtist.edge.roundToPx()
         val small = RiffSearch.best.roundToPx(); val smallTop = (top + RiffSearch.bestTop).roundToPx(); val gap = RiffSpace.block.roundToPx()
@@ -120,10 +120,29 @@ internal class BestActions(val now: Boolean, val playing: Boolean, val busy: Boo
     }
 }
 
-@Composable private fun BestWords(card: ProviderHomeCard, style: androidx.compose.ui.text.TextStyle, lines: Int, onArtist: ((String, String?) -> Unit)?) {
+@Composable private fun BestWords(
+    card: ProviderHomeCard,
+    style: androidx.compose.ui.text.TextStyle,
+    lines: Int,
+    onArtist: ((String, String?) -> Unit)?,
+    onOpen: () -> Unit,
+) {
     val isArtist = card.kind == CatalogKind.Artist
-    Text(card.title, color = White, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.semantics { heading() }.then(if (isArtist && onArtist != null) Modifier.clickable(role = Role.Button) { uiHaptic(); onArtist(card.title, card.browseId ?: card.artistId) }.testTag("search_best_artist_${card.key()}") else Modifier))
+    Text(
+        card.title,
+        color = White,
+        style = style,
+        maxLines = lines,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { heading() }
+            .clickable(role = Role.Button) {
+                uiHaptic()
+                if (isArtist && onArtist != null) onArtist(card.title, card.browseId ?: card.artistId) else onOpen()
+            }
+            .testTag(if (isArtist) "search_best_artist_${card.key()}" else "search_best_title_${card.key()}"),
+    )
     val base = kindLine(card)
     val duration = card.durationMs?.let { " · " + trackLength(it) }.orEmpty()
     val artistName = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
