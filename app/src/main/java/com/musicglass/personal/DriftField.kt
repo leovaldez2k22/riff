@@ -104,7 +104,7 @@ private fun outward(of: Offset, by: Float): Offset { val r = of.getDistance(); r
     anyOpens: Boolean = false, faint: Color = FAINT, ring: (ProviderHomeCard) -> Boolean = { false }, describe: (Int) -> String, onTap: (Int) -> Unit) {
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
-    remember(state, cards.size, motion) { state.set(cards.size, motion) }
+    remember(state, cards.size, motion) { state.set(cards.size, motion); state }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val before = remember { arrayOfNulls<Pair<DriftState, List<ProviderHomeCard>>>(1) }
     val change = remember(state) {

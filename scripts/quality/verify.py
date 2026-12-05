@@ -83,11 +83,11 @@ FIXTURE_CLASSES = [f"{PACKAGE}.{name}" for name in (
     "EditionJourneysDeviceTest", "AccountSwitchDeviceTest", "CrossfadeFixtureDeviceTest", "DownloadLifecycleDeviceTest", "FixturePlaybackTest",
     "LegacyUpgradeDeviceTest", "LocalDataDeviceTest", "LocalDataTransferDeviceTest", "NormalizationDeviceTest",
     "PlaybackOrderDeviceTest", "RecoveryDeviceTest", "LyricsKaraokeDeviceTest", "PlayerFixesDeviceTest",
-    "LyricShareDeviceTest", "OwnerFeaturesDeviceTest", "SeekTimingDeviceTest", "HapticCuesDeviceTest", "CarBrowseDeviceTest")]
+    "LyricShareDeviceTest", "OwnerFeaturesDeviceTest", "SeekTimingDeviceTest", "HapticCuesDeviceTest", "CarBrowseDeviceTest", "SessionArtworkDeviceTest")]
 # Run only where they apply, never skipped: a skip is not a pass. DownloadTimeLimitDeviceTest shortens Android 15's
 # dataSync time limit with device_config, so emulators only, from API 35 (Q18-026). SignInScreensDeviceTest needs
-# the network off for Google's page not to load, which only the emulator lane guarantees (Q19C3, Q18-044).
-EMULATOR_CLASSES = {f"{PACKAGE}.DownloadTimeLimitDeviceTest": 35, f"{PACKAGE}.SignInScreensDeviceTest": 31}
+# the network off for Google's page not to load, which only the emulator lane guarantees (Q19C3, Q18-044). StaleGlassDeviceTest needs glass that blurs, which starts with Android 12 (0.46.0, item 14).
+EMULATOR_CLASSES = {f"{PACKAGE}.DownloadTimeLimitDeviceTest": 35, f"{PACKAGE}.SignInScreensDeviceTest": 31, f"{PACKAGE}.StaleGlassDeviceTest": 31}
 # Device tests kept out of both lists, each with its reason (Q18-044: a new class must be placed on purpose).
 OUTSIDE_THE_LANES = {
     "RingtoneDeviceTest": "Phase 0 MediaStore ringtone insert/readback/MediaPlayer check on API 33+ emulator",
@@ -104,6 +104,7 @@ OUTSIDE_THE_LANES = {
     "CrossfadeDeviceTest": "two real players and decoders, about 3.5 minutes; run beside the lane by hand (Q08 to Q10)",
     "SongFadeDeviceTest": "run with CrossfadeDeviceTest beside the lane by hand (Q08 to Q10)",
     "CrossfadeServiceDeviceTest": "drives the real playback service, effects and media controller; run by hand on the phone",
+    "ToyboxDeviceTest": "draws Toybox's 3D scenes on the device's graphics chip; run by hand",
     "FrostedPopupDeviceTest": "a pixel test of the platform's window blur, which differs by device; run by hand",
     "PodcastMetadataDeviceTest": "the player's lazy stream resolution with the real service; run by hand",
     "PlaylistSortDeviceTest": "live: needs a signed-in account and changes a playlist preference (case map CAT04)",

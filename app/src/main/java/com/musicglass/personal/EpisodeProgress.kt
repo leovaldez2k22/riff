@@ -87,6 +87,7 @@ internal class EpisodeKeeper(private val scope: CoroutineScope, private val play
     private var ticking: Job? = null
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) { ticking?.cancel(); if (isPlaying && isEpisode(player.currentMediaItem)) ticking = scope.launch { while (isActive) { delay(EVERY_MS); keep() } } else keep() }
+        @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (old.mediaItem?.entryId() != new.mediaItem?.entryId()) keep(old.mediaItem, old.positionMs, null) else if (reason == Player.DISCONTINUITY_REASON_SEEK) keep(new.mediaItem, new.positionMs, player.duration) }
         override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) keep(player.currentMediaItem, player.duration, player.duration) }
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) { ticking?.cancel()

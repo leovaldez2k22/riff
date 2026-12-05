@@ -145,13 +145,13 @@ internal fun encoreMonths(period: EncorePeriod, start: LocalDate?, today: LocalD
 }
 
 @Composable internal fun EncoreWeekdays(firstDay: DayOfWeek) = Row(Modifier.encoreColumn().padding(top = RiffSpace.block).clearAndSetSemantics { }) {
-    val locale = Locale.getDefault()
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     repeat(7) { Text(firstDay.plus(it.toLong()).getDisplayName(TextStyle.NARROW_STANDALONE, locale), color = RiffEncorePage.soft, style = RiffEncorePage.mark, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
 }
 
 /** A month with the cover of each day, as large as the listening of that day. [most] is the longest day of all that is shown. */
 @Composable internal fun EncoreMonth(month: LocalDate, named: Boolean, daily: Map<LocalDate, Long>, covers: Map<LocalDate, EncoreItem>, most: Long, firstDay: DayOfWeek, today: LocalDate, onOpen: (EncorePeriod) -> Unit) {
-    val locale = Locale.getDefault(); val before = Math.floorMod(month.dayOfWeek.value - firstDay.value, 7)
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]; val before = Math.floorMod(month.dayOfWeek.value - firstDay.value, 7)
     // This month ends with this week.
     val shown = if (month == today.withDayOfMonth(1)) minOf(month.lengthOfMonth(), today.dayOfMonth + 6 - Math.floorMod(today.dayOfWeek.value - firstDay.value, 7)) else month.lengthOfMonth()
     Column(Modifier.encoreColumn().testTag("encore_month")) {
