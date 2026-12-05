@@ -12,7 +12,7 @@ The owner's changes after looking at the overnight build (`phone-0.46.0`, report
 | 1.4 | Feature | Tap and hold pauses the story, as in Instagram Stories. | |
 | 1.5 | Bug | Share: take the screenshot only once the current screen has fully loaded all its assets. | Today the picture is taken when the page says it has put its buttons away and drawn. |
 | 1.6 | Feature | Instead of default background music, play a segment of the user's top YouTube track from their Wrapped data during the story. | Toybox's own sound is made in the page today. Streaming needs the network (the story loads nothing from outside the app today) and audio focus. |
-| 1.7 | Lifecycle | Hide the Wrapped entry point after **7 January**. | Today the season is 1 December to 31 January. |
+| 1.7 | Lifecycle | ~~Hide the Wrapped entry point after 7 January.~~ **Dropped (owner, 5 Dec): keep 31 January.** | The season stays 1 December to 31 January, as built. |
 
 ## 2. Home
 
@@ -21,7 +21,7 @@ The owner's changes after looking at the overnight build (`phone-0.46.0`, report
 | 2.1 | Bug | Background: back to the original default (dark glow); custom backgrounds only from explicit settings or album art extraction. | 0.46.0 Home takes its colour from the cover in front of the shelf. |
 | 2.2 | UI | Global typography: scale base font sizes down about 10–15 %. | Check against large text sizes and the accessibility sweeps. |
 | 2.3 | UI | Hierarchy: artist name and play count in secondary grey, so the playlist, album and song titles stand out. | |
-| 2.4 | Bug | Restore the "Home" title at the top. | 0.46.0 shows the greeting there instead (decision 44). |
+| 2.4 | Bug | Restore the "Home" title at the top. **Owner, 5 Dec: keep the greeting and the moods button; move them down to make room for the title.** | 0.46.0 shows the greeting there instead (decision 44). |
 
 ## 3. Podcasts
 
@@ -38,7 +38,7 @@ The owner's changes after looking at the overnight build (`phone-0.46.0`, report
 |---|---|---|---|
 | 4.1 | UX | Volume and output on the player itself, as in 3.4. | |
 | 4.2 | Feature | The same YouTube-style full-screen video player as 3.1. | |
-| 4.3 | Feature | Go Live: a "Live" button shown only when the stream is behind (paused, buffering); a tap jumps to the live edge. | Stations play 30 s behind the live edge on purpose (decision 53); "behind" has to mean more than that. |
+| 4.3 | Feature | Go Live: a "Live" button shown only when the stream is behind (paused, buffering); a tap jumps to the live edge. | Stations play 30 s behind the live edge on purpose (decision 53); "behind" has to mean more than that. **Owner, 5 Dec: agreed.** |
 | 4.4 | UI/Animation | The drifting picture in Listen mode 75 % slower. | `DRIFT_SPEED` in `RadioRoom.kt` (0.17 today). |
 | 4.5 | UI/Animation | The draggable liquid glass Listen/Watch pill of 3.2. | |
 
