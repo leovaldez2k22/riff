@@ -83,4 +83,10 @@ class PlaybackModeTest {
         assertFalse(shouldResolveVideoOnLoad(item(music = false), watchPicture = false))
         assertFalse(shouldResolveVideoOnLoad(item(music = true), watchPicture = true))
     }
+    @Test fun manualQualitySwitchFlushesHlsOrReloadsDirectStreamImmediately() {
+        assertEquals(QualitySwitchAction.FlushSeek, qualitySwitchAction(wanted = true, able = true, has = true, qualityChanged = true, hls = true))
+        assertEquals(QualitySwitchAction.ReloadStream, qualitySwitchAction(wanted = true, able = true, has = true, qualityChanged = true, hls = false))
+        assertEquals(QualitySwitchAction.None, qualitySwitchAction(wanted = true, able = true, has = true, qualityChanged = false, hls = true))
+        assertEquals(QualitySwitchAction.None, qualitySwitchAction(wanted = false, able = true, has = true, qualityChanged = true, hls = false))
+    }
 }

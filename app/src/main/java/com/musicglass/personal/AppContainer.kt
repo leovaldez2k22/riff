@@ -68,6 +68,7 @@ internal data class StreamRequest(
     val video: Boolean = false,
     val download: Boolean = false,
     val quality: AudioQuality = streamingAudioQuality(false, false),
+    val maxVideoHeight: Int = DEFAULT_VIDEO_QUALITY.maxHeight,
 )
 
 internal fun interface StreamResolver {

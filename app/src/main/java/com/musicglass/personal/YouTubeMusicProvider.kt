@@ -175,8 +175,8 @@ internal class YouTubeMusicProvider(context: Context,
 
     // ---- streams
     internal val cipherIsolated get() = streams.cipherIsolated
-    suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false)=
-        streams.resolve(videoId,live,excludedProfiles,video,download)
+    suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false,maxVideoHeight:Int=effectiveVideoSize(PlaybackModes.quality,false).second)=
+        streams.resolve(videoId,live,excludedProfiles,video,download,maxVideoHeight)
     override suspend fun resolve(request:StreamRequest)=streams.resolve(request)
     suspend fun invalidateAttestation()=streams.invalidateAttestation()
     fun invalidateStream(videoId:String)=streams.invalidateStream(videoId)

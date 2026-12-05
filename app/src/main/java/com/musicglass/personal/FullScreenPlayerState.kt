@@ -4,25 +4,22 @@ package com.musicglass.personal
  * Pure state and rules for the shared full-screen video player (Podcasts and Radio, review 3.1, 4.2, 4.3).
  */
 
-internal enum class VideoQuality(val maxHeight: Int, val maxWidth: Int, val labelRes: Int) {
-    Auto(0, 0, R.string.fs_quality_auto),
-    P1080(1080, 1920, R.string.fs_quality_1080p),
-    P720(720, 1280, R.string.fs_quality_720p),
-    P480(480, 854, R.string.fs_quality_480p),
-    P360(360, 640, R.string.fs_quality_360p),
-    P240(240, 426, R.string.fs_quality_240p),
-    P144(144, 256, R.string.fs_quality_144p),
+internal enum class VideoQuality(val key: String, val maxHeight: Int, val maxWidth: Int, val labelRes: Int) {
+    Auto("auto", 1080, 1920, R.string.fs_quality_auto),
+    P1080("1080", 1080, 1920, R.string.fs_quality_1080p),
+    P720("720", 720, 1280, R.string.fs_quality_720p),
+    P480("480", 480, 854, R.string.fs_quality_480p),
+    P360("360", 360, 640, R.string.fs_quality_360p),
+    P240("240", 240, 426, R.string.fs_quality_240p),
+    P144("144", 144, 256, R.string.fs_quality_144p),
 }
 
-/** Qualities offered in the settings panel: capped at 480p on mobile data / Data Saver. */
-internal fun allowedQualities(metered: Boolean): List<VideoQuality> =
-    VideoQuality.entries.filter { !metered || it == VideoQuality.Auto || it.maxHeight <= 480 }
+/** All video qualities are available on both Wi-Fi and mobile data (no hardcoded 480p cellular cap). */
+internal fun allowedQualities(metered: Boolean): List<VideoQuality> = VideoQuality.entries
 
-/** Effective (width, height) passed to ExoPlayer track selection, enforcing the 480p mobile-data cap. */
-internal fun effectiveVideoSize(choice: VideoQuality, metered: Boolean): Pair<Int, Int> {
-    if (choice == VideoQuality.Auto) return if (metered) 854 to 480 else 1280 to 720
-    return if (metered && choice.maxHeight > 480) 854 to 480 else choice.maxWidth to choice.maxHeight
-}
+/** Effective (width, height) passed to ExoPlayer track selection with no cellular resolution cap. */
+internal fun effectiveVideoSize(choice: VideoQuality, metered: Boolean): Pair<Int, Int> =
+    choice.maxWidth to choice.maxHeight
 
 /** Decision 53: Radio stations intentionally play 30 s behind the live edge. */
 internal const val LIVE_TARGET_OFFSET_MS = 30_000L

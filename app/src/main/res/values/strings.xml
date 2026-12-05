@@ -755,6 +755,8 @@
     <string name="song_downloads">Song downloads</string>
     <string name="song_options">Song options</string>
     <string name="song_quality">Song quality</string>
+    <string name="video_quality">Video quality</string>
+    <string name="default_video_quality_help">Default streaming quality for podcasts and videos</string>
     <string name="song_quality_data_saver_on">Data saver is on, so songs stream at Low until it is turned off.</string>
     <string name="song_quality_high">High</string>
     <string name="song_quality_low">Low</string>

@@ -36,11 +36,13 @@ internal object PlaybackModes {
     var seen by mutableStateOf(true)
     /** Rises when a picture was asked for and could not be had; Listen goes on. */
     var failures by mutableIntStateOf(0)
-    /** Chosen video quality cap (Auto, 1080p..144p; capped at 480p on mobile data). */
-    var quality by mutableStateOf(VideoQuality.Auto)
+    /** Chosen video quality cap (default 1080p; no mobile-data cap). */
+    var quality by mutableStateOf(DEFAULT_VIDEO_QUALITY)
     /** Whether closed captions/subtitles are enabled on video playback. */
     var captions by mutableStateOf(false)
     val picture get() = watch && seen
+
+    fun loadDefaultQuality(context: Context) { quality = defaultVideoQuality(context) }
 
     private fun prefs(context: Context) = context.getSharedPreferences("playback_mode", Context.MODE_PRIVATE)
     fun chosen(context: Context, station: Boolean) = prefs(context).getBoolean(if (station) "station" else "episode", false)
@@ -66,9 +68,18 @@ internal fun pictureStep(wanted: Boolean, able: Boolean, has: Boolean, apart: Bo
     else -> PictureStep.Hide
 }
 
+internal enum class QualitySwitchAction { None, FlushSeek, ReloadStream }
+/** What a manual video quality change must do immediately so buffered old-resolution segments are flushed. */
+internal fun qualitySwitchAction(wanted: Boolean, able: Boolean, has: Boolean, qualityChanged: Boolean, hls: Boolean): QualitySwitchAction = when {
+    !qualityChanged || !wanted || !able || !has -> QualitySwitchAction.None
+    hls -> QualitySwitchAction.FlushSeek
+    else -> QualitySwitchAction.ReloadStream
+}
+
 /** Follows [PlaybackModes] in the service, where it goes on working with the app closed. */
-internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlayer, private val context: Context, private val reload: suspend (String, Boolean) -> Boolean) {
+internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlayer, private val context: Context, private val reload: suspend (String, Boolean, Boolean) -> Boolean) {
     private var moved by mutableIntStateOf(0)
+    private var appliedQuality: VideoQuality = PlaybackModes.quality
     init {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -87,11 +98,31 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
     }
     private suspend fun follow(wanted: Boolean) {
         val item = player.currentMediaItem ?: return; val extras = item.mediaMetadata.extras
-        when (pictureStep(wanted, takesPicture(item), extras?.getBoolean("video") == true, extras?.getString("videoUri") != null)) {
+        val able = takesPicture(item)
+        val has = extras?.getBoolean("video") == true
+        val quality = PlaybackModes.quality
+        val qualityChanged = quality != appliedQuality
+        appliedQuality = quality
+        val isHls = item.localConfiguration?.mimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8
+        when (qualitySwitchAction(wanted, able, has, qualityChanged, isHls)) {
+            QualitySwitchAction.FlushSeek -> {
+                player.showPicture(true, context)
+                val targetPos = if (extras?.getBoolean("live") == true) C.TIME_UNSET else player.currentPosition.coerceAtLeast(0L)
+                player.seekTo(player.currentMediaItemIndex, targetPos)
+                return
+            }
+            QualitySwitchAction.ReloadStream -> {
+                player.showPicture(true, context)
+                reload(item.entryId(), true, true)
+                return
+            }
+            QualitySwitchAction.None -> Unit
+        }
+        when (pictureStep(wanted, able, has, extras?.getString("videoUri") != null)) {
             PictureStep.Show -> player.showPicture(true, context)
             PictureStep.Hide -> player.showPicture(false, context)
             PictureStep.Reload -> { if (wanted) player.showPicture(true, context)
-                if (!reload(item.entryId(), wanted) && wanted && player.currentMediaItem === item) { PlaybackModes.watch = false; PlaybackModes.failures++ }
+                if (!reload(item.entryId(), wanted, false) && wanted && player.currentMediaItem === item) { PlaybackModes.watch = false; PlaybackModes.failures++ }
                 if (!wanted) player.showPicture(false, context) }
             PictureStep.Nothing -> Unit
         }
@@ -99,8 +130,7 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
     private companion object { const val LEAVE_MS = 10_000L }
 }
 private fun Player.showPicture(on: Boolean, context: Context) {
-    val small = MeteredNetwork.metered(context) || dataSaverOn(context)
-    val (maxW, maxH) = effectiveVideoSize(PlaybackModes.quality, small)
+    val (maxW, maxH) = effectiveVideoSize(PlaybackModes.quality, MeteredNetwork.metered(context))
     trackSelectionParameters = trackSelectionParameters.buildUpon()
         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on)
         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !on || !PlaybackModes.captions)

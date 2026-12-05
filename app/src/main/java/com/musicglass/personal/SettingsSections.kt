@@ -2,32 +2,45 @@ package com.musicglass.personal
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DataSaverOn
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Update
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -35,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,6 +108,7 @@ internal val PinkInk = Color(0xFF4B1528)
                     })
             },
             { SongQualityTile(dataSaver) },
+            { VideoQualityTile(dataSaver) },
             { BentoTile(Modifier.fillMaxWidth()) { DownloadSettings(model, onNotice) } })
     }
 }
@@ -142,6 +157,42 @@ internal val PinkInk = Color(0xFF4B1528)
         }
         if (dataSaver.enabled) Text(string(R.string.song_quality_data_saver_on),
             color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.item).testTag("settings_song_quality_note"))
+    }
+}
+
+/** Default streaming video quality dropdown for podcasts and music videos (defaults to 1080p). */
+@Composable private fun VideoQualityTile(dataSaver: DataSaverSettings) {
+    var expanded by remember { mutableStateOf(false) }
+    BentoTile(Modifier.fillMaxWidth().testTag("settings_video_quality_tile")) {
+        Box(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).clip(RoundedCornerShape(RiffRadius.card))
+                .clickable(role = Role.DropdownList) { uiHaptic(HapticCue.Selection); expanded = true }
+                .testTag("settings_video_quality"),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
+                SettingIcon(Icons.Rounded.HighQuality, true, tint = Sky)
+                Column(Modifier.weight(1f)) {
+                    BentoTitle(string(R.string.video_quality))
+                    BentoHelp(string(R.string.default_video_quality_help))
+                }
+                Text(string(dataSaver.videoQuality.labelRes), color = Pink, fontSize = RiffType.body, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("settings_video_quality_value"))
+                Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Muted, modifier = Modifier.size(RiffSpace.icon))
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                VideoQuality.entries.forEach { quality ->
+                    val selected = dataSaver.videoQuality == quality
+                    DropdownMenuItem(
+                        text = { Text(string(quality.labelRes), color = if (selected) Pink else White) },
+                        trailingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, tint = Pink) }) else null,
+                        modifier = Modifier.testTag("settings_video_quality_${quality.key}"),
+                        onClick = {
+                            uiHaptic(HapticCue.Selection)
+                            dataSaver.updateVideoQuality(quality)
+                            expanded = false
+                        })
+                }
+            }
+        }
     }
 }
 
