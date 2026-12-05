@@ -48,5 +48,4 @@ internal object Edition : EditionFeatures {
     override fun QueueOrderAction(playback: PlaybackGateway) = Unit
     override fun hasBeatModel(context: Context) = BeatModel.present(context)
     override fun beatAnalysis(context: Context) = BeatModel.get(context)
-    override suspend fun detectFaces(bitmap: android.graphics.Bitmap) = detectFacesPlatform(bitmap)
 }

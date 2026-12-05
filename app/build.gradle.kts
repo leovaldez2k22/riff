@@ -266,8 +266,6 @@ dependencies {
     "plusImplementation"(libs.camera.camera2)
     "plusImplementation"(libs.camera.lifecycle)
     "plusImplementation"(libs.camera.view)
-    // Review 6.4: ML Kit face detection for artist hero crop, Riff+ only; Riff uses platform FaceDetector (zero size cost).
-    "plusImplementation"(libs.mlkit.face.detection)
     // Q14: installs the Baseline Profile packaged with a release; the profile comes from :benchmark.
     implementation(libs.profileinstaller)
     baselineProfile(project(":benchmark"))

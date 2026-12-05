@@ -98,7 +98,7 @@ import kotlinx.coroutines.launch
         LazyColumn(Modifier.fillMaxSize().testTag("artist_list"), state = list, contentPadding = PaddingValues(bottom = bottom + RiffSpace.section), horizontalAlignment = Alignment.CenterHorizontally) {
             item("hero") {
                 Box(Modifier.fillMaxWidth().heightIn(min = heroHeight).clipToBounds()) {
-                    FaceAwareCatalogArtwork(data.artworkUrl, id, Modifier.matchParentSize().testTag("collection_artwork").graphicsLayer { if (list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * .35f })
+                    CatalogArtwork(data.artworkUrl, id, Modifier.matchParentSize().testTag("collection_artwork").graphicsLayer { if (list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * .35f })
                     Box(Modifier.matchParentSize().drawBehind { drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = .32f), .26f to Color.Transparent, .45f to tone.value.copy(alpha = .1f), 1f to tone.value)) })
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = RiffArtist.edge).padding(top = RiffArtist.heroLeast / 2, bottom = RiffSpace.chipGap)) {
                         // The name leaves as the bar takes it over.
@@ -137,7 +137,7 @@ import kotlinx.coroutines.launch
                 PageHeading(shelf.title)
                 LazyRow(contentPadding = PaddingValues(horizontal = RiffArtist.edge), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) { itemsIndexed(shelf.cards, key = { i, c -> "$i:${c.key()}" }) { _, card ->
                     Column(Modifier.width(RiffArtist.fan).cardPeek(card, RiffArtist.smallCorner) { open(card) }.padding(bottom = RiffSpace.rowGap), horizontalAlignment = Alignment.CenterHorizontally) {
-                        FaceAwareCatalogArtwork(card.artworkUrl, card.key(), Modifier.size(RiffArtist.fan).clip(CircleShape))
+                        CatalogArtwork(card.artworkUrl, card.key(), Modifier.size(RiffArtist.fan).clip(CircleShape))
                         Text(card.title, color = White, style = RiffArtist.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = RiffSpace.item))
                         Text(card.facts?.count ?: card.subtitle, color = PageColour.dim, style = RiffArtist.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
