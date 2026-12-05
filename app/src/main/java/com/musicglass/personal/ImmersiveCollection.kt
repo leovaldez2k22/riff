@@ -223,7 +223,7 @@ import kotlinx.coroutines.launch
                     if(!playlist) Text("${index+1}",color=White.copy(alpha=.65f),fontSize=18.sp,modifier=Modifier.width(34.dp))
                     if(playlist) {
                         CatalogArtwork(card.artworkUrl,card.key(),Modifier.size(42.dp).clip(RoundedCornerShape(6.dp)).testTag("playlist_art_$index"))
-                        val artistText = playerArtistLabel(tracks.getOrNull(index)?.artist?:card.subtitle)
+                        val artistText = playerArtistLabel(card.track()?.artist ?: card.subtitle)
                         val subtitle = listOfNotNull(artistText.takeIf {it.isNotBlank()}, card.facts?.count?.trim()?.takeIf {it.isNotEmpty()}).joinToString(" · ")
                         Column(Modifier.weight(1f).padding(start=10.dp,top=6.dp,bottom=6.dp)) {
                             Text(card.title,color=White,fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
