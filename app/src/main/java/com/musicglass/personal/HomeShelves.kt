@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -133,12 +134,16 @@ internal const val HOME_ROWS = 4
 
 /** Songs in pages of four rows. */
 @Composable private fun HomeSongs(cards: List<ProviderHomeCard>, keys: List<String>, row: LazyListState, playingId: String, playing: Boolean, onOpen: (ProviderHomeCard) -> Unit) {
+    val context = LocalContext.current
+    val playCounts = remember(context) { AppContainer.get(context).playCounts }
+    LaunchedEffect(cards) { playCounts.enrich(cards, dataSaverOn(context)) }
     val pages = remember(cards) { cards.indices.chunked(HOME_ROWS) }
     val width = min(RiffHome.songs, Dp(LocalConfiguration.current.screenWidthDp.toFloat()) - RiffHome.nextSongs)
     LazyRow(Modifier.fillMaxWidth(), row, flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start)) {
         itemsIndexed(pages, key = { _, page -> keys[page.first()] }, contentType = { _, _ -> "songs" }) { _, page ->
             Column(Modifier.width(width)) { page.forEach { i -> val card = cards[i]
-                key(keys[i]) { SearchSongRow(card, card.title, songLine(card), card.videoId != null && card.videoId == playingId, playing, false, subtitleColor = HOME_SUBTITLE_COLOR) { onOpen(card) } } } }
+                val resolvedCount = card.videoId?.let { playCounts.counts[it] }
+                key(keys[i]) { SearchSongRow(card, card.title, songLine(card, resolvedCount), card.videoId != null && card.videoId == playingId, playing, false, subtitleColor = HOME_SUBTITLE_COLOR) { onOpen(card) } } } }
         }
     }
 }

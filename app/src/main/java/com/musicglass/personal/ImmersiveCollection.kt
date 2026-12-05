@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
     val playlist=collectionId.startsWith("VL")
     val scope=rememberCoroutineScope();val tone=rememberArtworkColor(data.artworkUrl).readableArtworkTone()
     val context=LocalContext.current
+    val playCounts = remember(context) { AppContainer.get(context).playCounts }
     val height=(LocalConfiguration.current.screenHeightDp*.57f).dp
     var playlistTrack by remember {mutableStateOf<ProviderTrack?>(null)}
     playlistTrack?.let {PlaylistPicker(it,{playlistTrack=null},onNotice)}
@@ -73,6 +74,9 @@ import kotlinx.coroutines.launch
     }
     val ordered=remember(songs,sort,remoteSort) {collectionView(songs,"",if(remoteSort==sort) CollectionSort.Original else sort,{it.title},{it.subtitle},{it.addedAt},{it.album})}
     val visible=remember(songs,query,sort,remoteSort) {collectionView(songs,query,if(remoteSort==sort) CollectionSort.Original else sort,{it.title},{it.subtitle},{it.addedAt},{it.album})}
+    LaunchedEffect(visible, playlist) {
+        if (playlist && visible.isNotEmpty()) playCounts.enrich(visible.map { it.value }, dataSaverOn(context))
+    }
     val tracks=remember(songs,data,playlist,collectionId) {songs.mapNotNull {it.track()}.map {it.copy(albumId=if(playlist) it.albumId else collectionId,album=if(playlist) it.album else data.title,
         artworkUrl=if(playlist) it.artworkUrl else data.artworkUrl?:it.artworkUrl,artist=it.artist.ifBlank {if(playlist) "" else data.artistName},artistId=it.artistId?:data.artistId.takeUnless {playlist})}}
     // While later pages are still loading, hold the request so the queue gets the whole collection.
@@ -224,7 +228,8 @@ import kotlinx.coroutines.launch
                     if(playlist) {
                         CatalogArtwork(card.artworkUrl,card.key(),Modifier.size(42.dp).clip(RoundedCornerShape(6.dp)).testTag("playlist_art_$index"))
                         val artistText = playerArtistLabel(card.track()?.artist ?: card.subtitle)
-                        val subtitle = listOfNotNull(artistText.takeIf {it.isNotBlank()}, card.facts?.count?.trim()?.takeIf {it.isNotEmpty()}).joinToString(" · ")
+                        val resolvedPlays = card.facts?.count?.trim()?.takeIf {it.isNotEmpty()} ?: card.videoId?.let { playCounts.counts[it] }
+                        val subtitle = listOfNotNull(artistText.takeIf {it.isNotBlank()}, resolvedPlays).joinToString(" · ")
                         Column(Modifier.weight(1f).padding(start=10.dp,top=6.dp,bottom=6.dp)) {
                             Text(card.title,color=White,fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                             Text(subtitle,color=White.copy(alpha=.64f),fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("playlist_artist_$index"))
