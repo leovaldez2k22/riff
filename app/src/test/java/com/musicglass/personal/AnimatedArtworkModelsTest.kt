@@ -156,15 +156,28 @@ class AnimatedArtworkModelsTest {
             ),
         )
 
-        // Unrequested deluxe edition subtracts 3 when no album is provided (25 - 3 = 22 < 25) -> rejected.
-        assertNull(
+        // When no album is provided, an exact song+artist match on a deluxe edition (e.g. evermore deluxe) still passes at floor 25.
+        assertEquals(
+            25,
             scoreAppleCandidate(
-                wantTitle = "Midnight City",
-                wantArtist = "M83",
+                wantTitle = "willow",
+                wantArtist = "Taylor Swift",
                 wantAlbum = null,
-                hitTitle = "Midnight City",
-                hitArtist = "M83",
-                hitAlbum = "Hurry Up, We're Dreaming (Deluxe)",
+                hitTitle = "willow",
+                hitArtist = "Taylor Swift",
+                hitAlbum = "evermore (deluxe version)",
+            ),
+        )
+        // When a non-deluxe album IS known, unrequested deluxe subtracts 3 as a tiebreaker (10 + 15 + 10 - 3 = 32).
+        assertEquals(
+            32,
+            scoreAppleCandidate(
+                wantTitle = "willow",
+                wantArtist = "Taylor Swift",
+                wantAlbum = "evermore",
+                hitTitle = "willow",
+                hitArtist = "Taylor Swift",
+                hitAlbum = "evermore (deluxe version)",
             ),
         )
         // Matching deluxe edition adds +4.
@@ -179,6 +192,14 @@ class AnimatedArtworkModelsTest {
                 hitAlbum = "Hurry Up, We're Dreaming (Deluxe)",
             ),
         )
+    }
+
+    @Test
+    fun matchesAppleAlbumCandidateAcceptsStandardAndDeluxeEditionsAndRejectsCompilations() {
+        assertTrue(matchesAppleAlbumCandidate("Kanye West", listOf("Graduation"), "Graduation", "Kanye West"))
+        assertTrue(matchesAppleAlbumCandidate("Taylor Swift", listOf("evermore"), "evermore (deluxe version)", "Taylor Swift"))
+        assertFalse(matchesAppleAlbumCandidate("Kanye West", listOf("Graduation"), "Kanye West Essentials", "Kanye West"))
+        assertFalse(matchesAppleAlbumCandidate("Kanye West", listOf("Graduation"), "Graduation", "Other Artist"))
     }
 
     @Test

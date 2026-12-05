@@ -117,9 +117,9 @@ class AnimatedArtworkProvidersTest {
             mapOf(
                 "/us/browse" to FixtureHttpServer.Reply(browseHtml.toByteArray(), 200, "text/html"),
                 "/assets/index~abc123.js" to FixtureHttpServer.Reply(indexJs.toByteArray(), 200, "application/javascript"),
-                "/v1/catalog/us/search?term=Blinding+Lights+The+Weeknd&types=songs&limit=10&extend=editorialVideo&include=albums" to
+                "/v1/catalog/us/search?term=Blinding+Lights+The+Weeknd&types=songs,albums&limit=10&extend=editorialVideo&include=albums" to
                     FixtureHttpServer.Reply(inlineSearchJson.toByteArray(), 200, "application/json"),
-                "/v1/catalog/us/search?term=Save+Your+Tears+The+Weeknd&types=songs&limit=10&extend=editorialVideo&include=albums" to
+                "/v1/catalog/us/search?term=Save+Your+Tears+The+Weeknd&types=songs,albums&limit=10&extend=editorialVideo&include=albums" to
                     FixtureHttpServer.Reply(albumFollowUpSearchJson.toByteArray(), 200, "application/json"),
                 "/v1/catalog/us/albums/alb99?extend=editorialVideo" to
                     FixtureHttpServer.Reply(albumJson.toByteArray(), 200, "application/json"),
@@ -147,6 +147,96 @@ class AnimatedArtworkProvidersTest {
             assertNotNull(fromAlbum)
             assertEquals(albumSquare, fromAlbum!!.primaryUrl)
             assertNull(fromAlbum.fallbackUrl)
+        }
+    }
+
+    @Test
+    fun appleProviderFindsAnimatedAlbumInSearchResultsAndFromSongAttributeUrl() = runBlocking {
+        val nowMs = 1_700_000_000_000L
+        val jwt = fakeJwt("WebPlayKid1", "AMPWebPlay", (nowMs / 1000L) + 3600L)
+        val graduationSquare = "https://mvod.itunes.apple.com/graduation.m3u8"
+        val evermoreSquare = "https://mvod.itunes.apple.com/evermore.m3u8"
+
+        val searchHtml = """<html><script type="module" src="/assets/index~abc123.js"></script></html>"""
+        val indexJs = """const token="$jwt";"""
+        // Real Apple Music shape for Graduation: songs have no relationships block, album #1 has empty editorialVideo, album #2 has motion art.
+        val graduationSearchJson = """{
+            "results": {
+                "songs": {
+                    "data": [{
+                        "id": "1442846712",
+                        "attributes": {
+                            "name": "Flashing Lights",
+                            "artistName": "Kanye West",
+                            "albumName": "Graduation",
+                            "url": "https://music.apple.com/in/album/flashing-lights/1442845779?i=1442846712"
+                        }
+                    }]
+                },
+                "albums": {
+                    "data": [
+                        {"id": "1442845779", "attributes": {"name": "Graduation", "artistName": "Kanye West", "editorialVideo": {}}},
+                        {"id": "1451901307", "attributes": {"name": "Graduation", "artistName": "Kanye West", "editorialVideo": {"motionDetailSquare": {"video": "$graduationSquare"}}}}
+                    ]
+                }
+            }
+        }"""
+        // Real Apple Music shape when album ID must be extracted from attributes.url (/album/willow/1547316125?i=...).
+        val evermoreSearchJson = """{
+            "results": {
+                "songs": {
+                    "data": [{
+                        "id": "1547316386",
+                        "attributes": {
+                            "name": "willow",
+                            "artistName": "Taylor Swift",
+                            "albumName": "evermore (deluxe version)",
+                            "url": "https://music.apple.com/in/album/willow/1547316125?i=1547316386"
+                        }
+                    }]
+                }
+            }
+        }"""
+        val evermoreAlbumJson = """{
+            "data": [{
+                "id": "1547316125",
+                "attributes": {
+                    "editorialVideo": {
+                        "motionDetailSquare": {"video": "$evermoreSquare"}
+                    }
+                }
+            }]
+        }"""
+
+        FixtureHttpServer(
+            mapOf(
+                "/us/search" to FixtureHttpServer.Reply(searchHtml.toByteArray(), 200, "text/html"),
+                "/assets/index~abc123.js" to FixtureHttpServer.Reply(indexJs.toByteArray(), 200, "application/javascript"),
+                "/v1/catalog/in/search?term=Flashing+Lights+Kanye+West&types=songs,albums&limit=10&extend=editorialVideo&include=albums" to
+                    FixtureHttpServer.Reply(graduationSearchJson.toByteArray(), 200, "application/json"),
+                "/v1/catalog/in/search?term=willow+Taylor+Swift&types=songs,albums&limit=10&extend=editorialVideo&include=albums" to
+                    FixtureHttpServer.Reply(evermoreSearchJson.toByteArray(), 200, "application/json"),
+                "/v1/catalog/in/albums/1547316125?extend=editorialVideo" to
+                    FixtureHttpServer.Reply(evermoreAlbumJson.toByteArray(), 200, "application/json"),
+            ),
+        ).use { server ->
+            val provider = AppleMusicArtworkProvider(
+                client = newAnimatedArtworkHttpClient(allowLoopbackForTests = true),
+                browseBaseUrl = server.baseUrl,
+                apiBaseUrl = server.baseUrl,
+                allowLoopbackForTests = true,
+                wallClock = { nowMs },
+                monotonicClock = { 10_000L },
+                storefrontProvider = { "IN" },
+            )
+
+            val grad = provider.lookup("vidGrad", "Flashing Lights", "Kanye West", "Graduation")
+            assertNotNull(grad)
+            assertEquals(graduationSquare, grad!!.primaryUrl)
+
+            val ever = provider.lookup("vidEver", "willow", "Taylor Swift", null)
+            assertNotNull(ever)
+            assertEquals(evermoreSquare, ever!!.primaryUrl)
         }
     }
 

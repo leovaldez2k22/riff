@@ -163,11 +163,36 @@ internal fun scoreAppleCandidate(
     val hitEditions = EDITION_REGEXES.filterValues { it.containsMatchIn(hitCombined) }.keys
     if (hitEditions.isNotEmpty()) {
         val wantEditions = EDITION_REGEXES.filterValues { it.containsMatchIn(wantCombined) }.keys
-        score += if (hitEditions.any { it in wantEditions }) 4 else -3
+        if (hitEditions.any { it in wantEditions }) {
+            score += 4
+        } else if (normWantAlbum.isNotEmpty()) {
+            score -= 3
+        }
     }
 
     val floor = if (normWantAlbum.isNotEmpty()) APPLE_SCORE_FLOOR_WITH_ALBUM else APPLE_SCORE_FLOOR_NO_ALBUM
     return score.takeIf { it >= floor }
+}
+
+/** Checks whether an Apple Music album result matches one of [wantAlbums] for [wantArtist]. */
+internal fun matchesAppleAlbumCandidate(
+    wantArtist: String,
+    wantAlbums: List<String>,
+    hitAlbum: String,
+    hitArtist: String,
+): Boolean {
+    if (isCompilationOrPlaylistCandidate("", hitAlbum)) return false
+    val wantedArtists = splitArtworkArtists(wantArtist)
+    val creditedArtists = splitArtworkArtists(hitArtist)
+    if (!artistsSatisfyGate(wantedArtists, creditedArtists)) return false
+    val normHit = normalizeForArtworkMatch(cleanCatalogTitle(hitAlbum))
+    if (normHit.isEmpty()) return false
+    return wantAlbums.any { rawWant ->
+        val normWant = normalizeForArtworkMatch(cleanCatalogTitle(rawWant))
+        if (normWant.isEmpty()) return@any false
+        normHit == normWant || (minOf(normHit.length, normWant.length) >= MIN_CONTAINMENT_LENGTH &&
+            (normHit.contains(normWant) || normWant.contains(normHit)))
+    }
 }
 
 /** Strict exact-match gate for TIDAL tracks before using an album's `videoCover`. */

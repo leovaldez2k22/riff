@@ -278,8 +278,10 @@ private fun DrawScope.drawPlayerBackdrop(images: PlayerBackdropImages, alpha: Fl
     drawImage(images.mesh, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.Low)
     // Living colour drift sits between the mesh and the blurred copy + contrast scrims so white text legibility & Kyant glass refraction stay intact.
     living?.let { drawLivingBackdrop(images.anchors, it, alpha) }
+    val livingVis = living?.visibility() ?: 0f
+    val blurAlpha = (BACKDROP_BLUR_ALPHA * (1f - 0.45f * livingVis)) * alpha
     // Top-edge fade is pre-baked into images.blurred's alpha channel in backdropImages(), avoiding saveLayer/DstIn per frame.
-    drawImage(images.blurred, dstOffset = IntOffset(0, seam.toInt()), dstSize = deck, alpha = BACKDROP_BLUR_ALPHA * alpha,
+    drawImage(images.blurred, dstOffset = IntOffset(0, seam.toInt()), dstSize = deck, alpha = blurAlpha,
         filterQuality = FilterQuality.Low)
     drawRect(Brush.verticalGradient(0f to Color.Transparent, .28f to Color.Black.copy(alpha = .4f * alpha), 1f to Color.Black.copy(alpha = .4f * alpha),
         startY = seam, endY = size.height), topLeft = Offset(0f, seam))
