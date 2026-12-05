@@ -8,7 +8,7 @@ How to build [the owner's review list](owner-review-0.46.0-2026-12-05.md) on the
 - Write the test first where the behaviour can be tested: a failing Robolectric or Compose test, then the fix.
 - Screenshot each changed screen at 393 × 873 (and 873 × 393 for the full-screen player). Run the focused tests on Riff and Riff+.
 - Run `python scripts/quality/static_checks.py` before each commit. Make one commit per item, or per small group of items.
-- Run focused checks only between phases. Run one full PR lane (`python scripts/quality/verify.py --lane pr`) and the emulator lanes (API 30 and 36) at the end.
+- Run focused checks only between phases. The full suites, the PR lane (`python scripts/quality/verify.py --lane pr`) and the emulator lanes run only after the owner has checked the debug app on the phone (Phase G).
 - Use the debug app on the phone only (`com.musicglass.personal.debug`). Never touch the real Riff. Keep the volume guard off when the owner may be awake. Push, tag, sign and release only on the owner's word.
 - Do not change the speed dial, and do not bring back rejected designs. Album and playlist pages change only as far as 7.1 asks.
 - Log every item in section 9 of this file (what changed, what was checked, what was not).
@@ -79,9 +79,11 @@ Tests:
 
 ## Phase G: finish
 
-1. Run the full PR lane, plus the emulator lanes API 30 and 36 for both editions.
-2. Run the size check: Riff stays within +2 MiB of phase 0 (10.4 MiB) unless the owner says otherwise.
-3. Install the debug build on the phone (sample year on, as now). Send the owner a short list of what to look at.
+Order set by the owner, 5 December:
+
+1. Install the debug build on the phone (Riff+ Debug, sample year on, as now). Send the owner a short list of what to look at. **Stop and wait for the owner's check.** Fix what the owner asks, with focused tests, and reinstall.
+2. After the owner's check passes: the full unit test suites for both editions, the full PR lane, and the emulator lanes (Riff on API 30, 31 and 36, Riff+ on API 30 and 36).
+3. Run the size check: Riff stays within +2 MiB of phase 0 (10.4 MiB) unless the owner says otherwise.
 4. Do not push, tag or sign.
 
 ## Questions for the owner (before the phase that needs each one)
