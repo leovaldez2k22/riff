@@ -71,7 +71,12 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
     private var moved by mutableIntStateOf(0)
     init {
         player.addListener(object : Player.Listener {
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { moved++ }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (PlaybackModes.picture && mediaItem != null && takesPicture(mediaItem) && mediaItem.mediaMetadata.extras?.getBoolean("video") == true) {
+                    player.showPicture(true, context)
+                }
+                moved++
+            }
         })
         scope.launch { snapshotFlow { listOf(PlaybackModes.picture, PlaybackModes.seen, moved, PlaybackModes.quality, PlaybackModes.captions) }.collectLatest {
             val wanted = PlaybackModes.picture; val seen = PlaybackModes.seen

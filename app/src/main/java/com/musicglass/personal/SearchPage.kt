@@ -148,7 +148,15 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
     fun open(card: ProviderHomeCard) {
         if (!lyricsMode && model.searchQuery.isNotBlank()) history.record(model.searchQuery, card)
         keyboard?.hide(); focusManager.clearFocus()
-        openCatalogCard(model, card) { scope.launch { playRealTrack(provider, playback, it, onNotice, video = model.searchFilter == "Videos") } }
+        val isVideo = model.searchFilter == "Videos" || card.musicVideo
+        openCatalogCard(model, card) { track ->
+            val watchVideo = isVideo && !track.isLive
+            if (watchVideo) {
+                PlaybackModes.choose(context, station = false, watching = true)
+                model.sheet = "mini"
+            }
+            scope.launch { playRealTrack(provider, playback, if (watchVideo) track.copy(isMusic = false) else track, onNotice, video = watchVideo) }
+        }
     }
     fun openArtist(name: String, id: String?) {
         keyboard?.hide(); focusManager.clearFocus()

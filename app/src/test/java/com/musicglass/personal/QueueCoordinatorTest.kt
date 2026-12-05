@@ -112,6 +112,23 @@ class QueueCoordinatorTest {
         assertNull("artwork from an unknown place is dropped", request.track.artworkUrl)
     }
 
+    @Test fun aMusicVideoStreamPreservesNonMusicFlagSoPictureSwitchEnablesVideo() {
+        val videoUrl = "https://rr2---sn-fixture.googlevideo.com/videoplayback"
+        val request = providerStreamRequest(streamArgs(
+            "music" to false,
+            "includesVideo" to true,
+            "videoUrl" to videoUrl,
+            "videoMimeType" to "video/mp4",
+        ))!!
+        assertFalse("music=false must be preserved through provider stream handoff", request.track.isMusic)
+        assertTrue(request.stream.includesVideo)
+        assertEquals("video/mp4", request.stream.videoMimeType)
+        val item = queue.providerItem(request.track, request.stream)
+        assertTrue("music video item must pass takesPicture so C.TRACK_TYPE_VIDEO stays enabled", takesPicture(item))
+        assertEquals(true, item.mediaMetadata.extras?.getBoolean("video"))
+        assertEquals("video/mp4", item.mediaMetadata.extras?.getString("videoMimeType"))
+    }
+
     // ---- a queue of catalog entries
 
     @Test fun aCollectionReplacesTheQueueWithEntriesThatAreLookedUpLater() {
