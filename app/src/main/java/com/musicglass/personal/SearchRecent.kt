@@ -26,9 +26,9 @@ import androidx.compose.ui.unit.min
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Recent artist cards stay noticeably smaller than album and song covers (review 5.5). */
+/** Recent song, album, and artist cards share the same compact visual weight. */
 internal fun recentFindCardSize(baseSize: Dp, isArtist: Boolean): Dp =
-    if (isArtist) min(baseSize, RiffSearch.foundArtist) else baseSize
+    min(baseSize, if (isArtist) RiffSearch.foundArtist else RiffSearch.found)
 
 /** Something opened from a search: what was typed, and what it led to. */
 @Immutable internal data class SearchFind(val text: String, val card: ProviderHomeCard)

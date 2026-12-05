@@ -144,27 +144,27 @@ internal object RiffSearch {
     val overKeys = 10.dp
     /** The shell's own gap over the mini player is wider than the field needs. */
     val overChrome = 6.dp
-    val best = 140.dp
-    val bestCorner = 15.dp
+    val best = 104.dp
+    val bestCorner = 14.dp
     val bestTop = 12.dp
-    val bestUnder = 26.dp
+    val bestUnder = 22.dp
     val slide = 120.dp
     val button = 54.dp
     /** On a wide or a low window the cover stays beside its name. */
     val widest = 600.dp
     val low = 480.dp
-    val bestWide = 220.dp
+    val bestWide = 180.dp
     val row = 60.dp
-    val cover = 46.dp
+    val cover = 44.dp
     val coverCorner = 8.dp
-    val tile = 216.dp
+    val tile = 156.dp
     val tileRound = 150.dp
-    val tileWide = 300.dp
-    val tileCorner = 16.dp
-    val found = 300.dp
-    val foundTyping = 232.dp
+    val tileWide = 260.dp
+    val tileCorner = 14.dp
+    val found = 180.dp
+    val foundTyping = 156.dp
     val foundArtist = 180.dp
-    val foundCorner = 22.dp
+    val foundCorner = 16.dp
     /** A cover's share of the window's height at most. */
     const val FOUND_SHARE = .36f
     const val FOUND_SHARE_TYPING = .27f
