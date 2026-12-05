@@ -136,7 +136,7 @@ internal const val HOME_ROWS = 4
 @Composable private fun HomeSongs(cards: List<ProviderHomeCard>, keys: List<String>, row: LazyListState, playingId: String, playing: Boolean, onOpen: (ProviderHomeCard) -> Unit) {
     val context = LocalContext.current
     val playCounts = remember(context) { AppContainer.get(context).playCounts }
-    LaunchedEffect(cards) { playCounts.enrich(cards, dataSaverOn(context)) }
+    LaunchedEffect(cards) { playCounts.enqueue(cards, dataSaverOn(context)) }
     val pages = remember(cards) { cards.indices.chunked(HOME_ROWS) }
     val width = min(RiffHome.songs, Dp(LocalConfiguration.current.screenWidthDp.toFloat()) - RiffHome.nextSongs)
     LazyRow(Modifier.fillMaxWidth(), row, flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start)) {

@@ -4,6 +4,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
@@ -74,8 +75,13 @@ import kotlinx.coroutines.launch
     }
     val ordered=remember(songs,sort,remoteSort) {collectionView(songs,"",if(remoteSort==sort) CollectionSort.Original else sort,{it.title},{it.subtitle},{it.addedAt},{it.album})}
     val visible=remember(songs,query,sort,remoteSort) {collectionView(songs,query,if(remoteSort==sort) CollectionSort.Original else sort,{it.title},{it.subtitle},{it.addedAt},{it.album})}
-    LaunchedEffect(visible, playlist) {
-        if (playlist && visible.isNotEmpty()) playCounts.enrich(visible.map { it.value }, dataSaverOn(context))
+    val listState = rememberLazyListState()
+    LaunchedEffect(visible.size, listState.firstVisibleItemIndex) {
+        if (visible.isNotEmpty()) {
+            val start = (listState.firstVisibleItemIndex - 5).coerceAtLeast(0)
+            val window = visible.drop(start).take(40).map { it.value }
+            playCounts.enqueue(window, dataSaverOn(context))
+        }
     }
     val tracks=remember(songs,data,playlist,collectionId) {songs.mapNotNull {it.track()}.map {it.copy(albumId=if(playlist) it.albumId else collectionId,album=if(playlist) it.album else data.title,
         artworkUrl=if(playlist) it.artworkUrl else data.artworkUrl?:it.artworkUrl,artist=it.artist.ifBlank {if(playlist) "" else data.artistName},artistId=it.artistId?:data.artistId.takeUnless {playlist})}}
@@ -119,6 +125,7 @@ import kotlinx.coroutines.launch
         play(index,shuffle)
     }
     LazyColumn(Modifier.fillMaxSize().background(tone).testTag(if(playlist) "playlist_detail" else "album_detail"),
+        state = listState,
         contentPadding=PaddingValues(bottom=bottom)) {
         item {
             Box(Modifier.fillMaxWidth().height(height)) {
@@ -235,7 +242,7 @@ import kotlinx.coroutines.launch
                             Text(subtitle,color=White.copy(alpha=.64f),fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("playlist_artist_$index"))
                         }
                     } else {
-                        val plays = card.facts?.count?.trim()?.takeIf {it.isNotEmpty()}
+                        val plays = card.facts?.count?.trim()?.takeIf {it.isNotEmpty()} ?: card.videoId?.let { playCounts.counts[it] }
                         Column(Modifier.weight(1f).padding(vertical=RiffSpace.chipGap)) {
                             Text(card.title,color=White,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                             if(plays!=null) Text(plays,color=White.copy(alpha=.64f),style=RiffArtist.small,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("album_plays_$index"))

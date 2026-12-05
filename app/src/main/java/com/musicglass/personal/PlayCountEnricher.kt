@@ -1,9 +1,12 @@
 package com.musicglass.personal
 
 import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -35,8 +38,8 @@ import kotlin.coroutines.resumeWithException
 
 private const val PLAY_COUNT_MAX_BATCH = 40
 private const val PLAY_COUNT_QUEUE_CHUNK = 25
-private const val PLAY_COUNT_MAX_ALBUMS = 6
-private const val PLAY_COUNT_MAX_PLAYER_FALLBACKS = 20
+private const val PLAY_COUNT_MAX_ALBUMS = 8
+private const val PLAY_COUNT_MAX_PLAYER_FALLBACKS = 40
 private const val PLAY_COUNT_MAX_CACHE = 1024
 private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 private val playCountJson = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -85,10 +88,11 @@ private val playCountHttpClient: OkHttpClient by lazy {
 /**
  * Resolves play counts that YouTube Music omits from `WEB_REMIX` playlist browse and some Home song rows.
  *
- * Uses three bounded, cookie-free public read-only passes cached in process memory:
+ * Publishes counts incrementally as each pass resolves, running on a long-lived background scope so
+ * playlist continuation updates or scroll recompositions never abort in-flight lookups:
  * 1. Batched `music/get_queue` (1 POST for up to 25 songs -> resolves video-backed/OMV songs immediately).
  * 2. Deduplicated album `browse` (1 POST per unique `MPREb_` album -> resolves official album track play counts).
- * 3. Bounded concurrent `player` metadata fallback (`videoDetails.viewCount`, semaphore=4) for remaining tracks.
+ * 3. Bounded concurrent `player` metadata fallback (`videoDetails.viewCount`, semaphore=6) for remaining tracks.
  */
 internal class PlayCountEnricher(
     private val runtime: RuntimeDependencies,
@@ -98,15 +102,26 @@ internal class PlayCountEnricher(
     /** Reactive Compose state map of `videoId -> formatted play count` (e.g. `"1.7B plays"`). */
     val counts = mutableStateMapOf<String, String>()
 
+    private val workScope = CoroutineScope(SupervisorJob() + runtime.dispatchers.io)
     private val lock = Any()
     private val attempted = LinkedHashSet<String>()
     private val inFlight = HashSet<String>()
+
+    /** Launches enrichment in the enricher's own IO scope so UI recompositions never cancel in-flight lookups. */
+    fun enqueue(cards: List<ProviderHomeCard>, dataSaver: Boolean) {
+        if (dataSaver || cards.isEmpty()) return
+        workScope.launch { suspendCatching { enrich(cards, dataSaver) } }
+    }
 
     suspend fun enrich(cards: List<ProviderHomeCard>, dataSaver: Boolean) {
         if (dataSaver || !runtime.networkConditions().validated) return
         val pending = synchronized(lock) {
             cards.asSequence()
-                .filter { it.kind == CatalogKind.Song && !it.videoId.isNullOrBlank() && it.facts?.count.isNullOrBlank() }
+                .filter {
+                    it.kind in setOf(CatalogKind.Song, CatalogKind.Episode) &&
+                        !it.videoId.isNullOrBlank() &&
+                        it.facts?.count.isNullOrBlank()
+                }
                 .distinctBy { it.videoId }
                 .filter { card ->
                     val id = card.videoId!!
@@ -118,16 +133,19 @@ internal class PlayCountEnricher(
         }
         if (pending.isEmpty()) return
 
-        val resolved = LinkedHashMap<String, String>()
+        val resolvedIds = HashSet<String>()
         try {
-            // Pass 1: single batched music/get_queue call per 25 tracks (resolves OMV counts in 1 request).
+            // Pass 1: batched music/get_queue (1 POST per 25 tracks) -> publish immediately.
             pending.chunked(PLAY_COUNT_QUEUE_CHUNK).forEach { chunk ->
-                val ids = chunk.mapNotNull { it.videoId }
-                resolved += fetchQueueCounts(ids)
+                val found = fetchQueueCounts(chunk.mapNotNull { it.videoId })
+                if (found.isNotEmpty()) {
+                    resolvedIds += found.keys
+                    publishPlayCounts(found)
+                }
             }
 
-            // Pass 2: deduplicated album browse for remaining tracks carrying an MPREb_ albumId.
-            val afterQueue = pending.filter { it.videoId !in resolved }
+            // Pass 2: deduplicated album browse for remaining tracks carrying an MPREb_ albumId -> publish per album.
+            val afterQueue = pending.filter { it.videoId !in resolvedIds }
             val albumIds = afterQueue.mapNotNull { it.albumId?.takeIf { id -> id.startsWith("MPREb_") } }
                 .distinct()
                 .take(PLAY_COUNT_MAX_ALBUMS)
@@ -136,38 +154,37 @@ internal class PlayCountEnricher(
                 coroutineScope {
                     albumIds.map { albId ->
                         async(runtime.dispatchers.io) {
-                            gate.withPermit { fetchAlbumCounts(albId) }
+                            val albumMap = gate.withPermit { fetchAlbumCounts(albId) }
+                            if (albumMap.isNotEmpty()) {
+                                synchronized(resolvedIds) { resolvedIds += albumMap.keys }
+                                publishPlayCounts(albumMap)
+                            }
                         }
-                    }.awaitAll().forEach { albumMap -> resolved += albumMap }
+                    }.awaitAll()
                 }
             }
 
-            // Pass 3: bounded player videoDetails.viewCount fallback for tracks still missing a play count.
-            val remaining = pending.filter { it.videoId !in resolved }.take(PLAY_COUNT_MAX_PLAYER_FALLBACKS)
+            // Pass 3: bounded concurrent player videoDetails.viewCount fallback -> publish each track immediately.
+            val remaining = synchronized(resolvedIds) {
+                pending.filter { it.videoId !in resolvedIds }.take(PLAY_COUNT_MAX_PLAYER_FALLBACKS)
+            }
             if (remaining.isNotEmpty()) {
-                val gate = Semaphore(4)
+                val gate = Semaphore(6)
                 coroutineScope {
                     remaining.map { card ->
                         val id = card.videoId!!
                         async(runtime.dispatchers.io) {
-                            gate.withPermit { id to fetchPlayerCount(id) }
+                            val label = gate.withPermit { fetchPlayerCount(id) }
+                            if (!label.isNullOrBlank()) {
+                                synchronized(resolvedIds) { resolvedIds += id }
+                                publishPlayCounts(mapOf(id to label))
+                            }
                         }
-                    }.awaitAll().forEach { (id, label) ->
-                        if (!label.isNullOrBlank()) resolved[id] = label
-                    }
+                    }.awaitAll()
                 }
             }
 
-            if (resolved.isNotEmpty()) {
-                withContext(runtime.dispatchers.main) {
-                    resolved.forEach { (id, label) ->
-                        if (counts.size >= PLAY_COUNT_MAX_CACHE) {
-                            counts.keys.firstOrNull()?.let { counts.remove(it) }
-                        }
-                        counts[id] = label
-                    }
-                }
-            }
+            // Only mark tracks attempted after all passes completed without cancellation.
             synchronized(lock) {
                 pending.forEach { card ->
                     val id = card.videoId!!
@@ -180,6 +197,18 @@ internal class PlayCountEnricher(
         } finally {
             synchronized(lock) {
                 pending.forEach { inFlight.remove(it.videoId) }
+            }
+        }
+    }
+
+    private suspend fun publishPlayCounts(entries: Map<String, String>) {
+        if (entries.isEmpty()) return
+        withContext(runtime.dispatchers.main) {
+            entries.forEach { (id, label) ->
+                if (counts.size >= PLAY_COUNT_MAX_CACHE) {
+                    counts.keys.firstOrNull()?.let { counts.remove(it) }
+                }
+                counts[id] = label
             }
         }
     }
