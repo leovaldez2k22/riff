@@ -316,9 +316,12 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     // Feature 2: the player's glass bends its own backdrop, the blurred cover.
     val playerGlass = rememberRiffBackdrop()
     // Feature 34.2: the cover's own colours, blurred, under the whole panel; the video and live radio stay on black.
+    val panelPlaying by remember(playback) { derivedStateOf { playback.state.playing } }
+    var videoCoverAlpha by remember(state.mediaId) { mutableFloatStateOf(0f) }
+    val living = rememberLivingBackdropState(panelPlaying && interactive, remotePlayer, dragging, queueOpen) { videoCoverAlpha }
     Box(Modifier.fillMaxWidth().fillMaxHeight()) {
     val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
-    if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value })
+    if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living)
     Column(Modifier.fillMaxWidth().fillMaxHeight().preferredFrameRate(LocalUiRefreshRate.current)
         .drawBehind {if(state.video || state.live) drawRect(Color.Black)}
         .then(if(queueOpen) Modifier else Modifier.nestedScroll(swipeConnection))
