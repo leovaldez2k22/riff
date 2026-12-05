@@ -203,20 +203,34 @@ import kotlin.math.abs
         contentAlignment = Alignment.Center) { NavFace(name, Pink, showLabel) }
 }
 
-/** The hidden copy's glass: the bar's own look, with Kyant's 24 dp lens and highlight growing in with the press. */
+/** Minimum frost blur radius (dp) for the bottom bar's active pill so underlying text never shows through sharp. */
+internal const val BOTTOM_PILL_MIN_FROST_BLUR_DP = 16f
+
+/** Blur radius (dp) applied beneath the active bottom-bar pill. */
+internal fun bottomPillBlurDp(look: KyantGlassLook): Float = maxOf(look.blurDp, BOTTOM_PILL_MIN_FROST_BLUR_DP)
+
+/** Frosted dark glass tint alpha and white specular sheen alpha for the active pill at [press] in 0..1. */
+internal fun bottomPillSurfaceAlphas(press: Float): Pair<Float, Float> {
+    val p = press.coerceIn(0f, 1f)
+    return (.34f * (1f - p) + .04f * p) to (.16f * (1f - p))
+}
+
+/** The hidden copy's glass: always frosted and blurred at rest so page text never leaks unblurred through the pill. */
 @Composable private fun Modifier.tabsCopyGlass(page: LayerBackdrop, shape: Shape, style: GlassStyle, bends: Boolean, press: () -> Float): Modifier {
     val look = kyantGlassLook(style.intensity, style.frosted, style.frostedIntensity)
     val canvas = remember { CanvasProbe() }
     return probeCanvas(canvas).drawBackdrop(page, shape = { shape }, highlight = { canvas.highlight(Highlight.Default.copy(alpha = press())) },
         effects = {
             val p = press()
-            if (p > 0.001f) {
-                vibrancy(); blur(look.blurDp.dp.toPx())
-                if (bends) {
-                    val lens = kyantProofLens(RiffLiquidTabs.copyLens.toPx() * p, RiffLiquidTabs.copyLens.toPx() * p, size.width, size.height)
-                    lens(lens.first, lens.second)
-                }
+            vibrancy(); blur(bottomPillBlurDp(look).dp.toPx())
+            if (p > 0.001f && bends) {
+                val lens = kyantProofLens(RiffLiquidTabs.copyLens.toPx() * p, RiffLiquidTabs.copyLens.toPx() * p, size.width, size.height)
+                lens(lens.first, lens.second)
             }
+        },
+        onDrawSurface = {
+            val (frost, _) = bottomPillSurfaceAlphas(press())
+            drawRect(Color(0xFF14161D).copy(alpha = frost))
         })
 }
 
@@ -256,13 +270,14 @@ private fun Modifier.kyantGlow(left: Float, frame: () -> KyantTabFrame): Modifie
             val p = frame().press
             if (bends) lens(RiffLiquidTabs.lensHeight.toPx() * p, RiffLiquidTabs.lensAmount.toPx() * p, chromaticAberration = true)
         },
-        highlight = { canvas.highlight(Highlight.Default.copy(alpha = frame().press)) },
+        highlight = { canvas.highlight(Highlight.Default.copy(alpha = lerp(.35f, 1f, frame().press))) },
         shadow = { Shadow(alpha = frame().press) },
         innerShadow = { val p = frame().press; InnerShadow(radius = RiffLiquidTabs.innerShadow * p, alpha = p) },
         layerBlock = { val f = frame(); scaleX = f.scaleX; scaleY = f.scaleY },
         onDrawSurface = {
             val p = frame().press
-            drawRect(White.copy(alpha = .1f * (1f - p)))
+            val (_, sheen) = bottomPillSurfaceAlphas(p)
+            drawRect(White.copy(alpha = sheen))
             drawRect(Color.Black.copy(alpha = .03f * p))
         }
     ))
