@@ -41,7 +41,7 @@ Checks: the full PR lane (`python scripts/quality/verify.py --lane pr`) passes (
 The phone has **Riff+ Debug** (package `com.musicglass.personal.debug`), signed out, with the **sample year switched on**. It is the build from 05:25 (commit e149604e). The fixes after it change only tests, lint findings and the docs, except one: the calendar's weekday letters now follow a language change while Encore is open. The phone was unplugged before I could install the very last build. It is ready, and this one command installs it while keeping its data:
 
 ```powershell
-& "C:\Volume D\Riff\.toolchainndroid-sdk\platform-toolsdb.exe" install -r "C:\Volume D\Riffppuild\outputspk\plus\debugpp-plus-debug.apk"
+& "C:\Volume D\Riff\.toolchain\sdk\platform-tools\adb.exe" install -r "C:\Volume D\Riff\app\build\outputs\apk\plus\debug\app-plus-debug.apk"
 ```
  The real Riff is untouched. The launcher icon **"Riff sample year"** switches the sample year off and on; it exists only in the debug build.
 
