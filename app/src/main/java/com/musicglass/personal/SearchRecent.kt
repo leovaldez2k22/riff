@@ -22,8 +22,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.min
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** Recent artist cards stay noticeably smaller than album and song covers (review 5.5). */
+internal fun recentFindCardSize(baseSize: Dp, isArtist: Boolean): Dp =
+    if (isArtist) min(baseSize, RiffSearch.foundArtist) else baseSize
 
 /** Something opened from a search: what was typed, and what it led to. */
 @Immutable internal data class SearchFind(val text: String, val card: ProviderHomeCard)
@@ -60,10 +65,11 @@ internal fun readFinds(stored: String?): List<SearchFind> {
         itemsIndexed(finds, key = { _, f -> f.card.key() }) { _, find ->
             val card = find.card
             val isArtist = card.kind == CatalogKind.Artist
+            val cardSize = recentFindCardSize(size, isArtist)
             val artistName = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
-            Column(Modifier.width(size).animateItem()) {
-                val corner = if (isArtist) size / 2 else RiffSearch.foundCorner
-                LargeCover(card, Modifier.size(size).cardPeek(card, corner) { onOpen(card) }.testTag("search_find"), searchSpoken(card))
+            Column(Modifier.width(cardSize).animateItem()) {
+                val corner = if (isArtist) cardSize / 2 else RiffSearch.foundCorner
+                LargeCover(card, Modifier.size(cardSize).cardPeek(card, corner) { onOpen(card) }.testTag("search_find"), searchSpoken(card))
                 Row(Modifier.padding(start = RiffSpace.progressLine), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(top = RiffSpace.item)) {
                         Text(card.title, color = White, style = RiffArtist.record, maxLines = 1, overflow = TextOverflow.Ellipsis,

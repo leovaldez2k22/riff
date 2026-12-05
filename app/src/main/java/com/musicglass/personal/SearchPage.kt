@@ -58,6 +58,18 @@ private const val SHELF_TILES = 10
 /** Search uses the app's default dark glow / shell background, not cover-extracted colours (review 5.3). */
 internal const val SEARCH_USES_COVER_BACKGROUND = false
 
+/** LazyColumn item index of [target]'s heading row inside [LazyListScope.all], or null when absent (review 5.4). */
+internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
+    if (view.best == null) return null
+    var index = 1
+    if (view.sameName.isNotEmpty()) index += 1 + view.sameName.take(SAME_NAME_ROWS).size
+    for ((shelf, cards) in view.shelves) {
+        if (shelf == target) return index
+        index += 1 + if (shelf == SearchShelf.Songs) cards.take(SONG_ROWS).size else 1
+    }
+    return null
+}
+
 /** The Search tab: the field at the bottom, the best match as a large cover, and everything else under it. */
 @Composable internal fun CatalogSearchScreen(model: ShellModel, bottom: Dp, playback: PlaybackGateway, provider: YouTubeMusicProvider, onNotice: (String) -> Unit) {
     val scope = rememberCoroutineScope(); val context = LocalContext.current
@@ -176,7 +188,23 @@ internal const val SEARCH_USES_COVER_BACKGROUND = false
     val list = rememberLazyListState()
     LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start && typing) settle() } }
     var lastSearch by remember { mutableStateOf(model.searchQuery to model.searchFilter) }
-    LaunchedEffect(model.searchQuery, model.searchFilter) { (model.searchQuery to model.searchFilter).let { if (it != lastSearch) { lastSearch = it; list.scrollToItem(0) } } }
+    var activeTag by remember(model.searchQuery, model.searchFilter) { mutableStateOf(model.searchFilter) }
+    LaunchedEffect(model.searchQuery, model.searchFilter) { (model.searchQuery to model.searchFilter).let { if (it != lastSearch) { lastSearch = it; activeTag = model.searchFilter; list.scrollToItem(0) } } }
+    val currentView by rememberUpdatedState(view)
+    val currentEverything by rememberUpdatedState(everything)
+    val currentBlank by rememberUpdatedState(blank)
+    val currentError by rememberUpdatedState(error)
+    fun pickFilter(filter: String) {
+        if (filter == LYRICS_SEARCH_FILTER) { model.searchFilter = filter; return }
+        val v = currentView
+        if (currentEverything && !currentBlank && currentError == null && v.best != null) {
+            if (filter == "All") { activeTag = "All"; scope.launch { list.animateScrollToItem(0) }; return }
+            val shelf = SearchShelf.entries.firstOrNull { it.filter == filter }
+            val target = shelf?.let { searchShelfItemIndex(v, it) }
+            if (target != null) { activeTag = filter; scope.launch { list.animateScrollToItem(target) }; return }
+        }
+        model.searchFilter = filter
+    }
     val finds = remember(history.finds, model.searchFilter) { if (everything) history.finds else history.finds.filter { shelfOf(it.card).filter == model.searchFilter } }
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val hero = !blank && view.best != null && error == null
@@ -230,7 +258,8 @@ internal const val SEARCH_USES_COVER_BACKGROUND = false
         }
         SearchDock(model, if (typing && !lyricsMode && !blank) suggestions.queries else emptyList(), voice, focus, chips = !(low && typing), onTyping = { typing = it }, onSearch = ::settle,
             onClear = { model.searchQuery = ""; if (!lyricsMode) model.searchFilter = "All"; focus.requestFocus(); keyboard?.show() },
-            onVoice = { if (voice.listening) voice.cancel() else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen() else micPermission.launch(Manifest.permission.RECORD_AUDIO) })
+            onVoice = { if (voice.listening) voice.cancel() else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen() else micPermission.launch(Manifest.permission.RECORD_AUDIO) },
+            activeTag = activeTag, onPickFilter = { pickFilter(it) })
         // Over the mini player and the tabs, or riding on the keyboard.
         val ime = WindowInsets.ime
         Spacer(Modifier.layout { part, constraints ->

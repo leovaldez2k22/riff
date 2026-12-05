@@ -17,6 +17,7 @@ import java.lang.reflect.Proxy
 /** A gateway that shows [state] and writes down everything it is asked to do; nothing is played. */
 internal class RecordingGateway(var shown: PlaybackUiState = PlaybackUiState()) {
     val asked = mutableListOf<String>()
+    var lastTrack: ProviderTrack? = null
     var bufferedMs by mutableLongStateOf(0L)
     var liveOffsetMs by mutableLongStateOf(0L)
     var seekableWindowMs by mutableLongStateOf(0L)
@@ -29,7 +30,11 @@ internal class RecordingGateway(var shown: PlaybackUiState = PlaybackUiState()) 
             "getSeekableWindowMs" -> seekableWindowMs
             "hasProviderItems" -> false
             "equals" -> self === args[0]; "hashCode" -> System.identityHashCode(self); "toString" -> "recording gateway"
-            else -> { asked += method.name + args.orEmpty().filter { it is Number || it is String || it is Boolean }.joinToString(",", "(", ")"); null }
+            else -> {
+                (args?.firstOrNull() as? ProviderTrack)?.let { lastTrack = it }
+                asked += method.name + args.orEmpty().filter { it is Number || it is String || it is Boolean }.joinToString(",", "(", ")")
+                null
+            }
         }
     } as PlaybackGateway
 }

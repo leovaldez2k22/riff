@@ -34,6 +34,8 @@ zxing-core = { module = "com.google.zxing:core", version = "3.5.3" }
 camera-camera2 = { module = "androidx.camera:camera-camera2", version = "1.4.2" }
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version = "1.4.2" }
 camera-view = { module = "androidx.camera:camera-view", version = "1.4.2" }
+# Review 6.4 (Riff+ only): on-device ML Kit face detection for face-aware artist cropping; Riff uses platform FaceDetector.
+mlkit-face-detection = { module = "com.google.mlkit:face-detection", version = "16.1.7" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }

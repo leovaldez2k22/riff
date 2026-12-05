@@ -96,7 +96,8 @@ internal suspend fun playRealTrack(provider: YouTubeMusicProvider, playback: Pla
     track: ProviderTrack, onNotice: (String) -> Unit,video:Boolean=false,openLive:Boolean=true) {
     StartupDiagnostics.request()
     SongTaps.tapped("yt:${track.videoId}")
-    if(!track.isMusic && !track.isLive && playback.state.mediaId!="yt:${track.videoId}") PlaybackModes.start(provider.appContext,false)
+    if(video && !track.isLive) PlaybackModes.choose(provider.appContext, station = false, watching = true)
+    else if(!track.isMusic && !track.isLive && playback.state.mediaId!="yt:${track.videoId}") PlaybackModes.start(provider.appContext,false)
     if(!video && !track.isLive) {playback.playSong(track);return}
     val revision = provider.authRevision
     if(track.isLive) PlaybackModes.start(provider.appContext,true)

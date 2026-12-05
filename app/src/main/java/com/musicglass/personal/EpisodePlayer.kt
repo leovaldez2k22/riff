@@ -125,6 +125,7 @@ internal fun interpolateSharedRect(from: Rect, to: Rect, travel: Float): SharedR
     if (speed) PlaybackSpeedDialog(playback) { speed = false }
     if (stats) Edition.statsUi?.Panel(playback, onNotice) { stats = false }
     if (menu) PlayerSheet(episode.title, episode.id, playback, onNotice, { menu = false }, { menu = false; timer = true }, { menu = false; stats = true }, { menu = false; model.sheet = ""; model.push(Route.Settings(SettingsSection.Equalizer)) }) {
+        if (episode.showId == null) SongActionItem(string(R.string.play_as_a_song)) { uiHaptic(); menu = false; PlaybackModes.choose(context, station = false, watching = false); playback.playSong(episode.track.copy(isMusic = true)) }
         DownloadSongAction(episode.track, onNotice, onDismiss = { menu = false }) }
 
     val scope = rememberCoroutineScope()

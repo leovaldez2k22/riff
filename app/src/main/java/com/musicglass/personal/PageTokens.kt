@@ -135,8 +135,11 @@ internal object RiffLibrary {
 
 /** Search: the best match as a large cover, the list under it, and the field at the bottom. */
 internal object RiffSearch {
-    val field = 58.dp
+    val field = 48.dp
     val fieldEdge = 16.dp
+    /** Visual height and horizontal padding of compact search tags (wrapped in a 48 dp touch target). */
+    val tagVisual = 34.dp
+    val tagPadH = 12.dp
     /** Between the field and the keyboard. */
     val overKeys = 10.dp
     /** The shell's own gap over the mini player is wider than the field needs. */
@@ -160,6 +163,7 @@ internal object RiffSearch {
     val tileCorner = 16.dp
     val found = 300.dp
     val foundTyping = 232.dp
+    val foundArtist = 180.dp
     val foundCorner = 22.dp
     /** A cover's share of the window's height at most. */
     const val FOUND_SHARE = .36f
@@ -171,7 +175,8 @@ internal object RiffSearch {
     val ground = Color(0xFF34343C)
     val chip = Color(0xA8141418)
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp)
-    val input = TextStyle(fontFamily = InterFamily, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp, color = ink)
+    val input = TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp, color = ink)
+    val tagText = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
     val bestSmall = TextStyle(fontFamily = InterDisplayFamily, fontSize = 27.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)
     val bestLarge = TextStyle(fontFamily = InterDisplayFamily, fontSize = 36.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp)
     val name = TextStyle(fontFamily = InterFamily, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.25).sp)

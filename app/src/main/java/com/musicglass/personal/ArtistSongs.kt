@@ -9,13 +9,30 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
+
+/** Width of an artist top-song colour bar starting at [startX] for play share [share] in 0..1 (review 6.1). */
+internal fun artistSongBarWidth(totalWidth: Float, startX: Float, share: Float): Float =
+    (totalWidth - startX).coerceAtLeast(0f) * share.coerceIn(0f, 1f)
+
+/** Smooth vertical gradient stops derived from a song's cover colour for anti-aliased round-rect bars (review 6.1). */
+internal fun artistSongBarColors(cover: Color): List<Color> {
+    val base = coverShade(cover, BAR_TINT)
+    return listOf(
+        lerp(base, White, .16f).copy(alpha = .56f),
+        base.copy(alpha = .44f),
+        lerp(base, Color.Black, .18f).copy(alpha = .34f),
+    )
+}
 
 /** An "E" in a small box, as YouTube marks a song with explicit words; read out as a word. */
 @Composable internal fun ExplicitMark() {
@@ -35,18 +52,28 @@ import androidx.compose.ui.text.style.TextOverflow
     LaunchedEffect(Unit) { grown = true }
     val length by animateFloatAsState(if (grown) share ?: 0f else 0f, GlassMotion.grown(place, motion), label = "plays")
     val cover by rememberArtworkTargetColorState(song.artworkUrl)
-    val shade = remember(cover) { coverShade(cover, LIGHT) }
+    val barColors = remember(cover) { artistSongBarColors(cover) }
+    val rowBg = remember(cover) { coverShade(cover, ROW_TINT) }
     Box(Modifier.fillMaxWidth().padding(bottom = RiffArtist.between).heightIn(min = RiffArtist.song).clip(RoundedCornerShape(RiffArtist.songCorner)).background(PageColour.button)
-        .cardPeek(song, RiffArtist.songCorner, onOpen).testTag("artist_song_$place")) {
-        TinyCover(song.artworkUrl, Modifier.matchParentSize(), .3f)
-        if (share != null) Box(Modifier.matchParentSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-            val from = RiffArtist.playsFrom.toPx(); val fade = RiffArtist.playsFade.toPx()
-            val to = from + (size.width - from) * length + if (length >= 1f) fade else 0f
-            if (to > from) {
-                drawContent(); drawRect(shade); drawRect(Color.White.copy(alpha = LIGHT))
-                drawRect(Brush.horizontalGradient(0f to Color.White, (to - fade) / to to Color.White, 1f to Color.Transparent, endX = to), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        .drawBehind {
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(rowBg.copy(alpha = .42f), rowBg.copy(alpha = .22f))),
+                cornerRadius = CornerRadius(RiffArtist.songCorner.toPx()),
+            )
+            if (share != null) {
+                val from = RiffArtist.playsFrom.toPx()
+                val width = artistSongBarWidth(size.width, from, length)
+                if (width > 0f) {
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(barColors),
+                        topLeft = Offset(from, 0f),
+                        size = Size(width, size.height),
+                        cornerRadius = CornerRadius(RiffArtist.songCorner.toPx()),
+                    )
+                }
             }
-        }) { TinyCover(song.artworkUrl, Modifier.matchParentSize()) }
+        }
+        .cardPeek(song, RiffArtist.songCorner, onOpen).testTag("artist_song_$place")) {
         Row(Modifier.heightIn(min = RiffArtist.song), verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center) {
                 CatalogArtwork(song.artworkUrl, song.key(), Modifier.size(RiffArtist.song).clip(RoundedCornerShape(RiffArtist.songCorner)))
@@ -70,4 +97,5 @@ import androidx.compose.ui.text.style.TextOverflow
         }
     }
 }
-private const val LIGHT = .13f
+private const val BAR_TINT = .38f
+private const val ROW_TINT = .18f

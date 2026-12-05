@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -40,6 +41,7 @@ import kotlinx.coroutines.launch
 @Composable internal fun ArtistPage(model: ShellModel, bottom: Dp, id: String, data: CatalogPage, provider: YouTubeMusicProvider, playback: PlaybackGateway,
     onNotice: (String) -> Unit, problem: String? = null, onRetry: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val sections = remember(data) { artistSections(data.shelves) }
     val details = remember(id, provider.authRevision) { RecordDetails { provider.completeCollection(it) } }
     val tone = rememberPageTone(data.artworkUrl, PageColour.DEEP)
@@ -54,6 +56,13 @@ import kotlinx.coroutines.launch
     val songs = remember(sections) { sections.songs?.cards.orEmpty().mapNotNull { it.track() }.map { it.copy(artistId = it.artistId ?: id) } }
     var starting by remember(id) { mutableStateOf(false) }
     fun open(card: ProviderHomeCard) = openCatalogCard(model, card) { scope.launch { playRealTrack(provider, playback, it, onNotice) } }
+    /** Plays an artist video thumbnail in the Watch player (review 6.2). */
+    fun watchVideo(card: ProviderHomeCard) {
+        val track = card.track() ?: run { open(card); return }
+        PlaybackModes.choose(context, station = false, watching = true)
+        model.sheet = "mini"
+        scope.launch { playRealTrack(provider, playback, track.copy(isMusic = false, artistId = track.artistId ?: id), onNotice, video = true) }
+    }
     fun all(section: ProviderHomeSection) { section.more?.let { uiHaptic(); model.openArtistShelf(it, artistShelfTitle(section.title, data.title)) } }
     /** The whole list behind "See all" where there is one: the five shown start at once and the rest follow. */
     fun play(shuffle: Boolean) {
@@ -89,7 +98,7 @@ import kotlinx.coroutines.launch
         LazyColumn(Modifier.fillMaxSize().testTag("artist_list"), state = list, contentPadding = PaddingValues(bottom = bottom + RiffSpace.section), horizontalAlignment = Alignment.CenterHorizontally) {
             item("hero") {
                 Box(Modifier.fillMaxWidth().heightIn(min = heroHeight).clipToBounds()) {
-                    CatalogArtwork(data.artworkUrl, id, Modifier.matchParentSize().testTag("collection_artwork").graphicsLayer { if (list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * .35f })
+                    FaceAwareCatalogArtwork(data.artworkUrl, id, Modifier.matchParentSize().testTag("collection_artwork").graphicsLayer { if (list.firstVisibleItemIndex == 0) translationY = list.firstVisibleItemScrollOffset * .35f })
                     Box(Modifier.matchParentSize().drawBehind { drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = .32f), .26f to Color.Transparent, .45f to tone.value.copy(alpha = .1f), 1f to tone.value)) })
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = RiffArtist.edge).padding(top = RiffArtist.heroLeast / 2, bottom = RiffSpace.chipGap)) {
                         // The name leaves as the bar takes it over.
@@ -121,14 +130,14 @@ import kotlinx.coroutines.launch
                 }
             } }
             if (sections.albums != null || sections.singles != null) item("records") { Records(id, sections, details, tone, playingId, playing, ::all, ::playRecord, ::open) }
-            if (sections.videos != null || sections.live != null) item("screen") { OnScreen(id, sections, ::all, ::open) }
+            if (sections.videos != null || sections.live != null) item("screen") { OnScreen(id, sections, ::all, ::watchVideo, ::open) }
             sections.others.forEachIndexed { i, shelf -> item("other:$i") { Box(Modifier.padding(top = RiffArtist.section)) {
                 HomeCardShelf(shelf.title, shelf.cards, RiffArtist.other, onMore = shelf.more?.takeUnless { it.browseId.startsWith("UC") }?.let { { all(shelf) } }, onOpen = ::open) } } }
             sections.similar?.let { shelf -> item("similar") { Column(Modifier.padding(top = RiffArtist.section)) {
                 PageHeading(shelf.title)
                 LazyRow(contentPadding = PaddingValues(horizontal = RiffArtist.edge), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) { itemsIndexed(shelf.cards, key = { i, c -> "$i:${c.key()}" }) { _, card ->
                     Column(Modifier.width(RiffArtist.fan).cardPeek(card, RiffArtist.smallCorner) { open(card) }.padding(bottom = RiffSpace.rowGap), horizontalAlignment = Alignment.CenterHorizontally) {
-                        CatalogArtwork(card.artworkUrl, card.key(), Modifier.size(RiffArtist.fan).clip(CircleShape))
+                        FaceAwareCatalogArtwork(card.artworkUrl, card.key(), Modifier.size(RiffArtist.fan).clip(CircleShape))
                         Text(card.title, color = White, style = RiffArtist.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = RiffSpace.item))
                         Text(card.facts?.count ?: card.subtitle, color = PageColour.dim, style = RiffArtist.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -192,8 +201,8 @@ internal fun stickyTitleAlpha(shown: Float): Float = ((shown - .2f) / .8f).coerc
     }
 }
 
-/** Videos and live performances share a place: the first large, the rest in a row. They play as songs (owner: no video here). */
-@Composable private fun OnScreen(id: String, sections: ArtistSections, onAll: (ProviderHomeSection) -> Unit, onOpen: (ProviderHomeCard) -> Unit) {
+/** Videos and live performances share a place: the first large, the rest in a row. Tap opens the Watch player; "Play as a song" stays in the options sheet (review 6.2). */
+@Composable private fun OnScreen(id: String, sections: ArtistSections, onAll: (ProviderHomeSection) -> Unit, onWatch: (ProviderHomeCard) -> Unit, onPlayAsSong: (ProviderHomeCard) -> Unit) {
     val videos = sections.videos; val live = sections.live
     var second by rememberSaveable(id) { mutableStateOf(videos == null) }
     val shelf = (if (second) live else videos) ?: videos ?: live ?: return
@@ -206,7 +215,8 @@ internal fun stickyTitleAlpha(shown: Float): Float = ((shown - .2f) / .8f).coerc
             ChoiceChip(string(R.string.live_shows), second, "screen_live") { uiHaptic(HapticCue.Selection); second = true }
         }
         val first = shelf.cards.first()
-        Box(Modifier.fillMaxWidth().padding(horizontal = RiffArtist.edge).aspectRatio(WIDE).clip(RoundedCornerShape(RiffArtist.videoCorner)).cardPeek(first, RiffArtist.videoCorner) { onOpen(first) }.testTag("artist_video")) {
+        val firstSong = first.track()?.takeIf { !it.isLive }?.let { { onPlayAsSong(first) } }
+        Box(Modifier.fillMaxWidth().padding(horizontal = RiffArtist.edge).aspectRatio(WIDE).clip(RoundedCornerShape(RiffArtist.videoCorner)).cardPeek(first, RiffArtist.videoCorner, playAsSong = firstSong) { onWatch(first) }.testTag("artist_video")) {
             CatalogArtwork(first.artworkUrl, first.key(), Modifier.matchParentSize())
             Box(Modifier.matchParentSize().drawBehind { drawRect(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .84f))) })
             Column(Modifier.align(Alignment.BottomStart).padding(RiffSpace.block)) {
@@ -216,7 +226,8 @@ internal fun stickyTitleAlpha(shown: Float): Float = ((shown - .2f) / .8f).coerc
         }
         if (shelf.cards.size > 1) LazyRow(Modifier.padding(top = RiffSpace.block), contentPadding = PaddingValues(horizontal = RiffArtist.edge), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
             itemsIndexed(shelf.cards.drop(1), key = { i, c -> "$i:${c.key()}" }) { _, card ->
-                Column(Modifier.width(RiffArtist.video).cardPeek(card, RiffArtist.smallCorner) { onOpen(card) }.padding(bottom = RiffSpace.rowGap)) {
+                val cardSong = card.track()?.takeIf { !it.isLive }?.let { { onPlayAsSong(card) } }
+                Column(Modifier.width(RiffArtist.video).cardPeek(card, RiffArtist.smallCorner, playAsSong = cardSong) { onWatch(card) }.padding(bottom = RiffSpace.rowGap)) {
                     CatalogArtwork(card.artworkUrl, card.key(), Modifier.fillMaxWidth().aspectRatio(WIDE).clip(RoundedCornerShape(RiffArtist.smallCorner)))
                     Text(card.title, color = White, style = RiffArtist.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = RiffSpace.item))
                     Text(card.facts?.count ?: card.subtitle, color = PageColour.dim, style = RiffArtist.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
