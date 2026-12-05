@@ -54,6 +54,7 @@ internal fun toyboxFile(url: String): String? = url.takeIf { it.startsWith(TOYBO
 class ToyboxActivity : ComponentActivity() {
     private var web: WebView? = null
     private var facts: String? = null
+    private var loading = true
     private var plain = false
     private var room = "studio"; private var total = 0
     private val year by lazy { intent.getIntExtra(YEAR, 0) }
@@ -75,20 +76,44 @@ class ToyboxActivity : ComponentActivity() {
         }
         if (year !in 2000..2200) { finish(); return }
         plain = wordsOnly(this)
-        val container = AppContainer.get(this)
+        showLoading()
+        val loader = factsLoaderForTest
         lifecycleScope.launch {
-            val block = withContext(container.runtime.dispatchers.io) {
-                suspendCatching {
-                    container.stateReady.await()
-                    container.toybox.facts(encoreScopes(container.provider.storageScopeKey()), year, container.runtime.clocks.wallTimeMillis(),
-                        container.provider.accountProfile?.name.orEmpty(), sound = !audio.isMusicActive)
-                }.getOrNull()
+            val block = if (loader != null) {
+                suspendCatching { loader(this@ToyboxActivity, year) }.getOrNull()
+            } else {
+                val container = AppContainer.get(this@ToyboxActivity)
+                withContext(container.runtime.dispatchers.io) {
+                    suspendCatching {
+                        container.stateReady.await()
+                        container.toybox.facts(encoreScopes(container.provider.storageScopeKey()), year, container.runtime.clocks.wallTimeMillis(),
+                            container.provider.accountProfile?.name.orEmpty(), sound = !audio.isMusicActive)
+                    }.getOrNull()
+                }
             }
-            if (block == null) { finish(); return@launch }
+            if (block == null) { loading = false; finish(); return@launch }
             room = block.toyText("room"); total = block.toyText("total").toIntOrNull() ?: 0
             facts = toyboxScript(block)
+            loading = false
             open()
         }
+    }
+
+    private fun showLoading() {
+        loading = true
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setBackgroundColor(Color.BLACK)
+            addView(android.widget.ProgressBar(this@ToyboxActivity).apply { isIndeterminate = true })
+            addView(android.widget.TextView(this@ToyboxActivity).apply {
+                text = string(R.string.encore_loading)
+                setTextColor(Color.WHITE)
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, 24, 0, 0)
+            })
+        }
+        setContentView(box)
     }
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
@@ -203,9 +228,13 @@ class ToyboxActivity : ComponentActivity() {
 
     internal val webForTest get() = web
     internal val plainForTest get() = plain
+    internal val loadingForTest get() = loading
+    internal val factsScriptForTest get() = facts
 
     companion object {
         private const val YEAR = "year"
+        /** Test hook: injects a slow or scripted year-facts loader without touching SQLite or sample data. */
+        internal var factsLoaderForTest: (suspend (Context, Int) -> kotlinx.serialization.json.JsonObject?)? = null
         fun open(context: Context, year: Int) = context.startActivity(intent(context, year))
         fun intent(context: Context, year: Int): Intent = Intent(context, ToyboxActivity::class.java).putExtra(YEAR, year)
 

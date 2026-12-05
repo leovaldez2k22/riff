@@ -184,4 +184,30 @@ class ToyboxTest {
         memory.putAway(2026); assertTrue(memory.isPutAway(2026)); assertFalse(memory.isPutAway(2027))
         assertFalse("not ready yet", memory.announce(2026) { false }); assertTrue(memory.announce(2026) { true }); assertFalse("told once", memory.announce(2026) { true })
     }
+
+    @Test fun toyboxWaitsForSlowProviderAndNeverShowsSampleNumbers() {
+        val gate = kotlinx.coroutines.CompletableDeferred<JsonObject?>()
+        ToyboxActivity.factsLoaderForTest = { _, _ -> gate.await() }
+        val controller = org.robolectric.Robolectric.buildActivity(ToyboxActivity::class.java, ToyboxActivity.intent(context, 2026))
+        try {
+            val activity = controller.setup().get()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue("Must show loading state while facts are still building", activity.loadingForTest)
+            assertNull("WebView must not open before real facts resolve", activity.webForTest)
+            assertNull("No placeholder/sample facts before real facts resolve", activity.factsScriptForTest)
+
+            val realFacts = Json.parseToJsonElement("""{"year":2026,"room":"studio","total":9876,"art":"Real Artist"}""").jsonObject
+            gate.complete(realFacts)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertFalse("Loading state clears once real facts resolve", activity.loadingForTest)
+            val script = activity.factsScriptForTest
+            assertNotNull(script)
+            assertTrue(script!!.contains("Real Artist"))
+            assertTrue(script.contains("9876"))
+            assertFalse(script.contains("Nila Voss"))
+        } finally {
+            ToyboxActivity.factsLoaderForTest = null
+            controller.pause().stop().destroy()
+        }
+    }
 }
