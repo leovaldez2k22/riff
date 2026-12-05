@@ -144,6 +144,7 @@ internal fun toyboxFacts(year: ToyYear): JsonObject? {
         "streakN" to JsonPrimitive(streak), "streakEnd" to JsonPrimitive(toyStreakEnd(year.daily, streak)?.let(dayIndex) ?: 0),
         "night" to JsonPrimitive(night), "morn" to JsonPrimitive(morning), "peak" to JsonPrimitive(year.hours.withIndex().maxBy { it.value }.index),
         "songs" to JsonArray(year.songs.take(5).map { texts(listOf(it.title, it.subtitle)) }),
+        "trackIds" to texts(year.songs.take(12).map { it.key }),
         "plays" to JsonPrimitive(top.plays), "topH" to JsonPrimitive((top.listenedMs / 3_600_000.0).roundToInt()),
         "art" to text(artist.title), "share" to JsonPrimitive(percent(artist.listenedMs, recorded)),
         "others" to texts(year.artists.drop(1).map { it.title }.filter { !it.equals(artist.title, ignoreCase = true) }.distinct().take(2)),

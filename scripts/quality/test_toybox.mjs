@@ -355,11 +355,14 @@ async function testHoldPause() {
   };
   vm.runInContext(read("hand.js"), ctx);
 
-  // Also verify loop.js respects storyPaused in adv() and sound.js defines pauseSound()
+  // Also verify loop.js respects storyPaused in adv(), sound.js defines pauseSound() & setExternalSound(), and story.js emits scene category
   const loopSrc = read("loop.js");
   const soundSrc = read("sound.js");
+  const storySrc = read("story.js");
   assert.ok(loopSrc.includes("storyPaused"), "loop.js must check storyPaused in adv()");
   assert.ok(soundSrc.includes("function pauseSound"), "sound.js must define pauseSound()");
+  assert.ok(soundSrc.includes("function setExternalSound"), "sound.js must define setExternalSound()");
+  assert.ok(storySrc.includes('tell("scene"'), "story.js must notify native of scene category changes");
 
   ctx.S = [{ id: "open", kind: "mark" }, { id: "card", kind: "card" }, { id: "end", kind: "card" }];
   ctx.cur = 1;

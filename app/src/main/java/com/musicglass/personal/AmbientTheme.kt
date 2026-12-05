@@ -50,7 +50,10 @@ private val baseTypography = Typography()
  */
 internal fun interTracking(sizeSp: Float) = (-.0223f + .185f * kotlin.math.exp(-.1745f * sizeSp)).em
 
-private fun TextStyle.inter(family: FontFamily) = copy(fontFamily = family, letterSpacing = interTracking(fontSize.value))
+private fun TextStyle.inter(family: FontFamily): TextStyle {
+    val size = fontSize.scaled()
+    return copy(fontFamily = family, fontSize = size, lineHeight = lineHeight.scaled(), letterSpacing = interTracking(size.value))
+}
 
 internal val GlassTypography = Typography(
     displayLarge = baseTypography.displayLarge.inter(InterDisplayFamily),

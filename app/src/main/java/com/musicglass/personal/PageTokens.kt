@@ -15,7 +15,7 @@ internal object PlayerBottom {
     val iconLine = 44.dp
     val nameLine = 20.dp
     val row = 72.dp
-    val name = 14.sp
+    val name = 14.sp.scaled()
     /** The middle column's share beside 1 for each side: room for a longer name. */
     const val MIDDLE = 1.45f
 }
@@ -23,7 +23,7 @@ internal object PlayerBottom {
 /** The card that opens the year's story. */
 internal object RiffToyCard {
     val height = 112.dp
-    val year = 40.sp
+    val year = 40.sp.scaled()
 }
 
 /** The queue page (0.46.0): its sizes. The covers' own are in [queueCoverDp]. */
@@ -40,14 +40,14 @@ internal object RiffQueuePage {
     /** From this text size on, the second line may take two. */
     const val largeText = 1.3f
     val lift = 8.dp
-    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-    val playing = TextStyle(fontFamily = InterDisplayFamily, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
-    val next = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp)
-    val soon = TextStyle(fontFamily = InterFamily, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp)
-    val later = TextStyle(fontFamily = InterFamily, fontSize = 16.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.25).sp)
-    val small = TextStyle(fontFamily = InterFamily, fontSize = 14.sp, lineHeight = 18.sp, fontFeatureSettings = RiffText.TABULAR)
-    val bold = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = RiffText.TABULAR)
-    val autoplay = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 17.sp.scaled(), fontWeight = FontWeight.Bold)
+    val playing = TextStyle(fontFamily = InterDisplayFamily, fontSize = 24.sp.scaled(), lineHeight = 28.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp.scaled())
+    val next = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp.scaled(), lineHeight = 23.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp.scaled())
+    val soon = TextStyle(fontFamily = InterFamily, fontSize = 18.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp.scaled())
+    val later = TextStyle(fontFamily = InterFamily, fontSize = 16.5.sp.scaled(), lineHeight = 20.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.25).sp.scaled())
+    val small = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.scaled(), lineHeight = 18.sp.scaled(), fontFeatureSettings = RiffText.TABULAR)
+    val bold = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp.scaled(), lineHeight = 19.sp.scaled(), fontWeight = FontWeight.SemiBold, fontFeatureSettings = RiffText.TABULAR)
+    val autoplay = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
     /** A cover's corner grows a little with it. */
     fun corner(side: Dp) = 8.dp + side * .08f
     val heldCorner = 22.dp
@@ -105,10 +105,10 @@ internal object RiffPosters {
     val discPlaying = 62.dp
     /** Names on a tile of a third, a half, two thirds and all of the width. */
     val names = listOf(
-        TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold),
-        TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
-        TextStyle(fontFamily = InterDisplayFamily, fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp),
-        TextStyle(fontFamily = InterDisplayFamily, fontSize = 32.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp))
+        TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp.scaled(), lineHeight = 15.sp.scaled(), fontWeight = FontWeight.SemiBold),
+        TextStyle(fontFamily = InterFamily, fontSize = 16.sp.scaled(), lineHeight = 19.sp.scaled(), fontWeight = FontWeight.SemiBold),
+        TextStyle(fontFamily = InterDisplayFamily, fontSize = 21.sp.scaled(), lineHeight = 24.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp.scaled()),
+        TextStyle(fontFamily = InterDisplayFamily, fontSize = 32.sp.scaled(), lineHeight = 34.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled()))
 }
 
 /** The Library: its head, its field and its list. */
@@ -127,10 +127,10 @@ internal object RiffLibrary {
     /** The list sinks into the page under the head over this far. */
     val soft = 18.dp
     val ground = Color.Black.copy(alpha = .27f)
-    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-    val shortcutName = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp)
-    val shortcutLine = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp, lineHeight = 16.sp, fontFeatureSettings = RiffText.TABULAR)
-    val name = TextStyle(fontFamily = InterFamily, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp)
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp.scaled(), lineHeight = 36.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled())
+    val shortcutName = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 18.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp.scaled())
+    val shortcutLine = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp.scaled(), lineHeight = 16.sp.scaled(), fontFeatureSettings = RiffText.TABULAR)
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 16.5.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp.scaled())
 }
 
 /** Search: the best match as a large cover, the list under it, and the field at the bottom. */
@@ -174,14 +174,14 @@ internal object RiffSearch {
     val paper = Color(0xFFF9F8FC)
     val ground = Color(0xFF34343C)
     val chip = Color(0xA8141418)
-    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp, lineHeight = 41.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp)
-    val input = TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp, color = ink)
-    val tagText = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
-    val bestSmall = TextStyle(fontFamily = InterDisplayFamily, fontSize = 27.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)
-    val bestLarge = TextStyle(fontFamily = InterDisplayFamily, fontSize = 36.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp)
-    val name = TextStyle(fontFamily = InterFamily, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.25).sp)
-    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.sp, lineHeight = 19.sp, fontFeatureSettings = RiffText.TABULAR)
-    val words = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp.scaled(), lineHeight = 41.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1.4).sp.scaled())
+    val input = TextStyle(fontFamily = InterFamily, fontSize = 16.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp.scaled(), color = ink)
+    val tagText = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp.scaled(), lineHeight = 17.sp.scaled(), fontWeight = FontWeight.SemiBold)
+    val bestSmall = TextStyle(fontFamily = InterDisplayFamily, fontSize = 27.sp.scaled(), lineHeight = 29.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp.scaled())
+    val bestLarge = TextStyle(fontFamily = InterDisplayFamily, fontSize = 36.sp.scaled(), lineHeight = 38.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp.scaled())
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 17.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.25).sp.scaled())
+    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.scaled(), lineHeight = 19.sp.scaled(), fontFeatureSettings = RiffText.TABULAR)
+    val words = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp.scaled(), lineHeight = 35.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled())
 }
 
 /** Home: its head, its shelves and the moods. */
@@ -209,10 +209,10 @@ internal object RiffHome {
     val moodCover = 74.dp
     val moodOut = 6.dp
     val ring = 3.dp
-    val head = TextStyle(fontFamily = InterDisplayFamily, fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp)
-    val name = TextStyle(fontFamily = InterFamily, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-    val moodTitle = TextStyle(fontFamily = InterFamily, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
+    val head = TextStyle(fontFamily = InterDisplayFamily, fontSize = 25.sp.scaled(), lineHeight = 28.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled())
+    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 19.sp.scaled())
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 20.sp.scaled(), lineHeight = 24.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
+    val moodTitle = TextStyle(fontFamily = InterFamily, fontSize = 18.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp.scaled())
 }
 
 /** The artist page. */
@@ -258,15 +258,15 @@ internal object RiffArtist {
     val smallCorner = 14.dp
     val fan = 108.dp
     val widest = 620.dp
-    val name = TextStyle(fontFamily = InterDisplayFamily, fontSize = 44.sp, lineHeight = 46.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp)
-    val heads = TextStyle(fontFamily = InterDisplayFamily, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
-    val record = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-    val title = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-    val body = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 23.sp)
-    val small = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontFeatureSettings = RiffText.TABULAR)
-    val tiny = TextStyle(fontFamily = InterFamily, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
-    val number = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-    val button = TextStyle(fontFamily = InterFamily, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+    val name = TextStyle(fontFamily = InterDisplayFamily, fontSize = 44.sp.scaled(), lineHeight = 46.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp.scaled())
+    val heads = TextStyle(fontFamily = InterDisplayFamily, fontSize = 23.sp.scaled(), lineHeight = 28.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp.scaled())
+    val record = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp.scaled(), lineHeight = 25.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
+    val title = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp.scaled(), lineHeight = 20.sp.scaled(), fontWeight = FontWeight.SemiBold)
+    val body = TextStyle(fontFamily = InterFamily, fontSize = 15.sp.scaled(), lineHeight = 23.sp.scaled())
+    val small = TextStyle(fontFamily = InterFamily, fontSize = 13.sp.scaled(), lineHeight = 17.sp.scaled(), fontFeatureSettings = RiffText.TABULAR)
+    val tiny = TextStyle(fontFamily = InterFamily, fontSize = 12.sp.scaled(), lineHeight = 15.sp.scaled(), fontWeight = FontWeight.Medium)
+    val number = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp.scaled(), lineHeight = 22.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
+    val button = TextStyle(fontFamily = InterFamily, fontSize = 16.sp.scaled(), lineHeight = 20.sp.scaled(), fontWeight = FontWeight.SemiBold)
 }
 
 /** Radio: the building and the rooms in it. */
@@ -306,14 +306,14 @@ internal object RiffRadio {
     val shadeTop = 190.dp
     val shadeBottom = 430.dp
     val roomWidest = 480.dp
-    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.1).sp)
-    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.sp, lineHeight = 18.sp)
-    val floor = TextStyle(fontFamily = InterDisplayFamily, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-    val name = TextStyle(fontFamily = InterFamily, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
-    val largeName = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
-    val count = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp)
-    val room = TextStyle(fontFamily = InterDisplayFamily, fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
-    val channel = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp, lineHeight = 20.sp)
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp.scaled(), lineHeight = 38.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1.1).sp.scaled())
+    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.scaled(), lineHeight = 18.sp.scaled())
+    val floor = TextStyle(fontFamily = InterDisplayFamily, fontSize = 21.sp.scaled(), lineHeight = 25.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 12.sp.scaled(), lineHeight = 15.sp.scaled(), fontWeight = FontWeight.Medium)
+    val largeName = TextStyle(fontFamily = InterFamily, fontSize = 15.sp.scaled(), lineHeight = 19.sp.scaled(), fontWeight = FontWeight.SemiBold)
+    val count = TextStyle(fontFamily = InterFamily, fontSize = 13.sp.scaled(), lineHeight = 17.sp.scaled())
+    val room = TextStyle(fontFamily = InterDisplayFamily, fontSize = 27.sp.scaled(), lineHeight = 31.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp.scaled())
+    val channel = TextStyle(fontFamily = InterFamily, fontSize = 15.5.sp.scaled(), lineHeight = 20.sp.scaled())
     val lamp = Color(0xFFFF4D5E)
     val sun = Color(0xFFFFD9A0)
     val shopGold = Color(0xFFF2B765)
@@ -393,21 +393,21 @@ object RiffPodcast {
     val coverLeast = 120.dp
     val coverCorner = 20.dp
     val pageWidest = 560.dp
-    val episode = TextStyle(fontFamily = InterDisplayFamily, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-    val moment = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
-    val line = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum")
-    val minutes = TextStyle(fontFamily = InterDisplayFamily, fontSize = 46.sp, lineHeight = 51.sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp, fontFeatureSettings = "tnum")
-    val unit = 22.sp
-    val tick = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp, lineHeight = 16.sp, color = Color(0xC7F9F8FC))
-    val head = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-    val title = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
-    val strong = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
-    val showName = TextStyle(fontFamily = InterFamily, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
-    val showTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
-    val newest = TextStyle(fontFamily = InterDisplayFamily, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
-    val about = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 21.sp)
-    val chapter = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
-    val skip = TextStyle(fontFamily = InterFamily, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+    val episode = TextStyle(fontFamily = InterDisplayFamily, fontSize = 21.sp.scaled(), lineHeight = 25.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
+    val moment = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp.scaled(), lineHeight = 18.sp.scaled(), fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
+    val line = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp.scaled(), lineHeight = 18.sp.scaled(), fontFeatureSettings = "tnum")
+    val minutes = TextStyle(fontFamily = InterDisplayFamily, fontSize = 46.sp.scaled(), lineHeight = 51.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-2).sp.scaled(), fontFeatureSettings = "tnum")
+    val unit = 22.sp.scaled()
+    val tick = TextStyle(fontFamily = InterFamily, fontSize = 12.5.sp.scaled(), lineHeight = 16.sp.scaled(), color = Color(0xC7F9F8FC))
+    val head = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp.scaled(), lineHeight = 26.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
+    val title = TextStyle(fontFamily = InterFamily, fontSize = 15.sp.scaled(), lineHeight = 19.sp.scaled(), fontWeight = FontWeight.SemiBold)
+    val strong = TextStyle(fontFamily = InterFamily, fontSize = 13.sp.scaled(), lineHeight = 17.sp.scaled(), fontWeight = FontWeight.Bold)
+    val showName = TextStyle(fontFamily = InterFamily, fontSize = 17.sp.scaled(), lineHeight = 22.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp.scaled())
+    val showTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 25.sp.scaled(), lineHeight = 28.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp.scaled())
+    val newest = TextStyle(fontFamily = InterDisplayFamily, fontSize = 19.sp.scaled(), lineHeight = 23.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp.scaled())
+    val about = TextStyle(fontFamily = InterFamily, fontSize = 15.sp.scaled(), lineHeight = 21.sp.scaled())
+    val chapter = TextStyle(fontFamily = InterFamily, fontSize = 15.sp.scaled(), lineHeight = 19.sp.scaled(), fontWeight = FontWeight.Medium)
+    val skip = TextStyle(fontFamily = InterFamily, fontSize = 10.sp.scaled(), lineHeight = 12.sp.scaled(), fontWeight = FontWeight.Bold)
 }
 
 /** Encore: the heap, and what lies under it. */
@@ -504,32 +504,32 @@ internal object RiffEncorePage {
     val fanCorner = 12.dp
     val play = 60.dp
     const val UNIT = .58f
-    val UNIT_SPACE = (-1).sp
-    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)
-    val time = TextStyle(fontFamily = InterDisplayFamily, fontSize = 66.sp, lineHeight = 69.sp, fontWeight = FontWeight.Bold, letterSpacing = (-3).sp, fontFeatureSettings = RiffText.TABULAR)
-    val segmentText = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
-    val label = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.sp, lineHeight = 20.sp)
-    val head = TextStyle(fontFamily = InterDisplayFamily, fontSize = 32.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.3).sp)
-    val name = TextStyle(fontFamily = InterDisplayFamily, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
-    val detail = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, lineHeight = 20.sp)
-    val mark = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
-    val hour = TextStyle(fontFamily = InterDisplayFamily, fontSize = 30.sp, lineHeight = 35.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
-    val says = TextStyle(fontFamily = InterFamily, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, letterSpacing = (-.5).sp)
-    val huge = TextStyle(fontFamily = InterDisplayFamily, fontSize = 72.sp, lineHeight = 74.sp, fontWeight = FontWeight.Bold, letterSpacing = (-4).sp)
-    val late = TextStyle(fontFamily = InterDisplayFamily, fontSize = 56.sp, lineHeight = 57.sp, fontWeight = FontWeight.Bold, letterSpacing = (-3).sp)
-    val one = TextStyle(fontFamily = InterDisplayFamily, fontSize = 330.sp, lineHeight = 330.sp, fontWeight = FontWeight.Bold, letterSpacing = (-20).sp)
-    val two = TextStyle(fontFamily = InterDisplayFamily, fontSize = 142.sp, lineHeight = 142.sp, fontWeight = FontWeight.Bold, letterSpacing = (-8).sp)
-    val place = TextStyle(fontFamily = InterDisplayFamily, fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-    val song = TextStyle(fontFamily = InterFamily, fontSize = 16.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp)
-    val month = TextStyle(fontFamily = InterDisplayFamily, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-    val number = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = RiffText.TABULAR)
-    val struck = TextStyle(fontFamily = InterDisplayFamily, fontSize = 43.sp, lineHeight = 45.sp, fontWeight = FontWeight.Bold, letterSpacing = (-2.5).sp)
-    val struckLong = struck.copy(fontSize = 33.sp, letterSpacing = (-2).sp)
-    val struckOn = TextStyle(fontFamily = InterDisplayFamily, fontSize = 25.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-    val struckWord = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
-    val stat = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
-    val button1 = TextStyle(fontFamily = InterFamily, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+    val UNIT_SPACE = (-1).sp.scaled()
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 26.sp.scaled(), lineHeight = 31.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp.scaled())
+    val time = TextStyle(fontFamily = InterDisplayFamily, fontSize = 66.sp.scaled(), lineHeight = 69.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-3).sp.scaled(), fontFeatureSettings = RiffText.TABULAR)
+    val segmentText = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 18.sp.scaled(), fontWeight = FontWeight.SemiBold)
+    val label = TextStyle(fontFamily = InterFamily, fontSize = 15.sp.scaled(), lineHeight = 20.sp.scaled(), fontWeight = FontWeight.SemiBold)
+    val line = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.scaled(), lineHeight = 20.sp.scaled())
+    val head = TextStyle(fontFamily = InterDisplayFamily, fontSize = 32.sp.scaled(), lineHeight = 35.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1.3).sp.scaled())
+    val name = TextStyle(fontFamily = InterDisplayFamily, fontSize = 24.sp.scaled(), lineHeight = 28.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp.scaled())
+    val detail = TextStyle(fontFamily = InterFamily, fontSize = 15.sp.scaled(), lineHeight = 20.sp.scaled())
+    val mark = TextStyle(fontFamily = InterFamily, fontSize = 13.sp.scaled(), lineHeight = 17.sp.scaled(), fontWeight = FontWeight.SemiBold)
+    val hour = TextStyle(fontFamily = InterDisplayFamily, fontSize = 30.sp.scaled(), lineHeight = 35.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp.scaled())
+    val says = TextStyle(fontFamily = InterFamily, fontSize = 21.sp.scaled(), lineHeight = 26.sp.scaled(), fontWeight = FontWeight.Medium, letterSpacing = (-.5).sp.scaled())
+    val huge = TextStyle(fontFamily = InterDisplayFamily, fontSize = 72.sp.scaled(), lineHeight = 74.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-4).sp.scaled())
+    val late = TextStyle(fontFamily = InterDisplayFamily, fontSize = 56.sp.scaled(), lineHeight = 57.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-3).sp.scaled())
+    val one = TextStyle(fontFamily = InterDisplayFamily, fontSize = 330.sp.scaled(), lineHeight = 330.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-20).sp.scaled())
+    val two = TextStyle(fontFamily = InterDisplayFamily, fontSize = 142.sp.scaled(), lineHeight = 142.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-8).sp.scaled())
+    val place = TextStyle(fontFamily = InterDisplayFamily, fontSize = 23.sp.scaled(), lineHeight = 27.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled())
+    val song = TextStyle(fontFamily = InterFamily, fontSize = 16.5.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp.scaled())
+    val month = TextStyle(fontFamily = InterDisplayFamily, fontSize = 19.sp.scaled(), lineHeight = 24.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
+    val number = TextStyle(fontFamily = InterFamily, fontSize = 13.sp.scaled(), lineHeight = 18.sp.scaled(), fontFeatureSettings = RiffText.TABULAR)
+    val struck = TextStyle(fontFamily = InterDisplayFamily, fontSize = 43.sp.scaled(), lineHeight = 45.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-2.5).sp.scaled())
+    val struckLong = struck.copy(fontSize = 33.sp.scaled(), letterSpacing = (-2).sp.scaled())
+    val struckOn = TextStyle(fontFamily = InterDisplayFamily, fontSize = 25.sp.scaled(), lineHeight = 28.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-1).sp.scaled())
+    val struckWord = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 17.sp.scaled(), fontWeight = FontWeight.Bold)
+    val stat = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp.scaled(), lineHeight = 24.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp.scaled())
+    val button1 = TextStyle(fontFamily = InterFamily, fontSize = 17.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.SemiBold)
 }
 
 /** Full-screen landscape video player shared by Podcasts and Radio (review 3.1, 4.2, 4.3). */
@@ -563,11 +563,11 @@ internal object RiffFullPlayer {
     val dragClose = 96.dp
     val badgePadH = 10.dp
     val badgePadV = 4.dp
-    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
-    val subtitle = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp)
-    val badge = TextStyle(fontFamily = InterFamily, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = .5.sp)
-    val clock = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = RiffText.TABULAR)
-    val skipTotal = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = RiffText.TABULAR)
-    val panelTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
-    val panelRow = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 17.sp.scaled(), lineHeight = 21.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp.scaled())
+    val subtitle = TextStyle(fontFamily = InterFamily, fontSize = 13.sp.scaled(), lineHeight = 17.sp.scaled())
+    val badge = TextStyle(fontFamily = InterFamily, fontSize = 12.sp.scaled(), lineHeight = 15.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = .5.sp.scaled())
+    val clock = TextStyle(fontFamily = InterFamily, fontSize = 13.sp.scaled(), lineHeight = 17.sp.scaled(), fontWeight = FontWeight.Medium, fontFeatureSettings = RiffText.TABULAR)
+    val skipTotal = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp.scaled(), lineHeight = 26.sp.scaled(), fontWeight = FontWeight.Bold, fontFeatureSettings = RiffText.TABULAR)
+    val panelTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 18.sp.scaled(), lineHeight = 22.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp.scaled())
+    val panelRow = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 19.sp.scaled(), fontWeight = FontWeight.Medium)
 }

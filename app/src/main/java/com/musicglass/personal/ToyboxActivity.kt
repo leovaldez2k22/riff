@@ -64,6 +64,7 @@ class ToyboxActivity : ComponentActivity() {
     private var lastHaptic = 0L
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private var focus: AudioFocusRequest? = null
+    private var soundtrack: ToyboxSoundtrackController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,6 +94,25 @@ class ToyboxActivity : ComponentActivity() {
             }
             if (block == null) { loading = false; finish(); return@launch }
             room = block.toyText("room"); total = block.toyText("total").toIntOrNull() ?: 0
+            if (loader == null) {
+                val trackKeys = (block["trackIds"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull {
+                    (it as? kotlinx.serialization.json.JsonPrimitive)?.content
+                }.orEmpty()
+                val categorySongs = assignCategorySongs(TOYBOX_CATEGORIES, trackKeys)
+                if (categorySongs.isNotEmpty()) {
+                    val container = AppContainer.get(this@ToyboxActivity)
+                    soundtrack = ToyboxSoundtrackController(
+                        scope = lifecycleScope,
+                        io = container.runtime.dispatchers.io,
+                        categorySongs = categorySongs,
+                        resolveAudio = { id -> container.provider.resolve(id, live = false, video = false) },
+                        engine = ExoToyboxAudioEngine(this@ToyboxActivity),
+                        onExternalSound = { active ->
+                            if (!plain) web?.evaluateJavascript("if(typeof setExternalSound=='function')setExternalSound(${if (active) "true" else "false"})", null)
+                        },
+                    )
+                }
+            }
             facts = toyboxScript(block)
             loading = false
             open()
@@ -184,8 +204,10 @@ class ToyboxActivity : ComponentActivity() {
             "done" -> finish()
             "seen" -> toyboxSeen(more)?.let { (scenes, kinds) -> memory.seen(year, scenes, kinds, room, total) }
             "haptic" -> android.os.SystemClock.uptimeMillis().let { if (it - lastHaptic > 60) { lastHaptic = it; uiHaptic(HapticCue.Selection) } }
-            "sound" -> if (more == "on") takeSound() else quiet()
-            "share" -> share()
+            "sound" -> if (more == "on") { takeSound(); soundtrack?.onSoundEnabled(true) } else { soundtrack?.onSoundEnabled(false); quiet() }
+            "scene" -> soundtrack?.onSceneCategory(more)
+            "pause" -> soundtrack?.onHoldPaused(more == "1")
+            "share" -> { soundtrack?.onShareStarted(); share() }
         }
     }
 
@@ -199,7 +221,7 @@ class ToyboxActivity : ComponentActivity() {
         if (audio.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focus = request else mute()
     }
     private fun quiet() { focus?.let(audio::abandonAudioFocusRequest); focus = null }
-    private fun mute() { if (!plain) web?.evaluateJavascript("if(typeof sound=='function'&&on)sound(false)", null); quiet() }
+    private fun mute() { soundtrack?.onSoundEnabled(false); if (!plain) web?.evaluateJavascript("if(typeof sound=='function'&&on)sound(false)", null); quiet() }
 
     /** The page has put its buttons away and drawn: what is on the screen is the picture. Nothing leaves the phone but through Android's own share sheet. */
     private fun share() {
@@ -223,7 +245,7 @@ class ToyboxActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); web?.onResume() }
     override fun onStop() { mute(); web?.onPause(); super.onStop() }
-    override fun onDestroy() { starting?.cancel(); quiet(); close(); super.onDestroy() }
+    override fun onDestroy() { starting?.cancel(); soundtrack?.release(); soundtrack = null; quiet(); close(); super.onDestroy() }
     private fun close() { web?.let { it.removeJavascriptInterface("RiffToybox"); (it.parent as? android.view.ViewGroup)?.removeView(it); it.stopLoading(); it.destroy() }; web = null }
 
     internal val webForTest get() = web
