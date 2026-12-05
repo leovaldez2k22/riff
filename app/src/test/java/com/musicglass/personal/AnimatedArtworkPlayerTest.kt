@@ -115,9 +115,9 @@ class AnimatedArtworkPlayerTest {
         }
         compose.waitForIdle()
         assertEquals(0f, reportedAlpha, 0.0001f)
-        // LivingBackdrop stays allowed to run whenever videoAlpha is 0f.
+        // LivingBackdrop stays allowed to run in the lower deck when playing and stops on pause/reduced-motion.
         assertTrue(livingBackdropShouldRun(true, false, false, true, false, false, reportedAlpha))
-        assertFalse(livingBackdropShouldRun(true, false, false, true, false, false, 1f))
+        assertFalse(livingBackdropShouldRun(true, false, false, false, false, false, reportedAlpha))
     }
 
     @Test

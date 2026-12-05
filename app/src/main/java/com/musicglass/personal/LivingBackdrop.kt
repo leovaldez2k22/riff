@@ -34,13 +34,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 internal const val LIVING_BACKDROP_FRAME_MS = 33L
-internal const val LIVING_BACKDROP_ALPHA = .78f
-private const val LIVING_VIDEO_MUTE_THRESHOLD = .99f
+internal const val LIVING_BACKDROP_ALPHA = .92f
 
 /**
- * Extracts 4 rich quadrant ARGB anchor colours from the [grid] × [grid] [deck] mesh (already [deckTone]-adjusted).
- * Blends each quadrant's mean with its most chromatic cell so monochrome covers stay monochrome while colourful covers
- * retain distinct hues across lobes. Zero extra bitmap reads.
+ * Extracts 4 distinct ARGB anchor colours from the [grid] × [grid] [deck] mesh (already [deckTone]-adjusted).
+ * Uses quadrant representatives when the quadrants already contrast well, and falls back to greedy farthest-colour
+ * selection across all cells when quadrants average out, while keeping monochrome covers monochrome.
  */
 internal fun quadrantAnchors(deck: IntArray, grid: Int = BACKDROP_GRID): IntArray {
     val out = IntArray(4)
@@ -70,10 +69,45 @@ internal fun quadrantAnchors(deck: IntArray, grid: Int = BACKDROP_GRID): IntArra
     out[1] = representative(0, half, half, grid)
     out[2] = representative(half, grid, 0, half)
     out[3] = representative(half, grid, half, grid)
-    return out
+
+    fun colorDistSq(a: Int, b: Int): Int {
+        val dr = ((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)
+        val dg = ((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)
+        val db = (a and 0xFF) - (b and 0xFF)
+        return dr * dr + dg * dg + db * db
+    }
+    var maxSpread = 0
+    for (i in 0 until 4) for (j in i + 1 until 4) {
+        val d = colorDistSq(out[i], out[j])
+        if (d > maxSpread) maxSpread = d
+    }
+    if (maxSpread >= 6_400) return out // Already well-separated (>= 80 RGB Euclidean).
+
+    // Greedy farthest-colour selection across all cells so washed-out covers retain vivid distinct pools.
+    val picked = IntArray(4)
+    var seed = deck[0]; var bestChroma = -1
+    for (p in deck) {
+        val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+        val c = maxOf(r, g, b) - minOf(r, g, b)
+        if (c > bestChroma) { bestChroma = c; seed = p }
+    }
+    picked[0] = seed
+    for (k in 1 until 4) {
+        var best = seed; var bestMinDist = -1
+        for (p in deck) {
+            var minDist = Int.MAX_VALUE
+            for (prev in 0 until k) {
+                val d = colorDistSq(p, picked[prev])
+                if (d < minDist) minDist = d
+            }
+            if (minDist > bestMinDist) { bestMinDist = minDist; best = p }
+        }
+        picked[k] = best
+    }
+    return picked
 }
 
-/** Pure frame-clock gate: 0 fps when disabled, reduced motion, power saver, paused, dragging, queue open, or video active. */
+/** Pure frame-clock gate: 0 fps when disabled, reduced motion, power saver, paused, dragging, or queue open. */
 internal fun livingBackdropShouldRun(
     enabled: Boolean,
     reducedMotion: Boolean,
@@ -81,8 +115,8 @@ internal fun livingBackdropShouldRun(
     playing: Boolean,
     dragging: Boolean,
     queueOpen: Boolean,
-    videoAlpha: Float,
-): Boolean = enabled && !reducedMotion && !powerSave && playing && !dragging && !queueOpen && videoAlpha < LIVING_VIDEO_MUTE_THRESHOLD
+    videoAlpha: Float = 0f,
+): Boolean = enabled && !reducedMotion && !powerSave && playing && !dragging && !queueOpen
 
 /** Holds draw-phase animation state and reusable native painters for [drawLivingBackdrop]. */
 internal class LivingBackdropState(
@@ -98,7 +132,9 @@ internal class LivingBackdropState(
 
     fun visibility(): Float {
         if (!enabledProvider() || reducedProvider() || powerSaveProvider()) return 0f
-        return (1f - videoAlphaProvider().coerceIn(0f, 1f)).coerceIn(0f, 1f)
+        // Stay gently alive in the lower deck even when an animated cover plays in the top half.
+        val v = videoAlphaProvider().coerceIn(0f, 1f)
+        return 1f - 0.15f * v
     }
 
     fun pulse(): Float = pulseProvider().coerceIn(0f, 1f)
@@ -141,7 +177,6 @@ internal fun rememberLivingBackdropState(
     val preferences = LocalAccessibilitySettings.current
     val motion = LocalMotionPolicy.current
     val powerSave = rememberPowerSaveMode()
-    val coveredByVideo by remember(videoAlpha) { derivedStateOf { videoAlpha() >= LIVING_VIDEO_MUTE_THRESHOLD } }
     val active = livingBackdropShouldRun(
         enabled = preferences.livingBackdrop,
         reducedMotion = motion.reduced,
@@ -149,7 +184,6 @@ internal fun rememberLivingBackdropState(
         playing = playing,
         dragging = dragging,
         queueOpen = queueOpen,
-        videoAlpha = if (coveredByVideo) 1f else 0f,
     )
     val pulse = Edition.rememberArtworkPulse(active = active, remote = remote)
     val latestPreferences by rememberUpdatedState(preferences)
@@ -252,10 +286,10 @@ internal class LissajousBackdropPainter {
     }
 
     private companion object {
-        val PERIODS = floatArrayOf(9f, 12f, 15f, 19f)
+        val PERIODS = floatArrayOf(8f, 11f, 14f, 17f)
         val PHASE_OFFSETS = floatArrayOf(0f, 1.57f, 3.14f, 4.71f)
-        val BASE_X = floatArrayOf(0.28f, 0.72f, 0.30f, 0.70f)
-        val BASE_Y = floatArrayOf(0.32f, 0.36f, 0.74f, 0.78f)
+        val BASE_X = floatArrayOf(0.24f, 0.76f, 0.28f, 0.74f)
+        val BASE_Y = floatArrayOf(0.56f, 0.52f, 0.86f, 0.88f)
         val FREQ_Y = floatArrayOf(1.13f, 0.89f, 1.27f, 0.79f)
     }
 }
@@ -264,7 +298,7 @@ internal class LissajousBackdropPainter {
 @RequiresApi(33)
 internal class LivingMeshShader {
     private val shader = RuntimeShader(LIVING_MESH_AGSL)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = this@LivingMeshShader.shader }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, phaseSec: Float, pulse: Float, anchors: IntArray, alpha: Float) {
         if (width <= 0f || height <= 0f) return
@@ -275,6 +309,8 @@ internal class LivingMeshShader {
         setColorUniform("uColor1", anchors[1])
         setColorUniform("uColor2", anchors[2])
         setColorUniform("uColor3", anchors[3])
+        // Re-bind shader after uniform updates so HWUI/Skia always snapshots the fresh phase uniform.
+        paint.shader = shader
         paint.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
         canvas.drawRect(0f, 0f, width, height, paint)
     }
@@ -303,26 +339,42 @@ internal const val LIVING_MESH_AGSL = """
         return exp(-dot(d, d) * invRadiusSq);
     }
 
+    float3 lift(float3 c, float boost) {
+        float lum = dot(c, float3(0.299, 0.587, 0.114));
+        float3 sat = mix(float3(lum), c, 1.35);
+        return clamp(sat * boost, 0.0, 0.92);
+    }
+
     half4 main(float2 coord) {
         float2 uv = coord / max(uSize, float2(1.0));
-        float warpX = 0.075 * cos(uv.y * 4.5 + uPhase * 0.55);
-        float warpY = 0.075 * sin(uv.x * 4.0 - uPhase * 0.47);
+        float warpX = 0.11 * cos(uv.y * 4.2 + uPhase * 0.62) + 0.04 * sin(uv.x * 5.0 - uPhase * 0.41);
+        float warpY = 0.11 * sin(uv.x * 3.8 - uPhase * 0.53) + 0.04 * cos(uv.y * 4.6 + uPhase * 0.37);
         float2 p = uv + float2(warpX, warpY);
 
-        float spread = 1.0 + 0.16 * uPulse;
-        float invR = 3.8 / (spread * spread);
+        float spread = 1.0 + 0.18 * uPulse;
+        float invR = 6.2 / (spread * spread);
 
-        float2 c0 = float2(0.28 + 0.28 * cos(uPhase * 0.72), 0.32 + 0.26 * sin(uPhase * 0.81));
-        float2 c1 = float2(0.72 + 0.28 * cos(uPhase * 0.56 + 1.57), 0.36 + 0.26 * sin(uPhase * 0.51 + 1.57));
-        float2 c2 = float2(0.30 + 0.28 * cos(uPhase * 0.48 + 3.14), 0.74 + 0.26 * sin(uPhase * 0.59 + 3.14));
-        float2 c3 = float2(0.70 + 0.28 * cos(uPhase * 0.39 + 4.71), 0.78 + 0.26 * sin(uPhase * 0.33 + 4.71));
+        // Orbit localized colour pools across the visible lower deck (0.45..1.0) and upper seam.
+        float2 c0 = float2(0.24 + 0.34 * cos(uPhase * 0.68), 0.56 + 0.24 * sin(uPhase * 0.79));
+        float2 c1 = float2(0.76 + 0.34 * cos(uPhase * 0.54 + 1.57), 0.54 + 0.24 * sin(uPhase * 0.49 + 1.57));
+        float2 c2 = float2(0.28 + 0.34 * cos(uPhase * 0.46 + 3.14), 0.84 + 0.22 * sin(uPhase * 0.58 + 3.14));
+        float2 c3 = float2(0.74 + 0.34 * cos(uPhase * 0.38 + 4.71), 0.86 + 0.22 * sin(uPhase * 0.34 + 4.71));
 
         float w0 = lobe(p, c0, invR);
         float w1 = lobe(p, c1, invR);
         float w2 = lobe(p, c2, invR);
         float w3 = lobe(p, c3, invR);
-        float sum = max(w0 + w1 + w2 + w3, 0.001);
-        float3 col = (uColor0 * w0 + uColor1 * w1 + uColor2 * w2 + uColor3 * w3) / sum;
+
+        float3 avgCol = (uColor0 + uColor1 + uColor2 + uColor3) * 0.25;
+        float3 baseCol = avgCol * 0.26;
+        float boost = 1.18 + 0.22 * uPulse;
+        float3 accum = baseCol
+            + lift(uColor0, boost) * (w0 * 1.15)
+            + lift(uColor1, boost) * (w1 * 1.15)
+            + lift(uColor2, boost) * (w2 * 1.15)
+            + lift(uColor3, boost) * (w3 * 1.15);
+        float norm = 1.0 + 0.62 * (w0 + w1 + w2 + w3);
+        float3 col = clamp(accum / norm, 0.0, 0.90);
         return half4(half3(col), 1.0);
     }
 """
