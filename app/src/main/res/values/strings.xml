@@ -1680,4 +1680,13 @@
     <string name="fs_sleep_off">Off</string>
     <string name="fs_sleep_minutes">%1$d min</string>
     <string name="play_as_a_song">Play as a song</string>
+    <string name="living_backdrop">Living player background</string>
+    <string name="living_backdrop_help">Gently moves the player\'s background colours while playing</string>
+    <string name="animated_covers">Animated covers</string>
+    <string name="animated_covers_help">Looks up looping album art from Apple Music and TIDAL</string>
+    <string name="animated_covers_wifi_only">Animated covers on Wi-Fi only</string>
+    <string name="animated_covers_wifi_only_help">Saves mobile data; covers already cached still play</string>
+    <string name="storage_animated_artwork">Animated covers</string>
+    <string name="storage_clear_animated_artwork_title">Clear animated covers?</string>
+    <string name="storage_animated_artwork_cleared">Animated covers cleared.</string>
 </resources>

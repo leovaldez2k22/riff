@@ -109,6 +109,9 @@ internal interface EditionFeatures {
     suspend fun timePlainLyrics(context: Context, mediaId: String, durationMs: Long, doc: LyricsDocument): LyricsDocument? = null
     fun hasBeatModel(context: Context): Boolean
     fun beatAnalysis(context: Context): BeatAnalysis?
+    /** Hybrid animated artwork: post-EQ bass pulse getter in Riff+ (0f in Riff, zero mic access). */
+    @androidx.compose.runtime.Composable
+    fun rememberArtworkPulse(active: Boolean, remote: Boolean): () -> Float = { 0f }
 }
 
 /** The 16 startup animation variants matching Riff's 16 launcher icon designs. */
