@@ -71,7 +71,11 @@ internal class ToyYear(
 /** The facts that only some years have, by the scene each belongs to. */
 internal class ToyQuirks {
     private val all = LinkedHashMap<String, JsonObject>()
+    private val tracks = LinkedHashMap<String, String>()
     fun put(id: String, vararg facts: Pair<String, Any>) { all[id] = JsonObject(facts.associate { it.first to json(it.second) }) }
+    /** The track quirk scene [id] features, by its key: the most played of the group the scene is about. */
+    fun feature(id: String, key: String) { tracks[id] = key }
+    fun featured(id: String): String? = tracks[id]
     fun has(id: String) = id in all
     operator fun get(id: String): JsonObject? = all[id]
     val ids: Set<String> get() = all.keys
@@ -133,6 +137,15 @@ internal fun toyboxFacts(year: ToyYear): JsonObject? {
     val songOfDay = year.rows.groupBy { year.day(it.at) }.mapValues { e -> e.value.groupingBy { it.key }.eachCount().maxBy { it.value }.key }
     val dayTitles = songOfDay.values.distinct()
     val titles = year.rows.associate { it.key to it.title }
+    // The track each quirk scene names: its own title, or the most played of the group the scene is about.
+    val songByKey = year.songs.associateBy { it.key }
+    val featured = LinkedHashMap<String, EncoreItem>()
+    quirks.ids.forEach { id ->
+        val title = (quirks[id]?.get("t") as? JsonPrimitive)?.content
+        val song = quirks.featured(id)?.let(songByKey::get)
+            ?: title?.let { t -> year.songs.firstOrNull { it.title == t } }
+        if (song != null) featured[id] = song
+    }
     fun text(s: String) = JsonPrimitive(s.take(TOY_TEXT))
     fun ints(list: Iterable<Int>) = JsonArray(list.map { JsonPrimitive(it) })
     fun texts(list: Iterable<String>) = JsonArray(list.map(::text))
@@ -160,10 +173,12 @@ internal fun toyboxFacts(year: ToyYear): JsonObject? {
         "rank" to ints(toyRace(year)), "dt" to texts(dayTitles.map { titles[it].orEmpty() }),
         "di" to ints((0 until 365).map { i -> songOfDay[LocalDate.of(year.year, 1, 1).plusDays(i.toLong())]?.let(dayTitles::indexOf) ?: -1 }),
         "q" to quirks.toJson(), "old" to texts(year.past?.kinds.orEmpty()), "keep" to texts(year.keep),
+        // The track each quirk scene names, so the page can show its cover and artist.
+        "tr" to JsonObject(featured.mapValues { (_, song) -> JsonObject(mapOf("t" to text(song.title), "a" to text(song.subtitle))) }),
         "prev" to (year.past?.let { JsonObject(mapOf("total" to JsonPrimitive(it.totalMinutes))) } ?: JsonNull),
         "sound" to JsonPrimitive(year.sound),
         // Read and taken out again by the story's window (ToyboxCovers.kt): the page never sees an address.
-        TOY_COVER_URLS to JsonObject(toyCoverUrls(year, year.artistPhoto, albumRun?.first).mapValues { JsonPrimitive(it.value) })))
+        TOY_COVER_URLS to JsonObject(toyCoverUrls(year, year.artistPhoto, albumRun?.first, featured).mapValues { JsonPrimitive(it.value) })))
 }
 
 /** The longest run of days in a row in [days], which are sorted and distinct. */

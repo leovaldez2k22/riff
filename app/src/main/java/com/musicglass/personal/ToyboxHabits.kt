@@ -37,6 +37,7 @@ internal fun toyFullMoons(from: LocalDate, to: LocalDate): List<LocalDate> {
 internal fun toyBase(title: String) = toyTitle(title).replace(Regex("[(\\[].*"), "").substringBefore(" - ").trim()
 
 private fun <T> List<T>.commonest(): Map.Entry<T, Int>? = groupingBy { it }.eachCount().maxByOrNull { it.value }
+private fun List<ToyPlay>.topKey(): String? = map(ToyPlay::key).commonest()?.key
 private fun median(values: List<Int>) = values.sorted()[values.size / 2]
 
 internal fun toyQuirks(year: ToyYear, out: ToyQuirks) {
@@ -49,7 +50,12 @@ internal fun toyQuirks(year: ToyYear, out: ToyQuirks) {
 private fun clock(year: ToyYear, out: ToyQuirks) {
     val rows = year.rows
     rows.filter { year.time(it.at).let { t -> t.hour == 3 && t.minute < 30 } }.let { if (it.size >= 3) out.put("toast", "n" to it.size, "t" to it.map(ToyPlay::title).commonest()!!.key) }
-    rows.filter { year.time(it.at).let { t -> t.hour % 12 == 11 && t.minute == 11 } }.map { year.day(it.at) }.distinct().let { if (it.size >= 3) out.put("wish", "n" to it.size) }
+    rows.filter { year.time(it.at).let { t -> t.hour % 12 == 11 && t.minute == 11 } }.let { eleventh ->
+        if (eleventh.map { year.day(it.at) }.distinct().size >= 3) {
+            out.put("wish", "n" to eleventh.map { year.day(it.at) }.distinct().size)
+            eleventh.topKey()?.let { out.feature("wish", it) }
+        }
+    }
     rows.filter { year.day(it.at).let { d -> d.dayOfMonth == 13 && d.dayOfWeek == DayOfWeek.FRIDAY } }.map(ToyPlay::title).commonest()?.let { if (it.value >= 2) out.put("f13", "t" to it.key, "n" to it.value) }
 
     val moons = toyFullMoons(year.from, year.to)
@@ -57,7 +63,10 @@ private fun clock(year: ToyYear, out: ToyQuirks) {
         val bright = moons.sumOf { year.daily[it] ?: 0L }.toDouble() / moons.size
         val dark = (year.daily.values.sum() - moons.sumOf { year.daily[it] ?: 0L }).toDouble() / (year.span - moons.size)
         val more = if (dark > 0) ((bright / dark - 1) * 100).roundToInt() else 0
-        if (more in 10..500) out.put("moonp", "p" to more, "n" to moons.size)
+        if (more in 10..500) {
+            out.put("moonp", "p" to more, "n" to moons.size)
+            rows.filter { year.day(it.at) in moons }.topKey()?.let { out.feature("moonp", it) }
+        }
     }
     // A day's first play counts from four in the morning: earlier is still the night before.
     val firsts = rows.filter { year.time(it.at).hour >= 4 }.groupBy { year.day(it.at) }.mapValues { it.value.first() }
@@ -70,7 +79,10 @@ private fun clock(year: ToyYear, out: ToyQuirks) {
         if (sundays.size >= 4) LocalTime.ofSecondOfDay(sundays.map { it.toSecondOfDay().toLong() }.average().toLong()).let { if (it.hour >= 9) out.put("pancake", "h" to it.format(ToyYear.TIME)) }
     }
     rows.filter { year.time(it.at).hour == 7 }.let { m -> val days = m.map { year.day(it.at) }.distinct().size; if (days >= 10) out.put("duck", "n" to days, "t" to m.map(ToyPlay::title).commonest()!!.key) }
-    rows.filter { year.time(it.at).hour == 18 }.map { year.day(it.at) }.distinct().let { if (it.size >= 10) out.put("pot", "n" to it.size) }
+    rows.filter { year.time(it.at).hour == 18 }.let { evening ->
+        val days = evening.map { year.day(it.at) }.distinct().size
+        if (days >= 10) { out.put("pot", "n" to days); evening.topKey()?.let { out.feature("pot", it) } }
+    }
     rows.map { p -> p to year.time(p.at).toSecondOfDay().let { minOf(it, 86_400 - it) } }.minBy { it.second }.let { (p, s) ->
         // Just before midnight belongs to the midnight that follows.
         if (s < 60) out.put("midnight", "d" to year.dayText(p.at), "t" to p.title, "s" to s)
@@ -94,8 +106,12 @@ private fun clock(year: ToyYear, out: ToyQuirks) {
 private fun thumb(year: ToyYear, out: ToyQuirks) {
     val rows = year.rows
     fun skipped(p: ToyPlay) = p.ended == EncoreEnded.SKIPPED
-    rows.filter { skipped(it) && it.listenedMs in 1..60_000 }.let { if (it.size >= 20) out.put("skip14", "s" to median(it.map { p -> (p.listenedMs / 1000).toInt() }), "n" to it.size) }
-    rows.count { p -> skipped(p) && p.durationMs != null && p.durationMs > 60_000 && p.durationMs - p.listenedMs in 0..15_000 }.let { if (it >= 5) out.put("almost", "n" to it) }
+    rows.filter { skipped(it) && it.listenedMs in 1..60_000 }.let { early ->
+        if (early.size >= 20) { out.put("skip14", "s" to median(early.map { p -> (p.listenedMs / 1000).toInt() }), "n" to early.size); early.topKey()?.let { out.feature("skip14", it) } }
+    }
+    rows.filter { p -> skipped(p) && p.durationMs != null && p.durationMs > 60_000 && p.durationMs - p.listenedMs in 0..15_000 }.let { late ->
+        if (late.size >= 5) { out.put("almost", "n" to late.size); late.topKey()?.let { out.feature("almost", it) } }
+    }
     var run = 1; var best = 1 to 0
     for (i in 1 until rows.size) { run = if (rows[i].key == rows[i - 1].key) run + 1 else 1; if (run > best.first) best = run to i }
     if (best.first >= 4) out.put("eleven", "n" to best.first, "t" to rows[best.second].title, "d" to year.dayText(rows[best.second].at))
@@ -107,9 +123,11 @@ private fun thumb(year: ToyYear, out: ToyQuirks) {
     val rescues = ArrayList<String>(); var skips = 0
     for (p in rows) { if (skipped(p)) skips++ else { if (skips >= 4 && p.ended == EncoreEnded.FINISHED) rescues += p.title; skips = 0 } }
     rescues.commonest()?.let { if (it.value >= 2) out.put("comfort", "t" to it.key, "n" to it.value) }
-    rows.count { p -> p.ended == EncoreEnded.STOPPED && p.durationMs != null && p.listenedMs * 2 < p.durationMs }.let { if (it >= 10) out.put("half", "n" to it) }
-    rows.indices.count { i -> skipped(rows[i]) && (i + 1..minOf(i + 2, rows.lastIndex)).any { j -> rows[j].key == rows[i].key && rows[j].at - rows[i].at - rows[i].listenedMs < 120_000 } && rows.getOrNull(i + 1)?.key != rows[i].key }
-        .let { if (it >= 5) out.put("undo", "n" to it) }
+    rows.filter { p -> p.ended == EncoreEnded.STOPPED && p.durationMs != null && p.listenedMs * 2 < p.durationMs }.let { half ->
+        if (half.size >= 10) { out.put("half", "n" to half.size); half.topKey()?.let { out.feature("half", it) } }
+    }
+    rows.indices.filter { i -> skipped(rows[i]) && (i + 1..minOf(i + 2, rows.lastIndex)).any { j -> rows[j].key == rows[i].key && rows[j].at - rows[i].at - rows[i].listenedMs < 120_000 } && rows.getOrNull(i + 1)?.key != rows[i].key }
+        .map { rows[it] }.let { undo -> if (undo.size >= 5) { out.put("undo", "n" to undo.size); undo.topKey()?.let { out.feature("undo", it) } } }
 }
 
 private fun love(year: ToyYear, sittings: List<List<ToyPlay>>, out: ToyQuirks) {
@@ -128,7 +146,7 @@ private fun love(year: ToyYear, sittings: List<List<ToyPlay>>, out: ToyQuirks) {
     byArtist.entries.firstOrNull { it.key.equals(artist, ignoreCase = true) }?.value?.let { plays ->
         val weeks = plays.map { week(year.day(it.at)) }.distinct()
         val all = ChronoUnit.WEEKS.between(weeks.first(), week(year.to)).toInt() + 1
-        if (all >= 8 && weeks.size == all) out.put("penguin", "a" to artist, "d" to year.dayText(plays.first().at))
+        if (all >= 8 && weeks.size == all) out.put("penguin", "a" to artist, "d" to year.dayText(plays.first().at), "n" to all)
     }
     val guests = rows.flatMap { it.credits.drop(1) }
     guests.commonest()?.let { if (guests.distinct().size >= 10 && it.value >= 2) out.put("crowd", "n" to guests.distinct().size, "a" to it.key, "k" to it.value) }
@@ -178,10 +196,19 @@ private fun records(year: ToyYear, out: ToyQuirks) {
 
 private fun seasons(year: ToyYear, out: ToyQuirks) {
     val rows = year.rows
-    rows.firstOrNull { isChristmasTitle(it.title) }?.let { if (year.day(it.at).monthValue in 7..11) out.put("xmas", "d" to year.dayText(it.at), "h" to year.timeText(it.at)) }
+    rows.firstOrNull { isChristmasTitle(it.title) }?.let { p ->
+        if (year.day(p.at).monthValue in 7..11) {
+            out.put("xmas", "d" to year.dayText(p.at), "h" to year.timeText(p.at), "t" to p.title)
+            out.feature("xmas", p.key)
+        }
+    }
     val spooky = rows.filter { isSpookyTitle(it.title) }
-    if (spooky.map(ToyPlay::key).distinct().size >= 3) { val october = spooky.count { year.day(it.at).monthValue == 10 }; if (october * 2 < spooky.size) out.put("spook", "n" to spooky.map(ToyPlay::key).distinct().size, "oct" to october) }
-    year.songs.count { it.plays == 1 }.let { if (it >= 10) out.put("dust", "n" to it) }
+    if (spooky.map(ToyPlay::key).distinct().size >= 3) {
+        val october = spooky.count { year.day(it.at).monthValue == 10 }
+        if (october * 2 < spooky.size) { out.put("spook", "n" to spooky.map(ToyPlay::key).distinct().size, "oct" to october); spooky.topKey()?.let { out.feature("spook", it) } }
+    }
+    val once = year.songs.filter { it.plays == 1 }
+    if (once.size >= 10) { out.put("dust", "n" to once.size); once.firstOrNull()?.key?.let { out.feature("dust", it) } }
     rows.groupBy { it.key }.values.filter { it.size >= 8 }.mapNotNull { plays ->
         val first = year.day(plays.first().at)
         plays.groupBy { year.day(it.at) }.entries.firstOrNull { (d, p) -> d.isAfter(first) && p.size >= 5 }?.let { (d, p) -> Triple(plays.first(), ChronoUnit.DAYS.between(first, d).toInt(), p.size) }
@@ -192,21 +219,34 @@ private fun seasons(year: ToyYear, out: ToyQuirks) {
 private fun home(year: ToyYear, sittings: List<List<ToyPlay>>, out: ToyQuirks) {
     fun hands(s: List<ToyPlay>) = s.any { it.ended == EncoreEnded.SKIPPED }
     fun heard(s: List<ToyPlay>) = s.sumOf { it.listenedMs }
-    sittings.count { s -> s.size >= 3 && !hands(s) && year.time(s.first().at).hour >= 21 && year.time(s.last().at).hour.let { it == 23 || it < 5 } }.let { if (it >= 3) out.put("nap", "n" to it) }
-    year.rows.filter { year.day(it.at).dayOfWeek == DayOfWeek.SUNDAY && year.time(it.at).hour in 8..13 }.groupBy { year.time(it.at).hour }
-        .mapValues { (_, p) -> p.groupBy { year.day(it.at) }.count { heard(it.value) >= 30 * 60_000 } }.maxByOrNull { it.value }
-        ?.let { if (it.value >= 3) out.put("chores", "h" to if (it.key == 12) "noon" else LocalTime.of(it.key, 0).format(java.time.format.DateTimeFormatter.ofPattern("h a", java.util.Locale.UK)), "n" to it.value) }
+    sittings.filter { s -> s.size >= 3 && !hands(s) && year.time(s.first().at).hour >= 21 && year.time(s.last().at).hour.let { it == 23 || it < 5 } }.let { naps ->
+        if (naps.size >= 3) { out.put("nap", "n" to naps.size); naps.flatten().topKey()?.let { out.feature("nap", it) } }
+    }
+    val chores = year.rows.filter { year.day(it.at).dayOfWeek == DayOfWeek.SUNDAY && year.time(it.at).hour in 8..13 }
+    chores.groupBy { year.time(it.at).hour }.mapValues { (_, p) -> p.groupBy { year.day(it.at) }.count { heard(it.value) >= 30 * 60_000 } }.maxByOrNull { it.value }
+        ?.let { (hour, n) ->
+            if (n >= 3) {
+                out.put("chores", "h" to if (hour == 12) "noon" else LocalTime.of(hour, 0).format(java.time.format.DateTimeFormatter.ofPattern("h a", java.util.Locale.UK)), "n" to n)
+                chores.filter { year.time(it.at).hour == hour }.topKey()?.let { out.feature("chores", it) }
+            }
+        }
     year.rows.groupBy { it.key }.values.filter { p -> p.size >= 5 && p.all { year.time(it.at).hour.let { h -> h == 23 || h < 5 } } }.maxByOrNull { it.size }?.let { out.put("guilty", "t" to it.first().title, "n" to it.size) }
-    val evenings = sittings.count { s -> heard(s) >= 30 * 60_000 && !hands(s) && year.time(s.first().at).hour in 18..23 }
-    if (evenings >= 3) { out.put("sunday", "n" to evenings); out.put("manta", "n" to evenings) }
-    (sittings.filter { heard(it) >= 2 * 3_600_000 && !hands(it) }.sumOf(::heard) / 3_600_000).toInt().let { if (it >= 5) out.put("plants", "h" to it) }
+    val evenings = sittings.filter { s -> heard(s) >= 30 * 60_000 && !hands(s) && year.time(s.first().at).hour in 18..23 }
+    if (evenings.size >= 3) {
+        out.put("sunday", "n" to evenings.size); out.put("manta", "n" to evenings.size)
+        evenings.flatten().topKey()?.let { out.feature("sunday", it); out.feature("manta", it) }
+    }
+    val long = sittings.filter { heard(it) >= 2 * 3_600_000 && !hands(it) }
+    (long.sumOf(::heard) / 3_600_000).toInt().let { hours -> if (hours >= 5) { out.put("plants", "h" to hours); long.flatten().topKey()?.let { out.feature("plants", it) } } }
 }
 
 private fun genres(year: ToyYear, out: ToyQuirks) {
     if (year.genresOf.isEmpty()) return
     val byGenre = year.rows.mapNotNull { p -> year.genresOf[p.lead]?.firstOrNull()?.let { it to p } }.groupBy({ it.first }, { it.second })
     if (byGenre.size >= 8) out.put("cham", "n" to byGenre.size)
-    if (byGenre.size >= 4) byGenre.entries.firstOrNull { it.value.size == 1 }?.let { (g, p) -> out.put("only1", "g" to g, "d" to year.dayText(p[0].at), "h" to year.timeText(p[0].at)) }
+    if (byGenre.size >= 4) byGenre.entries.firstOrNull { it.value.size == 1 }?.let { (g, p) ->
+        out.put("only1", "g" to g, "d" to year.dayText(p[0].at), "h" to year.timeText(p[0].at)); out.feature("only1", p[0].key)
+    }
     if (year.span >= 90) byGenre.filter { (_, p) ->
         val days = ChronoUnit.DAYS.between(year.day(p.first().at), year.day(p.last().at)) + 1
         p.size >= 8 && days in 5..30 && year.day(p.first().at).isAfter(year.from.plusDays(14)) && year.day(p.last().at).isBefore(year.to.minusDays(14))
@@ -215,7 +255,7 @@ private fun genres(year: ToyYear, out: ToyQuirks) {
     year.rows.zipWithNext().firstOrNull { (a, b) ->
         val x = year.genresOf[a.lead]?.firstOrNull()?.let(::toyLook); val y = year.genresOf[b.lead]?.firstOrNull()?.let(::toyLook)
         abs(b.at - a.at - a.listenedMs) < 60_000 && setOf(x, y) == setOf("wool", "chrome")
-    }?.let { (a, b) -> out.put("jump", "a" to year.genresOf.getValue(a.lead).first(), "b" to year.genresOf.getValue(b.lead).first(), "d" to year.dayText(b.at)) }
+    }?.let { (a, b) -> out.put("jump", "a" to year.genresOf.getValue(a.lead).first(), "b" to year.genresOf.getValue(b.lead).first(), "d" to year.dayText(b.at), "n" to 2) }
 }
 
 private fun who(year: ToyYear, out: ToyQuirks) {

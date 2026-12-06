@@ -187,13 +187,19 @@ class ToyboxTest {
 
     @Test fun theStoryKnowsWhereEachRealCoverComesFromAndNoOtherPicture() {
         listen("2026-10-03", 30)
-        val urls = facts()!!.takeToyCoverUrls().first
-        val top = facts()!!.getValue("songs").jsonArray.map { it.jsonArray[0].jsonPrimitive.content }
+        val facts = facts()!!
+        val urls = facts.takeToyCoverUrls().first
+        val top = facts.getValue("songs").jsonArray.map { it.jsonArray[0].jsonPrimitive.content }
         assertEquals("https://lh3.example/cover${top[0].removePrefix("Song ")}", urls[ToyCover.SONG])
         (0 until 5).forEach { assertEquals("https://lh3.example/cover${top[it].removePrefix("Song ")}", urls[ToyCover.top(it)]) }
         assertTrue("the top artist has no photo saved, so the cover of one of their songs", urls[ToyCover.ARTIST]!!.startsWith("https://lh3.example/cover"))
         assertEquals("no album was played six songs in a row", null, urls[ToyCover.ALBUM])
-        encore().saveArtistPhoto(listOf("owner"), facts()!!.toyText("art"), "https://lh3.example/photo")
+        // Each quirk scene that names a track brings that track's picture, by the page's name for the scene.
+        val featured = facts.getValue("tr").jsonObject
+        assertTrue("the first play is always a scene with a song", "first" in featured.keys)
+        assertEquals("Song 0", featured.getValue("first").jsonObject.toyText("t"))
+        assertEquals("https://lh3.example/cover0", urls[ToyCover.scene("first")])
+        encore().saveArtistPhoto(listOf("owner"), facts.toyText("art"), "https://lh3.example/photo")
         assertEquals("Encore's saved photo comes first", "https://lh3.example/photo", facts()!!.takeToyCoverUrls().first[ToyCover.ARTIST])
     }
     @Test fun thePageGetsOnlyThePicturesThatCameAndNeverAnAddress() {
