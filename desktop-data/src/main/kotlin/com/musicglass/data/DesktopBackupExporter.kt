@@ -53,18 +53,29 @@ class DesktopBackupExporter(private val store:SqliteLibraryRepository,
                 }
                 line(buildJsonObject{put("riff","local-data");put("schema",1);put("exported_at",now());put("app","Riff Desktop")})
                 store.withDatabaseRead{store.readSnapshot{
-                    val scopes=(listOf(Scopes.LOCAL,Scopes.GUEST)+store.query("SELECT scope FROM history_occurrence UNION SELECT scope FROM playlist UNION SELECT scope FROM download_job UNION SELECT scope FROM never_play"){it.getString(1)}+deviceRecords.map{it.scope}).distinct().sortedWith(compareBy<String>{when(it){Scopes.LOCAL->0;Scopes.GUEST->1;else->2}}.thenBy{it})
+                    val scopes=(listOf(Scopes.LOCAL,Scopes.GUEST)+store.query("SELECT scope FROM history_occurrence UNION SELECT scope FROM playlist UNION SELECT scope FROM download_job UNION SELECT scope FROM never_play UNION SELECT scope FROM episode_progress"){it.getString(1)}+deviceRecords.map{it.scope}).distinct().sortedWith(compareBy<String>{when(it){Scopes.LOCAL->0;Scopes.GUEST->1;else->2}}.thenBy{it})
                     var owners=0
                     for(scope in scopes){
                         active();ownerKey=scope
                         val account=digest(scope);val supported=scope in setOf(Scopes.LOCAL,Scopes.GUEST)||account!=null
                         if(!supported||owners>=64){
-                            val n=store.query("SELECT (SELECT count(*) FROM history_occurrence WHERE scope=?)+(SELECT count(*) FROM playlist_entry WHERE scope=?)+(SELECT count(*) FROM download_job WHERE scope=?)+(SELECT count(*) FROM never_play WHERE scope=?)",scope,scope,scope,scope){it.getInt(1)}.single()+deviceRecords.count{it.scope==scope}
+                            val n=store.query("SELECT (SELECT count(*) FROM history_occurrence WHERE scope=?)+(SELECT count(*) FROM playlist_entry WHERE scope=?)+(SELECT count(*) FROM download_job WHERE scope=?)+(SELECT count(*) FROM never_play WHERE scope=?)+(SELECT count(*) FROM episode_progress WHERE scope=?)",scope,scope,scope,scope,scope){it.getInt(1)}.single()+deviceRecords.count{it.scope==scope}
                             skip("unmapped_owner",n);continue
                         }
                         owners++
                         line(buildJsonObject{put("t","owner");put("kind",when(scope){Scopes.LOCAL->"device";Scopes.GUEST->"guest";else->"provider"});account?.let{put("id",it)}})
                         if(scope!=Scopes.LOCAL)NeverPlayRepository(store).entries(scope).forEach{e->put("never_play",buildJsonObject{put("t","never_play");put("key",e.key);put("artist",e.artist);put("name",e.name.take(180));put("at",e.at)},1000)}
+                        if(scope!=Scopes.LOCAL)EpisodeProgressRepository(store).all(listOf(scope)).forEach{e->
+                            if(e.episodeId.matches(video)&&e.durationMs in 1..604_800_000L&&e.positionMs in 0..e.durationMs&&e.updatedMs in 0..now()+86_400_000L){
+                                val tr=store.get(scope,"youtube:"+e.episodeId)
+                                put("episode",buildJsonObject{
+                                    put("t","episode");put("id",e.episodeId);put("title",(tr?.title?:"").take(180));put("show",(tr?.artist?:"").take(180))
+                                    put("place",e.positionMs);put("length",e.durationMs);put("finished",e.completed);put("at",e.updatedMs)
+                                    e.showId?.takeIf{it.matches(id)}?.let{put("show_id",it)}
+                                    artwork(tr?.artworkUrl)?.let{put("artwork",it)}
+                                },500)
+                            }else skip("episode")
+                        }
                         for(record in deviceRecords.filter{it.scope==scope})when(record.type){
                             "setting"->{val name=record.value.text("k");val value=record.value["v"] as? JsonPrimitive
                                 if(scope!=Scopes.LOCAL||value==null||AndroidBackupSettings.value(name,value)==null)skip("setting")

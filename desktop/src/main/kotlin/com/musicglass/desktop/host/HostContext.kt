@@ -89,7 +89,9 @@ internal class HostContext(
      */
     private var playbackEventFloorConnection=-1L
     private var outputAuthority:AccountToken?=null
-    private fun updateOutputAuthority(){if(outputAuthority!=accounts.token.value){outputResume.reset();outputAuthority=accounts.token.value}}
+    private fun updateOutputAuthority(){if(outputAuthority!=accounts.token.value){outputResume.reset();outputAuthority=accounts.token.value
+        // T7.1/T7.2: `Your rooms` and episode checkpoints are scoped like history; a new account reads its own.
+        if(enableDataLayer){refreshRadioRooms();refreshEpisodeProgress()}}}
     internal fun outputWatchCommand(value:HostSnapshot=snapshot)=AudioCommand.WatchOutput(audioBridge.nextId(),outputWatchGeneration.get(),value.resumeOutput||value.pauseOnMute)
     internal fun invalidateOutputWatch(){outputWatchGeneration.incrementAndGet();outputRouteSequence=0}
     internal fun configureOutputWatch(){audio(outputWatchCommand())}
@@ -161,6 +163,68 @@ internal class HostContext(
     val clockAnchor get() = audioBridge.clockAnchor
     internal var repository: DesktopSessionRepository? = null
     internal var library:DesktopLibraryController?=null
+    /**
+     * T7.1: `Your rooms` and T7.2: episode resume checkpoints, both on Track 2's SQLite store. Created on use so a host
+     * without a data layer (a test, a signed-out shell) never opens one; the snapshot's lists are the UI's copy.
+     */
+    private val radioRoomRepository:RadioRoomRepository? get()=library?.let{RadioRoomRepository(it.store)}
+    private val episodeProgressRepository:EpisodeProgressRepository? get()=library?.let{EpisodeProgressRepository(it.store)}
+    /** History is scoped like listening: the machine's own plus the signed-in account's. */
+    internal fun historyScopes():List<String> = listOf(Scopes.LOCAL,accounts.token.value.scope).distinct()
+    internal fun refreshRadioRooms() {
+        val repo=radioRoomRepository?:return
+        val rooms=runCatching{repo.list(historyScopes())}.getOrDefault(emptyList())
+        if(snapshot.running)mutableState.value=snapshot.copy(radioRooms=rooms)
+    }
+    internal fun refreshEpisodeProgress() {
+        val repo=episodeProgressRepository?:return
+        val places=runCatching{repo.recent(historyScopes(),EPISODE_PROGRESS_KEPT)}.getOrDefault(emptyList())
+        if(snapshot.running)mutableState.value=snapshot.copy(episodeProgress=places)
+    }
+    /** When this episode last reached the database, so the playing tick checkpoints at most every 10 s. */
+    private var episodeCheckpointNanos=0L
+    private val episodeCheckpointGeneration=java.util.concurrent.atomic.AtomicLong()
+    /**
+     * T7.2: writes where the current episode is, as the phone's `EpisodeKeeper` does at every 10 s while playing and
+     * whenever it stops, is moved in or is left. [force] bypasses the 10 s gate for pause, skip and close. The snapshot
+     * gets the new list in the same actor pass, so the pages' progress bars follow immediately.
+     */
+    internal fun checkpointEpisode(positionMs:Long?=null, force:Boolean=true) {
+        val repo=episodeProgressRepository?:return
+        if(!enableDataLayer)return
+        val now=System.nanoTime()
+        if(!force&&now-episodeCheckpointNanos<EPISODE_CHECKPOINT_MS*1_000_000L)return
+        val record=episodeRecordAt(positionMs,now) ?: return
+        episodeCheckpointNanos=now
+        val gen=episodeCheckpointGeneration.get()
+        scope.launch(Dispatchers.IO){
+            if(episodeCheckpointGeneration.get()!=gen)return@launch
+            runCatching{repo.save(record)}
+            enqueue{if(snapshot.running&&episodeCheckpointGeneration.get()==gen)refreshEpisodeProgress()}
+        }
+    }
+    /** The checkpoint [checkpointEpisode] would write, or null when there is nothing worth keeping yet. */
+    private fun episodeRecordAt(positionMs:Long?, now:Long):EpisodeProgressRecord? {
+        val track=snapshot.currentTrack
+        if(!track.isEpisode||track.id.isBlank())return null
+        val id=track.id.removePrefix("youtube:")
+        if(!PLAYABLE_ID.matches(id))return null
+        val at=(positionMs?:mutableClock.value.positionAt(now)).coerceAtLeast(0L)
+        val whole=track.durationMs.takeIf{it>0}?:snapshot.queueEntries.firstOrNull{it.queueId==snapshot.currentEntryId}?.song?.durationMs?.takeIf{it>0}?:0L
+        if(at<EPISODE_SAVE_FLOOR_MS&&snapshot.episodeProgress.none{it.episodeId==id})return null
+        // A checkpoint at nothing never replaces a place that was heard: the entry is still being selected.
+        if(at==0L&&snapshot.episodeProgress.any{it.episodeId==id})return null
+        return EpisodeProgressRecord(accounts.token.value.scope,id,track.albumId,at.coerceIn(0L,whole.takeIf{it>0}?:Long.MAX_VALUE),whole,
+            episodeFinished(at,whole),System.currentTimeMillis())
+    }
+    /** Quit's save: the actor has to have the row before the scope is cancelled, so it is written here, in line. */
+    private fun saveEpisodeNow() {
+        val repo=episodeProgressRepository?:return
+        val record=episodeRecordAt(null,System.nanoTime())?:return
+        runCatching{repo.save(record)}
+        episodeCheckpointNanos=System.nanoTime()
+        refreshEpisodeProgress()
+    }
     internal val emptyGenreState=MutableStateFlow<GenreLookupState>(GenreLookupState.Idle)
     val genreLookupState:StateFlow<GenreLookupState> get()=library?.genres?.state?:emptyGenreState
     suspend fun encoreGenreFacts(names:List<String>):Map<String,List<String>> = kotlinx.coroutines.withContext(Dispatchers.IO){library?.genres?.cached(listOf(Scopes.LOCAL,Scopes.GUEST),names)?:emptyMap()}
@@ -442,6 +506,7 @@ internal class HostContext(
                 // wiring (downloads, lyrics, legacy imports, the first refresh) continues in this same actor task, so a
                 // command can never observe a half-built data layer.
                 mutableState.value=snapshot.copy(initialized=true,isPlaying=false)
+                refreshRadioRooms();refreshEpisodeProgress()
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)},completed={track,input->
                     downloadAnalysis.completed(track,input);downloadedLyrics?.completed()
                     scope.launch(Dispatchers.IO){runCatching{cacheStore.remove(CacheRules.ofSongs(cacheStore.entries(),track.scope,setOf(track.id.removePrefix("youtube:"))))}}
@@ -824,7 +889,7 @@ internal class HostContext(
             }
         } } }
         timer.scheduleWithFixedDelay({ if(snapshot.running&&snapshot.outputDeviceId!=null) enqueue { if(snapshot.running)checkPickedOutput() } },PICK_CHECK_MS,PICK_CHECK_MS,java.util.concurrent.TimeUnit.MILLISECONDS)
-        timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
+        timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null){persist(snapshot,false);checkpointEpisode(force=false)} } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
     }
     /** Actor: automatic retries stay bounded, but an explicit Play may rebuild a failed worker once. */
     private fun restartFailedAudioWorker(play:Boolean,sync:Boolean=true){
@@ -1525,12 +1590,35 @@ internal class HostContext(
             setRemoteTarget(null)
         }
         updateOutputAuthority()
+        // T7.2: an episode that is about to stop, be skipped or be left has its place written first, as the phone's
+        // EpisodeKeeper does on pause, discontinuity and close.
+        if (command is DesktopCommand.NextTrack || command is DesktopCommand.PreviousTrack || command is DesktopCommand.SeekTo ||
+            command is DesktopCommand.PlayTrack || command is DesktopCommand.PlayCollection || command is DesktopCommand.PlayQueueEntry ||
+            command is DesktopCommand.PlayPlaylist)
+            checkpointEpisode(force = true)
         if(command is DesktopCommand.SetPlaying||command==DesktopCommand.TogglePlayPause||command==DesktopCommand.NextTrack||command==DesktopCommand.PreviousTrack||command is DesktopCommand.PlayTrack||command is DesktopCommand.PlayCollection||command is DesktopCommand.PlayPlaylist||command is DesktopCommand.PlayQueueEntry)outputResume.cancel()
         if(command is DesktopCommand.SetOutputDevice){outputResume.reset();invalidateOutputWatch()}
         when (command) {
             is DesktopCommand.SetLivingBackdrop -> mutableState.value = snapshot.copy(livingBackdrop = command.enabled)
             is DesktopCommand.SetAnimatedCovers -> mutableState.value = snapshot.copy(animatedCovers = command.enabled)
             is DesktopCommand.SetAnimatedCoversWifiOnly -> mutableState.value = snapshot.copy(animatedCoversWifiOnly = command.enabled)
+            is DesktopCommand.SetVideoQuality -> mutableState.value = snapshot.copy(videoQuality = checkedVideoQuality(command.quality))
+            // T7.1: `Your rooms`. The repository is scoped like listening history, and the snapshot's list is its copy.
+            is DesktopCommand.KeepRadioRoom -> {
+                val repo=radioRoomRepository
+                val station=command.station
+                if(repo!=null&&PLAYABLE_ID.matches(station.id)){
+                    val record=station.kept(accounts.token.value.scope)
+                    scope.launch(Dispatchers.IO){runCatching{repo.add(record)};enqueue{if(snapshot.running)refreshRadioRooms()}}
+                }
+            }
+            is DesktopCommand.RemoveRadioRoom -> {
+                val repo=radioRoomRepository
+                if(repo!=null&&command.handle.isNotBlank()){
+                    val roomScope=accounts.token.value.scope
+                    scope.launch(Dispatchers.IO){runCatching{repo.remove(roomScope,command.handle)};enqueue{if(snapshot.running)refreshRadioRooms()}}
+                }
+            }
             is DesktopCommand.Playback -> playback.handle(command)
             is DesktopCommand.Queue -> queue.handle(command)
             is DesktopCommand.Library -> libraryCommands.handle(command)
@@ -1539,10 +1627,21 @@ internal class HostContext(
             is DesktopCommand.Shell -> shellCommands.handle(command)
             DesktopCommand.Quit -> quit()
         }
+        // 0.50.0 phase 7.1 (T7.2): ClearHistory clears `episode_progress` in the same transaction (Track 2's
+        // HistoryRepository.clear) for every scope the history knows. The signed-in scope's own checkpoints are
+        // cleared here as well, so a scope that had progress but no history rows cannot survive Clear History.
+        if (command == DesktopCommand.ClearHistory) {
+            episodeCheckpointGeneration.incrementAndGet()
+            val repo=episodeProgressRepository
+            if(repo!=null) runCatching{historyScopes().forEach{repo.clear(it)}}
+            refreshEpisodeProgress()
+        }
     }
 
     /** Stops playback, saves the session, then closes everything; the actor accepts no command after this. */
     private fun quit() {
+        // The pause save already wrote a stopped episode; only a close while sound plays has a new place to keep.
+        if (snapshot.isPlaying) saveEpisodeNow()
         try {
             val pendingAtQuit = audioOperationPending
             audioOperationGeneration.incrementAndGet()
@@ -1601,6 +1700,8 @@ internal class HostContext(
      * after it is applied, and [failed] replaces the usual notice when the engine refuses.
      */
     internal fun setPlaying(value:Boolean,deviceRetry:Boolean=false,failed:((String)->Unit)?=null,played:()->Unit={}) {
+        // T7.2: a pause keeps the episode's place; written in line so closing straight after a pause cannot lose it.
+        if(!value)saveEpisodeNow()
         if (value) setRemoteTarget(null)
         streamRecovery.clear()
         val earlierPlayWaiting=playRequestPending
@@ -1714,6 +1815,7 @@ internal class HostContext(
             put("lyricsTranslation",value.lyricsTranslation);put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
             put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());value.headphoneProfile?.let{put("headphoneProfile",it.toJson())};put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("blendMode",value.blendMode.wire);put("blendLengthMs",value.blendLengthMs);put("skipAllSilence",value.skipAllSilence);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
             put("livingBackdrop",value.livingBackdrop);put("animatedCovers",value.animatedCovers);put("animatedCoversWifiOnly",value.animatedCoversWifiOnly)
+            put("videoQuality",value.videoQuality)
         }
         val settingsText=settings.toString()
         val position=SavedPosition(value.queueRevision,value.currentEntryId,value.playbackPositionMs,value.secondaryEntryId,value.secondaryPositionMs,value.presentation?.entryId,value.presentation?.secondary==true)
@@ -1769,6 +1871,7 @@ internal class HostContext(
             livingBackdrop=json["livingBackdrop"]?.jsonPrimitive?.booleanOrNull?:snapshot.livingBackdrop,
             animatedCovers=json["animatedCovers"]?.jsonPrimitive?.booleanOrNull?:snapshot.animatedCovers,
             animatedCoversWifiOnly=json["animatedCoversWifiOnly"]?.jsonPrimitive?.booleanOrNull?:snapshot.animatedCoversWifiOnly,
+            videoQuality=json["videoQuality"]?.jsonPrimitive?.contentOrNull?.let(::checkedVideoQuality)?:snapshot.videoQuality,
             outputDeviceId=runCatching{json["outputDeviceId"]?.jsonPrimitive?.contentOrNull?.let(::checkedOutputDeviceId)}.getOrNull(),
             skipAllSilence=json["skipAllSilence"]?.jsonPrimitive?.boolean?:false,
             skipEndSilence=json["skipEndSilence"]?.jsonPrimitive?.boolean?:false,
@@ -1798,3 +1901,10 @@ internal class HostContext(
         com.musicglass.desktop.audio.DesktopSoundEffects.reset()
     }
 }
+
+/** T7.2: the phone's EpisodeKeeper cadence - a checkpoint at most every 10 s while playing. */
+private const val EPISODE_CHECKPOINT_MS=10_000L
+/** T7.2: an episode that has not reached 10 s leaves nothing to carry on with. */
+private const val EPISODE_SAVE_FLOOR_MS=10_000L
+/** T7.2: how many checkpoints the pages show at once (the phone keeps 500 in the database). */
+private const val EPISODE_PROGRESS_KEPT=60

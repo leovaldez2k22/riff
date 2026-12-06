@@ -63,7 +63,7 @@ class EncorePageTest {
         withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val ranges = mutableListOf<EncoreRange>()
-        val scene = ImageComposeScene(1200, 1000, Density(1f), ui) {
+        val scene = ImageComposeScene(1200, 1400, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null,
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {

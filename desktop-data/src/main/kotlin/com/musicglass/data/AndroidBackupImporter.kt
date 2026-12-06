@@ -101,7 +101,7 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
                 if(type in setOf("encore","encore_top"))continue
                 counts[type]=(counts[type]?:0)+1
                 val key=target.scope+":"+type+if(type=="track")o.str("list")else ""
-                val cap=when(type){"play"->100_000;"phone_song"->200_000;"phone_list"->200;"never_play"->1000;"pin"->27;"setting"->128;else->2000}
+                val cap=when(type){"play"->100_000;"phone_song"->200_000;"phone_list"->200;"never_play"->1000;"episode"->500;"pin"->27;"setting"->128;else->2000}
                 admitted[key]=(admitted[key]?:0)+1;requireFile(admitted.getValue(key)<=cap,"Backup exceeds a per-owner record limit")
                 val clean=clean(target,type,o)
                 if(type in DEFERRED){deferred[type]=(deferred[type]?:0)+1;continue}
@@ -151,6 +151,15 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
             }
             "never_play"->{val key=o.str("key",64);requireFile(owner.kind!="device"&&(if(o.flag("artist",false))key.matches(Regex("UC[A-Za-z0-9_-]{10,40}"))else key.matches(VIDEO)),"Invalid never-play record");put("key",key);put("artist",o.flag("artist",false));copy("name");put("at",(o.number("at")?:0).coerceIn(0,now()+86_400_000))}
             "phone_list"->{requireFile(owner.kind!="device"&&o.str("pid",64).matches(Regex("[A-Za-z0-9-]{1,64}")),"Invalid phone playlist");copy("pid",64);copy("name",300);put("at",(o.number("at")?:0).coerceIn(0,now()+86_400_000))}
+            "episode"->{
+                requireFile(owner.kind!="device","Episode progress requires guest/account ownership")
+                val id=o.str("id",20);val place=o.number("place")?:0L;val length=o.number("length")?:0L
+                requireFile(id.matches(VIDEO)&&length in 1..604_800_000L&&place in 0..length,"Invalid episode progress record")
+                put("id",id);copy("title");copy("show");put("place",place);put("length",length)
+                put("finished",o.flag("finished",false));put("at",(o.number("at")?:0L).coerceIn(0L,now()+86_400_000L))
+                o.str("show_id",128).takeIf{it.matches(ID)}?.let{put("show_id",it)}
+                artwork(o.str("artwork",513))?.let{put("artwork",it)}
+            }
             else->throw InvalidBackup("Unknown backup record type; nothing imported")
         }
     }
@@ -168,6 +177,14 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
                         "phone_list"->{val key=owner.scope to o.str("pid",64);requireFile(phoneLists.put(key,o)==null,"Duplicate phone playlist ID")}
                         "phone_song"->{val key=owner.scope to o.str("pid",64);val songs=phoneSongs.getOrPut(key){mutableListOf()};requireFile(songs.size<5000,"Phone playlist exceeds 5,000 rows");songs+=track(owner,o,"youtube:"+o.str("id"))}
                         "never_play"->{val repo=NeverPlayRepository(copy);val entry=NeverPlayEntry(o.str("key",64),o.flag("artist",false),o.str("name"),o.number("at")?:0);if(repo.contains(owner.scope,entry.key,entry.artist))present++ else if(repo.addAll(owner.scope,listOf(entry))>0)added++ else blockedFull++}
+                        "episode"->{
+                            val repo=EpisodeProgressRepository(copy)
+                            val epId=o.str("id",20);val existing=repo.get(owner.scope,epId);val updated=o.number("at")?:0L
+                            if(existing!=null&&existing.updatedMs>=updated)present++ else {
+                                repo.save(EpisodeProgressRecord(owner.scope,epId,o.str("show_id",128).ifBlank{null},o.number("place")?:0L,o.number("length")?:0L,o.flag("finished",false),updated))
+                                added++
+                            }
+                        }
                         "setting","search","pin","hidden"->{device+=BackupDeviceRecord(owner.scope,type,o)}
                         "track","download"->{
                             val id="youtube:"+o.str("id");if(copy.get(owner.scope,id)==null)copy.upsert(track(owner,o,id))

@@ -31,6 +31,7 @@ class SettingsStoreTest {
         homeMood=HomeMood("Focus","FEmusic_home","focus-params"),speedDialPins=listOf(ProviderHomeCard("Pinned","",null,browseId="VLpin",kind=CatalogKind.Playlist)),moodFiltersEnabled=false,
         showStatsForNerds=false,
         livingBackdrop=false, animatedCovers=false, animatedCoversWifiOnly=true,
+        videoQuality="720p",
     )
 
     @Test fun olderSettingsMissingTheFieldsUseTheNewDefaults() {
@@ -40,12 +41,21 @@ class SettingsStoreTest {
         assertEquals(StreamQuality.High, settings.unmeteredQuality)
         assertEquals(StreamQuality.High, settings.meteredQuality)
         assertEquals(256L * 1024 * 1024, settings.cacheSizeBytes)
+        assertEquals("1080p", settings.videoQuality, "0.50.0's video quality defaults to the phone's 1080p")
+    }
+
+    /** T7.3: a later build's unknown quality label, or a nonsense one, falls back to 1080p rather than failing the load. */
+    @Test fun anUnknownVideoQualityFallsBackTo1080p() {
+        assertEquals("1080p", DesktopSettings.fromJson(Json.parseToJsonElement("""{"videoQuality":"Hologram"}""").jsonObject).videoQuality)
+        assertEquals("720p", DesktopSettings.fromJson(Json.parseToJsonElement("""{"videoQuality":"720p"}""").jsonObject).videoQuality)
+        assertEquals("Auto", DesktopSettings.fromJson(Json.parseToJsonElement("""{"videoQuality":"auto"}""").jsonObject).videoQuality)
+        assertEquals("144p", DesktopSettings.fromJson(Json.parseToJsonElement("""{"videoQuality":"144"}""").jsonObject).videoQuality)
     }
 
     @Test fun roundTripKeepsEveryField() {
         val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
         fields.forEach { it.isAccessible = true }
-        assertEquals(58, fields.size, "a new setting needs a value here")
+        assertEquals(59, fields.size, "a new setting needs a value here")
         assertTrue(fields.none { it.get(DesktopSettings()) == it.get(changed) }, "the test value must change every field")
         assertEquals(changed, DesktopSettings.fromJson(changed.toJson()))
         val directory = folder.newFolder()
@@ -115,6 +125,7 @@ class SettingsStoreTest {
             host.dispatch(DesktopCommand.SetSearchSuggestions(true))
             host.dispatch(DesktopCommand.SetMoodFilters(false))
             host.dispatch(DesktopCommand.SetShowStatsForNerds(false))
+            host.dispatch(DesktopCommand.SetVideoQuality("720p"))
             host.dispatch(DesktopCommand.PinHomeCard(ProviderHomeCard("Pinned","",null,browseId="VLpin",kind=CatalogKind.Playlist),true))
         }
         hosts.create(directory).use { host ->
@@ -128,6 +139,7 @@ class SettingsStoreTest {
             assertEquals(false,s.showStatsForNerds)
             assertEquals(null, s.notificationMessage)
             assertEquals("quick", s.motionPace, "the motion pace survives a restart")
+            assertEquals("720p", s.videoQuality, "the video quality survives a restart")
         }
     }
 

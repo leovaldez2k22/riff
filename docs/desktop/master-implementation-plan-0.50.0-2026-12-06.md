@@ -365,7 +365,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 ### Track 6 — Core Screens Overhaul: Queue, Artist, "See all", Album/Playlist, Home, Search & Library (`0.50.0` Phases 4–6)
 **Owner Gates:** Only G6c (`MoodPhotos` disposition in `T6.5`); all other tasks unblocked.
 
-- [ ] **T6.1 — Queue Overhaul (`0.50.0 Phase 4`)**
+- [x] **T6.1 — Queue Overhaul (`0.50.0 Phase 4`)**
   - **Files:** `ui/player/QueuePanel.kt`, new `ui/player/QueueTime.kt`
   - **Exact Spec:**
     - Port progressive row sizing (current track largest, next 3 stepping down, remainder compact) while keeping `LazyColumn` smooth for 1,000+ rows with stable keys and `Modifier.animateItem()`.
@@ -373,7 +373,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - Port `QueueTime` real-time start times (accounting for playback speed; hidden when paused, duration unknown, or repeat-one), footer remaining/end-time summary, `"Autoplay"` section grouping, song-tinted backdrop (`LocalPageTint`), and matched shuffle/repeat icons (`f57d8628`).
   - **Verification:** Unit tests for `QueueTime` speed/repeat/paused edge cases, unequal-height drag reorder math, and 1,000-row compose smoke; `:desktop:renderGallery :desktop:auditSweep`.
 
-- [ ] **T6.2 — Artist Page Rebuild (`0.50.0 Phase 5.1`)**
+- [x] **T6.2 — Artist Page Rebuild (`0.50.0 Phase 5.1`)**
   - **Files:** `ui/screens/ArtistPage.kt`
   - **Exact Spec:**
     - Implement shrinking sticky header + smooth hero-name crossfade, Play / Shuffle / Radio / monthly audience bar.
@@ -382,19 +382,19 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - Wide 16:9 Videos/Live shelf (opens Theater Watch when G1=A1/A2, else audio playback + Watch-unavailable notice, always keeping `Play as a song`), Similar artists, and Biography.
   - **Verification:** `:desktop:test` + `:desktop:renderGallery` (Artist section) + `:desktop:auditSweep` + `:desktop:auditWalk`.
 
-- [ ] **T6.3 — "See all" Screen: Drift & Posters (`0.50.0 Phase 5.2`)**
+- [x] **T6.3 — "See all" Screen: Drift & Posters (`0.50.0 Phase 5.2`)**
   - **Files:** `ui/screens/CatalogBrowserStage.kt` (or new `ui/screens/ArtistShelfStage.kt`)
   - **Exact Spec:**
     - Port **Drift** view (default, Popular order, spiral `DriftField`, click/Enter lifts record card with spinning disc + top 4 songs + Play) and **Posters** view (cover fading into color band, `Albums / Singles & EPs` toggle, Popular / Newest / A to Z / Colour sort orders with A to Z restricted to Posters, `"100+"` pagination).
     - Default keyboard-only / screen-reader navigation to Posters list.
   - **Verification:** Unit tests for sort-order availability, `"100+"` pagination, and keyboard default; `:desktop:renderGallery :desktop:auditSweep`.
 
-- [ ] **T6.4 — Album & Playlist Pages Play Counts & Track Length (`0.50.0 Phase 5.3`)**
+- [x] **T6.4 — Album & Playlist Pages Play Counts & Track Length (`0.50.0 Phase 5.3`)**
   - **Files:** `ui/screens/CollectionPage.kt`
   - **Exact Spec:** Preserve desktop's `9:7` layout intact; render per-row track length and YouTube public play count populated asynchronously by `PlayCountEnricher` (`T4.3`).
   - **Verification:** `:desktop:test` + `:desktop:renderGallery` + `:desktop:auditSweep`.
 
-- [ ] **T6.5 — Home Overhaul (`0.50.0 Phase 6.1`, `G6c`)**
+- [x] **T6.5 — Home Overhaul (`0.50.0 Phase 6.1`, `G6c`)**
   - **Files:** `ui/screens/HomeStage.kt`
   - **Exact Spec:**
     - Keep `"Home"` title above greeting + Moods button; default backdrop to **Dark glow** (`ShellBackground.Glow`) while active Mood tints page via `LocalPageTint` (`HomeMoods` sheet with cover tiles; apply G6c on `MoodPhotos`).
@@ -402,7 +402,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - **Explicitly omit** all Riff Wrapped / Toybox cards, banners, or story rings.
   - **Verification:** `:desktop:test` + `:desktop:renderGallery` (Home) + `:desktop:auditSweep` + `:desktop:auditWalk`.
 
-- [ ] **T6.6 — Search & Library Overhauls (`0.50.0 Phase 6.2, 6.3`)**
+- [x] **T6.6 — Search & Library Overhauls (`0.50.0 Phase 6.2, 6.3`)**
   - **Files:** `ui/screens/SearchStage.kt`, `ui/screens/LibraryStage.kt`
   - **Exact Spec:**
     - **Search:** Default to **Dark glow**; category pills smoothly `animateScrollToItem` to matching shelf headings in `"All"` mode; compact song rows & smaller recent artist cards; growing **Best Match** hero card + `"Also called …"` disambiguation; clickable artist names on every result/recent card navigating to `ArtistPage`; persist recent finds via `RecentSearchRepository` (`T2.1`, max 30 per account, excluded from `riff-sync` & portable export).
@@ -414,14 +414,14 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 ### Track 7 — Radio Building, Podcasts Film Stage, Theater Player & Encore Overhaul (`0.50.0` Phases 7–8)
 **Owner Gates:** `T7.3` requires **G1 = A1/A2** (skip if G1 = B). `T7.1`, `T7.2`, `T7.4` have **No Gate**.
 
-- [ ] **T7.1 — Radio Building & Radio Room (`0.50.0 Phase 7.1`)**
+- [x] **T7.1 — Radio Building & Radio Room (`0.50.0 Phase 7.1`)**
   - **Files:** new `catalog/RadioCatalog.kt`, `ui/screens/RadioStage.kt`
   - **Exact Spec:**
     - Port `app/src/main/java/com/musicglass/personal/RadioStations.kt` channels, title-based floor sorting, listener counts, and cached building snapshot (~2 MB vs ~11 MB cold open).
     - Build **Radio Building** (lit/dark windows per floor, day/dusk/night sky, floor jump pills, `Your rooms` persisted via `RadioRoomRepository` from `T2.1`) and **Radio Room** (`DRIFT_SPEED = 0.0425f` live thumbnail pan, draggable Kyant liquid-glass `Listen / Watch` pill when G1=A1/A2 or Listen-only when G1=B, on-player output/volume controls, deep-pink **LIVE** badge + **`Go live`** button when >30 s behind live edge).
   - **Verification:** Unit tests for floor sorting, cached snapshot round-trip, `Your rooms` persistence, and >30 s `Go live` threshold; `:desktop:renderGallery :desktop:auditSweep`.
 
-- [ ] **T7.2 — Podcasts Film Stage, `EpisodeDetails` & Episode Player (`0.50.0 Phase 7.2`)**
+- [x] **T7.2 — Podcasts Film Stage, `EpisodeDetails` & Episode Player (`0.50.0 Phase 7.2`)**
   - **Files:** new `catalog/EpisodeDetails.kt`, `ui/screens/PodcastsStage.kt`, `DesktopBackupExport.kt`, `DesktopBackupImport.kt`
   - **Exact Spec:**
     - Port `EpisodeDetails.kt` (storyboard `FrameLevel` sheets + description chapters).
@@ -430,7 +430,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - Wire `episode_progress` into 10 s playback checkpoints, pause/skip/close saves, clear-history, and portable backup export/import.
   - **Verification:** Unit tests for chapter parsing, storyboard frame index math, `episode_progress` persistence + backup + clear-history; `:desktop:renderGallery :desktop:auditSweep`.
 
-- [ ] **T7.3 — Desktop Theater / Full-Screen Video Player (`0.50.0 Phase 7.3`, `G1 = A1/A2`)**
+- [x] **T7.3 — Desktop Theater / Full-Screen Video Player (`0.50.0 Phase 7.3`, `G1 = A1/A2`)**
   - **Precondition:** Execute **only if G1 = A1/A2**.
   - **Files:** new `ui/player/FullScreenPlayer.kt`, new `ui/player/PlaybackMode.kt`, `ui/screens/SettingsStage.kt`, `host/SettingsStore.kt`
   - **Exact Spec:**
@@ -438,7 +438,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - Add **Video quality** (`1080p` default, `Auto..144p`, immediate buffer flush on switch) in **Settings → Downloads & data**.
   - **Verification:** Headless unit tests for keyboard shortcut mapping, quality flush, and 3 s auto-hide state machine; `:desktop:renderGallery :desktop:auditSweep`.
 
-- [ ] **T7.4 — Encore Overhaul Without Wrapped / Toybox (`0.50.0 Phase 8`)**
+- [x] **T7.4 — Encore Overhaul Without Wrapped / Toybox (`0.50.0 Phase 8`)**
   - **Files:** new `ui/screens/HeapPhysics.kt`, `ui/screens/EncorePage.kt`, `desktop-data/src/main/kotlin/com/musicglass/data/encore/EncoreRepository.kt`
   - **Exact Spec:**
     - Port `HeapPhysics.kt` (pure Kotlin 14-body solver that settles to **0% CPU at rest**) with desktop mouse pick-up, throw, and click-to-inspect (omitting phone tilt sensor and **strictly omitting** Wrapped/Toybox story ring/card).
