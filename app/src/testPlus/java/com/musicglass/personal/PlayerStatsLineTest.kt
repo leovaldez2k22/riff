@@ -16,4 +16,8 @@ class PlayerStatsLineTest {
         assertNull(nerdStatsLine(Bundle()))
         assertEquals("AAC", codecName("audio/mp4a-latm"))
     }
+
+    @Test fun theStatsLineUsesTheAppsSfProFamily() {
+        assertEquals(SfProDisplayFamily, PlayerStatsStyle.fontFamily)
+    }
 }
