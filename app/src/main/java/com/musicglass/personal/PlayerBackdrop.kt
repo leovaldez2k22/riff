@@ -14,6 +14,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -182,7 +183,8 @@ internal fun backdropScrims(deck: IntArray, grid: Int = BACKDROP_GRID): Pair<Flo
     return (if (backdropIsWhite(lower)) backdropScrimAlpha(lower.maxOf(::backdropLight)) * BACKDROP_DECK_SCRIM_SHARE else 0f) to backdropScrimAlpha(deck.maxOf(::backdropLight))
 }
 
-private val backdropCache = android.util.LruCache<String, PlayerBackdropImages>(12)
+// Two dozen covers: a skip through a queue keeps its backdrops, so a returning song does not recompute its palette.
+private val backdropCache = android.util.LruCache<String, PlayerBackdropImages>(24)
 
 private fun backdropImages(bitmap: Bitmap): PlayerBackdropImages {
     val small = if (bitmap.width == BACKDROP_SAMPLE_PX && bitmap.height == BACKDROP_SAMPLE_PX) bitmap
@@ -237,6 +239,8 @@ internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = 
 @Composable
 internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null) {
     val images = rememberPlayerBackdrop(url)
+    // Give the wash the new cover's palette once the backdrop exists; LivingBackdropState eases it in from the last.
+    LaunchedEffect(images) { living?.setTargetAnchors(images?.anchors) }
     val motion = LocalMotionPolicy.current
     var shown by remember { mutableStateOf(images) }
     var leaving by remember { mutableStateOf<PlayerBackdropImages?>(null) }
@@ -255,11 +259,22 @@ internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modif
         val outgoing = leaving
         val queue = queueShown()
         val tone = fallback().readableArtworkTone()
+        val wash = living?.takeIf { it.hasAnchors() }
+        val washVisible = wash?.visibility() ?: 0f
+        // One alpha for the decorative layer under the covers: one cover on its own fades in or out with it.
+        val layerAlpha = if (incoming == null) 1f - progress else if (outgoing == null) progress else 1f
         val paint: DrawScope.() -> Unit = {
             drawRect(tone)
-            // The new cover fades in over the old one; with no new cover the old one fades out.
-            outgoing?.let { drawPlayerBackdrop(it, if (incoming == null) 1f - progress else 1f, queue, living) }
-            incoming?.let { drawPlayerBackdrop(it, progress, queue, living) }
+            // Only the covers cross-fade: the old one stays whole under the new one, and fades out alone when the
+            // next cover has not arrived. The wash and scrims are drawn once below, never once per cover.
+            outgoing?.let { drawBackdropCover(it, if (incoming == null) 1f - progress else 1f, washVisible) }
+            incoming?.let { drawBackdropCover(it, progress, washVisible) }
+            if (layerAlpha > .001f) {
+                // The living colour drift sits over the static blur and under every legibility scrim, so its pools
+                // stay visible while white text keeps its contrast.
+                wash?.let { drawLivingBackdrop(it, layerAlpha) }
+                drawBackdropScrims(outgoing, incoming, progress, queue, layerAlpha)
+            }
         }
         if (glass != null && glass.readers > 0) {
             glass.layer.record(this, layoutDirection, size.toIntSize()) { paint() }
@@ -270,32 +285,62 @@ internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modif
     }
 }
 
-private fun DrawScope.drawPlayerBackdrop(images: PlayerBackdropImages, alpha: Float, queue: Float, living: LivingBackdropState? = null) {
+/** The cover's own mesh and blurred copy. The wash and the scrims are drawn once for the whole panel, not per cover. */
+private fun DrawScope.drawBackdropCover(images: PlayerBackdropImages, alpha: Float, washVisible: Float) {
     if (alpha <= 0f) return
     val seam = size.height * BACKDROP_SEAM
     val deck = IntSize(size.width.toInt(), (size.height - seam).toInt().coerceAtLeast(1))
     // The mesh fills the whole panel, so the art's faded lower edge melts into it.
     drawImage(images.mesh, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.Low)
-    val livingVis = living?.visibility() ?: 0f
-    val blurAlpha = (BACKDROP_BLUR_ALPHA * (1f - 0.80f * livingVis)) * alpha
+    // The wash replaces most of the blur while it runs, so the still cover under it stays quiet.
+    val blurAlpha = (BACKDROP_BLUR_ALPHA * (1f - 0.80f * washVisible)) * alpha
     // Top-edge fade is pre-baked into images.blurred's alpha channel in backdropImages(), avoiding saveLayer/DstIn per frame.
     if (blurAlpha > 0.001f) {
         drawImage(images.blurred, dstOffset = IntOffset(0, seam.toInt()), dstSize = deck, alpha = blurAlpha,
             filterQuality = FilterQuality.Low)
     }
-    // Living colour drift draws over the static blur and underneath all legibility scrims so colour pools are clearly visible while white text contrast stays intact.
-    living?.let { drawLivingBackdrop(images.anchors, it, alpha) }
-    drawRect(Brush.verticalGradient(0f to Color.Transparent, .28f to Color.Black.copy(alpha = .36f * alpha), 1f to Color.Black.copy(alpha = .36f * alpha),
-        startY = seam, endY = size.height), topLeft = Offset(0f, seam))
+}
+
+// Fixed brushes: their alpha is applied once per frame, so drawing the panel no longer builds two gradient shaders
+// (and their colours) on every frame of the living backdrop.
+private val SeamScrimBrush = Brush.verticalGradient(
+    0f to Color.Transparent,
+    .28f to Color.Black.copy(alpha = .36f),
+    1f to Color.Black.copy(alpha = .36f),
+)
+private val DeckScrimBrush = Brush.verticalGradient(
+    0f to Color.Transparent,
+    .2f to Color.Black.copy(alpha = .07f),
+    .4f to Color.Black.copy(alpha = .28f),
+    .6f to Color.Black.copy(alpha = .58f),
+    .8f to Color.Black.copy(alpha = .86f),
+    1f to Color.Black,
+)
+
+/** The legibility scrims over both covers, darkened by the deck [queue] share and faded by [alpha]. */
+private fun DrawScope.drawBackdropScrims(outgoing: PlayerBackdropImages?, incoming: PlayerBackdropImages?,
+    progress: Float, queue: Float, alpha: Float) {
+    val seam = size.height * BACKDROP_SEAM
+    drawRect(SeamScrimBrush, topLeft = Offset(0f, seam), size = Size(size.width, size.height - seam), alpha = alpha)
     // Under the art, which stays as it is: only what it fades into gets darker.
-    val deckScrim = images.deckScrim * (1f - queue) * alpha
+    val deckScrim = mixScrim(outgoing, incoming, progress) { it.deckScrim } * (1f - queue) * alpha
     if (deckScrim > 0f) {
         val top = size.height * BACKDROP_SCRIM_TOP
-        fun dark(share: Float) = Color.Black.copy(alpha = deckScrim * share)
-        // Eased at both ends, so no edge shows where it starts or finishes.
-        drawRect(Brush.verticalGradient(0f to Color.Transparent, .2f to dark(.07f), .4f to dark(.28f), .6f to dark(.58f), .8f to dark(.86f), 1f to dark(1f),
-            startY = top, endY = size.height * BACKDROP_SCRIM_BOTTOM), topLeft = Offset(0f, top))
+        val bottom = size.height * BACKDROP_SCRIM_BOTTOM
+        drawRect(DeckScrimBrush, topLeft = Offset(0f, top),
+            size = Size(size.width, (bottom - top).coerceAtLeast(1f)), alpha = deckScrim)
+        // The gradient's last stop is black; it clamps over the rest of the deck as it always has.
+        if (bottom < size.height) drawRect(Color.Black, topLeft = Offset(0f, bottom),
+            size = Size(size.width, size.height - bottom), alpha = deckScrim)
     }
-    val panelScrim = images.panelScrim * queue * alpha
+    val panelScrim = mixScrim(outgoing, incoming, progress) { it.panelScrim } * queue * alpha
     if (panelScrim > 0f) drawRect(Color.Black.copy(alpha = panelScrim))
+}
+
+/** [outgoing]'s value easing into [incoming]'s; one alone is used whole, so a first cover is never darkened twice. */
+private inline fun mixScrim(outgoing: PlayerBackdropImages?, incoming: PlayerBackdropImages?, progress: Float,
+    pick: (PlayerBackdropImages) -> Float): Float = when {
+    outgoing == null -> incoming?.let(pick) ?: 0f
+    incoming == null -> pick(outgoing)
+    else -> pick(outgoing) + (pick(incoming) - pick(outgoing)) * progress
 }

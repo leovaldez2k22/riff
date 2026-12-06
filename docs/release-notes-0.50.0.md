@@ -26,7 +26,7 @@
 ## Player look, Animated covers and Living backdrop
 
 - **Animated covers** (**Settings → Look & feel**, **on by default**; **Animated covers on Wi-Fi only** **off by default**): looks up official looping album covers from Apple Music and TIDAL without cookies, plays them silently without taking audio focus, dissolves them into the backdrop, keeps them in a 150 MB disk cache, and clears that cache each day at 04:00 local time.
-- **Living player background** (**Settings → Look & feel**, **off by default**, zero network): gently moves the cover's four colours behind the player while music plays. In Riff+, a post-EQ bass pulse moves the colours with the beat (no microphone access).
+- **Living player background** (**Settings → Look & feel**, **on by default**, zero network): gently moves the cover's four colours behind the player while music plays, easing between covers without a flash. In Riff+, a post-EQ bass pulse moves the colours with the beat (no microphone access).
 
 ## Your listening
 

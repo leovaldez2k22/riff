@@ -137,7 +137,7 @@ Order set by the owner, 5 December:
 - **Owner changes & final decisions (5 December 2026):**
   1. **Video quality (`9af08b35` — owner's change from agreed Phase C player design):** Removed the 480p limit on mobile data, added **Settings → Downloads & data → Video quality** defaulting to `VideoQuality.P1080` (`DEFAULT_VIDEO_QUALITY`) on both Wi-Fi and mobile data, and flushed playback buffers on quality changes. Kept untouched per owner's final instruction.
   2. **SF Pro Display (`d0e363b9`):** `app/src/main/res/font/sf_pro_display_*.otf` in `AmbientTheme.kt` stays permanently; never replaced with Inter or another font.
-  3. **Animated covers (`18a800fb`):** Animated covers stay **on by default** (`animated_covers = true`), with `living_backdrop = false` and `animated_covers_wifi_only = false`, using Apple Music and TIDAL providers and daily 04:00 local-time cache clearing (`f9c2e208`).
+  3. **Animated covers (`18a800fb`):** Animated covers stay **on by default** (`animated_covers = true`), with `animated_covers_wifi_only = false`, using Apple Music and TIDAL providers and daily 04:00 local-time cache clearing (`f9c2e208`). The 5 Dec `living_backdrop = false` default was reversed by the owner on 6 Dec: the Living player background is on by default again.
   4. **Version rename (`3ae80b25`):** Renamed 0.46.0 to 0.50.0 (version code stays 39).
 - **Overnight verification fixes (Step 1, 5–6 Dec, on both Riff and Riff+):**
   - **Library `All` chip touch overlap (`436f267a`):** Set `48.dp` minimum width on `ChoiceChip` in `PageParts.kt` so `All` clears `"Playlists on this phone"`; fixed `AccessibilitySweepTest.librarySignedOut` and `AccessibilitySweepLargeWindowTest.librarySignedOut`.
