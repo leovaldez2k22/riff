@@ -19,12 +19,15 @@ import kotlinx.serialization.json.JsonPrimitive
  * and the scene is drawn as before without it.
  */
 
-/** Where a picture stands in the story: the song of the year, the top five, the top artist, the album played whole. */
+/** Where a picture stands in the story: the song of the year, the top five, the top artist, the album played whole, and
+ *  the track a quirk scene is about. */
 internal object ToyCover {
     const val SONG = "song"
     const val ARTIST = "artist"
     const val ALBUM = "album"
     fun top(i: Int) = "top$i"
+    /** The picture of the track quirk scene [id] features, as the page's own name for it. */
+    fun scene(id: String) = "s$id"
 }
 
 /** The longest the story waits for its pictures before it opens without the missing ones. */
@@ -35,14 +38,15 @@ internal const val TOYBOX_COVER_PREFIX = "cov/"
 /** The key of the addresses in the facts block, which the window removes before the page is given it. */
 internal const val TOY_COVER_URLS = "coverUrls"
 
-/** Which picture each place takes, by its address, from [year]. Pure. */
-internal fun toyCoverUrls(year: ToyYear, artistPhoto: String?, album: String?): Map<String, String> = buildMap {
+/** Which picture each place takes, by its address, from [year]. Pure. [featured] are the tracks quirk scenes name. */
+internal fun toyCoverUrls(year: ToyYear, artistPhoto: String?, album: String?, featured: Map<String, EncoreItem> = emptyMap()): Map<String, String> = buildMap {
     year.songs.firstOrNull()?.artwork?.let { put(ToyCover.SONG, it) }
     year.songs.take(5).forEachIndexed { i, song -> song.artwork?.let { put(ToyCover.top(i), it) } }
     val artist = year.artists.firstOrNull()
     (artistPhoto ?: artist?.artwork ?: artist?.let { a -> year.songs.firstOrNull { it.subtitle.contains(a.title, ignoreCase = true) }?.artwork })
         ?.let { put(ToyCover.ARTIST, it) }
     album?.let { name -> year.rows.lastOrNull { it.album == name && it.artwork != null }?.artwork }?.let { put(ToyCover.ALBUM, it) }
+    featured.forEach { (id, song) -> song.artwork?.let { put(ToyCover.scene(id), it) } }
 }
 
 /** The page's name for the picture in place [slot]. */
@@ -69,13 +73,18 @@ internal suspend fun loadToyCovers(urls: Map<String, String>, waitMs: Long = TOY
 internal fun JsonObject.takeToyCoverUrls(): Pair<Map<String, String>, JsonObject> =
     ((this[TOY_COVER_URLS] as? JsonObject)?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)?.let { k to it } }?.toMap().orEmpty()) to JsonObject(this - TOY_COVER_URLS)
 
-/** [facts] with the places that have a picture, as the page reads them: {"song":"cov/song.jpg","top":[...],...}. */
+/** [facts] with the places that have a picture, as the page reads them: {"song":"cov/song.jpg","top":[...],"skip14":...}. */
 internal fun JsonObject.withToyCovers(slots: Set<String>): JsonObject {
     if (slots.isEmpty()) return this
     val top = (0 until 5).map { i -> ToyCover.top(i).takeIf { it in slots }?.let { JsonPrimitive(toyCoverFile(it)) } ?: JsonPrimitive("") }
     val cov = buildMap {
         listOf(ToyCover.SONG, ToyCover.ARTIST, ToyCover.ALBUM).filter { it in slots }.forEach { put(it, JsonPrimitive(toyCoverFile(it))) }
         if (top.any { it.content.isNotEmpty() }) this["top"] = JsonArray(top)
+        // A quirk scene's track is named by the scene, so the page reads cov[id].
+        (this@withToyCovers["tr"] as? JsonObject)?.keys.orEmpty().forEach { id ->
+            val slot = ToyCover.scene(id)
+            if (slot in slots) put(id, JsonPrimitive(toyCoverFile(slot)))
+        }
     }
     return JsonObject(this + ("cov" to JsonObject(cov)))
 }
