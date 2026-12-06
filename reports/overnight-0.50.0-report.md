@@ -1,107 +1,106 @@
-# Riff 0.50.0 Overnight Run — Morning Report (29 November 2026)
+# Riff 0.50.0 Overnight Run — Morning Report (6 December 2026)
 
-**Branch:** `work/0.50.0-overnight` (branched off `main` at `64ee87bf`; local commits only, nothing pushed, published, or written to any real account; no desktop windows or real audio devices touched).
+**Branch:** `phone-0.46.0` (phone-only release `0.50.0`, version code `39`).  
+**RC Branch:** `phone-0.50.0-rc1` at `028cf048` (local only — nothing pushed, merged to `main`, tagged, drafted on GitHub, or published; owner's physical phone, `com.musicglass.personal`, real YouTube Music account, desktop `0.45.0`, and owner's uncommitted files untouched).  
+**Owner's three 5 Dec decisions honoured without change:** SF Pro Display fonts (`app/src/main/res/font/sf_pro_display_*.otf`) kept; Animated covers kept **on** by default (`18a800fb`, Apple Music & TIDAL, 04:00 daily cache clear `f9c2e208`, Living backdrop off, Wi-Fi-only off); 480p mobile video limit stays removed (`9af08b35`, 1080p default everywhere, documented in `review-fixes-plan`).
 
 ---
 
-## 1. Commits on `work/0.50.0-overnight` (16 commits, oldest → newest)
+## 1. What Was Done (Commits on `phone-0.46.0`, Oldest → Newest)
 
-| Commit | Track | Summary & Behavioral Regression Test |
+| Commit | Step | Scope & What Changed |
 |---|---|---|
-| `0a2d995d` | Track 1 | **Narrow `host.state` slice sweep:** Added `DesktopHost.collectSlice` / `collectHostSlice` (`state.map(...).distinctUntilChanged()`) and eliminated every bare `host.state.collectAsState()` across 16 desktop composables (including `SettingsStage.kt`, `TrackListRow`, `CollectionPage`, `ArtistPage`, `DownloadsStage`, `SearchStage`, `FullPlayer`, `PlayerPanels`, `RiffSelection`, `SongActions`, `LibraryTools`, `PlaybackSpeedControls`, `CanonicalEqualizerPanel`). Test: `HostStateSliceRecompositionTest`. |
-| `85862805` | Track 1 | **Glass quality tiers + Lag Fix #8:** Re-exposed **Glass quality** (`Full` / `Frost` / `Solid`, default `Frost`) in Settings → Look & feel → Glass and wired `hostSnapshot.glassQuality` in `Main.kt` and `RiffTrayWindow.kt`. Under `Frost`, high-count roles (`Card`, `Chip`, `Pill`, `Field`, `Control`) draw lightweight tinted + rimmed surfaces with zero Kyant shaders/readers, and `Dock`/`Chrome` skip per-frame `kyantPageSource` recording (only `Popup` records the live stage). `Full` preserves full vibrancy + blur + chromatic lens. Tests: `RiffGlassKitTest`, `SettingsStoreTest`. |
-| `32e6c72e` | Track 1 | **Desktop animations & offscreen churn:** Tightened `GlassMotion` durations (`screenMs = 200`, `playerOpenMs = 300`, `playerCloseMs = 260`, `pressMs = 110`, `selectionMs = 160`; `Calm` / `Quick` / `Reduced` all preserved). Removed full-viewport `CompositingStrategy.Offscreen` from `riffEdgeFade()` in `RouteHost.kt` and stopped stacking `riseIn` stagger coroutines on top of `AnimatedContent` page transitions. Tests: `MotionPaceTest`, `RiffMotionTest`, `EdgeFadeMaskTest`. |
-| `0d86c9bc` | Track 1 | **Bug fixes (`DESK-ROOT-4-02`, `C3-03`, `DESK-DATA-01`):** (1) `MiniTopSeek` previews during drag and commits `onSeek` once on release; (2) `DesktopVisualizer` pauses its 34 ms timer once silent/paused and wakes with zero allocation on `tap.feed()`; (3) `HistoryRepository.retain` performs incremental `daily_total` + `EncoreRollup.remove` subtraction instead of full-table rebuilds inside playback transactions. Tests: `MiniPlayerTest`, `VisualizerTest`, `IncrementalEncoreRetainTest`. |
-| `dd417f3c` | Track 2 | **Settings layout redesign:** Equalized `SettingsHome` tile rows (`IntrinsicSize.Max` + `fillMaxHeight()`) across 4×2 wide / 2×4 compact / 150% scale. Replaced `CardMasonry` in `RiffCardColumns.kt` with a balanced 2-column row-aligned grid (`BalancedCardGrid`) where odd trailing cards span full width (zero blank columns). Consolidated tiny 1-switch cards in `SettingsStage.kt` (`Display & home`, `Translation & sources`, `Offline & backup`) without removing any setting. Test + offscreen gallery: `SettingsLayoutVerificationTest`. |
-| `ef875301` | Track 3 | Re-landed 24 Nov `fd145f43` (`SHARED-SYNC-01`, `03`, `04`, `05`: `sync_unavailable`, byte-bounded batches, deterministic tie-breaking, atomic `SyncStore.merge`). |
-| `f66364c8` | Track 3 | Re-landed 24 Nov `d370853a` (`SHARED-SYNC-06`, `08`: synchronized `PairingWindow`, 8 MiB `SYNC_MAX_QUEUED_BYTES` cap on `QueuedFrameLink`). |
-| `693d38ae` | Track 3 | Re-landed 24 Nov `d23296e1` (`SHARED-SYNC-02`: reject `ack.upto` past `sentUpto`). |
-| `c530d226` | Track 3 | Re-landed 24 Nov `9ac17ee4` (`AND-STREAM-01`, `AND-LYRICS-01`, `C3-05`, `C5-01`, `AND-WIFI-01/02/04/05/07`), resolved cleanly in `WifiSyncLink.kt` while keeping the raw TCP socket in `WifiSync.kt` and mDNS/ping/reverse-remote features. |
-| `acd5d0ee` | Track 3 | Re-landed 24 Nov `6ce38d1d` (`DESK-HOST-01/02`, `DESK-OS-01`: startup recovery, forward-compatible `speedDialPins`, safe `SingleInstance` args). |
-| `28b546dd` | Track 3 | Re-landed 24 Nov `e2ccc422` (`C6-03` keep-everything `days:0`, `DESK-SYNC-03` identity-checked reconnect teardown). |
-| `6912d1ec` | Track 3 | **Desktop sync repairs (`DESK-SYNC-01/02/04`, `DESK-DATA-02`):** (1) Included `notInterestedEntries` and `accountLikes` in `HostContext` debounced `notifyLocalDataChanged()` and moved `playbackCoordinator.onHostState` to `Dispatchers.IO`; (2) `DesktopSyncStore.merge()` refreshes live SQLite inside the store lock before conflict resolution; (3) `WebSocketFrameLink` enforces `SYNC_MAX_QUEUED_BYTES` and `SYNC_STEP_TIMEOUT_MS` write timeout, and `forgetPhone` closes sockets outside `lock`; (4) `SyncDataBridge` bounds playlist payloads to `MAX_SYNC_PLAYLIST_BYTES` (700 KiB < 1 MiB `SYNC_MAX_FRAME`). Test: `DesktopSyncEndToEndIntegrationTest` (real loopback sockets + real SQLite). |
-| `7783414d` | Track 3 | **Updater APK-asset guard:** Verified `UpdateNotice.kt` (`updateResult` + `storedRelease`) already requires a matching Android edition APK asset and added a behavioral regression test (`UpdateNoticeTest.desktopOnlyReleaseWithoutMatchingAndroidApkIsSkipped`) proving desktop-only `.msi` releases are skipped. |
-| `2f3dc592` | Track 4 | **App size prep (safe wins):** Added `AbstractJLinkTask` flags (`--strip-debug --no-header-files --no-man-pages --compress=zip-9`) and stripped non-Windows-x64 native binaries from packaged `onnxruntime`, `sqlite-jdbc`, and `jna` JARs in `desktop/build.gradle.kts` (`createDistributable`), with post-strip assertions that all Windows-x64 DLLs remain intact. |
-| `72ca69eb` | Verification | Tokenized lightweight glass fill alpha in `RiffGlassTokens.kt` (for `DesignLintTest`) and updated `KaraokeContractTest` + `WireframeBuildTest` for the 0.50.0 tightened durations and re-exposed Glass quality picker. |
-| `392ae27f` | Verification | Re-landed 24 Nov `d5de5fa8` (`PhoneSyncStore.commit` single reviewed `runBlocking` site + typed catch in `LocalCollectionsLive.refreshAll`) so `static-checks` and `script-tests` pass 100%. |
+| `436f267a` | Step 1 | `PageParts.kt`: enforced `48.dp` minimum touch width on `ChoiceChip` so `"All"` in signed-out Library does not overlap `"Playlists on this phone"`. Fixed `AccessibilitySweepTest.librarySignedOut` & `AccessibilitySweepLargeWindowTest.librarySignedOut` on both editions. |
+| `1a2e91be` | Step 1 | `NowPlaying.kt`: gated `panelPlaying` on `interactiveNow` inside `NowPlayingPanel` so non-interactive morph drag causes zero per-frame host state reads. Fixed `PlayerFixesTest.draggingTheMorphMovesTheCopiesWithoutRecomposingTheHost` on both editions. |
+| `69464188` | Step 1 | `ScreenBaselineTest`: visually inspected all 9 changed images (all caused by SF Pro Display `d0e363b9` and compact Search rows `2c9ebaf5`/`4eff5783`, zero clipping or overlap), recorded updated goldens in one commit, and saved 9 old-beside-new comparison PNGs in `output/baselines-0.50.0/`. |
+| `f9f381d9` | Step 1 | `FullScreenPlayer.kt`: added `commitOverlay` using `Snapshot.withMutableSnapshot` for overlay visibility, wake-lock tick, and lock updates so callback writes flush synchronously even when a prior non-Compose Robolectric teardown (`AccountScopeProviderTest`) leaves `AndroidUiDispatcher.Main` wedged. Fixed both `FullScreenPlayerTest` failures in the full suite (`controlsAutoHideAfterThreeSecondsOfPlayingAndReappearOnTap` and `lockHidesControlsAndRequiresHoldToUnlock`). |
+| `6052a7bd` | Step 2 | `ToyboxAudio.kt`: annotated `ExoToyboxAudioEngine.play` with `@OptIn(UnstableApi::class)` after the initial `pr` lane reported 4 `UnsafeOptInUsageError` lint errors. |
+| `028cf048` | Step 3 | Updated `docs/release-notes-0.50.0.md` (removed reverted Home cover-colour claim, added review fixes, Animated covers, Living Backdrop, SF Pro Display, 1080p video), `CHANGELOG.md`, `docs/review-fixes-plan-0.46.0-2026-12-05.md`, `docs/implementation-plan-0.46.0-2026-12-04.md`, and `docs/animated-artwork-plan.md` (including `6.4` face-crop removal `b3af9e32`, the owner's 3 decisions, and Step 1–2 results). **RC branch `phone-0.50.0-rc1` points here.** |
+| `cd20902b` | Step 4 | `docs/release-notes-0.50.0.md`: filled in the signed `0.50.0-rc1` Candidate table (`028cf048`, branch `phone-0.50.0-rc1`, exact APK sizes, and SHA-256 digests). |
+| *(next commit)* | Step 5 | Added and committed this morning report at `reports/overnight-0.50.0-report.md`. |
 
 ---
 
-## 2. Verification & Test Results
+## 2. Verification Summary (All Checks, Pass / Fail & Exact Numbers)
 
-### Desktop Lane (`python scripts/quality/verify.py --lane desktop --offline`)
-- **`compile`:** PASS
-- **`provider-jvm`:** PASS
-- **`unit`:** 1,922 / 1,925 passed on initial full run; the 3 failures (`DesignLintTest`, `KaraokeContractTest`, `WireframeBuildTest`) were fixed in `72ca69eb` and re-verified passing (`BUILD SUCCESSFUL`).
-- **Focused new/updated suites verified PASS:** `HostStateSliceRecompositionTest`, `ShellRecompositionTest`, `RiffGlassKitTest`, `SettingsStoreTest`, `MotionPaceTest`, `RiffMotionTest`, `EdgeFadeMaskTest`, `MiniPlayerTest`, `VisualizerTest`, `IncrementalEncoreRetainTest`, `HistoryAuthorityTest`, `EncoreIntegrationTest`, `SettingsLayoutVerificationTest`, `SettingsHomeTest`, `SettingsScrollEndTest`, `SettingsRowsTest`, `DesktopSyncEndToEndIntegrationTest`, `DesktopSyncStoreTest`, `SyncListenerTest`, `:riff-sync:test`.
+### Unit Suites & PR Lane
+| Check | Scope / Revision | Result | Details |
+|---|---|---|---|
+| `testRiffDebugUnitTest` (standalone) | `f9f381d9` | **PASS** | `317` files, `2,374` tests, `0` failures, `0` errors, `0` skipped. |
+| `testPlusDebugUnitTest` (standalone) | `f9f381d9` | **PASS** | `364` files, `2,567` tests, `0` failures, `0` errors, `0` skipped. |
+| `python -u scripts/quality/verify.py --lane pr` | `6052a7bd` (`artifacts/quality/lanes/pr-20261205T205726Z`) | **PASS_LOCAL** | All 9 gates **PASS** on both editions: `script-tests`, `static`, `build`, `artifactIdentity`, `jvm` (`2,374` Riff / `2,567` Plus), `lint`, `release-content`, `apk`, `solver-seam`. *(First PR run failed only on `ToyboxAudio` opt-in lint, fixed in `6052a7bd`.)* |
+| Focused Step 1 regressions | `436f267a`–`f9f381d9` | **PASS** | `AccessibilitySweepTest.librarySignedOut`, `AccessibilitySweepLargeWindowTest.librarySignedOut`, `PlayerFixesTest.draggingTheMorphMovesTheCopiesWithoutRecomposingTheHost`, `AccessibilitySemanticsTest` (12) → `AccountScopeProviderTest` (6) → `FullScreenPlayerTest` (7), and `ScreenBaselineTest` (non-record) on both editions. |
+| `python scripts/quality/static_checks.py` | `028cf048`, `cd20902b` | **PASS** | `431` files, `72` reviewed sites, `409` raw measures in `32` screen files, `0` findings. |
 
-### Android PR Lane (`python scripts/quality/verify.py --lane pr --offline`)
-- **`build` (riff + plus):** PASS
-- **`artifactIdentity` (riff + plus):** PASS
-- **`jvm` (riff + plus):** PASS
-- **`lint` (riff + plus):** PASS
-- **`release-content` (riff + plus):** PASS
-- **`apk` (riff + plus):** PASS
-- **`solver-seam` (riff + plus):** PASS
-- **`script-tests` & `static`:** Initial run flagged 3 sites from cherry-picking `9ac17ee4`; fixed by cherry-picking `d5de5fa8` (`392ae27f`). Re-verified `verify.py --lane pr --checks script-tests,static` → **`script-tests: PASS` (247/247), `static: PASS` (343 files, 0 findings)**, plus `WifiSyncStoresTest` PASS.
+### Toybox Checks
+| Check | Scope | Result | Details |
+|---|---|---|---|
+| `node scripts/quality/test_toybox.mjs` | `assets/toybox` | **PASS** | Tap-to-advance verified across all `212` scenes + Share asset readiness gate + hold-to-pause. |
+| `python -u scripts/toybox/check_scenes.py` | all sizes (`9:20`, `360x640`, tablet, wide) | **PASS** | `188` scenes run across all 4 sizes, `0` BAD, exit `0`. |
 
-### Offscreen Settings Screenshots (19 PNGs, 100% & 150% scale)
-Saved under `artifacts/desktop/settings-redesign/` (git-ignored, ready for morning visual inspection):
-- `Settings-Home-100-wide.png`, `Settings-Home-100-compact.png`, `Settings-Home-150.png`
-- `Settings-Appearance-100.png` / `-150.png`
-- `Settings-Sound-100.png` / `-150.png`
-- `Settings-Playback-100.png` / `-150.png`
-- `Settings-WifiSync-100.png` / `-150.png`
-- `Settings-Lyrics-100.png` / `-150.png`
-- `Settings-Downloads-100.png` / `-150.png`
-- `Settings-Privacy-100.png` / `-150.png`
-- `Settings-About-100.png` / `-150.png`
+### Emulator Instrumentation Lanes (at `6052a7bd`, Gradle daemons stopped after each)
+| Edition / API | AVD | Result | Details |
+|---|---|---|---|
+| Riff — API 31 (Android 12) | `riff-glass-31` | **PASS_LOCAL** | `80/80` tests (`artifacts/quality/lanes/emulator-20261205T230355Z`). |
+| Riff — API 36 (Android 16) | `riff-glass-36` | **PASS_LOCAL** | `81/81` tests (`artifacts/quality/lanes/emulator-20261205T233337Z`, auto/SwiftShader GPU; `-gpu host` broke headless `takeScreenshot()`). |
+| Plus — API 36 (Android 16) | `riff-glass-36` | **PASS_LOCAL** | `81/81` tests (`artifacts/quality/lanes/emulator-20261205T234853Z`). |
+| Riff — API 30 (Android 11) | `riff-glass-30` | **FAIL (flaky)** | `67/68` (`artifacts/quality/lanes/emulator-20261205T215013Z`): `SeekTimingDeviceTest#aDownloadedSongPlaysAgainAtOnceAfterEverySeek` failed `[503, 633, 502, 457, 301, 488, 656]` ms (median `502` vs `500 ms`). Standalone 3× runs on fresh API 30: **Run 1** `stored` PASS `[550, 414, 587, 475, 315, 485, 474]`, `repacked` FAIL `[433, 512, 453, 643, 218, 562, 502]`; **Run 2** `stored` FAIL `[536, 713, 618, 576, 427, 542, 768]`, `repacked` PASS `[419, 544, 466, 590, 202, 448, 593]`; **Run 3** `stored` PASS `[527, 479, 559, 481, 182, 547, 445]`, `repacked` FAIL `[643, 518, 567, 556, 234, 591, 440]`. `moving` stayed `< 1,000 ms` across all 3 runs (`[182..889] ms`). Matches shipped `0.45.0` API 30 emulator behavior. |
+| Plus — API 30 (Android 11) | `riff-glass-30` | **FAIL (flaky)** | `67/68` (`artifacts/quality/lanes/emulator-20261205T221531Z`): same `SeekTimingDeviceTest#aDownloadedSongPlaysAgainAtOnceAfterEverySeek` `[564, 416, 467, 541, 280, 569, 558]` ms (median `541` vs `500 ms`). |
 
----
-
-## 3. Desktop App Image Size (Before vs After) & Next-Step Options
-
-Measured on `desktop/build/compose/binaries/main/app/Riff` via `:desktop:createDistributable`:
-
-| Component | Before (`64ee87bf` + Tracks 1–3) | After (`2f3dc592`) | Delta |
-|---|---:|---:|---:|
-| **Total app image** | **408.22 MiB** (428,051,038 B) | **321.50 MiB** (337,115,480 B) | **−86.72 MiB (−21.2%)** |
-| `runtime/` (jlink) | 78.10 MiB (`modules` 54.57 MiB) | 48.28 MiB (`modules` 24.75 MiB) | −29.82 MiB |
-| `onnxruntime-1.31.1` JAR | 48.58 MiB | 6.23 MiB (win-x64 only) | −42.35 MiB |
-| `sqlite-jdbc-3.51.3.0` JAR | 13.77 MiB | 0.77 MiB (win-x64 only) | −13.00 MiB |
-| `jna-5.19.1` JAR | 1.86 MiB | 0.31 MiB (win-x64 only) | −1.55 MiB |
-
-### Remaining Largest Items (for your morning approval)
-1. **FFmpeg DLLs in `app/native/` — currently 109.19 MiB** (`avcodec-62.dll` 87.38 MiB, `avformat-62.dll` 18.93 MiB, `avutil-60.dll` 2.88 MiB):
-   - **Plan (audio-only LGPL FFmpeg build):** Build FFmpeg 8.1 LGPL shared with `--disable-everything --disable-programs --disable-doc --disable-network --disable-avdevice --disable-swscale --disable-avfilter` and enable only the audio demuxers/decoders/parsers Riff uses (`aac`, `mp3`, `flac`, `opus`, `vorbis`, `alac`, `pcm_*`, `wav`, `ogg`, `matroska`, `mov/mp4/m4a`, `flac`, `mp3`, `aac` muxer/demuxer + `swresample`). Expected size: **~6–9 MiB** total (saving **~100 MiB**).
-2. **Sing ONNX model inside `desktop-*.jar` — currently ~80 MiB** (making `desktop-*.jar` 84.27 MiB):
-   - **Option A (keep bundled, INT8 quantize):** Quantize the Spleeter/Sing ONNX weights to dynamic INT8 (~20–25 MiB, saving ~55–60 MiB) while keeping offline Sing zero-download.
-   - **Option B (on-demand download on first Sing use):** Move the Sing model out of the MSI and fetch + SHA-256 verify on first Sing tap (saving ~80 MiB from the installer; brings total image to **~140 MiB** with audio-only FFmpeg).
-   - **Option C (keep as-is):** Keep full FP32 bundled (~220 MiB with audio-only FFmpeg).
-
----
-
-## 4. Follow-Up Batches 1–3 + C6-01 & FFmpeg Recipe (7 Additional Commits, 29 November 2026)
-
-| Commit | Batch | Summary & Behavioral Regression Test |
+### Release Candidate Build, Signing, Upgrade & Size Check
+| Check | Result | Details |
 |---|---|---|
-| `62dc073a` | Batch 1a | **Shared & desktop Wi-Fi sync hardening:** Fixed `SHARED-SYNC-10` (`SecureChannel.seal` encodes + checks full sealed size with 24-byte GCM overhead before advancing `sent`; `SyncSession.push` resets `inFlight` on failure and reports exact acknowledged counts via `onSent`); fixed desktop half of `C5-01` (`SyncLogRepository` strictly monotonic `sync_seq` counter, immune to tombstone pruning); made `DesktopSyncHostBridge` pin/search/privacy writes await host commit via `HostContext.enqueueAndAwait` before sync `ack` (skipping unapplied additions so they never tombstone); moved `wifiSync.handle` off `HostContext.guard` onto a dedicated `wifiSyncIo` executor; wired honest acknowledged `syncNow`/`onSent` reporting. Tests: `SyncSessionTest`, `SyncLogRepositoryTest`, `DesktopSyncEndToEndIntegrationTest`. |
-| `d82d9916` | Batch 1b | **Android mobile Wi-Fi sync hardening:** Fixed `WifiSyncDiscovery` (`listener` cleared on synchronous `discoverServices` throw; generation & lost-service guards prevent stale laptop resurrection); bounded `syncPlaylistBody` to `MAX_SYNC_PLAYLIST_BYTES` (`700 KiB`) matching desktop; made `syncWithLaptop` track exact acknowledged `onSent` counts and throw `SyncFailure.Timeout` if the deadline expires before settling; iterated across all sync-enabled paired laptops in `WifiSyncLinkHost` auto-connect. Tests: `WifiSyncTest`, `WifiSyncStoresTest`. |
-| `240ebada` | C6-01/02 | **Non-destructive signed-in account scope aliasing:** Added `sync_account_alias` table (`user_version` unchanged at 18) and `SyncDataBridge.registerVerifiedAccount(stableId, localScope)` mapping Android's `s2_<sha256("riff-account-scope:v2:$stableId")>` wire key to desktop's existing local `account_<sha256("riff-music-account-scope:v2:$stableId")>` scope without moving or destroying pre-existing SQLite rows; wired automatic registration on verified `DesktopMusicSessions` sign-in/restore/switch; recorded push failures in `notifyLocalDataChanged()`. Tests: `SyncLogRepositoryTest`, `DesktopSyncEndToEndIntegrationTest`. |
-| `b1d93b65` | Batch 2 | **Desktop host latency & storage durability:** Added table-scoped `playlistRevisions`, `downloadRevisions`, `scanIssueRevisions` on `SqliteLibraryRepository` so 1-second listening-history flushes execute zero playlist/download/scan-issue SQL queries in `DesktopLibraryController.refresh()`; switched `DesktopAudioBridge.mutableNeedSource` to `extraBufferCapacity = 256` with `BufferOverflow.DROP_OLDEST` so bursts never misreport `WORKER_LOST`; preserved existing file locations across transient `LibraryScanner` read/probe errors via `touchLocationGeneration`; cleared `lastSettings` on `HostContext.saveSettings()` write failure so the next command retries; throttled per-chunk `DesktopDownloads` DB state & `usableSpace` checks to every 256 KiB. Test: `DesktopResponsivenessAndDurabilityTest`. |
-| `cd21e239` | Batch 3a | **Desktop UI & a11y polish:** Distinguished empty downloads from active search/filter misses in `DownloadsStage` (with `"No matching downloads"` + `"Clear filters"`); removed nested duplicate `riffClickable` on download artwork (single row play target); removed duplicate `.focusable()` after `riffClickable` in `SettingsStage` swatches; gated `TurntableStage.rememberSongShape` polling on `snapshot.isPlaying` with a bounded retry ceiling. Test: `DownloadsPageTest`. |
-| `322c9037` | Batch 3b | **Confirmed Android Tier-2 bug fixes:** Fixed `AND-LIBRARY-4-01`/`02` (`EncoreMixCache` keyed on `NeverPlayStore.revision`, artist-name matching via `encoreArtists`, and re-filter on mix playback); fixed `AND-LIBRARY-2-01` (`EncoreRepository.quick` includes legacy estimated listening time matching `summary`); fixed `AND-UI-PLAYER-4-01` (hoisted `Edition.downloadExport` / `rememberM4aExport` above `DownloadsScreen`'s `LazyColumn` so scrolling never cancels an export); fixed `AND-UI-PLAYER-4-03` (`UpdateInstaller.reconcile` preserves genuinely active `PackageInstaller` sessions instead of abandoning them). Tests: `EncoreMixesTest`, `EncoreRepositoryTest`, `UpdateInstallerTest`. |
-| `349d08b3` | FFmpeg | **Reproducible LGPLv3 audio-only FFmpeg 8.1 build script:** Added `scripts/desktop/build-ffmpeg-audio-only.sh` (cross-compiles pinned upstream commit `760d10603e` for `x86_64-w64-mingw32` on Ubuntu/WSL/CI with all audio decoders/demuxers/parsers, `ipod`/`mp4` muxer, `aac` encoder, `swresample`, zero video/subtitle/network, plus corresponding-source tarball and SHA-256). Local Windows machine has neither MSYS2 `make`/`nasm` nor a WSL distro installed, so execution is ready for CI or WSL. |
-
-### Full Re-Verification After All 23 Commits (`349d08b3`)
-- **`python scripts/quality/verify.py --lane desktop --offline`:** **`PASS_LOCAL`** (`compile: PASS`, `unit: PASS`, `provider-jvm: PASS`)
-- **`python scripts/quality/verify.py --lane pr --offline`:** **`PASS_LOCAL`** (`script-tests: PASS`, `static: PASS`, `build: PASS`, `artifactIdentity: PASS`, `jvm: PASS`, `lint: PASS`, `release-content: PASS`, `apk: PASS`, `solver-seam: PASS`)
+| Clean worktree RC build (`build-release-candidate.ps1 -Offline`, `028cf048`) | **PASS_LOCAL** | Built both release APKs (`C:\Volume D\Riff-0.50.0-rc1`, worktree removed afterwards). Included `--rerun-tasks` of `testRiffDebugUnitTest` (`317` files, `2,374` tests, 0 fail), `testPlusDebugUnitTest` (`364` files, `2,567` tests, 0 fail), `lintRiffRelease`, `lintPlusRelease`, `check_release_content.py`, `audit_dependency_licenses.py` (`257` / `267` deps), and `collect_results.py`. |
+| Certificate & Badging (`apksigner verify`, `aapt2 dump badging`) | **PASS** | Both `0.50.0-rc1` APKs report `com.musicglass.personal`, `versionCode='39'`, `versionName='0.50.0'`, `minSdkVersion:'30'`, v2 signature with pinned SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798` (`CN=Riff, OU=Personal Build`) — identical to `0.45.0-rc3`. |
+| In-place upgrade `0.45.0 -> 0.50.0` (`riff-glass-31`) | **PASS** (with notes) | **Data & defaults (`6052a7bd` build over `0.45.0`):** `EditionSwitchProbe` verified `preferences`, `history`, `totals`, `hourly`, `download` (`pinned=1`, `audio.media`, `ready`), `queue`, `analysis`, `widgetId=11` & `widgetRenderedFixture=true` preserved across `0.45.0 Riff → 0.50.0 Riff → 0.50.0 Plus`; Settings UI inspection on upgraded `0.50.0` confirmed `Living player background` **off**, `Animated covers` **on**, `Animated covers on Wi-Fi only` **off**, `Video quality` **1080p**. `SpeedDialPins.kt` is byte-for-byte unchanged since `0.45.0` (`75da2a91`). **Signed `0.50.0-rc1` APKs over `0.45.0-rc3` (`install -r`):** both `riff-0.45.0.apk → riff-0.50.0.apk` and `riff-plus-0.45.0.apk → riff-plus-0.50.0.apk` updated in place preserving `firstInstallTime`, upgrading `38 (0.45.0) → 39 (0.50.0)`, matching on-device `base.apk` SHA-256 digests, and launching Riff `MainActivity` cleanly (`1,837 ms`, pid `3058`). *(Plus release APKs for both `0.45.0` and `0.50.0` carry `arm64-v8a` native libs only and segfault on `x86_64` API 31 emulator launch under `libndk_translation`; see Open items.)* |
+| APK Size vs Phase 0 (`10.40 MiB` Riff / `128.83 MiB` Plus) | **PASS** (`+1.77 MiB` vs `+2 MiB` goal) | **`riff-0.50.0.apk`:** `12,764,263 B` (**`12.17 MiB`**, `+1,858,935 B` / `+1.77 MiB` vs `0.45.0`'s `10,905,328 B`, well under `30 MiB` cap). Breakdown: `classes*.dex` `+1,014,912 B` (new pages, full-screen video player, Toybox, Encore, 8 widgets, Animated Covers/Living Backdrop, `PlayCountEnricher`), `res/` `+579,382 B` (4 bundled SF Pro `.otf` fonts = `487,478 B` compressed), `assets/` `+190,171 B` (Toybox JS/HTML/fonts), `resources.arsc` `+69,612 B`, `AndroidManifest.xml` `+125 B`. **`riff-plus-0.50.0.apk`:** `136,947,743 B` (**`130.60 MiB`**, `+1,858,869 B` / `+1.77 MiB` vs `0.45.0`'s `135,088,874 B`). |
 
 ---
 
-## 5. Remaining Owner-Gated Items
+## 3. What Is Open
 
-1. **Execute `scripts/desktop/build-ffmpeg-audio-only.sh` in CI or WSL** to build and pin the ~8–12 MiB audio-only FFmpeg 8.1 LGPLv3 DLL bundle (saving ~95–100 MiB on top of the 86.72 MiB already saved) and re-run `:desktop:nativeCodecTest`.
-2. **Sing ONNX model (~80 MiB):** Kept bundled for now (no detached release asset URL exists yet before publishing); ready to switch to on-demand download or keep bundled for `0.50.0`.
-3. **Live Windows ↔ Android Wi-Fi sync & visual smoke check:** Still held per headless-only rule; ready whenever you lift the screen acceptance hold.
-4. **Version bump to `0.50.0`:** Intentionally held (still `0.40.0` / version code `37`) pending your review and approval.
+1. **Visual approval of `output/baselines-0.50.0/` (`9` screenshots):** `search-results`, `search-results-large-text`, `search-empty`, `search-error`, `search-loading`, `search-offline`, `mini-playing`, `mini-paused`, `mini-paused-large-text`.
+2. **Physical phone checks (not run tonight per instructions):**
+   - Step 1–2 changes & new landscape full-screen player (`Go live`, chapter scrubbing, pinch fill/fit, 1080p mobile data, Listen/Watch glass pill, hold-to-pause, real covers in Wrapped).
+   - Signed-in Home, Library, Search, Artist, Album/Playlist play counts, and Encore/Toybox with real listening data.
+   - Speed Dial UI pin round-trip & widget interaction on launcher across an actual phone `0.45.0 -> 0.50.0` upgrade, plus `riff-plus-0.50.0.apk` startup on real ARM64 hardware (on x86_64 emulator, arm64-v8a-only release APKs of both `0.45.0` and `0.50.0` Riff+ segfault under `libndk_translation`, though debug `x86_64` Riff+ passed `81/81` on API 36).
+   - Legacy Android 12 notification-cover delay repro on hardware.
+3. **API 30 `SeekTimingDeviceTest` emulator flake:** Exceeds the 500 ms `ready` target intermittently on the API 30 emulator in both `0.45.0` and `0.50.0` (`[301..768] ms`; `moving < 1,000 ms`). Decide whether to keep documented as an API 30 emulator quirk or revisit the threshold later.
+4. **In-app `What's new` text (`strings.xml`):** Left untouched so code/strings match the reviewed `0.50.0` build; its copy still mentions `"Each page takes its colour from the cover in front"` (reverted on Home/Search/Library in the review fixes). Update before publishing only if desired (would require rebuilding `rc2`).
+5. **`EditionSwitchProbe` seed cleanup quirk on fresh RC run:** `EditionSwitchProbe.java:170` writes an `automix-analysis` v2 header while `AnalysisStore.kt:19` uses `ANALYSIS_VERSION = 5`, causing `0.45.0` startup cleanup to delete the seeded `.env` file (`ENOENT` in probe) when racing `snapshot()`. Left test harness untouched.
+
+---
+
+## 4. Decisions Made Tonight (Why & How to Undo)
+
+| # | Decision & Commit | Why | How to Undo |
+|---|---|---|---|
+| 1 | `ChoiceChip` `48.dp` min width (`436f267a`, `PageParts.kt`) | Stopped `"All"` filter touch target from overlapping `"Playlists on this phone"` without enlarging visible pill padding. | `git revert 436f267a` |
+| 2 | Gate `panelPlaying` on `interactiveNow` (`1a2e91be`, `NowPlaying.kt`) | Removed per-frame `playback.state` read inside non-interactive morph drag copy. | `git revert 1a2e91be` |
+| 3 | `Snapshot.withMutableSnapshot` `commitOverlay` (`f9f381d9`, `FullScreenPlayer.kt`) | Flushed overlay state writes synchronously to Compose when prior non-Compose Robolectric teardown left `AndroidUiDispatcher.Main` trampoline wedged. | `git revert f9f381d9` |
+| 4 | Record updated `ScreenBaselineTest` goldens & export comparisons (`69464188`) | Visual check confirmed all 9 diffs are solely from SF Pro Display (`d0e363b9`) and compact Search rows (`2c9ebaf5`, `4eff5783`). | `git revert 69464188` and remove `output/baselines-0.50.0/` |
+| 5 | `@OptIn(UnstableApi::class)` on `ExoToyboxAudioEngine.play` (`6052a7bd`, `ToyboxAudio.kt`) | Fixed 4 release-lint `UnsafeOptInUsageError` failures without changing behavior. | `git revert 6052a7bd` |
+| 6 | Boot API 31/36 emulators with `-no-snapshot -feature "-WiFiPacketStream,-Uwb"`, and API 36 without `-gpu host` | Worked around local `netsimd` gRPC proxy hang and API 36 headless `takeScreenshot()` black-frame EGL bug; no repository files altered. | N/A (emulator runtime flags only) |
+| 7 | Keep `phone-0.50.0-rc1` at `028cf048` and commit filled candidate table afterwards on `phone-0.46.0` (`cd20902b`) | Preserves exact commit traceability between `phone-0.50.0-rc1` and the signed APK metadata (matching `0.45.0`'s `81ae3627` / `bbd147ea`). | `git branch -D phone-0.50.0-rc1` & `git revert cd20902b` (plus delete `artifacts/release/0.50.0-rc1/`) |
+| 8 | Replace `reports/overnight-0.50.0-report.md` content for Step 5 | Existing file held the 29 Nov desktop draft report (already preserved in git history at `aec890c4`). | `git checkout aec890c4~1 -- reports/overnight-0.50.0-report.md` |
+
+---
+
+## 5. Artifact & File Locations
+
+- **Signed APKs & checksums (`artifacts/release/0.50.0-rc1/`):**
+  - `artifacts/release/0.50.0-rc1/riff-0.50.0.apk` (`12,764,263 B` / `12.2 MiB`, SHA-256 `e86b2050140f33a3c717ae460b64bedcbc4706a22c29c8edfebedf2590554604`)
+  - `artifacts/release/0.50.0-rc1/riff-plus-0.50.0.apk` (`136,947,743 B` / `130.6 MiB`, SHA-256 `6400cb788b820654ce66ca360c6979040d11a5670bb6c3f76d8c6111d00517a2`)
+  - `artifacts/release/0.50.0-rc1/SHA256SUMS.txt`
+  - Accompanying R8 mappings, dependency reports, and license audit CSVs sit in the same directory.
+- **Screenshot comparisons (`output/baselines-0.50.0/`):**
+  - 9 side-by-side (old vs new) PNGs: `mini-paused.png`, `mini-paused-large-text.png`, `mini-playing.png`, `search-empty.png`, `search-error.png`, `search-loading.png`, `search-offline.png`, `search-results.png`, `search-results-large-text.png`.
+
+---
+
+## 6. Owner-Only Actions Remaining
+
+1. **Review & approve** the 9 screenshot comparisons in `output/baselines-0.50.0/` (plus optionally test `riff-0.50.0.apk` / `riff-plus-0.50.0.apk` on your physical phone).
+2. **Decide** whether to keep `What's new` copy as-is or update `strings.xml` before final release (if updated, cut `phone-0.50.0-rc2`).
+3. **Push**, **merge** into `main`, and **tag** `v0.50.0`.
+4. **Create the GitHub release draft** and **publish** `riff-0.50.0.apk`, `riff-plus-0.50.0.apk`, and `SHA256SUMS.txt` from `docs/release-notes-0.50.0.md`.
