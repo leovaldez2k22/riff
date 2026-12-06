@@ -4,7 +4,7 @@
 
 ## Pages and type
 
-- **Type and text size:** text across the app uses **SF Pro Display**, slightly smaller (0.88× scale).
+- **Type and text size:** text across the app uses **SF Pro Display**, slightly smaller (0.88× scale), including the Riff+ stats line above the player, paired with cleaner, trimmed copy across empty states and settings.
 - **Home** keeps a **Home** title at the top above the greeting and the moods button. It uses the dark glow background (cover colour on Home was dropped), with secondary grey subtitles under songs and tiles, and play counts where available. Picking a mood still colours the page while that mood is open. Moods have a sheet of their own with covers. Speed dial is as it was.
 - **Library** is a field of covers you can drag in every direction, or a list, on the dark glow background. History, Downloads, On this phone and Encore are always in view.
 - **Search** uses the dark glow background, with a smaller search bar and category pills at the bottom under the thumb. While **All** is shown, tapping a category pill scrolls straight to that row. The best match is a large cover that grows; tapping a top result's name opens the song, album or artist, and tapping an artist name anywhere in Search opens the artist page. Song rows and recent artist cards are smaller, and recent finds keep their pictures.
@@ -32,8 +32,8 @@
 
 - **Encore** has a new page. Everything you played lies in a heap of covers, each as large as the time you spent with it: pick them up, throw them, tilt the phone. Below are your days, a clock you turn, facts, top lists, a calendar of covers and coins to collect.
 - **Toybox** (Wrapped), the story of your year, is on Home and Encore from 1 December to 31 January: small scenes to watch, push and share, made of what you played. For 2026 it tells your time since October, when Riff began to count.
-  - Plays a 30–45 s audio clip from your top song for each category, falling back to Toybox's own sound when offline or unavailable, without counting as a play.
-  - Shows real covers on the song of the year, top five, artist and Whole Albums cards.
+  - Holds one song across 3–4 scenes and smoothly crossfades over 2 seconds on song changes, pre-buffering the next track a scene ahead, cueing at the loudest segment from Automix analysis (or 33% in), fading out over 0.4 s on hold, Share and close, and falling back to Toybox's own sound when offline — without counting as a play.
+  - Stacks the top controls, 3D lead-in line and auto-sizing 3D title in one column so nothing overlaps on small screens, moves numbers into clean scene-tinted tickets, and displays large covers with title and artist on every song scene (and the most-played track on aggregate scenes).
   - Waits for your real year data instead of showing sample numbers, waits for fonts and covers before Share captures a card, steps back or forward on a short tap across all 212 scenes, and pauses timers and sound when you hold on empty space.
 
 ## Queue, widgets and output icons
@@ -53,12 +53,12 @@
 - Riff no longer closes when it is opened after a widget started it.
 - Live stations start at the live moment (they could start hours behind), and no longer fail at random with "could not be reached" on YouTube's second (`tcl`) player build (also in 0.45.0).
 - Podcast video loads faster with tap pre-resolve and a single-pass loader; Radio opens with about a fifth of the data.
-- Fixed full-screen player controls failing to reappear on tap or failing to hide when locked, a tight **All** filter touch target in signed-out Library, and an extra host state read during mini-player drag.
+- Fixed full-screen player controls failing to reappear on tap or failing to hide when locked, a tight **All** filter touch target in signed-out Library, an extra host state read during mini-player drag, a mid-measure list shift on the Radio building, and a track-change dark flash on the Living player background.
 - Phones older than Android 13 showed a speaker as the icon for themselves.
 
 ## Known limits
 
-- Verified on Android 12 (API 31, Riff 80/80) and Android 16 (API 36, Riff 81/81 and Riff+ 81/81) emulators, plus full Riff (2,374) and Riff+ (2,567) unit suites and the PR lane (`PASS_LOCAL` on both editions).
+- Verified on Android 12 (API 31, Riff 80/80) and Android 16 (API 36, Riff 81/81 and Riff+ 81/81) emulators, plus full Riff (2,384) and Riff+ (2,578) unit suites and the PR lane (`PASS_LOCAL` on both editions). Living Background, SF Pro player stats, and Wrapped were also verified on the owner's physical phone.
 - On the Android 11 (API 30) emulator, `SeekTimingDeviceTest#aDownloadedSongPlaysAgainAtOnceAfterEverySeek` failed in both editions and 3/3 standalone repeat runs on Riff (medians 502–541 ms vs 500 ms limit; `moving` always under 1,000 ms); `0.45.0` shows the same API 30 emulator timing result.
 - The Riff+ instrumentation lane was not run on API 31 (arm64-v8a release APKs of both `0.45.0` and `0.50.0` Riff+ also hit an x86_64 `libndk_translation` segfault on that emulator; ARM64 phones are unaffected, and x86_64 debug Riff+ passes on API 36).
 - Signed-in pages, landscape phone checks of the new full-screen player and review fixes, notification cover delay on that Android 12 phone, and approval of the 9 updated screenshots (`output/baselines-0.50.0/`) still need the owner's look.
