@@ -30,6 +30,7 @@ class SettingsStoreTest {
         chosenSoundMood="Work",savedSoundMoods=listOf(desktopSoundMoods.first().copy(name="Work")),
         homeMood=HomeMood("Focus","FEmusic_home","focus-params"),speedDialPins=listOf(ProviderHomeCard("Pinned","",null,browseId="VLpin",kind=CatalogKind.Playlist)),moodFiltersEnabled=false,
         showStatsForNerds=false,
+        livingBackdrop=false, animatedCovers=false, animatedCoversWifiOnly=true,
     )
 
     @Test fun olderSettingsMissingTheFieldsUseTheNewDefaults() {
@@ -44,7 +45,7 @@ class SettingsStoreTest {
     @Test fun roundTripKeepsEveryField() {
         val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
         fields.forEach { it.isAccessible = true }
-        assertEquals(55, fields.size, "a new setting needs a value here")
+        assertEquals(58, fields.size, "a new setting needs a value here")
         assertTrue(fields.none { it.get(DesktopSettings()) == it.get(changed) }, "the test value must change every field")
         assertEquals(changed, DesktopSettings.fromJson(changed.toJson()))
         val directory = folder.newFolder()

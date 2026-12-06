@@ -109,6 +109,10 @@ internal data class FullPlayerState(
     val showStatsForNerds: Boolean = true,
     val playerLyricLine: Boolean = true,
     val playerStats: Boolean = false,
+    /** T5.1/T5.2: the living backdrop and animated covers, from Settings → Look & feel / Downloads & data. */
+    val livingBackdrop: Boolean = true,
+    val animatedCovers: Boolean = true,
+    val animatedCoversWifiOnly: Boolean = false,
 )
 
 internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?, includeProjected: Boolean = false): FullPlayerState = FullPlayerState(
@@ -122,6 +126,9 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?, include
     showStatsForNerds = snapshot.showStatsForNerds,
     playerLyricLine = snapshot.playerLyricLine,
     playerStats = snapshot.playerStats,
+    livingBackdrop = snapshot.livingBackdrop,
+    animatedCovers = snapshot.animatedCovers,
+    animatedCoversWifiOnly = snapshot.animatedCoversWifiOnly,
 ).let { local ->
     val projected = if (includeProjected) snapshot.projectedPhoneOutput()?.takeIf { snapshot.playerPanel == PlayerPanel.Lyrics } else null
     val output = projected ?: snapshot.remotePhoneOutput() ?: return@let local
@@ -176,6 +183,27 @@ internal fun RiffFullPlayer(
     val blurredArtwork = preparedBackdrop?.blurred
     val edgeLight = preparedBackdrop?.edgeLightness ?: 0f
     val coverOpacity = rememberTrackArtworkOpacity(artwork)
+    // T5.1/T5.2: the animated cover is silent, 30 fps, and read in draw phase; the living wash follows its alpha so a
+    // full-bleed video frame stops the backdrop clock completely.
+    val animatedCover = rememberAnimatedCoverView(
+        state.track,
+        enabled = state.animatedCovers && state.remoteName == null && state.track.id.isNotBlank(),
+        wifiOnly = state.animatedCoversWifiOnly,
+        playing = state.playing,
+    )
+    val desktopHost = LocalDesktopHost.current
+    val livingPulse = rememberDesktopArtworkPulse(
+        active = state.livingBackdrop && state.playing,
+        bridge = desktopHost?.audioBridge,
+    )
+    val living = rememberLivingBackdropState(
+        enabled = state.livingBackdrop,
+        playing = state.playing,
+        videoAlpha = { animatedCover.alpha.value },
+        pulse = livingPulse,
+    )
+    val livingDeck = remember(state.track) { state.track.deckMesh }
+    LaunchedEffect(livingDeck) { living.setTargetAnchors(quadrantAnchors(livingDeck)) }
     val targetTone = state.track.dominantColor.readableTone()
     val toneState = animateColorAsState(
         targetTone,
@@ -235,7 +263,7 @@ internal fun RiffFullPlayer(
                 // open/close flight so Skia never re-records a full-window offscreen texture on every animation frame.
                 Box(if (settled) Modifier.matchParentSize().kyantBackdropSource(overlayBackdrop) else Modifier.matchParentSize()) {
                     val splitPx = squarePx.takeUnless { stacked }
-                    Box(Modifier.matchParentSize().playerUnifiedBackdrop(toneState, blurredArtwork, coverOpacity, splitPx, edgeLight, carry))
+                    Box(Modifier.matchParentSize().playerUnifiedBackdrop(toneState, blurredArtwork, coverOpacity, splitPx, edgeLight, carry, living))
                     // The square's final place, reported by an invisible spacer, for the morph's target and the fade.
                     Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
                         .size(squareSize, coverHeight).onGloballyPositioned { square = it.boundsInWindow() })
@@ -261,7 +289,8 @@ internal fun RiffFullPlayer(
                         .then(if (stacked) Modifier else Modifier.playerArtworkEdgeFade {
                             if (motion.reduced) 1f else motionRamp(carry(), 0.60f, 1f)
                         })
-                        .paintTrackArtwork(artwork, coverOpacity, targetTone))
+                        .paintTrackArtwork(artwork, coverOpacity, targetTone)
+                        .animatedCoverFrame(animatedCover.frame, animatedCover.alpha))
                 }
                 // Record the player's foreground (turntable, controls, lyrics, queue) into overlayBackdrop.page
                 // only when settled so glass popups opened over the full player refract both artwork and live UI.

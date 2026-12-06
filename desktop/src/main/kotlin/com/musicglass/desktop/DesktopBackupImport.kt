@@ -49,6 +49,29 @@ internal fun HostContext.importAndroidBackup(){
     }}
 }
 
+/**
+ * T2/T5.1: applies `episode_progress` device records to the local library. Every field is validated here as well as in
+ * the exporter, so a hand-made backup cannot store a negative position, an unbounded id or an unknown scope.
+ */
+internal fun HostContext.applyBackupEpisodeProgressRecords(records:List<BackupDeviceRecord>){
+    val store=library?.store?:return
+    val repo=EpisodeProgressRepository(store)
+    for(record in records){
+        if(record.type!="episode_progress")continue
+        val scope=runCatching{Scopes.validate(record.scope)}.getOrNull()?:continue
+        if(scope!=Scopes.LOCAL&&scope!=Scopes.GUEST&&!scope.startsWith("account_"))continue
+        val o=record.value
+        fun text(key:String)=(o[key] as? JsonPrimitive)?.takeIf{it.isString}?.content
+        val episode=text("episode")?.takeIf{it.length in 1..32768}?:continue
+        val show=text("show")?.takeIf{it.length in 1..32768}
+        val position=(o["position"] as? JsonPrimitive)?.longOrNull?.coerceAtLeast(0L)?:continue
+        val duration=(o["duration"] as? JsonPrimitive)?.longOrNull?.coerceAtLeast(0L)?:continue
+        val completed=(o["completed"] as? JsonPrimitive)?.booleanOrNull?:false
+        val updated=(o["updated"] as? JsonPrimitive)?.longOrNull?.coerceAtLeast(0L)?:System.currentTimeMillis()
+        runCatching{repo.save(EpisodeProgressRecord(scope,episode,show,position,duration,completed,updated))}
+    }
+}
+
 internal fun HostContext.applyBackupDeviceRecords(records:List<BackupDeviceRecord>){
     val old=DesktopSettings.from(snapshot)
     val fields=old.toJson().toMutableMap();var eq=old.equalizer
@@ -61,6 +84,11 @@ internal fun HostContext.applyBackupDeviceRecords(records:List<BackupDeviceRecor
         "setting"->{
             val name=(record.value["k"] as JsonPrimitive).content
             val raw=record.value["v"] as JsonPrimitive
+            // T5.1: the living backdrop travels as its own setting; Android has no equivalent field to validate it.
+            if(name==LIVING_BACKDROP_BACKUP_SETTING){
+                if(!raw.isString)raw.booleanOrNull?.let{fields["livingBackdrop"]=JsonPrimitive(it)}
+                continue
+            }
             val value=AndroidBackupSettings.value(name,raw)?:continue
             when(val field=AndroidBackupSettings.field(name)){
                 "historyEnabled"->privacy=privacy.copy(saveHistory=value.boolean)
@@ -102,7 +130,10 @@ internal fun HostContext.applyBackupDeviceRecords(records:List<BackupDeviceRecor
         }
     }
     if (hiddenImports.isNotEmpty()) { notInterested.addAll(hiddenImports); mutableState.value = snapshot.copy(notInterestedEntries = notInterested.entries()) }
+    // T2/T5.1: podcast episode progress (position, duration, completed) round-trips as its own device record type.
+    applyBackupEpisodeProgressRecords(records)
     val next=DesktopSettings.fromJson(JsonObject(fields)).copy(equalizer=eq,eqPreset=eq.preset,speedDialPins=pins)
+    if(old.livingBackdrop!=next.livingBackdrop)handle(DesktopCommand.SetLivingBackdrop(next.livingBackdrop))
     if(old.reducedMotion!=next.reducedMotion)handle(DesktopCommand.SetReducedMotion(next.reducedMotion))
     if(old.glassQuality!=next.glassQuality)handle(DesktopCommand.SetGlassQuality(next.glassQuality))
     if(old.volumeBoost!=next.volumeBoost)handle(DesktopCommand.SetVolumeBoost(next.volumeBoost))

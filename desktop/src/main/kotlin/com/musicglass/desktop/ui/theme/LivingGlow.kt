@@ -1,15 +1,8 @@
 package com.musicglass.desktop
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -170,6 +163,28 @@ internal fun glowFor(now: LocalDateTime, artworkTone: Color?, mood: String?, pau
     return readableGlow(palette.copy(accent = accent), alpha)
 }
 
+/**
+ * UI-10: one quantized frame of a glow transition. [elapsedMs] is floored to [tickMs] before it is applied, so a
+ * ten-minute palette drift updates once a second instead of on every display frame; the shell's cached brushes then
+ * rebuild once a second rather than once a frame (~22 Mpx of overdraw per frame before this).
+ */
+internal fun glowDriftSample(from: LivingGlow, to: LivingGlow, elapsedMs: Long, durationMs: Long = 600_000L,
+    tickMs: Long = 1_000L): LivingGlow {
+    val safeTick = tickMs.coerceAtLeast(1L)
+    val quantized = (elapsedMs.coerceAtLeast(0L) / safeTick) * safeTick
+    val t = (quantized.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+    val eased = t * t * (3f - 2f * t)
+    return LivingGlow(
+        palette = AmbientPalette(
+            lerp(from.palette.top, to.palette.top, eased),
+            lerp(from.palette.middle, to.palette.middle, eased),
+            lerp(from.palette.accent, to.palette.accent, eased),
+        ),
+        alpha = from.alpha + (to.alpha - from.alpha) * eased,
+        source = to.source,
+    )
+}
+
 /** The clock the glow reads; the gallery pins it, the app ticks every minute as the phone does. */
 @Composable
 internal fun rememberLivingGlow(track: SongItem, mood: String?, pausedFor: Duration, quality: GlassQuality,
@@ -186,24 +201,25 @@ internal fun rememberLivingGlow(track: SongItem, mood: String?, pausedFor: Durat
     }
     val tone = track.dominantColor.takeIf { track.id.isNotBlank() }
     val target = glowFor(now ?: clock, tone, mood, pausedFor, quality)
-    // A band change drifts over ten minutes; everything else takes the ambient time, and reduced motion snaps.
-    val band = glowBand((now ?: clock).hour)
-    var lastBand by remember { mutableStateOf(band) }
-    val drifting = band != lastBand
-    val spec = when {
-        motion.reduced -> snap<Color>()
-        drifting -> tween(600_000, easing = LinearEasing) // motion: ambient drift
-        else -> GlassMotion.timed(GlassMotion.ambientMs, motion)
+    // UI-10: one state carries both the calm cover change and the ten-minute band drift. A palette change ticks once a
+    // second; a cover tint or the pause dimming takes the ambient time at ~30 fps; reduced motion snaps.
+    val shown = remember { mutableStateOf(target) }
+    LaunchedEffect(target, motion.reduced) {
+        if (motion.reduced) { shown.value = target; return@LaunchedEffect }
+        val from = shown.value
+        if (from == target) return@LaunchedEffect
+        val drifting = from.source != target.source
+        val duration = if (drifting) 600_000L else GlassMotion.ambientMs.toLong()
+        val step = if (drifting) 1_000L else 33L
+        val start = System.nanoTime()
+        while (true) {
+            val elapsed = (System.nanoTime() - start) / 1_000_000L
+            shown.value = glowDriftSample(from, target, elapsed, duration, step)
+            if (elapsed >= duration) break
+            delay(step)
+        }
     }
-    val top = androidx.compose.animation.animateColorAsState(target.palette.top, spec, label = "glow top")
-    val middle = androidx.compose.animation.animateColorAsState(target.palette.middle, spec, label = "glow middle")
-    val accent = androidx.compose.animation.animateColorAsState(target.palette.accent, spec, label = "glow accent")
-    val alpha = animateFloatAsState(target.alpha, GlassMotion.timed(GlassMotion.ambientMs, motion), label = "glow alpha")
-    // The drift's own spec already animates the change; the band is marked seen so the next minute uses the calm spec.
-    LaunchedEffect(band) { lastBand = band }
-    return remember(top, middle, accent, alpha) {
-        derivedStateOf { LivingGlow(AmbientPalette(top.value, middle.value, accent.value), alpha.value) }
-    }
+    return shown
 }
 
 /** How long playback has been paused, for the 60 % dimming; zero while it plays. */

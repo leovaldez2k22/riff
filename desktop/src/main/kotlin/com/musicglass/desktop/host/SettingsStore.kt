@@ -91,6 +91,11 @@ internal data class DesktopSettings(
     val savedSoundMoods:List<DesktopSoundMood> = emptyList(),
     val chosenSoundMood:String?=null,
     val showStatsForNerds:Boolean=true,
+    /** T5.1: the living player backdrop (0.50.0 Phase 3.1); no network, reads Riff's own post-EQ audio. */
+    val livingBackdrop:Boolean=true,
+    /** T5.2 (`G1=A1`, `G3`): looping Apple Music/TIDAL covers; excluded from every portable backup. */
+    val animatedCovers:Boolean=true,
+    val animatedCoversWifiOnly:Boolean=false,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("savedSoundMoods",encodeSoundMoods(savedSoundMoods));put("chosenSoundMood",chosenSoundMood);put("showStatsForNerds",showStatsForNerds)
@@ -101,6 +106,7 @@ internal data class DesktopSettings(
         put("unmeteredQuality",unmeteredQuality.key);put("meteredQuality",meteredQuality.key);put("dataSaver",dataSaver);put("cacheSizeBytes",cacheSizeBytes);put("skipAllSilence",skipAllSilence);put("skipEndSilence",skipEndSilence);put("blendMode",blendMode.wire);put("blendLengthMs",blendLengthMs);put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
         put("volumeBoost", volumeBoost);put("boostPercent",boostPercent); put("normalize", normalizationEnabled); put("episodeRate", episodePlaybackRate)
         put("searchSuggestions", searchSuggestionsEnabled); put("lyricsRomanMode", lyricsRomanMode.name)
+        put("livingBackdrop", livingBackdrop); put("animatedCovers", animatedCovers); put("animatedCoversWifiOnly", animatedCoversWifiOnly)
     }
 
     companion object {
@@ -164,6 +170,9 @@ internal data class DesktopSettings(
                 episodePlaybackRate = field("episodeRate") { it.floatOrNull?.let(::checkedPlaybackRate) } ?: d.episodePlaybackRate,
                 searchSuggestionsEnabled = field("searchSuggestions") { it.booleanOrNull } ?: d.searchSuggestionsEnabled,
                 lyricsRomanMode = field("lyricsRomanMode") { p -> LyricsRomanMode.entries.firstOrNull { it.name == p.contentOrNull } } ?: d.lyricsRomanMode,
+                livingBackdrop = field("livingBackdrop") { it.booleanOrNull } ?: d.livingBackdrop,
+                animatedCovers = field("animatedCovers") { it.booleanOrNull } ?: d.animatedCovers,
+                animatedCoversWifiOnly = field("animatedCoversWifiOnly") { it.booleanOrNull } ?: d.animatedCoversWifiOnly,
             )
         }
 
@@ -181,6 +190,8 @@ internal data class DesktopSettings(
             volumeBoost = snapshot.volumeBoost,boostPercent=snapshot.boostPercent, normalizationEnabled = snapshot.normalizationEnabled,
             episodePlaybackRate = snapshot.episodePlaybackRate, searchSuggestionsEnabled = snapshot.searchSuggestionsEnabled,
             lyricsRomanMode = snapshot.lyricsRomanMode,
+            livingBackdrop = snapshot.livingBackdrop, animatedCovers = snapshot.animatedCovers,
+            animatedCoversWifiOnly = snapshot.animatedCoversWifiOnly,
         )
     }
 }
@@ -199,6 +210,8 @@ internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
     equalizerConfig = settings.equalizer, eqPreset = settings.eqPreset, volumeBoost = settings.volumeBoost,boostPercent=settings.boostPercent,
     normalizationEnabled = settings.normalizationEnabled, episodePlaybackRate = settings.episodePlaybackRate,
     searchSuggestionsEnabled = settings.searchSuggestionsEnabled, lyricsRomanMode = settings.lyricsRomanMode,
+    livingBackdrop = settings.livingBackdrop, animatedCovers = settings.animatedCovers,
+    animatedCoversWifiOnly = settings.animatedCoversWifiOnly,
 )
 
 /** What [SettingsStore.load] found on disk. */

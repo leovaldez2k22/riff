@@ -42,6 +42,11 @@ internal sealed interface DesktopCommand {
     data class SoundsLikeThis(val track:SongItem):Shell
     data class SaveClip(val track:SongItem,val destination:File,val cut:ClipCut?=null,val fade:Boolean=false):Shell
     data class SetShellBackground(val key:String):Shell
+    /** T5.1: the living player backdrop. Handled by [HostContext] so its settings survive like a Shell command's. */
+    data class SetLivingBackdrop(val enabled:Boolean):DesktopCommand
+    /** T5.2: animated covers and their Wi-Fi-only policy; deliberately excluded from every portable backup. */
+    data class SetAnimatedCovers(val enabled:Boolean):DesktopCommand
+    data class SetAnimatedCoversWifiOnly(val enabled:Boolean):DesktopCommand
     data class SetRoute(val route: WorkspaceRoute) : Shell
     data class SetRemoteTarget(val peerId: String?) : Shell
     data class OpenRemotePlayer(val peerId: String, val panel: PlayerPanel = PlayerPanel.Controls) : Shell
@@ -255,7 +260,13 @@ internal data class HostSnapshot(
     val nightMode: String = com.musicglass.desktop.audio.NightModePreset.Off.key,
     val vocalClarity: String = com.musicglass.desktop.audio.VocalClarityLevel.Off.key,
     val spatialAudioEnabled: Boolean = false,
-    val shellBackground: String = ShellBackground.Wash.key,
+    /** Owner decision (0.50.0): a new install starts on the dark glow; saved files keep their own choice. */
+    val shellBackground: String = ShellBackground.Glow.key,
+    /** T5.1: the living player backdrop (0.50.0 Phase 3.1). */
+    val livingBackdrop: Boolean = true,
+    /** T5.2 (`G1=A1`, `G3`): looping covers; excluded from portable backup by construction. */
+    val animatedCovers: Boolean = true,
+    val animatedCoversWifiOnly: Boolean = false,
     val scrobbling:ScrobblingState=ScrobblingState(),
     val accountState:AccountState=AccountState.SignedOut,
     val accountToken:AccountToken?=null,

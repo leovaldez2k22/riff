@@ -49,11 +49,14 @@ internal fun StorageSettingsCard(
     onClearArtwork: () -> Unit = { File(dataRoot, "cover-art").listFiles()?.forEach { if (it.isFile) it.delete() } },
     onClearSing: () -> Unit = {},
     onNotice: (String) -> Unit = {},
+    // T5.2: the animated-cover media and URL index, a sibling of audio-cache under the same data root.
+    onClearAnimated: () -> Unit = { DesktopAnimatedArtwork.clearFor(File(dataRoot, ANIMATED_ARTWORK_DIR)) },
 ) {
     val scope = rememberCoroutineScope()
     val cacheStore = remember(dataRoot) { DesktopCacheStore(File(dataRoot, "audio-cache/verified-blocks")) }
     var refresh by remember { mutableIntStateOf(0) }
     var sizes by remember { mutableStateOf<DesktopStorageSizes?>(null) }
+    var animatedBytes by remember { mutableStateOf(0L) }
     var unplayedFreed by remember { mutableStateOf<Map<Int, Long>>(emptyMap()) }
     var maxAgeDays by remember { mutableIntStateOf(cacheStore.maxAgeDays()) }
     var confirmClear by remember { mutableStateOf<String?>(null) }
@@ -64,19 +67,21 @@ internal fun StorageSettingsCard(
         val measured = withContext(Dispatchers.IO) {
             val s = measureDesktopStorage(dataRoot, downloadCount, downloadBytes)
             val freed = manualClearSizes(cacheStore.entries(), System.currentTimeMillis())
-            s to freed
+            val animated = AnimatedArtworkCache(File(dataRoot, ANIMATED_ARTWORK_DIR)).usedBytes()
+            Triple(s, freed, animated)
         }
         sizes = measured.first
         unplayedFreed = measured.second
+        animatedBytes = measured.third
     }
 
     val s = sizes
     val downloadsB = s?.downloadsBytes ?: 0L
     val cacheB = s?.cacheBytes ?: 0L
-    val extrasB = (s?.artworkBytes ?: 0L) + (s?.lyricsBytes ?: 0L) + (s?.singBytes ?: 0L)
+    val extrasB = (s?.artworkBytes ?: 0L) + (s?.lyricsBytes ?: 0L) + (s?.singBytes ?: 0L) + animatedBytes
     val otherB = s?.otherBytes ?: 0L
     val totalB = downloadsB + cacheB + extrasB + otherB
-    val clearableCacheB = cacheB + (s?.artworkBytes ?: 0L) + (s?.lyricsBytes ?: 0L)
+    val clearableCacheB = cacheB + (s?.artworkBytes ?: 0L) + (s?.lyricsBytes ?: 0L) + animatedBytes
 
     fun runClear(kind: String) {
         scope.launch {
@@ -86,10 +91,12 @@ internal fun StorageSettingsCard(
                         cacheStore.clearAll()
                         File(dataRoot, "lyrics").listFiles()?.forEach { it.deleteRecursively() }
                         onClearArtwork()
+                        onClearAnimated()
                     }
                     "cache" -> cacheStore.clearAll()
                     "lyrics" -> File(dataRoot, "lyrics").listFiles()?.forEach { it.deleteRecursively() }
                     "artwork" -> onClearArtwork()
+                    "animated" -> onClearAnimated()
                 }
             }
             confirmClear = null
@@ -98,6 +105,7 @@ internal fun StorageSettingsCard(
                 "all" -> "All cache cleared. Downloads kept."
                 "cache" -> "Playback cache cleared. Downloads kept."
                 "lyrics" -> "Lyrics cache cleared."
+                "animated" -> "Animated covers cleared."
                 else -> "Artwork cache cleared."
             }
             statusNotice = msg
@@ -187,6 +195,23 @@ internal fun StorageSettingsCard(
                     prompt = "Remove cached artwork (${formatStorageSize(s?.artworkBytes ?: 0L)})?",
                     confirmLabel = "Confirm clear",
                     onConfirm = { runClear("artwork") },
+                    onCancel = { confirmClear = null },
+                )
+            }
+
+            StorageRow(
+                dot = RiffStorageCard.extras,
+                label = "Animated covers",
+                detail = formatStorageSize(animatedBytes),
+                actionLabel = "Clear",
+                actionEnabled = animatedBytes > 0L,
+                onAction = { confirmClear = if (confirmClear == "animated") null else "animated"; chosenUnplayedDays = null },
+            )
+            if (confirmClear == "animated") {
+                InlineConfirmBanner(
+                    prompt = "Remove cached animated covers and their lookup index (${formatStorageSize(animatedBytes)})? Downloads are kept.",
+                    confirmLabel = "Confirm clear",
+                    onConfirm = { runClear("animated") },
                     onCancel = { confirmClear = null },
                 )
             }

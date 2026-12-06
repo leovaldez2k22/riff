@@ -95,6 +95,9 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                         MotionPace.entries.indexOf(motionPaceFrom(state.motionPace)),{dispatch(DesktopCommand.SetMotionPace(MotionPace.entries[it].key))},"motion_pace")
                                     Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffSettingsStudio.rowDivider))
                                     RiffSwitchRow("Show visualizer",state.visualizerShown,{dispatch(DesktopCommand.SetVisualizerShown(it))})
+                                    // T5.1: a segmented control, not a switch, so the Appearance card keeps its four switches.
+                                    RiffSegmentedRow("Living player background",listOf("On","Off"),if(state.livingBackdrop)0 else 1,
+                                        {dispatch(DesktopCommand.SetLivingBackdrop(it==0))},"settings_living_backdrop")
                                     RiffSwitchRow("Mood filters",state.moodFiltersEnabled,{dispatch(DesktopCommand.SetMoodFilters(it))})
                                     Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffSettingsStudio.rowDivider))
                                     RiffText("App icon",style=RiffText.rowTitle)
@@ -187,6 +190,13 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                 onClearSing={dispatch(DesktopCommand.OpenSing)},
                             )
                         }
+                        // T5.2: animated covers are a download/data policy and stay out of every portable backup.
+                        wideItem{SettingsCard("Animated covers") {
+                            RiffSwitchRow("Animated covers",state.animatedCovers,{dispatch(DesktopCommand.SetAnimatedCovers(it))})
+                            if(state.animatedCovers)RiffSwitchRow("Animated covers on Wi-Fi only",state.animatedCoversWifiOnly,{dispatch(DesktopCommand.SetAnimatedCoversWifiOnly(it))})
+                            RiffText("Looping sleeves from Apple Music and TIDAL, fetched without cookies after a 350 ms settle wait. Cached up to 150 MB; not included in backups.",
+                                style=RiffText.subtitle,color=RiffColors.muted,maxLines=3)
+                        }}
                         wideItem{StudioPair(
                             left={
                                 SettingsCard("Offline & backup",Modifier.fillMaxHeight()) {

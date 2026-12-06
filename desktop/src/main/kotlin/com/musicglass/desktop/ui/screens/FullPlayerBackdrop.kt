@@ -158,6 +158,7 @@ internal fun Modifier.playerUnifiedBackdrop(
     splitPx: Float?,
     light: Float,
     alphaProvider: () -> Float,
+    living: LivingBackdropState? = null,
 ): Modifier = drawWithCache {
     val width = size.width.roundToInt()
     val height = size.height.roundToInt()
@@ -193,8 +194,39 @@ internal fun Modifier.playerUnifiedBackdrop(
             }
         }
         if (artAlpha > 0.001f) {
+            // T5.1: the living wash sits over the static blur and under the legibility scrim, one draw pass per frame.
+            living?.let { drawLivingBackdrop(it, artAlpha) }
             drawRect(scrim, alpha = artAlpha)
         }
+    }
+}
+
+/**
+ * T5.2: the animated cover's decoded frame over the hero artwork, centre-cropped to the slot. The frame state and its
+ * alpha are read in draw phase only, so a 30 fps cover never recomposes the player.
+ */
+internal fun Modifier.animatedCoverFrame(frame: State<ImageBitmap?>, alpha: State<Float>): Modifier = drawWithCache {
+    val width = size.width.roundToInt().coerceAtLeast(1)
+    val height = size.height.roundToInt().coerceAtLeast(1)
+    onDrawBehind {
+        val image = frame.value ?: return@onDrawBehind
+        val a = alpha.value
+        if (a <= 0.001f) return@onDrawBehind
+        val srcRatio = image.width.toFloat() / image.height.toFloat().coerceAtLeast(1f)
+        val dstRatio = width.toFloat() / height.toFloat()
+        val cropWidth: Int
+        val cropHeight: Int
+        if (srcRatio > dstRatio) {
+            cropHeight = image.height
+            cropWidth = (image.height * dstRatio).roundToInt().coerceIn(1, image.width)
+        } else {
+            cropWidth = image.width
+            cropHeight = (image.width / dstRatio).roundToInt().coerceIn(1, image.height)
+        }
+        val srcX = (image.width - cropWidth) / 2
+        val srcY = (image.height - cropHeight) / 2
+        drawImage(image, srcOffset = IntOffset(srcX, srcY), srcSize = IntSize(cropWidth, cropHeight),
+            dstSize = IntSize(width, height), alpha = a, filterQuality = FilterQuality.Medium)
     }
 }
 
