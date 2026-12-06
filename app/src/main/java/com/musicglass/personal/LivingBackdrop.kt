@@ -36,8 +36,8 @@ import kotlin.math.sin
 
 internal const val LIVING_BACKDROP_FRAME_MS = 33L
 internal const val LIVING_BACKDROP_ALPHA = .92f
-/** How long the wash takes to travel from the last cover's palette to the new one (the artwork palette's fade, 520 ms). */
-internal const val LIVING_ANCHOR_FADE_MS = 520L
+/** How long the wash takes to travel from the last cover's palette to the new one (the artwork palette's fade). */
+internal val LIVING_ANCHOR_FADE_MS = GlassMotion.artworkMs.toLong()
 
 /**
  * Eases [from] toward [to] into [out], per channel. Used while the wash changes cover so the palette never jumps;
