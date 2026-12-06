@@ -22,8 +22,9 @@ import org.robolectric.annotation.Config
  * Phase F focused tests:
  * - 7.1: Song length and YouTube public play counts on album and playlist pages.
  * - 2.2: All text styles scaled by 0.88 across DesignTokens, PageTokens, and GlassTypography.
- * - 1.6: Wrapped plays a different top song (30-45 s audio-only clip) per category without counting as a play,
- *        falls back to WebAudio on failure/offline, and stops on hold-pause (1.4), Share (1.5), and leave.
+ * - 1.6: Wrapped holds one top song across a run of scenes (30-45 s audio-only clip) without counting as a play,
+ *        crossfades at the next change, falls back to WebAudio only while no song plays, and fades on hold-pause
+ *        (1.4), Share (1.5) and leave.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w393dp-h873dp")
@@ -169,7 +170,7 @@ class PhaseFEverywhereTest {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Test fun soundtrackPlaysDifferentSongPerCategoryFallsBackAndStopsOnPauseShareLeave() = runTest {
+    @Test fun soundtrackHoldsThroughRunsCrossfadesAndStopsOnPauseShareLeave() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val events = mutableListOf<String>()
         var failResolve = false
@@ -177,16 +178,20 @@ class PhaseFEverywhereTest {
             override fun play(stream: ProviderStream, startMs: Long, endMs: Long, onError: () -> Unit) {
                 events += "play:${stream.sourceVideoId}:${endMs - startMs}"
             }
+            override fun preload(stream: ProviderStream, startMs: Long, endMs: Long, onError: () -> Unit) {
+                events += "preload:${stream.sourceVideoId}"
+            }
             override fun pause() { events += "pause" }
             override fun resume() { events += "resume" }
             override fun stop() { events += "stop" }
             override fun release() { events += "release" }
         }
         val externalFlags = mutableListOf<Boolean>()
+        val keys = listOf("vid00000001", "vid00000002", "vid00000003").map { "yt:$it" }
         val controller = ToyboxSoundtrackController(
             scope = this,
             io = dispatcher,
-            categorySongs = mapOf("open" to "vid00000002", "min" to "vid00000003", "song" to "vid00000001"),
+            songKeys = keys,
             resolveAudio = { id ->
                 if (failResolve) Result.failure(IllegalStateException("offline"))
                 else Result.success(ProviderStream("https://example.invalid/$id.m4a", emptyMap(), "audio/mp4", sourceVideoId = id, durationMs = 200_000L))
@@ -196,31 +201,41 @@ class PhaseFEverywhereTest {
         )
 
         controller.onSoundEnabled(true)
-        controller.onSceneCategory("open")
+        controller.onSceneList(listOf("open", "min", "quirk", "song", "art", "who", "true", "card", "gift"))
+        controller.onScene("0|open")
         advanceUntilIdle()
+        // The story opens on the second song, held through the next scene.
         assertTrue(events.any { it.startsWith("play:vid00000002:") })
         assertEquals(true, externalFlags.last())
+        val firstPlays = events.count { it.startsWith("play:") }
+        controller.onScene("1|min")
+        advanceUntilIdle()
+        assertEquals("a run of scenes keeps its song", firstPlays, events.count { it.startsWith("play:") })
 
-        // Moving to a different category switches to a different song!
-        controller.onSceneCategory("song")
+        // The scene before the #1 song buffers it; the song scene plays it without another resolve.
+        controller.onScene("2|quirk")
+        advanceUntilIdle()
+        assertTrue(events.any { it.startsWith("preload:vid00000001") })
+        controller.onScene("3|song")
         advanceUntilIdle()
         assertTrue(events.any { it.startsWith("play:vid00000001:") })
 
-        // Hold-pause (1.4) pauses audio; release resumes audio.
+        // Hold-pause (1.4) fades and returns; Share (1.5) dips out and comes back.
         controller.onHoldPaused(true)
         assertEquals("pause", events.last())
         controller.onHoldPaused(false)
         assertEquals("resume", events.last())
-
-        // Share (1.5) stops audio.
         controller.onShareStarted()
-        assertEquals("stop", events.last())
+        assertEquals("pause", events.last())
+        controller.onShareFinished()
+        assertEquals("resume", events.last())
 
-        // Offline / failure falls back to Toybox WebAudio.
+        // Offline on a change keeps the song already playing rather than falling back to the page's loop.
         failResolve = true
-        controller.onSceneCategory("min")
+        controller.onScene("6|true")
         advanceUntilIdle()
-        assertEquals(false, externalFlags.last())
+        assertEquals(true, externalFlags.last())
+        assertFalse("no fallback tune while a song plays", events.contains("stop"))
 
         // Leave releases engine cleanly.
         controller.release()
