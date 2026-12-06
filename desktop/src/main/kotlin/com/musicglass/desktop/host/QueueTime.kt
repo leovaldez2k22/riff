@@ -35,3 +35,83 @@ internal fun queueTimeLeftLabel(left:QueueTimeLeft):String {
     val time=if(left.approximate)"About $length left" else "$length left"
     return if(left.autoplay)"$time · autoplay on" else time
 }
+
+/**
+ * T6.1, ported from the phone's `QueueTime.kt`: when each of the songs [after] the one playing starts, if that one ends
+ * at [endsAt]. Times follow the playback speed. After a song without a length nothing is known, so nothing is said.
+ */
+internal fun queueStartTimes(after:List<QueueEntry>,endsAt:Long?,speed:Float):List<Long?> {
+    var at=endsAt
+    return after.map { entry ->
+        val starts=at
+        at=at?.let { time -> entry.song.durationMs.takeIf{it>0}?.let { time+(it/speed.coerceAtLeast(.1f)).toLong() } }
+        starts
+    }
+}
+
+/**
+ * T6.1: when the queue is over - only with every length known, nothing repeating and autoplay adding nothing.
+ * Null says the queue has no honest end, so the footer shows what is left instead.
+ */
+internal fun queueEndsAt(after:List<QueueEntry>,endsAt:Long?,speed:Float,repeats:Boolean):Long? =
+    if(repeats||endsAt==null||after.any{it.automatic||it.song.durationMs<=0})null
+    else endsAt+(after.sumOf{it.song.durationMs}/speed.coerceAtLeast(.1f)).toLong()
+
+/**
+ * T6.1: the song playing ends at this wall-clock time. Null while paused, with repeat-one (there is no next song) or
+ * when its length is not known, which is exactly when start times must stay hidden.
+ */
+internal fun queuePlaybackEndsAt(isPlaying:Boolean,repeatOne:Boolean,durationMs:Long,positionMs:Long,
+    nowMs:Long,speed:Float):Long? {
+    if(!isPlaying||repeatOne||durationMs<=0||positionMs<0)return null
+    val remaining=(durationMs-positionMs).coerceAtLeast(0L)
+    return nowMs+(remaining/speed.coerceAtLeast(.1f)).toLong()
+}
+
+/** "in 4 min" for the song after this one; null when its start is not known. */
+internal fun queueInLabel(startMs:Long?,nowMs:Long):String? {
+    if(startMs==null)return null
+    val minutes=((startMs-nowMs+30_000)/60_000).toInt()
+    return when {
+        minutes<=0->"in a moment"
+        minutes==1->"in 1 min"
+        else->"in $minutes min"
+    }
+}
+
+/** "Ends at 22:14", or "Autoplay on" while the queue keeps growing; null when neither can be said. */
+internal fun queueEndsAtLabel(endsAt:Long?,autoplay:Boolean,clock:(Long)->String):String? = when {
+    endsAt!=null->"Ends at ${clock(endsAt)}"
+    autoplay->"Autoplay on"
+    else->null
+}
+
+/** A wall-clock time for a queue row's start, in the machine's own 24-hour format. */
+internal fun queueClockLabel(epochMs:Long):String =
+    java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(java.util.Date(epochMs))
+
+/**
+ * T6.1, ported from the phone: the cover's side by how many songs away it plays - the sooner, the larger.
+ * 0 is the song playing (shown in the player); played songs are small.
+ */
+internal fun queueCoverDp(away:Int):Int = when(away) {
+    0->156
+    1->112
+    2->88
+    3->72
+    else->60
+}
+
+/**
+ * T6.1: where the "Autoplay" heading goes in [rows]: before the first song the queue's own autoplay added. The song
+ * being dragged ([held], a place in [rows]) counts as the song above it does while it has not moved, so the heading
+ * stays where it is until it is passed. [current] is the row of the song playing when it is part of [rows], or -1.
+ */
+internal fun queueAutoplayAt(rows:List<QueueEntry>,current:Int=-1,held:Int=-1,heldStays:Boolean=false):Int? =
+    (current+1 until rows.size).firstOrNull { index ->
+        if(index==held)(heldStays&&rows[index].automatic)||index-1>current&&rows[index-1].automatic
+        else rows[index].automatic
+    }
+
+/** T6.1: how many songs ahead of the one playing a queue row sits, for its progressive size. */
+internal fun queueRowAway(queueIndex:Int,currentIndex:Int):Int=queueIndex-currentIndex
