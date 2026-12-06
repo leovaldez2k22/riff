@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -321,14 +322,14 @@ private val DeckScrimBrush = Brush.verticalGradient(
 private fun DrawScope.drawBackdropScrims(outgoing: PlayerBackdropImages?, incoming: PlayerBackdropImages?,
     progress: Float, queue: Float, alpha: Float) {
     val seam = size.height * BACKDROP_SEAM
-    drawRect(SeamScrimBrush, topLeft = Offset(0f, seam), size = Size(size.width, size.height - seam), alpha = alpha)
+    // A shared brush is sized to the rect but drawn in panel coordinates, so move the origin to the rect's top first.
+    translate(top = seam) { drawRect(SeamScrimBrush, size = Size(size.width, size.height - seam), alpha = alpha) }
     // Under the art, which stays as it is: only what it fades into gets darker.
     val deckScrim = mixScrim(outgoing, incoming, progress) { it.deckScrim } * (1f - queue) * alpha
     if (deckScrim > 0f) {
         val top = size.height * BACKDROP_SCRIM_TOP
         val bottom = size.height * BACKDROP_SCRIM_BOTTOM
-        drawRect(DeckScrimBrush, topLeft = Offset(0f, top),
-            size = Size(size.width, (bottom - top).coerceAtLeast(1f)), alpha = deckScrim)
+        translate(top = top) { drawRect(DeckScrimBrush, size = Size(size.width, (bottom - top).coerceAtLeast(1f)), alpha = deckScrim) }
         // The gradient's last stop is black; it clamps over the rest of the deck as it always has.
         if (bottom < size.height) drawRect(Color.Black, topLeft = Offset(0f, bottom),
             size = Size(size.width, size.height - bottom), alpha = deckScrim)
