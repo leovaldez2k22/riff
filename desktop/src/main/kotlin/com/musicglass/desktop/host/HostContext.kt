@@ -395,6 +395,11 @@ internal class HostContext(
     init {
         mutableState.value=snapshot.copy(accountState=accounts.state.value,accountToken=accounts.token.value,musicSignIn=accountRuntime.state.value)
         enqueue {
+            // T5.2: catch up the 04:00 animated-cover prune at start, but only for the real data root; a test host's
+            // temporary folder must never touch the owner's cache (and never needs this maintenance).
+            if (enableDataLayer && runCatching { directory.canonicalFile == DesktopPaths.root.canonicalFile }.getOrDefault(false)) {
+                scope.launch(Dispatchers.IO) { runCatching { DesktopAnimatedArtwork.pruneIfDue() } }
+            }
             // DESK-HOST-01: start-up used to finish only at the `initialized` line below. A throw before it (a corrupt
             // session file, an unwritable folder, one settings field of the wrong shape) left the app open and
             // permanently uninitialised, refusing every command for the life of the process. Open the shell anyway and
@@ -1509,6 +1514,11 @@ internal class HostContext(
     internal fun handle(command: DesktopCommand, routeToPhone: Boolean = true) {
         if(snapshot.initialized&&snapshot.neverPlayScope!=accounts.token.value.scope)refreshNeverPlay()
         if (!snapshot.running) return
+        // T5.2: removing a saved account or confirming sign-out deletes that device's animated covers too. The host's
+        // own directory is used, so tests on a temporary root never touch the real cache.
+        if (command is DesktopCommand.ConfirmSignOut || command is DesktopCommand.RemoveSavedAccount) {
+            scope.launch(Dispatchers.IO) { DesktopAnimatedArtwork.clearFor(File(directory, ANIMATED_ARTWORK_DIR)) }
+        }
         if (routeToPhone && sendPlayerCommandToPhone(command)) return
         if (command is DesktopCommand.ApplySyncHandoff || command is DesktopCommand.SetOutputDevice ||
             (!routeToPhone && (command == DesktopCommand.SetPlaying(true) || command is DesktopCommand.PlayCollection))) {
@@ -1518,6 +1528,9 @@ internal class HostContext(
         if(command is DesktopCommand.SetPlaying||command==DesktopCommand.TogglePlayPause||command==DesktopCommand.NextTrack||command==DesktopCommand.PreviousTrack||command is DesktopCommand.PlayTrack||command is DesktopCommand.PlayCollection||command is DesktopCommand.PlayPlaylist||command is DesktopCommand.PlayQueueEntry)outputResume.cancel()
         if(command is DesktopCommand.SetOutputDevice){outputResume.reset();invalidateOutputWatch()}
         when (command) {
+            is DesktopCommand.SetLivingBackdrop -> mutableState.value = snapshot.copy(livingBackdrop = command.enabled)
+            is DesktopCommand.SetAnimatedCovers -> mutableState.value = snapshot.copy(animatedCovers = command.enabled)
+            is DesktopCommand.SetAnimatedCoversWifiOnly -> mutableState.value = snapshot.copy(animatedCoversWifiOnly = command.enabled)
             is DesktopCommand.Playback -> playback.handle(command)
             is DesktopCommand.Queue -> queue.handle(command)
             is DesktopCommand.Library -> libraryCommands.handle(command)
@@ -1700,6 +1713,7 @@ internal class HostContext(
             put("recentSearches",JsonObject(value.recentSearches.mapValues{JsonArray(it.value.map(::JsonPrimitive))}))
             put("lyricsTranslation",value.lyricsTranslation);put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
             put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());value.headphoneProfile?.let{put("headphoneProfile",it.toJson())};put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("blendMode",value.blendMode.wire);put("blendLengthMs",value.blendLengthMs);put("skipAllSilence",value.skipAllSilence);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
+            put("livingBackdrop",value.livingBackdrop);put("animatedCovers",value.animatedCovers);put("animatedCoversWifiOnly",value.animatedCoversWifiOnly)
         }
         val settingsText=settings.toString()
         val position=SavedPosition(value.queueRevision,value.currentEntryId,value.playbackPositionMs,value.secondaryEntryId,value.secondaryPositionMs,value.presentation?.entryId,value.presentation?.secondary==true)
@@ -1752,6 +1766,9 @@ internal class HostContext(
             meteredQuality=StreamQuality.entries.firstOrNull{it.key==json["meteredQuality"]?.jsonPrimitive?.content}?:snapshot.meteredQuality,
             dataSaver=json["dataSaver"]?.jsonPrimitive?.boolean?:false,
             cacheSizeBytes=json["cacheSizeBytes"]?.jsonPrimitive?.long?.takeIf{it in 64L*1024*1024..2L*1024*1024*1024}?:256L*1024*1024,
+            livingBackdrop=json["livingBackdrop"]?.jsonPrimitive?.booleanOrNull?:snapshot.livingBackdrop,
+            animatedCovers=json["animatedCovers"]?.jsonPrimitive?.booleanOrNull?:snapshot.animatedCovers,
+            animatedCoversWifiOnly=json["animatedCoversWifiOnly"]?.jsonPrimitive?.booleanOrNull?:snapshot.animatedCoversWifiOnly,
             outputDeviceId=runCatching{json["outputDeviceId"]?.jsonPrimitive?.contentOrNull?.let(::checkedOutputDeviceId)}.getOrNull(),
             skipAllSilence=json["skipAllSilence"]?.jsonPrimitive?.boolean?:false,
             skipEndSilence=json["skipEndSilence"]?.jsonPrimitive?.boolean?:false,

@@ -256,7 +256,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 ### Track 3 — UI Smoothness, Liquid Glass & Artwork Pipeline Hardening (`No Gate`)
 **Owner Gates:** None. Preserves Kyant Liquid Glass 2.0.1 in `Full` mode (`D18`) and all accessibility/semantics.
 
-- [ ] **T3.1 — Eliminate Shimmer, Popup, Segmented, Tab-Lens, MiniPlayer & Visualizer Recomposition Storms (`UI-01`, `UI-04`, `UI-07`, `UI-11`, `UI-18`, `UI-20`)**
+- [x] **T3.1 — Eliminate Shimmer, Popup, Segmented, Tab-Lens, MiniPlayer & Visualizer Recomposition Storms (`UI-01`, `UI-04`, `UI-07`, `UI-11`, `UI-18`, `UI-20`)**
   - **Files:** `ui/kit/RiffStates.kt:37, 53, 130-139`, `ui/glass/RiffGlassPopup.kt:148-168, 234`, `ui/glass/LiquidSegmented.kt:86-100`, `ui/glass/LiquidTabLens.kt:75`, `MiniPlayer.kt:64, 74-76`, `ui/screens/VisualizerStrip.kt:25-41`, `DesktopVisualizer.kt:107, 118`, `AmbientBackdrop.kt`
   - **Exact Spec:**
     - **`UI-01`:** Change `LocalShimmer` and `rememberPagePhase` from `Float` to `State<Float>` (or `() -> Float`) and read exclusively inside `drawWithContent { ... }`.
@@ -267,7 +267,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - **`UI-20`:** Delete unused dead file `AmbientBackdrop.kt`.
   - **Verification:** Add `ImageComposeScene` composition-counter tests for shimmer (60 frames → 1 comp), popup open/close (≤2 comps), segmented spring (1 comp), MiniPlayer tone (≤2 comps), visualizer (100 frames → 1 comp); run `:desktop:test :desktop:renderGallery :desktop:auditSweep`.
 
-- [ ] **T3.2 — Fix Turntable Vinyl Re-Rasterization, Split Layout Churn & Per-Draw Allocations (`UI-02`, `UI-03`, `UI-05`, `UI-13`)**
+- [x] **T3.2 — Fix Turntable Vinyl Re-Rasterization, Split Layout Churn & Per-Draw Allocations (`UI-02`, `UI-03`, `UI-05`, `UI-13`)**
   - **Files:** `ui/screens/Turntable.kt:191-210, 258-261, 337, 561-706`, `ui/screens/TurntableStage.kt:103, 115-116`
   - **Exact Spec:**
     - **`UI-02+03`:** Render the static vinyl `ImageBitmap` once at cap size (`440 × 440`) keyed solely on `(capSize, grooves, sections)` — removing `vinylW`/`vinylH` sub-440 exact pixels and `hovered` from the cache key; render the `hovered` ring dynamically as 2 stroked circles on top; retain the last-good bitmap during async render so `drawRecordPreview` never flashes during resize/split.
@@ -275,7 +275,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - **`UI-13`:** Hoist tonearm/spindle `Brush` gradients and `Path` into `drawWithCache` / `remember(deck)`.
   - **Verification:** Add `:desktop:test` raster-count & composition-count test across 600 ms Automix split + 6 hover toggles (assert 1 vinyl raster, ≤2 compositions); run `:desktop:test --tests "*TurntableTest" :desktop:renderGallery`.
 
-- [ ] **T3.3 — Fix Lyrics Backing-Vocal Recompositions, `SongItem` Stability & Frost/Reduced Glass Gating (`UI-06`, `UI-08`, `UI-16`)**
+- [x] **T3.3 — Fix Lyrics Backing-Vocal Recompositions, `SongItem` Stability & Frost/Reduced Glass Gating (`UI-06`, `UI-08`, `UI-16`)**
   - **Files:** `ui/lyrics/LyricsPanel.kt:248, 264`, `WorkspaceModels.kt:117-135`, `ui/shell/PlayerBar.kt:173`, `MiniPlayer.kt:139, 195`, `ui/glass/LiquidSwitch.kt:57, 119-190`, `ui/glass/LiquidSlider.kt:74, 89-162`, `ui/glass/RiffGlass.kt:24-42`
   - **Exact Spec:**
     - **`UI-06`:** Pass `() -> Boolean` or raw clock lambda to `KaraokeText` and evaluate backing-vocal highlight inside its existing `drawWithContent` (or quantize at 100 ms) instead of recomposing `BasicText` every frame.
@@ -283,14 +283,14 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - **`UI-16`:** In `LiquidSwitch` and `LiquidSlider` (38 screen call sites), gate the thumb `drawBackdrop` / lens on `!usesLightweightGlass(RiffGlassRole.Control, quality)` so `Frost` and `Reduced` modes draw the lightweight face while **`Full` mode preserves Kyant 2.0.1 identically (`D18`)**.
   - **Verification:** Add unit tests for lyrics backing recompositions, `SongItem` equal-copy skip, and Frost vs Full `drawBackdrop` count; run `:desktop:test :desktop:renderGallery :desktop:auditSweep`.
 
-- [ ] **T3.4 — Fix Lazy List Keys, Sort Double-Composition & "See all" Pagination Safety (`UI-12`, `UI-17`, `0.50.0 Phase 1.5`)**
+- [x] **T3.4 — Fix Lazy List Keys, Sort Double-Composition & "See all" Pagination Safety (`UI-12`, `UI-17`, `0.50.0 Phase 1.5`)**
   - **Files:** `ui/screens/LibraryTables.kt:54, 68-74`, `ui/screens/LibraryStage.kt:106`, `ui/screens/ImmersiveCollection.kt:26, 37`, `ui/screens/CollectionPage.kt`, `ui/screens/CatalogBrowserStage.kt`, `ui/screens/ArtistPage.kt`
   - **Exact Spec:**
     - **`UI-12`:** Remove the outer `AnimatedContent(targetState = sorted)` in `LibraryTables.kt:54` that mounts two simultaneous `RiffLazyColumn`s on one `listState`; use `Modifier.animateItem()` per row (matching `QueuePanel.kt:339`).
     - **`UI-17` + `0.50.0 Phase 1.5` (`36f9baf2`):** Add stable composite keys & `contentType` to every `LazyColumn`/`RiffAdaptiveGrid` (`LibraryStage`, `ImmersiveCollection`, `CollectionPage`, `CatalogBrowserStage`, `ArtistPage`) so duplicate YouTube `browseId`s never collide and row hover/menu state follows items; auto-fetch page 2 whenever page 1 fails to fill the viewport.
   - **Verification:** Add `ImageComposeScene` list-rotation + 40-row sort tests + duplicate-`browseId` key safety test in `:desktop:test`.
 
-- [ ] **T3.5 — Deduplicate Artwork Cache Sizes, Eliminate EDT Rasterization & Add SMTC Artwork Preload (`UI-14`, `UI-15`, `UI-19`, `0.50.0 Phase 1.6`)**
+- [x] **T3.5 — Deduplicate Artwork Cache Sizes, Eliminate EDT Rasterization & Add SMTC Artwork Preload (`UI-14`, `UI-15`, `UI-19`, `0.50.0 Phase 1.6`)**
   - **Files:** `ArtworkRepository.kt:28, 176, 196, 251`, `ArtworkBitmap.kt:7-18`, `ui/theme/LikedMusicArt.kt:24-33`, `ui/kit/TrackArtwork.kt:29, 40`, `os/DesktopOSCoordinator.kt`
   - **Exact Spec:**
     - **`UI-14`:** Replace unbounded `"$key@$pixels"` cache variants with at most 3 canonical size buckets (`128`, `512`, `1200`) or single largest-size reuse per `key`, preventing one 1200² cover from consuming 23 MB of the 64 MB cap across 4 surfaces.
@@ -304,7 +304,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 ### Track 4 — Shared `0.50.0` UI Groundwork (`0.50.0 Phase 2` + `BOOT-10`)
 **Owner Gates:** `T4.1` needs **G2** (default: Satoshi @ `0.88x`); `T4.3` needs **G3** (PlayCountEnricher anonymous YouTube Music hosts).
 
-- [ ] **T4.1 — Global `0.88x` Type Scale & Font Loading Deduplication (`0.50.0 Phase 2.1`, `BOOT-10`, `G2`)**
+- [x] **T4.1 — Global `0.88x` Type Scale & Font Loading Deduplication (`0.50.0 Phase 2.1`, `BOOT-10`, `G2`)**
   - **Files:** `desktop/build.gradle.kts:73-79, 121-154`, `ui/theme/RiffTypography.kt:11-31`, `ui/theme/RiffText.kt`, `ui/theme/*Tokens.kt`
   - **Exact Spec:**
     - Sync `RIFF_TYPE_SCALE = 0.88f` from `app/src/main/java/com/musicglass/personal/DesignTokens.kt` via `:desktop:generateCanonicalTokens`, and apply `0.88x` scaling across `RiffText.kt` and desktop `*Tokens.kt`.
@@ -312,14 +312,14 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
   - **Verification:** `:desktop:test` (assert identity of both font family references), `:desktop:renderGallery`, `:desktop:auditSweep`, inspect `desktop-*.jar` `fonts/`.
   - **Gate:** `G2` + `License/SBOM` (if font or NOTICE text changes).
 
-- [ ] **T4.2 — Two-Tone Player & Output Icons (`0.50.0 Phase 2.2`)**
+- [x] **T4.2 — Two-Tone Player & Output Icons (`0.50.0 Phase 2.2`)**
   - **Files:** new `desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/PlayerIcons.kt`, `RiffIcons.kt`, `AudioEndpoints.kt`
   - **Exact Spec:**
     - Port `app/src/main/java/com/musicglass/personal/PlayerIcons.kt` (`Lyrics`, `Queue`, `Phone`, `Speaker`, `Headphones`, `WirelessEarphones`, `WiredEarphones`, `Laptop`, `Tv`, `Cast`) into desktop `PlayerIcons.kt` / `RiffIcons`.
     - Extend `AudioEndpoint` in `AudioEndpoints.kt` with optional `formFactor: Int = 0` and classify Windows outputs into `OutputDeviceKind` (`Speaker`, `Headphones`, `WirelessEarphones`, `WiredEarphones`, `Laptop`, `Tv`) using `PKEY_AudioEndpoint_FormFactor` (wired in Track 8 `T8.3`) + friendly-name heuristics fallback.
   - **Verification:** Unit tests for `OutputDeviceKind` classification matrix + JSON encode/decode backward compatibility; `:desktop:renderGallery`.
 
-- [ ] **T4.3 — Catalog Facts, `RecordDetails` & `PlayCountEnricher` (`0.50.0 Phase 2.3`, `G3`)**
+- [x] **T4.3 — Catalog Facts, `RecordDetails` & `PlayCountEnricher` (`0.50.0 Phase 2.3`, `G3`)**
   - **Files:** new `catalog/ProviderCardFacts.kt`, `catalog/RecordDetails.kt`, `catalog/PlayCountEnricher.kt`, `DesktopCatalogParser.kt`, `DesktopCatalog.kt`, `docs/privacy.md`, `docs/desktop/ported-files.json`
   - **Exact Spec:**
     - Port `ProviderCardFacts.kt` (`CardFacts`, `ArtistHeader`, `ArtistSections`, `playShares`) and `shelf.strapline` into `DesktopCatalogParser.kt` & `DesktopCatalog.kt` with backward-compatible JSON defaults for cached snapshots.
@@ -329,7 +329,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
   - **Verification:** Unit tests for parser backward-compatibility, `RecordDetails` concurrency cap (≤2) + cancellation, and `PlayCountEnricher` dedup against mock HTTP server; `:desktop:test`.
   - **Gate:** `G3` (`License/SBOM` & `docs/privacy.md`).
 
-- [ ] **T4.4 — Scoped Page Colour (`LocalPageTint`) & Reusable Desktop `DriftField` (`0.50.0 Phase 2.4`)**
+- [x] **T4.4 — Scoped Page Colour (`LocalPageTint`) & Reusable Desktop `DriftField` (`0.50.0 Phase 2.4`)**
   - **Files:** `ui/theme/ShellBackdrop.kt`, new `ui/kit/DriftLayout.kt`, new `ui/kit/DriftField.kt`
   - **Exact Spec:**
     - Extend `ShellBackdrop.kt` to support smooth `LocalPageTint` animation for cover-driven pages (`ArtistPage`, `DriftField`, `QueuePanel`, `PodcastsStage`, active `HomeMood`) while defaulting **Home**, **Search**, and **Library** to **Dark glow** (`ShellBackground.Glow`).
@@ -341,7 +341,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 ### Track 5 — Living Player Backdrop, Riff+ Bass Pulse & Animated Covers (`0.50.0 Phase 3` + `UI-09/10`)
 **Owner Gates:** `T5.1` has **No Gate**; `T5.2` requires **G1** (video surface) and **G3** (Apple/TIDAL hosts).
 
-- [ ] **T5.1 — Living Player Backdrop, Riff+ Bass Pulse & ShellBackdrop Stability (`0.50.0 Phase 3.1`, `UI-09`, `UI-10`)**
+- [x] **T5.1 — Living Player Backdrop, Riff+ Bass Pulse & ShellBackdrop Stability (`0.50.0 Phase 3.1`, `UI-09`, `UI-10`)**
   - **Files:** new `ui/theme/LivingBackdrop.kt`, new `audio/ArtworkPulse.kt`, `DesktopVisualizer.kt`, `ui/theme/ShellBackdrop.kt:59-98`, `ui/theme/LivingGlow.kt:190-196`, `host/SettingsStore.kt`, `ui/screens/SettingsStage.kt`, `DesktopBackupExport.kt`, `DesktopBackupImport.kt`
   - **Exact Spec:**
     - Port `quadrantAnchors`, `mixLivingAnchors` (smooth palette cross-fade, per-address color cache, fixed scrim brushes, single draw pass per frame), and Skiko `org.jetbrains.skia.RuntimeEffect` SkSL shader (with radial-gradient fallback), capped at 30 fps and **0 fps** when paused, minimized, reduced-motion, or `videoCoverAlpha >= 0.99f`.
@@ -350,7 +350,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - Add `livingBackdrop: Boolean = true` to `SettingsStore`, **Settings → Look & feel**, and portable backup export/import.
   - **Verification:** Unit tests for SkSL shader compilation, 0-fps idle gating, `DesktopVisualizerTap` ref-counting, `ShellBackdrop` equal-mesh stability, and settings/backup round-trip; `:desktop:renderGallery :desktop:auditSweep`.
 
-- [ ] **T5.2 — Animated Covers Providers, Bounded Cache & Hero Video Surface (`0.50.0 Phase 3.2`, `G1` + `G3`)**
+- [x] **T5.2 — Animated Covers Providers, Bounded Cache & Hero Video Surface (`0.50.0 Phase 3.2`, `G1` + `G3`)**
   - **Precondition:** Execute **only if G1 = A1/A2 and G3 approved**. (If G1 = B, mark task `skipped` and retain Living Backdrop only.)
   - **Files:** new `artwork/AnimatedArtworkModels.kt`, `artwork/AnimatedArtworkProviders.kt`, `artwork/AnimatedArtworkCache.kt`, `artwork/AnimatedArtworkRepository.kt`, `ui/screens/FullPlayer.kt`, `ui/screens/FullPlayerBackdrop.kt`, `ui/screens/SettingsStage.kt`, `ui/screens/StorageSettingsCard.kt`, `docs/privacy.md`
   - **Exact Spec:**

@@ -1,6 +1,7 @@
 package com.musicglass.desktop
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
@@ -11,12 +12,39 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.unit.dp
+import java.util.Arrays
 
 /** How much of the artwork mesh remains under the living glow: enough for the song's colour, low enough to read the
  * glow as the owner's reference does (it was 100 % before Step 5b). */
 internal const val SHELL_MESH_ALPHA = .14f
+/** The page tint's bloom at the top-left of a cover-driven page; it sits under the living glow. */
+internal const val SHELL_TINT_ALPHA = .22f
+
+/**
+ * T4.4: a page's colour for the shell. [LocalPageTint] is the shared page local (ArtworkTone.kt); this holder lets a page
+ * that paints its own content still colour the window behind it without wrapping the shell. Neither is a network call.
+ */
+internal class ShellPageTint { var color by mutableStateOf<Color?>(null) }
+internal val LocalShellPageTint = androidx.compose.runtime.staticCompositionLocalOf<ShellPageTint?> { null }
+@Composable internal fun ShareToneWithShell(tone: Color) {
+    val host = LocalShellPageTint.current ?: return
+    val latest by rememberUpdatedState(tone)
+    SideEffect { host.color = tone }
+    DisposableEffect(host) { onDispose { if (host.color == latest) host.color = null } }
+}
+
+/**
+ * UI-09: the Crossfade identity of one artwork mesh. Distinct [IntArray] instances with equal contents are equal here,
+ * so a snapshot that rebuilds the same 36 cells no longer restarts the backdrop crossfade.
+ */
+internal class ShellArtworkKey(val key: String?, val meshHash: Int, val mesh: IntArray) {
+    override fun equals(other: Any?): Boolean =
+        other is ShellArtworkKey && other.key == key && other.meshHash == meshHash
+    override fun hashCode(): Int = (key?.hashCode() ?: 0) * 31 + meshHash
+}
+internal fun shellArtworkKey(key: String?, mesh: IntArray) = ShellArtworkKey(key, Arrays.hashCode(mesh), mesh)
 
 /**
  * The window's background (owner, 19 November 2026, Settings → Look & feel): [Wash] spreads the song's artwork across the
@@ -49,60 +77,86 @@ internal enum class ShellBackground(val key:String,val label:String,private val 
 /**
  * The shell's backdrop: black, the song's artwork mesh at [SHELL_MESH_ALPHA], its readability scrim, then the living
  * glow (Step 5b) over the top third so it reads as the reference. Solid draws the glow alone (palette 1, no factors),
- * with no mesh, as the brief asks.
+ * with no mesh, as the brief asks. A cover-driven page's [tint] blooms under the glow; it animates over [GlassMotion.artworkMs].
  */
 @Composable internal fun ShellBackdrop(track:()->SongItem,quality:GlassQuality,glow:State<LivingGlow>?=null,modifier:Modifier=Modifier,
-    background:ShellBackground=ShellBackground.Glow) {
+    background:ShellBackground=ShellBackground.Glow,
+    tint:Color?=LocalPageTint.current.takeUnless{it==RiffColors.ink}) {
     background.mesh?.let{preset->GradientBackdrop(preset,modifier);return}
     val current=track();val motion=LocalMotionPolicy.current
     val key=current.artworkKey?:current.id
-    Crossfade(targetState=key to current.deckMesh,modifier=modifier.fillMaxSize(),
-        animationSpec=GlassMotion.timed(GlassMotion.artworkMs,motion),label="shell artwork") { (_,mesh) ->
-        val cells=remember(mesh){if(mesh.size==36)mesh.copyOf() else IntArray(36){current.dominantColor.toArgb()}}
+    val mesh=current.deckMesh
+    val meshHash=remember(key,mesh.contentHashCode()){Arrays.hashCode(mesh)}
+    val artworkKey=remember(key,meshHash){ShellArtworkKey(key,meshHash,mesh)}
+    val shellTint=LocalShellPageTint.current?.color
+    // T4.4: Artist and Collection pages already publish their cover tone to the top bar; the window behind them takes
+    // the same colour when no explicit shell tint was supplied. Home/Search/Library leave it null and stay dark.
+    val pageTint=tint?:shellTint?:LocalTopBarTone.current?.color
+    // One animated colour for the page bloom, read in draw; the crossfade keeps the old mesh while a new one arrives.
+    val tintState=animateColorAsState(pageTint?:Color.Transparent,
+        GlassMotion.timed(GlassMotion.artworkMs,motion),label="shell page tint")
+    Crossfade(targetState=artworkKey,modifier=modifier.fillMaxSize(),
+        animationSpec=GlassMotion.timed(GlassMotion.artworkMs,motion),label="shell artwork") { shown ->
+        val cells=remember(shown.meshHash){if(shown.mesh.size==36)shown.mesh.copyOf() else IntArray(36){current.dominantColor.toArgb()}}
         val image=remember(cells){opaqueArtworkBitmap(cells,6,6)}
         val scrim=remember(cells,background){if(background==ShellBackground.Wash)washScrim(cells) else desktopBackdropScrim(cells)}
-        Box(Modifier.fillMaxSize().drawBehind {
-            drawRect(Color.Black)
-            if(quality==GlassQuality.Solid){
-                drawGlow(glow?.value?:LivingGlow(plumGlow,RiffOpacity.opaque))
-            } else if(background==ShellBackground.Wash) {
-                // The artwork's 6×6 colour mesh stretched over the window reads as a heavy blur of the cover; the scrim
-                // keeps muted text and pink links at 4.6:1 over its lightest cell.
-                drawImage(image,dstSize=IntSize(size.width.toInt().coerceAtLeast(1),size.height.toInt().coerceAtLeast(1)),
-                    filterQuality=FilterQuality.High)
-                drawRect(Color.Black.copy(alpha=scrim))
-            } else {
-                drawImage(image,dstSize=IntSize(size.width.toInt().coerceAtLeast(1),size.height.toInt().coerceAtLeast(1)),
-                    alpha=SHELL_MESH_ALPHA,filterQuality=FilterQuality.High)
-                drawRect(Color.Black.copy(alpha=scrim))
-                glow?.let{drawGlow(it.value)}
+        // UI-10: the brushes are built once per glow change (about once a second during a drift), not on every frame.
+        Box(Modifier.fillMaxSize().drawWithCache {
+            val width=size.width.coerceAtLeast(1f)
+            val height=size.height.coerceAtLeast(1f)
+            val dst=IntSize(width.toInt(),height.toInt())
+            val live=glow?.value?:LivingGlow(plumGlow,RiffOpacity.opaque)
+            val brushes=LivingGlowBrushes(live,width,height)
+            onDrawBehind {
+                drawRect(Color.Black)
+                if(quality==GlassQuality.Solid){
+                    brushes.draw(this)
+                } else if(background==ShellBackground.Wash) {
+                    // The artwork's 6×6 colour mesh stretched over the window reads as a heavy blur of the cover; the scrim
+                    // keeps muted text and pink links at 4.6:1 over its lightest cell.
+                    drawImage(image,dstSize=dst,filterQuality=FilterQuality.High)
+                    drawRect(Color.Black.copy(alpha=scrim))
+                } else {
+                    drawImage(image,dstSize=dst,alpha=SHELL_MESH_ALPHA,filterQuality=FilterQuality.High)
+                    drawRect(Color.Black.copy(alpha=scrim))
+                    brushes.draw(this)
+                }
+                val page=tintState.value
+                if(page.alpha>0.001f)drawRect(Brush.radialGradient(listOf(page.copy(alpha=SHELL_TINT_ALPHA),Color.Transparent),
+                    center=Offset(width*.26f,height*.18f),radius=height*.72f))
             }
         })
     }
 }
 
-/** The phone's `AmbientBackdrop` drawing: a vertical glow fading out by 53 % of the height, then three radial glows. */
-private fun DrawScope.drawGlow(glow:LivingGlow) {
-    val colours=glow.palette
-    val a=glow.alpha
-    drawRect(Brush.verticalGradient(
+/**
+ * UI-10: a glowing palette's four fixed gradients, sized once. The shell's drawWithCache rebuilds this about once a
+ * second during a drift and once per cover change, so a ten-minute drift no longer allocates four brushes per frame.
+ */
+internal class LivingGlowBrushes(glow:LivingGlow,width:Float,height:Float) {
+    private val colours=glow.palette
+    private val a=glow.alpha
+    private val top=Brush.verticalGradient(
         0f to colours.top.copy(alpha=GlowAlpha.top*a),
         .18f to colours.middle.copy(alpha=GlowAlpha.middle*a),
         .68f to Color.Transparent,
-    ))
-    drawRect(Brush.radialGradient(listOf(colours.accent.copy(alpha=GlowAlpha.accent*a),
-        Color.Transparent),center=Offset(size.width*.08f,size.height*.10f),radius=size.height*.36f))
-    drawRect(Brush.radialGradient(listOf(colours.middle.copy(alpha=GlowAlpha.right*a),
-        Color.Transparent),center=Offset(size.width*.92f,size.height*.03f),radius=size.height*.36f))
-    drawRect(Brush.radialGradient(listOf(colours.top.copy(alpha=GlowAlpha.veil*a),
-        Color.Transparent),center=Offset(size.width*.55f,size.height*.22f),radius=size.height*.31f))
+    )
+    private val accent=Brush.radialGradient(listOf(colours.accent.copy(alpha=GlowAlpha.accent*a),Color.Transparent),
+        center=Offset(width*.08f,height*.10f),radius=height*.36f)
+    private val right=Brush.radialGradient(listOf(colours.middle.copy(alpha=GlowAlpha.right*a),Color.Transparent),
+        center=Offset(width*.92f,height*.03f),radius=height*.36f)
+    private val veil=Brush.radialGradient(listOf(colours.top.copy(alpha=GlowAlpha.veil*a),Color.Transparent),
+        center=Offset(width*.55f,height*.22f),radius=height*.31f)
+    fun draw(scope:DrawScope){scope.drawRect(top);scope.drawRect(accent);scope.drawRect(right);scope.drawRect(veil)}
 }
 
 @Composable internal fun RiffShellSurface(track:()->SongItem,quality:GlassQuality,glow:State<LivingGlow>?=null,
     background:ShellBackground=ShellBackground.Glow,content:@Composable ()->Unit) {
     val backdrop=rememberRiffBackdrop()
     val drag=remember {SongDragState()}
-    CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalPageBackdrop provides backdrop,LocalSongDrag provides drag) {
+    val shellTint=remember{ShellPageTint()}
+    CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalPageBackdrop provides backdrop,LocalSongDrag provides drag,
+        LocalShellPageTint provides shellTint) {
         Box(Modifier.fillMaxSize()) {
             ShellBackdrop(track,quality,glow,Modifier.fillMaxSize().kyantBackdropSource(backdrop),background)
             content()

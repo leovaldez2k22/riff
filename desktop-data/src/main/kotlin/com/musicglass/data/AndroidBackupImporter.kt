@@ -26,13 +26,14 @@ object AndroidBackupSettings {
         "audio_boost.skip_all_silence" to "skipAllSilence","audio_boost.skip_end_silence" to "skipEndSilence","crossfade.enabled" to "crossfade","crossfade.seconds" to "blendLengthMs",
         "crossfade.mode" to "blendMode","streaming_data.enabled" to "dataSaver","streaming_data.song_quality_unmetered" to "unmeteredQuality",
         "streaming_data.song_quality_metered" to "meteredQuality","streaming_data.song_quality" to "legacyQuality","crossfade.smart" to "legacySmart","music_collections.history_enabled" to "historyEnabled",
-        "music_collections.history_retention_days" to "historyRetentionDays")
+        "music_collections.history_retention_days" to "historyRetentionDays",
+        "appearance.living_backdrop" to "livingBackdrop")
     fun field(name:String):String?=fields[name]?:name.removePrefix("riff_equalizer.").takeIf{name.startsWith("riff_equalizer.")&&it in setOf("enabled","mode","tone_x","tone_y","focused","manual","preset","balance")}?.let{"equalizer.$it"}
     fun value(name:String,v:JsonPrimitive):JsonPrimitive? {
         val key=field(name)?:return null
         return when(key){
             "glassQuality"->v.takeUnless{it.isString}?.booleanOrNull?.let{JsonPrimitive(if(it)"Full" else "Solid")}
-            "resumeOutput","pauseOnMute","reducedMotion","volumeBoost","normalize","skipAllSilence","skipEndSilence","crossfade","dataSaver","historyEnabled","equalizer.enabled","equalizer.focused","legacySmart"->v.takeUnless{it.isString}?.booleanOrNull?.let(::JsonPrimitive)
+            "resumeOutput","pauseOnMute","reducedMotion","livingBackdrop","volumeBoost","normalize","skipAllSilence","skipEndSilence","crossfade","dataSaver","historyEnabled","equalizer.enabled","equalizer.focused","legacySmart"->v.takeUnless{it.isString}?.booleanOrNull?.let(::JsonPrimitive)
             "boostPercent"->v.intOrNull?.takeIf{!v.isString&&it in 100..300}?.let(::JsonPrimitive)
             "blendLengthMs"->v.intOrNull?.takeIf{!v.isString&&it in 1..12}?.let{JsonPrimitive(it*1000)}
             "historyRetentionDays"->v.intOrNull?.takeIf{!v.isString&&it in setOf(30,90,365)}?.let(::JsonPrimitive)
