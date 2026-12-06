@@ -44,8 +44,10 @@ internal fun PlayerStatsLine(playback: PlaybackGateway, visible: Boolean, modifi
         while (visible) { playback.nerdStats()?.let(::nerdStatsLine)?.let { line = it }; delay(PLAYER_STATS_POLL_MS) }
     }
     val shown = line.takeIf { visible } ?: return
+    // The explicit style bypasses LocalTextStyle, so name the app's SF Pro family here too or the line falls back
+    // to the system face while every other line of the player is SF Pro.
     Text(shown, color = White.copy(alpha = .65f), fontSize = RiffPlayer.statsLine, textAlign = TextAlign.Center,
-        style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .55f), Offset(0f, 1f), 4f)),
+        style = TextStyle(fontFamily = SfProDisplayFamily, shadow = Shadow(Color.Black.copy(alpha = .55f), Offset(0f, 1f), 4f)),
         modifier = modifier.fillMaxWidth().testTag("player_stats_line"))
 }
 
