@@ -1,4 +1,4 @@
-package com.musicglass.desktop
+﻿package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -16,7 +16,7 @@ internal object RiffSidebar {
     val narrowWidth = 72.dp
     val row = 48.dp
     val rowIcon = 24.dp
-    val rowText = 17.sp
+    val rowText = 17.sp.scaled()
     val playlistRow = 54.dp
     val cover = 40.dp
     val coverCorner = 6.dp
@@ -25,9 +25,9 @@ internal object RiffSidebar {
     val searchHeight = 40.dp
     val accountPicture = 32.dp
     val dividerInset = 16.dp
-    val headerText = 13.sp
-    val playlistTitle = 15.sp
-    val playlistDetail = 12.sp
+    val headerText = 13.sp.scaled()
+    val playlistTitle = 15.sp.scaled()
+    val playlistDetail = 12.sp.scaled()
     /** Labels fade over the first 40 % of narrowing and in over the last 40 % of widening (M11). */
     /** Owner, 19 November 2026 (Home picture): the "New playlist" pill under the destinations. */
     val newPlaylistHeight = 40.dp

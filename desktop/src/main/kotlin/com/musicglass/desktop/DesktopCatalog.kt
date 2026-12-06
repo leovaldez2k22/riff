@@ -20,7 +20,32 @@ internal class DesktopCatalog(val all:List<SongItem> = emptyList(), val searchRe
     }
     val podcasts:List<PodcastItem> = emptyList()
     val radioStations:List<RadioStationItem> = emptyList()
+    /** 0.50.0 Phase 2.3 (T4.3): the record pages opened from this catalog, bounded so a fast browse cannot grow the heap. */
+    val recordPages = CatalogPageCache()
     init { constructed.incrementAndGet() }
     companion object { val constructed = java.util.concurrent.atomic.AtomicLong() }
+}
+/** The most record pages kept for `RecordDetails`; older ones are dropped first. */
+internal const val MAX_RECORD_PAGES = 64
+
+/**
+ * 0.50.0 Phase 2.3 (T4.3): a bounded, thread-safe newest-last cache of the album pages a page shows. A record opened
+ * before is free; one passed over long ago is fetched again instead of being held for the session.
+ */
+internal class CatalogPageCache(private val max:Int = MAX_RECORD_PAGES) {
+    private val pages=LinkedHashMap<String,DesktopCatalogPage>()
+    @Synchronized fun get(id:String):DesktopCatalogPage? {
+        val page=pages.remove(id) ?: return null
+        pages[id]=page
+        return page
+    }
+    @Synchronized fun put(id:String,page:DesktopCatalogPage) {
+        pages.remove(id)
+        pages[id]=page
+        while(pages.size>max.coerceAtLeast(1))pages.remove(pages.keys.first())
+    }
+    @Synchronized fun remove(id:String) { pages.remove(id) }
+    @Synchronized fun clear() { pages.clear() }
+    @Synchronized fun size():Int = pages.size
 }
 internal val LocalDesktopCatalog = staticCompositionLocalOf { DesktopCatalog() }

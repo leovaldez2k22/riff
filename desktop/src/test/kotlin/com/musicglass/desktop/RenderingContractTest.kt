@@ -9,8 +9,16 @@ import org.jetbrains.skia.*
 class RenderingContractTest {
     @Test fun bundledFontRemainsIdentical() {
         fun hash(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).toList()
-        assertEquals(hash(File("../app/src/main/res/font/inter_variable.ttf").readBytes()),
-            hash(javaClass.getResourceAsStream("/fonts/inter_variable.ttf")!!.use { it.readBytes() }))
+        val satoshi = File("../local-fonts/Satoshi-Variable.ttf")
+        if (satoshi.isFile) {
+            assertEquals(hash(satoshi.readBytes()),
+                hash(javaClass.getResourceAsStream("/fonts/satoshi_variable.ttf")!!.use { it.readBytes() }))
+            assertNull(javaClass.getResourceAsStream("/fonts/inter_variable.ttf"),
+                "BOOT-10: unreachable Inter fallback must not be bundled when Satoshi is present")
+        } else {
+            assertEquals(hash(File("../app/src/main/res/font/inter_variable.ttf").readBytes()),
+                hash(javaClass.getResourceAsStream("/fonts/inter_variable.ttf")!!.use { it.readBytes() }))
+        }
     }
     @Test fun artworkBitmapPreservesOpaquePixels() {
         val pixels = intArrayOf(0xff123456.toInt(), 0xffabcdef.toInt(), 0xff000000.toInt(), 0xffffffff.toInt())

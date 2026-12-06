@@ -70,8 +70,10 @@ if (acceptanceImage) dependencies { runtimeOnly(files(acceptanceJar)) }
 // is read from the git-ignored local-fonts folder. Without it the app keeps Inter, and the build says so.
 val localSatoshi = rootProject.file("local-fonts/Satoshi-Variable.ttf")
 val copyRiffFont = tasks.register<Sync>("copyRiffFont") { // Sync, so a removed local font does not linger in the build
-    from(rootProject.file("app/src/main/res/font/inter_variable.ttf"))
+    // BOOT-10 (0.50.0 Phase 2.1): Inter is only the fallback. When the owner's Satoshi is present it is the one font
+    // packaged, so the unreachable 879 KB inter_variable.ttf no longer ships beside it.
     if (localSatoshi.isFile) from(localSatoshi) { rename { "satoshi_variable.ttf" } }
+    else from(rootProject.file("app/src/main/res/font/inter_variable.ttf"))
     into(layout.buildDirectory.dir("generated/riffResources/fonts"))
     val missing = !localSatoshi.isFile
     doFirst { if (missing) logger.warn("Riff: local-fonts/Satoshi-Variable.ttf is missing, so this desktop build uses Inter.") }

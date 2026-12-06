@@ -1,4 +1,4 @@
-package com.musicglass.desktop
+﻿package com.musicglass.desktop
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -10,7 +10,7 @@ internal object RiffSearch {
     /** The top result row, and its 56 dp artwork. */
     val topRow = 72.dp
     val topArtwork = 56.dp
-    val topTitle = 17.sp
+    val topTitle = 17.sp.scaled()
     val play = 36.dp
     val playGlyph = 18.dp
     /** Suggestion and history rows: the menu's own row height. */
@@ -21,7 +21,7 @@ internal object RiffSearch {
     val rowInset = 12.dp
     /** The results page's top card is 40 % of the row; its name is the phone's 28 sp. */
     const val topCardShare = .40f
-    val topCardName = 28.sp
+    val topCardName = 28.sp.scaled()
     val topCardArtwork = 240.dp
     val songsGap = 10.dp
     val songRow = 56.dp
@@ -39,10 +39,10 @@ internal object RiffSearch {
      * by a thin divider; the landing's mood tiles.
      */
     val sectionHeading = androidx.compose.ui.text.TextStyle(
-        fontFamily = InterDisplayFamily, fontSize = 28.sp, lineHeight = 34.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-.6).sp)
+        fontFamily = InterDisplayFamily, fontSize = 28.sp.scaled(), lineHeight = 34.sp.scaled(),
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-.6).sp.scaled())
     val wideArt = 160.dp
-    val wideName = 32.sp
+    val wideName = 32.sp.scaled()
     val widePlay = 56.dp
     val widePlayGlyph = 26.dp
     const val SONG_COLUMNS = 2

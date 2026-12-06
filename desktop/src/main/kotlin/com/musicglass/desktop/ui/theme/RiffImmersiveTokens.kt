@@ -1,4 +1,4 @@
-package com.musicglass.desktop
+﻿package com.musicglass.desktop
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,9 +34,9 @@ internal object RiffImmersive {
     val minSplitCover = 400.dp
     val columnGap = 20.dp
     val groupGap = 18.dp
-    val titleSize = 26.sp
-    val artistSize = 17.sp
-    val lyricSize = 17.sp
+    val titleSize = 26.sp.scaled()
+    val artistSize = 17.sp.scaled()
+    val lyricSize = 17.sp.scaled()
     val circle = 44.dp
     /** Owner review, 19 November: bigger controls, with play the strongest, as on the phone. */
     val playGlyph = 56.dp
@@ -51,7 +51,7 @@ internal object RiffImmersive {
     const val lightBackdropDarkenSpan = .32f
     const val lightEdgeFrom = .42f
     const val lightEdgeTo = .8f
-    /** The ⌄ and mini-player buttons: a dark halo and a shadow, so a white cover cannot hide them. */
+    /** The âŒ„ and mini-player buttons: a dark halo and a shadow, so a white cover cannot hide them. */
     val buttonShadow = 8.dp
     const val buttonHalo = .26f
     val volumeThumb = 10.dp
@@ -120,8 +120,8 @@ internal object RiffImmersive {
     const val restAlpha = .26f
     /** The times under the bar, 12 sp at 70 % (55 % until owner, 22 November 2026: too faint over light covers), with
      * the quality between them: 12.5 sp beside a 14 dp headphones icon. */
-    val timeSize = 12.sp
-    val qualitySize = 12.5.sp
+    val timeSize = 12.sp.scaled()
+    val qualitySize = 12.5.sp.scaled()
     val qualityIcon = 14.dp
     const val timeAlpha = .7f
     /** Most replayed: a 2 by 10 dp pink mark at 90 % on the bar, and a white pill on 12 % white above its end. */
@@ -140,7 +140,7 @@ internal object RiffImmersive {
     /** Lyrics, the output and the queue: three equal cells 62 dp tall, 24 dp icons, the output's name 11 sp at 55 %. */
     val bottomRow = 62.dp
     val bottomIcon = 24.dp
-    val deviceName = 11.sp
+    val deviceName = 11.sp.scaled()
     /** The right column rises this far, in order, while the player opens (M23). */
     val riseDistance = 12.dp
 }
