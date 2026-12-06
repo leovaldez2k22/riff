@@ -15,7 +15,7 @@ function scene(id,i){const c=CAT[id],x=c.t?c.t(Y):{},song=c.s=="song",art=c.s=="
  const tr=song?{t:Y.top[0],a:Y.top[1]}:((Y.tr&&Y.tr[id])||null);
  const cov=song?pic_("song","big"):art?pic_("artist","big round"):disc?pic_("album","big"):tr?pic_(id,"track"):"";
  const feat=()=>tr||cov?`<div class="feat${song?" wide":""}">${cov}<div>${tr?`<b>${esc(tr.t)}</b><span>${esc(tr.a)}</span>`:art?`<span>${esc(Y.art)}</span>`:disc?`<span>${esc(Y.album?.[0]||"")}</span>`:""}</div></div>`:"";
- const deck=(text,cls="",extra="")=>{const st=statOf(text);if(!tr&&!cov&&!st&&!extra)return"";return`<div class="deck ${cls}">${feat()}${st?`<div class="stat" role="note" aria-label="${esc(text)}"><b>${esc(st.n)}</b>${st.u?`<i>${esc(st.u)}</i>`:""}</div>`:""}${extra}</div>`};
+ const said=JSON.stringify([x.T||[],x.top||""]).toUpperCase().replace(/,(?=\d{3})/g,""),deck=(text,cls="",extra="")=>{let st=statOf(text);if(st&&said.includes(String(st.n).toUpperCase().replace(/,/g,"")))st=null;if(!tr&&!cov&&!st&&!extra)return"";return`<div class="deck ${cls}">${feat()}${st?`<div class="stat" role="note" aria-label="${esc(text)}"><b>${esc(st.n)}</b>${st.u?`<i>${esc(st.u)}</i>`:""}</div>`:""}${extra}</div>`};
  let h="";
  if(c.s=="card")h=cardHtml();else{
   const lost=Y.unspelled[(x.A||x.T||[]).join()];if(lost||x.sub)h+=`<div class="t under${x.A?" ans":""}">${lost?`<p class="big name">${esc(lost)}</p>`:""}${x.sub?`<p>${esc(x.sub)}</p>`:""}</div>`;
