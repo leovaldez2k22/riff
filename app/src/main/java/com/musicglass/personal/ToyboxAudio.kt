@@ -30,7 +30,7 @@ internal const val TOYBOX_CUE_FRACTION = .33
 /** Two decks, one song each: the incoming song takes this long to arrive as the old one leaves. */
 internal const val TOYBOX_CROSSFADE_MS = 2_000L
 /** A pause, a share or leaving the story dips out over this long (600–1000 ms, owner's audio overhaul). */
-internal const val TOYBOX_FADE_MS = 800L
+internal const val TOYBOX_FADE_MS = 400L
 private const val TOYBOX_FADE_TICK_MS = 25L
 /** A song holds for three or four scenes before the story moves on to the next one. */
 internal const val TOYBOX_RUN_MIN = 3
@@ -211,6 +211,8 @@ internal class ExoToyboxAudioEngine(context: Context) : ToyboxAudioEngine {
     private var active = -1
     private var preloaded = -1
     private var fade: Runnable? = null
+    /** A preload asked for while a fade still owns the spare deck; run when that fade ends. */
+    private var pendingPreload: Pair<String, () -> Unit>? = null
     private var closing = false
     private var released = false
 
@@ -254,6 +256,7 @@ internal class ExoToyboxAudioEngine(context: Context) : ToyboxAudioEngine {
     override fun play(stream: ProviderStream, startMs: Long, endMs: Long, onError: () -> Unit) {
         if (released || closing) return
         val key = keyOf(stream)
+        if (pendingPreload?.first == key) pendingPreload = null
         val now = active
         if (now >= 0 && keys[now] == key) {
             val same = players[now]
@@ -306,8 +309,13 @@ internal class ExoToyboxAudioEngine(context: Context) : ToyboxAudioEngine {
     }
 
     override fun preload(stream: ProviderStream, startMs: Long, endMs: Long, onError: () -> Unit) {
-        if (released || closing || fade != null) return
+        if (released || closing) return
         val key = keyOf(stream)
+        if (fade != null) {
+            pendingPreload = key to { preload(stream, startMs, endMs, onError) }
+            return
+        }
+        pendingPreload = null
         if (active >= 0 && keys[active] == key) return
         if (preloaded >= 0 && keys[preloaded] == key) {
             errors[preloaded] = onError
@@ -355,6 +363,7 @@ internal class ExoToyboxAudioEngine(context: Context) : ToyboxAudioEngine {
     override fun stop() {
         if (released || closing) return
         cancelFade()
+        pendingPreload = null
         preloaded = -1
         val index = active
         val player = if (index >= 0) players[index] else null
@@ -373,6 +382,7 @@ internal class ExoToyboxAudioEngine(context: Context) : ToyboxAudioEngine {
         if (released || closing) return
         closing = true
         cancelFade()
+        pendingPreload = null
         val index = active
         val player = if (index >= 0) players[index] else null
         silenceSpare(index)
@@ -445,6 +455,7 @@ internal class ExoToyboxAudioEngine(context: Context) : ToyboxAudioEngine {
                 } else {
                     fade = null
                     runCatching { done() }
+                    pendingPreload?.let { (_, run) -> pendingPreload = null; if (!released && !closing) run() }
                 }
             }
         }
