@@ -61,7 +61,9 @@ class AccessibilitySemanticsTest {
     private fun provider() = ProviderWorld(context, true).also { world = it; it.route = { error("unscripted ${it.endpoint}") } }.provider
 
     private fun show(content: @androidx.compose.runtime.Composable () -> Unit) = compose.setContent {
-        CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context)) { RiffTheme { Box(Modifier.fillMaxSize()) { content() } } }
+        // The Living player background's clock is an infinite animation; hold it still, as the other player tests do.
+        CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context),
+            LocalMotionPolicy provides MotionPolicy(reduced = true, scale = 1f)) { RiffTheme { Box(Modifier.fillMaxSize()) { content() } } }
     }
     /** The queue row that holds the remove button of entry [index]: the thing a screen reader lands on. */
     private fun row(index: Int) = compose.onNode(SemanticsMatcher("queue row $index") { node ->

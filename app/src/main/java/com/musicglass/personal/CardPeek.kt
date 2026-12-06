@@ -193,7 +193,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
     }
     fun act(block: suspend () -> Unit) { peek.dismiss(); scope.launch { block() } }
     fun share(text: String) = context.startActivity(Intent.createChooser(
-        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share"))
+        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), string(R.string.share)))
     shareSong?.let { held -> held.track()?.let { song -> ShareSongChoice(held.title, held.subtitle, song.videoId, ::share) { shareSong = null } } ?: run { shareSong = null } }
     PlayerActionMenu(peek.menuOpen, { peek.dismiss() }, peek.bounds.roundToIntRect(), place = ::peekMenuPosition,
         paneTitle = if (card?.track() != null) string(R.string.song_options) else string(R.string.options)) {

@@ -47,10 +47,13 @@ internal suspend fun artworkColour(context:android.content.Context,url:String):C
     bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
     Color(0xFF000000.toInt() or dominantArtworkRgb(pixels))
 }.getOrNull()}?.also {artworkColors[url]=it}
+internal val DEFAULT_ARTWORK_COLOR = Color(0xFF283444)
 @Composable internal fun rememberArtworkColor(url:String?):Color = rememberArtworkColorState(url).value
 @Composable internal fun rememberArtworkTargetColorState(url:String?):State<Color> {
     val context=LocalContext.current
-    val target=remember(url) {mutableStateOf(artworkColors[url]?:Color(0xFF283444))}
+    // Keep the last cover's colour while the next one is read. Keying the state by url reset it to the placeholder
+    // on every song change, so the palette faded to dark blue and back before the new cover's colour arrived.
+    val target=remember {mutableStateOf(artworkColors[url]?:DEFAULT_ARTWORK_COLOR)}
     LaunchedEffect(url) {
         if(url==null) return@LaunchedEffect
         artworkColors[url]?.let {target.value=it;return@LaunchedEffect}
