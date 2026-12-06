@@ -451,14 +451,14 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 ### Track 8 — Coordinated Native C++ Bundle (Single Rebuild & Native Gate)
 **Owner Gates:** `Native C++` gate for all tasks; `License/SBOM` for `T8.1`; **G1 = A1** for `T8.5`.
 
-- [ ] **T8.1 — Build & Pin Audio-Only FFmpeg 8.1 DLLs (`SIZE-01`)**
+- [x] **T8.1 — Build & Pin Audio-Only FFmpeg 8.1 DLLs (`SIZE-01`)**
   - **Files:** `scripts/desktop/build-ffmpeg-audio-only.sh`, `scripts/desktop/build-phase1-native.py:5, 23`, `native/riff-audio/dependencies.json`, `docs/desktop/sbom.md`, `licenses/FFMPEG-LGPL-3.0.txt`
   - **Exact Spec:**
     - Execute `scripts/desktop/build-ffmpeg-audio-only.sh` (pinned FFmpeg commit `760d10603e`, LGPLv3, all audio decoders/parsers/demuxers + `ipod`/`mp4` muxer + AAC-LC encoder for M4A export; zero video/swscale/avfilter/avdevice/hwaccel), producing `ffmpeg-riff-audio-win64-lgpl-shared.zip` (~8–12 MiB vs current 109.9 MiB — **~98–102 MiB saved** in image, **~70 MiB** in MSI) plus corresponding source tarball.
     - Pin exact archive URL/path + SHA-256 in `native/riff-audio/dependencies.json`, consume it in `build-phase1-native.py`, and copy only the 4 required DLLs (`avutil-60.dll`, `swresample-6.dll`, `avcodec-62.dll`, `avformat-62.dll`).
   - **Verification:** `:desktop:nativeAudioTest`, `:desktop:nativeCodecTest` (every codec + tagged M4A export), `:desktop:remotePlaybackEnduranceAcceptance`, `python scripts/desktop/audit-phase1-package.py`.
 
-- [ ] **T8.2 — Harden `riff_audio.cpp`: `sinkClose` Mutex/Join, `memcpy` Spans, `decoderRewind` Error & Probe Bounds (`AUDIO-18`, `AUDIO-19`, `AUDIO-20`)**
+- [x] **T8.2 — Harden `riff_audio.cpp`: `sinkClose` Mutex/Join, `memcpy` Spans, `decoderRewind` Error & Probe Bounds (`AUDIO-18`, `AUDIO-19`, `AUDIO-20`)**
   - **Files:** `native/riff-audio/riff_audio.cpp:61, 94-97, 203-209, 265, 336, 362`, `desktop/src/main/kotlin/com/musicglass/desktop/NativeAudio.kt:195-205`
   - **Exact Spec:**
     - **`AUDIO-18`:** Replace scalar ring copy with two `memcpy` spans; in `sinkClose`, remove sink from `sinks` map under `handlesMutex`, **release `handlesMutex`**, then join WASAPI thread with bounded timeout returning `AUDIO_DEVICE_LOST` if wedged.
@@ -466,17 +466,17 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - **`AUDIO-20`:** On `AVFMT_FLAG_CUSTOM_IO` (`decoderOpenReader`), set bounded `probesize` (e.g., `262144`) and `analyzeduration` (e.g., `1000000` µs) before `avformat_find_stream_info`, preserving HE-AAC/PS first-frame resampler initialization and clean fallback.
   - **Verification:** `:desktop:nativeAudioTest` (add closed-source rewind failure test & blocked-`IAudioClient` close test), `:desktop:nativeCodecTest`, `:desktop:probeDesktopStartup`.
 
-- [ ] **T8.3 — Expose `PKEY_AudioEndpoint_FormFactor` in `riff_audio.cpp` (`0.50.0 Phase 2.2`)**
+- [x] **T8.3 — Expose `PKEY_AudioEndpoint_FormFactor` in `riff_audio.cpp` (`0.50.0 Phase 2.2`)**
   - **Files:** `native/riff-audio/riff_audio.cpp` (endpoint enumeration), `desktop/src/main/kotlin/com/musicglass/desktop/AudioEndpoints.kt`
   - **Exact Spec:** Read `PKEY_AudioEndpoint_FormFactor` from each WASAPI `IMMDevice` property store and include `"formFactor": <int>` in enumerated endpoint JSON, feeding `T4.2`'s `OutputDeviceKind` icons.
   - **Verification:** `:desktop:nativeBackgroundTest` verifying valid integer `formFactor` across real Windows endpoints.
 
-- [ ] **T8.4 — Add 15 s Creation Watchdog in `riff_webview.cpp` (`HOST-08`)**
+- [x] **T8.4 — Add 15 s Creation Watchdog in `riff_webview.cpp` (`HOST-08`)**
   - **Files:** `native/riff-webview/riff_webview.cpp:158-174`, `desktop/src/main/kotlin/com/musicglass/desktop/MusicSignInBrowser.kt:115`
   - **Exact Spec:** Arm a 15 s `SetTimer` in `run()` before `CreateCoreWebView2EnvironmentWithOptions`; cancel it when `controller` attaches; if timer fires while `controller == nullptr`, emit event `4` (`startup_failed`) and post `WM_CLOSE`. In `MusicSignInBrowser.stop()`, always clear `current` on timeout so subsequent `clearData()` / sign-in attempts never deadlock.
   - **Verification:** Headless native/Kotlin unit test with a mock attempt that never delivers completion asserting clean timeout + `current == null`.
 
-- [ ] **T8.5 — Windows Media Foundation Video Reader in `native/riff-windows` (`G1 = A1` only)**
+- [x] **T8.5 — Windows Media Foundation Video Reader in `native/riff-windows` (`G1 = A1` only)**
   - **Precondition:** Execute **only if G1 = A1**.
   - **Files:** `native/riff-windows/riff_video.cpp` (or module in `native/riff-windows/`), `scripts/desktop/build-windows-native.py`, `desktop/src/main/kotlin/com/musicglass/desktop/video/WindowsVideoDecoder.kt`
   - **Exact Spec:** Implement a clean `IMFSourceReader` (hardware-assisted D3D11/DXVA with software fallback, RGB32/BGRA output frames) bridge exporting bounded frame decode/seek/close for H.264/HEVC/AV1 MP4 and HLS video streams (zero FFmpeg video DLL bloat), strictly honoring Windows 10 22H2+ floor (`D40`) and explicit COM release on close.
@@ -487,7 +487,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 ### Track 9 — Coordinated Audio Worker & IPC Protocol `2.26` Bundle (Code + Unit Verification)
 **Owner Gates:** `Audio Worker Soak` (executed once after Track 10 in `T11.4`); **G6a** for `T9.6`.
 
-- [ ] **T9.1 — Bump IPC Protocol `2.25 → 2.26` & Wire Missing Riff+ DSP Controls (`AUDIO-13`, `BOOT-05`, `BOOT-06` OOM flag)**
+- [x] **T9.1 — Bump IPC Protocol `2.25 → 2.26` & Wire Missing Riff+ DSP Controls (`AUDIO-13`, `BOOT-05`, `BOOT-06` OOM flag)**
   - **Files:** `AudioContract.kt:10-11, 86`, `AudioIpcTransport.kt`, `AudioWorkerMain.kt:43-74`, `DesktopAudioRuntime.kt`, `FloatDesktopDsp.kt:32-46`, `host/HostContext.kt:823, 1345-1347`, `host/ShellCommands.kt:196-209`, `audio/Spatial.kt:129, 136`, `desktop/build.gradle.kts:602-606`
   - **Exact Spec:**
     - Bump `AudioProtocol.MINOR_VERSION = 26` (`BUILD_ID = "riff-audio/2.26"`).
@@ -496,7 +496,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - **`BOOT-06`:** Add `java-options=-XX:+ExitOnOutOfMemoryError` to `RiffAudioWorker.cfg` so a wedged worker exits cleanly for bridge recovery.
   - **Verification:** `:desktop:test` verifying host→worker IPC updates `FloatDesktopDsp` state via `QueryDiagnostics`; headless `RiffAudioWorker.exe` emits `RIFF_WORKER_READY`.
 
-- [ ] **T9.2 — Eliminate All Worker/Bridge Fatal Queue Crashes, Rapid-Seek Errors & Shutdown Races (`AUDIO-06`, `AUDIO-07`, `AUDIO-09`, `AUDIO-10`, `AUDIO-12`, `AUDIO-21`, `AUDIO-24`)**
+- [x] **T9.2 — Eliminate All Worker/Bridge Fatal Queue Crashes, Rapid-Seek Errors & Shutdown Races (`AUDIO-06`, `AUDIO-07`, `AUDIO-09`, `AUDIO-10`, `AUDIO-12`, `AUDIO-21`, `AUDIO-24`)**
   - **Files:** `AudioWorkerMain.kt:53-110`, `DesktopAudioBridge.kt:64, 73, 108-119, 240-258`, `DesktopDualDeckMixer.kt:102, 194, 250, 292, 1074, 1174-1181`, `BufferedAudioDeck.kt:60, 94`, `host/PlaybackController.kt:257`, `automix/DesktopAutomixAnalysis.kt:220`
   - **Exact Spec:**
     - **`AUDIO-06`:** Replace `check(reliable.offer(Event))` at `AudioWorkerMain.kt:60` with drop-oldest/conflation + `droppedEvents` counter in `QueryDiagnostics` (never throw on mixer thread).
@@ -508,14 +508,14 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - **`AUDIO-24`:** Align shutdown budgets: cancel Automix analysis immediately inside worker `Shutdown` with a 3 s internal deadline (well below the bridge's 5 s wait) so clean exit releases WASAPI and cleans `scratch-*`/`.lease` without `destroyForcibly`.
   - **Verification:** Dedicated unit tests in `:desktop:test` covering every single failure mode (300 stalled worker events, 129 blocked route rows, short read mid-blend, dual back-to-back seeks, slow-exiting restart, 64-full command queue, quit-during-Automix clean exit code 0).
 
-- [ ] **T9.3 — Fix Account-Switch / Restart `AccountAudioUnavailable` Bug (`AUDIO-08`, `HOST-04`)**
+- [x] **T9.3 — Fix Account-Switch / Restart `AccountAudioUnavailable` Bug (`AUDIO-08`, `HOST-04`)**
   - **Files:** `WorkerMusicSessions.kt:23, 45-52`, `host/HostContext.kt:604, 611, 760, 783-787`
   - **Exact Spec:**
     - In `WorkerMusicSessions`: reference-count in-flight `open()` calls before closing a rotated `client`; when a same-scope cookie/session rotation increments `sequence` mid-open, transparently retry once against the new client for the **same** scope while continuing to immediately reject any cross-scope mismatch (account isolation 100% preserved).
     - In `HostContext`: handle `ACCOUNT_SESSION_REQUIRED` faults (not only `ACCOUNT_SESSION_EXPIRED`) by triggering one bounded `syncAudioQueue(wanted)` recovery when `musicSessions.lease()` now matches `fault.accountScope`.
   - **Verification:** `:desktop:test --tests "*AccountSessionTest" --tests "*StreamRecoveryHostTest"` + new unit test reproducing night-report quiesce/restart→Play race asserting zero spurious `"Connect the source's Music account"` toasts and strict cross-account refusal.
 
-- [ ] **T9.4 — Move WASAPI Open & Route-Switch Settle Off Mixer Thread + Cache Sing SHA-256 (`AUDIO-03`, `AUDIO-11`, `AUDIO-22`)**
+- [x] **T9.4 — Move WASAPI Open & Route-Switch Settle Off Mixer Thread + Cache Sing SHA-256 (`AUDIO-03`, `AUDIO-11`, `AUDIO-22`)**
   - **Files:** `DesktopDualDeckMixer.kt:754, 827-829, 924, 956, 1014, 1145`, `audio/DefaultFollowingOutput.kt:58-82, 100, 127-128`, `audio/SingPcmDecoder.kt:9, 33`, `audio/Sing.kt:39-56`
   - **Exact Spec:**
     - **`AUDIO-03`:** Open the initial WASAPI output on the long-operation/transport thread before posting the mixer `action`, preventing 2–10 s device-open stalls from rejecting concurrent `SetVolume`/`Pause` commands.
@@ -523,7 +523,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - **`AUDIO-22`:** In `SingStore`, cache successful full SHA-256 verification per `(canonicalPath, length, lastModified)` for the process lifetime; any size/mtime change forces a fresh full SHA-256 (eliminating ~270 ms stall per track open while keeping full first-open cryptographic verification).
   - **Verification:** Unit tests: 3 s slow `outputFactory` with concurrent `SetVolume`, 2 s failing route-switch `open`, and double-open Sing instrumental asserting exactly 1 SHA-256 pass (and 2 when mtime changes).
 
-- [ ] **T9.5 — Worker DSP, Fsync, Idle Wakeup & ONNX Arena Polish (`AUDIO-05`, `AUDIO-14`, `AUDIO-15`, `AUDIO-17`)**
+- [x] **T9.5 — Worker DSP, Fsync, Idle Wakeup & ONNX Arena Polish (`AUDIO-05`, `AUDIO-14`, `AUDIO-15`, `AUDIO-17`)**
   - **Files:** `PersistentAudioBlocks.kt:77, 117-122`, `BufferedAudioDeck.kt:66`, `AudioWorkerMain.kt:30`, `automix/SongEmbedding.kt:166-169, 185-187`, `DesktopDualDeckMixer.kt:1092-1095`
   - **Exact Spec:**
     - **`AUDIO-05`:** Remove per-256-KiB `channel.force(true)` under global `cache.lock` (relying on existing per-block SHA-256 + `ATOMIC_MOVE` so torn writes always fail verification and re-fetch) and sweep orphan `*.tmp` files on startup.
@@ -532,7 +532,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - **`AUDIO-17`:** Compute crossfade `cos`/`sin` gains once per frame outside the channel loop (or 1,024-entry LUT), verified to `1e-6` float parity.
   - **Verification:** Unit tests for block kill-mid-write SHA-256 recovery, crossfade `1e-6` parity, and headless worker JFR (30 s paused `jdk.ThreadSleep` count).
 
-- [ ] **T9.6 — Live Station Sound-Only Default, Live Edge (`seekToLive`) & SABR Look-Ahead (`0.50.0 Phase 1.4`, `AUDIO-23`, `G6a`)**
+- [x] **T9.6 — Live Station Sound-Only Default, Live Edge (`seekToLive`) & SABR Look-Ahead (`0.50.0 Phase 1.4`, `AUDIO-23`, `G6a`)**
   - **Files:** `DesktopProvider.kt:110-122, 343-348`, `StreamHints.kt:24-28`, `AudioContract.kt`, `DesktopAudioRuntime.kt`, live HLS reader
   - **Exact Spec:**
     - **`0.50.0 Phase 1.4` (`e1107291`, `4ff77aad`, `fb718116`):** Port `LiveSound` / `YouTubeHlsManifest` live-edge rules so live stations start at live edge (not `position 0`), track DVR window + `behindLiveMs`, support `AudioCommand.SeekToLive`, default signed-in stations to audio-only (remembering 403 refusal for 7 days), and pick lowest-overhead stream signed out.

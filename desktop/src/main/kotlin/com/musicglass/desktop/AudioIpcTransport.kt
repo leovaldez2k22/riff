@@ -39,6 +39,8 @@ internal object AudioIpcTransport {
     const val TAG_CMD_SET_ENTRY_RATE:Byte=0x15
 
     const val TAG_CMD_SET_BLEND:Byte=0x16
+    /** Protocol 2.26 (T9.1/T9.6): the live-edge jump. Above the event range, which 0x20-0x2F occupies. */
+    const val TAG_CMD_SEEK_LIVE:Byte=0x30
 
     const val TAG_RESULT: Byte = 0x10
 
@@ -151,7 +153,11 @@ internal object AudioIpcTransport {
                 val c=checkedEqualizer(cmd.equalizer)
                 dataOut.writeBoolean(c.enabled);dataOut.writeInt(c.mode.ordinal);dataOut.writeInt(c.toneX);dataOut.writeInt(c.toneY);dataOut.writeBoolean(c.focused)
                 c.manual.forEach{dataOut.writeFloat(it)};dataOut.writeUTF(c.preset);dataOut.writeFloat(c.balance);dataOut.writeFloat(cmd.boost);dataOut.writeFloat(cmd.trim);dataOut.writeBoolean(cmd.normalize)
+                // Protocol 2.26 (AUDIO-13): the Riff+ output stage, applied under the runtime's generation guard.
+                dataOut.writeUTF(checkedNightModeKey(cmd.nightMode));dataOut.writeUTF(checkedVocalClarityKey(cmd.vocalClarity))
+                dataOut.writeBoolean(cmd.spatialAudioEnabled);dataOut.writeBoolean(cmd.headphonesActive);dataOut.writeBoolean(cmd.singStemsActive)
             }
+            is AudioCommand.SeekToLive -> {baos.write(TAG_CMD_SEEK_LIVE.toInt());dataOut.writeLong(cmd.requestId)}
             is AudioCommand.PrepareSource -> {
                 baos.write(TAG_CMD_PREPARE_SOURCE.toInt())
                 dataOut.writeLong(cmd.requestId)
@@ -262,8 +268,12 @@ internal object AudioIpcTransport {
                 val request=dataIn.readLong();val enabled=dataIn.readBoolean();val mode=EqMode.entries.getOrNull(dataIn.readInt())?:throw IOException("Invalid equalizer mode")
                 val x=dataIn.readInt();val y=dataIn.readInt();val focused=dataIn.readBoolean();val manual=List(7){dataIn.readFloat()};val preset=dataIn.readUTF();val balance=dataIn.readFloat()
                 val config=checkedEqualizer(EqualizerConfig(enabled,mode,x,y,focused,manual,preset,balance))
-                AudioCommand.SetCanonicalDSP(request,config,dataIn.readFloat(),dataIn.readFloat(),dataIn.readBoolean())
+                // Protocol 2.26 (AUDIO-13). A 2.25 frame ends before these; it is an incompatible build, as the handshake says.
+                AudioCommand.SetCanonicalDSP(request,config,dataIn.readFloat(),dataIn.readFloat(),dataIn.readBoolean(),
+                    nightMode=checkedNightModeKey(dataIn.readUTF()),vocalClarity=checkedVocalClarityKey(dataIn.readUTF()),
+                    spatialAudioEnabled=dataIn.readBoolean(),headphonesActive=dataIn.readBoolean(),singStemsActive=dataIn.readBoolean())
             }
+            TAG_CMD_SEEK_LIVE -> AudioCommand.SeekToLive(dataIn.readLong())
             TAG_CMD_PREPARE_SOURCE -> AudioCommand.PrepareSource(
                 requestId = dataIn.readLong(),
                 trackId = dataIn.readUTF(),

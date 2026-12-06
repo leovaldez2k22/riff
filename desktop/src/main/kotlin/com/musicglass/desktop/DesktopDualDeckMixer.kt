@@ -5,6 +5,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.*
+import com.musicglass.desktop.audio.DesktopDspControls
 import com.musicglass.desktop.automix.*
 
 /** PLAN.md Task 2.7: frames (5 ms at 48 kHz) over which an aborted blend ramps both decks to their new levels. */
@@ -13,6 +14,21 @@ private const val ABORT_FRAMES=240
 private const val IDLE_WAIT_MS=250L
 /** PLAN.md Task 2.12: a speed change crossfades the old deck into the new one over 20 ms. */
 private const val RATE_SWAP_FRAMES=960
+/** AUDIO-21: 100 ms attempts a worker completion may make before it is counted as dropped. */
+private const val WORKER_COMMAND_ATTEMPTS=3
+
+/**
+ * AUDIO-17: one frame of the plain crossfade. Both gains are computed once and both channels use the same values, so
+ * the channels cannot drift apart by a per-channel trigonometric rounding difference.
+ */
+internal fun mixPlainCrossfadeFrame(target:FloatArray,offset:Int,incoming:FloatArray?,incomingOffset:Int,hasIncoming:Boolean,progress:Double){
+    val gainOut=cos(progress*PI/2)
+    val gainIn=sin(progress*PI/2)
+    val inL=if(hasIncoming&&incoming!=null)incoming[incomingOffset] else 0f
+    val inR=if(hasIncoming&&incoming!=null)incoming[incomingOffset+1] else 0f
+    target[offset]=(target[offset]*gainOut+inL*gainIn).toFloat()
+    target[offset+1]=(target[offset+1]*gainOut+inR*gainIn).toFloat()
+}
 
 /**
  * The seek bar's loaded layer, in content milliseconds: the whole duration once the bytes are all here (a local file
@@ -191,7 +207,7 @@ internal class DesktopDualDeckMixer(
         if(!silenceAllowed(a)){owner.cancel();silenceDeck=null;silenceTailEndMs=-1;return}
         if(blendStarted||silenceDeck===a)return
         silenceDeck=a;silenceTailEndMs=-1
-        owner.prepare(a){end->commands.offer({
+        owner.prepare(a){end->postWorkerCommand({
             if(running&&skipEndSilence&&deckA===a&&!blendStarted){
                 silenceTailEndMs=end.coerceAtMost(a.knownDurationMs)
                 // Unstarted fallback timing may use this end; a sounding blend is never changed.
@@ -247,7 +263,7 @@ internal class DesktopDualDeckMixer(
             if(!smartEligible(a,b))return@prepare
             // Automix plan 1.11: continuous same-album tracks play gapless without a blend.
             if(sameAlbum(first.album,second.album)&&gaplessJoin(analysed.outgoing.envelope,analysed.incoming.envelope,oneAlbum=true)){
-                commands.offer({
+                postWorkerCommand({
                     if(running&&revision==blendRevision&&deckA===a&&deckB===b&&!blendStarted){
                         gaplessSameAlbumSkip=true;preparedBlend=null;blendReason="GAPLESS_SAME_ALBUM"
                     }
@@ -277,7 +293,8 @@ internal class DesktopDualDeckMixer(
                 try{
                     replacement.durationMs
                     if(plan.incomingStartMs>0)check(replacement.seekTo(plan.incomingStartMs*48)==plan.incomingStartMs*48)
-                    val offered=commands.offer({
+                    // AUDIO-21: a bounded post returns whether the closure owns `replacement`; if not, the finally closes it.
+                    val offered=postWorkerCommand({
                         val canAdopt=a.contentFrame+4800<renderer.startFrame||adoptLatePlan(plan,a.contentFrame/48,a.knownDurationMs)
                         if(running&&revision==blendRevision&&deckA===a&&deckB===b&&!blendStarted&&canAdopt){
                             deckB=replacement;b.close();secondaryEq.blendShelves(0f,0f);secondaryEq.blendSweep(0f);secondaryEq.reset()
@@ -289,7 +306,7 @@ internal class DesktopDualDeckMixer(
                 }finally{if(!transferred)replacement.close()}
             }else{
                 // Analysis used strict acquired snapshots. Only playback owns this seek; no analysis reads use B.
-                commands.offer({
+                postWorkerCommand({
                     val canAdopt=a.contentFrame+4800<renderer.startFrame||adoptLatePlan(plan,a.contentFrame/48,a.knownDurationMs)
                     if(running&&revision==blendRevision&&deckA===a&&deckB===b&&!blendStarted&&canAdopt){
                         if(plan.incomingStartMs==0L){
@@ -317,13 +334,35 @@ internal class DesktopDualDeckMixer(
             }
         }
     }
-    /** Worker completions cannot be dropped while a deck is excluded from rendering. */
-    private fun postWorkerCommand(action:()->Unit){
-        while(running){
-            try{if(commands.offer(action,100,TimeUnit.MILLISECONDS))return}
-            catch(_:InterruptedException){Thread.currentThread().interrupt();return}
+    /** Worker completions cannot be dropped while a deck is excluded from rendering; a full queue is counted instead. */
+    private val droppedWorkerCommands=AtomicLong()
+    /**
+     * AUDIO-21: a bounded retry for a completion produced off the mixer thread (Automix analysis, gapless plan, sparse
+     * seek, rate swap). Before, a full queue was discarded silently (`commands.offer`); now it is counted so
+     * `QueryDiagnostics` exposes it and a stuck mixer is visible instead of invisible. Returns whether the action was
+     * queued; a caller that hands a resource to the closure must close it when this is false.
+     */
+    internal fun postWorkerCommand(action:()->Unit):Boolean{
+        var attempts=0
+        while(running&&attempts<WORKER_COMMAND_ATTEMPTS){
+            try{if(commands.offer(action,100,TimeUnit.MILLISECONDS))return true}
+            catch(_:InterruptedException){Thread.currentThread().interrupt();return false}
+            attempts++
         }
+        if(running)droppedWorkerCommands.incrementAndGet()
+        return false
     }
+    /** AUDIO-21: how many off-thread completions never reached the mixer. */
+    internal fun droppedCommandCount():Long=droppedWorkerCommands.get()
+    /** AUDIO-13: the Riff+ output controls the Float32 thread is actually obeying. */
+    internal fun dspControls():DesktopDspControls=dsp.appliedControls
+    /** The incoming deck; null when nothing is prepared next. Used by diagnostics and the AUDIO-09 short-read test. */
+    internal fun secondaryDeck():BufferedAudioDeck?=deckB
+    /**
+     * AUDIO-24: the worker is shutting down. Analysis is cancelled here, on the reader thread, so the mixer's close
+     * does not have to wait for a background pass before it can release the device.
+     */
+    internal fun cancelAnalysisWork(){synchronized(analysisGuard){blendAnalysis?.cancel();silenceAnalysis?.cancel()}}
     private fun selectedBlend(a:BufferedAudioDeck,b:BufferedAudioDeck,endMs:Long=a.knownDurationMs):PreparedBlend?{
         preparedBlend?.takeIf{it.outgoing===a&&it.incoming===b}?.let{return it}
         if(!smartEligible(a,b)||a.knownDurationMs<=0)return null
@@ -343,6 +382,12 @@ internal class DesktopDualDeckMixer(
     @Volatile var isCrossfadeEnabled = false
     var crossfadeDurationMs = 2000
     @Volatile private var output: PcmOutput? = null
+    /**
+     * AUDIO-03: a device opened on the caller's thread for the next Play. It is installed (and given Windows'
+     * scheduling registration) on the mixer thread by [requestPlaying]; it is not rendering and holds no frames.
+     */
+    @Volatile private var pendingOutput: PcmOutput? = null
+    private val outputOpenGuard=Any()
     private var producerScheduling:AutoCloseable?=null
     @Volatile private var outputActive=false
     @Volatile private var buffering=false
@@ -744,7 +789,21 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
     }
     fun checkpoint()=latestAnchor
     /** Device configuration is applied on the producer owner before it can create a sink. */
-    fun configureUnopenedOutput(update:()->Unit)=control{check(output==null){"Output changes require a checkpointed worker restart"};update()}
+    fun configureUnopenedOutput(update:()->Unit)=control{
+        check(output==null){"Output changes require a checkpointed worker restart"}
+        // AUDIO-03: a device opened for a Play that has not installed it yet is not rendering; drop it for the choice.
+        synchronized(outputOpenGuard){pendingOutput?.let{created->pendingOutput=null;runCatching{created.close()}}}
+        update()
+    }
+    /**
+     * AUDIO-03: opens the device on the caller's thread, never on the mixer's queue, and keeps it for the next
+     * [requestPlaying] action. Windows' MMCSS registration stays on the mixer thread because it renders.
+     */
+    private fun openOutputForPlayback():PcmOutput=synchronized(outputOpenGuard){
+        output?.let{return it}
+        pendingOutput?.let{return it}
+        return outputFactory().also{pendingOutput=it}
+    }
     private val spans=MixerSpanRing()
     private var startAck: CompletableFuture<Unit>? = null
     private val thread = Thread({ loop() }, "RiffFloatMixer").apply { isDaemon = true; start() }
@@ -817,6 +876,9 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
     fun requestPlaying(value: Boolean): CompletableFuture<Unit> {
         playbackIntent.incrementAndGet()
         val ack=CompletableFuture<Unit>()
+        // AUDIO-03: opening a Windows device takes 2-10 s. It happens here, on the caller's thread (the worker's ordered
+        // play-intent thread), before the state action is posted, so the mixer keeps serving SetVolume, Pause and a seek.
+        if(value&&output==null&&deckA!=null)openOutputForPlayback()
         fun applyIntent(rewindAtEnd:Boolean):Boolean=control {
             startAck?.complete(Unit);startAck=null
             // A restored or fully drained last track has no frames with which to start the output.
@@ -824,10 +886,19 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
                 rendered<=(output?.presentedFrames()?:0L))return@control false
             if(value) {
                 if(sleep.mode==SleepMode.Deadline&&System.currentTimeMillis()>=sleep.deadlineMs){sleep=SleepPlan()}
-                check(deckA!=null){"No playable track is loaded"};if(output==null){
-                val created=outputFactory()
-                try{producerScheduling=created.acquireProducerScheduling();output=created}catch(error:Throwable){created.close();throw error}
-            } }
+                check(deckA!=null){"No playable track is loaded"}
+                if(output==null){
+                    // AUDIO-03: the pre-opened device (if any) is installed here; the guard keeps a concurrent Play's
+                    // pre-open from opening a second sink or being overwritten unseen.
+                    val created=synchronized(outputOpenGuard){
+                        val value=output?:pendingOutput?:outputFactory().also{pendingOutput=it}
+                        if(pendingOutput===value)pendingOutput=null
+                        value
+                    }
+                    // Windows ties the scheduling registration to the thread that renders, so it stays on this one.
+                    try{producerScheduling=created.acquireProducerScheduling();output=created}catch(error:Throwable){created.close();throw error}
+                }
+            }
             playing=value
             if(!value) { output?.setPlaying(false);outputActive=false;buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,bufferedValue()));emitClockAnchor();ack.complete(Unit) }
             // Already sounding (a seek or load restarted the output first): nothing will start it again, so answer now.
@@ -892,15 +963,25 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
                 output?.reset();dropFadeOut(); rendered = 0;primaryPresentedAtFrame=0; spans.clear();resetAllSilence(); currentPosition = actualFrame/48;resetLoadedLayer()
                 check(operation==operationGeneration.get()){"Seek was superseded"};epoch.set(maxOf(epoch.get() + 1, requestedEpoch)); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();silenceSoughtToMs=currentPosition;applyPendingSettings();applyPendingPatch();replaceNext(); if(intent==playbackIntent.get())playing = wasPlaying;analysePair(); emitClockAnchor()
             }
-        } catch (t: Exception) { control { playing = false }; throw t }
+        } catch (t: Exception) {
+            // AUDIO-10: a seek replaced by a newer one must not pause the audio the newer seek is about to restart.
+            var cause:Throwable?=t
+            var superseded=false
+            while(cause!=null){if(cause is SeekSuperseded){superseded=true;break};cause=cause.cause}
+            if(!superseded)control { playing = false }
+            throw t
+        }
     }
-    fun configureCanonicalDsp(configuration:EqualizerConfig,boost:Float,trim:Float,normalize:Boolean=false){
+    fun configureCanonicalDsp(configuration:EqualizerConfig,boost:Float,trim:Float,normalize:Boolean=false,
+        controls:DesktopDspControls=DesktopDspControls(),generation:Long=0L){
         require(boost.isFinite()&&boost in 1f..3f&&trim.isFinite()&&trim in .1f..1f)
         val target=prepareEqualizer(configuration)
-        control{canonicalDsp=true;normalizationEnabled=normalize;primaryEq.configure(target);secondaryEq.configure(target);fadeOutEq.configure(target);dsp.gain=boost*trim}
+        control{canonicalDsp=true;normalizationEnabled=normalize;primaryEq.configure(target);secondaryEq.configure(target);fadeOutEq.configure(target);dsp.gain=boost*trim;dsp.applyControls(controls,generation)}
     }
     fun getCurrentPositionMs() = currentPosition
     fun getCurrentTrackId() = currentId
+    /** T9.1/T9.6: whether the playing deck reads a live stream, so the live-edge jump knows an edge exists. */
+    internal fun isLive():Boolean=deckA?.sourceKind=="live"
     fun getTimelineEpoch() = epoch.get()
     fun getDurationMs() = deckA?.durationMs ?: 0L
     fun getCodecName() = deckA?.codecName ?: "none"
@@ -1071,7 +1152,10 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
                         if(got>0&&canonicalDsp&&!plannedActive)secondaryEq.process(b,got,next.sourceChannels==2)
                         if(got > 0) secondaryId = deckBEntry
                         if(got>0&&incomingPresentedAtFrame<0)incomingPresentedAtFrame=rendered
-                        if(got>0)check(got==count){"Incoming decoder availability changed during a blend"}
+                        // AUDIO-09: a concurrent seek can shrink the incoming block below what was available a moment
+                        // ago. Pad the missing tail with silence and keep mixing: a few frames of the incoming track may
+                        // be lost, never the session. `rejectNext` is not used here because B is still healthy.
+                        if(got in 1 until count)java.util.Arrays.fill(b,got*2,count*2,0f)
                         if(got>0&&plannedActive){
                             if(!blendStarted){
                                 blendStarted=true;lastBlendStartedAtMs=System.currentTimeMillis();lastBlendSeekToSoundMs=0L
@@ -1092,7 +1176,8 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
                         if (got > 0 && !plannedActive) for (frame in 0 until count) {
                             val progress = (1.0 - (remaining - frame*fadeRateUnits/100).toDouble() / fade).coerceIn(0.0, 1.0)
                             primaryMixGain=cos(progress*PI/2);secondaryMixGain=sin(progress*PI/2)
-                            for (ch in 0..1) a[frame*2+ch] = (a[frame*2+ch]*cos(progress*PI/2) + (if(frame<got)b[frame*2+ch] else 0f)*sin(progress*PI/2)).toFloat()
+                            // AUDIO-17: both gains are computed once per frame and shared by both channels.
+                            mixPlainCrossfadeFrame(a,frame*2,b,frame*2,frame<got,progress)
                         }
                     }
                 }
@@ -1172,6 +1257,8 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
             val owner=blendAnalysis;blendAnalysis=null;val silence=silenceAnalysis;silenceAnalysis=null;Triple(decks,owner,silence)
         }
         analysis?.close();silenceOwner?.close();thread.interrupt();thread.join(5000)
+        // AUDIO-03: a device opened for a Play that never came is still ours to release.
+        synchronized(outputOpenGuard){pendingOutput?.let{created->pendingOutput=null;runCatching{created.close()}}}
         check(!thread.isAlive){"Mixer shutdown did not complete within five seconds"}
         // Transition retirement stays nonblocking; final shutdown waits for actual decoder/native ownership release.
         val deadline=System.nanoTime()+5000000000L

@@ -118,8 +118,23 @@ internal class FloatSpatialBinaural(initialRate: Int = 48_000) {
 }
 
 /**
+ * The worker's applied Riff+ output controls (AUDIO-13): one immutable set so a settings change arrives whole and an
+ * older frame can never partially overwrite a newer one (the runtime applies it under a generation guard).
+ */
+internal data class DesktopDspControls(
+    val nightMode: NightModePreset = NightModePreset.Off,
+    val vocalClarity: VocalClarityLevel = VocalClarityLevel.Off,
+    val spatialAudioEnabled: Boolean = false,
+    val headphonesActive: Boolean = false,
+    val singStemsActive: Boolean = false,
+)
+
+/**
  * Process-wide live sound effect settings consumed by [com.musicglass.desktop.FloatDesktopDsp]
  * without growing `DesktopDualDeckMixer.kt` (mirrors Android `NightModeSettings`/`VocalClaritySettings`/`SpatialAudioSettings`).
+ *
+ * In the worker process these mirror the last applied [DesktopDspControls] (AUDIO-13): before protocol 2.26 the host
+ * wrote its own process's copy, so the worker's DSP thread never saw Night mode, Vocal clarity or Spatial audio.
  */
 internal object DesktopSoundEffects {
     @Volatile var nightMode: NightModePreset = NightModePreset.Off
@@ -127,6 +142,14 @@ internal object DesktopSoundEffects {
     @Volatile var spatialAudioEnabled: Boolean = false
     @Volatile var headphonesActive: Boolean = false
     @Volatile var singStemsActive: Boolean = false
+
+    fun apply(controls: DesktopDspControls) {
+        nightMode = controls.nightMode
+        vocalClarity = controls.vocalClarity
+        spatialAudioEnabled = controls.spatialAudioEnabled
+        headphonesActive = controls.headphonesActive
+        singStemsActive = controls.singStemsActive
+    }
 
     fun reset() {
         nightMode = NightModePreset.Off

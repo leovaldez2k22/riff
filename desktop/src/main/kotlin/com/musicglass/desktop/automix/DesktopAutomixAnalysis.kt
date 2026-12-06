@@ -217,7 +217,12 @@ internal class DesktopAutomixAnalysis(
 
     override fun close() {
         synchronized(this) { if (closed) return; closed = true; cancel(); executor.shutdownNow() }
-        check(executor.awaitTermination(40000, TimeUnit.MILLISECONDS)) { "Automix analysis did not stop" }
+        // AUDIO-24: the worker's Shutdown must release WASAPI and exit 0 well inside the bridge's five-second wait, so
+        // a pass that ignores its interrupt is abandoned (its thread is a daemon), not waited out for forty seconds.
+        if (!executor.awaitTermination(SHUTDOWN_WAIT_MS, TimeUnit.MILLISECONDS))
+            System.err.println("RIFF_AUTOMIX_SHUTDOWN_DEADLINE remaining=" + executor.queue.size)
         (runtime as? AutoCloseable)?.close(); runtime = null
     }
+
+    private companion object { const val SHUTDOWN_WAIT_MS = 3_000L }
 }

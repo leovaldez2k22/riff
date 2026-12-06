@@ -6,9 +6,13 @@ package com.musicglass.desktop
 
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
-    /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
-    const val MINOR_VERSION = 25
-    const val BUILD_ID = "riff-audio/2.25"
+    /**
+     * 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read.
+     * 2.26 (T9.1, AUDIO-13): `SetCanonicalDSP` carries Night mode, Vocal clarity, Spatial audio, headphone state and
+     * Sing stems, and `SeekToLive` exists for the live-edge jump. Both sides must run 2.26: the DSP frame grew.
+     */
+    const val MINOR_VERSION = 26
+    const val BUILD_ID = "riff-audio/2.26"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -83,7 +87,30 @@ internal sealed interface AudioCommand {
     data class CancelPendingOperation(override val requestId:Long):AudioCommand
     data class QueryDiagnostics(override val requestId:Long):AudioCommand
     data class SetSleepTimer(override val requestId:Long,val plan:SleepPlan):AudioCommand
-    data class SetCanonicalDSP(override val requestId:Long,val equalizer:EqualizerConfig,val boost:Float=1f,val trim:Float=1f,val normalize:Boolean=false):AudioCommand
+    /**
+     * Protocol 2.26 (T9.1, AUDIO-13): the output stage's full state in one command, so the worker's Float32 thread
+     * runs Night mode, Vocal clarity and Spatial audio from what the person actually chose. The Riff+ fields are
+     * defaulted so every pre-2.26 caller still compiles and still means "off".
+     */
+    data class SetCanonicalDSP(
+        override val requestId:Long,
+        val equalizer:EqualizerConfig,
+        val boost:Float=1f,
+        val trim:Float=1f,
+        val normalize:Boolean=false,
+        val nightMode:String="off",
+        val vocalClarity:String="off",
+        val spatialAudioEnabled:Boolean=false,
+        val headphonesActive:Boolean=false,
+        val singStemsActive:Boolean=false
+    ):AudioCommand {
+        init { checkedNightModeKey(nightMode);checkedVocalClarityKey(vocalClarity) }
+    }
+    /**
+     * Protocol 2.26 (T9.1/T9.6): jump a live stream back to its edge. A source with no live edge answers cleanly
+     * without changing anything; a live edge is owned by the producer, so the runtime only reports what it knows.
+     */
+    data class SeekToLive(override val requestId:Long):AudioCommand
     data class ProbeMedia(override val requestId:Long,val source:String):AudioCommand
     data class Shutdown(override val requestId: Long) : AudioCommand
 
@@ -115,6 +142,15 @@ internal sealed interface AudioCommand {
     /** [rate] in 0.05 steps from 0.5 to 2. The current entry switches with a 20 ms crossfade; the next one reopens. */
     data class SetEntryRate(override val requestId: Long, val entryId: String, val rate: Float, val pitchSemitones:Int=0) : AudioCommand
 }
+
+/** The Night mode preset keys a 2.26 DSP frame may carry; anything else is a corrupt frame, not a silent "off". */
+internal fun checkedNightModeKey(key:String):String=
+    com.musicglass.desktop.audio.NightModePreset.entries.firstOrNull{it.key==key}?.key
+        ?:throw IllegalArgumentException("Invalid night mode")
+/** The Vocal clarity level keys a 2.26 DSP frame may carry. */
+internal fun checkedVocalClarityKey(key:String):String=
+    com.musicglass.desktop.audio.VocalClarityLevel.entries.firstOrNull{it.key==key}?.key
+        ?:throw IllegalArgumentException("Invalid vocal clarity level")
 
 /** Bounds shared by the encoder and the decoder, so an out-of-range 2.8 command can be neither sent nor accepted. */
 internal fun checkedQueueCommand(command: AudioCommand): AudioCommand {

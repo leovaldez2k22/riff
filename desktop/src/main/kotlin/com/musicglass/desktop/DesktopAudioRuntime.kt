@@ -1,6 +1,9 @@
 package com.musicglass.desktop
 
 import kotlinx.serialization.json.*
+import com.musicglass.desktop.audio.DesktopDspControls
+import com.musicglass.desktop.audio.NightModePreset
+import com.musicglass.desktop.audio.VocalClarityLevel
 
 /** One command implementation shared by the actual worker and explicitly injected test runtimes. */
 internal class DesktopAudioRuntime(
@@ -22,6 +25,12 @@ internal class DesktopAudioRuntime(
 ) : AutoCloseable {
     private val injectedOutput=outputFactory!=null||deviceOutputFactory!=null
     private val decoderFactory = decoderFactory
+    /** BOOT-05: milliseconds from `AudioWorkerMain.main` to the first accepted handshake; 0 outside the worker. */
+    internal var workerReadyMs:Long=0
+    /** AUDIO-06: the worker's reliable queue drops, when the writer falls behind. Null outside the worker. */
+    internal var droppedEvents:java.util.concurrent.atomic.AtomicLong?=null
+    /** AUDIO-13: orders `SetCanonicalDSP` frames so a late one can never undo a newer one. */
+    private val dspGeneration=java.util.concurrent.atomic.AtomicLong()
     private var routeMonitor:AutoCloseable?=null
     private var routeFloor=0L
     private var closed=false
@@ -97,7 +106,25 @@ internal class DesktopAudioRuntime(
             is AudioCommand.Seek -> {mixer.seek(command.positionMs, command.timelineEpoch);details=buildJsonObject{put("positionMs",mixer.getCurrentPositionMs())}.toString()}
             is AudioCommand.SetSleepTimer -> mixer.configureSleep(command.plan)
             is AudioCommand.SetVolume -> mixer.volume = command.volume
-            is AudioCommand.SetCanonicalDSP -> mixer.configureCanonicalDsp(command.equalizer,command.boost,command.trim,command.normalize)
+            is AudioCommand.SetCanonicalDSP -> {
+                // AUDIO-13: the Riff+ controls travel with the equalizer, applied under a generation guard so an older
+                // frame that arrives late cannot undo the newest settings.
+                val generation=dspGeneration.incrementAndGet()
+                mixer.configureCanonicalDsp(command.equalizer,command.boost,command.trim,command.normalize,
+                    DesktopDspControls(
+                        nightMode=NightModePreset.of(checkedNightModeKey(command.nightMode)),
+                        vocalClarity=VocalClarityLevel.of(checkedVocalClarityKey(command.vocalClarity)),
+                        spatialAudioEnabled=command.spatialAudioEnabled,
+                        headphonesActive=command.headphonesActive,
+                        singStemsActive=command.singStemsActive),
+                    generation)
+            }
+            is AudioCommand.SeekToLive -> {
+                // T9.1/T9.6: a live edge belongs to the producer (T9.6's live reader); a deck that is not live has no
+                // edge to jump to. Answer cleanly with what the worker knows so the host never sees a protocol error.
+                val sound=mixer.dspControls()
+                details=buildJsonObject{put("live",mixer.isLive());put("applied",false);put("entryId",mixer.getCurrentTrackId());put("singStemsActive",sound.singStemsActive)}.toString()
+            }
             is AudioCommand.PrepareSource -> {
                 command.singReference?.let{singKeys[command.trackId]=checkedSingReference(it)!!}?:singKeys.remove(command.trackId)
                 mixer.prepareSource(command.trackId,command.streamUrl,command.playbackRate,command.transitionHints,command.pitchSemitones)
@@ -107,8 +134,17 @@ internal class DesktopAudioRuntime(
             is AudioCommand.CancelPendingOperation -> mixer.cancelPendingOperation()
             is AudioCommand.QueryDiagnostics -> {
                 val policy=streamingPolicy.value;val selected=streamingPolicy.lastSelection
+                val sound=mixer.dspControls()
                 details=JsonObject(mixer.diagnostics()+mapOf("outputDeviceId" to (outputDeviceId?.let(::JsonPrimitive)?:JsonNull),"unmeteredQuality" to JsonPrimitive(policy.unmeteredQuality.key),
                     "meteredQuality" to JsonPrimitive(policy.meteredQuality.key),"dataSaver" to JsonPrimitive(policy.dataSaver),"streamCacheSizeBytes" to JsonPrimitive(policy.cacheSizeBytes),
+                    // AUDIO-13: what the Float32 thread is actually obeying, not what the host asked for.
+                    "nightMode" to JsonPrimitive(sound.nightMode.key),"vocalClarity" to JsonPrimitive(sound.vocalClarity.key),
+                    "spatialAudioEnabled" to JsonPrimitive(sound.spatialAudioEnabled),"headphonesActive" to JsonPrimitive(sound.headphonesActive),
+                    "singStemsActive" to JsonPrimitive(sound.singStemsActive),
+                    // BOOT-05 / AUDIO-06 / AUDIO-21: worker start-up and queue health.
+                    "workerReadyMs" to JsonPrimitive(workerReadyMs),
+                    "droppedEvents" to JsonPrimitive(droppedEvents?.get()?:0L),
+                    "droppedCommands" to JsonPrimitive(mixer.droppedCommandCount()),
                     "lastRequestedQuality" to (selected?.quality?.name?.let(::JsonPrimitive)?:JsonNull),
                     "lastNetworkCostFlags" to (selected?.costFlags?.let(::JsonPrimitive)?:JsonNull),
                     "lastResolutionPurpose" to (selected?.let{JsonPrimitive(if(it.download)"download"else"stream")}?:JsonNull),
@@ -133,7 +169,12 @@ internal class DesktopAudioRuntime(
                     details=buildJsonObject{put("durationMs",decoder.durationMs);put("codec",decoder.codecName);decoder.trackNumber?.let{put("trackNumber",it)};put("title",decoder.tags.getOrNull(0));put("artist",decoder.tags.getOrNull(1));put("album",decoder.tags.getOrNull(2));put("artworkFile",art)}.toString()
                 }
             }
-            is AudioCommand.Shutdown -> mixer.setPlaying(false)
+            is AudioCommand.Shutdown -> {
+                // AUDIO-24: the bridge waits five seconds for a clean exit. Cancelling analysis first means the close
+                // that follows does not sit behind a background pass, so WASAPI is released without destroyForcibly.
+                mixer.cancelAnalysisWork()
+                mixer.setPlaying(false)
+            }
             // Protocol 2.8 commands exist on the wire before the engine applies them (PLAN.md Task 2.3).
             is AudioCommand.SetRepeatMode -> mixer.setRepeatMode(command.mode)
             is AudioCommand.ListOutputDevices -> {details=encodeAudioEndpoints(endpointEnumerator())}

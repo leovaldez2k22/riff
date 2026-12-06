@@ -34,7 +34,9 @@ internal class DesktopProvider(
     private val musicSession:MusicSession?=null,
     engine:io.ktor.client.engine.HttpClientEngine?=null,
     private val lookupDeadlineMs:Long=STREAM_LOOKUP_DEADLINE_MS,
-    onRotatedCookies: (MusicCookieRotation) -> Unit = {}
+    onRotatedCookies: (MusicCookieRotation) -> Unit = {},
+    /** AUDIO-23 test seam: the clock the in-memory SABR parameter cache checks expiry against. */
+    private val now:()->Long=System::currentTimeMillis
 ) : MusicFeedClient,AccountMutationClient {
     private val json = Json { ignoreUnknownKeys = true;encodeDefaults=true }
     private val originalAudioTransport=DesktopOriginalAudioTransport(engine?:CIO.create{})
@@ -118,26 +120,39 @@ internal class DesktopProvider(
         val stream=runCatching{entry.result.getCompleted()}.getOrNull()?:return false
         val expire=runCatching{java.net.URI(stream.audioUrl).rawQuery?.split('&')?.firstOrNull{it.startsWith("expire=")}?.substringAfter('=')?.toLong()}.getOrNull()
         val expiresAtMs=stream.expiresAt?.toEpochMilliseconds()?:expire?.times(1000)?:(entry.completedAtMs+LOOKUP_UNDATED_REUSE_MS)
-        return expiresAtMs-System.currentTimeMillis()>60_000L
+        return expiresAtMs-now()>60_000L
     }
-    private suspend fun lookUp(videoId:String,quality:AudioQuality,download:Boolean):ExtractedStream{
+    private suspend fun lookUp(videoId:String,quality:AudioQuality,download:Boolean,reuseSabr:Boolean=true):ExtractedStream{
         val key=LookupKey(videoId,quality,download)
+        // AUDIO-23: a signed-out SABR resolution is reusable until its own expiry. Each caller still gets a fresh
+        // bootstrap (so nothing one session started is handed to another), and no second `/player` call is made. A
+        // reconnect that the server refused asks again and replaces the cached parameters instead.
+        if(musicSession==null){
+            if(reuseSabr)sabrParameters.take(sabrScope,videoId,quality.name,download)?.let{return it}
+            else sabrParameters.remove(sabrScope,videoId,quality.name,download)
+        }
         var created:Lookup?=null
         val entry=lookups.compute(key){_,old->
             if(reusable(old))old
             else Lookup(lookupGeneration,lookupScope.async(start=CoroutineStart.LAZY){lookupCount.incrementAndGet();resolveAtQuality(videoId,quality,download)}).also{created=it}
         }!!
         // Registered and started outside compute: a handler that runs at once must not touch the map inside it.
-        created?.let{fresh->fresh.result.invokeOnCompletion{failure->if(failure!=null)lookups.remove(key,fresh)else fresh.completedAtMs=System.currentTimeMillis()};fresh.result.start()}
+        created?.let{fresh->fresh.result.invokeOnCompletion{failure->if(failure!=null)lookups.remove(key,fresh)else fresh.completedAtMs=now()};fresh.result.start()}
         val stream=try{entry.result.await()}catch(refused:MusicSessionRefused){forgetLookups();throw refused}
         // A SABR bootstrap starts one session; it is not handed out twice.
-        if(stream.sabrBootstrap!=null)lookups.remove(key,entry)
+        if(stream.sabrBootstrap!=null){
+            lookups.remove(key,entry)
+            if(musicSession==null)sabrParameters.put(sabrScope,videoId,quality.name,download,stream,sabrParameterExpiryMs(stream,now()))
+        }
         return stream
     }
+    /** Exposed to the regression test (AUDIO-23): the one place both look-ahead and open resolve a signed-out stream. */
+    internal suspend fun lookUpForTest(videoId:String,quality:AudioQuality,download:Boolean=false)=lookUp(videoId,quality,download)
     /** A renewal asks again; the song's remembered address was rejected and is replaced. */
     private suspend fun renewLookup(videoId:String,quality:AudioQuality,download:Boolean):ExtractedStream{
         lookups.remove(LookupKey(videoId,quality,download))
-        return lookUp(videoId,quality,download)
+        // A refused SABR session is not reused from the parameter cache: this answer must be fresh.
+        return lookUp(videoId,quality,download,reuseSabr=false)
     }
     /**
      * Phase 5: looks up the next song while this one plays and resolves its media host's name, so a skip or the next
@@ -173,6 +188,15 @@ internal class DesktopProvider(
     }
     private val premium=PremiumConfirmations(configDirectory)
     private val premiumScope get()=musicSession?.let{musicScopeFor(it.syncId)}
+    /**
+     * AUDIO-23 (G6a = Yes): a signed-out SABR resolution's parameters, reusable in memory for this provider's lifetime.
+     * It is bounded, checked against the resolution's own expiry before every use, and never written to disk: a one-shot
+     * bootstrap is recreated from it for each open, so a look-ahead plus the open it serves costs one `/player` call.
+     */
+    private val sabrParameters=SabrParameterCache(now=now)
+    private val sabrScope get()=musicSession?.let{musicScopeFor(it.syncId)}?:"guest"
+    /** 0.50.0 Phase 1.4: seven days of audio-only live variant refusals, keyed by digests only. */
+    private val liveAudioOnlyRefusals=LiveAudioRefusals(File(configDirectory,"live-audio-refusals.properties"),now=now)
     private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality,download:Boolean=false):ExtractedStream=try{withTimeout(lookupDeadlineMs){
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
         // ProviderStreamResolver parity (Task 13.11 / D33): HLS never asked, SABR/bounded-range narrowed as Android,
@@ -355,8 +379,10 @@ internal class DesktopProvider(
         val stream=lookUp(videoId,selectedQuality,download)
         val resolved=System.nanoTime()
         val duration = (stream.mediaMetadata?.durationSeconds ?: 0) * 1000L
+        // AUDIO-23: a reused SABR resolution's copy need not carry the extractor's body metadata; its bootstrap does.
+        val sabrDuration = if (duration > 0) duration else stream.sabrBootstrap?.durationMs ?: 0L
         return (stream.sabrBootstrap?.let { bootstrap ->
-            GrowingMediaByteSource(directory, duration, com.metrolist.innertubex.sabr.SabrAudioStream(client, bootstrap).bytes(),reconnect={
+            GrowingMediaByteSource(directory, sabrDuration, com.metrolist.innertubex.sabr.SabrAudioStream(client, bootstrap).bytes(),reconnect={
                 val renewed=renewLookup(videoId,selectedQuality,download)
                 check(renewed.itag==stream.itag&&renewed.codecs==stream.codecs&&renewed.mimeType==stream.mimeType){"Media representation changed during reconnect"}
                 com.metrolist.innertubex.sabr.SabrAudioStream(client,checkNotNull(renewed.sabrBootstrap){"Media transport changed during reconnect"}).bytes()
@@ -378,20 +404,48 @@ internal class DesktopProvider(
                 streamIndex(directory).put(scopeTag,videoId,selectedQuality.name,DesktopCachedStreamEntry(key,length,duration.coerceAtLeast(0),it.loudnessDb))
         }
     }
+    /** A validated live choice: the media playlist, its already-fetched text, headers and whether it is sound-only. */
+    private data class LiveChoice(val uri:java.net.URI,val text:String,val headers:Map<String,String>,val audioOnly:Boolean)
     /**
      * Desktop live streams (owner, 27 November 2026): a station is asked for as the phone asks (live, video allowed, HLS
-     * allowed, no SABR), and its manifest is prepared with the same challenge solver. The song lookup above is unchanged.
+     * allowed, no SABR), and its manifest is prepared with the same challenge solver. 0.50.0 Phase 1.4: signed in, the
+     * audio-only variant is preferred; an audio-only HTTP 403 is remembered for seven days and the muxed/lowest-overhead
+     * fallback is used instead. Signed out, the lowest-overhead playable variant is chosen. The media playlist fetched
+     * while validating a choice is the one the reader starts from, so starting costs one request per choice.
      */
     suspend fun openLive(videoId:String):CachedByteSource {
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
+        val scope=musicSession?.let{musicScopeFor(it.syncId)}?:"guest"
         var headers:Map<String,String> = emptyMap()
-        suspend fun audioPlaylist():java.net.URI {
+        suspend fun choose():LiveChoice {
             val (manifest,sent)=liveManifest(videoId);headers=sent
             val master=java.net.URI(manifest)
-            return pickLiveAudioPlaylist(master,liveFetch(master,sent,2L*1024*1024).toString(Charsets.UTF_8),saveData=policy().dataSaver)
+            val masterText=liveFetch(master,sent,2L*1024*1024).toString(Charsets.UTF_8)
+            val choices=chooseLivePlaylist(livePlaylistChoices(master,masterText),signedOut=musicSession==null,
+                audioOnlyRefused=liveAudioOnlyRefusals.refused(scope,videoId),saveData=policy().dataSaver)
+            var last:Exception?=null;var recorded=false
+            for(choice in choices){
+                try{
+                    val body=liveFetch(choice.uri,sent,2L*1024*1024).toString(Charsets.UTF_8)
+                    return LiveChoice(choice.uri,body,sent,choice.audioOnly)
+                }catch(error:LiveHttpException){
+                    last=error
+                    // 0.50.0 Phase 1.4: remember only that this station's audio-only choice was refused; the key on
+                    // disk is a digest, never the station id, address or its parameters.
+                    if(error.status==403&&choice.audioOnly&&!recorded&&musicSession!=null){liveAudioOnlyRefusals.record(scope,videoId);recorded=true}
+                    if(error.status in setOf(403,404,410))continue
+                    throw error
+                }
+            }
+            throw last?:java.io.IOException("The live station listed no playable stream")
         }
-        val first=withContext(Dispatchers.IO){audioPlaylist()}
-        return LiveHlsByteSource(first,{uri,max->liveFetch(uri,headers,max)},renew={audioPlaylist()})
+        val first=withContext(Dispatchers.IO){choose()}
+        // A sound-only choice can also refuse a segment after its playlist was accepted; the reader reports that too.
+        val onRefused: (suspend (java.net.URI) -> Unit)? = if (first.audioOnly && musicSession != null) {
+            val handler: suspend (java.net.URI) -> Unit = { refused -> if (refused == first.uri) liveAudioOnlyRefusals.record(scope, videoId) }
+            handler
+        } else null
+        return LiveHlsByteSource(first.uri,{uri,max->liveFetch(uri,headers,max)},renew={choose().uri},initialText=first.text,onRefused=onRefused)
     }
     private suspend fun liveManifest(videoId:String):Pair<String,Map<String,String>> = try{withTimeout(60_000){
         val hints=com.metrolist.innertubex.extraction.ContentHints(wantVideo=true,isLive=true)
