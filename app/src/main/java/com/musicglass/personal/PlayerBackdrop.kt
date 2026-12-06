@@ -240,7 +240,7 @@ internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = 
 internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null) {
     val images = rememberPlayerBackdrop(url)
     // Give the wash the new cover's palette once the backdrop exists; LivingBackdropState eases it in from the last.
-    LaunchedEffect(images) { living?.setTargetAnchors(images?.anchors) }
+    LaunchedEffect(images, living) { living?.setTargetAnchors(images?.anchors) }
     val motion = LocalMotionPolicy.current
     var shown by remember { mutableStateOf(images) }
     var leaving by remember { mutableStateOf<PlayerBackdropImages?>(null) }
