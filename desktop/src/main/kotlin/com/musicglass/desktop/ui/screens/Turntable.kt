@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -186,35 +187,27 @@ internal fun Turntable(
         val cachedDeck = remember(canvasWidthPx, canvasHeightPx) {
             DeckGeometry.of(Size(canvasWidthPx.toFloat(), canvasHeightPx.toFloat()))
         }
-        // Cap cached offscreen vinyl size to 440px max and reuse across open/close via TurntableBitmapCache so opening
-        // Full Player never spikes frame 0 on HiDPI screens.
-        val vinylScale = remember(canvasWidthPx, canvasHeightPx) {
-            minOf(1f, 440f / maxOf(canvasWidthPx, canvasHeightPx).coerceAtLeast(1))
-        }
-        val vinylW = (canvasWidthPx * vinylScale).roundToInt().coerceAtLeast(1)
-        val vinylH = (canvasHeightPx * vinylScale).roundToInt().coerceAtLeast(1)
-        val cachedVinyl = key(vinylW, vinylH, grooves, sections, hovered) {
-            val largeEnough = vinylW >= 8 && vinylH >= 8
-            val cached = remember {
-                if (largeEnough) TurntableBitmapCache.peekVinyl(vinylW, vinylH, grooves, sections, hovered)
-                else null
+        // UI-02/03: one 440-square raster per (grooves, sections), reused at every size and split; hover is drawn as a
+        // live overlay instead of re-rasterizing. The last good bitmap is retained while a new one renders, so a resize,
+        // a split or a shape change never flashes the neutral preview.
+        val vinyl = remember { mutableStateOf(TurntableBitmapCache.peekVinyl(VINYL_CAP_PX, grooves, sections)) }
+        LaunchedEffect(VINYL_CAP_PX, grooves, sections) {
+            val cached = TurntableBitmapCache.peekVinyl(VINYL_CAP_PX, grooves, sections)
+            if (cached != null) {
+                vinyl.value = cached
+                return@LaunchedEffect
             }
-            val bitmap by produceState(cached) {
-                if (largeEnough && cached == null) {
-                    value = withContext(Dispatchers.Default) {
-                        TurntableBitmapCache.vinyl(vinylW, vinylH, grooves, sections, hovered) {
-                            val size = Size(vinylW.toFloat(), vinylH.toFloat())
-                            val scaledDeck = DeckGeometry.of(size)
-                            ImageBitmap(vinylW, vinylH).also { bmp ->
-                                CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), size) {
-                                    drawVinylStatic(scaledDeck, grooves, sections, hovered)
-                                }
-                            }
+            vinyl.value = withContext(Dispatchers.Default) {
+                TurntableBitmapCache.vinyl(VINYL_CAP_PX, grooves, sections) {
+                    val side = VINYL_CAP_PX.toFloat()
+                    ImageBitmap(VINYL_CAP_PX, VINYL_CAP_PX).also { bmp ->
+                        TurntableRasterStats.vinylRasterized()
+                        CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), Size(side, side)) {
+                            drawVinylStatic(DeckGeometry.of(Size(side, side)), grooves, sections)
                         }
                     }
                 }
             }
-            bitmap
         }
         val labelSidePx = remember(cachedDeck.radius) { (cachedDeck.radius * RiffTurntable.label * 2f).roundToInt().coerceIn(1, 280) }
         val fontResolver = LocalFontFamilyResolver.current
@@ -243,7 +236,7 @@ internal fun Turntable(
             label
         }
         val live = remember { Animatable(if (animating) 0f else 1f) }
-        val canAssemble = (cachedVinyl != null && cachedLabel != null) || vinylW < 8 || vinylH < 8 || labelSidePx < 8
+        val canAssemble = (vinyl.value != null && cachedLabel != null) || labelSidePx < 8
         LaunchedEffect(animating, canAssemble, motion.reduced) {
             if (!animating && canAssemble) {
                 if (motion.reduced) live.snapTo(1f)
@@ -324,55 +317,63 @@ internal fun Turntable(
                     }
                 }
             }
-        }) {
-            width = size.width
+        }.drawWithCache {
+            // UI-13: everything size-dependent is built once per deck size; a spinning frame allocates no brushes or paths.
             val deck = DeckGeometry.of(size)
-            // The part under the hand: the hovered ring, or where the held arm would drop.
-            val held = hold
-            val named = hovered ?: (held as? DeckHold.Arm)?.let { arm ->
-                deck.progressForRing((arm.point - deck.centre).getDistance())?.let { share ->
-                    sections.lastOrNull { it.startMs <= share * duration } } }
-            translate(left = slide.value) {
-                val detail = live.value
-                if (detail < 1f || cachedVinyl == null) drawRecordPreview(deck, preview)
-                if (detail > 0f) {
-                    if (detail >= 1f && named != hovered && cachedLabel != null) {
-                        drawRecord(deck, angle, artwork, track.dominantColor, grooves, grain, if (dust) specks else null, sections, named) {
-                            drawLabelText(deck, ring, measurer, labelStyle)
+            val art = VinylFrameArt(deck)
+            onDrawBehind {
+                width = size.width
+                // The part under the hand: the hovered ring, or where the held arm would drop.
+                val held = hold
+                val named = hovered ?: (held as? DeckHold.Arm)?.let { arm ->
+                    deck.progressForRing((arm.point - deck.centre).getDistance())?.let { share ->
+                        sections.lastOrNull { it.startMs <= share * duration } } }
+                translate(left = slide.value) {
+                    val detail = live.value
+                    val bitmap = vinyl.value
+                    if (detail < 1f || bitmap == null) drawRecordPreview(deck, preview)
+                    if (detail > 0f) {
+                        if (bitmap != null) {
+                            // The cap raster is square; scale it so its record radius lands on this deck's radius.
+                            val side = (VINYL_CAP_PX * (deck.radius / VINYL_CAP_DECK.radius)).roundToInt().coerceAtLeast(1)
+                            drawImage(bitmap,
+                                dstOffset = IntOffset((deck.centre.x - side / 2f).roundToInt(),
+                                    (deck.centre.y - side / 2f).roundToInt()),
+                                dstSize = IntSize(side, side), alpha = detail, filterQuality = FilterQuality.Medium)
                         }
-                    } else {
-                        if (cachedVinyl != null) {
-                            drawImage(cachedVinyl, dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1),
-                                size.height.roundToInt().coerceAtLeast(1)), alpha = detail, filterQuality = FilterQuality.Medium)
-                        }
+                        // Hovering (or holding the arm over) a section draws its lit ring live: two strokes, no raster.
+                        if (named != null) drawSectionRingHighlight(deck, named, detail)
                         if (cachedLabel != null) {
-                            drawRecordSpinning(deck, angle, cachedLabel, if (dust) specks else null, detail)
+                            drawRecordSpinning(deck, angle, cachedLabel, if (dust) specks else null, detail, art)
                         } else if (detail >= 1f) {
                             drawRecordLabelFace(deck, artwork, track.dominantColor)
                         }
                     }
+                    if (detail >= 1f && named != null) drawSectionName(deck, named, measurer, labelStyle)
                 }
-                if (detail >= 1f && named != null) drawSectionName(deck, named, measurer, labelStyle)
             }
-        }
+        }) { }
         Canvas(Modifier.matchParentSize().graphicsLayer {
             alpha = live.value
             compositingStrategy = CompositingStrategy.ModulateAlpha
-        }) {
-            if (live.value == 0f) return@Canvas
+        }.drawWithCache {
             val deck = DeckGeometry.of(size)
-            val shownMs = (hold as? DeckHold.Vinyl)?.previewMs ?: position.value
-            val arm = hold
-            val needle = when {
-                arm is DeckHold.Arm -> {
-                    val r = (arm.point - deck.centre).getDistance()
-                    if (deck.progressForRing(r) != null) deck.needleOnRing(r) else deck.pivot +
-                        (arm.point - deck.pivot) * (deck.armLength / (arm.point - deck.pivot).getDistance().coerceAtLeast(1f))
+            val art = TonearmArt(deck)
+            onDrawBehind {
+                if (live.value == 0f) return@onDrawBehind
+                val shownMs = (hold as? DeckHold.Vinyl)?.previewMs ?: position.value
+                val arm = hold
+                val needle = when {
+                    arm is DeckHold.Arm -> {
+                        val r = (arm.point - deck.centre).getDistance()
+                        if (deck.progressForRing(r) != null) deck.needleOnRing(r) else deck.pivot +
+                            (arm.point - deck.pivot) * (deck.armLength / (arm.point - deck.pivot).getDistance().coerceAtLeast(1f))
+                    }
+                    else -> deck.needleAt(shownMs.toFloat() / duration)
                 }
-                else -> deck.needleAt(shownMs.toFloat() / duration)
+                drawTonearm(deck, needle, art)
             }
-            drawTonearm(deck, needle)
-        }
+        }) { }
         // 11: the heart rises from the record and fades.
         val rise = heart.value
         if (rise > 0f) {
@@ -451,7 +452,7 @@ private fun polar(centre: Offset, degrees: Float, distance: Float): Offset {
 
 /** Static vinyl platter, shadow, grooves, sheen, section rings and raised lip (cached into an offscreen bitmap). */
 private fun DrawScope.drawVinylStatic(deck: DeckGeometry, grooves: List<Pair<Float, Float>>,
-    sections: List<SectionRing>, named: SectionRing?) {
+    sections: List<SectionRing>) {
     val c = deck.centre; val r = deck.radius
     val shadowCentre = c + Offset(r * RiffTurntable.shadowDx, r * RiffTurntable.shadowDy)
     // Depth: the platter's soft shadow, then its dark rubber mat edge peeking out under the record.
@@ -494,9 +495,9 @@ private fun DrawScope.drawVinylStatic(deck: DeckGeometry, grooves: List<Pair<Flo
     sections.forEach { ring ->
         val band = r * RiffTurntable.ringBand
         drawCircle(RiffTurntable.vinylDeep, r * ring.share, c, style = Stroke(band))
-        drawCircle(Color.White.copy(alpha = if (ring == named) RiffTurntable.ringLit else RiffTurntable.ringEdge),
+        drawCircle(Color.White.copy(alpha = RiffTurntable.ringEdge),
             r * ring.share + band / 2f, c, style = Stroke(1f))
-        drawCircle(Color.White.copy(alpha = if (ring == named) RiffTurntable.ringLit else RiffTurntable.ringSheen),
+        drawCircle(Color.White.copy(alpha = RiffTurntable.ringSheen),
             r * ring.share, c, style = Stroke(band * RiffTurntable.ringGloss))
     }
     // The raised lip at the edge, lit from the top left.
@@ -538,9 +539,9 @@ private fun DrawScope.drawRecordLabelFace(deck: DeckGeometry, artwork: ImageBitm
     }
 }
 
-/** Per-frame fast path: glints, dust, cached rotating label bitmap, and spindle. */
+/** Per-frame fast path: glints, dust, cached rotating label bitmap, and the pre-built spindle. */
 private fun DrawScope.drawRecordSpinning(deck: DeckGeometry, angle: Float, labelBitmap: ImageBitmap,
-    dust: List<Pair<Float, Float>>?, alpha: Float) {
+    dust: List<Pair<Float, Float>>?, alpha: Float, art: VinylFrameArt) {
     val c = deck.centre; val r = deck.radius
     rotate(angle, c) {
         val glint = Color.White.copy(alpha = RiffTurntable.grooveGlint * alpha)
@@ -556,32 +557,17 @@ private fun DrawScope.drawRecordSpinning(deck: DeckGeometry, angle: Float, label
             dstSize = IntSize(labelDiam, labelDiam),
             alpha = alpha, filterQuality = FilterQuality.High)
     }
-    val spindle = r * RiffTurntable.spindle
-    drawCircle(Color.Black.copy(alpha = RiffTurntable.armShadow * alpha), spindle * 1.6f, c + Offset(spindle * .3f, spindle * .4f))
-    drawCircle(Brush.radialGradient(listOf(RiffTurntable.metalLight, RiffTurntable.metalMid, RiffTurntable.metalDark),
-        center = c - Offset(spindle * .4f, spindle * .4f), radius = spindle * 1.4f), spindle, c, alpha = alpha)
+    drawCircle(Color.Black.copy(alpha = RiffTurntable.armShadow * alpha), art.spindle * 1.6f, art.spindleShadow)
+    drawCircle(art.spindleBrush, art.spindle, c, alpha = alpha)
 }
 
-/** The platter, the record's shadow, the vinyl, its grooves and sheen, and the label turned by [angle]. */
-private fun DrawScope.drawRecord(deck: DeckGeometry, angle: Float, artwork: ImageBitmap?, fallback: Color,
-    grooves: List<Pair<Float, Float>>, grain: List<Triple<Float, Float, Boolean>>, dust: List<Pair<Float, Float>>?,
-    sections: List<SectionRing>, named: SectionRing?, labelText: DrawScope.() -> Unit) {
+/** A section's lit ring while it is hovered or under the held arm: the two strokes the static raster leaves unlit. */
+private fun DrawScope.drawSectionRingHighlight(deck: DeckGeometry, ring: SectionRing, alpha: Float) {
     val c = deck.centre; val r = deck.radius
-    drawVinylStatic(deck, grooves, sections, named)
-    rotate(angle, c) {
-        val glint = Color.White.copy(alpha = RiffTurntable.grooveGlint)
-        for (index in 0 until 7) {
-            val share = RiffTurntable.grooveInner + (RiffTurntable.grooveOuter - RiffTurntable.grooveInner) * (index * 2 + 1) / 14f
-            drawArc(glint, index * 53f, 18f + index * 4f, false, c - Offset(r * share, r * share),
-                Size(r * share * 2, r * share * 2), style = Stroke(1.2f))
-        }
-        dust?.forEach { (deg, share) -> drawCircle(Color.White.copy(alpha = RiffTurntable.dust), 1.1f, polar(c, deg, r * share)) }
-        drawRecordLabel(deck, artwork, fallback, grain, labelText)
-    }
-    val spindle = r * RiffTurntable.spindle
-    drawCircle(Color.Black.copy(alpha = RiffTurntable.armShadow), spindle * 1.6f, c + Offset(spindle * .3f, spindle * .4f))
-    drawCircle(Brush.radialGradient(listOf(RiffTurntable.metalLight, RiffTurntable.metalMid, RiffTurntable.metalDark),
-        center = c - Offset(spindle * .4f, spindle * .4f), radius = spindle * 1.4f), spindle, c)
+    val band = r * RiffTurntable.ringBand
+    drawCircle(Color.White.copy(alpha = RiffTurntable.ringLit * alpha), r * ring.share + band / 2f, c, style = Stroke(1f))
+    drawCircle(Color.White.copy(alpha = RiffTurntable.ringSheen * alpha), r * ring.share, c,
+        style = Stroke(band * RiffTurntable.ringGloss))
 }
 
 /** A small dark tag naming [ring]'s part of the song, on the ring's left side, away from the tonearm. */
@@ -626,93 +612,51 @@ private fun DrawScope.drawLabelText(deck: DeckGeometry, text: String, measurer: 
 }
 
 /** The straight tonearm (owner, 19 November): pivot, counterweight, polished tube, headshell, cartridge and stylus. */
-private fun DrawScope.drawTonearm(deck: DeckGeometry, needle: Offset) {
+private fun DrawScope.drawTonearm(deck: DeckGeometry, needle: Offset, art: TonearmArt) {
     val r = deck.radius; val p = deck.pivot; val arm = deck.armLength
     // Static parts first: the arm rest and the cueing lever.
-    val rest = deck.centre + Offset(r * RiffTurntable.armRestX, r * RiffTurntable.armRestY)
-    drawCircle(RiffTurntable.metalShadow, r * RiffTurntable.armRest * 1.3f, rest + Offset(r * .01f, r * .015f))
-    drawCircle(Brush.radialGradient(listOf(RiffTurntable.metalLight, RiffTurntable.metalDark), center = rest - Offset(r * .01f, r * .01f),
-        radius = r * RiffTurntable.armRest * 1.4f), r * RiffTurntable.armRest, rest)
-    val lever = deck.centre + Offset(r * RiffTurntable.cueLeverX, r * RiffTurntable.cueLeverY)
-    drawRoundRect(Brush.horizontalGradient(listOf(RiffTurntable.metalMid, RiffTurntable.metalLight, RiffTurntable.metalDark),
-        startX = lever.x, endX = lever.x + r * RiffTurntable.cueLeverWidth), lever,
-        Size(r * RiffTurntable.cueLeverWidth, r * RiffTurntable.cueLeverLength),
-        androidx.compose.ui.geometry.CornerRadius(r * RiffTurntable.cueLeverWidth / 2f))
+    drawCircle(RiffTurntable.metalShadow, art.restShadowRadius, art.restShadowCentre)
+    drawCircle(art.restBrush, art.restRadius, art.restCentre)
+    drawRoundRect(art.leverBrush, art.leverTopLeft, art.leverSize, art.leverCorners)
     // The flush mount stays fixed while the gimbal and arm swing across the record.
-    val base = r * RiffTurntable.bearingBase
-    val tabWidth = r * RiffTurntable.mountTabWidth
-    val tabLength = r * RiffTurntable.mountTabLength
-    val tabTopLeft = p - Offset(0f, tabWidth / 2f)
-    val tabSize = Size(tabLength, tabWidth)
-    val tabCorners = androidx.compose.ui.geometry.CornerRadius(tabWidth / 2f)
-    val mountShadow = Offset(r * .014f, r * .024f)
-    val shadowColour = Color.Black.copy(alpha = RiffTurntable.armShadow)
-    drawRoundRect(shadowColour, tabTopLeft + mountShadow, tabSize, tabCorners)
-    drawRoundRect(
-        Brush.verticalGradient(listOf(RiffTurntable.graphite, RiffTurntable.metalShadow),
-            startY = tabTopLeft.y, endY = tabTopLeft.y + tabWidth),
-        tabTopLeft, tabSize, tabCorners,
-    )
-    for (share in listOf(.62f, .87f)) {
-        val screw = p + Offset(tabLength * share, 0f)
-        val screwRadius = r * RiffTurntable.screw
-        drawCircle(RiffTurntable.metalDark, screwRadius, screw)
-        drawCircle(RiffTurntable.metalShadow, screwRadius * .72f, screw)
-        drawLine(RiffTurntable.metalMid.copy(alpha = RiffTurntable.screwSlotHighlight), screw - Offset(screwRadius * .44f, 0f),
-            screw + Offset(screwRadius * .44f, 0f), r * .003f)
+    drawRoundRect(art.shadowColour, art.tabTopLeft + art.mountShadow, art.tabSize, art.tabCorners)
+    drawRoundRect(art.tabBrush, art.tabTopLeft, art.tabSize, art.tabCorners)
+    art.screws.forEach { screw ->
+        drawCircle(RiffTurntable.metalDark, art.screwRadius, screw)
+        drawCircle(RiffTurntable.metalShadow, art.screwRadius * .72f, screw)
+        drawLine(RiffTurntable.metalMid.copy(alpha = RiffTurntable.screwSlotHighlight), screw - Offset(art.screwRadius * .44f, 0f),
+            screw + Offset(art.screwRadius * .44f, 0f), r * .003f)
     }
-    drawCircle(shadowColour, base, p + mountShadow)
-    val bevel = Brush.linearGradient(listOf(RiffTurntable.metalMid, RiffTurntable.metalShadow),
-        start = p - Offset(base, base), end = p + Offset(base, base))
-    drawCircle(bevel, base, p)
-    drawCircle(RiffTurntable.graphite, base * .95f, p)
-    drawCircle(RiffTurntable.metalShadow, base * .87f, p, style = Stroke(r * .003f))
+    drawCircle(art.shadowColour, art.base, p + art.mountShadow)
+    drawCircle(art.bevel, art.base, p)
+    drawCircle(RiffTurntable.graphite, art.base * .95f, p)
+    drawCircle(RiffTurntable.metalShadow, art.base * .87f, p, style = Stroke(r * .003f))
 
     val degrees = atan2(needle.y - p.y, needle.x - p.x) * 180f / PI.toFloat()
-    val tube = r * RiffTurntable.armTube
     fun DrawScope.armBody(shadow: Boolean) {
-        val behind = p.x - r * RiffTurntable.armBehind
-        val shellStart = p.x + arm * RiffTurntable.headshellStart
-        val metal = if (shadow) Brush.linearGradient(listOf(Color.Black.copy(alpha = RiffTurntable.armShadow), Color.Black.copy(alpha = RiffTurntable.armShadow)))
-            else Brush.verticalGradient(0f to RiffTurntable.metalLight, .35f to RiffTurntable.metalMid, 1f to RiffTurntable.metalDark,
-                startY = p.y - tube / 2f, endY = p.y + tube / 2f)
-        drawRect(metal, Offset(behind, p.y - tube / 2f), Size(shellStart - behind, tube))
+        drawRect(if (shadow) art.shadowMetal else art.tubeMetal, Offset(art.behind, p.y - art.tube / 2f),
+            Size(art.shellStart - art.behind, art.tube))
         // The knurled counterweight behind the pivot.
-        val cwStart = p.x - r * RiffTurntable.counterweightEnd; val cwEnd = p.x - r * RiffTurntable.counterweightStart
-        val cw = r * RiffTurntable.counterweightThickness
-        val weight = if (shadow) metal else Brush.verticalGradient(
-            0f to RiffTurntable.metalDark, .28f to RiffTurntable.metalMid,
-            .55f to RiffTurntable.metalDark, 1f to RiffTurntable.metalShadow,
-            startY = p.y - cw / 2f, endY = p.y + cw / 2f,
-        )
-        drawRoundRect(weight, Offset(cwStart, p.y - cw / 2f), Size(cwEnd - cwStart, cw),
-            androidx.compose.ui.geometry.CornerRadius(cw * .07f))
+        drawRoundRect(if (shadow) art.shadowMetal else art.weightMetal, Offset(art.cwStart, p.y - art.cw / 2f),
+            Size(art.cwEnd - art.cwStart, art.cw), androidx.compose.ui.geometry.CornerRadius(art.cw * .07f))
         if (!shadow) {
-            val bandWidth = (cwEnd - cwStart) * RiffTurntable.knurlBand
-            val bandStart = cwStart + (cwEnd - cwStart) * .10f
             drawRect(RiffTurntable.metalShadow.copy(alpha = RiffTurntable.knurlShadow),
-                Offset(bandStart, p.y - cw / 2f), Size(bandWidth, cw))
+                Offset(art.bandStart, p.y - art.cw / 2f), Size(art.bandWidth, art.cw))
             for (k in 1 until RiffTurntable.knurls) {
-                val x = bandStart + bandWidth * k / RiffTurntable.knurls
+                val x = art.bandStart + art.bandWidth * k / RiffTurntable.knurls
                 drawLine(RiffTurntable.metalMid.copy(alpha = RiffTurntable.knurlHighlight),
-                    Offset(x, p.y - cw * .44f), Offset(x, p.y + cw * .44f), r * .0025f)
+                    Offset(x, p.y - art.cw * .44f), Offset(x, p.y + art.cw * .44f), r * .0025f)
             }
         }
         // The tapered headshell, its finger lift, and the cartridge with its stylus at the needle.
-        val shellWidth = r * RiffTurntable.headshellWidth
-        val shell = Path().apply {
-            moveTo(shellStart, p.y - tube / 2f); lineTo(p.x + arm + r * .01f, p.y - shellWidth / 2f)
-            lineTo(p.x + arm + r * .01f, p.y + shellWidth / 2f); lineTo(shellStart, p.y + tube / 2f); close()
-        }
-        drawPath(shell, if (shadow) metal else Brush.verticalGradient(0f to RiffTurntable.metalLight, .5f to RiffTurntable.metalMid,
-            1f to RiffTurntable.metalDark, startY = p.y - shellWidth / 2f, endY = p.y + shellWidth / 2f))
-        drawLine(if (shadow) Color.Black.copy(alpha = RiffTurntable.armShadow) else RiffTurntable.metalMid,
-            Offset(p.x + arm, p.y - shellWidth / 2f), Offset(p.x + arm + r * RiffTurntable.fingerLift * .4f, p.y - shellWidth / 2f - r * RiffTurntable.fingerLift),
+        drawPath(art.shell, if (shadow) art.shadowMetal else art.shellMetal)
+        drawLine(if (shadow) art.shadowColour else RiffTurntable.metalMid,
+            Offset(p.x + arm, p.y - art.shellWidth / 2f),
+            Offset(p.x + arm + r * RiffTurntable.fingerLift * .4f, p.y - art.shellWidth / 2f - r * RiffTurntable.fingerLift),
             r * .01f, StrokeCap.Round)
         if (!shadow) {
-            val cl = r * RiffTurntable.cartridgeLength; val cwid = r * RiffTurntable.cartridgeWidth
-            drawRect(RiffTurntable.cartridge, Offset(p.x + arm - cl * .8f, p.y - cwid / 2f), Size(cl, cwid))
-            drawRect(RiffTurntable.cartridgeEdge, Offset(p.x + arm - cl * .8f, p.y - cwid / 2f), Size(cl, cwid), style = Stroke(1f))
+            drawRect(RiffTurntable.cartridge, art.cartridgeTopLeft, art.cartridgeSize)
+            drawRect(RiffTurntable.cartridgeEdge, art.cartridgeTopLeft, art.cartridgeSize, style = Stroke(1f))
             drawCircle(RiffTurntable.metalLight, r * .006f, Offset(p.x + arm, p.y))
         }
     }
@@ -721,28 +665,110 @@ private fun DrawScope.drawTonearm(deck: DeckGeometry, needle: Offset) {
     withTransform({ rotate(degrees, p) }) {
         armBody(false)
         // In plan view the gimbal's crossbar sits between two graphite shoulders.
-        val axle = r * RiffTurntable.bearingAxle
-        val bearingWidth = r * RiffTurntable.bearingThickness
-        val shoulder = r * RiffTurntable.bearingShoulder
-        val axleBrush = Brush.horizontalGradient(
-            0f to RiffTurntable.metalShadow, .36f to RiffTurntable.metalMid, 1f to RiffTurntable.metalDark,
-            startX = p.x - bearingWidth / 2f, endX = p.x + bearingWidth / 2f,
-        )
-        drawRoundRect(axleBrush, p - Offset(bearingWidth / 2f, axle / 2f), Size(bearingWidth, axle),
-            androidx.compose.ui.geometry.CornerRadius(bearingWidth * .22f))
-        val shoulderBrush = Brush.horizontalGradient(
-            listOf(RiffTurntable.metalDark, RiffTurntable.graphite, RiffTurntable.metalShadow),
-            startX = p.x - shoulder / 2f, endX = p.x + shoulder / 2f,
-        )
-        for (side in listOf(-1f, 1f)) {
-            val edge = p.y + side * axle / 2f
-            drawRoundRect(shoulderBrush, Offset(p.x - shoulder / 2f, edge - bearingWidth / 2f),
-                Size(shoulder, bearingWidth), androidx.compose.ui.geometry.CornerRadius(bearingWidth * .18f))
+        drawRoundRect(art.axleBrush, p - Offset(art.bearingWidth / 2f, art.axle / 2f), Size(art.bearingWidth, art.axle),
+            androidx.compose.ui.geometry.CornerRadius(art.bearingWidth * .22f))
+        for (side in SIDES) {
+            val edge = p.y + side * art.axle / 2f
+            drawRoundRect(art.shoulderBrush, Offset(p.x - art.shoulder / 2f, edge - art.bearingWidth / 2f),
+                Size(art.shoulder, art.bearingWidth), androidx.compose.ui.geometry.CornerRadius(art.bearingWidth * .18f))
             drawOval(RiffTurntable.metalDark,
-                Offset(p.x - bearingWidth / 3f, edge + side * bearingWidth / 2f - bearingWidth / 6f),
-                Size(bearingWidth * 2f / 3f, bearingWidth / 3f))
+                Offset(p.x - art.bearingWidth / 3f, edge + side * art.bearingWidth / 2f - art.bearingWidth / 6f),
+                Size(art.bearingWidth * 2f / 3f, art.bearingWidth / 3f))
         }
     }
+}
+
+/** The tonearm's gradients and headshell path at one deck size: built when the draw cache invalidates, never per frame. */
+private class TonearmArt(val deck: DeckGeometry) {
+    val r = deck.radius
+    val p = deck.pivot
+    val arm = deck.armLength
+
+    val restCentre = deck.centre + Offset(r * RiffTurntable.armRestX, r * RiffTurntable.armRestY)
+    val restShadowCentre = restCentre + Offset(r * .01f, r * .015f)
+    val restRadius = r * RiffTurntable.armRest
+    val restShadowRadius = restRadius * 1.3f
+    val restBrush = Brush.radialGradient(listOf(RiffTurntable.metalLight, RiffTurntable.metalDark),
+        center = restCentre - Offset(r * .01f, r * .01f), radius = restRadius * 1.4f)
+
+    val leverTopLeft = deck.centre + Offset(r * RiffTurntable.cueLeverX, r * RiffTurntable.cueLeverY)
+    val leverSize = Size(r * RiffTurntable.cueLeverWidth, r * RiffTurntable.cueLeverLength)
+    val leverCorners = androidx.compose.ui.geometry.CornerRadius(r * RiffTurntable.cueLeverWidth / 2f)
+    val leverBrush = Brush.horizontalGradient(listOf(RiffTurntable.metalMid, RiffTurntable.metalLight, RiffTurntable.metalDark),
+        startX = leverTopLeft.x, endX = leverTopLeft.x + r * RiffTurntable.cueLeverWidth)
+
+    val base = r * RiffTurntable.bearingBase
+    val tabWidth = r * RiffTurntable.mountTabWidth
+    val tabLength = r * RiffTurntable.mountTabLength
+    val tabTopLeft = p - Offset(0f, tabWidth / 2f)
+    val tabSize = Size(tabLength, tabWidth)
+    val tabCorners = androidx.compose.ui.geometry.CornerRadius(tabWidth / 2f)
+    val mountShadow = Offset(r * .014f, r * .024f)
+    val shadowColour = Color.Black.copy(alpha = RiffTurntable.armShadow)
+    val tabBrush = Brush.verticalGradient(listOf(RiffTurntable.graphite, RiffTurntable.metalShadow),
+        startY = tabTopLeft.y, endY = tabTopLeft.y + tabWidth)
+    val screwRadius = r * RiffTurntable.screw
+    val screws = listOf(.62f, .87f).map { share -> p + Offset(tabLength * share, 0f) }
+    val bevel = Brush.linearGradient(listOf(RiffTurntable.metalMid, RiffTurntable.metalShadow),
+        start = p - Offset(base, base), end = p + Offset(base, base))
+
+    val tube = r * RiffTurntable.armTube
+    val behind = p.x - r * RiffTurntable.armBehind
+    val shellStart = p.x + arm * RiffTurntable.headshellStart
+    val shadowMetal = Brush.linearGradient(listOf(shadowColour, shadowColour))
+    val tubeMetal = Brush.verticalGradient(0f to RiffTurntable.metalLight, .35f to RiffTurntable.metalMid, 1f to RiffTurntable.metalDark,
+        startY = p.y - tube / 2f, endY = p.y + tube / 2f)
+    val cwStart = p.x - r * RiffTurntable.counterweightEnd
+    val cwEnd = p.x - r * RiffTurntable.counterweightStart
+    val cw = r * RiffTurntable.counterweightThickness
+    val weightMetal = Brush.verticalGradient(
+        0f to RiffTurntable.metalDark, .28f to RiffTurntable.metalMid,
+        .55f to RiffTurntable.metalDark, 1f to RiffTurntable.metalShadow,
+        startY = p.y - cw / 2f, endY = p.y + cw / 2f,
+    )
+    val bandWidth = (cwEnd - cwStart) * RiffTurntable.knurlBand
+    val bandStart = cwStart + (cwEnd - cwStart) * .10f
+    val shellWidth = r * RiffTurntable.headshellWidth
+    val shell = Path().apply {
+        moveTo(shellStart, p.y - tube / 2f); lineTo(p.x + arm + r * .01f, p.y - shellWidth / 2f)
+        lineTo(p.x + arm + r * .01f, p.y + shellWidth / 2f); lineTo(shellStart, p.y + tube / 2f); close()
+    }
+    val shellMetal = Brush.verticalGradient(0f to RiffTurntable.metalLight, .5f to RiffTurntable.metalMid,
+        1f to RiffTurntable.metalDark, startY = p.y - shellWidth / 2f, endY = p.y + shellWidth / 2f)
+    val cartridgeTopLeft = Offset(p.x + arm - r * RiffTurntable.cartridgeLength * .8f, p.y - r * RiffTurntable.cartridgeWidth / 2f)
+    val cartridgeSize = Size(r * RiffTurntable.cartridgeLength, r * RiffTurntable.cartridgeWidth)
+
+    val axle = r * RiffTurntable.bearingAxle
+    val bearingWidth = r * RiffTurntable.bearingThickness
+    val shoulder = r * RiffTurntable.bearingShoulder
+    val axleBrush = Brush.horizontalGradient(
+        0f to RiffTurntable.metalShadow, .36f to RiffTurntable.metalMid, 1f to RiffTurntable.metalDark,
+        startX = p.x - bearingWidth / 2f, endX = p.x + bearingWidth / 2f,
+    )
+    val shoulderBrush = Brush.horizontalGradient(listOf(RiffTurntable.metalDark, RiffTurntable.graphite, RiffTurntable.metalShadow),
+        startX = p.x - shoulder / 2f, endX = p.x + shoulder / 2f)
+}
+
+private val SIDES = floatArrayOf(-1f, 1f)
+
+/** The spinning frame's spindle gradient at one deck size: built with the vinyl cache, reused by every frame. */
+private class VinylFrameArt(deck: DeckGeometry) {
+    val spindle = deck.radius * RiffTurntable.spindle
+    val spindleShadow = deck.centre + Offset(spindle * .3f, spindle * .4f)
+    val spindleBrush = Brush.radialGradient(listOf(RiffTurntable.metalLight, RiffTurntable.metalMid, RiffTurntable.metalDark),
+        center = deck.centre - Offset(spindle * .4f, spindle * .4f), radius = spindle * 1.4f)
+}
+
+/** UI-02/03: one square cap raster per song shape, scaled to any deck instead of one raster per exact pixel size. */
+private const val VINYL_CAP_PX = 440
+private val VINYL_CAP_DECK = DeckGeometry.of(Size(VINYL_CAP_PX.toFloat(), VINYL_CAP_PX.toFloat()))
+
+/** UI-02/03: counts vinyl rasters for tests; hovering a ring or animating a split must not add one. */
+internal object TurntableRasterStats {
+    private val vinyls = java.util.concurrent.atomic.AtomicInteger()
+    val vinylRasters: Int get() = vinyls.get()
+    fun reset() { vinyls.set(0) }
+    internal fun vinylRasterized() { vinyls.incrementAndGet() }
 }
 
 /** The first visible deck is the neutral, pre-rendered vinyl in the live deck's geometry. */
@@ -778,7 +804,9 @@ internal fun prewarmTurntableRuntime() {
 
 /** Small 2-entry LRU cache so reopening the Full Player reuses already-rendered vinyl and label bitmaps in 0ms. */
 private object TurntableBitmapCache {
-    private data class VinylKey(val w: Int, val h: Int, val grooves: List<Pair<Float, Float>>, val sections: List<SectionRing>, val hovered: SectionRing?)
+    // UI-02/03: one cap-sized entry per song shape. Size and hover are not part of the key: the raster is scaled to the
+    // deck and the hovered ring is drawn live, so resizing, splitting and hovering never rasterize again.
+    private data class VinylKey(val side: Int, val grooves: List<Pair<Float, Float>>, val sections: List<SectionRing>)
     private data class LabelKey(val side: Int, val artworkId: Int, val fallback: Int, val ring: String)
     private val vinyls = object : LinkedHashMap<VinylKey, ImageBitmap>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<VinylKey, ImageBitmap>?) = size > 2
@@ -786,12 +814,12 @@ private object TurntableBitmapCache {
     private val labels = object : LinkedHashMap<LabelKey, ImageBitmap>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LabelKey, ImageBitmap>?) = size > 4
     }
-    fun peekVinyl(w: Int, h: Int, grooves: List<Pair<Float, Float>>, sections: List<SectionRing>, hovered: SectionRing?): ImageBitmap? {
-        val key = VinylKey(w, h, grooves, sections, hovered)
+    fun peekVinyl(side: Int, grooves: List<Pair<Float, Float>>, sections: List<SectionRing>): ImageBitmap? {
+        val key = VinylKey(side, grooves, sections)
         return synchronized(vinyls) { vinyls[key] }
     }
-    fun vinyl(w: Int, h: Int, grooves: List<Pair<Float, Float>>, sections: List<SectionRing>, hovered: SectionRing?, build: () -> ImageBitmap): ImageBitmap {
-        val key = VinylKey(w, h, grooves, sections, hovered)
+    fun vinyl(side: Int, grooves: List<Pair<Float, Float>>, sections: List<SectionRing>, build: () -> ImageBitmap): ImageBitmap {
+        val key = VinylKey(side, grooves, sections)
         synchronized(vinyls) { vinyls[key] }?.let { return it }
         // A worker rasterizing a cold record must never hold the lock used by UI cache reads.
         val bitmap = build()

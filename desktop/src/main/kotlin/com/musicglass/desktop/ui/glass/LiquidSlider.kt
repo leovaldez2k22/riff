@@ -71,7 +71,10 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
     orientation: LiquidSliderOrientation = LiquidSliderOrientation.Horizontal, modifier: Modifier = Modifier) {
     val motion = LocalMotionPolicy.current
     val accent = LocalAccent.current
-    val solid = LocalGlassStyle.current.quality == GlassQuality.Solid
+    val quality = LocalGlassStyle.current.quality
+    val solid = quality == GlassQuality.Solid
+    // UI-16: only Full draws Kyant's thumb; Frost and Reduced use the lightweight face, Solid the opaque one.
+    val kyantThumb = liquidThumbUsesKyant(quality)
     val press by animateFloatAsState(if (held && !motion.reduced && !solid) 1f else 0f,
         GlassMotion.settle(motion), label = "liquid slider thumb")
     val horizontal = orientation == LiquidSliderOrientation.Horizontal
@@ -86,9 +89,9 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
         // Audit A1: standing up, the value grows upward, so the thumb's offset from the top is the remaining share.
         val travel = liquidThumbOffset(if (horizontal) fraction else 1f - fraction.coerceIn(0f, 1f), trackPx, thumbPx)
         val f = liquidFillShare(fraction, trackPx, thumbPx)
-        val trackBackdrop = rememberLayerBackdrop()
-        val shellBackdrop = LocalRiffBackdrop.current?.kyant
-        val thumbBackdrop = if (shellBackdrop != null) {
+        val trackBackdrop = if (kyantThumb) rememberLayerBackdrop() else null
+        val shellBackdrop = if (kyantThumb) LocalRiffBackdrop.current?.kyant else null
+        val thumbBackdrop = if (trackBackdrop != null && shellBackdrop != null) {
             rememberCombinedBackdrop(
                 shellBackdrop,
                 rememberBackdrop(trackBackdrop) { drawBackdrop ->
@@ -100,7 +103,7 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
         } else {
             trackBackdrop
         }
-        Box(Modifier.matchParentSize().then(if (solid) Modifier else Modifier.layerBackdrop(trackBackdrop))) {
+        Box(Modifier.matchParentSize().then(if (trackBackdrop != null) Modifier.layerBackdrop(trackBackdrop) else Modifier)) {
             Box(
                 Modifier.align(Alignment.Center)
                     .then(if (horizontal) Modifier.fillMaxWidth().height(RiffLiquidSlider.track)
@@ -118,48 +121,51 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
         val place = if (horizontal) Modifier.align(Alignment.CenterStart).offset { IntOffset(travel.roundToInt(), 0) }
         else Modifier.align(Alignment.TopCenter).offset { IntOffset(0, travel.roundToInt()) }
         Box(place.size(thumb).graphicsLayer { scaleX = grow; scaleY = grow }) {
-            if (solid) {
-                Box(Modifier.matchParentSize().background(RiffColors.white, capsule))
-            } else {
-                // Authentic Kyant 2.0.1 LiquidSlider thumb: refracts the glowing accent rail + shell beneath it.
-                Box(
-                    Modifier.matchParentSize().drawBackdrop(
-                        backdrop = thumbBackdrop,
-                        shape = { capsule },
-                        effects = {
-                            blur(RiffLiquidSlider.blur.toPx() * (1f - press))
-                            val lensFactor = 0.35f + 0.65f * press
-                            lens(
-                                RiffLiquidSlider.lensHeight.toPx() * lensFactor,
-                                RiffLiquidSlider.lensAmount.toPx() * lensFactor,
-                                depthEffect = true,
-                                chromaticAberration = true,
-                            )
-                        },
-                        highlight = {
-                            Highlight.Ambient.copy(
-                                width = Highlight.Ambient.width / 1.5f,
-                                blurRadius = Highlight.Ambient.blurRadius / 1.5f,
-                                alpha = RiffLiquidThumb.highlightAlpha(press),
-                            )
-                        },
-                        shadow = {
-                            Shadow(
-                                radius = RiffLiquidSlider.shadow,
-                                color = RiffLiquidThumb.shadowColor,
-                            )
-                        },
-                        innerShadow = {
-                            InnerShadow(
-                                radius = RiffLiquidSlider.shadow * press,
-                                alpha = press,
-                            )
-                        },
-                        onDrawSurface = {
-                            drawRect(RiffLiquidThumb.surfaceColor(press))
-                        },
-                    ),
-                )
+            when {
+                solid -> Box(Modifier.matchParentSize().background(RiffColors.white, capsule))
+                !kyantThumb -> Box(Modifier.matchParentSize()
+                    .riffLightweightGlass(RiffGlassRole.Control, capsule, tint = RiffLiquidThumb.surfaceColor(press)))
+                else -> {
+                    // Authentic Kyant 2.0.1 LiquidSlider thumb (Full only, D18): refracts the glowing accent rail + shell.
+                    Box(
+                        Modifier.matchParentSize().drawBackdrop(
+                            backdrop = checkNotNull(thumbBackdrop),
+                            shape = { capsule },
+                            effects = {
+                                blur(RiffLiquidSlider.blur.toPx() * (1f - press))
+                                val lensFactor = 0.35f + 0.65f * press
+                                lens(
+                                    RiffLiquidSlider.lensHeight.toPx() * lensFactor,
+                                    RiffLiquidSlider.lensAmount.toPx() * lensFactor,
+                                    depthEffect = true,
+                                    chromaticAberration = true,
+                                )
+                            },
+                            highlight = {
+                                Highlight.Ambient.copy(
+                                    width = Highlight.Ambient.width / 1.5f,
+                                    blurRadius = Highlight.Ambient.blurRadius / 1.5f,
+                                    alpha = RiffLiquidThumb.highlightAlpha(press),
+                                )
+                            },
+                            shadow = {
+                                Shadow(
+                                    radius = RiffLiquidSlider.shadow,
+                                    color = RiffLiquidThumb.shadowColor,
+                                )
+                            },
+                            innerShadow = {
+                                InnerShadow(
+                                    radius = RiffLiquidSlider.shadow * press,
+                                    alpha = press,
+                                )
+                            },
+                            onDrawSurface = {
+                                drawRect(RiffLiquidThumb.surfaceColor(press))
+                            },
+                        ),
+                    )
+                }
             }
         }
     }

@@ -28,20 +28,32 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
 import com.musicglass.data.PageState
 
-/** One shimmer phase per page, so a hundred placeholders do not each run a transition. */
-internal val LocalShimmer = compositionLocalOf<Float?> { null }
+/**
+ * One shimmer phase per page, so a hundred placeholders do not each run a transition. It is a [State] rather than a
+ * `Float` so every placeholder reads `phase.value` only inside its draw pass: shimmer frames repaint, never recompose
+ * (UI-01).
+ */
+internal val LocalShimmer = compositionLocalOf<State<Float>?> { null }
+
+/** Test-only composition counter for [RiffPlaceholder]; null in the app, like [RecompositionProbes]. */
+internal object ShimmerCompositionProbe {
+    @Volatile var onCompose: (() -> Unit)? = null
+}
 
 /** R4.22 (M58): a flat white-8 % shape with one soft band sweeping across it; static under reduced motion. */
 @Composable
 internal fun RiffPlaceholder(shape: Shape = RoundedCornerShape(RiffRadius.artwork), modifier: Modifier = Modifier) {
-    val phase = LocalShimmer.current ?: if (LocalMotionPolicy.current.reduced) 0f else rememberShimmerPhase()
+    if (ShimmerCompositionProbe.onCompose != null) SideEffect { ShimmerCompositionProbe.onCompose?.invoke() }
+    val phase = LocalShimmer.current ?: if (LocalMotionPolicy.current.reduced) remember { mutableStateOf(0f) } else rememberShimmerPhase()
     // motion: loop
     Box(modifier.clip(shape).background(RiffColors.white.copy(alpha = RiffHome.placeholder))
         .drawWithContent {
             drawContent()
-            if (phase > 0f) {
+            // The only read of the animation: a draw invalidation, not a recomposition.
+            val at = phase.value
+            if (at > 0f) {
                 val band = size.width * .35f
-                val x = -band + (size.width + band * 2) * phase
+                val x = -band + (size.width + band * 2) * at
                 drawRect(Brush.horizontalGradient(listOf(Color.Transparent,
                     RiffColors.white.copy(alpha = RiffOpacity.quiet), Color.Transparent),
                     startX = x, endX = x + band), size = Size(size.width, size.height))
@@ -50,12 +62,12 @@ internal fun RiffPlaceholder(shape: Shape = RoundedCornerShape(RiffRadius.artwor
 }
 
 @Composable
-private fun rememberShimmerPhase(): Float {
+private fun rememberShimmerPhase(): State<Float> {
     val motion = LocalMotionPolicy.current
-    if (motion.reduced) return 0f
+    if (motion.reduced) return remember { mutableStateOf(0f) }
     val transition = rememberInfiniteTransition(label = "shimmer")
     return transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs, easing = GlassMotion.calmEasing),
-        RepeatMode.Restart), label = "shimmer phase").value
+        RepeatMode.Restart), label = "shimmer phase")
 }
 
 @Composable
@@ -127,10 +139,10 @@ internal fun Modifier.riffLoading(label: String) = clearAndSetSemantics {
 
 /** A page skeleton's one shimmer phase: still under reduced motion, as the single placeholder's and the phone's are. */
 @Composable
-private fun rememberPagePhase(label: String): Float {
-    if (LocalMotionPolicy.current.reduced) return 0f
+private fun rememberPagePhase(label: String): State<Float> {
+    if (LocalMotionPolicy.current.reduced) return remember { mutableStateOf(0f) }
     return rememberInfiniteTransition(label = "shimmer")
-        .animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart), label = label).value
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart), label = label)
 }
 
 @Composable

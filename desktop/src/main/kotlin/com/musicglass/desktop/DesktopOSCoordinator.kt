@@ -4,6 +4,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.concurrent.atomic.AtomicLong
 
+/** The decoded size the next queue entry's cover is warmed at; the session export works from the cached file itself. */
+private const val ARTWORK_PREWARM_PIXELS=512
+
 /** OS surfaces reflect confirmed host state. Their buttons only dispatch intents. */
 internal class DesktopOSCoordinator(
     private val sink: (DesktopCommand) -> Unit,
@@ -28,6 +31,13 @@ internal class DesktopOSCoordinator(
     private val generation=AtomicLong()
     private var identity: Pair<String?,String?>?=null
     private var artJob: Job?=null
+    /**
+     * 0.50.0 Phase 1.6 (9064f0b8): the next queue entry's cover, resolved and exported while the current song still
+     * plays, so the session's title and cover change together instead of the title first and the thumbnail a second
+     * later. [warmedNextArtwork] keeps the 250 ms tick from starting the same work again.
+     */
+    private var artworkWarmJob: Job?=null
+    private var warmedNextArtwork: String?=null
     private var shortcutSetting: Boolean?=null
     private var lastPower: Boolean?=null
     private var lastIconSpec: Pair<IconDesign, AccentPreset>? = null
@@ -149,6 +159,28 @@ internal class DesktopOSCoordinator(
                 if(generation.get()==gen)session.setArtwork(file,gen)
             }
         }
+        prewarmNextArtwork(value)
+    }
+    /**
+     * Starts, never waits: publishing the current snapshot is not delayed by a decode, a download or a PNG write. The
+     * work is cancelled when the queue moves on, and done only once per next entry.
+     */
+    private fun prewarmNextArtwork(value:HostSnapshot) {
+        val repository=artwork?:return
+        val entries=value.queueEntries
+        val index=entries.indexOfFirst{it.queueId==value.currentEntryId}
+        if(entries.size<2||index<0||index>=entries.lastIndex)return
+        val next=entries[index+1]
+        val identity=next.queueId+":"+next.song.artworkKey+":"+next.song.artworkUrl
+        if(identity==warmedNextArtwork)return
+        warmedNextArtwork=identity
+        artworkWarmJob?.cancel()
+        artworkWarmJob=scope.launch(Dispatchers.IO) {
+            val key=(try{next.song.artworkKey?:repository.obtain(next.song.record()).artworkKey}
+                catch(cancel:CancellationException){throw cancel}catch(_:Exception){null})?:return@launch
+            try{repository.bitmap(key,ARTWORK_PREWARM_PIXELS)}catch(cancel:CancellationException){throw cancel}catch(_:Exception){}
+            try{repository.exportForSession(key)}catch(cancel:CancellationException){throw cancel}catch(_:Exception){}
+        }
     }
     private fun configureShortcuts(enabled:Boolean) {
         if(shortcutSetting==enabled)return
@@ -180,7 +212,7 @@ internal class DesktopOSCoordinator(
     }
     override fun close() {
         synchronized(this){if(closed)return;closed=true}
-        scope.cancel();artJob?.cancel();artJob=null
+        scope.cancel();artJob?.cancel();artJob=null;artworkWarmJob?.cancel();artworkWarmJob=null
         listOf(shortcuts,tray,session,power).forEach { runCatching { it.close() }.onFailure { error -> System.err.println("Windows integration cleanup: ${error.message}") } }
     }
 }

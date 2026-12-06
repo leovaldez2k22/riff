@@ -23,10 +23,16 @@ import androidx.compose.ui.draw.clip
             val artworkWidth=minOf(maxWidth*.35f,RiffDesktop.searchMaximum)
             if(maxWidth>=RiffDesktop.tableAlbumThreshold)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 Header(Modifier.width(artworkWidth))
-                RiffLazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){item{tools()};itemsIndexed(tracks){index,song->TrackListRow(song,selectionKey=keys[index]){onPlay(song)}}}
+                RiffLazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+                    item(key="immersive-tools"){tools()}
+                    // UI-17: the key carries the occurrence, so duplicate ids never collide and rows keep their hover state.
+                    itemsIndexed(tracks,key={index,_->keys[index]},contentType={_,_->"track"}){index,song->
+                        TrackListRow(song,selectionKey=keys[index]){onPlay(song)}
+                    }
+                }
             }else RiffLazyColumn(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                item{RiffButton("Back",onBack)}
-                item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                item(key="immersive-back"){RiffButton("Back",onBack)}
+                item(key="immersive-header"){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                     tracks.firstOrNull()?.let{Box(Modifier.size(RiffDesktop.collectionArtworkCompact).clip(RoundedCornerShape(RiffRadius.hero)).trackArtwork(it,512))}
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
                         RiffText(title,style=RiffText.headline,maxLines=3)
@@ -34,7 +40,10 @@ import androidx.compose.ui.draw.clip
                         if(tracks.isNotEmpty())RiffButton("Play loaded tracks (${tracks.size})",{onPlayCollection(tracks,0)})
                     }
                 }}
-                item{tools()};itemsIndexed(tracks){index,song->TrackListRow(song,selectionKey=keys[index]){onPlay(song)}}
+                item(key="immersive-tools"){tools()}
+                itemsIndexed(tracks,key={index,_->keys[index]},contentType={_,_->"track"}){index,song->
+                    TrackListRow(song,selectionKey=keys[index]){onPlay(song)}
+                }
             }
         }
     }
