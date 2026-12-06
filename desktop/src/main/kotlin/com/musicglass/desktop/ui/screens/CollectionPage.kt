@@ -13,7 +13,6 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -352,14 +351,17 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
         Spacer(Modifier.height(RiffSpace.tight))
         RiffLazyColumn(Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = RiffPlayerBar.footprint + RiffSpace.item)) {
-            itemsIndexed(rows, key = { _, it -> model.keys.getOrNull(it.index)?:"${it.value.scope}:${it.value.id}:${it.index}" }) { position, row ->
+            // UI-17: [model.keys] carries each track's full-list occurrence, so the filtered, sorted list still has one
+            // unique key per row and hover and menu state follow the song.
+            itemsIndexed(rows, key = { _, it -> model.keys.getOrNull(it.index)?:"${it.value.scope}:${it.value.id}:${it.index}" },
+                contentType = { _, _ -> "collection-row" }) { position, row ->
                 // The rows as shown (sorted, searched) play from this one on, as the phone's list does.
                 CollectionRow(row.value, model, index = row.index,
                     onPlay = { playFromRow(rows.map { it.value }, position)?.let { (tracks, start) -> onPlayCollection(tracks, start) } },
                     dispatch = dispatch)
             }
-            model.notice?.let{notice->item{RiffText(notice,color=RiffColors.muted,modifier=Modifier.padding(RiffCollection.overPad))}}
-            model.onLoadMore?.let{load->item{RiffButton("Load more",load,modifier=Modifier.padding(RiffCollection.overPad))}}
+            model.notice?.let{notice->item(key="collection-notice"){RiffText(notice,color=RiffColors.muted,modifier=Modifier.padding(RiffCollection.overPad))}}
+            model.onLoadMore?.let{load->item(key="collection-load-more"){RiffButton("Load more",load,modifier=Modifier.padding(RiffCollection.overPad))}}
             // Change 6: under the songs, the artist's other albums, so a short album does not leave the side empty.
             if (model.more.isNotEmpty() && search.isBlank()) item(key = "more-by") {
                 Column(Modifier.fillMaxWidth().padding(start = RiffCollection.overPad, end = RiffCollection.overPad,

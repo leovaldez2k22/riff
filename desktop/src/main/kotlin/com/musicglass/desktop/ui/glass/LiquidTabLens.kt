@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,7 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.abs
@@ -49,7 +48,6 @@ internal fun tabLensStep(progress: Float, from: Rect, to: Rect): LensStep {
 internal fun RiffSidebarLens(bounds: List<Rect>, selected: Int, modifier: Modifier = Modifier, snap: Boolean = false) {
     val target = bounds.getOrNull(selected) ?: return
     val motion = LocalMotionPolicy.current
-    val density = LocalDensity.current
     var from by remember { mutableStateOf(target) }
     var to by remember { mutableStateOf(target) }
     val progress = remember { Animatable(1f) }
@@ -72,16 +70,23 @@ internal fun RiffSidebarLens(bounds: List<Rect>, selected: Int, modifier: Modifi
             progress.animateTo(1f, GlassMotion.settle(motion))
         }
     }
-    val frame = tabLensStep(progress.value, from, to)
-    // Always lock horizontal bounds directly to [target] so the selection pill never lags behind sidebar expansion.
-    val rect = Rect(target.left, frame.rect.top, target.right, frame.rect.bottom)
+    // UI-07: the glide is read in layout/draw only; the pill travels and stretches without recomposing the sidebar.
     val capsule = RoundedCornerShape(50)
     Box(
-        modifier.offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }.testTag("sidebar_lens")
-            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
+        modifier.offset {
+            val frame = tabLensStep(progress.value, from, to)
+            IntOffset(target.left.roundToInt(), frame.rect.top.roundToInt())
+        }.layout { measurable, _ ->
+            val frame = tabLensStep(progress.value, from, to)
+            val width = target.width.roundToInt().coerceAtLeast(1)
+            val height = frame.rect.height.roundToInt().coerceAtLeast(1)
+            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, height))
+            layout(width, height) { placeable.place(0, 0) }
+        }.testTag("sidebar_lens")
             .graphicsLayer {
-                scaleY = 1f + frame.stretchY
-                scaleX = 1f - frame.stretchY / 4f
+                val stretchY = TAB_LENS_STRETCH * (1f - abs(2f * progress.value - 1f))
+                scaleY = 1f + stretchY
+                scaleX = 1f - stretchY / 4f
             },
     ) {
         // A flat translucent selection: the owner wants no rim or glass edge in the sidebar.

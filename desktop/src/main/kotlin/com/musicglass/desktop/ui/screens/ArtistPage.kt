@@ -6,7 +6,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -133,10 +133,12 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                 // Overnight audit (21 November 2026): the shelves start where the name and Top songs do. Artist markup
                 // (21 November, change 3): their rows run on to the window's edge, the headings keep the page's margin.
                 if (albums.isNotEmpty()) item(key = "artist-albums") {
+                    // UI-17: albums can repeat an id across the local and provider lists; the occurrence keeps keys unique.
+                    val keys = remember(albums) { occurrenceKeys(albums.map { it.id }) }
                     Box(Modifier.padding(artistShelfPadding(lead))) {
                         RiffShelf("Albums", height = RiffHome.tile, endPad = RiffCollection.overPad,
                             titleStyle = RiffSearch.sectionHeading) {
-                            items(albums, key = { it.id }) { album ->
+                            itemsIndexed(albums, key = { index, _ -> keys[index] }, contentType = { _, _ -> "album" }) { _, album ->
                                 // Change 2: the album's own cover, not a blank square.
                                 Box(Modifier.width(RiffHome.tile)) {
                                     LibraryTileCard(LibraryTile(album.id, album.title, album.year.takeIf { it > 0 }?.toString()
@@ -150,12 +152,15 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                 }
                 state.shelves.forEachIndexed { index, shelf ->
                     if (shelf !== songsShelf && shelf.cards.isNotEmpty()) item(key = "artist-provider-shelf:$index") {
+                        // UI-17: a shelf can name one browseId twice; the occurrence keeps every card key unique.
+                        val keys = remember(shelf.cards) { occurrenceKeys(shelf.cards.map { it.key() }) }
                         Box(Modifier.padding(artistShelfPadding(lead))) {
                             RiffShelf(shelf.title, height = RiffHome.tile, endPad = RiffCollection.overPad,
                                 titleStyle = RiffSearch.sectionHeading, more = shelf.more?.let { more -> {
                                     dispatch(DesktopCommand.BrowseProvider(more.browseId, params = more.params, accountScope = moreScope))
                                 } }) {
-                                items(shelf.cards, key = { it.key() }) { card ->
+                                itemsIndexed(shelf.cards, key = { cardIndex, _ -> keys[cardIndex] },
+                                    contentType = { _, _ -> "artist-card" }) { _, card ->
                                     ProviderTile(card, false, dispatch, owner = state.owner, size = RiffHome.tile,
                                         nameSize = RiffHome.tileName)
                                 }

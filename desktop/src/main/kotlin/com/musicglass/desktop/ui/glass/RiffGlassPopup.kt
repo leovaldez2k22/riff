@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -231,7 +232,10 @@ internal fun RiffGlassPopup(
     Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = takeFocus)) {
         if (veil) {
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = RiffOpacity.popupVeil * veilAlpha.value))
+                // UI-04: the veil's alpha is read in the draw pass, so its fade repaints the scrim instead of
+                // recomposing the whole pop-up (~37 full recompositions per open/close).
+                Box(Modifier.matchParentSize()
+                    .drawBehind { drawRect(Color.Black.copy(alpha = RiffOpacity.popupVeil * veilAlpha.value)) }
                     .clickable(remember { MutableInteractionSource() }, null) { onDismissRequest() })
                 panel(modifier.align(Alignment.Center))
             }

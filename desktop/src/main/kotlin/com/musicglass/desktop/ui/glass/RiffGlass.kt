@@ -42,6 +42,25 @@ internal fun usesLightweightGlass(role: RiffGlassRole, quality: GlassQuality): B
     (quality == GlassQuality.Frost || quality == GlassQuality.Reduced) && role in LIGHTWEIGHT_GLASS_ROLES
 
 /**
+ * UI-16: the liquid switch/slider thumb keeps Kyant's lens only at Full. Frost and Reduced draw the cheap tinted face
+ * instead; Solid keeps its opaque white thumb. Never changes Full's Kyant 2.0.1 drawing (D18).
+ */
+internal fun liquidThumbUsesKyant(quality: GlassQuality): Boolean =
+    quality != GlassQuality.Solid && !usesLightweightGlass(RiffGlassRole.Control, quality)
+
+/**
+ * The lightweight tinted + rimmed face of a glass role: the same fill, rim width and corner as [riffGlass] at Frost /
+ * Reduced, with no Kyant reader and no per-frame shader. [tint] keeps a thumb's white face where the caller needs it.
+ */
+@Composable
+internal fun Modifier.riffLightweightGlass(role: RiffGlassRole, shape: Shape = RiffGlassRoles.shape(role),
+    tint: Color? = null): Modifier {
+    val spec = RiffGlassRoles.of(role)
+    val fill = tint ?: RiffGlassRoles.lightweightFill(spec)
+    return this.clip(shape).background(fill, shape).border(spec.rimWidth, spec.rim, shape)
+}
+
+/**
  * Recovery R4.2: the one glass family every surface uses. The role decides the lens, blur, tint, rim and corner (see
  * [RiffGlassRoles]); the user's quality decides how much of it is drawn:
  *
@@ -62,10 +81,7 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     val spec = RiffGlassRoles.of(role)
     val backdrop = LocalRiffBackdrop.current
     val density = LocalDensity.current.density
-    if (usesLightweightGlass(role, style.quality)) {
-        val fill = tint ?: RiffGlassRoles.lightweightFill(spec)
-        return this.clip(shape).background(fill, shape).border(spec.rimWidth, spec.rim, shape)
-    }
+    if (usesLightweightGlass(role, style.quality)) return this.riffLightweightGlass(role, shape, tint)
     // At Full, any floating surface with readPage=true bends the live page; at Frost/Reduced only Popup records the
     // live page so scrolling/hovering the main stage does not re-record a full-window offscreen layer every frame.
     val allowPageRead = role == RiffGlassRole.Popup || (readPage && style.quality == GlassQuality.Full)

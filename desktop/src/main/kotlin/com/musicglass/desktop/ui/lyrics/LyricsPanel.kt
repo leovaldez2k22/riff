@@ -144,7 +144,10 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
     var localTranslation by remember {mutableStateOf(initialTranslation!=null)}
     val language=if(translationEnabled?:localTranslation)translation?.takeIf {it in languages}?:languages.firstOrNull()else null
     val timed=document?.timed?:lyrics.any{it.startMs>=0}
-    val latestPosition by rememberUpdatedState(position)
+    // UI-06: one stable clock lambda for every line. Its target is updated each recomposition, but the lambda itself
+    // never changes identity, so a frame tick redraws the karaoke sweep without recomposing its BasicText.
+    val positionState=rememberUpdatedState(position)
+    val latestPosition:()->Long=remember { { positionState.value() } }
     // Owner, 22 November 2026: an instrumental stretch is current too, or its three dots never open on this page.
     val activeIndices by remember(lyrics,timed){derivedStateOf{if(timed)activeLyricLinesWithGap(lyrics,latestPosition())else emptyList()}}
     val scrollIndex by remember(lyrics,timed){derivedStateOf{if(timed)activeLyricLines(lyrics,latestPosition()).firstOrNull()?:startedLyricLine(lyrics,latestPosition())else -1}}
@@ -244,24 +247,26 @@ internal val LocalCandidateDispatch=staticCompositionLocalOf<((String)->Unit)?>{
 @Composable private fun LyricsPanelLine(line:LyricLine,index:Int,active:Boolean,focus:Int,blur:Boolean,sharing:Boolean,chosen:Boolean,mode:LyricsRomanMode,
     position:()->Long,motion:MotionPolicy,onComposed:((Int)->Unit)?,translationLanguage:String?,roomy:Boolean=false,onTap:()->Unit){
     if(onComposed!=null)SideEffect{onComposed(index)}
-    val latestClock by rememberUpdatedState(position)
+    // UI-06: the backing-vocal boundary is derived from a stable clock; the line's draw pass reads the clock itself.
+    val clockState=rememberUpdatedState(position)
+    val latestClock:()->Long=remember { { clockState.value() } }
     val backingActive by remember(line){derivedStateOf{line.backing?.let{latestClock() in it.startMs..it.endMs}==true}}
     val radius=lyricLineBlur(index,focus,active,blur)
     if(line.gap) {
         Box(Modifier.fillMaxWidth().semantics{selected=active}
             .then(if(active&&!sharing&&line.startMs>=0)Modifier.clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},
-                indication=null,onClick=onTap) else Modifier)) {LyricGapRow(line,active,position,motion)}
+                indication=null,onClick=onTap) else Modifier)) {LyricGapRow(line,active,latestClock,motion)}
         return
     }
     Column(Modifier.fillMaxWidth().padding(bottom=if(roomy)RiffLyricsPage.lineGap else RiffSpace.item).semantics{selected=if(sharing)chosen else active}.graphicsLayer{alpha=if(sharing&&!chosen).4f else 1f}
         .background(if(chosen)LocalAccent.current.copy(alpha=RiffLyricCard.chosenAlpha)else Color.Transparent,androidx.compose.foundation.shape.RoundedCornerShape(RiffLyrics.chosenCorner))
         .then(if(radius.value>0)Modifier.blur(radius,BlurredEdgeTreatment.Unbounded)else Modifier)
         .riffClickable(enabled=sharing||line.startMs>=0,onClick=onTap)){
-        if(line.gap)LyricGapRow(line,active,position,motion)
+        if(line.gap)LyricGapRow(line,active,latestClock,motion)
         else {
             if(mode!=LyricsRomanMode.Romanized||line.romanized==null){
                 if(line.startMs<0)RiffText(line.text,style=RiffText.settingsRow,color=RiffColors.white,maxLines=20)
-                else KaraokeLine(line,active,backingActive,position,motion,"desktop-backing-$index",roomy=roomy)
+                else KaraokeLine(line,active,backingActive,latestClock,motion,"desktop-backing-$index",roomy=roomy)
             }
             if(mode!=LyricsRomanMode.Romanized)translationLanguage?.let {language->line.translations[language]?.let {LyricsTranslationAid(it,language,active)}}
             if(mode!=LyricsRomanMode.Original&&line.romanized!=null){

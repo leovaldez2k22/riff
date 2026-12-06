@@ -1,6 +1,10 @@
 package com.musicglass.desktop
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+
+/** A Living Glow palette: the two bands and an optional accent, all low-luminance. */
+internal data class AmbientPalette(val top: Color, val middle: Color, val accent: Color = top)
 
 /** Route for main workspace navigation. */
 internal enum class WorkspaceRoute(val label: String) {
@@ -106,7 +110,14 @@ internal enum class RepeatMode {
     One
 }
 
-/** Immutable display metadata; source identity is separate from queue occurrence identity. */
+/**
+ * Immutable display metadata; source identity is separate from queue occurrence identity.
+ *
+ * [Immutable] plus content-based [equals]/[hashCode] lets Compose skip a screen when a copy of the same song arrives
+ * with a fresh `IntArray` deck mesh but identical pixels (UI-08). [deckMesh] is treated as read-only, which every
+ * producer in the app honours (`copy(deckMesh = ...)` only).
+ */
+@Immutable
 internal data class SongItem(
     val id: String,
     val title: String,
@@ -134,7 +145,31 @@ internal data class SongItem(
         return id == other.id && title == other.title && artist == other.artist && album == other.album && durationMs == other.durationMs && dominantColor == other.dominantColor && deckMesh.contentEquals(other.deckMesh) && lyrics == other.lyrics && scope == other.scope && sourcePath == other.sourcePath && artworkKey == other.artworkKey && albumId == other.albumId && artistId == other.artistId && available == other.available && artworkUrl == other.artworkUrl && isEpisode==other.isEpisode && isLive==other.isLive && isVideo==other.isVideo && trackNumber==other.trackNumber
     }
     val playbackSource: String get() = sourcePath ?: id
-    override fun hashCode(): Int = 31 * scope.hashCode() + id.hashCode()
+    /** Cached once: [deckMesh] is compared by pixels, never by array identity. */
+    private val deckMeshHash: Int = deckMesh.contentHashCode()
+    private val contentHash: Int = run {
+        var result = id.hashCode()
+        result = 31 * result + title.hashCode()
+        result = 31 * result + artist.hashCode()
+        result = 31 * result + album.hashCode()
+        result = 31 * result + durationMs.hashCode()
+        result = 31 * result + dominantColor.hashCode()
+        result = 31 * result + deckMeshHash
+        result = 31 * result + lyrics.hashCode()
+        result = 31 * result + scope.hashCode()
+        result = 31 * result + (sourcePath?.hashCode() ?: 0)
+        result = 31 * result + (artworkKey?.hashCode() ?: 0)
+        result = 31 * result + (albumId?.hashCode() ?: 0)
+        result = 31 * result + (artistId?.hashCode() ?: 0)
+        result = 31 * result + available.hashCode()
+        result = 31 * result + (artworkUrl?.hashCode() ?: 0)
+        result = 31 * result + isEpisode.hashCode()
+        result = 31 * result + isLive.hashCode()
+        result = 31 * result + isVideo.hashCode()
+        result = 31 * result + (trackNumber ?: 0)
+        result
+    }
+    override fun hashCode(): Int = contentHash
 }
 
 /** 2:13, or 1:43:39 from an hour up, as the phone's playerClock (owner, 27 November 2026: "615:51" read wrongly). */

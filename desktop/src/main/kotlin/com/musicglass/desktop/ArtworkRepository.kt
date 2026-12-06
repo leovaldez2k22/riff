@@ -168,34 +168,52 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         synchronized(bitmaps){while(memoryBytes+bytes>ARTWORK_MEMORY_LIMIT_BYTES&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(key,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
         File(metadata.path).setLastModified(System.currentTimeMillis());bitmap
     }
-    /** A decoded size is part of the memory key; high-resolution player art cannot reuse a thumbnail. */
-    fun cachedBitmap(key:String,pixels:Int):ImageBitmap?=synchronized(bitmaps){bitmaps["$key@$pixels"]?.first}
+    /**
+     * UI-14 (0.50.0): a cover is kept at no more than three bucketed sizes (128, 512, 1200 px) instead of one entry per
+     * requested pixel count (the full-size decode the session export uses is separate). A request below a size already
+     * decoded is answered by that larger bitmap, so four surfaces no longer hold four copies of one cover (a 1200 px
+     * cover took 23 MB of the 64 MB cap across them).
+     */
+    fun cachedBitmap(key:String,pixels:Int):ImageBitmap? {
+        require(pixels in 64..2048)
+        return synchronized(bitmaps){artworkMemoryKeys(key,pixels).firstNotNullOfOrNull{bitmaps[it]?.first}}
+    }
     suspend fun bitmap(key:String,pixels:Int):ImageBitmap?=checkedDecode(key){decodeBitmap(key,pixels)}
     private suspend fun decodeBitmap(key:String,pixels:Int):ImageBitmap?=withContext(dispatcher){
         require(pixels in 64..2048)
-        val cacheKey="$key@$pixels"
-        synchronized(bitmaps){bitmaps[cacheKey]?.let{return@withContext it.first}}
+        val cacheKeys=artworkMemoryKeys(key,pixels)
+        synchronized(bitmaps){cacheKeys.firstNotNullOfOrNull{bitmaps[it]?.first}}?.let{return@withContext it}
         val metadata=metadata(key)?:return@withContext null
+        val bucket=artworkBucketPixels(pixels)
+        /*
+         * The first two buckets are small surfaces, so they are decoded at the bucket's size (240 px and 512 px share
+         * one bitmap). The 1200 bucket is the player's: it keeps the size that surface actually asked for, capped at
+         * 1200, so a 1024 px deck is not upscaled while every large request still shares the one 1200 entry.
+         */
+        val decodePixels=if(pixels<=ARTWORK_SIZE_BUCKETS[1])bucket else pixels.coerceAtMost(ARTWORK_SIZE_BUCKETS.last())
         val decoded=ImageIO.createImageInputStream(File(metadata.path)).use{stream->
             val readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())return@withContext null
             val reader=readers.next()
             try{reader.input=stream;require(reader.getWidth(0)==metadata.width&&reader.getHeight(0)==metadata.height)
                 val params=reader.defaultReadParam;val shortSide=minOf(metadata.width,metadata.height).coerceAtLeast(1)
-                val sample=maxOf(1,shortSide/pixels)
+                val sample=maxOf(1,shortSide/decodePixels)
                 params.setSourceSubsampling(sample,sample,0,0);reader.read(0,params)
             }finally{reader.dispose()}
         }.withoutLetterbox()
         val shortDecoded=minOf(decoded.width,decoded.height).coerceAtLeast(1)
         val longDecoded=maxOf(decoded.width,decoded.height).coerceAtLeast(1)
-        // Size the shorter side to [pixels] (capping the longer side at 2048) so 16:9 thumbnails stay crisp when center-cropped.
-        val ratio=minOf(1.0,pixels.toDouble()/shortDecoded,2048.0/longDecoded)
+        // Size the shorter side to the decode size (capping the longer side at 2048) so 16:9 thumbnails stay crisp when center-cropped.
+        val ratio=minOf(1.0,decodePixels.toDouble()/shortDecoded,2048.0/longDecoded)
         val width=(decoded.width*ratio).toInt().coerceAtLeast(1);val height=(decoded.height*ratio).toInt().coerceAtLeast(1)
         val image=BufferedImage(width,height,BufferedImage.TYPE_INT_RGB)
         image.createGraphics().useGraphics{g->g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(decoded,0,0,width,height,null)}
+        val cacheKey="$key@$bucket"
         val bitmap=opaqueArtworkBitmap(image.getRGB(0,0,width,height,null,0,width),width,height);val bytes=width.toLong()*height*4
         synchronized(bitmaps){while(memoryBytes+bytes>ARTWORK_MEMORY_LIMIT_BYTES&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(cacheKey,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
         bitmap
     }
+    /** UI-14 diagnostic: how many decoded sizes the memory cache holds for [key] (the buckets plus any full-size decode). */
+    internal fun memoryEntries(key:String):Int=synchronized(bitmaps){bitmaps.keys.count{it==key||it.startsWith("$key@")}}
     /*
      * Audit W12 (22 November 2026): a damaged cover file counted as cached forever: its decode failed on every visit and
      * nothing replaced it. A decode that fails (with the file there) now removes the entry, and the next obtain fetches it.
@@ -250,6 +268,20 @@ internal class ArtworkRepository(private val directory:File,private val incoming
 }
 private const val ARTWORK_MEMORY_LIMIT_BYTES=64L*1024*1024
 private const val MAX_URL_REFS=4096
+/** UI-14: the three sizes a decoded cover is kept at; a request snaps up to the smallest bucket that fits. */
+internal val ARTWORK_SIZE_BUCKETS=intArrayOf(128,512,1200)
+internal fun artworkBucketPixels(pixels:Int):Int=ARTWORK_SIZE_BUCKETS.firstOrNull{it>=pixels}?:ARTWORK_SIZE_BUCKETS.last()
+/**
+ * The memory keys a request may be answered from, smallest bucket first: its own bucket and any larger one, then the
+ * full-size decode [ArtworkRepository.bitmap] keeps. A smaller bucket is never offered; it would be visibly soft.
+ */
+private fun artworkMemoryKeys(key:String,pixels:Int):List<String> {
+    val first=ARTWORK_SIZE_BUCKETS.indexOfFirst{it>=pixels}.let{if(it<0)ARTWORK_SIZE_BUCKETS.lastIndex else it}
+    val keys=ArrayList<String>(ARTWORK_SIZE_BUCKETS.size-first+1)
+    for(index in first..ARTWORK_SIZE_BUCKETS.lastIndex)keys.add("$key@${ARTWORK_SIZE_BUCKETS[index]}")
+    keys.add(key)
+    return keys
+}
 /** A cover saved as JPEG at quality 0.92: no visible loss at the sizes Riff draws, a tenth of a PNG's size. */
 private fun writeCoverJpeg(image:BufferedImage,target:File){
     val writer=ImageIO.getImageWritersByFormatName("jpeg").next()

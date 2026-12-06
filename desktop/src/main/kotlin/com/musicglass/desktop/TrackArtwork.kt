@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.musicglass.data.TrackRecord
 
 internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>{null}
@@ -37,7 +39,15 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
 private val NO_OPACITY:State<Float> = mutableStateOf(0f)
 
 @Composable internal fun rememberTrackArtworkBitmap(track:SongItem,requestPixels:Int=2048):ImageBitmap? {
-    if(track.artworkUrl==LIKED_MUSIC_ART)return remember(requestPixels){likedMusicArt(requestPixels)}
+    // UI-19: the Liked Music cover is a vector; drawing it is rasterization, so it runs on the artwork pool and not on
+    // the event thread. An already-built cap-sized bitmap still shows on the first frame.
+    if(track.artworkUrl==LIKED_MUSIC_ART){
+        val art by produceState(likedMusicArtCached(requestPixels),requestPixels){
+            value=likedMusicArtCached(requestPixels)
+            if(value==null)value=withContext(Dispatchers.Default){likedMusicArt(requestPixels)}
+        }
+        return art
+    }
     val repository=LocalArtworkRepository.current
     val key=track.artworkKey?:track.artworkUrl
     val sharp=remember(track.artworkUrl,requestPixels){sharperArtworkUrl(track.artworkUrl,requestPixels)}
@@ -88,7 +98,13 @@ private val NO_OPACITY:State<Float> = mutableStateOf(0f)
  * other screen had already cached, so a fresh start had initials where pictures belong.
  */
 @Composable internal fun rememberArtworkBitmap(source:String?,pixels:Int):ImageBitmap? {
-    if(source==LIKED_MUSIC_ART)return remember(pixels){likedMusicArt(pixels)}
+    if(source==LIKED_MUSIC_ART){
+        val art by produceState(likedMusicArtCached(pixels),pixels){
+            value=likedMusicArtCached(pixels)
+            if(value==null)value=withContext(Dispatchers.Default){likedMusicArt(pixels)}
+        }
+        return art
+    }
     val repository=LocalArtworkRepository.current
     val cached=(source?.takeIf{it.matches(ARTWORK_KEY)}?:repository?.knownKey(source))?.let{repository?.cachedBitmap(it,pixels)}
     val loaded by produceState(cached?.let{source to it},source,repository,pixels){

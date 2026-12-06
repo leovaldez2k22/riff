@@ -1,16 +1,12 @@
 package com.musicglass.desktop
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -37,8 +33,11 @@ internal data class LibraryColumn(val title:String,val weight:Float,val cell:(Li
 
 /**
  * Recovery R4.14 (vision 2.5, G28, M44): one Library table for every non-song tab. The header sorts (second click
- * reverses), its arrow turns, and the rows cross-fade when the order changes. An empty column is left out of both the
- * header and the rows. Rows are 56 dp; a song row shows play on its artwork on hover.
+ * reverses), its arrow turns, and the rows move to their new places. An empty column is left out of both the header
+ * and the rows. Rows are 56 dp; a song row shows play on its artwork on hover.
+ *
+ * UI-12 (0.50.0): one list, not a cross-fade between two lists on one scroll state; the rows animate to their new
+ * order with [Modifier.animateItem], as the queue does.
  */
 @Composable internal fun LibraryDataTable(rows:List<LibraryRow>,columns:List<LibraryColumn>,modifier:Modifier=Modifier,
     onOpen:(LibraryRow)->Unit,onPlay:(LibraryRow)->Unit={}) {
@@ -52,6 +51,8 @@ internal data class LibraryColumn(val title:String,val weight:Float,val cell:(Li
     var sortIndex by remember{ mutableIntStateOf(-1) }
     var descending by remember{ mutableStateOf(false) }
     val sorted=remember(rows,sortIndex,descending){sortLibraryRows(rows,shown,sortIndex,descending)}
+    // UI-17: two rows can carry the same source id (a song twice in a playlist); the occurrence keeps keys unique.
+    val keys=remember(sorted){occurrenceKeys(sorted.map{it.key})}
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget)
             .then(if(scrolled)Modifier.riffGlass(RiffGlassRole.Chrome) else Modifier)
@@ -65,11 +66,12 @@ internal data class LibraryColumn(val title:String,val weight:Float,val cell:(Li
             }
         }
         Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash)))
-        AnimatedContent(targetState=sorted,label="library sort",
-            transitionSpec={fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith
-                fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))}) {order->
-            RiffLazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)) {
-                items(order,key={it.key}){row->LibraryDataRow(row,shown,onOpen,onPlay)}
+        RiffLazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)) {
+            itemsIndexed(sorted,key={index,_->keys[index]},contentType={_,_->"library-row"}){_,row->
+                LibraryDataRow(row,shown,onOpen,onPlay,
+                    animate=Modifier.animateItem(fadeInSpec=GlassMotion.timed(GlassMotion.selectionMs,motion),
+                        placementSpec=GlassMotion.settle(motion),
+                        fadeOutSpec=GlassMotion.exit(GlassMotion.selectionMs,motion)))
             }
         }
     }
@@ -91,10 +93,11 @@ private fun LibraryHeader(label:String,selected:Boolean,descending:Boolean,modif
 }
 
 @Composable
-private fun LibraryDataRow(row:LibraryRow,columns:List<LibraryColumn>,onOpen:(LibraryRow)->Unit,onPlay:(LibraryRow)->Unit) {
+private fun LibraryDataRow(row:LibraryRow,columns:List<LibraryColumn>,onOpen:(LibraryRow)->Unit,onPlay:(LibraryRow)->Unit,
+    animate:Modifier=Modifier) {
     val interaction=remember{MutableInteractionSource()}
     val hovered by interaction.collectIsHoveredAsState()
-    Row(Modifier.fillMaxWidth().height(RiffLibrary.row).hoverable(interaction)
+    Row(Modifier.fillMaxWidth().height(RiffLibrary.row).then(animate).hoverable(interaction)
         .pointerInput(row.key,row.song){
             detectTapGestures(
                 onTap={onOpen(row)},onDoubleTap={if(row.song!=null)onPlay(row) else onOpen(row)})
@@ -135,4 +138,17 @@ internal fun sortLibraryRows(rows:List<LibraryRow>,columns:List<LibraryColumn>,i
     val column=columns[index]
     val ordered=rows.sortedWith(Comparator{a,b->compareValues(column.sort(a),column.sort(b))})
     return if(descending)ordered.reversed() else ordered
+}
+
+/**
+ * UI-17: list keys that stay unique when the provider sends the same id twice (a song twice in a playlist, two cards
+ * for one album). The first occurrence keeps its key; each repeat gains its occurrence number, so Compose never throws
+ * "Key ... was already used" and hover and menu state stay with their row.
+ */
+internal fun occurrenceKeys(keys:List<String>):List<String> {
+    val seen=HashMap<String,Int>(keys.size*2)
+    return keys.map{key->
+        val count=seen.merge(key,1,Int::plus)!!
+        if(count==1)key else "$key#$count"
+    }
 }

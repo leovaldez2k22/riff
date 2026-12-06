@@ -54,7 +54,10 @@ import kotlin.math.abs
 internal fun RiffLiquidSwitch(checked: Boolean, modifier: Modifier = Modifier, onCheckedChange: ((Boolean) -> Unit)? = null) {
     val motion = LocalMotionPolicy.current
     val accent = LocalAccent.current
-    val solid = LocalGlassStyle.current.quality == GlassQuality.Solid
+    val quality = LocalGlassStyle.current.quality
+    val solid = quality == GlassQuality.Solid
+    // UI-16: only Full draws Kyant's thumb; Frost and Reduced use the lightweight face, Solid the opaque one.
+    val kyantThumb = liquidThumbUsesKyant(quality)
     // The callback is read through a state so a recomposition never restarts the gesture mid-drag.
     val change by rememberUpdatedState(onCheckedChange)
     val animated = remember { Animatable(if (checked) 1f else 0f) }
@@ -116,9 +119,9 @@ internal fun RiffLiquidSwitch(checked: Boolean, modifier: Modifier = Modifier, o
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        val trackBackdrop = rememberLayerBackdrop()
-        val shellBackdrop = LocalRiffBackdrop.current?.kyant
-        val thumbBackdrop = if (shellBackdrop != null) {
+        val trackBackdrop = if (kyantThumb) rememberLayerBackdrop() else null
+        val shellBackdrop = if (kyantThumb) LocalRiffBackdrop.current?.kyant else null
+        val thumbBackdrop = if (trackBackdrop != null && shellBackdrop != null) {
             rememberCombinedBackdrop(
                 shellBackdrop,
                 rememberBackdrop(trackBackdrop) { drawBackdrop ->
@@ -132,7 +135,7 @@ internal fun RiffLiquidSwitch(checked: Boolean, modifier: Modifier = Modifier, o
         }
         Box(
             Modifier.size(RiffLiquidSwitch.track)
-                .then(if (solid) Modifier else Modifier.layerBackdrop(trackBackdrop))
+                .then(if (trackBackdrop != null) Modifier.layerBackdrop(trackBackdrop) else Modifier)
                 .clip(capsule)
                 .background(lerp(RiffLiquidSwitch.trackColour, accent, shown), capsule),
         )
@@ -144,49 +147,52 @@ internal fun RiffLiquidSwitch(checked: Boolean, modifier: Modifier = Modifier, o
                 scaleY = grow
             }
         Box(thumb) {
-            if (solid) {
-                Box(Modifier.matchParentSize().background(RiffColors.white, capsule))
-            } else {
-                // Authentic Kyant 2.0.1 LiquidToggle thumb: refracts the colored track + background with chromatic
-                // aberration, ambient highlight, drop shadow, and inner depth shadow while pressed or dragged.
-                Box(
-                    Modifier.matchParentSize().drawBackdrop(
-                        backdrop = thumbBackdrop,
-                        shape = { capsule },
-                        effects = {
-                            blur(RiffLiquidSwitch.blur.toPx() * (1f - press))
-                            val lensFactor = 0.35f + 0.65f * press
-                            lens(
-                                RiffLiquidSwitch.lensHeight.toPx() * lensFactor,
-                                RiffLiquidSwitch.lensAmount.toPx() * lensFactor,
-                                depthEffect = true,
-                                chromaticAberration = true,
-                            )
-                        },
-                        highlight = {
-                            Highlight.Ambient.copy(
-                                width = Highlight.Ambient.width / 1.5f,
-                                blurRadius = Highlight.Ambient.blurRadius / 1.5f,
-                                alpha = RiffLiquidThumb.highlightAlpha(press),
-                            )
-                        },
-                        shadow = {
-                            Shadow(
-                                radius = RiffLiquidSwitch.shadow,
-                                color = RiffLiquidThumb.shadowColor,
-                            )
-                        },
-                        innerShadow = {
-                            InnerShadow(
-                                radius = RiffLiquidSwitch.shadow * press,
-                                alpha = press,
-                            )
-                        },
-                        onDrawSurface = {
-                            drawRect(RiffLiquidThumb.surfaceColor(press))
-                        },
-                    ),
-                )
+            when {
+                solid -> Box(Modifier.matchParentSize().background(RiffColors.white, capsule))
+                !kyantThumb -> Box(Modifier.matchParentSize()
+                    .riffLightweightGlass(RiffGlassRole.Control, capsule, tint = RiffLiquidThumb.surfaceColor(press)))
+                else -> {
+                    // Authentic Kyant 2.0.1 LiquidToggle thumb (Full only, D18): refracts the colored track + background
+                    // with chromatic aberration, ambient highlight, drop shadow, and inner depth shadow while pressed.
+                    Box(
+                        Modifier.matchParentSize().drawBackdrop(
+                            backdrop = checkNotNull(thumbBackdrop),
+                            shape = { capsule },
+                            effects = {
+                                blur(RiffLiquidSwitch.blur.toPx() * (1f - press))
+                                val lensFactor = 0.35f + 0.65f * press
+                                lens(
+                                    RiffLiquidSwitch.lensHeight.toPx() * lensFactor,
+                                    RiffLiquidSwitch.lensAmount.toPx() * lensFactor,
+                                    depthEffect = true,
+                                    chromaticAberration = true,
+                                )
+                            },
+                            highlight = {
+                                Highlight.Ambient.copy(
+                                    width = Highlight.Ambient.width / 1.5f,
+                                    blurRadius = Highlight.Ambient.blurRadius / 1.5f,
+                                    alpha = RiffLiquidThumb.highlightAlpha(press),
+                                )
+                            },
+                            shadow = {
+                                Shadow(
+                                    radius = RiffLiquidSwitch.shadow,
+                                    color = RiffLiquidThumb.shadowColor,
+                                )
+                            },
+                            innerShadow = {
+                                InnerShadow(
+                                    radius = RiffLiquidSwitch.shadow * press,
+                                    alpha = press,
+                                )
+                            },
+                            onDrawSurface = {
+                                drawRect(RiffLiquidThumb.surfaceColor(press))
+                            },
+                        ),
+                    )
+                }
             }
         }
     }

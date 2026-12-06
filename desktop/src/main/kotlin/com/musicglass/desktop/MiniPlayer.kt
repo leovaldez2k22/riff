@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -61,7 +62,8 @@ internal fun MiniPlayerContent(
     onRestoreMain: () -> Unit, onToggleLike: () -> Unit = {}, modifier: Modifier = Modifier,
 ) {
     val motion = LocalMotionPolicy.current
-    val tone by rememberArtworkTone(currentTrack)
+    // UI-11: keep the tone a State and read it only in draw, so its colour animation never recomposes the window.
+    val tone = rememberArtworkTone(currentTrack)
     val miniBackdrop = rememberRiffBackdrop()
     val host = LocalDesktopHost.current
     val menuDispatch: HostCommandSink = { cmd -> host?.dispatch(cmd) }
@@ -73,7 +75,10 @@ internal fun MiniPlayerContent(
     ) {
     Box(modifier.fillMaxSize().miniSurfaceInput(onRestoreMain)) {
         Box(Modifier.matchParentSize().kyantBackdropSource(miniBackdrop)
-            .background(Brush.verticalGradient(listOf(tone, tone.darker(RiffMini.shelf), RiffMini.ink))))
+            .drawBehind {
+                val at = tone.value
+                drawRect(Brush.verticalGradient(listOf(at, at.darker(RiffMini.shelf), RiffMini.ink)))
+            })
         LocalWindowDragArea.current?.invoke(Modifier.matchParentSize())
         Box(Modifier.matchParentSize().kyantPageSource(miniBackdrop)) {
             AnimatedContent(targetState = isExpanded,
@@ -88,7 +93,7 @@ internal fun MiniPlayerContent(
                                 scaleOut(GlassMotion.exit(GlassMotion.screenMs, motion), targetScale = 0.97f))
                     }
                 }, label = "mini layout") { expanded ->
-                if (expanded) MiniExpanded(currentTrack, isPlaying, position, tone, isAlwaysOnTop,
+                if (expanded) MiniExpanded(currentTrack, isPlaying, position, isAlwaysOnTop,
                     isSaved, onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand,
                     onRestoreMain, onToggleLike, onOpenMenu = { anchor -> menuAnchor = anchor; menuOpen = true })
                 else MiniCompact(currentTrack, isPlaying, tone, isAlwaysOnTop, isSaved,
@@ -113,7 +118,7 @@ internal fun MiniPlayerContent(
 
 @Composable
 private fun MiniCompact(
-    currentTrack: SongItem, isPlaying: Boolean, tone: Color, pinned: Boolean, saved: Boolean,
+    currentTrack: SongItem, isPlaying: Boolean, tone: State<Color>, pinned: Boolean, saved: Boolean,
     onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit,
     onTogglePin: () -> Unit, onToggleExpand: () -> Unit, onRestore: () -> Unit, onToggleLike: () -> Unit,
     onOpenMenu: (Rect?) -> Unit,
@@ -131,17 +136,18 @@ private fun MiniCompact(
                     }
                 }) {
                 Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                    listOf(Color.Transparent, Color.Transparent, tone), startX = 0f)))
+                Box(Modifier.matchParentSize().drawBehind {
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent, tone.value), startX = 0f))
+                })
             }
             Spacer(Modifier.width(RiffMini.pad))
             Column(Modifier.weight(1f)) {
-                AnimatedContent(targetState = currentTrack,
+                AnimatedContent(targetState = currentTrack.id to currentTrack.artworkKey,
                     transitionSpec = {
                         fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
-                    }, label = "mini title") { song ->
-                    RiffText(song.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
+                    }, label = "mini title") { _ ->
+                    RiffText(currentTrack.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
                         color = RiffColors.white, maxLines = 1, modifier = Modifier.padding(end = RiffMini.cornerReserve))
                 }
                 RiffText(if (isPlaying) currentTrack.artist else "Paused",
@@ -168,7 +174,7 @@ private fun MiniCompact(
 @Composable
 private fun MiniExpanded(
     currentTrack: SongItem, isPlaying: Boolean, position: State<Long>,
-    tone: Color, pinned: Boolean, saved: Boolean, onTogglePlay: () -> Unit, onNext: () -> Unit,
+    pinned: Boolean, saved: Boolean, onTogglePlay: () -> Unit, onNext: () -> Unit,
     onPrevious: () -> Unit, onSeek: (Long) -> Unit, onTogglePin: () -> Unit, onToggleExpand: () -> Unit,
     onRestore: () -> Unit, onToggleLike: () -> Unit, onOpenMenu: (Rect?) -> Unit,
 ) {
@@ -192,12 +198,12 @@ private fun MiniExpanded(
             }
             Spacer(Modifier.width(RiffMini.pad))
             Column(Modifier.weight(1f)) {
-                AnimatedContent(targetState = currentTrack,
+                AnimatedContent(targetState = currentTrack.id to currentTrack.artworkKey,
                     transitionSpec = {
                         fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
-                    }, label = "mini expanded title") { song ->
-                    RiffText(song.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
+                    }, label = "mini expanded title") { _ ->
+                    RiffText(currentTrack.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
                         color = RiffColors.white, maxLines = 2)
                 }
                 RiffText(if (isPlaying) currentTrack.artist else "Paused",

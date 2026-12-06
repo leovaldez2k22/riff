@@ -6,7 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -103,7 +103,15 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                         Box(Modifier.weight(1f)) {
                             val pages=state.pages
                             if(pages!=null)LibraryTable(pages,dispatch,Modifier.fillMaxSize())
-                            else RiffLazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)){items(catalog.all){track->TrackListRow(track=track){onPlayTrack(track)}}}
+                            else {
+                                // UI-17: duplicate ids are possible; the occurrence keeps each row's key unique.
+                                val keys=remember(catalog.all){occurrenceKeys(catalog.all.map{songSelectionKey(it)})}
+                                RiffLazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)){
+                                    itemsIndexed(catalog.all,key={index,_->keys[index]},contentType={_,_->"library-song"}){_,track->
+                                        TrackListRow(track=track){onPlayTrack(track)}
+                                    }
+                                }
+                            }
                         }
                     }
                     "Liked songs" -> SongLibraryTable(likedSongs,onPlayTrack,LibraryEmpty("No liked songs yet",
@@ -155,8 +163,10 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
         verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
         shelves.forEach{(title,tiles,open)->
             item(key="shelf-$title") {
+                // UI-17: a merged YouTube Music + local shelf can name the same id twice.
+                val keys=remember(tiles){occurrenceKeys(tiles.map{it.key})}
                 RiffShelf(title,height=RiffLibrary.tile,endPad=pageEnd,titleStyle=RiffSearch.sectionHeading) {
-                    items(tiles,key={it.key}){tile->
+                    itemsIndexed(tiles,key={index,_->keys[index]},contentType={_,_->"library-tile"}){_,tile->
                         Box(Modifier.width(RiffLibrary.tile)){LibraryTileCard(tile){open(tile)}}
                     }
                 }

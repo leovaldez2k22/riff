@@ -84,9 +84,12 @@ internal fun RiffSegmented(labels: List<String>, selected: Int, onSelect: (Int) 
         // The container: one Chip-glass capsule.
         Box(Modifier.matchParentSize().riffGlass(RiffGlassRole.Chip, capsule))
         val segment = maxWidth / count
-        val travel = (position.value * segment) + RiffLiquidTabs.pillInset
         Box(
-            Modifier.offset { IntOffset(travel.roundToPx(), RiffLiquidTabs.pillInset.roundToPx()) }
+            // UI-07: the glide is read in layout, so a segment change moves the pill without recomposing the bar.
+            Modifier.offset {
+                val insetPx = RiffLiquidTabs.pillInset.toPx()
+                IntOffset((position.value * segment.toPx() + insetPx).roundToInt(), insetPx.roundToInt())
+            }
                 .size(width = (segment - RiffLiquidTabs.pillInset * 2).coerceAtLeast(Dp(0f)),
                     height = RiffLiquidTabs.height - RiffLiquidTabs.pillInset * 2)
                 .graphicsLayer {

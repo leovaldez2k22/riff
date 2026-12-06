@@ -6,8 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +26,7 @@ import com.musicglass.desktop.automix.songShapeKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** The other song heard during an Automix blend: [incoming] when it is the one fading in. */
 internal data class BlendPartner(val song: SongItem, val incoming: Boolean, val shape: SongShape? = null,
@@ -87,7 +86,7 @@ internal fun TurntableStage(
     }
     val other = partner ?: leaving
     // The blend's progress: the outgoing song's last [BlendPartner.blendLengthMs] run the knob from left to right.
-    val blend by remember(other) {
+    val blend = remember(other) {
         derivedStateOf {
             if (other == null) 0f else {
                 val outgoingAt = if (other.incoming) position.value else partnerPosition.value
@@ -99,21 +98,22 @@ internal fun TurntableStage(
     }
     BoxWithConstraints(modifier) {
     // Two decks are half as wide, so the row shrinks to their height and the crossfader sits right under the records.
-    val pairHeight = minOf(maxHeight - RiffTurntable.faderHeight, maxWidth / RiffTurntable.blendAspect)
-    val rowHeight = maxHeight + (pairHeight - maxHeight) * split.value
+    val stageHeight = maxHeight
+    val pairHeight = minOf(stageHeight - RiffTurntable.faderHeight, maxWidth / RiffTurntable.blendAspect)
     Column(Modifier.fillMaxSize(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-        Row(Modifier.height(rowHeight).fillMaxWidth()) {
+        // UI-05: the split is read in the measure/layout pass, so the 600 ms Automix blend lays out without recomposing.
+        val decks = buildList {
+            if (other != null && !other.incoming) add(false)
+            add(true)
+            if (other != null && other.incoming) add(false)
+        }
+        SplitDeckRow(split = split, restHeight = stageHeight, pairHeight = pairHeight, mains = decks,
+            modifier = Modifier.fillMaxWidth()) {
             // The outgoing record first, so each keeps its side as the presented song changes mid-blend.
-            val decks = buildList {
-                if (other != null && !other.incoming) add(false)
-                add(true)
-                if (other != null && other.incoming) add(false)
-            }
             decks.forEach { main ->
                 val song = if (main) track else checkNotNull(other).song
                 key(song.id) {
-                    val share = if (main) 1f else split.value.coerceAtLeast(RiffTurntable.splitFloor)
-                    Box(Modifier.weight(share).fillMaxHeight().graphicsLayer { alpha = if (main) 1f else split.value }) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (main) 1f else split.value }) {
                         if (main) Turntable(track, artwork, playing, liked, position, onSeek, onTogglePlay, onNext,
                             onPrevious, onLike, Modifier.fillMaxSize(), shape = shape, animating = animating)
                         else Turntable(song, other?.artwork, playing, false, partnerPosition, onSeek = {},
@@ -130,10 +130,41 @@ internal fun TurntableStage(
     }
 }
 
+/**
+ * UI-05: a row of decks whose widths and height follow [split] in the layout phase. The main deck keeps weight 1 and any
+ * outgoing partner takes the split's shrinking share, exactly as the old `Modifier.weight(share)` row did, but reading
+ * the Animatable only here means a blend does not recompose the stage.
+ */
+@Composable
+private fun SplitDeckRow(
+    split: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, restHeight: androidx.compose.ui.unit.Dp, pairHeight: androidx.compose.ui.unit.Dp,
+    mains: List<Boolean>, modifier: Modifier = Modifier, content: @Composable () -> Unit,
+) {
+    androidx.compose.ui.layout.Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val at = split.value.coerceIn(0f, 1f)
+        val rest = restHeight.toPx()
+        val pair = pairHeight.toPx()
+        val rowHeight = (rest + (pair - rest) * at).roundToInt().coerceIn(1, constraints.maxHeight.coerceAtLeast(1))
+        val edge = at.coerceAtLeast(RiffTurntable.splitFloor)
+        val weights = mains.map { main -> if (main) 1f else edge }
+        val total = weights.sum().coerceAtLeast(.0001f)
+        val widths = weights.map { weight -> (constraints.maxWidth * weight / total).roundToInt().coerceAtLeast(1) }
+        val placeables = measurables.mapIndexed { index, measurable ->
+            measurable.measure(androidx.compose.ui.unit.Constraints.fixed(widths[index], rowHeight))
+        }
+        layout(constraints.maxWidth, rowHeight) {
+            var left = 0
+            placeables.forEach { placeable -> placeable.placeRelative(left, 0); left += placeable.width }
+        }
+    }
+}
+
 /** A DJ mixer's crossfader: its knob slides from the outgoing side (left) to the incoming side (right). */
 @Composable
-private fun Crossfader(progress: Float, modifier: Modifier) {
-    Box(modifier.semantics { contentDescription = "Automix crossfader ${(progress * 100).toInt()}%" },
+private fun Crossfader(progress: State<Float>, modifier: Modifier) {
+    // The percentage changes once a percent, not once a frame; the knob itself is read only while drawing.
+    val percent by remember(progress) { derivedStateOf { (progress.value * 100).toInt() } }
+    Box(modifier.semantics { contentDescription = "Automix crossfader $percent%" },
         contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val width = size.width * RiffTurntable.faderShare
@@ -146,7 +177,7 @@ private fun Crossfader(progress: Float, modifier: Modifier) {
                 drawLine(RiffTurntable.metalDark, Offset(x, mid - slot * 2f), Offset(x, mid - slot * 1.2f), 1f)
             }
             val knobWidth = size.height * RiffTurntable.faderKnob
-            val x = left + width * progress.coerceIn(0f, 1f) - knobWidth / 2f
+            val x = left + width * progress.value.coerceIn(0f, 1f) - knobWidth / 2f
             drawRoundRect(Brush.verticalGradient(listOf(RiffTurntable.metalLight, RiffTurntable.metalMid, RiffTurntable.metalDark),
                 startY = 0f, endY = size.height), Offset(x, 0f), Size(knobWidth, size.height), CornerRadius(knobWidth * .2f))
             drawLine(RiffTurntable.metalShadow, Offset(x + knobWidth / 2f, size.height * .2f),

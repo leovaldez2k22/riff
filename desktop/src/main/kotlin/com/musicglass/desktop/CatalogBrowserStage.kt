@@ -2,7 +2,7 @@ package com.musicglass.desktop
 
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
@@ -17,12 +17,15 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
     CatalogBrowserStage(screen,host::dispatch)
 }
 @Composable internal fun CatalogBrowserStage(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+    // 0.50.0 Phase 1.5: the count belongs to the root request, so it survives the Loading/Ready swap that a page load causes.
+    val autoPages=remember(state.request.copy(cursor=null)){mutableIntStateOf(0)}
     // Owner, 21 November 2026: a YouTube Music page fades in from its loading state instead of snapping.
     RiffSwap(state,{it.request.copy(cursor=null) to (it.page is PageState.Ready)},Modifier.fillMaxSize(),"catalog page"){shown->
-        CatalogBrowserBody(shown,dispatch,modifier)
+        CatalogBrowserBody(shown,dispatch,modifier,state.request.copy(cursor=null),autoPages)
     }
 }
-@Composable private fun CatalogBrowserBody(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+@Composable private fun CatalogBrowserBody(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier,
+    rootRequest:DesktopCommand.BrowseProvider,autoPages:MutableIntState) {
     val owner=state.request.accountScope?:Scopes.GUEST
     if(state.page is PageState.Ready) {
         val page=state.page
@@ -60,10 +63,12 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
     val keys=songCards.mapIndexed{index,card->card.key()+":"+index}
     val shelfSongs=state.sections.flatMapIndexed{section,shelf->shelf.cards.mapIndexedNotNull{index,card->if(card.videoId!=null) "shelf:$section:$index:${card.key()}" to card.song(owner) else null}}
     val songs=songCards.map{it.song(owner)}
+    val listState=rememberRiffLazyListState()
     RiffTrackSelectionScope(keys.filterIndexed{index,_->songCards[index].videoId!=null}+shelfSongs.map{it.first},keys.zip(songs).toMap()+shelfSongs.toMap(),listKey=state.request.copy(cursor=null),dispatch=dispatch) {
     // A detail request whose page has no detail layout (an album with no songs) still runs under the dock: clear it.
-    RiffLazyColumn(modifier.fillMaxSize().padding(start=LocalSidebarClearance.current,top=LocalPageTopInset.current).padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-        item {
+    RiffLazyColumn(modifier.fillMaxSize().padding(start=LocalSidebarClearance.current,top=LocalPageTopInset.current).padding(RiffSpace.screenEdge),
+        state=listState,verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+        item(key="catalog-header") {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 state.artwork?.let{url->Box(Modifier.size(RiffDesktop.collectionArtwork).clip(RoundedCornerShape(RiffRadius.hero)).trackArtwork(EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=url)))}
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
@@ -75,26 +80,64 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
             }
         }
         when(val page=state.page) {
-            PageState.Loading->item{RiffText("Loading catalog…",color=RiffColors.muted)}
-            PageState.Empty->item{RiffEmptyState(RiffIcons.Library,"Nothing here yet","The provider returned no items.","Explore public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
-            PageState.NotFound->item{RiffEmptyState(RiffIcons.Library,"This collection is unavailable","It may have been removed or made private.","Open Library",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))})}
-            is PageState.Unsupported->item{RiffText(page.reason,color=RiffColors.muted,maxLines=3);RiffLink("Search public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
-            is PageState.Failed->item{RiffEmptyState(RiffIcons.Refresh,"Could not load this collection",page.message,"Retry",{dispatch(state.request)})}
+            PageState.Loading->item(key="catalog-loading"){RiffText("Loading catalog…",color=RiffColors.muted)}
+            PageState.Empty->item(key="catalog-empty"){RiffEmptyState(RiffIcons.Library,"Nothing here yet","The provider returned no items.","Explore public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
+            PageState.NotFound->item(key="catalog-missing"){RiffEmptyState(RiffIcons.Library,"This collection is unavailable","It may have been removed or made private.","Open Library",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))})}
+            is PageState.Unsupported->item(key="catalog-unsupported"){RiffText(page.reason,color=RiffColors.muted,maxLines=3);RiffLink("Search public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
+            is PageState.Failed->item(key="catalog-failed"){RiffEmptyState(RiffIcons.Refresh,"Could not load this collection",page.message,"Retry",{dispatch(state.request)})}
             is PageState.Ready->{
-                if(page.cached)item{RiffText("Showing cached collection",color=RiffColors.muted)}
+                if(page.cached)item(key="catalog-cached"){RiffText("Showing cached collection",color=RiffColors.muted)}
                 if(state.sections.isNotEmpty())state.sections.forEachIndexed{section,shelf->
-                    item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->RiffLink("See all",{dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=state.request.accountScope))})}}}
-                    itemsIndexed(shelf.cards){index,card->
+                    item(key="catalog-shelf-$section"){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->RiffLink("See all",{dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=state.request.accountScope))})}}}
+                    // UI-17: shelf position, row position and the card's own id: unique even when a page names one browseId twice.
+                    itemsIndexed(shelf.cards,key={index,card->"shelf:$section:$index:${card.key()}"},
+                        contentType={_,card->if(card.videoId!=null)"track" else "card"}){index,card->
                         if(card.videoId!=null)TrackListRow(card.song(owner),selectionKey="shelf:$section:$index:${card.key()}"){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}
                         else ProviderTile(card,false,dispatch,compact=true,owner=owner)
                     }
-                }else itemsIndexed(page.items){index,card->if(card.videoId!=null)TrackListRow(card.song(owner),selectionKey=keys[index]){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}else ProviderTile(card,false,dispatch,compact=true,owner=owner)}
-                page.cursor?.let{cursor->item{RiffButton("Load more",{dispatch(state.request.copy(cursor=cursor))})}}
+                }else {
+                    // UI-17: the key list and the cards come from this same page; the fallback keeps a key even if a
+                    // later page ever hands over a longer list than the keys were built from (36f9baf2's crash).
+                    itemsIndexed(page.items,key={index,card->keys.getOrNull(index)?:"${card.key()}:$index"},
+                        contentType={_,card->if(card.videoId!=null)"track" else "card"}){index,card->
+                        if(card.videoId!=null)TrackListRow(card.song(owner),selectionKey=keys.getOrNull(index)?:"${card.key()}:$index"){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}
+                        else ProviderTile(card,false,dispatch,compact=true,owner=owner)
+                    }
+                }
+                page.cursor?.let{cursor->item(key="catalog-load-more"){RiffButton("Load more",{dispatch(state.request.copy(cursor=cursor))})}}
             }
         }
     }
+    // 0.50.0 Phase 1.5: a short first page is completed before the reader ever sees an unscrollable list.
+    (state.page as? PageState.Ready<ProviderHomeCard>)?.let{page->
+        CatalogAutoPager(page,page.items.size+state.sections.sumOf{it.cards.size},listState,dispatch,state.request,
+            rootRequest,autoPages)
+    }
 }
 }
+
+/**
+ * 0.50.0 Phase 1.5 (36f9baf2): a "See all" page can arrive with a continuation token but too few rows to fill the
+ * viewport, so there is nothing to scroll and the next page is never asked for. Once the rows are measured, a page with
+ * nothing to scroll asks for the next one (a bounded number of times, so a provider that repeats a token cannot loop).
+ */
+@Composable private fun CatalogAutoPager(page:PageState.Ready<ProviderHomeCard>,rows:Int,listState:LazyListState,
+    dispatch:HostCommandSink,request:DesktopCommand.BrowseProvider,rootRequest:DesktopCommand.BrowseProvider,
+    autoPages:MutableIntState) {
+    val cursor=page.cursor
+    LaunchedEffect(cursor,rows,request.cursor,rootRequest) {
+        // A page still fading out for a route the reader left must not load more of that route.
+        if(request.copy(cursor=null)!=rootRequest)return@LaunchedEffect
+        if(cursor==null||cursor==request.cursor||rows==0||autoPages.intValue>=CATALOG_AUTO_PAGES)return@LaunchedEffect
+        // Wait for this page's rows to be measured: an unmeasured list also reports no scroll, and would ask for a page
+        // it did not need (and a list measured for the previous page reports the wrong answer).
+        repeat(2){withFrameNanos{}}
+        if(!listState.canScrollForward){autoPages.intValue+=1;dispatch(request.copy(cursor=cursor))}
+    }
+}
+
+/** How many short pages one browse page may pull by itself before leaving the rest to "Load more". */
+private const val CATALOG_AUTO_PAGES=8
 internal fun ProviderHomeCard.song(owner:String=Scopes.GUEST)=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=owner,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl?:videoId?.let(::providerArtworkUrl),isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live,isVideo=musicVideo,trackNumber=trackNumber)
 
 /** Only known collection endpoints get detail layouts. Moods, charts and paged search stay browse pages. */
