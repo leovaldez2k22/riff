@@ -255,7 +255,7 @@ private fun genres(year: ToyYear, out: ToyQuirks) {
     year.rows.zipWithNext().firstOrNull { (a, b) ->
         val x = year.genresOf[a.lead]?.firstOrNull()?.let(::toyLook); val y = year.genresOf[b.lead]?.firstOrNull()?.let(::toyLook)
         abs(b.at - a.at - a.listenedMs) < 60_000 && setOf(x, y) == setOf("wool", "chrome")
-    }?.let { (a, b) -> out.put("jump", "a" to year.genresOf.getValue(a.lead).first(), "b" to year.genresOf.getValue(b.lead).first(), "d" to year.dayText(b.at), "n" to 2) }
+    }?.let { (a, b) -> out.put("jump", "a" to year.genresOf.getValue(a.lead).first(), "b" to year.genresOf.getValue(b.lead).first(), "d" to year.dayText(b.at)) }
 }
 
 private fun who(year: ToyYear, out: ToyQuirks) {
