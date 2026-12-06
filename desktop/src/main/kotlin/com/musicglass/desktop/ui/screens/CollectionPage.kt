@@ -66,8 +66,17 @@ private data class CollectionHeaderSlice(
 @Composable
 internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSink,
     onPlay: (SongItem) -> Unit, onPlayCollection: (List<SongItem>, Int) -> Unit,
-    onBack: () -> Unit = {}, modifier: Modifier = Modifier, initialSearch: String = "") {
+    onBack: () -> Unit = {}, modifier: Modifier = Modifier, initialSearch: String = "",
+    /** T6.4: public YouTube play counts, filled asynchronously; empty by default so every old caller is unchanged. */
+    playCounts: Map<String, String> = emptyMap(),
+    playCountEnricher: PlayCountEnricher? = null) {
     val motion = LocalMotionPolicy.current
+    val counts: Map<String, String> = playCountEnricher?.counts ?: playCounts
+    val showPlays = playCountEnricher != null || playCounts.isNotEmpty()
+    // The enricher's own scope owns the requests, so a page change or recomposition never aborts one mid-flight.
+    LaunchedEffect(model.tracks, playCountEnricher) {
+        playCountEnricher?.enqueue(model.tracks.map { it.playCountCard() }, dataSaver = false)
+    }
     val cover=model.artwork?:model.tracks.firstOrNull()?:EmptyDesktopTrack.copy(dominantColor=model.color)
     val tone by rememberArtworkTone(cover)
     val firstTrackId = model.tracks.firstOrNull()?.id
@@ -152,7 +161,8 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = lead).testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlayCollection, dispatch, Modifier.fillMaxSize(), top = RiffSpace.item, onSortBounds = { sortButton = it })
+                        onPlayCollection, dispatch, Modifier.fillMaxSize(), top = RiffSpace.item, onSortBounds = { sortButton = it },
+                        counts = counts, showPlays = showPlays)
                 }
             } else Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(lead + pageWidth * RiffCollection.coverShare).fillMaxHeight().testTag("collection_cover")) {
@@ -163,7 +173,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 Box(Modifier.weight(1f).fillMaxHeight().testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
                         onPlayCollection, dispatch, Modifier.fillMaxSize(), top = LocalPageTopInset.current + RiffCollection.listTop,
-                        onSortBounds = { sortButton = it })
+                        onSortBounds = { sortButton = it }, counts = counts, showPlays = showPlays)
                 }
             }
             RiffMenuPopup(actions, buttonAnchor = moreButton, expanded = more, onDismiss = { more = false })
@@ -303,7 +313,8 @@ private fun CollectionPill(label: String, icon: androidx.compose.ui.graphics.vec
 private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<SongItem>>, search: String,
     onSearch: (String) -> Unit, sort: TrackSort, onSort: () -> Unit, onPlayCollection: (List<SongItem>, Int) -> Unit,
     dispatch: HostCommandSink, modifier: Modifier, top: androidx.compose.ui.unit.Dp = RiffCollection.listTop,
-    onSortBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}) {
+    onSortBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    counts: Map<String, String> = emptyMap(), showPlays: Boolean = false) {
     var searching by remember { mutableStateOf(search.isNotEmpty()) }
     val selection = LocalRowSelection.current
     val picked = selection?.selected?.size ?: 0
@@ -319,6 +330,9 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
             RiffText("Title", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.weight(1f))
             if (model.kind == "playlist") RiffText("Album", style = RiffText.subtitle, color = RiffColors.muted,
                 modifier = Modifier.weight(RiffCollection.albumWeight))
+            if (showPlays) RiffText("Plays", style = RiffText.subtitle, color = RiffColors.muted,
+                modifier = Modifier.width(RiffDesktop.tableDurationWidth),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End)
             RiffText("Time", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.width(RiffCollection.lengthWidth),
                 textAlign = androidx.compose.ui.text.style.TextAlign.End)
             Row(Modifier.width(RiffCollection.more * 2 + RiffSpace.item), horizontalArrangement = Arrangement.End) {
@@ -357,6 +371,8 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
                 contentType = { _, _ -> "collection-row" }) { position, row ->
                 // The rows as shown (sorted, searched) play from this one on, as the phone's list does.
                 CollectionRow(row.value, model, index = row.index,
+                    playCount = if (showPlays) collectionPlayCountLabel(counts, row.value) else null,
+                    showPlays = showPlays,
                     onPlay = { playFromRow(rows.map { it.value }, position)?.let { (tracks, start) -> onPlayCollection(tracks, start) } },
                     dispatch = dispatch)
             }
@@ -388,8 +404,8 @@ private fun HeaderIcon(label: String, icon: androidx.compose.ui.graphics.vector.
 }
 
 @Composable
-private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int,
-    onPlay: (SongItem) -> Unit, dispatch: HostCommandSink) {
+private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int, playCount: String?,
+    showPlays: Boolean, onPlay: (SongItem) -> Unit, dispatch: HostCommandSink) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val rowSlice = collectHostSlice(song.id to song.scope, false to false) { snapshot ->
@@ -441,6 +457,13 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
             // A playlist mixes albums, so it shows which one each song is from.
             if (model.kind == "playlist") RiffText(song.album, style = RiffText.subtitle, color = RiffColors.muted,
                 modifier = Modifier.weight(RiffCollection.albumWeight))
+            if (showPlays) {
+                // T6.4: the row reserves its play-count column from the first frame, so the list never shifts when the
+                // asynchronously fetched label arrives.
+                RiffText(playCount.orEmpty(), style = RiffText.subtitle, color = RiffColors.muted,
+                    modifier = Modifier.width(RiffDesktop.tableDurationWidth).testTag("collection_plays:${song.id}"),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            }
             RiffText(formatDuration(song.durationMs), style = RiffText.subtitle, color = RiffColors.muted,
                 modifier = Modifier.width(RiffCollection.lengthWidth),
                 textAlign = androidx.compose.ui.text.style.TextAlign.End)
@@ -491,3 +514,17 @@ internal fun playFromRow(tracks: List<SongItem>, index: Int): Pair<List<SongItem
     if (tracks.getOrNull(index)?.available != true) return null
     return tracks.filter { it.available } to tracks.take(index).count { it.available }
 }
+
+/** T6.4: the anonymous YouTube id a row's play count is filed under; null for a local file. */
+internal fun collectionPlayCountKey(song: SongItem): String? =
+    song.accountVideoId() ?: song.id.removePrefix("youtube:").takeIf { it.matches(PLAYABLE_ID) }
+
+/** T6.4: the formatted public play count for a row, if the enricher (or a caller's map) has resolved it. */
+internal fun collectionPlayCountLabel(counts: Map<String, String>, song: SongItem): String? =
+    collectionPlayCountKey(song)?.let { counts[it] }?.takeIf(String::isNotBlank)
+
+/** The card `PlayCountEnricher` reads for a row: only the anonymous YouTube identity and its album. */
+private fun SongItem.playCountCard(): ProviderHomeCard = ProviderHomeCard(
+    title = title, subtitle = artist, artworkUrl = artworkUrl, videoId = collectionPlayCountKey(this),
+    kind = CatalogKind.Song, albumId = albumId, album = album, durationMs = durationMs,
+)

@@ -36,6 +36,14 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
         val tracks=all.filter{it.videoId!=null}.map{it.song(owner)}
         val artwork=EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=state.artwork,scope=owner)
         val more=page.cursor?.let{cursor->{dispatch(state.request.copy(cursor=cursor))}}
+        // T6.3: a "See all" request with params answers with albums; it opens the artist's Drift/Posters wall.
+        if(isArtistShelfPage(state)) {
+            // T6.3: a keyboard-only or screen-reader route opens on the Posters list.
+            val keyboardOnly=androidx.compose.ui.platform.LocalInputModeManager.current.inputMode==
+                androidx.compose.ui.input.InputMode.Keyboard
+            ArtistShelfStage(state,dispatch,modifier,keyboardOnly=keyboardOnly)
+            return
+        }
         // Podcast channels can also use UC IDs; episode-only pages keep their podcast browser.
         if(kind=="artist"&&!(tracks.isNotEmpty()&&tracks.all{it.isEpisode})) {
             // Without a Songs shelf, Top songs falls back to the page's songs, not its music videos.
@@ -139,6 +147,17 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
 /** How many short pages one browse page may pull by itself before leaving the rest to "Load more". */
 private const val CATALOG_AUTO_PAGES=8
 internal fun ProviderHomeCard.song(owner:String=Scopes.GUEST)=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=owner,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl?:videoId?.let(::providerArtworkUrl),isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live,isVideo=musicVideo,trackNumber=trackNumber)
+
+/**
+ * T6.3: a "See all" shelf from an artist ("params" set) whose cards are records opens the Drift/Posters wall, not the
+ * generic catalog list. A song or video "See all" keeps the ordinary page.
+ */
+internal fun isArtistShelfPage(state:CatalogScreenState):Boolean {
+    if(state.request.params==null)return false
+    val page=state.page as? PageState.Ready<ProviderHomeCard>?:return false
+    val cards=page.items.ifEmpty{state.sections.flatMap{it.cards}}
+    return cards.size>=4&&cards.all{it.kind==CatalogKind.Album}
+}
 
 /** Only known collection endpoints get detail layouts. Moods, charts and paged search stay browse pages. */
 internal fun providerDetailKind(request:DesktopCommand.BrowseProvider):String?=when {
