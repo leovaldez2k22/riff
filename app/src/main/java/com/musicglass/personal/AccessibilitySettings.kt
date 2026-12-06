@@ -60,8 +60,8 @@ internal class AccessibilitySettings(context: Context) {
         private set
     var frostedIntensity by mutableStateOf(prefs.getFloat("frosted_intensity",FROSTED_INTENSITY_DEFAULT).coerceIn(0f,1.5f))
         private set
-    /** Hybrid animated artwork: smooth on-device Living Backdrop (default off, zero network). */
-    var livingBackdrop by mutableStateOf(prefs.getBoolean("living_backdrop", false))
+    /** Hybrid animated artwork: smooth on-device Living Backdrop (default on, zero network). */
+    var livingBackdrop by mutableStateOf(prefs.getBoolean("living_backdrop", LIVING_BACKDROP_DEFAULT))
         private set
     /** Hybrid animated artwork: official animated covers from Apple Music & TIDAL (default on). */
     var animatedCovers by mutableStateOf(prefs.getBoolean("animated_covers", true))
@@ -101,7 +101,7 @@ internal class AccessibilitySettings(context: Context) {
         frostedGlass = prefs.getBoolean("frosted_glass", FROSTED_GLASS_DEFAULT)
         glassIntensity = prefs.getFloat("glass_intensity", GLASS_INTENSITY_DEFAULT).coerceIn(0f, 1.5f)
         frostedIntensity = prefs.getFloat("frosted_intensity", FROSTED_INTENSITY_DEFAULT).coerceIn(0f, 1.5f)
-        livingBackdrop = prefs.getBoolean("living_backdrop", false)
+        livingBackdrop = prefs.getBoolean("living_backdrop", LIVING_BACKDROP_DEFAULT)
         animatedCovers = prefs.getBoolean("animated_covers", true)
         animatedCoversWifiOnly = prefs.getBoolean("animated_covers_wifi_only", false)
         background = ShellBackground.of(prefs.getString("shell_background", null))
@@ -132,3 +132,5 @@ internal val LocalAccessibilitySettings = compositionLocalOf<AccessibilitySettin
 internal const val FROSTED_GLASS_DEFAULT = true
 internal const val FROSTED_INTENSITY_DEFAULT = .10f
 internal const val GLASS_INTENSITY_DEFAULT = 1.5f
+/** Owner, 6 Dec 2026: the Living player background is on unless the user turns it off (zero network). */
+internal const val LIVING_BACKDROP_DEFAULT = true

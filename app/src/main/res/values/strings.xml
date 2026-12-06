@@ -247,7 +247,7 @@
     <string name="could_not_open_album">Could not open album</string>
     <string name="could_not_open_artist">Could not open artist</string>
     <string name="could_not_open_collection_queue">Could not open collection queue</string>
-    <string name="could_not_open_the_image_picker_you">Could not open the image picker. You can continue without changing your picture.</string>
+    <string name="could_not_open_the_image_picker_you">Could not open the image picker.</string>
     <string name="could_not_open_this_collection">Could not open this collection</string>
     <string name="could_not_open_this_on_device_audio">Could not open this on-device audio file</string>
     <string name="could_not_play_this_item">Could not play this item</string>
@@ -273,7 +273,7 @@
     <string name="could_not_verify_your_account_check_your">Could not verify your account. Check your connection and try again.</string>
     <string name="couldn_t_load_lyrics">Couldn\'t load lyrics</string>
     <string name="couldn_t_load_recommendations_your_current_s">Couldn\'t load recommendations</string>
-    <string name="no_playlists_yet_make_one">No playlists yet. Make one with New playlist.</string>
+    <string name="no_playlists_yet_make_one">No playlists yet.</string>
     <string name="new_playlist">New playlist</string>
     <string name="playlist_name">Playlist name</string>
     <string name="create">Create</string>
@@ -436,7 +436,7 @@
     <string name="manage_account">Manage account</string>
     <string name="managed_by_smart_downloads">Managed by Smart Downloads</string>
     <string name="manual_ordering">Manual ordering</string>
-    <string name="microphone_permission_is_needed_for_voice_se">Microphone permission is needed for voice search. You can still type a search.</string>
+    <string name="microphone_permission_is_needed_for_voice_se">Voice search needs the microphone. You can still type a search.</string>
     <string name="microphone_permission_is_needed_for_voice_se_2">Microphone permission is needed for voice search.</string>
     <string name="more">More</string>
     <string name="more_song_options">More song options</string>
@@ -479,7 +479,7 @@
     <string name="nothing">Nothing</string>
     <string name="nothing_from_earlier_versions_is_waiting_for">Nothing from earlier versions is waiting for a decision.</string>
     <string name="nothing_here_yet">Nothing here yet.</string>
-    <string name="nothing_hidden_use_not_interested_in_a">Nothing hidden. Use “Not interested” in a song\'s options to hide it.</string>
+    <string name="nothing_hidden_use_not_interested_in_a">Nothing hidden yet.</string>
     <string name="nothing_in_this_collection_yet">Nothing in this collection yet.</string>
     <string name="nothing_is_changed_while_the_file_is">Nothing is changed while the file is read.</string>
     <string name="nothing_new_was_added">Nothing new was added.</string>
@@ -802,7 +802,7 @@
     <string name="this_file_is_larger_than_128_mb">This file is larger than 128 MB and was not read.</string>
     <string name="this_file_is_no_longer_on_your">This file is no longer on your phone</string>
     <string name="this_file_was_made_by_a_newer">This file was made by a newer version of Riff. Update Riff to import it.</string>
-    <string name="this_google_form_cannot_be_reloaded_use">This Google form cannot be reloaded. Use Restart sign-in to open a fresh page.</string>
+    <string name="this_google_form_cannot_be_reloaded_use">This Google form cannot be reloaded.</string>
     <string name="this_is_not_a_riff_data_file">This is not a Riff data file.</string>
     <string name="this_is_not_available_on_youtube_music">This is not available on YouTube Music.</string>
     <string name="this_language_is_not_available_yet_try">This language is not available yet. Try typing the search.</string>
@@ -1364,10 +1364,10 @@
     <string name="storage_freed">Freed %1$s</string>
     <!-- Wi-Fi sync, Phase 1: pairing and finding each other. -->
     <string name="wifi_sync">Wi-Fi sync</string>
-    <string name="wifi_sync_detail">Pair this phone with Riff on your laptop on the same Wi-Fi. Only paired devices can connect, and everything between them is encrypted. Nothing leaves your network.</string>
+    <string name="wifi_sync_detail">Pair with Riff on your laptop on the same Wi-Fi. Only paired devices connect; everything stays encrypted on your network.</string>
     <string name="wifi_sync_on_this_wifi">On this Wi-Fi</string>
     <string name="wifi_sync_looking">Looking for Riff on a laptop…</string>
-    <string name="wifi_sync_none_found">No laptop found. Open Riff on your laptop on the same Wi-Fi. Some Wi-Fi at colleges, offices and cafés stops devices talking to each other: try the hotspot on your phone, or connect by address.</string>
+    <string name="wifi_sync_none_found">No laptop found. Open Riff on the laptop, on the same Wi-Fi. If the network blocks devices, use your phone\'s hotspot.</string>
     <string name="wifi_sync_by_address">Connect by address</string>
     <string name="wifi_sync_onetap_allow">Click Allow on %1$s to connect.\n\nMatch code: %2$s</string>
     <string name="wifi_sync_onetap_connecting">Connecting to %1$s…</string>
@@ -1424,7 +1424,7 @@
     <string name="wifi_sync_laptop_plays">Playing there: %1$s · %2$s</string>
     <string name="wifi_sync_forget_title">Forget %1$s?</string>
     <string name="wifi_sync_forget_detail">This phone stops connecting to it. To connect again, pair again with a new code.</string>
-    <string name="wifi_sync_unreachable">The laptop did not answer. Check that Riff is open on it and on the same Wi-Fi. Some Wi-Fi at colleges, offices and cafés stops devices talking to each other: try the hotspot on your phone.</string>
+    <string name="wifi_sync_unreachable">The laptop did not answer. Check that Riff is open there and both are on the same Wi-Fi.</string>
     <string name="wifi_sync_wrong_code">That code is not the one the laptop shows. Try again.</string>
     <string name="wifi_sync_not_pairing">The laptop is not showing a code. Start pairing on the laptop first.</string>
     <string name="wifi_sync_too_many_tries">Too many wrong codes. The laptop now shows a new one.</string>
@@ -1681,11 +1681,11 @@
     <string name="fs_sleep_minutes">%1$d min</string>
     <string name="play_as_a_song">Play as a song</string>
     <string name="living_backdrop">Living player background</string>
-    <string name="living_backdrop_help">Gently moves the player\'s background colours while playing</string>
+    <string name="living_backdrop_help">Moves the colours behind the player</string>
     <string name="animated_covers">Animated covers</string>
-    <string name="animated_covers_help">Looks up looping album art from Apple Music and TIDAL</string>
+    <string name="animated_covers_help">Looping album art from Apple Music and TIDAL</string>
     <string name="animated_covers_wifi_only">Animated covers on Wi-Fi only</string>
-    <string name="animated_covers_wifi_only_help">Saves mobile data; covers already cached still play</string>
+    <string name="animated_covers_wifi_only_help">Saves mobile data</string>
     <string name="storage_animated_artwork">Animated covers</string>
     <string name="storage_clear_animated_artwork_title">Clear animated covers?</string>
     <string name="storage_animated_artwork_cleared">Animated covers cleared.</string>

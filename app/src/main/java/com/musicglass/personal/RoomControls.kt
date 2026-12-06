@@ -312,7 +312,7 @@ internal fun listenWatchTarget(fraction: Float, dragged: Boolean, currentWatch: 
         SongActionItem("Sleep timer") { uiHaptic(); onTimer() }
         SongActionItem("Equalizer") { uiHaptic(); onEqualizer() }
         more()
-        SongActionItem("Share") { uiHaptic(); onClose(); context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, title + "\n" + WATCH_LINK + id), null)) }
+        SongActionItem("Share") { uiHaptic(); onClose(); context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, title + "\n" + WATCH_LINK + id), string(R.string.share))) }
         if (Edition.statsUi != null) SongActionItem("Stats for nerds") { uiHaptic(); onStats() }
         Spacer(Modifier.height(RiffSpace.block))
     } }

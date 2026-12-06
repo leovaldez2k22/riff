@@ -36,6 +36,13 @@ internal fun nerdStatsLine(stats: Bundle): String? {
 
 private const val PLAYER_STATS_POLL_MS = 2_000L
 
+/**
+ * The format line's style. Naming the family matters: an explicit style replaces LocalTextStyle, so without it the
+ * line fell back to the system face while every other line of the player is SF Pro.
+ */
+internal val PlayerStatsStyle = TextStyle(fontFamily = SfProDisplayFamily,
+    shadow = Shadow(Color.Black.copy(alpha = .55f), Offset(0f, 1f), 4f))
+
 /** The format line over the art's lower edge, shown only with "Show stats for nerds" on. */
 @Composable
 internal fun PlayerStatsLine(playback: PlaybackGateway, visible: Boolean, modifier: Modifier = Modifier) {
@@ -45,7 +52,6 @@ internal fun PlayerStatsLine(playback: PlaybackGateway, visible: Boolean, modifi
     }
     val shown = line.takeIf { visible } ?: return
     Text(shown, color = White.copy(alpha = .65f), fontSize = RiffPlayer.statsLine, textAlign = TextAlign.Center,
-        style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .55f), Offset(0f, 1f), 4f)),
-        modifier = modifier.fillMaxWidth().testTag("player_stats_line"))
+        style = PlayerStatsStyle, modifier = modifier.fillMaxWidth().testTag("player_stats_line"))
 }
 

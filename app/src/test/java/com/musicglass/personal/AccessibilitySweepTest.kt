@@ -120,7 +120,9 @@ abstract class AccessibilitySweepCases {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context),
-                LocalDensity provides Density(density.density, fontScale), LocalLayoutDirection provides direction) {
+                LocalDensity provides Density(density.density, fontScale), LocalLayoutDirection provides direction,
+                // The Living player background is on by default and its clock is an infinite animation.
+                LocalMotionPolicy provides MotionPolicy(reduced = true, scale = 1f)) {
                 // A change of direction comes with a change of language, and that starts the activity again: the
                 // screen is built afresh for each direction. Text size changes while it is shown, as it does in the app.
                 RiffTheme { key(direction) { Box(Modifier.fillMaxSize().background(Ink)) { content() } } }
