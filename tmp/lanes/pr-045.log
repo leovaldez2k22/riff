@@ -1,5 +1,0 @@
-Riff verify: lane pr, READ-ONLY
-== script-tests
-   FAIL: python.exe exited 1 (see script-tests.log)
-== static
-   FAIL: python.exe exited 1 (see static-checks.log)
