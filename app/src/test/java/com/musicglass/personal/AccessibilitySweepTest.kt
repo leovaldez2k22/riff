@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -151,7 +152,9 @@ abstract class AccessibilitySweepCases {
             val touch = node.touchBoundsInRoot; val seen = node.boundsInRoot
             // A small control borrows the space around it. That is only a 48 dp target if no neighbour claims the
             // same space: where two regions overlap by more than a hair, a press there can go to either.
-            val shared = if (seen.width >= min && seen.height >= min) null else pressable.firstOrNull { other ->
+            // One cut off by the edge of the screen it scrolls on is whole once scrolled to, as above.
+            val cut = scrolls(node) && (seen.height < node.size.height - 1 || seen.width < node.size.width - 1)
+            val shared = if (cut || seen.width >= min && seen.height >= min) null else pressable.firstOrNull { other ->
                 other.id != node.id && !other.within(node) && !node.within(other) &&
                     other.touchBoundsInRoot.intersect(touch).let { it.width > 2 * scale && it.height > 2 * scale }
             }
@@ -170,7 +173,17 @@ abstract class AccessibilitySweepCases {
     }
     private val repeated = Regex("""\b(\w+) to \1\b""", RegexOption.IGNORE_CASE)
     /** Not words of ours: the fixture's own titles and names, and names that are the same in every language. */
-    private val data = listOf(Regex("Fixture Song With A Title Long Enough To Be Cut Off At Any Size"), Regex("Fixture (Song|Artist|list)( \\d)?"), Regex("Row \\d"), Regex("YouTube Music"), Regex("Riff"))
+    private val data = listOf(Regex("Fixture Song With A Title Long Enough To Be Cut Off At Any Size"), Regex("Fixture (Song|Artist|Album|list)( \\d)?"), Regex("Row \\d"), Regex("YouTube Music"), Regex("Riff"))
+    /** What YouTube itself said on the page that is shown: its titles, and its counts of plays ("851M"). */
+    private var answered = emptyList<String>()
+    private fun answer(name: String) = kotlinx.serialization.json.Json.parseToJsonElement(requireNotNull(javaClass.getResourceAsStream("/quality/artists/$name.json")).reader().readText()).also { json ->
+        fun texts(e: kotlinx.serialization.json.JsonElement): List<String> = when (e) {
+            is kotlinx.serialization.json.JsonObject -> e.entries.flatMap { (key, value) -> if (key == "text" && value is kotlinx.serialization.json.JsonPrimitive) listOf(value.content) else texts(value) }
+            is kotlinx.serialization.json.JsonArray -> e.flatMap(::texts)
+            else -> emptyList() }
+        answered = texts(json).filter { said -> said.any(Char::isLetter) }.distinct().sortedByDescending { it.length }
+    }
+    private val count = Regex("\\b[\\d.]+[KMB]\\b")
     private val marked = Regex("\\[[^\\[\\]]*]")
     /** Words on screen that did not come from strings.xml. */
     private fun unmarked(): List<String> = compose.onAllNodes(SemanticsMatcher("anything") { true }, useUnmergedTree = true).fetchSemanticsNodes(atLeastOneRootRequired = false).flatMap { node ->
@@ -179,7 +192,8 @@ abstract class AccessibilitySweepCases {
     }.distinct().filter { said ->
         var rest = said
         while (true) { val next = marked.replace(rest, ""); if (next == rest) break; rest = next }
-        data.fold(rest) { left, known -> known.replace(left, "") }.any { it.isLetter() }
+        val ours = answered.fold(rest) { left, known -> left.replace(known, "") }
+        count.replace(data.fold(ours) { left, known -> known.replace(left, "") }, "").any { it.isLetter() }
     }.map { "'$it' is not from strings.xml" }
     private fun dp(r: androidx.compose.ui.geometry.Rect) = compose.density.density.let { "${(r.left / it).toInt()},${(r.top / it).toInt()} ${(r.width / it).toInt()}x${(r.height / it).toInt()}" }
     private fun scrolls(node: SemanticsNode): Boolean = generateSequence(node.parent) { it.parent }.any {
@@ -223,6 +237,20 @@ abstract class AccessibilitySweepCases {
         val model = ShellModel().apply { openCollection("VLPLfixtureOwned0000000001", "Fixture list") }
         clean { ImmersiveCollectionDetail(model, 0.dp, CatalogPage(rows, title = "Fixture list", albumTracks = rows, editable = true), p, player.gateway, {}) }
     }
+    @Test fun artist() {
+        val p = provider()
+        val page = catalogPage(answer("abba"))
+        clean { ArtistPage(ShellModel(), 0.dp, "UCfixture", page, p, player.gateway, {}) }
+    }
+    private fun wall(posters: Boolean) {
+        val page = catalogPage(answer("disc"))
+        clean { RecordWallPage(Route.ArtistShelf("MPADsweep$posters", "x", "Albums · ABBA"), 0.dp, 0, RecordDetails { Result.success(page) }, null, false, { Result.success(page) }, {}, {}, { _, _ -> }) }
+        // A phone on its side shows the posters only, with nothing to choose.
+        val upright = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+        if (posters && upright) { compose.onNode(androidx.compose.ui.test.hasTestTag("artist_shelf_view")).performClick(); everywhere() }
+    }
+    @Test fun recordField() = wall(false)
+    @Test fun recordPosters() = wall(true)
     @Test fun player() {
         val p = provider()
         clean { NowPlayingPanel(player.gateway, LocalCollections(context), p, onClose = {}, onSwipeDrag = { _, _ -> }, onSwipeRelease = {},

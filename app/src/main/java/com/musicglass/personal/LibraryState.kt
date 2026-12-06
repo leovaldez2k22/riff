@@ -25,7 +25,7 @@ internal const val HISTORY_ROW_CAP = 100_000
  * (ADR-Q03). Downloads and saved tracks keep their own stores. Call off the main thread.
  */
 internal class LibraryStateDb(context: Context, name: String? = "library-state.db") :
-    SQLiteOpenHelper(context.applicationContext, name, null, 4) {
+    SQLiteOpenHelper(context.applicationContext, name, null, 5) {
     init { setWriteAheadLoggingEnabled(true) }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -37,6 +37,7 @@ internal class LibraryStateDb(context: Context, name: String? = "library-state.d
         db.execSQL("CREATE TABLE scope_aliases(legacy_scope TEXT PRIMARY KEY NOT NULL,canonical_scope TEXT NOT NULL,verification_version INTEGER NOT NULL,state TEXT NOT NULL)")
         encoreSchema(db)
         encoreGenreSchema(db)
+        episodeSchema(db)
     }
 
     // Version 2 (Feature 12): Encore's columns and daily totals; plays from version 1 are kept as they were, and
@@ -51,6 +52,8 @@ internal class LibraryStateDb(context: Context, name: String? = "library-state.d
             db.execSQL("ALTER TABLE playback_snapshots ADD COLUMN checkpoint TEXT")
             db.execSQL("ALTER TABLE playback_snapshots ADD COLUMN queue_revision INTEGER")
         }
+        // Version 5 (0.46.0): how far each episode has been heard.
+        if (oldVersion < 5) episodeSchema(db)
     }
 
     /** True once, in the process that upgraded this database from version 1, so Encore's totals are built for the old plays. */
@@ -167,6 +170,10 @@ internal class HistoryRepository(private val db: LibraryStateDb, private val epo
     private val keepEncoreTotals: () -> Boolean = { false }, private val retentionDays: () -> Int? = { null }) {
     private val _revision = MutableStateFlow(0)
     val revision: StateFlow<Int> = _revision
+    private val _episodes = MutableStateFlow(0)
+    /** Rises when the places of episodes were cleared or imported; what the player writes is known already. */
+    val episodes: StateFlow<Int> = _episodes
+    fun episodesChanged() { _episodes.value++ }
     private val lastPrune = ConcurrentHashMap<String, Long>()
 
     fun ticket(scope: String) = epochs.ticket(EpochKind.History, scope)
@@ -224,12 +231,12 @@ internal class HistoryRepository(private val db: LibraryStateDb, private val epo
         val (removed, epoch) = try {
             db.write { d ->
                 // The genre cache names artists the owner listened to, so it goes with the history.
-                encoreClear(d, scope); d.delete("artist_genres", null, null)
+                encoreClear(d, scope); episodeClear(d, scope); d.delete("artist_genres", null, null)
                 d.delete("history_events", "scope=?", arrayOf(scope)) to epochs.advance(d, EpochKind.History, scope)
             }
         } catch (error: SQLiteException) { return null }
         epochs.committed(EpochKind.History, scope, epoch)
-        _revision.value++
+        _revision.value++; episodesChanged()
         return removed
     }
 

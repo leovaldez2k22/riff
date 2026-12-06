@@ -11,8 +11,8 @@ class LibraryShortcutsTest {
     }
 
     @Test fun activeDownloadsComeFirst() {
-        assertEquals("42 songs", DownloadSummary(42, 0, emptyList()).label)
-        assertEquals("Downloading 3 \u00B7 42 ready", DownloadSummary(42, 3, emptyList()).label)
-        assertEquals("Downloading 1", DownloadSummary(0, 1, emptyList()).label)
+        assertEquals("42 songs", DownloadSummary(42, 0).label)
+        assertEquals("Downloading 3", DownloadSummary(42, 3).label)
+        assertEquals("Downloading 1", DownloadSummary(0, 1).label)
     }
 }

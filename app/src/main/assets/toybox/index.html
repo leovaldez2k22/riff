@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline';font-src 'self';img-src 'self';base-uri 'none';form-action 'none'">
+<title>Encore</title><link rel="stylesheet" href="style.css"></head><body>
+<div id="stage" tabindex="0" role="group" aria-label="Encore story">
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="ui"><div id="scenes"></div><div id="bars"></div><div id="head"><button id="end" class="ic" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span id="whoami"></span><div><button id="snd" aria-pressed="false">Sound off</button><button id="shr" class="ic" aria-label="Share this scene"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg></button></div></div>
+<div id="tip">Drag the bulb. Tap it for lights out.</div>
+<div id="nav"><button id="prev" aria-label="Previous scene"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button id="next" aria-label="Next scene"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div></div>
+<div id="why" role="dialog" aria-modal="true" aria-label="Why these scenes" hidden><div><h2></h2><p></p><ol></ol><button class="pill">Close</button></div></div>
+<div class="vh" id="say" aria-live="polite"></div>
+</div>
+<script src="facts.js"></script><script src="base.js"></script><script src="shapes.js"></script><script src="cat.js"></script><script src="copy.js"></script><script src="kit.js"></script><script src="quirks.js"></script><script src="objects.js"></script><script src="looks.js"></script><script src="year.js"></script><script src="ui.js"></script><script src="engine.js"></script><script src="letters.js"></script><script src="sound.js"></script><script src="story.js"></script><script src="hand.js"></script><script src="loop.js"></script>
+</body></html>

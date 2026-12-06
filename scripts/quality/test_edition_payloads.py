@@ -27,6 +27,12 @@ def edition_manifest(edition, body, camera=None):
     return manifest(body=body, permissions=permissions, extra=CAMERA_FEATURE if camera else "")
 
 
+def own_components():
+    """What both editions keep, apart from their launcher entries."""
+    return "\n".join(component(kind, "com.musicglass.personal." + name, "false") for kind, name in (
+        ("receiver", "EncoreWidget"), ("receiver", "SpeedDialWidget"), ("service", "UpNextWidgetService"), ("service", "EncoreRecapJob")))
+
+
 class EditionPayloadTest(unittest.TestCase):
     def passing(self, names, dex, edition, size=7 * 1024 * 1024):
         return all(ok for ok, _ in content.check_edition_payload(names, dex, edition, size))
@@ -67,21 +73,21 @@ class EditionPayloadTest(unittest.TestCase):
                 self.assertFalse(all(ok for ok, _ in content.check_edition_label(bad, edition)))
 
     def test_the_runtime_telemetry_initializer_is_forbidden_in_both_editions(self):
-        body = component("receiver", "com.musicglass.personal.EncoreWidget", "false") + "\n" + component("service", "com.musicglass.personal.EncoreRecapJob", "false")
+        body = own_components()
         body += "\n" + component("provider", "ai.onnxruntime.TelemetryInitializer", "false")
         for edition in ("riff", "plus"):
             results = content.check_edition_components(manifest(body=body), edition)
             self.assertTrue(any(not ok and "telemetry" in text for ok, text in results))
 
     def test_both_editions_must_keep_the_whole_encore_system(self):
-        body = component("receiver", "com.musicglass.personal.EncoreWidget", "false") + "\n" + component("service", "com.musicglass.personal.EncoreRecapJob", "false")
+        body = own_components()
         for edition in ("riff", "plus"):
             launchers = plus_launchers() if edition == "plus" else RIFF_LAUNCHER
             self.assertTrue(all(ok for ok, _ in content.check_edition_components(edition_manifest(edition, body + "\n" + launchers), edition)))
             self.assertFalse(all(ok for ok, _ in content.check_edition_components(edition_manifest(edition, launchers), edition)))
 
     def test_riff_plus_has_every_icon_entry_and_one_launcher_riff_has_none(self):
-        encore = component("receiver", "com.musicglass.personal.EncoreWidget", "false") + "\n" + component("service", "com.musicglass.personal.EncoreRecapJob", "false")
+        encore = own_components()
 
         def ok(edition, launchers):
             return all(passed for passed, _ in content.check_edition_components(edition_manifest(edition, encore + "\n" + launchers), edition))
@@ -95,7 +101,7 @@ class EditionPayloadTest(unittest.TestCase):
         self.assertFalse(ok("riff", ""), "Riff without a launcher entry")
 
     def test_only_riff_plus_asks_for_the_camera_and_never_requires_one(self):
-        encore = component("receiver", "com.musicglass.personal.EncoreWidget", "false") + "\n" + component("service", "com.musicglass.personal.EncoreRecapJob", "false")
+        encore = own_components()
 
         def ok(edition, camera):
             launchers = plus_launchers() if edition == "plus" else RIFF_LAUNCHER

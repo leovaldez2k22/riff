@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -38,7 +39,7 @@ internal const val AUDIO_CACHE_DIR = "audio-cache-v1"
 private const val AUDIO_INDEX_FILE = "audio-cache-index-v1.tsv"
 
 internal data class StorageSizes(val downloadsBytes: Long, val downloads: Int, val cacheBytes: Long, val cacheSongs: Int,
-    val lyricsBytes: Long, val artworkBytes: Long, val otherBytes: Long)
+    val lyricsBytes: Long, val artworkBytes: Long, val otherBytes: Long, val animatedBytes: Long = 0L)
 
 internal fun folderBytes(file: File): Long = if (!file.exists()) 0L else file.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
 
@@ -54,8 +55,10 @@ internal fun measureStorage(context: Context): StorageSizes {
     val audio = folderBytes(File(cache, AUDIO_CACHE_DIR)) + File(cache, AUDIO_INDEX_FILE).length()
     val lyrics = folderBytes(File(cache, LYRICS_DIR))
     val artwork = folderBytes(File(cache, ARTWORK_DISK_DIR))
+    val animated = AnimatedArtworkCache.usedBytes(context)
     return StorageSizes(offline.usedBytes(scope), offline.downloadCount(scope), MusicDiskCache.cachedBytes(context),
-        entries.count { it.trackId != null }, lyrics, artwork, (folderBytes(cache) - audio - lyrics - artwork).coerceAtLeast(0))
+        entries.count { it.trackId != null }, lyrics, artwork,
+        (folderBytes(cache) - audio - lyrics - artwork - animated).coerceAtLeast(0), animated)
 }
 
 /** "Clear songs not played in…": 7, 14 or 30 days (owner, 13 Nov), with what each would free now. */
@@ -63,7 +66,7 @@ internal val MANUAL_CLEAR_DAYS = listOf(7, 14, 30)
 internal fun manualClearSizes(entries: List<CacheEntryInfo>, nowMs: Long): Map<Int, Long> =
     MANUAL_CLEAR_DAYS.associateWith { days -> CacheRules.aged(entries, nowMs, days).filterNot(CacheProtection::protects).sumOf { it.bytes } }
 
-private enum class StoreClear { Cache, Lyrics, Artwork }
+private enum class StoreClear { Cache, Lyrics, Artwork, AnimatedArtwork }
 
 @Composable internal fun StorageScreen(model: ShellModel, bottom: Dp, onNotice: (String) -> Unit) {
     val context = LocalContext.current
@@ -110,6 +113,8 @@ private enum class StoreClear { Cache, Lyrics, Artwork }
                 SettingsDivider()
                 SettingsLinkRow(string(R.string.artwork), s?.let { storageLabel(it.artworkBytes) }, Icons.Rounded.Image, "storage_clear_artwork") { failure = null; asking = StoreClear.Artwork }
                 SettingsDivider()
+                SettingsLinkRow(string(R.string.storage_animated_artwork), s?.let { storageLabel(it.animatedBytes) }, Icons.Rounded.AutoAwesome, "storage_clear_animated_artwork") { failure = null; asking = StoreClear.AnimatedArtwork }
+                SettingsDivider()
                 // Player script copies and temporary files: kept, since a file there may be in use (a Sing copy, a lookup).
                 Row(Modifier.fillMaxWidth().padding(vertical = RiffStorage.otherRowPadding).testTag("storage_other"), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
                     androidx.compose.material3.Icon(Icons.Rounded.FolderOpen, null, tint = Muted)
@@ -124,6 +129,7 @@ private enum class StoreClear { Cache, Lyrics, Artwork }
             StoreClear.Cache -> string(R.string.clear_playback_cache_2) to string(R.string.remove_cached_streaming_audio_x_downloaded_s, storageLabel(s?.cacheBytes ?: 0))
             StoreClear.Lyrics -> string(R.string.storage_clear_lyrics_title) to storageLabel(s?.lyricsBytes ?: 0)
             StoreClear.Artwork -> string(R.string.storage_clear_artwork_title) to storageLabel(s?.artworkBytes ?: 0)
+            StoreClear.AnimatedArtwork -> string(R.string.storage_clear_animated_artwork_title) to storageLabel(s?.animatedBytes ?: 0)
         }
         FrostedAlertDialog(onDismissRequest = { if (!working) { asking = null; failure = null } },
             title = { Text(title) },
@@ -137,11 +143,13 @@ private enum class StoreClear { Cache, Lyrics, Artwork }
                             StoreClear.Cache -> MusicDiskCache.clear(context)
                             StoreClear.Lyrics -> File(context.cacheDir, LYRICS_DIR).listFiles()?.forEach { it.deleteRecursively() }
                             StoreClear.Artwork -> clearArtwork(context)
+                            StoreClear.AnimatedArtwork -> AnimatedArtworkCache.clear(context)
                         }
                     }
                     asking = null; uiHaptic(HapticCue.Confirm); measured++
                     onNotice(when (store) { StoreClear.Cache -> string(R.string.playback_cache_cleared_downloads_kept)
-                        StoreClear.Lyrics -> string(R.string.storage_lyrics_cleared); StoreClear.Artwork -> string(R.string.storage_artwork_cleared) })
+                        StoreClear.Lyrics -> string(R.string.storage_lyrics_cleared); StoreClear.Artwork -> string(R.string.storage_artwork_cleared)
+                        StoreClear.AnimatedArtwork -> string(R.string.storage_animated_artwork_cleared) })
                 } catch (e: CancellationException) { throw e } catch (_: Exception) { failure = string(R.string.storage_could_not_clear) }
                 finally { working = false }
             } }, modifier = Modifier.testTag(if (store == StoreClear.Cache) "confirm_clear_cache" else "storage_confirm_clear")) { Text(if (failure == null) string(R.string.clear_cache) else string(R.string.try_again), color = Pink) } },

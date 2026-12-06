@@ -46,7 +46,7 @@ internal interface EditionFeatures {
     fun PitchControl(playback: PlaybackGateway)
     /** Feature 13: Riff+'s mixes from Encore, a Home shelf below speed dial; Riff shows nothing. */
     @androidx.compose.runtime.Composable
-    fun HomeMixes(provider: YouTubeMusicProvider, playback: PlaybackGateway)
+    fun HomeMixes(provider: YouTubeMusicProvider, playback: PlaybackGateway, onCover: (String?) -> Unit)
     /** Feature 17: whether Riff+'s "About this song" is offered, and its panel; Riff offers neither. */
     val songBackground: Boolean
     @androidx.compose.runtime.Composable
@@ -82,7 +82,7 @@ internal interface EditionFeatures {
     fun SingStorageRow(onNotice: (String) -> Unit)
     /** Feature 18: the queue's action for it, beside Reshuffle; Riff shows nothing. */
     @androidx.compose.runtime.Composable
-    fun QueueOrderAction(playback: PlaybackGateway, glass: RiffBackdrop?, modifier: androidx.compose.ui.Modifier)
+    fun QueueOrderAction(playback: PlaybackGateway)
     /** Phase 2 & 6.1 (Riff+): Night mode, Vocal clarity, and 3D sound tiles on Sound settings; empty in Riff. */
     @androidx.compose.runtime.Composable
     fun SoundExtras() = Unit
@@ -109,6 +109,9 @@ internal interface EditionFeatures {
     suspend fun timePlainLyrics(context: Context, mediaId: String, durationMs: Long, doc: LyricsDocument): LyricsDocument? = null
     fun hasBeatModel(context: Context): Boolean
     fun beatAnalysis(context: Context): BeatAnalysis?
+    /** Hybrid animated artwork: post-EQ bass pulse getter in Riff+ (0f in Riff, zero mic access). */
+    @androidx.compose.runtime.Composable
+    fun rememberArtworkPulse(active: Boolean, remote: Boolean): () -> Float = { 0f }
 }
 
 /** The 16 startup animation variants matching Riff's 16 launcher icon designs. */

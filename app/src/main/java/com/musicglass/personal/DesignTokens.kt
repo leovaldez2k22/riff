@@ -13,8 +13,14 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+
+/** Global typography scale (review 2.2, owner answer #6: every text style scaled by 0.88). */
+internal const val RIFF_TYPE_SCALE = .88f
+internal fun TextUnit.scaled(): TextUnit = if (isSpecified) this * RIFF_TYPE_SCALE else this
 
 /**
  * Q12: the measures screens are built from, in one place. Colours are Ink, Raised, Muted, Pink and White
@@ -79,7 +85,7 @@ internal object RiffPredictiveBack {
 /** Feature 24: the large card for an artist or album at the top of an "All" search. */
 internal object RiffTopResult {
     val artwork = 88.dp
-    val title = 20.sp
+    val title = 20.sp.scaled()
 }
 
 /** Feature 34: the redesigned player (sizes from BitChord's, 34.3). */
@@ -177,10 +183,10 @@ internal object RiffMenu {
     /** Hairlines between groups stop this far from the panel's sides. */
     val dividerInset = 16.dp
     val dividerColor = Color.White.copy(alpha = .12f)
-    val text = TextStyle(fontFamily = InterFamily, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-.3).sp)
+    val text = TextStyle(fontFamily = InterFamily, fontSize = 17.sp.scaled(), lineHeight = 22.sp.scaled(), letterSpacing = (-.3).sp.scaled())
     /** A line under a row's words (a sort option it cannot offer, say). */
-    val detail = TextStyle(fontFamily = InterFamily, fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = (-.15).sp)
-    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.35).sp)
+    val detail = TextStyle(fontFamily = InterFamily, fontSize = 14.sp.scaled(), lineHeight = 18.sp.scaled(), letterSpacing = (-.15).sp.scaled())
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 20.sp.scaled(), lineHeight = 25.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.35).sp.scaled())
     /** The glass's tint, a neutral grey rather than the app's blue-black, and its rim. */
     val tint = Color(0xFF2A2C31)
     val tintAlpha = .72f
@@ -190,13 +196,13 @@ internal object RiffMenu {
 
 internal object RiffPlayer {
     /** Two steps smaller at the owner's request (phone checks 29 Oct, item 9): 26 and 22 sp read too big. */
-    val title = 20.sp
-    val titleTracking = (-.35).sp
-    val artist = 17.sp
+    val title = 20.sp.scaled()
+    val titleTracking = (-.35).sp.scaled()
+    val artist = 17.sp.scaled()
     /** The like and more circles, and their icons. */
     val circle = 44.dp
     val circleIcon = 20.dp
-    val lyricLine = 17.sp
+    val lyricLine = 17.sp.scaled()
     val lyricDot = 9.dp
     val seekIdle = 7.dp
     val seekDragged = 12.dp
@@ -204,9 +210,9 @@ internal object RiffPlayer {
     val volumeDragged = 10.dp
     /** Room for Material's slider to measure a thumb that isn't drawn. */
     val seekThumbSpace = 12.dp
-    val time = 12.sp
-    val statsLine = 11.sp
-    val qualityText = 12.5.sp
+    val time = 12.sp.scaled()
+    val statsLine = 11.sp.scaled()
+    val qualityText = 12.5.sp.scaled()
     val qualityIcon = 14.dp
     val toggle = 42.dp
     val toggleIcon = 22.dp
@@ -217,10 +223,6 @@ internal object RiffPlayer {
     val activeDot = 4.dp
     val volumeIcon = 20.dp
     val volumeInset = 8.dp
-    val bottomIcon = 24.dp
-    val pillHeight = 44.dp
-    val pillWidth = 64.dp
-    val deviceName = 11.sp
 }
 
 /** Feature 16: the stats for nerds panel. */
@@ -231,18 +233,18 @@ internal object RiffEqualizer {
     /** A grid dot's radius and the puck's. */
     val dot = 2.5.dp
     val puck = 11.dp
-    val readout = 15.sp
+    val readout = 15.sp.scaled()
     val faders = 220.dp
     val track = 4.dp
     val knob = 18.dp
-    val label = 11.sp
+    val label = 11.sp.scaled()
     val curve = 88.dp
 }
 
 /** Feature 12: Encore's page, charts and stories. */
 /** Feature 30: the shell on a wide window. */
 internal object RiffStorage {
-    val ageLabel = 15.sp
+    val ageLabel = 15.sp.scaled()
     val otherRowPadding = 14.dp
 }
 
@@ -251,20 +253,20 @@ internal object RiffBackgroundSwatches {
     val diameter = 44.dp
     val selectedStroke = 2.dp
     val stroke = 1.dp
-    val caption = 11.sp
+    val caption = 11.sp.scaled()
 }
 
 internal object RiffTouchRemote {
     val previewArtwork = 44.dp
     val previewCorner = 8.dp
-    val previewTitle = 14.sp
-    val previewArtist = 12.sp
+    val previewTitle = 14.sp.scaled()
+    val previewArtist = 12.sp.scaled()
     val previewButton = 36.dp
     val nowPlayingArtwork = 56.dp
     val nowPlayingCorner = 10.dp
-    val nowPlayingTitle = 16.sp
-    val trackTitle = 13.sp
-    val trackDetail = 11.sp
+    val nowPlayingTitle = 16.sp.scaled()
+    val trackTitle = 13.sp.scaled()
+    val trackDetail = 11.sp.scaled()
     val skipIcon = 30.dp
     val playIcon = 36.dp
     val searchRow = 50.dp
@@ -272,7 +274,7 @@ internal object RiffTouchRemote {
     val trackArtworkCorner = 6.dp
     val queueArtwork = 38.dp
     val rowAction = 44.dp
-    val queueHeading = 15.sp
+    val queueHeading = 15.sp.scaled()
     val menuIcon = 20.dp
     val swipeThreshold = 70.dp
     val dragAnchorAdjustment = 7.dp
@@ -308,7 +310,7 @@ internal object RiffShell {
 internal object RiffEncore {
     /** The period control's tabs. */
     val tab = 40.dp
-    val headline = 44.sp
+    val headline = 44.sp.scaled()
     val chart = 168.dp
     val barGap = 3.dp
     val barCorner = 4.dp
@@ -317,9 +319,9 @@ internal object RiffEncore {
     const val clockHole = .42f
     val cellGap = 2.dp
     val cellCorner = 3.dp
-    val cellLabel = 10.sp
+    val cellLabel = 10.sp.scaled()
     val rankArt = 48.dp
-    val rank = 15.sp
+    val rank = 15.sp.scaled()
     val ring = 68.dp
     val ringStroke = 3.dp
     val ringGap = 4.dp
@@ -327,9 +329,9 @@ internal object RiffEncore {
     val donutStroke = 30.dp
     val storyBar = 3.dp
     val storyBarGap = 4.dp
-    val storyNumber = 72.sp
-    val storyTitle = 34.sp
-    val storyBody = 19.sp
+    val storyNumber = 72.sp.scaled()
+    val storyTitle = 34.sp.scaled()
+    val storyBody = 19.sp.scaled()
     val storyArt = 248.dp
     val storyRowArt = 72.dp
     val storyShare = 52.dp
@@ -338,7 +340,7 @@ internal object RiffEncore {
 /** Riff+'s mixes from Encore (feature 13) on Home: the card and its title. */
 internal object RiffMixes {
     val card = 150.dp
-    val title = 13.sp
+    val title = 13.sp.scaled()
 }
 
 /** Riff+'s Appearance page (feature 21): the chosen icon's ring and the colour swatches. */
@@ -419,13 +421,13 @@ internal object RiffSettings {
     val ring = 104.dp
     val eqBar = 5.dp
     val eqHeight = 44.dp
-    val lyricLine = 20.sp
-    val lyricOther = 15.sp
+    val lyricLine = 20.sp.scaled()
+    val lyricOther = 15.sp.scaled()
     val lyricDot = 8.dp
     /** How far a tile rises as it comes in. */
     val enterRise = 18.dp
-    val title = 16.sp
-    val big = 26.sp
+    val title = 16.sp.scaled()
+    val big = 26.sp.scaled()
 }
 
 /** One-tap Wi-Fi pairing: the phone's camera view for the PC's QR code. */
@@ -445,16 +447,16 @@ internal object RiffRadius {
  */
 internal object RiffText {
     /** Home, Library, Settings and every page's own title. */
-    val largeTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)
-    val sectionHeading = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
+    val largeTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 34.sp.scaled(), lineHeight = 40.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp.scaled())
+    val sectionHeading = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp.scaled(), lineHeight = 27.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp.scaled())
     /** A headline that is not a page title: a sheet's, a message's. */
-    val headline = TextStyle(fontFamily = InterDisplayFamily, fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-    val rowTitle = TextStyle(fontFamily = InterFamily, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp)
-    val body = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, letterSpacing = (-.2).sp)
-    val subtitle = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, letterSpacing = (-.05).sp)
+    val headline = TextStyle(fontFamily = InterDisplayFamily, fontSize = 26.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp.scaled())
+    val rowTitle = TextStyle(fontFamily = InterFamily, fontSize = 17.sp.scaled(), fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp.scaled())
+    val body = TextStyle(fontFamily = InterFamily, fontSize = 15.sp.scaled(), letterSpacing = (-.2).sp.scaled())
+    val subtitle = TextStyle(fontFamily = InterFamily, fontSize = 13.sp.scaled(), letterSpacing = (-.05).sp.scaled())
     /** A Settings row, as in the owner's screenshot: larger and regular, its help under it at 55 %. */
-    val settingsRow = TextStyle(fontFamily = InterFamily, fontSize = 19.sp, letterSpacing = (-.45).sp)
-    val settingsHelp = TextStyle(fontFamily = InterFamily, fontSize = 15.sp, letterSpacing = (-.2).sp)
+    val settingsRow = TextStyle(fontFamily = InterFamily, fontSize = 19.sp.scaled(), letterSpacing = (-.45).sp.scaled())
+    val settingsHelp = TextStyle(fontFamily = InterFamily, fontSize = 15.sp.scaled(), letterSpacing = (-.2).sp.scaled())
     /** Times and counts: tabular figures, so a running clock doesn't jitter. */
     const val TABULAR = "tnum"
 }
@@ -494,28 +496,28 @@ internal object RiffHeadphoneProfile {
 }
 
 internal object RiffType {
-    val screenTitle = 34.sp
-    val screenTitleLine = 40.sp
+    val screenTitle = 34.sp.scaled()
+    val screenTitleLine = 40.sp.scaled()
     /** A message that stands in for content: nothing here, something failed. */
-    val message = 16.sp
-    val body = 14.sp
-    val detail = 12.sp
+    val message = 16.sp.scaled()
+    val body = 14.sp.scaled()
+    val detail = 12.sp.scaled()
     /** A note under a detail: a source, a hint. */
-    val caption = 11.sp
+    val caption = 11.sp.scaled()
     /** A heading inside a screen, under its title. */
-    val heading = 17.sp
+    val heading = 17.sp.scaled()
     /** The title of a settings row. */
-    val rowTitle = 15.sp
+    val rowTitle = 15.sp.scaled()
 }
 
 /** Q16A: the lyrics screen's sung lines, their background vocals and the emphasis on held words. */
 internal object RiffLyrics {
-    val text = 29.sp
-    val tracking = (-.6).sp
-    val textLine = 38.sp
+    val text = 29.sp.scaled()
+    val tracking = (-.6).sp.scaled()
+    val textLine = 38.sp.scaled()
     /** A background vocal: smaller, under its line. */
-    val backing = 20.sp
-    val backingLine = 27.sp
+    val backing = 20.sp.scaled()
+    val backingLine = 27.sp.scaled()
     val linePad = 5.dp
     val backingGap = 4.dp
     /** How far a held word rises, how far its glow spreads, and how soft the edge of its sweep is. */
@@ -542,8 +544,8 @@ internal object RiffLyrics {
     /** In the last moment before singing returns, the dots shrink away so the next line lights into empty space. */
     const val gapExitMs = 300L
     /** Feature 25: the romanized line under the original, when both are shown. */
-    val romanUnder = 19.sp
-    val romanUnderLine = 25.sp
+    val romanUnder = 19.sp.scaled()
+    val romanUnderLine = 25.sp.scaled()
     const val romanUnderAlpha = .7f
     /** Feature 5: lines not being sung are very slightly blurred, more the further they are from the sung one. */
     val blurNear = 1.dp
@@ -572,11 +574,11 @@ internal object RiffSignIn {
     /** A button's least height, the reach of the pink button's glow, and its words. */
     val button = 52.dp
     val buttonGlow = 18.dp
-    val buttonText = 15.sp
+    val buttonText = 15.sp.scaled()
     /** A saved account: its coloured circle, the initial in it, the name, and the space at the row's sides. */
     val avatar = 40.dp
-    val avatarText = 17.sp
-    val rowTitle = 15.sp
+    val avatarText = 17.sp.scaled()
+    val rowTitle = 15.sp.scaled()
     val rowSide = 10.dp
     /** A step of Checking: its ring, the ring's line, the tick inside it, and the space above and below. */
     val stepRing = 22.dp
@@ -588,10 +590,10 @@ internal object RiffSignIn {
     val barRecord = 44.dp
     val barSide = 6.dp
     val barCorner = 22.dp
-    val barTitle = 16.sp
+    val barTitle = 16.sp.scaled()
     /** A screen's title, a note under it, and the footer under Google's page with its button's greatest height. */
-    val title = 26.sp
-    val note = 13.sp
+    val title = 26.sp.scaled()
+    val note = 13.sp.scaled()
     val footer = 60.dp
     val footerButton = 44.dp
     /** Inside a card, between its items, around a card that fills the width, and below the last card. */
@@ -652,7 +654,7 @@ internal object RiffOverPicture {
     /** A wider, softer copy that carries the edge out over a white picture. */
     val iconHalo = 6.dp
     /** A collection's lines under its title: the subtitle and the song count and length (Q18-093). */
-    val headerLine = 16.sp
+    val headerLine = 16.sp.scaled()
     val headerLineGap = 6.dp
     const val iconEdgeAlpha = .9f
     const val iconHaloAlpha = .55f
@@ -672,11 +674,6 @@ internal fun contrastRatio(foreground: Color, background: Color): Double {
 }
 
 /** The buttons above the queue. */
-internal object RiffQueue {
-    val buttonHeight = 40.dp
-    val buttonIcon = 18.dp
-}
-
 /** The sleep timer's list and boxes. */
 internal object RiffSleep {
     /** Four and a half rows, so the half row says there is more; the rows are 48 dp. */

@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -37,44 +37,30 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Placeholder Home shelves shown while the first feed loads (W3), sized like HomeRowShelf and
- * HomeCardShelf so nothing jumps when content arrives. One shared pulse for the whole screen;
- * static under reduced motion. Announced once as "Loading Home"; the blocks themselves are hidden
- * from accessibility services.
+ * Placeholder for Home while the first feed loads (W3), where its parts will stand: speed dial ([dial]), a shelf of covers and one of
+ * songs, so nothing jumps when content arrives. One shared pulse for the whole screen; static under reduced motion. Announced once as
+ * "Loading Home"; the blocks themselves are hidden from accessibility services.
  */
 @Composable
-internal fun HomeFeedSkeleton(modifier: Modifier = Modifier) {
+internal fun HomeFeedSkeleton(modifier: Modifier = Modifier, dial: Boolean = true) {
     val pulse = rememberSkeletonPulse()
     Column(modifier.fillMaxWidth().testTag("home_skeleton").clearAndSetSemantics {
         contentDescription = string(R.string.loading_home); liveRegion = LiveRegionMode.Polite
-    }, verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        // Quick picks: HomeRowShelf geometry (300 dp columns of 58 dp rows, 10 dp apart).
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SkeletonHeading(pulse)
-            Row(Modifier.padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                repeat(2) {
-                    Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        repeat(4) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                SkeletonBlock(pulse, Modifier.size(58.dp), 9.dp)
-                                Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    SkeletonBlock(pulse, Modifier.width(170.dp).height(12.dp), 6.dp)
-                                    SkeletonBlock(pulse, Modifier.width(110.dp).height(10.dp), 5.dp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+    }) {
+        if (dial) Column(Modifier.padding(horizontal = RiffArtist.edge), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            repeat(3) { Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) { repeat(3) { SkeletonBlock(pulse, Modifier.weight(1f).aspectRatio(1f), RiffSpace.rowGap) } } }
+            Spacer(Modifier.height(RiffSpace.screenEdge))
         }
-        // Two HomeCardShelf rows of 150 dp square cards, 12 dp apart.
-        repeat(2) {
-            Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
-                SkeletonHeading(pulse)
-                Row(Modifier.padding(start = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    repeat(3) { SkeletonCard(pulse, 150.dp) }
-                }
-            }
+        Column(Modifier.padding(top = RiffHome.between), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+            SkeletonHeading(pulse)
+            Row(Modifier.padding(start = RiffArtist.edge).wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap)) { repeat(2) { SkeletonCard(pulse, RiffHome.large) } }
+        }
+        Column(Modifier.padding(top = RiffHome.between), verticalArrangement = Arrangement.spacedBy(RiffSpace.rowPad)) {
+            SkeletonHeading(pulse)
+            repeat(HOME_ROWS) { Row(Modifier.padding(start = RiffArtist.edge), verticalAlignment = Alignment.CenterVertically) {
+                SkeletonBlock(pulse, Modifier.size(RiffSearch.cover), RiffSearch.coverCorner)
+                Column(Modifier.padding(start = RiffLibrary.coverGap), verticalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) { SkeletonBlock(pulse, Modifier.width(170.dp).height(12.dp), 6.dp); SkeletonBlock(pulse, Modifier.width(110.dp).height(10.dp), 5.dp) }
+            } }
         }
     }
 }

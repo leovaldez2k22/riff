@@ -58,7 +58,7 @@ internal fun providerStreamRequest(args: Bundle): ProviderStreamRequest? {
     if (bootstrap != null && (bootstrap.videoId != streamVideoId || runCatching { requireAllowedSabrUrl(bootstrap.serverAbrStreamingUrl) }.isFailure)) return null
     val track = ProviderTrack(videoId, args.getString("title").orEmpty().take(180),
         args.getString("artist").orEmpty().take(180), validProviderArtworkUrl(args.getString("artworkUrl")),
-        args.getString("artistId"), args.getString("albumId"), args.getString("album").orEmpty().take(180), args.getBoolean("live"))
+        args.getString("artistId"), args.getString("albumId"), args.getString("album").orEmpty().take(180), args.getBoolean("live"), args.getBoolean("music", true))
     val headers = args.getBundle("headers")?.keySet()?.associateWith { key ->
         args.getBundle("headers")?.getString(key).orEmpty()
     }.orEmpty().filterKeys { it.lowercase() in STREAM_HEADERS }
@@ -136,7 +136,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         .setUri("catalog://${track.videoId}").setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
             .setAlbumTitle(track.album).setArtworkUri(artwork?.let(Uri::fromFile) ?: validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse))
             .setDurationMs(track.durationMs)
-            .setExtras(Bundle().apply { putString(ENTRY_ID, entryId); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putBoolean("video", track.isLive); putBoolean("music", track.isMusic); putBoolean(AUTOMATIC, automatic) }).build()).build()
+            .setExtras(Bundle().apply { putString(ENTRY_ID, entryId); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putBoolean("video", false); putBoolean("music", track.isMusic); putBoolean(AUTOMATIC, automatic) }).build()).build()
     /** An entry with its stream. The stream's address and headers stay in this process and are never saved. */
     fun providerItem(listedTrack: ProviderTrack, stream: ProviderStream, entryId: String = newEntryId(), tail: Boolean = false): MediaItem {
         val track = resolvedPlaybackTrack(listedTrack, stream)
@@ -152,7 +152,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         val videoUri = stream.sabrVideoBootstrap?.let { Uri.parse("sabrvideo://${sabr(it)}") } ?: stream.videoUrl?.let(Uri::parse)
         videoUri?.let(::headers)
         held[slot] = Held(sabrKeys, headerUris)
-        val extra = Bundle().apply { putString(ENTRY_ID, entryId); putString("videoUri", videoUri?.toString()); putBoolean("video", videoUri != null || track.isLive || stream.includesVideo); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putString("profileId", stream.profileId); putString("sourceVideoId", stream.sourceVideoId ?: track.videoId); putBoolean("music", track.isMusic); putInt("itag", stream.itag); putInt("bitrate", stream.bitrate); putBoolean(AUTOMATIC, entryId in autoEntries) }
+        val extra = Bundle().apply { putString(ENTRY_ID, entryId); putString("videoUri", videoUri?.toString()); putString("videoMimeType", stream.videoMimeType); putBoolean("video", videoUri != null || stream.includesVideo); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putString("profileId", stream.profileId); putString("sourceVideoId", stream.sourceVideoId ?: track.videoId); putBoolean("music", track.isMusic); putInt("itag", stream.itag); putInt("bitrate", stream.bitrate); putBoolean(AUTOMATIC, entryId in autoEntries) }
         val hls = stream.mimeType?.contains("mpegurl", true) == true
         // HLS forbids MediaItem custom cache keys; live/video also bypass the audio cache.
         val cacheKey = if (!hls && !track.isLive && !stream.includesVideo && videoUri == null)
@@ -329,6 +329,10 @@ internal class QueueCoordinator(private val context: Context, private val scope:
             repeat = args.getInt("repeat", Player.REPEAT_MODE_OFF).takeIf { it in Player.REPEAT_MODE_OFF..Player.REPEAT_MODE_ALL } ?: Player.REPEAT_MODE_OFF)
     }
 
+    /** Any thread: [tracks] as a whole new queue that plays at once, asked for by a home widget. One song goes on with its radio. */
+    fun prepareTracks(tracks: List<ProviderTrack>, title: String, scope: String): PreparedQueue { val playable = tracks.filter { it.videoId.matches(PLAYABLE_ID) }
+        return PreparedQueue(playable, playable.map { buildCatalogItem(it, newEntryId(), offline.indexedArtwork(scope, it.videoId)) }, 0, shuffle = false, title, autoplay = true, automatic = playable.size == 1) }
+
     /** Main thread: puts a [prepareCatalogQueue] result on the player. Only checks and player changes are left here. */
     fun install(player: Player, prepared: PreparedQueue, ticket: PlaybackCommandOrder.Ticket, stale: () -> Boolean): SessionResult {
         if (stale() || order.superseded(ticket)) return SessionResult(SessionError.INFO_CANCELLED)
@@ -352,7 +356,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         if (shouldPlay) releaseOldSlots(oldSlots)
         chosenEntry = player.currentMediaItem?.entryId()
         growingCollection = prepared.growing
-        if (prepared.automatic) tracks.firstOrNull()?.takeIf { !it.isLive }?.let { radioSeed = it.videoId }
+        // YouTube's radio for an episode is songs that have nothing to do with it.
+        if (prepared.automatic) tracks.firstOrNull()?.takeIf { !it.isLive && it.isMusic }?.let { radioSeed = it.videoId }
         player.setPlaylistMetadata(MediaMetadata.Builder().setTitle(prepared.title).setSubtitle(if (prepared.title.isBlank()) "Album order" else "Collection order").build())
         // A pause made after this was asked for wins: the queue loads, silent.
         if (shouldPlay) { player.prepare(); player.play() } else player.playWhenReady = false
@@ -401,11 +406,11 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         } else {
             resetForNewQueue()
             queuedIds.add(videoId)
-            player.setMediaItem(providerItem(track, stream).also { chosenEntry = it.entryId() }, args.getLong("position", 0L).coerceAtLeast(0))
+            player.setMediaItem(providerItem(track, stream).also { chosenEntry = it.entryId() }, if (track.isLive) androidx.media3.common.C.TIME_UNSET else args.getLong("position", 0L).coerceAtLeast(0))
             player.repeatMode = Player.REPEAT_MODE_OFF; player.prepare()
             if (order.autoplay(ticket, true)) player.play() else player.playWhenReady = false
             events.append("provider_stream_selected")
-            if (!track.isLive) { radioSeed = videoId; replenish(player) }
+            if (!track.isLive && track.isMusic) { radioSeed = videoId; replenish(player) }
         }
         return SessionResult(SessionResult.RESULT_SUCCESS)
     }
@@ -461,6 +466,15 @@ internal class QueueCoordinator(private val context: Context, private val scope:
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (started == generation) status(player, false, string(R.string.couldn_t_load_recommendations_your_current_s)) }
         }
+    }
+
+    /** 0.46.0: autoplay's song [entry] now stands among the user's own, so "New ones" leaves it alone and the page lists it as theirs. */
+    fun choose(player: Player, entry: String) {
+        val index = (player.currentMediaItemIndex + 1 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).entryId() == entry } ?: return
+        if (!autoEntries.remove(entry)) return
+        val item = player.getMediaItemAt(index)
+        val extras = Bundle(item.mediaMetadata.extras ?: Bundle.EMPTY).apply { putBoolean(AUTOMATIC, false) }
+        player.replaceMediaItem(index, item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build())
     }
 
     /**
@@ -523,16 +537,28 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         // A catalog entry reaches this point too: its own source only repeats a plain lookup, which could not refresh the
         // attestation or leave out a refused profile. A usable download would have become a file entry already.
         val started = generation
-        val video = track.isLive || previous?.includesVideo == true || extras?.getBoolean("video") == true
+        val video = previous?.includesVideo == true || extras?.getBoolean("video") == true
         return try {
             if (step.action == RecoveryAction.RefreshAttestation) provider.invalidateAttestation()
             val stream = provider.resolve(sourceId, track.isLive, step.excluded, video = video).getOrThrow()
             if (started != generation || player.currentMediaItem !== item) return AttemptOutcome.Obsolete
             val fresh = providerItem(track, stream, keepEntry(item))
             replacement = fresh
-            if (selfChange.run { replaceFailedStream(player, item, fresh, if (track.isLive) 0L else null) }) AttemptOutcome.Applied else AttemptOutcome.Obsolete
+            if (selfChange.run { replaceFailedStream(player, item, fresh, if (track.isLive) androidx.media3.common.C.TIME_UNSET else null) }) AttemptOutcome.Applied else AttemptOutcome.Obsolete
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { AttemptOutcome.Failed(fault(item, e)) }
+    }
+    /** The entry again with its picture or without it; [forceFresh] drops cached stream and flushes buffer for an immediate quality switch. */
+    suspend fun reloadPicture(entry: String, picture: Boolean, forceFresh: Boolean = false): Boolean {
+        val player = player() ?: return false; val item = player.currentMediaItem?.takeIf { it.entryId() == entry } ?: return false
+        val track = trackFromItem(item); val started = generation
+        val sourceId = if (track.isLive) track.videoId else item.mediaMetadata.extras?.getString("sourceVideoId") ?: track.videoId
+        if (forceFresh) provider.invalidateStream(sourceId)
+        // Without sound alone Listen and Watch are one playlist: nothing is asked again unless forcing a fresh resolution.
+        val same = if (forceFresh) null else streamFor(item)?.takeIf { track.isLive && it.mimeType?.contains("mpegurl", true) == true && !isLiveSound(android.net.Uri.parse(it.url)) && !provider.givesLiveSound() }?.copy(includesVideo = picture)
+        val stream = same ?: provider.resolve(sourceId, track.isLive, video = picture, maxVideoHeight = effectiveVideoSize(PlaybackModes.quality, false).second).getOrNull() ?: return false
+        if (started != generation || player.currentMediaItem !== item) return false
+        return selfChange.run { replaceFailedStream(player, item, providerItem(track, stream, keepEntry(item)), if (track.isLive) androidx.media3.common.C.TIME_UNSET else null) }
     }
     /** An automatic entry that cannot be played is passed over; one the user chose never is. */
     fun skipUnavailable(entry: String): Boolean {

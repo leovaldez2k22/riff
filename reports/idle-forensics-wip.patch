@@ -1,0 +1,1041 @@
+diff --git a/app/src/main/java/com/musicglass/personal/AndroidStreamTokenProvider.kt b/app/src/main/java/com/musicglass/personal/AndroidStreamTokenProvider.kt
+index 36aaa2c4..3878d4f7 100644
+--- a/app/src/main/java/com/musicglass/personal/AndroidStreamTokenProvider.kt
++++ b/app/src/main/java/com/musicglass/personal/AndroidStreamTokenProvider.kt
+@@ -63,7 +63,7 @@ internal class AndroidStreamTokenProvider(
+         cookie: String?,
+     ): PoTokenResult =
+         withContext(Dispatchers.IO) {
+-            mutex.withLock {
++            StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) {
+                 check(!closed) { "Token provider is closed" }
+                 require(videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) { "Invalid video ID" }
+                 require(
+@@ -73,6 +73,7 @@ internal class AndroidStreamTokenProvider(
+                 val started = System.nanoTime()
+                 var stage = "bootstrap"
+                 try {
++                    StartupDiagnostics.point(StartupDiagnostics.Stage.TokenLifetime, StartupDiagnostics.Kind.Token, (expiresAt - System.currentTimeMillis()).coerceAtLeast(0))
+                     if ((visitor != null && (visitor != visitorData || cookieValue != cookie)) ||
+                         (expiresAt > 0 && System.currentTimeMillis() >= expiresAt)
+                     ) {
+@@ -81,6 +82,7 @@ internal class AndroidStreamTokenProvider(
+                     val runtime = browser ?: AndroidTokenRuntime(context).also { browser = it }
+                     val cachedPlayer = playerToken != null
+                     if (!cachedPlayer) {
++                        StartupDiagnostics.point(StartupDiagnostics.Stage.TokenWatch, StartupDiagnostics.Kind.Token)
+                         stage = "watch"
+                         val page =
+                             http
+@@ -92,10 +94,12 @@ internal class AndroidStreamTokenProvider(
+                                     header(HttpHeaders.Cookie, listOfNotNull(cookie, "SOCS=CAI").joinToString("; "))
+                                 }.bounded(4 * 1024 * 1024)
+                         val attestation = parseWebPageAttestationContext(page)
++                        StartupDiagnostics.point(StartupDiagnostics.Stage.TokenInterpreter, StartupDiagnostics.Kind.Token)
+                         stage = "interpreter"
+                         val interpreterUrl = requireTrustedAttestationInterpreterUrl(parseAttestationInterpreterUrl(attestation.challenge))
+                         val interpreter = http.get(interpreterUrl) { header(HttpHeaders.UserAgent, TOKEN_USER_AGENT) }.bounded(8 * 1024 * 1024)
+                         val challengeData = parseAttestationChallengeData(attestation.challenge, interpreter)
++                        StartupDiagnostics.point(StartupDiagnostics.Stage.TokenBrowser, StartupDiagnostics.Kind.Token)
+                         stage = "browser"
+                         runtime.evaluate(
+                             """
+@@ -110,6 +114,7 @@ internal class AndroidStreamTokenProvider(
+                             """.trimIndent(),
+                         )
+                         val snapshot = await(runtime)
++                        StartupDiagnostics.point(StartupDiagnostics.Stage.TokenIntegrity, StartupDiagnostics.Kind.Token)
+                         stage = "integrity"
+                         val response =
+                             http
+@@ -122,6 +127,7 @@ internal class AndroidStreamTokenProvider(
+                                     setBody("[\"O43z0dpjhgX20SCx4KAo\",${Json.encodeToString(snapshot)}]")
+                                 }.bounded(1024 * 1024)
+                         val integrity = parseIntegrityTokenData(response)
++                        StartupDiagnostics.point(StartupDiagnostics.Stage.TokenMinter, StartupDiagnostics.Kind.Token)
+                         stage = "minter"
+                         runtime.evaluate(
+                             """
+@@ -140,6 +146,7 @@ internal class AndroidStreamTokenProvider(
+                         visitor = visitorData
+                         cookieValue = cookie
+                     }
++                    StartupDiagnostics.point(StartupDiagnostics.Stage.TokenReady, StartupDiagnostics.Kind.Token)
+                     stage = "video"
+                     val gvs = mint(runtime, videoId)
+                     check(System.currentTimeMillis() < expiresAt) { "Token integrity expired" }
+@@ -164,7 +171,7 @@ internal class AndroidStreamTokenProvider(
+ 
+     override suspend fun prewarm(cookie: String?) {
+         withContext(Dispatchers.IO) {
+-            mutex.withLock {
++            StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) {
+                 check(!closed) { "Token provider is closed" }
+                 if (browser == null) {
+                     try {
+@@ -183,13 +190,13 @@ internal class AndroidStreamTokenProvider(
+         }
+     }
+ 
+-    override suspend fun invalidateAttestation() = withContext(Dispatchers.IO) { mutex.withLock { reset() } }
++    override suspend fun invalidateAttestation() = withContext(Dispatchers.IO) { StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) { reset() } }
+ 
+     fun dispose() { browser?.dispose(); http.close(); closed = true }
+ 
+     override suspend fun close() =
+         withContext(Dispatchers.IO) {
+-            mutex.withLock {
++            StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) {
+                 closed = true
+                 try {
+                     reset()
+diff --git a/app/src/main/java/com/musicglass/personal/AndroidTokenRuntime.kt b/app/src/main/java/com/musicglass/personal/AndroidTokenRuntime.kt
+index 1103bd9e..8180829a 100644
+--- a/app/src/main/java/com/musicglass/personal/AndroidTokenRuntime.kt
++++ b/app/src/main/java/com/musicglass/personal/AndroidTokenRuntime.kt
+@@ -26,21 +26,27 @@ internal class AndroidTokenRuntime(private val context: Context) : AutoCloseable
+                         WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                     override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
+                     override fun onPageFinished(v: WebView, url: String) { loaded = true }
++                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
++                        if (web === view) { web = null; loaded = false }
++                        view.destroy()
++                        return true
++                    }
+                 }
+                 loadDataWithBaseURL("https://www.youtube.com/robots.txt", "<!doctype html><html><head></head><body></body></html>", "text/html", "UTF-8", null)
+             }
+-            withTimeout(10000) { while (!loaded) delay(25) }
++            StartupDiagnostics.await(StartupDiagnostics.Stage.WebviewLoad, StartupDiagnostics.Kind.Token) { withTimeout(10000) { while (!loaded) delay(25) } }
+             eval(PAGE_BOUND_TOKEN_SCRIPT)
+         }
++        web?.onResume()
+         eval(script)
+     }
+-    private suspend fun eval(script: String): String = suspendCancellableCoroutine { continuation ->
++    private suspend fun eval(script: String): String = StartupDiagnostics.await(StartupDiagnostics.Stage.Javascript, StartupDiagnostics.Kind.Token) { withTimeout(3_000) { suspendCancellableCoroutine { continuation ->
+         checkNotNull(web).evaluateJavascript(script) { raw ->
+             if (continuation.isActive) continuation.resume(runCatching {
+                 Json.parseToJsonElement(raw).jsonPrimitive.content
+             }.getOrDefault(""))
+         }
+-    }
++    } } }
+     fun dispose() {
+         Handler(Looper.getMainLooper()).post { web?.apply { stopLoading(); destroy() }; web = null; loaded = false }
+     }
+diff --git a/app/src/main/java/com/musicglass/personal/FirstNetworkRead.kt b/app/src/main/java/com/musicglass/personal/FirstNetworkRead.kt
+new file mode 100644
+index 00000000..e163c919
+--- /dev/null
++++ b/app/src/main/java/com/musicglass/personal/FirstNetworkRead.kt
+@@ -0,0 +1,48 @@
++package com.musicglass.personal
++
++import okhttp3.Call
++import java.io.Closeable
++import java.io.IOException
++import java.net.SocketTimeoutException
++import java.util.concurrent.Executors
++import java.util.concurrent.TimeUnit
++import java.util.concurrent.atomic.AtomicInteger
++
++internal class StartupReadTimeout : SocketTimeoutException("Initial media network operation timed out")
++
++/** A real Call.cancel(), not a coroutine timeout around a blocking socket read. */
++internal object FirstNetworkRead {
++    private val timer = Executors.newSingleThreadScheduledExecutor { task ->
++        Thread(task, "riff-startup-deadline").apply { isDaemon = true }
++    }
++    fun <T> run(call: Call, budgetMs: Long, block: () -> T): T {
++        // 0=pending, 1=completed, 2=deadline won; the winner cannot be overwritten.
++        val state = AtomicInteger(0)
++        val alarm = timer.schedule({ if (state.compareAndSet(0, 2)) call.cancel() }, budgetMs, TimeUnit.MILLISECONDS)
++        try {
++            val value = block()
++            if (!state.compareAndSet(0, 1) && state.get() == 2) {
++                (value as? Closeable)?.let { runCatching { it.close() } }
++                throw StartupReadTimeout()
++            }
++            return value
++        } catch (error: IOException) {
++            if (state.get() == 2 && error !is StartupReadTimeout)
++                throw StartupReadTimeout().apply { initCause(error) }
++            throw error
++        } finally {
++            state.compareAndSet(0, 1)
++            alarm.cancel(false)
++        }
++    }
++}
++
++@androidx.media3.common.util.UnstableApi
++internal class StartupLoadErrorPolicy : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
++    override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
++        if (generateSequence(info.exception as Throwable?) { it.cause }.take(16)
++                .any { it is StartupReadTimeout || it is StaleStartupStream })
++            return androidx.media3.common.C.TIME_UNSET
++        return super.getRetryDelayMsFor(info)
++    }
++}
+diff --git a/app/src/main/java/com/musicglass/personal/MainActivity.kt b/app/src/main/java/com/musicglass/personal/MainActivity.kt
+index e28653a9..fd6ab8c1 100644
+--- a/app/src/main/java/com/musicglass/personal/MainActivity.kt
++++ b/app/src/main/java/com/musicglass/personal/MainActivity.kt
+@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
+         requestSmoothRefreshRate()
+         YouTubeMusicProvider.checkExistingFeedWindow()
+         YouTubeMusicProvider.checkExistingSession()
++        AppContainer.get(this).provider.warmStreams()
+         MoodPhotos.get(this).foreground()
+         AppContainer.get(this).checkForUpdatesIfDue()
+         AppContainer.get(this).resumeWaitingDownloads()
+diff --git a/app/src/main/java/com/musicglass/personal/MusicPlaybackService.kt b/app/src/main/java/com/musicglass/personal/MusicPlaybackService.kt
+index dff4a8cb..03a2ed66 100644
+--- a/app/src/main/java/com/musicglass/personal/MusicPlaybackService.kt
++++ b/app/src/main/java/com/musicglass/personal/MusicPlaybackService.kt
+@@ -147,7 +147,8 @@ class MusicPlaybackService : MediaLibraryService() {
+     private inline fun <T> internally(block:()->T):T=internalChange.run(block)
+     private val queue:QueueCoordinator by lazy {QueueCoordinator(this,serviceScope,provider,sessions,offline,events,order,audio,{persistence},internalChange,{mainPlayer}) {recovery.clear()}}
+     private val faults:PlaybackFaults by lazy {PlaybackFaults(serviceScope,runtime,provider,offline,events,queue)}
+-    private val sources:PlaybackSources by lazy {PlaybackSources(this,serviceScope,provider,offline,events,audio,queue,sabrHttp,::publishState)}
++    private val selectionGate = SelectedPlaybackGate()
++    private val sources:PlaybackSources by lazy {PlaybackSources(this,serviceScope,provider,offline,events,audio,queue,sabrHttp,::publishState,selectionGate,runtime.clocks)}
+     private var sleepDeadlineMs=0L
+     private var publishedState=""
+     /** Feature 14: the library Android Auto browses. */
+@@ -179,6 +180,7 @@ class MusicPlaybackService : MediaLibraryService() {
+     override fun onCreate() {
+         super.onCreate()
+         events.append("service_create")
++        StartupDiagnostics.point(StartupDiagnostics.Stage.ServiceCreate, StartupDiagnostics.Kind.Source)
+         serviceScope.launch(Dispatchers.IO) {logNewProcessExits(this@MusicPlaybackService,events)}
+         runCatching {
+             val callback=object:android.net.ConnectivityManager.NetworkCallback() {
+@@ -221,6 +223,7 @@ class MusicPlaybackService : MediaLibraryService() {
+                     .setAudioOffloadMode(androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED).build()).build()
+             setHandleAudioBecomingNoisy(true)
+             addAnalyticsListener(nerdStats)
++            addAnalyticsListener(StartupAudioListener())
+             audio.attach(this)
+             repeatMode = Player.REPEAT_MODE_OFF
+             addListener(object : Player.Listener {
+@@ -244,13 +247,15 @@ class MusicPlaybackService : MediaLibraryService() {
+                     if(playbackState==Player.STATE_ENDED) {plays.completed();encore.ended(EncoreEnded.FINISHED)
+                         if(sleepSongs.active) {sleepSongs.cancel();sleepTimer.close()}}
+                 }
+-                override fun onIsPlayingChanged(isPlaying:Boolean) {offline.playbackBusy=isPlaying || this@apply.playbackState==Player.STATE_BUFFERING;lastListenTick=android.os.SystemClock.elapsedRealtime()}
++                override fun onIsPlayingChanged(isPlaying:Boolean) {selectionGate.playing(this@apply.currentMediaItem?.entryId(),isPlaying);offline.playbackBusy=isPlaying || this@apply.playbackState==Player.STATE_BUFFERING;lastListenTick=android.os.SystemClock.elapsedRealtime()}
+                 override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+                     // Feature 15: the speed asked for is remembered for this kind of item. The crossfade's own small
+                     // corrections are made on its tail player, never here.
+                     speeds.remember(isMusic(this@apply.currentMediaItem),playbackParameters.speed)
+                 }
+                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
++                    selectionGate.selected(mediaItem?.entryId())
++                    sources.selected(mediaItem?.entryId())
+                     val wanted=speeds.forKind(isMusic(mediaItem))
+                     if(kotlin.math.abs(this@apply.playbackParameters.speed-wanted)>.001f) this@apply.setPlaybackSpeed(wanted)
+                     if(reason!=Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED || mediaItem!==queue.replacement) {
+@@ -271,6 +276,7 @@ class MusicPlaybackService : MediaLibraryService() {
+                     val causes = generateSequence(error as Throwable?) { it.cause }
+                         .take(5).joinToString(">") { it.javaClass.simpleName }
+                     events.append("player_error=${error.errorCodeName} causes=$causes")
++                    if (recoverNativeOutput(error)) return
+                     this@apply.currentMediaItem?.mediaId?.takeIf {it.startsWith("yt:")}?.removePrefix("yt:")?.let(provider::invalidateStream)
+                     generateSequence(error as Throwable?) {it.cause}.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.let {failure ->
+                         val uri=failure.dataSpec.uri
+@@ -386,9 +392,9 @@ class MusicPlaybackService : MediaLibraryService() {
+                     return queueCommand(replaces=!args.containsKey("enqueueNext") && !args.containsKey("replacePosition"),
+                         onSuperseded={java.io.File(cacheDir,name).delete()},prepare={
+                         withContext(queueDecoder) {val file=java.io.File(cacheDir,name)
+-                            try {PerfTrace.block("queue_io_decode") {if(file.length() in 1..MAX_SNAPSHOT_BYTES) decodePlaybackSnapshot(file.readText()) else null}}
++                            try {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueDecode, StartupDiagnostics.Kind.Source) { PerfTrace.block("queue_io_decode") {if(file.length() in 1..MAX_SNAPSHOT_BYTES) decodePlaybackSnapshot(file.readText()) else null}}}
+                             catch(_:Exception) {null} finally {file.delete()}}
+-                    }) {ticket,saved->PerfTrace.block("queue_main") {queue.playCatalogQueue(player,args,saved,ticket) {staleSession(args)}}}
++                    }) {ticket,saved->PerfTrace.block("queue_main") {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueApply, StartupDiagnostics.Kind.Source) {queue.playCatalogQueue(player,args,saved,ticket) {staleSession(args)}}}}
+                 }
+                 if (customCommand.customAction == PLAY_LOCAL_AUDIO) {
+                     if (checkSelfPermission(audioLibraryPermission()) !=
+@@ -530,6 +536,25 @@ class MusicPlaybackService : MediaLibraryService() {
+     }
+     private var networkCallback:android.net.ConnectivityManager.NetworkCallback?=null
+     /** Play was asked for while the selected entry is in a failed state. */
++    private var outputRecoveryEntry: String? = null
++    private fun recoverNativeOutput(error: androidx.media3.common.PlaybackException): Boolean {
++        if (error.errorCode != androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED &&
++            error.errorCode != androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED) return false
++        val player = mainPlayer ?: return false
++        val entry = player.currentMediaItem?.entryId()?.takeIf { it.isNotEmpty() } ?: return false
++        if (outputRecoveryEntry == entry) return false
++        outputRecoveryEntry = entry
++        serviceScope.launch {
++            if (mainPlayer !== player || player.currentMediaItem?.entryId() != entry || player.playerError !== error) return@launch
++            val index = player.currentMediaItemIndex
++            val position = player.currentPosition.coerceAtLeast(0)
++            val wants = player.playWhenReady
++            recovery.clear()
++            internally { audio.cancelBlend(); player.stop(); player.seekTo(index, position); player.prepare(); player.playWhenReady = wants }
++            events.append("audio_output_reprepare")
++        }
++        return true
++    }
+     private fun retryPlayback(player:Player) {
+         if(player.playbackState==Player.STATE_ENDED) player.seekToDefaultPosition()
+         player.play()
+diff --git a/app/src/main/java/com/musicglass/personal/OkHttpStreamDataSource.kt b/app/src/main/java/com/musicglass/personal/OkHttpStreamDataSource.kt
+index 7c4c5b23..2c049581 100644
+--- a/app/src/main/java/com/musicglass/personal/OkHttpStreamDataSource.kt
++++ b/app/src/main/java/com/musicglass/personal/OkHttpStreamDataSource.kt
+@@ -26,7 +26,7 @@ import okhttp3.Response
+  * the connection. One [client] is shared by every source so its pool lasts across songs.
+  */
+ @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+-internal class OkHttpStreamDataSource(private val client: OkHttpClient, private val defaults: Map<String, String>) :
++internal class OkHttpStreamDataSource(private val client: OkHttpClient, private val defaults: Map<String, String>, private val startupBudgetMs: Long? = null, private val fresh: () -> Boolean = { true }) :
+     BaseDataSource(true), HttpDataSource {
+     private val properties = HttpDataSource.RequestProperties()
+     private var spec: DataSpec? = null
+@@ -35,9 +35,12 @@ internal class OkHttpStreamDataSource(private val client: OkHttpClient, private
+     private var opened = false
+     private var bytesToRead = 0L
+     private var bytesRead = 0L
++    private var firstByte = false
++    private var call: okhttp3.Call? = null
+ 
+     override fun open(dataSpec: DataSpec): Long {
+-        spec = dataSpec; bytesRead = 0; bytesToRead = 0
++        if (!fresh()) throw StaleStartupStream()
++        spec = dataSpec; bytesRead = 0; bytesToRead = 0; firstByte = false
+         transferInitializing(dataSpec)
+         val request = Request.Builder().url(dataSpec.uri.toString()).apply {
+             // HttpURLConnection's agent unless the stream asked for its own, as before.
+@@ -48,7 +51,8 @@ internal class OkHttpStreamDataSource(private val client: OkHttpClient, private
+             val body = dataSpec.httpBody?.toRequestBody() ?: if (dataSpec.httpMethod == DataSpec.HTTP_METHOD_POST) ByteArray(0).toRequestBody() else null
+             method(dataSpec.httpMethodString, body)
+         }.build()
+-        val answer = try { client.newCall(request).execute() }
++        val requestCall = client.newCall(request).also { call = it }
++        val answer = try { startupBudgetMs?.let { FirstNetworkRead.run(requestCall, it) { requestCall.execute() } } ?: requestCall.execute() }
+             catch (error: IOException) { throw HttpDataSourceException.createForIOException(error, dataSpec, HttpDataSourceException.TYPE_OPEN) }
+         response = answer
+         stream = answer.body.byteStream()
+@@ -83,9 +87,15 @@ internal class OkHttpStreamDataSource(private val client: OkHttpClient, private
+             if (left == 0L) return C.RESULT_END_OF_INPUT
+             wanted = minOf(wanted.toLong(), left).toInt()
+         }
+-        val count = try { checkNotNull(stream).read(buffer, offset, wanted) }
+-            catch (error: IOException) { throw HttpDataSourceException.createForIOException(error, checkNotNull(spec), HttpDataSourceException.TYPE_READ) }
++        val count = try {
++            val input = checkNotNull(stream)
++            if (!firstByte && startupBudgetMs != null)
++                FirstNetworkRead.run(checkNotNull(call), startupBudgetMs) { input.read(buffer, offset, wanted) }
++            else input.read(buffer, offset, wanted)
++        }
++            catch (error: IOException) { if (error is StartupReadTimeout) { closeResponse(); client.connectionPool.evictAll() }; throw HttpDataSourceException.createForIOException(error, checkNotNull(spec), HttpDataSourceException.TYPE_READ) }
+         if (count == -1) return C.RESULT_END_OF_INPUT
++        if (!firstByte && count > 0) { firstByte = true; StartupDiagnostics.point(StartupDiagnostics.Stage.FirstByte, StartupDiagnostics.Kind.Media) }
+         bytesRead += count
+         bytesTransferred(count)
+         return count
+@@ -119,10 +129,10 @@ internal class OkHttpStreamDataSource(private val client: OkHttpClient, private
+         spec = null
+     }
+ 
+-    private fun closeResponse() { response?.close(); response = null; stream = null }
++    private fun closeResponse() { response?.close(); response = null; stream = null; call = null }
+ 
+     companion object {
+         /** The same limits as Media3's default HTTP source. */
+-        fun client(): OkHttpClient = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
++        fun client(): OkHttpClient = OkHttpClient.Builder().eventListenerFactory(StartupDiagnostics.httpEvents(StartupDiagnostics.Kind.Media)).connectionPool(okhttp3.ConnectionPool(5, 2, TimeUnit.MINUTES)).connectTimeout(2, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+     }
+ }
+diff --git a/app/src/main/java/com/musicglass/personal/OriginalAudioEngine.kt b/app/src/main/java/com/musicglass/personal/OriginalAudioEngine.kt
+index f88f325f..1cb54208 100644
+--- a/app/src/main/java/com/musicglass/personal/OriginalAudioEngine.kt
++++ b/app/src/main/java/com/musicglass/personal/OriginalAudioEngine.kt
+@@ -9,7 +9,7 @@ import kotlinx.io.readByteArray
+ 
+ /** Only YouTube player JSON is filtered. Search, accounts, media bytes and live endpoints pass through. */
+ internal object OriginalAudioEngine:HttpClientEngineFactory<OkHttpConfig> {
+-    override fun create(block:OkHttpConfig.()->Unit):HttpClientEngine = OriginalAudioTransport(OkHttp.create(block))
++    override fun create(block:OkHttpConfig.()->Unit):HttpClientEngine = OriginalAudioTransport(OkHttp.create { config { eventListenerFactory(StartupDiagnostics.httpEvents(StartupDiagnostics.Kind.Provider)); connectionPool(okhttp3.ConnectionPool(5, 2, java.util.concurrent.TimeUnit.MINUTES)); connectTimeout(2, java.util.concurrent.TimeUnit.SECONDS); readTimeout(8, java.util.concurrent.TimeUnit.SECONDS) }; block() })
+ }
+ @OptIn(io.ktor.utils.io.InternalAPI::class)
+ internal class OriginalAudioTransport(private val delegate:HttpClientEngine):HttpClientEngineBase("riff-original-audio") {
+diff --git a/app/src/main/java/com/musicglass/personal/PlaybackFaults.kt b/app/src/main/java/com/musicglass/personal/PlaybackFaults.kt
+index 3d716c93..b5355bb1 100644
+--- a/app/src/main/java/com/musicglass/personal/PlaybackFaults.kt
++++ b/app/src/main/java/com/musicglass/personal/PlaybackFaults.kt
+@@ -29,7 +29,7 @@ internal class PlaybackFaults(private val scope: CoroutineScope, private val run
+         val retryAfter = http?.headerFields?.entries?.firstOrNull { it.key.equals("Retry-After", true) }?.value?.firstOrNull()?.trim()?.toLongOrNull()?.times(1000)
+         if (source(item) == FaultSource.Download) noteDownloadFault(item, errorCodeName, causes.any { it is EOFException })
+         return classifyFault(errorCodeName, causes, source(item), runtime.networkConditions().validated,
+-            provider.sessionState == SessionState.Expired, http?.responseCode, retryAfter,
++            provider.sessionState == SessionState.Expired, http?.responseCode ?: if (causes.any { it is StaleStartupStream }) 410 else null, retryAfter,
+             queue.streamFor(item)?.profileId ?: item.mediaMetadata.extras?.getString("profileId"))
+     }
+     /**
+diff --git a/app/src/main/java/com/musicglass/personal/PlaybackGateway.kt b/app/src/main/java/com/musicglass/personal/PlaybackGateway.kt
+index 991a75a8..fc4257ae 100644
+--- a/app/src/main/java/com/musicglass/personal/PlaybackGateway.kt
++++ b/app/src/main/java/com/musicglass/personal/PlaybackGateway.kt
+@@ -247,6 +247,7 @@ internal class MusicPlaybackGateway(context: Context,
+         if (updated.copy(positionMs = state.positionMs) != state) state = updated
+     }
+     override fun toggle() = withPlayer {
++        StartupDiagnostics.request()
+         PerfTrace.began("play_toggle")
+         if(state.embedded) {
+             val control=embeddedControl
+@@ -364,12 +365,12 @@ internal class MusicPlaybackGateway(context: Context,
+         catalogScope.launch {
+             val file=java.io.File(appContext.cacheDir,"queue-request-${java.util.UUID.randomUUID()}.json")
+             try {
+-                kotlinx.coroutines.withContext(requestLane) { PerfTrace.block("queue_io_encode") {
++                kotlinx.coroutines.withContext(requestLane) { StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueEncode, StartupDiagnostics.Kind.Ui) { PerfTrace.block("queue_io_encode") {
+                     val items=tracks.map {t->SavedQueueItem("yt:${t.videoId}",t.title.take(180),t.artist.take(180),t.artworkUrl,t.album.take(180),t.artistId,t.albumId,t.isLive,music=t.isMusic)}
+                     // Checked before anything is sent: the service refuses a larger request.
+                     val payload=encodePlaybackSnapshotBounded(PlaybackSnapshot(items,index,0,shuffle,collectionTitle=title.take(180)))?:return@block false
+                     file.writeText(payload);true
+-                } }.let {fits->if(!fits) {commandError=PlaybackFailure(PlaybackFailureKind.CollectionTooLarge);refresh();return@launch}}
++                } } }.let {fits->if(!fits) {commandError=PlaybackFailure(PlaybackFailureKind.CollectionTooLarge);refresh();return@launch}}
+                 if(generation!=replaceSequence) {file.delete();return@launch}
+                 // Pause pressed while the queue was being prepared: load it, but do not start it.
+                 val play=if(transportSequence!=pressed) autoplay && transportPlay else autoplay
+@@ -402,7 +403,7 @@ internal class MusicPlaybackGateway(context: Context,
+         val args = Bundle().apply {
+             putString("url", stream.url)
+             putString("mimeType", stream.mimeType)
+-            putInt("itag",stream.itag);putInt("bitrate",stream.bitrate)
++            putInt("itag",stream.itag);putInt("bitrate",stream.bitrate);putLong("expiresAtMs",stream.expiresAtMs);putLong("resolvedAtElapsedMs",stream.resolvedAtElapsedMs)
+             putString("profileId",stream.profileId);putBoolean("includesVideo",stream.includesVideo)
+             putString("streamVideoId",stream.sourceVideoId);putString("videoUrl",stream.videoUrl);putString("videoMimeType",stream.videoMimeType)
+             stream.sabrVideoBootstrap?.let {putString("sabrVideoKey",SabrPlaybackRegistry.register(it))}
+diff --git a/app/src/main/java/com/musicglass/personal/PlaybackSources.kt b/app/src/main/java/com/musicglass/personal/PlaybackSources.kt
+index 7e4c63b7..d2348756 100644
+--- a/app/src/main/java/com/musicglass/personal/PlaybackSources.kt
++++ b/app/src/main/java/com/musicglass/personal/PlaybackSources.kt
+@@ -30,9 +30,11 @@ import java.util.concurrent.ConcurrentHashMap
+ internal class PlaybackSources(private val context: Context, private val scope: CoroutineScope, private val provider: YouTubeMusicProvider,
+     private val offline: OfflineMusicStore, private val events: PlaybackEventLog, private val audio: AudioTransitionCoordinator,
+     private val queue: QueueCoordinator, private val sabrHttp: HttpClient, private val resolvingChanged: () -> Unit,
+-    private val defaults: DefaultMediaSourceFactory = DefaultMediaSourceFactory(context)) : MediaSource.Factory by defaults {
++    private val selection: SelectedPlaybackGate, private val clocks: AppClocks, private val defaults: DefaultMediaSourceFactory = DefaultMediaSourceFactory(context)) : MediaSource.Factory by defaults {
+     /** Entries whose stream is being looked up now. Written from the playback thread. */
+     private val resolving = ConcurrentHashMap.newKeySet<String>()
++    @Volatile private var selectedForDiagnostics: String? = null
++    fun selected(entry: String?) { selectedForDiagnostics = entry }
+     fun isResolving(entry: String) = entry in resolving
+     /** The last entries looked up, numbered in the order first seen, so the log can tell a repeat from a new one. */
+     private val lookups = LinkedHashMap<String, Int>()
+@@ -72,6 +74,13 @@ internal class PlaybackSources(private val context: Context, private val scope:
+     }
+ 
+     override fun createMediaSource(item: MediaItem): MediaSource {
++        if (item.mediaId.startsWith("yt:") && item.mediaMetadata.extras?.getBoolean("live") != true &&
++            item.localConfiguration?.uri?.scheme in setOf("https", "sabr")) {
++            val known = queue.streamFor(item)
++            if (known != null && known.resolvedAtElapsedMs >= 0 &&
++                clocks.monotonicMillis() - known.resolvedAtElapsedMs > STARTUP_STREAM_CACHE_AGE_MS)
++                return createMediaSource(queue.catalogItem(queue.trackFromItem(item), queue.keepEntry(item)))
++        }
+         if (item.localConfiguration?.uri?.scheme == "catalog") {
+             return DeferredProviderSource(item) {
+                 // Only the selected entry and the one the player preloads reach this point; the rest of the queue is not looked up.
+@@ -95,8 +104,9 @@ internal class PlaybackSources(private val context: Context, private val scope:
+                         return@DeferredProviderSource createMediaSource(resolved)
+                     }
+                     queue.servedFromDownload(entry, false)
++                    StartupDiagnostics.await(StartupDiagnostics.Stage.SourceGate, StartupDiagnostics.Kind.Source) { selection.awaitTurn(entry) }
+                     val start = android.os.SystemClock.elapsedRealtime()
+-                    val stream = withinLookupDeadline(if (track.isLive) 60_000L else 30_000L) { provider.resolve(track.videoId, track.isLive, video = track.isLive) }.getOrThrow()
++                    val stream = StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, if (entry == selectedForDiagnostics) StartupDiagnostics.Kind.Source else StartupDiagnostics.Kind.Preload) { withinLookupDeadline(if (track.isLive) 60_000L else 30_000L) { provider.resolve(track.videoId, track.isLive, video = track.isLive) }.getOrThrow() }
+                     events.append("selected_stream_ready ms=${android.os.SystemClock.elapsedRealtime() - start}")
+                     queue.remember(item, stream)
+                     audio.learnLoudness(item, stream.loudnessDb)
+@@ -117,7 +127,11 @@ internal class PlaybackSources(private val context: Context, private val scope:
+         }
+         val headers = queue.headersFor(item.localConfiguration?.uri.toString())
+         val source = DataSource.Factory {
+-            ProviderMediaDataSource(OkHttpStreamDataSource(streamHttp, headers),
++            ProviderMediaDataSource(OkHttpStreamDataSource(streamHttp, headers,
++                startupBudgetMs = if (item.localConfiguration?.uri?.scheme == "https" &&
++                    item.mediaMetadata.extras?.getBoolean("live") != true &&
++                    item.mediaMetadata.extras?.getBoolean("video") != true) 2_000 else null,
++                fresh = { queue.streamFor(item)?.expiresAtMs?.let { it <= 0 || it > clocks.wallTimeMillis() } ?: true }),
+                 sabrHttp, findBootstrap = { key -> queue.sabrSelection(key) }, onSabrResponse = { response ->
+                     if (response.requestNumber == 0 || response.failureCategory != null)
+                         events.append("sabr_response http=${response.httpStatus ?: 0} failure=${response.failureCategory ?: "none"} init=${response.initializationReceived} media=${response.selectedMediaBytes}")
+@@ -127,7 +141,7 @@ internal class PlaybackSources(private val context: Context, private val scope:
+         val dataSource = if (item.localConfiguration?.uri?.scheme in setOf("https", "sabr") && item.mediaMetadata.extras?.getBoolean("live") != true && item.mediaMetadata.extras?.getBoolean("video") != true)
+             MusicDiskCache.audioFactory(context, default)
+             else default
+-        return DefaultMediaSourceFactory(dataSource).createMediaSource(item)
++        return DefaultMediaSourceFactory(dataSource).setLoadErrorHandlingPolicy(StartupLoadErrorPolicy()).createMediaSource(item)
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/musicglass/personal/ProviderSessionManager.kt b/app/src/main/java/com/musicglass/personal/ProviderSessionManager.kt
+index 1eb8f9a3..0b8070b4 100644
+--- a/app/src/main/java/com/musicglass/personal/ProviderSessionManager.kt
++++ b/app/src/main/java/com/musicglass/personal/ProviderSessionManager.kt
+@@ -120,7 +120,7 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
+     internal val http: HttpClient = HttpClient(providerEngine) {
+         install(ContentNegotiation) { json(json) }
+         install(HttpTimeout) {
+-            connectTimeoutMillis = 12_000
++            connectTimeoutMillis = 2_000
+             requestTimeoutMillis = 30_000
+         }
+         install(cookieRotationPlugin(enabled = { signedIn && !simulatedExpiry && !detached }, persist = ::persistRotatedCookies))
+diff --git a/app/src/main/java/com/musicglass/personal/ProviderStreamResolver.kt b/app/src/main/java/com/musicglass/personal/ProviderStreamResolver.kt
+index 0903757d..38714f03 100644
+--- a/app/src/main/java/com/musicglass/personal/ProviderStreamResolver.kt
++++ b/app/src/main/java/com/musicglass/personal/ProviderStreamResolver.kt
+@@ -94,7 +94,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
+         cipherService = unusedInProcessCipher,
+         innerTube = innerTube,
+         tokenProvider = streamTokens,
+-        logger = { event -> streamStageEvent(event)?.let(playbackEvents::append) },
++        logger = { event -> streamStageEvent(event)?.let(playbackEvents::append); StartupDiagnostics.extractorStep(event) },
+     )
+     // When the streams were last made ready (at start and by warmUp); declared before init, which sets it.
+     private val warmLock=Any()
+@@ -104,8 +104,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
+         cipherIsolated=runCatching {dependencies.installSolverBridge(extractor,remoteCipher)}
+             .onFailure {playbackEvents.append("solver_bridge_unavailable ${it.javaClass.simpleName}")}.isSuccess
+         if (cipherIsolated && dependencies.startProviderBackgroundWork) {
+-            warmedAtMs=dependencies.clocks.monotonicMillis()
+-            runtimeScope.launch {dependencies.wait(2000);prewarm("start")}
++            warming=runtimeScope.launch {prewarm("start")}
+         }
+         session.onReset { synchronized(cacheLock) {streamCache.clear();streamFlights.values.forEach {it.cancel()};streamFlights.clear()} }
+     }
+@@ -121,7 +120,6 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
+         synchronized(warmLock) {
+             val now=dependencies.clocks.monotonicMillis()
+             if(warming?.isActive==true || !streamRewarmDue(warmedAtMs,now)) return
+-            warmedAtMs=now
+             warming=runtimeScope.launch {prewarm("foreground")}
+         }
+     }
+@@ -133,7 +131,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
+         playbackEvents.append("stream_prewarm_player ms=${dependencies.clocks.monotonicMillis()-second} phase=${if(early) "early" else "late"}")
+     }
+ 
+-    private suspend fun prewarm(reason:String) {
++    private suspend fun prewarm(reason:String) = StartupDiagnostics.await(StartupDiagnostics.Stage.Warmup, StartupDiagnostics.Kind.Provider) {
+         val started=dependencies.clocks.monotonicMillis()
+         suspendCatching {
+             val premiumHigh=premiumConfirmed() && chosenQuality(false)==AudioQuality.HIGH
+@@ -149,7 +147,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
+             laterPlayerToPreload(early,secondPlayerToPreload(session.signedIn,premiumHigh,configPlayers[false],configPlayers[true]))
+                 ?.let {preloadSecondPlayer(it,early=false)}
+         }.fold(
+-            onSuccess={playbackEvents.append("stream_prewarm reason=$reason ms=${dependencies.clocks.monotonicMillis()-started}")},
++            onSuccess={synchronized(warmLock) {warmedAtMs=dependencies.clocks.monotonicMillis()};playbackEvents.append("stream_prewarm reason=$reason ms=${dependencies.clocks.monotonicMillis()-started}")},
+             onFailure={playbackEvents.append("stream_prewarm_failed reason=$reason type=${it::class.simpleName}")})
+     }
+ 
+@@ -163,7 +161,8 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
+         val flight=synchronized(cacheLock) {
+             val revision=streamRevision
+             val key="$authRevision:$videoId:$live:$video:$download:$quality:$revision"
+-            streamCache[key]?.takeIf { reusableStream(it.expiresAtMs,dependencies.clocks.wallTimeMillis(),live) }?.let {return Result.success(it)}
++            StartupDiagnostics.point(StartupDiagnostics.Stage.UrlCache, StartupDiagnostics.Kind.Provider, streamCache[key]?.let { it.expiresAtMs - dependencies.clocks.wallTimeMillis() } ?: -1L)
++            streamCache[key]?.takeIf { !live && startupStreamReusable(it,dependencies.clocks.wallTimeMillis(),dependencies.clocks.monotonicMillis()) }?.let {return Result.success(it)}
+             streamFlights[key] ?: runtimeScope.async {
+                 val result=withinLookupDeadline(60_000) {
+                     try {resolveFresh(videoId,live,emptySet(),video,download,quality)}
+@@ -177,7 +176,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
+                 result
+             }.also {job->streamFlights[key]=job;job.invokeOnCompletion {synchronized(cacheLock) {if(streamFlights[key]===job) streamFlights.remove(key)}}}
+         }
+-        return flight.await()
++        return StartupDiagnostics.await(StartupDiagnostics.Stage.FlightWait, StartupDiagnostics.Kind.Provider) { flight.await() }
+     }
+     /** Drops the minted attestation so the next stream mints a fresh one (it can go stale after a network change). */
+     suspend fun invalidateAttestation() {
+@@ -188,7 +187,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
+     fun invalidateStream(videoId:String) {synchronized(cacheLock) {streamCache.keys.filter {it.contains(":$videoId:")}.forEach {streamCache.remove(it)}}}
+     private suspend fun resolveFresh(videoId: String, live: Boolean, excludedProfiles: Set<String>, video:Boolean,download:Boolean,quality:AudioQuality): Result<ProviderStream> {
+         val request=StreamRequest(videoId,live,excludedProfiles,video,download,quality)
+-        return dependencies.resolver?.resolve(request) ?: resolveUsingExtractor(request)
++        return StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, StartupDiagnostics.Kind.Provider) { dependencies.resolver?.resolve(request) ?: resolveUsingExtractor(request) }.map { if (it.resolvedAtElapsedMs < 0) it.copy(resolvedAtElapsedMs = dependencies.clocks.monotonicMillis()) else it }
+     }
+     private suspend fun resolveUsingExtractor(request:StreamRequest):Result<ProviderStream> = withContext(dependencies.dispatchers.io) {
+         val (videoId,live,excludedProfiles,video,download,quality)=request
+@@ -248,7 +247,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
+                 stream.itag,stream.bitrate?:0,stream.contentLengthBytes,maxOf((stream.mediaMetadata?.durationSeconds?:0)*1000,stream.sabrBootstrap?.durationMs?:0),
+                 minOf(stream.expiresAt?.toEpochMilliseconds()?:Long.MAX_VALUE,dependencies.clocks.wallTimeMillis()+20*60_000),
+                 stream.requireBoundedRange || stream.useRangeChunks,video || live,stream.mediaMetadata?.title.orEmpty(),stream.mediaMetadata?.author.orEmpty(),stream.mediaMetadata?.channelId,
+-                validLoudnessDb(stream.loudnessDb)))
++                validLoudnessDb(stream.loudnessDb),dependencies.clocks.monotonicMillis()))
+         } catch (error: CancellationException) {
+             throw error
+         } catch (error: StreamResolveException) {
+diff --git a/app/src/main/java/com/musicglass/personal/QueueCoordinator.kt b/app/src/main/java/com/musicglass/personal/QueueCoordinator.kt
+index 1643c8e9..89659f3f 100644
+--- a/app/src/main/java/com/musicglass/personal/QueueCoordinator.kt
++++ b/app/src/main/java/com/musicglass/personal/QueueCoordinator.kt
+@@ -59,7 +59,7 @@ internal fun providerStreamRequest(args: Bundle): ProviderStreamRequest? {
+     if (videoBootstrap != null && (videoBootstrap.videoId != streamVideoId || runCatching { requireAllowedSabrUrl(videoBootstrap.serverAbrStreamingUrl) }.isFailure)) return null
+     if (videoUrl != null && videoBootstrap == null && !providerMediaHost(Uri.parse(videoUrl))) return null
+     return ProviderStreamRequest(track, ProviderStream(url, headers, args.getString("mimeType"), bootstrap, args.getString("profileId"), videoUrl, args.getString("videoMimeType"), videoBootstrap, sourceVideoId = streamVideoId,
+-        itag = args.getInt("itag"), bitrate = args.getInt("bitrate"), includesVideo = args.getBoolean("includesVideo")))
++        itag = args.getInt("itag"), bitrate = args.getInt("bitrate"), includesVideo = args.getBoolean("includesVideo"), expiresAtMs = args.getLong("expiresAtMs"), resolvedAtElapsedMs = args.getLong("resolvedAtElapsedMs", -1L)))
+ }
+ 
+ /**
+diff --git a/app/src/main/java/com/musicglass/personal/RemoteCipherClient.kt b/app/src/main/java/com/musicglass/personal/RemoteCipherClient.kt
+index 62631921..6ec9a1c6 100644
+--- a/app/src/main/java/com/musicglass/personal/RemoteCipherClient.kt
++++ b/app/src/main/java/com/musicglass/personal/RemoteCipherClient.kt
+@@ -38,6 +38,7 @@ internal class RemoteCipherClient(context: Context, private val onEvent: (String
+     @Volatile private var binder: IBinder? = null
+     private var connection: ServiceConnection? = null
+     private var idleJob: Job? = null
++    private val use = SolverUse()
+     private var bindGeneration = 0L
+ 
+     override suspend fun initialize() { call(SolverProtocol.INITIALIZE) {} }
+@@ -64,11 +65,14 @@ internal class RemoteCipherClient(context: Context, private val onEvent: (String
+         try { callOnce(code, write) } catch (e: SolverUnavailableException) { unavailableCount++; throw e }
+ 
+     private suspend fun callOnce(code: Int, write: (Parcel) -> Unit): String? = withContext(Dispatchers.IO) {
++        use.begin()
++        synchronized(this@RemoteCipherClient) { idleJob?.cancel(); idleJob = null }
++        try {
+         var lost: DeadObjectException? = null
+         repeat(2) { attempt ->
+-            val target = connect()
++            val target = StartupDiagnostics.await(StartupDiagnostics.Stage.SolverBind, StartupDiagnostics.Kind.Solver) { connect() }
+             try {
+-                return@withContext transact(target, code, write).also { scheduleIdleUnbind() }
++                return@withContext StartupDiagnostics.measure(StartupDiagnostics.Stage.SolverRpc, StartupDiagnostics.Kind.Solver) { transact(target, code, write) }
+             } catch (died: DeadObjectException) {
+                 // Retry once on a fresh process; the death itself is counted in connect()/onSolverDeath().
+                 onEvent("solver_call_lost code=${code - SolverProtocol.INITIALIZE} attempt=$attempt")
+@@ -79,6 +83,7 @@ internal class RemoteCipherClient(context: Context, private val onEvent: (String
+             }
+         }
+         throw SolverUnavailableException("Solver process died during the request", lost)
++        } finally { use.end()?.let(::scheduleIdleUnbind) }
+     }
+ 
+     /**
+@@ -156,11 +161,12 @@ internal class RemoteCipherClient(context: Context, private val onEvent: (String
+ 
+     private fun recordDeath() { health.recordDeath(); onEvent("solver_died") }
+ 
+-    @Synchronized private fun scheduleIdleUnbind() {
++    @Synchronized private fun scheduleIdleUnbind(ticket: Long) {
+         idleJob?.cancel()
+         idleJob = scope.launch {
+             delay(idleMs)
+-            connectLock.withLock { synchronized(this@RemoteCipherClient) { binder = null }; unbindLocked(); onEvent("solver_idle_release") }
++            StartupDiagnostics.point(StartupDiagnostics.Stage.SolverIdle, StartupDiagnostics.Kind.Solver)
++            connectLock.withLock { if (!use.mayRelease(ticket)) return@withLock; synchronized(this@RemoteCipherClient) { binder = null }; unbindLocked(); onEvent("solver_idle_release") }
+         }
+     }
+ 
+diff --git a/app/src/main/java/com/musicglass/personal/RiffApp.kt b/app/src/main/java/com/musicglass/personal/RiffApp.kt
+index d09315f0..6defe333 100644
+--- a/app/src/main/java/com/musicglass/personal/RiffApp.kt
++++ b/app/src/main/java/com/musicglass/personal/RiffApp.kt
+@@ -217,7 +217,7 @@ internal fun RiffApp() {
+     DisposableEffect(lifecycleOwner, player) {
+         val observer = LifecycleEventObserver { _, event ->
+             if (event == Lifecycle.Event.ON_STOP) player.stopped(model.sheet.isNotEmpty())
+-            if (event == Lifecycle.Event.ON_START) provider.warmStreams()
++            if (event == Lifecycle.Event.ON_START) { StartupDiagnostics.point(StartupDiagnostics.Stage.Foreground, StartupDiagnostics.Kind.Ui); provider.warmStreams() }
+         }
+         lifecycleOwner.lifecycle.addObserver(observer)
+         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+diff --git a/app/src/main/java/com/musicglass/personal/ScreenParts.kt b/app/src/main/java/com/musicglass/personal/ScreenParts.kt
+index 9a3ca805..5a7e1ee5 100644
+--- a/app/src/main/java/com/musicglass/personal/ScreenParts.kt
++++ b/app/src/main/java/com/musicglass/personal/ScreenParts.kt
+@@ -94,6 +94,7 @@ internal fun Modifier.blockTouchesBelow(): Modifier = pointerInput(Unit) {
+ 
+ internal suspend fun playRealTrack(provider: YouTubeMusicProvider, playback: PlaybackGateway,
+     track: ProviderTrack, onNotice: (String) -> Unit,video:Boolean=false) {
++    StartupDiagnostics.request()
+     SongTaps.tapped("yt:${track.videoId}")
+     if(!video && !track.isLive) {playback.playSong(track);return}
+     val revision = provider.authRevision
+diff --git a/app/src/main/java/com/musicglass/personal/SelectedPlaybackGate.kt b/app/src/main/java/com/musicglass/personal/SelectedPlaybackGate.kt
+new file mode 100644
+index 00000000..398041c9
+--- /dev/null
++++ b/app/src/main/java/com/musicglass/personal/SelectedPlaybackGate.kt
+@@ -0,0 +1,16 @@
++package com.musicglass.personal
++
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.flow.update
++
++/** Only network resolution is held; local media may preload freely. Released source coroutines cancel their wait. */
++internal class SelectedPlaybackGate {
++    private data class State(val entry: String? = null, val playing: Boolean = false)
++    private val state = MutableStateFlow(State())
++    fun selected(entry: String?) { state.update { if (it.entry == entry) it else State(entry) } }
++    fun playing(entry: String?, playing: Boolean) { state.update { State(entry, playing) } }
++    suspend fun awaitTurn(entry: String) {
++        state.first { it.entry == entry || it.entry != null && it.playing }
++    }
++}
+diff --git a/app/src/main/java/com/musicglass/personal/SolverService.kt b/app/src/main/java/com/musicglass/personal/SolverService.kt
+index 91d7e93d..3ee9f1c8 100644
+--- a/app/src/main/java/com/musicglass/personal/SolverService.kt
++++ b/app/src/main/java/com/musicglass/personal/SolverService.kt
+@@ -29,7 +29,7 @@ class SolverService : Service() {
+     private val http by lazy {
+         HttpClient(OriginalAudioEngine) {
+             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; encodeDefaults = true }) }
+-            install(HttpTimeout) { connectTimeoutMillis = 12_000; requestTimeoutMillis = 30_000 }
++            install(HttpTimeout) { connectTimeoutMillis = 2_000; requestTimeoutMillis = 30_000 }
+         }
+     }
+ 
+@@ -37,7 +37,7 @@ class SolverService : Service() {
+     private val steps by lazy { PlaybackEventLog(this, PlaybackEventLog.SOLVER_FILE) }
+     private val cipher by lazy {
+         YouTubeCipherService(http, RemotePlayerConfigStore(http, AppPlayerConfigRepository(this, "player_config_solver")),
+-            logger = { event -> cipherStepEvent(event.message)?.let(steps::append) })
++            logger = { event -> cipherStepEvent(event.message)?.let(steps::append); StartupDiagnostics.cipherStep(event.message) })
+     }
+ 
+     // The prepared player script survives this process, so a solver started again does not prepare it again.
+@@ -53,11 +53,12 @@ class SolverService : Service() {
+             if (code < SolverProtocol.INITIALIZE || code > SolverProtocol.PROCESS_N) return super.onTransact(code, data, reply, flags)
+             if (Binder.getCallingUid() != Process.myUid()) return false
+             data.enforceInterface(SolverProtocol.DESCRIPTOR)
++            StartupDiagnostics.point(StartupDiagnostics.Stage.SolverReceived, StartupDiagnostics.Kind.Solver)
+             // Compute fully before writing, so a failure never leaves a half-written reply.
+             val result: Result<String?> = runCatching {
+                 cacheInstalled
+                 // Q18-098: a song's lookup goes ahead of preloads that have not entered the library yet.
+-                val work = { runBlocking {
++                val work = { StartupDiagnostics.measure(StartupDiagnostics.Stage.CipherCall, StartupDiagnostics.Kind.Solver) { runBlocking {
+                     when (code) {
+                         SolverProtocol.INITIALIZE -> { cipher.initialize(); null }
+                         SolverProtocol.PRELOAD -> { cipher.preloadPlayerCode(checkNotNull(data.readString())); null }
+@@ -69,7 +70,7 @@ class SolverService : Service() {
+                         }
+                         else -> cipher.processNParameter(checkNotNull(data.readString()), checkNotNull(data.readString()))
+                     }
+-                } }
++                } } }
+                 when (code) {
+                     SolverProtocol.PRELOAD, SolverProtocol.PREWARM -> gate.background({ steps.append("solver_preload_yielded ms=$it") }, work)
+                     SolverProtocol.PROCESS_FORMATS, SolverProtocol.PROCESS_N -> gate.lookup(work)
+diff --git a/app/src/main/java/com/musicglass/personal/SolverUse.kt b/app/src/main/java/com/musicglass/personal/SolverUse.kt
+new file mode 100644
+index 00000000..fe23ccce
+--- /dev/null
++++ b/app/src/main/java/com/musicglass/personal/SolverUse.kt
+@@ -0,0 +1,10 @@
++package com.musicglass.personal
++
++/** An idle timer may release only the generation in which all calls completed. */
++internal class SolverUse {
++    private var active = 0
++    private var generation = 0L
++    @Synchronized fun begin() { active++; generation++ }
++    @Synchronized fun end(): Long? { check(active > 0); active--; return generation.takeIf { active == 0 } }
++    @Synchronized fun mayRelease(ticket: Long): Boolean = active == 0 && generation == ticket
++}
+diff --git a/app/src/main/java/com/musicglass/personal/StartupDiagnostics.kt b/app/src/main/java/com/musicglass/personal/StartupDiagnostics.kt
+new file mode 100644
+index 00000000..f856165e
+--- /dev/null
++++ b/app/src/main/java/com/musicglass/personal/StartupDiagnostics.kt
+@@ -0,0 +1,130 @@
++package com.musicglass.personal
++
++import android.os.SystemClock
++import android.util.Log
++import androidx.media3.exoplayer.analytics.AnalyticsListener
++import kotlinx.coroutines.sync.Mutex
++import okhttp3.*
++import java.io.IOException
++import java.net.InetAddress
++import java.net.InetSocketAddress
++import java.net.Proxy
++import java.util.concurrent.atomic.AtomicLong
++
++/** Diagnostic-only: no URL, media id, cookies, exception messages or user metadata. */
++internal object StartupDiagnostics {
++    @Volatile var enabled = true
++    private val ids = AtomicLong()
++    @Volatile private var request = 0L
++    enum class Kind { Ui, Source, Preload, Provider, Session, Catalog, Player, Config, Token, Solver, Media, Audio }
++    enum class Stage {
++        Tap, Foreground, ServiceCreate, QueueEncode, QueueDecode, QueueApply, Resolve, FlightWait, Warmup,
++        TokenWatch, TokenInterpreter, TokenBrowser, TokenIntegrity, TokenMinter, TokenReady, TokenLifetime, UrlCache, SolverIdle, RequestHeaders, ResponseHeadersStart,
++        TokenLock, TokenWork, Javascript, WebviewLoad, SolverBind, SolverRpc,
++        SolverReceived, CipherCall, SourceGate, HttpCall, DnsStart, DnsEnd,
++        ConnectStart, ConnectEnd, TlsStart, TlsEnd, Acquired, Headers,
++        ConnectionReleased, HttpFailed, FirstByte, Decoder, AudioAdvancing,
++        Playing, Suppressed, AudioSinkError, ExtractorConfig, ExtractorPlayers,
++        ExtractorCipher, ExtractorWarm, EjsEvaluate, CipherStart, CipherDone
++    }
++    fun request() { request = ids.incrementAndGet(); point(Stage.Tap, Kind.Ui, System.currentTimeMillis()) }
++    class Span internal constructor(val stage: Stage, val kind: Kind) {
++        private val parent = request
++        private val id = ids.incrementAndGet()
++        private val began = SystemClock.elapsedRealtimeNanos()
++        init { emit("begin", began, 0, true) }
++        private fun emit(phase: String, at: Long, count: Long, ok: Boolean) {
++            if (!enabled) return
++            val ms = java.lang.String.format(java.util.Locale.ROOT, "%.3f", (at - began) / 1_000_000.0)
++            val line = "startup index=$parent lookup=$id stage=${stage.name.lowercase()} kind=${kind.name.lowercase()} phase=$phase at=${at / 1000} ms=$ms count=$count result=${if (ok) "ok" else "failed"}"
++            Log.i("RiffStartup", DiagnosticEvent.parse(line).text)
++        }
++        fun mark(stage: Stage, count: Long = 0) {
++            if (!enabled) return
++            val at = SystemClock.elapsedRealtimeNanos()
++            Log.i("RiffStartup", DiagnosticEvent.parse("startup index=$parent lookup=$id stage=${stage.name.lowercase()} kind=${kind.name.lowercase()} phase=mark at=${at / 1000} count=$count").text)
++        }
++        fun finish(ok: Boolean = true) = emit("end", SystemClock.elapsedRealtimeNanos(), 0, ok)
++    }
++    fun begin(stage: Stage, kind: Kind) = Span(stage, kind)
++    fun point(stage: Stage, kind: Kind, count: Long = 0) = begin(stage, kind).let { it.mark(stage, count); it.finish() }
++    fun <T> measure(stage: Stage, kind: Kind, block: () -> T): T {
++        val span = begin(stage, kind)
++        var ok = false
++        try { return block().also { ok = true } } finally { span.finish(ok) }
++    }
++    suspend fun <T> await(stage: Stage, kind: Kind, block: suspend () -> T): T {
++        val span = begin(stage, kind)
++        var ok = false
++        try { return block().also { ok = true } } finally { span.finish(ok) }
++    }
++    suspend fun <T> locked(mutex: Mutex, stage: Stage, kind: Kind, block: suspend () -> T): T {
++        await(stage, kind) { mutex.lock() }
++        try { return block() } finally { mutex.unlock() }
++    }
++    private fun httpKind(call: Call, fallback: Kind): Kind {
++        if (fallback == Kind.Media) return fallback
++        val path = call.request().url.encodedPath
++        return when {
++            path.endsWith("/account_menu") -> Kind.Session
++            path.endsWith("/player") -> Kind.Player
++            path.endsWith("/browse") || path.endsWith("/search") -> Kind.Catalog
++            path == "/watch" || path.startsWith("/s/player/") -> Kind.Config
++            path == "/api/jnn/v1/GenerateIT" -> Kind.Token
++            else -> fallback
++        }
++    }
++    fun httpEvents(kind: Kind) = EventListener.Factory { call ->
++        object : EventListener() {
++            private val span = begin(Stage.HttpCall, httpKind(call, kind))
++            private var connected = false
++            override fun dnsStart(call: Call, domainName: String) = span.mark(Stage.DnsStart)
++            override fun dnsEnd(call: Call, domainName: String, inetAddressList: List<InetAddress>) = span.mark(Stage.DnsEnd)
++            override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) = span.mark(Stage.ConnectStart)
++            override fun secureConnectStart(call: Call) = span.mark(Stage.TlsStart)
++            override fun secureConnectEnd(call: Call, handshake: Handshake?) = span.mark(Stage.TlsEnd)
++            override fun connectEnd(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy, protocol: Protocol?) { connected = true; span.mark(Stage.ConnectEnd) }
++            // count=0: pooled/shared connection; count=1: a connect completed during this call.
++            override fun connectionAcquired(call: Call, connection: Connection) = span.mark(Stage.Acquired, if (connected) 1 else 0)
++            override fun requestHeadersEnd(call: Call, request: Request) = span.mark(Stage.RequestHeaders)
++            override fun responseHeadersStart(call: Call) = span.mark(Stage.ResponseHeadersStart)
++            override fun responseHeadersEnd(call: Call, response: Response) = span.mark(Stage.Headers, response.code.toLong())
++            override fun connectionReleased(call: Call, connection: Connection) = span.mark(Stage.ConnectionReleased)
++            override fun callEnd(call: Call) = span.finish()
++            override fun callFailed(call: Call, ioe: IOException) { span.mark(Stage.HttpFailed); span.finish(false) }
++        }
++    }
++    fun extractorStep(event: com.metrolist.innertubex.InnerTubeLogEvent) {
++        val stage = when (event.message) {
++            "embedded config ready", "watch page config ready" -> Stage.ExtractorConfig
++            "player responses received" -> Stage.ExtractorPlayers
++            "cipher processing completed", "cipher fallback completed" -> Stage.ExtractorCipher
++            "prewarm completed" -> Stage.ExtractorWarm
++            else -> return
++        }
++        point(stage, Kind.Provider, event.details["elapsedMs"]?.toLongOrNull() ?: 0)
++    }
++    fun cipherStep(message: String) {
++        val stage = when {
++            message.startsWith("processFormats start ") -> Stage.CipherStart
++            message.startsWith("processFormats done ") -> Stage.CipherDone
++            message.startsWith("EJS evaluate done ") -> Stage.EjsEvaluate
++            else -> return
++        }
++        point(stage, Kind.Solver)
++    }
++}
++
++@androidx.media3.common.util.UnstableApi
++internal class StartupAudioListener : AnalyticsListener {
++    override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) =
++        StartupDiagnostics.point(StartupDiagnostics.Stage.Decoder, StartupDiagnostics.Kind.Audio, initializationDurationMs)
++    override fun onAudioPositionAdvancing(eventTime: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) =
++        StartupDiagnostics.point(StartupDiagnostics.Stage.AudioAdvancing, StartupDiagnostics.Kind.Audio, playoutStartSystemTimeMs)
++    override fun onIsPlayingChanged(eventTime: AnalyticsListener.EventTime, isPlaying: Boolean) =
++        StartupDiagnostics.point(StartupDiagnostics.Stage.Playing, StartupDiagnostics.Kind.Audio, if (isPlaying) 1 else 0)
++    override fun onPlaybackSuppressionReasonChanged(eventTime: AnalyticsListener.EventTime, playbackSuppressionReason: Int) =
++        StartupDiagnostics.point(StartupDiagnostics.Stage.Suppressed, StartupDiagnostics.Kind.Audio, playbackSuppressionReason.toLong())
++    override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) =
++        StartupDiagnostics.point(StartupDiagnostics.Stage.AudioSinkError, StartupDiagnostics.Kind.Audio)
++}
+diff --git a/app/src/main/java/com/musicglass/personal/StartupStreamPolicy.kt b/app/src/main/java/com/musicglass/personal/StartupStreamPolicy.kt
+new file mode 100644
+index 00000000..60a56f28
+--- /dev/null
++++ b/app/src/main/java/com/musicglass/personal/StartupStreamPolicy.kt
+@@ -0,0 +1,9 @@
++package com.musicglass.personal
++
++internal const val STARTUP_STREAM_CACHE_AGE_MS = 5 * 60_000L
++internal fun startupStreamReusable(stream: ProviderStream, wallMs: Long, elapsedMs: Long): Boolean =
++    reusableStream(stream.expiresAtMs, wallMs, false) && stream.resolvedAtElapsedMs >= 0 &&
++        elapsedMs - stream.resolvedAtElapsedMs in 0..STARTUP_STREAM_CACHE_AGE_MS
++
++/** Not a server refusal: a queued URI reached network open after its advertised expiry. */
++internal class StaleStartupStream : java.io.IOException("Playback stream needs refreshing")
+diff --git a/app/src/main/java/com/musicglass/personal/YouTubeMusicProvider.kt b/app/src/main/java/com/musicglass/personal/YouTubeMusicProvider.kt
+index d08ac032..7d75c650 100644
+--- a/app/src/main/java/com/musicglass/personal/YouTubeMusicProvider.kt
++++ b/app/src/main/java/com/musicglass/personal/YouTubeMusicProvider.kt
+@@ -43,6 +43,7 @@ internal data class ProviderStream(
+     val boundedRange:Boolean=false,val includesVideo:Boolean=false,val resolvedTitle:String="",val resolvedAuthor:String="",val resolvedChannelId:String?=null,
+     /** How far the recording is above the provider's reference loudness, in decibels; null when the provider did not say. */
+     val loudnessDb:Double?=null,
++    val resolvedAtElapsedMs:Long=-1L,
+ )
+ 
+ /**
+diff --git a/app/src/test/java/com/musicglass/personal/FirstNetworkReadTest.kt b/app/src/test/java/com/musicglass/personal/FirstNetworkReadTest.kt
+new file mode 100644
+index 00000000..ce9e77fa
+--- /dev/null
++++ b/app/src/test/java/com/musicglass/personal/FirstNetworkReadTest.kt
+@@ -0,0 +1,32 @@
++package com.musicglass.personal
++
++import java.net.ServerSocket
++import java.util.concurrent.CountDownLatch
++import java.util.concurrent.TimeUnit
++import okhttp3.OkHttpClient
++import okhttp3.Request
++import org.junit.Assert.*
++import org.junit.Test
++
++class FirstNetworkReadTest {
++    @Test fun aBlockedSocketIsActuallyCancelledWithoutWaitingForTheClientsReadTimeout() {
++        val server = ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
++        val release = CountDownLatch(1)
++        val thread = Thread { runCatching { server.accept().use { release.await(3, TimeUnit.SECONDS) } } }.apply { isDaemon = true; start() }
++        val call = OkHttpClient().newCall(Request.Builder().url("http://127.0.0.1:${server.localPort}/").build())
++        val began = System.nanoTime()
++        try {
++            FirstNetworkRead.run(call, 100) { call.execute() }.close()
++            fail("A silent socket must fail")
++        } catch (_: StartupReadTimeout) {
++            assertTrue(call.isCanceled())
++            assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began) < 2500)
++        } finally { release.countDown(); server.close(); thread.join(1000) }
++    }
++    @Test fun completingAnOperationDoesNotLaterCancelTheHealthyCall() {
++        val call = OkHttpClient().newCall(Request.Builder().url("http://127.0.0.1:9/").build())
++        assertEquals(42, FirstNetworkRead.run(call, 20) { 42 })
++        Thread.sleep(50)
++        assertFalse(call.isCanceled())
++    }
++}
+diff --git a/app/src/test/java/com/musicglass/personal/SelectedPlaybackGateTest.kt b/app/src/test/java/com/musicglass/personal/SelectedPlaybackGateTest.kt
+new file mode 100644
+index 00000000..1508ba31
+--- /dev/null
++++ b/app/src/test/java/com/musicglass/personal/SelectedPlaybackGateTest.kt
+@@ -0,0 +1,30 @@
++package com.musicglass.personal
++
++import kotlinx.coroutines.async
++import kotlinx.coroutines.cancelAndJoin
++import kotlinx.coroutines.test.runTest
++import kotlinx.coroutines.test.runCurrent
++import org.junit.Assert.*
++import org.junit.Test
++
++@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
++class SelectedPlaybackGateTest {
++    @Test fun nextWaitsUntilSelectedSongCanPlay() = runTest {
++        val gate = SelectedPlaybackGate(); gate.selected("a")
++        val next = async { gate.awaitTurn("b") }; runCurrent()
++        assertFalse(next.isCompleted)
++        gate.awaitTurn("a")
++        gate.playing("a", true); runCurrent(); next.await()
++    }
++    @Test fun rapidSelectionPromotesTheNewEntryWithoutWaitingForOldOne() = runTest {
++        val gate = SelectedPlaybackGate(); gate.selected("a")
++        val next = async { gate.awaitTurn("b") }; runCurrent()
++        gate.selected("b"); runCurrent(); next.await()
++    }
++    @Test fun releaseCancelsAWaitingPreloadAndPauseDoesNotOpenItsGate() = runTest {
++        val gate = SelectedPlaybackGate(); gate.selected("a"); gate.playing("a", false)
++        val next = async { gate.awaitTurn("b") }; runCurrent()
++        assertFalse(next.isCompleted); next.cancelAndJoin()
++        gate.awaitTurn("a")
++    }
++}
+diff --git a/app/src/test/java/com/musicglass/personal/SolverUseTest.kt b/app/src/test/java/com/musicglass/personal/SolverUseTest.kt
+new file mode 100644
+index 00000000..17af6152
+--- /dev/null
++++ b/app/src/test/java/com/musicglass/personal/SolverUseTest.kt
+@@ -0,0 +1,19 @@
++package com.musicglass.personal
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class SolverUseTest {
++    @Test fun aNewCallInvalidatesTheOldTenMinuteReleaseEvenAfterItFinishes() {
++        val use = SolverUse(); use.begin(); val old = checkNotNull(use.end())
++        assertTrue(use.mayRelease(old))
++        use.begin(); assertFalse(use.mayRelease(old))
++        val fresh = checkNotNull(use.end())
++        assertFalse(use.mayRelease(old)); assertTrue(use.mayRelease(fresh))
++    }
++    @Test fun oneCompletedCallCannotReleaseAnotherInFlightCall() {
++        val use = SolverUse(); use.begin(); use.begin()
++        assertNull(use.end()); val ticket = checkNotNull(use.end())
++        assertTrue(use.mayRelease(ticket))
++    }
++}
+diff --git a/app/src/test/java/com/musicglass/personal/StartupStreamPolicyTest.kt b/app/src/test/java/com/musicglass/personal/StartupStreamPolicyTest.kt
+new file mode 100644
+index 00000000..4d27d472
+--- /dev/null
++++ b/app/src/test/java/com/musicglass/personal/StartupStreamPolicyTest.kt
+@@ -0,0 +1,22 @@
++package com.musicglass.personal
++
++import org.junit.Assert.*
++import org.junit.Test
++
++class StartupStreamPolicyTest {
++    private fun stream(at: Long = 1000, expiry: Long = 1_000_000) = ProviderStream("https://example.invalid/audio", emptyMap(), "audio/webm", expiresAtMs = expiry, resolvedAtElapsedMs = at)
++    @Test fun aTenMinuteOldUrlIsReextractedEvenIfItsServerExpiryIsLater() {
++        assertFalse(startupStreamReusable(stream(), 1000, 601_001))
++        assertTrue(startupStreamReusable(stream(), 1000, 2000))
++    }
++    @Test fun clockRollbackAndUnknownProvenanceAreNotCacheHits() {
++        assertFalse(startupStreamReusable(stream(), 1000, 999))
++        assertFalse(startupStreamReusable(stream(at = -1), 1000, 2000))
++    }
++    @Test fun zeroElapsedTimeIsValidAfterAResolverBoundaryStamp() {
++        assertTrue(startupStreamReusable(stream(at = 0), 1000, 0))
++    }
++    @Test fun anEarlierServerExpiryWins() {
++        assertFalse(startupStreamReusable(stream(expiry = 30_000), 1000, 2000))
++    }
++}

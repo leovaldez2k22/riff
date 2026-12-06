@@ -72,7 +72,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     /** Clients googlevideo refused past a stream's first range, and until when (wall time) songs avoid them. */
     private val refused=mutableMapOf<String,Long>()
     private val configStore = RemotePlayerConfigStore(http, AppPlayerConfigRepository(context))
-    private val configParser = YtConfigParserImpl(http, innerTube, configStore)
+    private val configParser:YtConfigParser = PlainPlayers(YtConfigParserImpl(http, innerTube, configStore))
     private val streamTokens = AndroidStreamTokenProvider(context.applicationContext, http, onEvent = { playbackEvents.append(it) })
     // The library needs one of its own ciphers to build the extractor. It is replaced by the :solver bridge
     // before any use; if that fails, online resolution is refused (requireSolver) and this one never runs.
@@ -201,25 +201,26 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             )
         }
 
-    suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false):Result<ProviderStream> =
-        resolve(StreamRequest(videoId,live,excludedProfiles,video,download,chosenQuality(download)))
+    suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false,maxVideoHeight:Int=effectiveVideoSize(PlaybackModes.quality,false).second):Result<ProviderStream> =
+        resolve(StreamRequest(videoId,live,excludedProfiles,video,download,chosenQuality(download),maxVideoHeight))
 
     /** Signed URLs stay in a bounded RAM cache and never enter the durable music database. */
     override suspend fun resolve(request:StreamRequest):Result<ProviderStream> {
-        val (videoId,live,excludedProfiles,video,download,quality)=request
-        if(excludedProfiles.isNotEmpty()) return resolveFresh(videoId,live,excludedProfiles,video,download,quality)
+        val (videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)=request
+        if(excludedProfiles.isNotEmpty()) return resolveFresh(videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)
         val flight=synchronized(cacheLock) {
             val revision=streamRevision
-            val key="$authRevision:$videoId:$live:$video:$download:$quality:$revision"
+            val vCap = if (video) maxVideoHeight else 0
+            val key="$authRevision:$videoId:$live:$video:$download:$quality:$vCap:$revision"
             StartupDiagnostics.point(StartupDiagnostics.Stage.UrlCache, StartupDiagnostics.Kind.Provider, streamCache[key]?.let { it.expiresAtMs - dependencies.clocks.wallTimeMillis() } ?: -1L)
             streamCache[key]?.takeIf { reusableStream(it.expiresAtMs,dependencies.clocks.wallTimeMillis(),live) }?.let {return Result.success(it)}
             (streamFlights[key] ?: Flight(runtimeScope.async(start = CoroutineStart.LAZY) {
                 val result=withinLookupDeadline(60_000) {
-                    try {resolveFresh(videoId,live,emptySet(),video,download,quality)}
+                    try {resolveFresh(videoId,live,emptySet(),video,download,quality,maxVideoHeight)}
                     catch(e:CancellationException) {
                         currentCoroutineContext().ensureActive()
                         playbackEvents.append("provider_session_refresh_retry")
-                        dependencies.wait(150);resolveFresh(videoId,live,emptySet(),video,download,quality)
+                        dependencies.wait(150);resolveFresh(videoId,live,emptySet(),video,download,quality,maxVideoHeight)
                     }
                 }
                 val flightJob = currentCoroutineContext()[Job]
@@ -264,17 +265,26 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         // a late completion from publishing a rejected URL or removing a newer flight.
         streamFlights.keys.removeAll { it.contains(":$videoId:") }
     } }
-    private suspend fun resolveFresh(videoId: String, live: Boolean, excludedProfiles: Set<String>, video:Boolean,download:Boolean,quality:AudioQuality): Result<ProviderStream> {
-        val request=StreamRequest(videoId,live,excludedProfiles,video,download,quality)
+    private suspend fun resolveFresh(videoId: String, live: Boolean, excludedProfiles: Set<String>, video:Boolean,download:Boolean,quality:AudioQuality,maxVideoHeight:Int): Result<ProviderStream> {
+        val request=StreamRequest(videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)
         return try {
-            StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, StartupDiagnostics.Kind.Provider) { dependencies.resolver?.resolve(request) ?: resolveUsingExtractor(request) }
+            StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, StartupDiagnostics.Kind.Provider) { dependencies.resolver?.resolve(request) ?: resolveLiveOr(request) }
         } catch (error: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             Result.failure(IllegalStateException("Could not prepare this track (TimeoutCancellationException)", error))
         }
     }
-    private suspend fun resolveUsingExtractor(request:StreamRequest):Result<ProviderStream> = withContext(dependencies.dispatchers.io) {
-        val (videoId,live,excludedProfiles,video,download,quality)=request
+    /** Whether a station's sound can be asked for without its picture. */
+    fun givesLiveSound() = session.signedIn && dependencies.clocks.wallTimeMillis() > qualityPrefs.getLong(LIVE_SOUND_REFUSED,0)
+    fun refuseLiveSound() {qualityPrefs.edit().putLong(LIVE_SOUND_REFUSED,dependencies.clocks.wallTimeMillis()+LIVE_SOUND_REFUSED_MS).apply();playbackEvents.append("live_sound_refused");synchronized(cacheLock) {streamCache.clear()}}
+    /** A station that gives no sound alone is asked for its playlist; when that answers, the others are not tried without it first. */
+    private suspend fun resolveLiveOr(request:StreamRequest):Result<ProviderStream> {
+        val soundAlone = request.live && !request.video && !request.download && givesLiveSound()
+        val first = resolveUsingExtractor(request,soundAlone)
+        return if(!soundAlone || first.isSuccess) first else resolveUsingExtractor(request,false).onSuccess {refuseLiveSound()}
+    }
+    private suspend fun resolveUsingExtractor(request:StreamRequest,soundOfLive:Boolean):Result<ProviderStream> = withContext(dependencies.dispatchers.io) {
+        val (videoId,live,excludedProfiles,video,download,quality,maxVideoHeight)=request
         val solverFailures=remoteCipher.unavailableCount
         fun failure(error:Throwable)=Result.failure<ProviderStream>(keepSolverCause(error,remoteCipher.unavailableCount!=solverFailures))
         try {
@@ -282,8 +292,10 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             require(videoId.matches(STREAM_VIDEO_ID)) { "Invalid video ID" }
             requireSolver()
             val signedOut = !session.signedIn
-            val hints = streamHints(video,live,download,quality,premiumConfirmed(),signedOut)
-            val excluded = excludedProfiles + (if(live || video) setOf("WEB_REMIX","WEB_REMIX_SABR","ANDROID_MUSIC","IOS_MUSIC") else emptySet()) +
+            // A station's sound alone comes from the client that a picture must not use (LiveSound.kt).
+            val pictured = video || (live && !soundOfLive)
+            val hints = streamHints(pictured,live,download,quality,premiumConfirmed(),signedOut,maxVideoHeight)
+            val excluded = excludedProfiles + (if(pictured) setOf("WEB_REMIX","WEB_REMIX_SABR","ANDROID_MUSIC","IOS_MUSIC") else emptySet()) +
                 signedOutSongExclusions(signedOut,video,live,download)
             // Q18-089: a download asks WEB_REMIX first, the client that gives the best formats; any other answers if it cannot.
             val preferred = downloadClientOverride(download,video,live,excluded)?.let {client->
@@ -311,27 +323,30 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                 return@withContext Result.failure(
                     IllegalStateException("This track requires bounded-range streaming, which this player does not support"))
             }
+            if(soundOfLive && !isLiveSound(android.net.Uri.parse(stream.audioUrl))) return@withContext failure(IllegalStateException("This station gives no sound alone"))
             val hls=stream.mimeType?.contains("mpegurl",ignoreCase=true)==true
             val audioUrl=if(hls) prepareYoutubeHlsManifest(stream.audioUrl) {challenge ->
-                val config=try {configParser.fetchConfig(videoId,useLoginCookies=false)} catch(_:IllegalStateException) {configParser.fetchEmbeddedConfig(videoId,useLoginCookies=false)}
-                playbackEvents.append("manifest_challenge_found")
                 val challengeUrl="https://manifest.googlevideo.com/videoplayback?n=$challenge"
-                val solveStarted=dependencies.clocks.monotonicMillis()
-                // Asked as a format's address, the way a song's is: the library's single-address call tries its old
-                // solver first, which on player 11a45ffb ran 56 s before falling back, so radio never started (31 Oct).
-                val solved=requireSolver().processFormats(config.playerUrl,listOf(hlsChallengeFormat(challengeUrl))).firstOrNull()?.url
-                    ?.toHttpUrl()?.queryParameter("n")?.takeIf {it!=challenge}
-                    ?: requireSolver().processNParameter(config.playerUrl,challengeUrl)?.toHttpUrl()?.queryParameter("n")
-                playbackEvents.append("manifest_challenge_solved ms=${dependencies.clocks.monotonicMillis()-solveStarted}")
-                solved
+                // The page and the embedded page can name different players, and one whose challenge is not solved is not the last word (5 Dec).
+                solveWithPlayers(listOf({configParser.fetchConfig(videoId,useLoginCookies=false).playerUrl},{configParser.fetchEmbeddedConfig(videoId,useLoginCookies=false).playerUrl})) {player->
+                    playbackEvents.append("manifest_challenge_found")
+                    val solveStarted=dependencies.clocks.monotonicMillis()
+                    // Asked as a format's address, the way a song's is: the library's single-address call tries its old
+                    // solver first, which on player 11a45ffb ran 56 s before falling back, so radio never started (31 Oct).
+                    val solved=requireSolver().processFormats(player,listOf(hlsChallengeFormat(challengeUrl))).firstOrNull()?.url
+                        ?.toHttpUrl()?.queryParameter("n")?.takeIf {it!=challenge}
+                        ?: requireSolver().processNParameter(player,challengeUrl)?.toHttpUrl()?.queryParameter("n")?.takeIf {it!=challenge}
+                    playbackEvents.append("manifest_challenge_${if(solved==null) "unsolved" else "solved"} ms=${dependencies.clocks.monotonicMillis()-solveStarted}")
+                    solved
+                }
             } else stream.audioUrl
             playbackEvents.append("manifest_ready hls=$hls")
             val videoUrl=stream.videoUrl?.takeUnless {it==stream.audioUrl}
-            Result.success(ProviderStream(audioUrl, stream.headers, stream.mimeType,
+            Result.success(ProviderStream(audioUrl, stream.headers, if(soundOfLive) LIVE_SOUND_MIME else stream.mimeType,
                 stream.sabrBootstrap,stream.profileId,videoUrl,stream.videoMimeType,stream.sabrVideoBootstrap,videoId,
                 stream.itag,stream.bitrate?:0,stream.contentLengthBytes,maxOf((stream.mediaMetadata?.durationSeconds?:0)*1000,stream.sabrBootstrap?.durationMs?:0),
                 streamUrlExpiry(audioUrl, stream.expiresAt?.toEpochMilliseconds() ?: 0, dependencies.clocks.wallTimeMillis()),
-                stream.requireBoundedRange || stream.useRangeChunks,video || live,stream.mediaMetadata?.title.orEmpty(),stream.mediaMetadata?.author.orEmpty(),stream.mediaMetadata?.channelId,
+                stream.requireBoundedRange || stream.useRangeChunks,video,stream.mediaMetadata?.title.orEmpty(),stream.mediaMetadata?.author.orEmpty(),stream.mediaMetadata?.channelId,
                 validLoudnessDb(stream.loudnessDb)))
         } catch (error: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
@@ -426,6 +441,8 @@ internal suspend fun settleVisitor(current: String?, fetch: suspend () -> String
     return true
 }
 
+private const val LIVE_SOUND_REFUSED = "liveSoundRefusedUntil"
+private const val LIVE_SOUND_REFUSED_MS = 7 * 24 * 60 * 60_000L
 internal const val STREAM_QUALITY_PREFS = "stream_quality"
 
 /**
@@ -460,9 +477,9 @@ internal fun premiumOnlyFormat(itag: Int?): Boolean = itag == 774 || itag == 141
  * audio keeps the format selected for the quality setting. Q18-090: Premium is passed only once it is confirmed, and
  * only for high-quality audio, so the library tries its Premium-capable signed-in clients first.
  */
-internal fun streamHints(video: Boolean, live: Boolean, download: Boolean, quality: AudioQuality, premium: Boolean, signedOut: Boolean = false): ContentHints =
-    ContentHints(wantVideo = video, isLive = live, maxVideoHeight = if (quality == AudioQuality.LOW) 360 else 720).withStreamCapabilities(
-        allowHls = !download && (video || live), allowSabr = video || live || download || signedOut, allowBoundedRange = download)
+internal fun streamHints(video: Boolean, live: Boolean, download: Boolean, quality: AudioQuality, premium: Boolean, signedOut: Boolean = false, maxVideoHeight: Int = DEFAULT_VIDEO_QUALITY.maxHeight): ContentHints =
+    ContentHints(wantVideo = video, isLive = live, maxVideoHeight = if (quality == AudioQuality.LOW) minOf(maxVideoHeight, 360) else maxVideoHeight).withStreamCapabilities(
+        allowHls = !download && video, allowSabr = video || live || download || signedOut, allowBoundedRange = download)
         .let { if (premium && quality == AudioQuality.HIGH && !video && !live) it.withPremium() else it }
 
 /**

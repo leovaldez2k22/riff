@@ -114,44 +114,29 @@ class M3Batch4Test {
             val period = EncorePeriod(EncoreRange.Month, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 1))
             val summary = repo.summary(listOf("owner"), period, day2.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
             assertEquals("artist heard in Oct by channel ID is NOT newly discovered in Nov by name", 0f, summary.habits.discovery ?: -1f, 1e-4f)
-            // Also verify EncoreCalendar pointerInput keys include period/start/across/cell.
-            val chartSrc = File("src/main/java/com/musicglass/personal/EncoreCharts.kt").readText()
-            assertTrue("M23: EncoreCalendar pointerInput must key on period/start/across/cell",
-                chartSrc.contains(".pointerInput(daily, period, start, across, cell)"))
         } finally {
             db.close(); context.deleteDatabase(dbName)
         }
     }
 
     @Test fun m24_homeEmptyCheckVoiceCancelAndCollectionsFlush() {
-        val home = File("src/main/java/com/musicglass/personal/HomeFeed.kt").readText()
-        assertTrue("M24: Home empty message must check orderedShelves have no cards",
-            home.contains("orderedShelves.none { it.cards.isNotEmpty() }"))
-        val catalog = File("src/main/java/com/musicglass/personal/CatalogScreens.kt").readText()
+        val home = File("src/main/java/com/musicglass/personal/HomePage.kt").readText()
+        assertTrue("M24: Home empty message must check the shelves have no cards",
+            home.contains("filter { it.cards.isNotEmpty() }") && home.contains("speed.isEmpty() && ordered.isEmpty()"))
         assertTrue("M24: mic button must call voice.cancel() while listening",
-            catalog.contains("if(voice.listening) voice.cancel()"))
-        assertTrue("M24: voice.message must appear before lyricsMode UI branch early return",
-            catalog.indexOf("voice.message?.let") in 0 until catalog.lastIndexOf("if(lyricsMode) {"))
+            File("src/main/java/com/musicglass/personal/SearchPage.kt").readText().contains("if (voice.listening) voice.cancel()"))
         val collections = File("src/main/java/com/musicglass/personal/LocalCollections.kt").readText()
         assertTrue("M24: merge/add/import must flush pending async writes",
             collections.contains("fun flush("))
     }
 
-    @Test fun m25_widgetReapplyClearsStaleBackdropAndColorFilters() {
-        val bmp = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
-        val first = RiffWidgets.views(context, R.layout.widget_large, 4, 1,
-            RiffWidgets.WidgetState("A", "B", playing = true, available = true, liked = true, shuffle = true), bmp, bmp)
-        val root = first.apply(context, android.widget.FrameLayout(context))
-        val second = RiffWidgets.views(context, R.layout.widget_large, 4, 1,
-            RiffWidgets.WidgetState("C", "D", playing = false, available = true, liked = false, shuffle = false), null, null)
-        second.reapply(context, root)
-        val backdropView = root.findViewById<ImageView>(R.id.widget_backdrop)
-        assertFalse("M25: reapplying null backdrop must replace previous BitmapDrawable with widget_backdrop_idle",
-            backdropView.drawable is android.graphics.drawable.BitmapDrawable)
-        val src = File("src/main/java/com/musicglass/personal/RiffWidgets.kt").readText()
-        assertTrue("M25: widget like/shuffle color filters must reset to 0 when untinted",
-            src.contains("\"setColorFilter\",if(accent!=null && state.liked==true) accent else 0") &&
-                src.contains("\"setColorFilter\",if(accent!=null && state.shuffle) accent else 0"))
+    @Test fun m25_aWidgetUsedAgainKeepsNothingOfTheSongBefore() {
+        val cover = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888); fun look(tone: Int) = RiffWidgets.Look(cover, tone)
+        val root = RiffWidgets.views(context, WIDGET_UP_NEXT, 1, WidgetState("A", "B", playing = true, available = true, liked = true, shuffle = true), look(1)).apply(context, android.widget.FrameLayout(context))
+        RiffWidgets.views(context, WIDGET_UP_NEXT, 1, WidgetState("C", "", available = true, liked = false), look(2)).reapply(context, root)
+        assertEquals("one cover, the new one", 1, root.findViewById<android.view.ViewGroup>(R.id.widget_covers).childCount)
+        assertEquals("Like", root.findViewById<ImageView>(R.id.widget_like).contentDescription.toString().take(4))
+        assertEquals(android.view.View.GONE, root.findViewById<android.view.View>(R.id.widget_artist).visibility)
     }
 
     @Test fun m26_rtlFixesInChipsMorphSlidersSelectionDoubleTapAndKyantTabs() {

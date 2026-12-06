@@ -24,7 +24,7 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun PitchControl(playback: PlaybackGateway) = Unit
     @androidx.compose.runtime.Composable
-    override fun HomeMixes(provider: YouTubeMusicProvider, playback: PlaybackGateway) = Unit
+    override fun HomeMixes(provider: YouTubeMusicProvider, playback: PlaybackGateway, onCover: (String?) -> Unit) = Unit
     override val songBackground = false
     override val sing = false
     @androidx.compose.runtime.Composable
@@ -45,7 +45,9 @@ internal object Edition : EditionFeatures {
     override fun AppearancePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) = Unit
     override val queueOrder = false
     @androidx.compose.runtime.Composable
-    override fun QueueOrderAction(playback: PlaybackGateway, glass: RiffBackdrop?, modifier: androidx.compose.ui.Modifier) = Unit
+    override fun QueueOrderAction(playback: PlaybackGateway) = Unit
     override fun hasBeatModel(context: Context) = BeatModel.present(context)
     override fun beatAnalysis(context: Context) = BeatModel.get(context)
+    @androidx.compose.runtime.Composable
+    override fun rememberArtworkPulse(active: Boolean, remote: Boolean): () -> Float = { 0f }
 }

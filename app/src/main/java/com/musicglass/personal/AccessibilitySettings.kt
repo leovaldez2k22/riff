@@ -60,6 +60,18 @@ internal class AccessibilitySettings(context: Context) {
         private set
     var frostedIntensity by mutableStateOf(prefs.getFloat("frosted_intensity",FROSTED_INTENSITY_DEFAULT).coerceIn(0f,1.5f))
         private set
+    /** Hybrid animated artwork: smooth on-device Living Backdrop (default off, zero network). */
+    var livingBackdrop by mutableStateOf(prefs.getBoolean("living_backdrop", false))
+        private set
+    /** Hybrid animated artwork: official animated covers from Apple Music & TIDAL (default on). */
+    var animatedCovers by mutableStateOf(prefs.getBoolean("animated_covers", true))
+        private set
+    /** Restricts uncached animated cover lookups & streaming to unmetered Wi-Fi (default off). */
+    var animatedCoversWifiOnly by mutableStateOf(prefs.getBoolean("animated_covers_wifi_only", false))
+        private set
+    fun updateLivingBackdrop(enabled: Boolean) { livingBackdrop = enabled; prefs.edit().putBoolean("living_backdrop", enabled).apply() }
+    fun updateAnimatedCovers(enabled: Boolean) { animatedCovers = enabled; prefs.edit().putBoolean("animated_covers", enabled).apply() }
+    fun updateAnimatedCoversWifiOnly(enabled: Boolean) { animatedCoversWifiOnly = enabled; prefs.edit().putBoolean("animated_covers_wifi_only", enabled).apply() }
     fun updateFrostedIntensity(value:Float) {frostedIntensity=value.coerceIn(0f,1.5f);prefs.edit().putFloat("frosted_intensity",frostedIntensity).apply()}
     fun updateFrostedGlass(enabled:Boolean) {frostedGlass=enabled;prefs.edit().putBoolean("frosted_glass",enabled).apply()}
     fun updateGlassIntensity(value:Float) {glassIntensity=value.coerceIn(0f,1.5f);prefs.edit().putFloat("glass_intensity",glassIntensity).apply()}
@@ -89,6 +101,9 @@ internal class AccessibilitySettings(context: Context) {
         frostedGlass = prefs.getBoolean("frosted_glass", FROSTED_GLASS_DEFAULT)
         glassIntensity = prefs.getFloat("glass_intensity", GLASS_INTENSITY_DEFAULT).coerceIn(0f, 1.5f)
         frostedIntensity = prefs.getFloat("frosted_intensity", FROSTED_INTENSITY_DEFAULT).coerceIn(0f, 1.5f)
+        livingBackdrop = prefs.getBoolean("living_backdrop", false)
+        animatedCovers = prefs.getBoolean("animated_covers", true)
+        animatedCoversWifiOnly = prefs.getBoolean("animated_covers_wifi_only", false)
         background = ShellBackground.of(prefs.getString("shell_background", null))
         lastGradient = ShellBackground.of(prefs.getString("last_gradient", null)).takeIf { it.gradient } ?: ShellBackground.Nightshade
     }

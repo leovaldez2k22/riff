@@ -72,6 +72,8 @@ internal class CardPeekController(private val scope: CoroutineScope) {
     private var opener: (() -> Unit)? = null
     /** Feature 22: picks the held song in the list's selection; null where the list has none. */
     var selecter: (() -> Unit)? by mutableStateOf(null); private set
+    /** Review 6.2: "Play as a song" action for music video cards that open in Watch mode by default. */
+    var songOpener: (() -> Unit)? by mutableStateOf(null); private set
     private var job: Job? = null
 
     fun scaleOf(key: String) = if (card?.key() == key) 1f - PEEK_SHRINK * shrink.value else 1f
@@ -86,8 +88,11 @@ internal class CardPeekController(private val scope: CoroutineScope) {
         if (!menuOpen && this.card?.key() == card.key()) settle(false)
     }
 
-    fun open(card: ProviderHomeCard, bounds: Rect, corner: Float, reduced: Boolean, select: (() -> Unit)? = null, open: () -> Unit) {
-        this.card = card; this.bounds = bounds; this.corner = corner; opener = open; selecter = select; menuOpen = true
+    fun open(card: ProviderHomeCard, bounds: Rect, corner: Float, reduced: Boolean, select: (() -> Unit)? = null, open: () -> Unit) =
+        open(card, bounds, corner, reduced, select, playAsSong = null, open = open)
+
+    fun open(card: ProviderHomeCard, bounds: Rect, corner: Float, reduced: Boolean, select: (() -> Unit)?, playAsSong: (() -> Unit)?, open: () -> Unit) {
+        this.card = card; this.bounds = bounds; this.corner = corner; opener = open; selecter = select; songOpener = playAsSong; menuOpen = true
         uiHaptic(HapticCue.Peek)
         job?.cancel()
         job = scope.launch {
@@ -99,10 +104,11 @@ internal class CardPeekController(private val scope: CoroutineScope) {
 
     fun openCard() { val open = opener; dismiss(); open?.invoke() }
     fun select() { val pick = selecter; dismiss(); pick?.invoke() }
+    fun playAsSong() { val play = songOpener; dismiss(); play?.invoke() }
 
     fun dismiss(reduced: Boolean = false) { menuOpen = false; settle(reduced) }
 
-    private fun settle(reduced: Boolean) { opener = null; selecter = null; animate(reduced, 0f, 0f, 200) }
+    private fun settle(reduced: Boolean) { opener = null; selecter = null; songOpener = null; animate(reduced, 0f, 0f, 200) }
 
     private fun animate(reduced: Boolean, toShrink: Float, toDim: Float, ms: Int) {
         job?.cancel()
@@ -123,8 +129,12 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
  * Tap opens the card. Holding it shrinks the card and dims the page around it, then opens its options.
  * [corner] is the card's corner radius, so the undimmed cut-out matches its shape.
  */
-@Composable internal fun Modifier.cardPeek(card: ProviderHomeCard, corner: Dp, onOpen: () -> Unit): Modifier {
-    val peek = LocalCardPeek.current
+@Composable internal fun Modifier.cardPeek(card: ProviderHomeCard, corner: Dp, onOpen: () -> Unit): Modifier =
+    cardPeek(card, corner, playAsSong = null, onOpen = onOpen)
+
+@Composable internal fun Modifier.cardPeek(card: ProviderHomeCard, corner: Dp, playAsSong: (() -> Unit)?, onOpen: () -> Unit): Modifier {
+    // The Library's way to the playlists on this phone is no collection, so it has no options.
+    val peek = LocalCardPeek.current.takeIf { card.browseId != PHONE_PLAYLISTS }
     val source = remember { MutableInteractionSource() }
     val coords = remember { object { var value: androidx.compose.ui.layout.LayoutCoordinates? = null } }
     fun currentBounds(): Rect = coords.value?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
@@ -157,7 +167,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
         })
         .combinedClickable(interactionSource = source, indication = androidx.compose.foundation.LocalIndication.current,
             onLongClickLabel = if (picking) null else if (card.track() != null) string(R.string.song_options) else string(R.string.options),
-            onLongClick = if (picking) pick else if (peek == null) null else ({ peek.open(card, currentBounds(), cornerPx, reduced, pick, onOpen) }),
+            onLongClick = if (picking) pick else if (peek == null) null else ({ peek.open(card, currentBounds(), cornerPx, reduced, pick, playAsSong, onOpen) }),
             onClick = if (picking) pick!! else ({ uiHaptic(); onOpen() }))
 }
 
@@ -190,6 +200,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
         val held = card ?: return@PlayerActionMenu
         val track = held.track()
         peek.selecter?.let { SongActionItem("Select") { peek.select() } }
+        peek.songOpener?.let { SongActionItem(string(R.string.play_as_a_song)) { peek.playAsSong() } }
         if (track != null) {
             SongActionItem("Add to queue") { act { enqueueRealTrack(provider, playback, held, onNotice) } }
             SendToLaptopActions(track) { peek.dismiss() }
@@ -205,7 +216,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
         } else {
             SongActionItem("Open") { peek.openCard() }
             SendBrowseCollectionToLaptopActions(held.browseId, held.kind, provider, scope, onNotice) { peek.dismiss() }
-            held.browseId?.let { id -> SongActionItem("Share") { peek.dismiss(); share("${held.title}\n${collectionLink(id)}") } }
+            held.browseId?.takeIf { it != LIKED_MUSIC }?.let { id -> SongActionItem("Share") { peek.dismiss(); share("${held.title}\n${collectionLink(id)}") } }
             // Encore keys an album by its browse id and an artist by their channel; a playlist has no history of its own.
             held.browseId?.let { id ->
                 if (id.startsWith("UC")) EncoreHistoryAction(EncoreKind.ARTIST, encoreArtistKey(id), held.title) { peek.dismiss() }

@@ -116,11 +116,11 @@ class WebBoundariesTest {
         val sources = File("src/main/java/com/musicglass/personal").listFiles { f -> f.extension == "kt" }!!
         val all = sources.associate { it.name to it.readText() }
         val browsers = all.filter { "WebView(" in it.value && it.key != "WebBoundaries.kt" }
-        assertEquals(setOf("AccountScreen.kt", "AndroidTokenRuntime.kt", "InlineYouTubeVideo.kt"), browsers.keys)
+        assertEquals(setOf("AccountScreen.kt", "AndroidTokenRuntime.kt", "InlineYouTubeVideo.kt", "ToyboxActivity.kt"), browsers.keys)
         for ((name, text) in all) {
             assertFalse(name, Regex("handler\\??\\.proceed\\(").containsMatchIn(text))
             if (name != "WebBoundaries.kt") assertFalse(name, "onReceivedSslError" in text || "SslErrorHandler" in text)
-            assertFalse(name, "addJavascriptInterface" in text)
+            if (name != "ToyboxActivity.kt") assertFalse(name, "addJavascriptInterface" in text)
             assertFalse(name, Regex("allowFileAccess\\s*=\\s*true|allowFileAccessFromFileURLs\\s*=\\s*true|allowUniversalAccessFromFileURLs\\s*=\\s*true|setAllowFileAccess\\(true").containsMatchIn(text))
             assertFalse(name, "MIXED_CONTENT_ALWAYS_ALLOW" in text)
             if (name != "WebBoundaries.kt") assertFalse(name, Regex("object\\s*:\\s*WebViewClient\\(\\)").containsMatchIn(text))
@@ -132,6 +132,20 @@ class WebBoundariesTest {
         // No browser opens content addresses: the picker's result reaches the sign-in page without it (Q18B11, Q18-027).
         assertEquals(emptyList<String>(), all.filter { Regex("allowContentAccess\\s*=\\s*true").containsMatchIn(it.value) }.keys.toList())
         assertTrue(Regex("allowContentAccess\\s*=\\s*false").containsMatchIn(all.getValue("AccountScreen.kt")))
+    }
+
+    /** Toybox, the one page with a bridge: it is Riff's own files and nothing else, and the bridge is one function that answers nothing. */
+    @Test fun theOnePageWithABridgeLoadsNothingFromOutsideTheApp() {
+        val text = File("src/main/java/com/musicglass/personal/ToyboxActivity.kt").readText()
+        assertEquals(1, Regex("addJavascriptInterface\\(").findAll(text).count()); assertEquals(1, Regex("@JavascriptInterface fun").findAll(text).count())
+        assertTrue("@JavascriptInterface fun say(what: String?, more: String?) {" in text)
+        assertTrue(Regex("blockNetworkLoads\\s*=\\s*true").containsMatchIn(text)); assertTrue(Regex("allowContentAccess\\s*=\\s*false").containsMatchIn(text))
+        assertTrue("override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true" in text)
+        // Every request is answered from the app's own list of files, and loadUrl knows no other address.
+        assertTrue("override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {" in text)
+        assertEquals(1, Regex("loadUrl\\(").findAll(text).count()); assertTrue("loadUrl(TOYBOX_ORIGIN + " in text)
+        for (bad in listOf("https://toybox.riff.invalid.attacker.example/index.html", "http://toybox.riff.invalid/index.html", TOYBOX_ORIGIN + "../facts.js", TOYBOX_ORIGIN + "index.html?x=1", "file:///data/x", "https://attacker.example/base.js"))
+            assertNull(bad, toyboxFile(bad))
     }
 
     @Test fun onlyAVideoIdentifierIsWrittenIntoThePlayerAddress() {

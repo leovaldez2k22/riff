@@ -1,5 +1,8 @@
 package com.musicglass.personal
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -14,14 +17,24 @@ import java.lang.reflect.Proxy
 /** A gateway that shows [state] and writes down everything it is asked to do; nothing is played. */
 internal class RecordingGateway(var shown: PlaybackUiState = PlaybackUiState()) {
     val asked = mutableListOf<String>()
+    var lastTrack: ProviderTrack? = null
+    var bufferedMs by mutableLongStateOf(0L)
+    var liveOffsetMs by mutableLongStateOf(0L)
+    var seekableWindowMs by mutableLongStateOf(0L)
     val gateway = Proxy.newProxyInstance(PlaybackGateway::class.java.classLoader, arrayOf(PlaybackGateway::class.java)) { self, method, args ->
         when (method.name) {
             "getState" -> shown
             "getPositionMs", "currentPositionMs" -> shown.positionMs
-            "getBufferedMs" -> 0L
+            "getBufferedMs" -> bufferedMs
+            "getLiveOffsetMs" -> liveOffsetMs
+            "getSeekableWindowMs" -> seekableWindowMs
             "hasProviderItems" -> false
             "equals" -> self === args[0]; "hashCode" -> System.identityHashCode(self); "toString" -> "recording gateway"
-            else -> { asked += method.name + args.orEmpty().filter { it is Number || it is String || it is Boolean }.joinToString(",", "(", ")"); null }
+            else -> {
+                (args?.firstOrNull() as? ProviderTrack)?.let { lastTrack = it }
+                asked += method.name + args.orEmpty().filter { it is Number || it is String || it is Boolean }.joinToString(",", "(", ")")
+                null
+            }
         }
     } as PlaybackGateway
 }

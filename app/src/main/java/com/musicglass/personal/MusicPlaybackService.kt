@@ -55,7 +55,7 @@ class MusicPlaybackService : MediaLibraryService() {
         val id=player.currentMediaItem?.mediaId?.takeIf {it.startsWith("yt:")}?.removePrefix("yt:").orEmpty()
         buttonVideoId.value=id
         val state=MediaButtonState(likeable=id.isNotEmpty() && provider.signedIn && !isLive(player.currentMediaItem),
-            liked=provider.songLikes[id]==true,shuffle=player.shuffleModeEnabled)
+            liked=provider.songLikes[id]==true,shuffle=player.shuffleModeEnabled,episode=isEpisode(player.currentMediaItem))
         if(state==mediaButtonState) return
         mediaButtonState=state
         session?.setMediaButtonPreferences(mediaButtons(state))
@@ -72,6 +72,7 @@ class MusicPlaybackService : MediaLibraryService() {
         widgetTicker=serviceScope.launch {while(true) {delay(WIDGET_TICK_MS);if(power.isInteractive) RiffWidgets.tick(this@MusicPlaybackService,player)}}
     }
     private fun pressMediaButton(player:Player,action:String):Int {
+        if(episodeSkip(player,action)) return SessionResult.RESULT_SUCCESS
         if(action==TOGGLE_SHUFFLE) {player.shuffleModeEnabled=!player.shuffleModeEnabled;return SessionResult.RESULT_SUCCESS}
         val id=buttonVideoId.value
         if(id.isEmpty() || !provider.signedIn) return SessionError.ERROR_NOT_SUPPORTED
@@ -119,8 +120,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private val cacheHeard=CacheHeard {s,id->serviceScope.launch(Dispatchers.IO) {runCatching {MusicDiskCache.markHeard(this@MusicPlaybackService,s,id)}}}
     private val cacheSkips=CacheSkips {s,id->cleanCacheLater(this,"skip") {CacheRules.skipped(it,s,id)}}
     private val snapshotPrefs by lazy {getSharedPreferences("last_playback",MODE_PRIVATE)}
-    private var taskRemoved=false
-    private var saveJob: Job?=null
+    private var taskRemoved=false; private var saveJob: Job?=null; private var episodes:EpisodeKeeper?=null
     private val persistence:PlaybackPersistence by lazy {AppContainer.get(this).let {process->PlaybackPersistence(process.snapshots,{process.stateReady},{offline.currentScope},{queue.radioSeed},events={events.append(it)})}}
     private val history by lazy {AppContainer.get(this).history}
     private val plays=LogicalPlays()
@@ -238,9 +238,9 @@ class MusicPlaybackService : MediaLibraryService() {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .setUsage(C.USAGE_MEDIA).build(), true)
             // Decoded PCM is required for amplification, including at unity gain.
-            trackSelectionParameters = trackSelectionParameters.buildUpon().setAudioOffloadPreferences(
-                androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.Builder()
-                    .setAudioOffloadMode(androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED).build()).build()
+            trackSelectionParameters = soundOnly(trackSelectionParameters)
+            PlaybackModes.loadDefaultQuality(this@MusicPlaybackService)
+            PictureSwitch(serviceScope, this, this@MusicPlaybackService, queue::reloadPicture)
             setHandleAudioBecomingNoisy(true)
             nerdStats?.let { addAnalyticsListener(it.listener) }
             addAnalyticsListener(StartupAudioListener())
@@ -331,7 +331,7 @@ class MusicPlaybackService : MediaLibraryService() {
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        mainPlayer = player
+        mainPlayer = player; AppContainer.get(this).let {c->serviceScope.launch {c.followEpisodePlaces()};episodes=EpisodeKeeper(serviceScope,player,c.episodePlaces,{offline.currentScope},{historyEnabled(this)},runtime.clocks::wallTimeMillis,EncoreWriter::post)}
         liveLocalAudioPositionMs = { player.currentPosition.coerceAtLeast(0L) }
         provider.onAppReturn = {mainPlayer?.let(sources::readySelected)}
         val shown = WaitingSessionPlayer(player) { recovery.masksError }.also {
@@ -378,8 +378,8 @@ class MusicPlaybackService : MediaLibraryService() {
                 if(isOwnController(controller.packageName,controller.uid,packageName,android.os.Process.myUid())) super.onAddMediaItems(mediaSession,controller,mediaItems)
                 else Futures.transform(car.add(mediaItems) {queue.carItem(it)},{it.toMutableList()},com.google.common.util.concurrent.MoreExecutors.directExecutor())
 
-            override fun onCustomCommand(session: MediaSession,
-                controller: MediaSession.ControllerInfo, customCommand: SessionCommand,
+            override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent) = episodeKey(player,intent)
+            override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand,
                 args: Bundle): ListenableFuture<SessionResult> {
                 if (!isOwnController(controller.packageName, controller.uid, packageName, android.os.Process.myUid())) {
                     // Feature 23: the lock screen and the car may press Like and Shuffle; nothing else of the app's.
@@ -414,7 +414,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 }
                 if(customCommand.customAction==RESHUFFLE_QUEUE) {queue.queueOrder.reshuffle(player);persistence.save(player);return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))}
                 if(customCommand.customAction==REFRESH_SUGGESTIONS) {
-                    queue.refreshSuggestions(player);persistence.save(player)
+                    args.getString("chosen")?.let {queue.choose(player,it)}?:queue.refreshSuggestions(player);persistence.save(player)
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 if(customCommand.customAction==LOAD_MORE_QUEUE) {
@@ -488,19 +488,19 @@ class MusicPlaybackService : MediaLibraryService() {
                     queue.playProviderStream(player,args,request,ticket) {staleSession(args)}
                 }
             }
-        }).setSessionActivity(sessionActivity).build()
+        }).setSessionActivity(sessionActivity).setBitmapLoader(SessionArtwork(this,serviceScope).also {it.attach(player)}).build()
         restoreSleepTimerAfterRestart()
         // The newest of this owner's queue and the on-device queue, read off the main thread once older
         // state has been moved. A queue from before owners existed is never loaded here.
         serviceScope.launch {
             val stored=persistence.loadNewest()
             queueLoaded=true
-            if(stored==null) {mediaKeyHold.letGo();return@launch}
-            if(persistence.closed || player.mediaItemCount>0) {mediaKeyHold.handedOver();return@launch}
+            if(stored==null) {if(!widgetControls.queueRead()) mediaKeyHold.letGo();return@launch}
+            if(persistence.closed || player.mediaItemCount>0) {if(!widgetControls.queueRead()) mediaKeyHold.handedOver();return@launch}
             // Play pressed while the queue was still loading: from a widget, or a media key that started the app.
             val wanted=player.playWhenReady
             internally {queue.restore(player,stored)}
-            mediaKeyHold.handedOver()
+            if(!widgetControls.queueRead()) mediaKeyHold.handedOver()
             StartupDiagnostics.state(StartupDiagnostics.Stage.QueueRestore, player)
             if(wanted) {player.prepare();player.play()} else if(provider.appOnScreen) sources.readySelected(player)
         }
@@ -532,22 +532,13 @@ class MusicPlaybackService : MediaLibraryService() {
 
     private val mediaKeyHold=MediaKeyHold(this)
     private var queueLoaded=false
+    private val widgetControls by lazy {WidgetControls(this,serviceScope,mediaKeyHold,{mainPlayer},::retryPlayback,{player,action->pressMediaButton(player,action)}) {tracks,title,done->
+        queueCommand(replaces=true,prepare={queue.prepareTracks(tracks,title,offline.currentScope)}) {ticket,prepared->mainPlayer?.takeIf {prepared.items.isNotEmpty()}?.let {queue.install(it,prepared,ticket) {false}}?:SessionResult(SessionError.ERROR_BAD_VALUE)}
+            .addListener(done,com.google.common.util.concurrent.MoreExecutors.directExecutor())}}
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         if(mediaKeyNeedsHold(intent?.action,mainPlayer?.mediaItemCount?:0)) {mediaKeyHold.start();if(queueLoaded) mediaKeyHold.letGo()}
         val result=super.onStartCommand(intent,flags,startId)
-        if(intent?.action==WIDGET_CONTROL && intent.getStringExtra("widgetToken")==RiffWidgets.token(this)) {
-            val player=mainPlayer?:return result
-            if(player.mediaItemCount==0) return result
-            when(intent.getStringExtra("command")) {
-                "toggle"->if(toggleShouldPause(player.isPlaying,player.playWhenReady,player.playbackState==Player.STATE_IDLE,player.playbackState==Player.STATE_ENDED)) player.pause() else retryPlayback(player)
-                "previous"->{player.previousOrRestart();if(player.playbackState==Player.STATE_IDLE) player.prepare();player.play()}
-                "next"->{player.seekToNextMediaItem();if(player.playbackState==Player.STATE_IDLE) player.prepare();player.play()}
-                "like"->pressMediaButton(player,TOGGLE_LIKE)
-                "shuffle"->pressMediaButton(player,TOGGLE_SHUFFLE)
-                // Large's Up next rows: the song one or two on, in the order it will play.
-                "queue"->player.indexAhead(intent.getIntExtra("ahead",1).coerceIn(1,2))?.let {player.seekTo(it,0);if(player.playbackState==Player.STATE_IDLE) player.prepare();player.play()}
-            }
-        }
+        widgetControls.received(intent)
         return result
     }
 
@@ -649,8 +640,7 @@ class MusicPlaybackService : MediaLibraryService() {
 
     override fun onDestroy() {
         StartupDiagnostics.point(StartupDiagnostics.Stage.ServiceDestroy, StartupDiagnostics.Kind.Source)
-        encore.ended(EncoreEnded.STOPPED)
-        recovery.clear()
+        encore.ended(EncoreEnded.STOPPED);episodes?.close();episodes=null;recovery.clear()
         CacheProtection.release("player");sources.longSongs.stop()
         networkCallback?.let {callback-> runCatching {getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback)}}
         networkCallback=null

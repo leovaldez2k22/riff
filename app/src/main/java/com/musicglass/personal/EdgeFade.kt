@@ -7,14 +7,18 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
@@ -42,8 +46,11 @@ internal fun EdgeFades(highContrast: Boolean) {
     val topBrush = remember(highContrast) { Brush.verticalGradient(*edgeFadeStops(if (highContrast) RiffEdgeFade.highContrastPeak else RiffEdgeFade.topPeak)) }
     val bottomStops = remember { edgeFadeStops(RiffEdgeFade.bottomPeak) }
     val bottomBrush = remember(bottomStops) { Brush.verticalGradient(*bottomStops.map { (x, c) -> (1f - x) to c }.reversed().toTypedArray()) }
+    val ime = WindowInsets.ime; val density = LocalDensity.current
+    val keyboard by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
     Box(Modifier.fillMaxSize().clearAndSetSemantics { }.testTag("edge_fades")) {
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top).background(topBrush))
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom).background(bottomBrush))
+        // Over the keyboard there is no bar, only the page (Search's field stands there).
+        if (!keyboard) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom).background(bottomBrush))
     }
 }

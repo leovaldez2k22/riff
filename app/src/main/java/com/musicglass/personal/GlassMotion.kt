@@ -6,6 +6,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -105,6 +106,24 @@ internal object GlassMotion {
             dampingRatio = .42f,
             stiffness = Spring.StiffnessMedium / (policy.scale * policy.scale).coerceAtLeast(.01f))
     /** Settings tiles come in one after another, this far apart. */
+    /** Something thrown along a row by a finger: it goes on and settles on a place. */
+    fun <T> thrown(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else spring(dampingRatio = .87f, stiffness = 190f)
+    /** A field of covers that comes to rest on one of them. */
+    fun <T> drifts(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else spring(dampingRatio = .91f, stiffness = 120f)
+    /** The same field opening from its middle. */
+    fun <T> unfolds(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else tween((900 * policy.scale).toInt(), easing = calmEasing)
+    /** The clock of a field whose covers change places. */
+    fun gathers(seconds: Float, policy: MotionPolicy): FiniteAnimationSpec<Float> = if (policy.reduced) snap() else tween((seconds * 1000 * policy.scale).toInt(), easing = LinearEasing)
+    /** Bars that grow in one after the other. */
+    fun <T> grown(place: Int, policy: MotionPolicy): FiniteAnimationSpec<T> =
+        if (policy.reduced) snap() else tween((ambientMs * policy.scale).toInt(), (place * staggerMs * 2 * policy.scale).toInt(), calmEasing)
+    /** Search: the cover of the best match grows to the page's width, and another one takes its place. */
+    const val bestGrowMs = 420
+    /** Home: a forgotten favourite gets its colour back. */
+    const val rememberedMs = 700
+    const val bestSwapMs = 340
+    /** One turn of a record. */
+    const val discMs = 3_600
     const val staggerMs = 35
     /** And no tile waits longer than this, however far down the page. */
     const val staggerMaxMs = 280

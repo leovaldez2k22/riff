@@ -101,6 +101,11 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- The year-end story (0.46.0): one web view over the app's own files, in a window of its own. -->
+        <activity
+            android:name=".ToyboxActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|navigation"
+            android:exported="false" />
         <!-- Exported without a permission on purpose (lint ExportedService, Q15 review): the system, Bluetooth,
              a car and an assistant bind to a media session service, and a permission would lock them out.
              What a caller may do is decided per controller in MusicPlaybackService.onConnect: the app itself
@@ -138,17 +143,19 @@
         <!-- Challenge solving runs here so a crash in it can't stop playback. -->
         <service android:name=".SolverService" android:process=":solver" android:exported="false" />
         <service android:name=".OfflineDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
-        <service android:name=".MoodPhotoRefreshJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".OfflineDownloadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".EncoreRecapJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".AnimatedArtworkClearJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".AnalysisAheadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
-    <receiver android:name=".CompactRiffWidget" android:exported="false" android:label="@string/widget_compact_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_compact_info" /></receiver>
-<receiver android:name=".WideRiffWidget" android:exported="false" android:label="@string/widget_wide_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wide_info" /></receiver>
-<receiver android:name=".ArtworkRiffWidget" android:exported="false" android:label="@string/widget_artwork_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_artwork_info" /></receiver>
+    <receiver android:name=".CompactRiffWidget" android:exported="false" android:label="@string/widget_small_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_compact_info" /></receiver>
+<receiver android:name=".WideRiffWidget" android:exported="false" android:label="@string/widget_bar_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wide_info" /></receiver>
+<receiver android:name=".ArtworkRiffWidget" android:exported="false" android:label="@string/widget_cover_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_artwork_info" /></receiver>
 <receiver android:name=".PlayerRiffWidget" android:exported="false" android:label="@string/widget_player_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_player_info" /></receiver>
-<receiver android:name=".LargeRiffWidget" android:exported="false" android:label="@string/widget_large_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_large_info" /></receiver>
+<receiver android:name=".LargeRiffWidget" android:exported="false" android:label="@string/widget_up_next_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_large_info" /></receiver>
 <receiver android:name=".EncoreWidget" android:exported="false" android:label="@string/encore_widget_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_encore_info" /></receiver>
-<receiver android:name=".CircleRiffWidget" android:exported="false" android:label="@string/widget_circle_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_circle_info" /></receiver>
+<receiver android:name=".CircleRiffWidget" android:exported="false" android:label="@string/widget_ring_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_circle_info" /></receiver>
+<receiver android:name=".SpeedDialWidget" android:exported="false" android:label="@string/widget_dial_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_dial_info" /></receiver>
+<service android:name=".UpNextWidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <!-- Feature 3: Android's installer reports a session here through Riff's own PendingIntent. -->
         <receiver android:name=".UpdateInstallReceiver" android:exported="false" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files"

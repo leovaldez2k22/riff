@@ -19,8 +19,8 @@ android {
         applicationId = "com.musicglass.personal"
         minSdk = 30
         targetSdk = 36
-        versionCode = 38
-        versionName = "0.45.0"
+        versionCode = 39
+        versionName = "0.50.0"
         buildConfigField("boolean", "STARTUP_TRACE_FILE", (providers.gradleProperty("riffStartupTraceFile").orNull == "true").toString())
         // Q12A: the public release feed the update check asks, and the hosts a release page may be on. No feed
         // (the default until releases are published) means the check does not exist in the build and sends

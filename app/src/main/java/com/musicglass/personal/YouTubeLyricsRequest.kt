@@ -13,3 +13,9 @@ internal fun youtubeTimedLyricsBody(browseId: String, language: String, region: 
         } }
     }
 }
+
+/** What a channel has under "Live", from YouTube itself: the list alone, as its page has it. */
+internal fun channelStreamsBody(channelId: String): JsonObject = buildJsonObject {
+    put("browseId", channelId); put("params", "EgdzdHJlYW1z8gYECgJ6AA%3D%3D")
+    putJsonObject("context") { putJsonObject("client") { put("clientName", "WEB"); put("clientVersion", "2.20251201.00.00"); put("hl", "en"); put("gl", "US") } }
+}

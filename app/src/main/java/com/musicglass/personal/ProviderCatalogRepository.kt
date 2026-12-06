@@ -182,8 +182,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     suspend fun artistShelfPage(more: ProviderMoreEndpoint, token: String?): Result<CatalogPage> = providerResult {
         require(more.browseId.matches(Regex("[A-Za-z0-9_-]{2,200}"))) { string(R.string.collection_is_unavailable) }
         // A continuation carries everything YouTube needs; the shelf's params only shape the first page.
-        if (token != null) requestCatalog(more.browseId, token)
-        else collectionCache.get(feedKey("shelf:${more.browseId}:${more.params.orEmpty()}")) { requestCatalog(more.browseId, params = more.params) }
+        collectionCache.get(feedKey("shelf:${more.browseId}:${token ?: more.params.orEmpty()}")) { requestCatalog(more.browseId, token, more.params.takeIf { token == null }) }
     }
     suspend fun completeCollection(id:String):Result<CatalogPage> = providerResult {
         collectionCache.get(feedKey(collectionAllKey(id))) {completeCollectionFresh(id).getOrThrow()}
@@ -252,16 +251,15 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             parseQueueTracks(json.parseToJsonElement(response.bodyAsText())).firstOrNull {it.videoId==videoId}?.albumId
         }
     }
-    suspend fun recommendations(videoId: String)=recommendations(videoId,null)
-    suspend fun recommendations(videoId: String, token: String?): Result<Pair<List<ProviderTrack>,String?>> = providerResult {
+    suspend fun recommendations(videoId: String, token: String? = null, playlistId: String = "RDAMVM$videoId", params: String = "wAEB"): Result<Pair<List<ProviderTrack>,String?>> = providerResult {
         val revision=authRevision
-        val response=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId,playlistId="RDAMVM$videoId",params="wAEB",continuation=token)
+        val response=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId.ifBlank {null},playlistId=playlistId,params=params,continuation=token)
         check(response.status.value<400) {string(R.string.up_next_is_unavailable)}
         val root=json.parseToJsonElement(response.bodyAsText())
         var tracks=parseQueueTracks(root)
         var next=catalogContinuation(root)
         if(tracks.none {it.videoId!=videoId} && next!=null && next!=token) {
-            val more=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId,playlistId="RDAMVM$videoId",params="wAEB",continuation=next)
+            val more=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId.ifBlank {null},playlistId=playlistId,params=params,continuation=next)
             if(more.status.value<400) {
                 val data=json.parseToJsonElement(more.bodyAsText());tracks=(tracks+parseQueueTracks(data)).distinctBy(ProviderTrack::videoId);next=catalogContinuation(data)
             }
@@ -280,31 +278,18 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         // The token just used is never handed back as the next one: the caller would ask for the same page for ever.
         tracks to next?.takeUnless {it==token}
     }
-    suspend fun liveStations(category:String="Featured"):Result<List<ProviderHomeSection>> = providerResult {
-        feedCache.get(feedKey(radioFeedKey(category))) {liveStationsFresh(category).getOrThrow()}
-    }
-    private val radioGate=kotlinx.coroutines.sync.Semaphore(3)
-    private suspend fun liveStationsFresh(category:String):Result<List<ProviderHomeSection>> = providerResult {
-        val shelves=coroutineScope {channelsForRadio(category).map {channel->async(dependencies.dispatchers.io) {
-            feedCache.get(feedKey("radio-channel:${channel.handle}")) {RadioShelf(loadRadioChannel(channel))}.shelf
-        }}.awaitAll().filterNotNull()}
-        val unique=uniqueRadioShelves(shelves)
-        if(category=="Featured") check(unique.isNotEmpty()) {string(R.string.no_live_stations_could_be_reached_try)}
-        unique
-    }
-    private data class RadioShelf(val shelf:ProviderHomeSection?)
-    private suspend fun loadRadioChannel(channel:RadioChannel):ProviderHomeSection? {
-            radioGate.acquire()
-            return try {withTimeoutOrNull(18_000) {
-                val response=http.get("https://www.youtube.com/@${channel.handle}/streams") {
-                    header("User-Agent","Mozilla/5.0");header("Accept-Language","en-US,en;q=0.9")
-                }
-                if(response.status.value>=400) null else {
-                    val root=youtubeInitialData(response.bodyAsText())
-                    val cards=root?.let(::parseCatalogCards).orEmpty().filter {it.kind==CatalogKind.Live && it.videoId!=null}.map {it.copy(subtitle=channel.name)}
-                    if(cards.isEmpty()) null else ProviderHomeSection(channel.name,cards)
-                }
-            }} catch(e:CancellationException) {throw e} catch(_:Exception) {null} finally {radioGate.release()}
+    /** What [channel] has on air now; empty when nothing, null when it could not be asked. */
+    suspend fun radioChannel(channel:RadioChannel):List<ProviderHomeCard>? = withContext(dependencies.dispatchers.io) {
+        try {withTimeoutOrNull(18_000) {
+            // The page with the same list is eight times as large, which counts with some fifty channels.
+            val list=if(channel.id.isEmpty()) null else http.post("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false") {
+                contentType(ContentType.Application.Json);setBody(TextContent(channelStreamsBody(channel.id).toString(),ContentType.Application.Json))
+            }.takeIf {it.status.value<400}?.let {json.parseToJsonElement(it.bodyAsText())}?.takeIf {catalogRenderer(it,"twoColumnBrowseResultsRenderer")!=null}
+            (list ?: http.get("https://www.youtube.com/@${channel.handle}/streams") {
+                header("User-Agent","Mozilla/5.0");header("Accept-Language","en-US,en;q=0.9")
+            }.takeIf {it.status.value<400}?.let {youtubeInitialData(it.bodyAsText())})?.let {root->
+                parseCatalogCards(root).filter {it.kind==CatalogKind.Live && it.videoId!=null}.map {it.copy(subtitle=channel.name)}}
+        }} catch(e:CancellationException) {throw e} catch(_:Exception) {null}
     }
 
     suspend fun search(query: String): Result<List<ProviderTrack>> =
@@ -620,37 +605,6 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
 
     internal fun parseHomeCard(node: JsonElement): ProviderHomeCard? {
         return parseCatalogCards(node).firstOrNull()
-    }
-
-    private fun parseHomeSections(root: JsonElement): List<ProviderHomeSection> {
-        val sections = mutableListOf<ProviderHomeSection>()
-        fun visit(node: JsonElement) {
-            when (node) {
-                is JsonObject -> {
-                    val shelf = listOf("musicCarouselShelfRenderer", "musicShelfRenderer",
-                        "musicImmersiveCarouselShelfRenderer")
-                        .firstNotNullOfOrNull { node[it] as? JsonObject }
-                    if (shelf != null) {
-                        val header = shelf["header"] as? JsonObject
-                        val title = providerText((header?.get("musicCarouselShelfBasicHeaderRenderer")
-                            as? JsonObject)?.get("title")).ifBlank {
-                            providerText(shelf["title"])
-                        }
-                        val cards = (shelf["contents"] as? JsonArray)
-                            ?.mapNotNull(::parseHomeCard)?.distinctBy {
-                                it.videoId ?: it.browseId ?: it.title
-                            }.orEmpty()
-                        if (title.isNotBlank() && cards.isNotEmpty())
-                            sections += ProviderHomeSection(title, cards)
-                    }
-                    node.values.forEach(::visit)
-                }
-                is JsonArray -> node.forEach(::visit)
-                else -> Unit
-            }
-        }
-        visit(root)
-        return sections.distinctBy(ProviderHomeSection::title)
     }
 
     private fun parseTracks(root: JsonElement, limit: Int = 30): List<ProviderTrack> {

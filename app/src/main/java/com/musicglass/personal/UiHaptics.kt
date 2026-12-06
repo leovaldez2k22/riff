@@ -92,8 +92,9 @@ internal class SystemHapticPlayer(context: Context) : HapticPlayer {
         if (Settings.System.getInt(app.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return true
         val steps = hapticRecipe(cue)
         if (!supported.getOrPut(cue) { v.areAllPrimitivesSupported(*steps.map { it.primitive }.distinct().toIntArray()) }) return false
-        val effect = VibrationEffect.startComposition().apply { steps.forEach { addPrimitive(it.primitive, hapticScale(it, strength), it.delayMs) } }.compose()
+        // Composing is inside as well: Android 11 says that it has every primitive, then throws at the low tick, which came with Android 12.
         return runCatching {
+            val effect = VibrationEffect.startComposition().apply { steps.forEach { addPrimitive(it.primitive, hapticScale(it, strength), it.delayMs) } }.compose()
             if (Build.VERSION.SDK_INT >= 33) v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)) else v.vibrate(effect)
             true
         }.getOrDefault(false)

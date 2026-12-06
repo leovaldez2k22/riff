@@ -43,8 +43,9 @@ internal fun Modifier.kyantBackdropSource(backdrop: RiffBackdrop): Modifier {
     val bends = style.quality != GlassQuality.Frost
     val shape = cornerRadius?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(50)
     val canvas = remember { CanvasProbe() }
-    return probeCanvas(canvas).drawBackdrop(source, shape = { shape }, highlight = { canvas.highlight(Highlight.Default) }, layerBlock = layerBlock, effects = {
-        vibrancy(); blur(look.blurDp.dp.toPx())
+    val fresh = rememberFreshGlass(source, look.blurDp.dp)
+    return probeCanvas(canvas).drawBackdrop(fresh ?: source, shape = { shape }, highlight = { canvas.highlight(Highlight.Default) }, layerBlock = layerBlock, effects = {
+        if (fresh == null) { vibrancy(); blur(look.blurDp.dp.toPx()) }
         if (bends) {
             val lens = kyantProofLens(look.heightDp.dp.toPx(), look.amountDp.dp.toPx(), size.width, size.height)
             lens(lens.first, lens.second, chromaticAberration = true)

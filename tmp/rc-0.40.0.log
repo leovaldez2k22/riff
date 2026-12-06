@@ -1,0 +1,24 @@
+17:30:34 PR lane starting, evidence C:\Volume D\Riff\artifacts\quality\lanes\pr-rc-0.40.0-20261126T1730
+18:17:00 PR lane finished: exit 0, # pr lane: PASS_LOCAL
+18:17:00 Release build starting
+18:30:13 Release build finished: exit 1
+18:30:13   > Run with --info or --debug option to get more log output.
+18:30:13   > Run with --scan to get full insights from a Build Scan (powered by Develocity).
+18:30:13   > Get more help at https://help.gradle.org.
+18:30:13   
+18:30:13   BUILD FAILED in 12m 29s
+18:30:13   Edition builds or checks failed.
+18:30:13   At C:\Volume D\Riff-rc-0.40.0\scripts\build-release-candidate.ps1:122 char:30
+18:30:13   + ...   if ($gradleExit -ne 0) { throw 'Edition builds or checks failed.' }
+18:30:13   +                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+18:30:13       + CategoryInfo          : OperationStopped: (Edition builds or checks failed.:String) [], RuntimeException
+18:30:14       + FullyQualifiedErrorId : Edition builds or checks failed.
+18:30:14    
+18:31:03 Release build starting again (the first stopped on Kotlin daemon memory)
+19:00:10 Release build finished: exit 1
+19:00:21 Release build starting again (the first stopped on Kotlin daemon memory)
+20:08:53 Release build finished: exit 0
+20:48:23 Wi-Fi sync build starting (0e59f875)
+21:48:01 Wi-Fi sync build finished: exit 1
+21:48:07 Wi-Fi sync build starting (0e59f875)
+22:45:58 Wi-Fi sync build finished: exit 0

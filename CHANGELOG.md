@@ -2,6 +2,18 @@
 
 Newest first. Release candidates before 0.9.0-rc16 were recorded only in the README; their text is kept here unchanged. Detailed implementation and verification records are in `docs/`.
 
+## 0.50.0 (code 39) — not published
+
+Draft release notes: `docs/release-notes-0.50.0.md`. Built as 0.46.0 and renamed 0.50.0 by the owner (5 December); the version code stays 39. Phone only; the same certificate as 0.45.0.
+
+- New pages and look: Home (**Home** title above greeting and moods, dark glow background, secondary grey subtitles, speed dial kept), Library (cover field/list on dark glow background), Search (smaller bottom bar and pills that jump to shelves, compact rows and artist cards, dark glow background, best-match card opening song/album/artist cleanly and tapping artist names opening artist pages), Artist page (smooth colour bars, sticky title crossfade, video thumbnails opening Watch), **See all** (Drift and Posters), length and YouTube play counts on album, playlist and Home shelves, Radio (lit windows building, slower Listen drift, draggable glass Listen/Watch pill), Podcasts (film-strip player, Watch, saved episode places, shared-element open from mini player), Encore (physics heap, clock, coins), eight colour widgets, Toybox (the year's story with real covers, per-category top-song clips, hold-to-pause, tap-to-advance across all 212 scenes, real-data gate and Share readiness gate), and **SF Pro Display** typography at 0.88× text scale.
+- Shared landscape full-screen video player for Podcasts and Radio: timeline film scrub with chapter ticks, −15/+30 double-tap totals, pinch fill/fit, hold-to-unlock lock bar, output and volume controls moved onto the player, live **Go live** button when behind live, and **1080p** default video quality (480p cellular cap removed, buffer flushed on switch).
+- **Animated covers** (Apple Music and TIDAL, on by default, Wi-Fi-only off by default, daily 04:00 cache clear) and **Living player background** (off by default, zero network, Riff+ bass pulse); new two-tone output icons and a Home update pop-up.
+- Fixed: See all closed Riff on a repeated record; stale glass on Android 12; the notification's cover came late; Riff closed when it was opened after a widget had started it; live stations began hours behind and loaded video nobody watched; full-screen player controls failing to reappear on tap or hide when locked; signed-out Library **All** pill touch overlap; extra mini-player morph drag state read; music video track selection and podcast video loading speed; bottom navigation active pill resting frost.
+- Fixed: the low-tick vibration closed Riff on Android 11 (pause, select, refuse); songs that YouTube Music marks as podcast episodes are songs when they name an artist and no show.
+- Fixed: live stations failed on about half of the starts (YouTube's `tcl` player build). Opening Radio loads about 2 MB instead of 11.
+- Verification and logs: `docs/implementation-plan-0.46.0-2026-12-04.md`, `docs/review-fixes-plan-0.46.0-2026-12-05.md`, `docs/animated-artwork-plan.md`, and `reports/overnight-0.50.0-report.md`.
+
 ## 0.45.0 (code 38) — published 1 December 2026
 
 Release notes: `docs/release-notes-0.45.0.md`. Android 11 or later and Windows 10 22H2 or later, the same certificate as 0.40.0. Riff and Riff+ install over 0.40.0; Riff for Windows installs over 0.40.0.

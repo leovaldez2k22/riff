@@ -277,6 +277,7 @@ internal class ShellModel {
     }
     /** The last search shown, kept in memory so that coming back to Search shows it again where it was. Never saved. */
     var searchSnapshot: SearchSnapshot? = null
+    var library: LibraryItems? = null
     private var searchOwner: String? = null
     /**
      * The search on screen belongs to the owner it was made under. When the owner changes, the query, its
@@ -285,7 +286,7 @@ internal class ShellModel {
      */
     fun searchOwnerIs(owner: String) {
         if (searchOwner != null && searchOwner != owner) {
-            searchQuery = ""; searchFilter = "All"; searchSort = "Relevance"; searchSnapshot = null
+            searchQuery = ""; searchFilter = "All"; searchSort = "Relevance"; searchSnapshot = null; library = null
         }
         searchOwner = owner
     }
@@ -311,7 +312,6 @@ internal class ShellModel {
     var searchQuery by mutableStateOf("")
     var homeMood by mutableStateOf("")
     var podcastGenre by mutableStateOf("For you")
-    var radioCategory by mutableStateOf("Featured")
     var libraryFilter by mutableStateOf("All")
     var searchSort by mutableStateOf("Relevance")
     var searchFilter by mutableStateOf("All")
@@ -337,7 +337,6 @@ internal class ShellModel {
             if (name == "Library") libraryFilter = "All"
             if (name == "Home") homeMood = ""
             if (name == "Podcasts") podcastGenre = "For you"
-            if (name == "Radio") radioCategory = "Featured"
             if (name == "Search") searchFocusRequest++
             lastTapMs = null; lastTapName = ""
         } else { lastTapMs = nowMs; lastTapName = name }
@@ -355,7 +354,7 @@ internal class ShellModel {
     /** Feature 8: opens an artist shelf's full list. False, and nothing opens, when YouTube sent no usable link. */
     fun openArtistShelf(more: ProviderMoreEndpoint, title: String): Boolean {
         // A playlist of songs ("VL…") is an ordinary collection, with its paging, sort and song menus.
-        if (more.browseId.startsWith("VL") && more.params == null) return openCollection(more.browseId, title)
+        if (more.browseId.startsWith("VL")) return openCollection(more.browseId, title)
         val shelf = Route.artistShelf(more.browseId, more.params, title) ?: return false
         push(shelf); return true
     }
@@ -369,6 +368,7 @@ internal class ShellModel {
                 routes = if (stack.size == 1) routes - root else routes + (root to stack.dropLast(1))
             }
             root != RootTab.Home -> show(RootTab.Home)
+            else -> homeMood = ""
         }
     }
 

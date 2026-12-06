@@ -60,4 +60,26 @@ class QueueTimeAndSeekLyricTest {
         val plain = PlayerLyrics.of(LyricsDocument("test", "", listOf(LyricLine(-1, -1, "Words"), LyricLine(-1, -1, "More words"))))
         if (plain != null) assertNull(seekLyricLine(plain, 5_000))
     }
+
+    @Test fun eachSongStartsWhenTheOneBeforeItEnds() {
+        val after = listOf(entry("b", 60_000), entry("c", 120_000), entry("d", 1_000))
+        assertEquals(listOf(1_000L, 61_000L, 181_000L), queueStartTimes(after, 1_000, 1f))
+        assertEquals("twice as fast", listOf(1_000L, 31_000L, 91_000L), queueStartTimes(after, 1_000, 2f))
+        assertEquals(listOf(1_000L, null), queueStartTimes(listOf(entry("b", null), entry("c", 1)), 1_000, 1f))
+    }
+    @Test fun anEndIsSaidOnlyWhenItIsKnown() {
+        val after = listOf(entry("b", 60_000), entry("c", 120_000))
+        assertEquals(181_000L, queueEndsAt(after, 1_000, 1f, false))
+        assertNull(queueEndsAt(after, 1_000, 1f, true))
+        assertNull(queueEndsAt(after, null, 1f, false))
+        assertNull(queueEndsAt(after + entry("d", null), 1_000, 1f, false))
+        assertNull("autoplay goes on", queueEndsAt(after + entry("d", 5, automatic = true), 1_000, 1f, false))
+    }
+    @Test fun theSoonerASongTheLargerItsCover() = assertEquals(listOf(156, 112, 88, 72, 60, 60), (0..5).map(::queueCoverDp))
+    @Test fun autoplayIsHeadedWhereItsSongsBegin() {
+        fun rows(vararg auto: Boolean) = auto.mapIndexed { i, a -> entry("$i", 1, a) }
+        assertEquals(3, queueAutoplayAt(rows(false, false, false, true, true), 0, -1, false))
+        assertNull(queueAutoplayAt(rows(false, false), 0, -1, false))
+        assertEquals(1, queueAutoplayAt(rows(false, true, true), 0, -1, false))
+    }
 }

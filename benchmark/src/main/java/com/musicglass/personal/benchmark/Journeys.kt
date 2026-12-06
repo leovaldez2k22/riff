@@ -152,6 +152,8 @@ internal fun MacrobenchmarkScope.openPlaylist() {
     // Library keeps the screen it was left on: the playlist may already be open.
     val row = java.util.regex.Pattern.compile("catalog_playlist_VLPLfixtureOwned.*")
     val target = By.res(java.util.regex.Pattern.compile("playlist_detail|$row"))
+    // The Library opens on its field of covers (0.46.0); its rows are in the list.
+    if (device.wait(Until.hasObject(By.res("drift_field")), 5_000)) { tap("library_filter_playlists"); tap("library_view") }
     // Q18-073: on the API 33 emulator the first tap on a tab after the app's data was cleared was lost; once more.
     if (!device.wait(Until.hasObject(target), 5_000)) tap("tab_library")
     check(device.wait(Until.hasObject(target), WAIT_MS)) { "The fixture playlist is not in Library" }

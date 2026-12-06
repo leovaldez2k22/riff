@@ -262,7 +262,7 @@ class OfflineSmokeInstrumentation:Instrumentation() {
                         withContext(Dispatchers.Main) {gateway.seekTo(30000)};delay(2000)
                         check(withContext(Dispatchers.Main) {player.currentPosition>=30000 && gateway.state.playing})
                         result.putString("video",JSONObject().put("id",pair).put("position_before_seek",position).put("seek_playing",true).toString())
-                        val card=provider.liveStations().getOrThrow().flatMap {it.cards}.first {it.videoId!=null}
+                        val card=radioChannels.firstNotNullOf {channel->provider.radioChannel(channel)?.firstOrNull {it.videoId!=null}}
                         val live=ProviderTrack(card.videoId!!,card.title,card.subtitle,card.artworkUrl,isLive=true)
                         val radio=provider.resolve(live.videoId,live=true,video=true).getOrThrow()
                         withContext(Dispatchers.Main) {gateway.playProvider(live,radio)}
@@ -379,13 +379,9 @@ class OfflineSmokeInstrumentation:Instrumentation() {
                     val speed=homeSpeedDialCandidates(emptyList(),home);val listen=home.filter {it.title.contains("listen again",true)}.flatMap {it.cards}
                     check(listen.filter {it.kind==CatalogKind.Song && !it.podcastLike()}.take(SPEED_DIAL_SIZE).all {c->speed.any {it.key()==c.key()}})
                     result.putString("home",JSONObject().put("shelves",home.size).put("speed_dial",speed.size).put("listen_again",listen.size).toString());sendStatus(1,Bundle(result))
-                    val photos=MoodPhotos.get(targetContext);val mood=provider.homeMoods.firstOrNull {it.title.contains("relax",true)}?.title?:"Relax"
-                    val photo=photos.refresh(mood);check(photo!=null && photo.file.length()>0) {"No daily photograph was downloaded for $mood: ${photos.lastStatus}"}
-                    check(photo===photos.refresh(mood)) {"A current day's photo was fetched twice"}
-                    result.putString("photo",JSONObject().put("mood",mood).put("day",photo.day).put("id",photo.id).put("bytes",photo.file.length()).put("author",photo.author).put("license",photo.license).put("page",photo.page).toString());sendStatus(2,Bundle(result))
-                    val radio=provider.liveStations("All").getOrThrow();check(radio.isNotEmpty());check(radio===provider.liveStations("All").getOrThrow())
-                    val ids=radio.flatMap {it.cards}.map {it.videoId};check(ids.size==ids.toSet().size)
-                    result.putString("radio",JSONObject().put("channels",radio.size).put("streams",ids.size).put("names",org.json.JSONArray(radio.map {it.title})).toString());sendStatus(3,Bundle(result))
+                    val directory=RadioDirectory.get(targetContext,provider);withContext(Dispatchers.Main) {directory.load(force=true)};val radio=radioFloors(directory.answers,emptyList(),"");check(radio.isNotEmpty())
+                    val ids=radio.flatMap {it.stations}.map {it.id};check(ids.size==ids.toSet().size)
+                    result.putString("radio",JSONObject().put("channels",radio.size).put("streams",ids.size).put("names",org.json.JSONArray(radio.map {it.name})).toString());sendStatus(3,Bundle(result))
                     val pairs=org.json.JSONArray()
                     for(query in listOf("Numb Linkin Park","Billie Jean Michael Jackson","Birds of a Feather Billie Eilish")) {
                         val track=provider.search(query).getOrThrow().firstOrNull()?:continue
@@ -455,7 +451,7 @@ class OfflineSmokeInstrumentation:Instrumentation() {
                 val checks=org.json.JSONArray()
                 runOnMainSync {
                     riffWidgetPresets.forEachIndexed {index,preset->
-                        val views=RiffWidgets.views(targetContext,preset.layout,index,1000+index,RiffWidgets.WidgetState("A long song title to validate truncation","Original artist"),null)
+                        val views=RiffWidgets.views(targetContext,index,1000+index,WidgetState("A long song title to validate truncation","Original artist"),null)
                         val root=views.apply(targetContext,android.widget.FrameLayout(targetContext))
                         val density=targetContext.resources.displayMetrics.density
                         root.measure(android.view.View.MeasureSpec.makeMeasureSpec((if(index==0) 180 else 330)*density.toInt(),android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec((if(index<2) 90 else 300)*density.toInt(),android.view.View.MeasureSpec.EXACTLY))
@@ -470,9 +466,8 @@ class OfflineSmokeInstrumentation:Instrumentation() {
                 val provider=YouTubeMusicProvider.shared(targetContext)
                 runBlocking {withTimeout(150_000) {
                     val home=provider.homeSections().getOrThrow();check(home===provider.homeSections().getOrThrow())
-                    val radio=provider.liveStations().getOrThrow();check(radio===provider.liveStations().getOrThrow())
                     val shows=provider.podcastSections().getOrThrow();check(shows===provider.podcastSections().getOrThrow())
-                    result.putString("cache",JSONObject().put("home_shelves",home.size).put("radio_shelves",radio.size).put("podcast_shelves",shows.size).put("moods",org.json.JSONArray(provider.homeMoods.map {it.title})).toString())
+                    result.putString("cache",JSONObject().put("home_shelves",home.size).put("podcast_shelves",shows.size).put("moods",org.json.JSONArray(provider.homeMoods.map {it.title})).toString())
                     sendStatus(1,Bundle(result))
                     provider.homeMoods.firstOrNull()?.let {mood->val feed=provider.homeSections(mood.title).getOrThrow();check(feed===provider.homeSections(mood.title).getOrThrow());result.putString("mood",JSONObject().put("title",mood.title).put("shelves",feed.size).toString())}
                     if(provider.signedIn) {

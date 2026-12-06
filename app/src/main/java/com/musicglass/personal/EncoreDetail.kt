@@ -1,9 +1,7 @@
 package com.musicglass.personal
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -43,7 +41,7 @@ import kotlinx.coroutines.withContext
     var history by remember(route) { mutableStateOf<EncoreHistory?>(null) }
     var loaded by remember(route) { mutableStateOf(false) }
     LaunchedEffect(route, accountKey, revision) {
-        val scopes = listOfNotNull(accountKey.takeIf { it != UNVERIFIED_SCOPE_KEY }, DEVICE_LOCAL_SCOPE_KEY)
+        val scopes = encoreScopes(accountKey)
         history = withContext(process.runtime.dispatchers.io) {
             suspendCatching { process.stateReady.await(); process.encore.history(scopes, route.kind, route.key, LocalDate.now()) }.getOrNull()
         }

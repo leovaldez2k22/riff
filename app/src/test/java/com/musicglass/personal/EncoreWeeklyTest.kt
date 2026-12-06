@@ -78,4 +78,9 @@ class EncoreWeeklyTest {
         val job = context.getSystemService(JobScheduler::class.java).allPendingJobs.single { it.service.className == EncoreRecapJob::class.java.name }
         assertEquals(24 * 3_600_000L, job.minLatencyMillis)
     }
+
+    @Test fun toyboxRecapTextMatchesApprovedCopy() {
+        assertEquals("Your 2026, ready to play", EncoreRecap.toyboxText(2026))
+        assertEquals("Your 2027, ready to play", EncoreRecap.toyboxText(2027))
+    }
 }

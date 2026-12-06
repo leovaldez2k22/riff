@@ -32,11 +32,30 @@ class TypeScaleTest {
         val styles = listOf(RiffText.largeTitle, RiffText.sectionHeading, RiffText.headline, RiffText.rowTitle, RiffText.body,
             RiffText.subtitle, RiffText.settingsRow, RiffText.settingsHelp)
         styles.forEach { style ->
-            val display = style.fontSize.value >= 20f
+            val display = style.fontSize.value >= 20f * RIFF_TYPE_SCALE - .05f
             assertEquals("${style.fontSize}", if (display) InterDisplayFamily else InterFamily, style.fontFamily)
             assertTrue("${style.fontSize} is tracked in", style.letterSpacing.value < 0f)
         }
-        assertEquals(-.9f, RiffText.largeTitle.letterSpacing.value)
-        assertEquals(34f, RiffText.largeTitle.fontSize.value)
+        assertEquals(-.9f * RIFF_TYPE_SCALE, RiffText.largeTitle.letterSpacing.value, .01f)
+        assertEquals(34f * RIFF_TYPE_SCALE, RiffText.largeTitle.fontSize.value, .01f)
+    }
+
+    @Test fun globalTypographyUsesBundledSfProDisplayOtfFonts() {
+        val required = listOf(
+            "sf_pro_display_regular.otf",
+            "sf_pro_display_medium.otf",
+            "sf_pro_display_bold.otf",
+            "sf_pro_display_semibold_italic.otf",
+        )
+        required.forEach { name ->
+            val file = File("src/main/res/font/$name")
+            assertTrue("Missing $name", file.isFile && file.length() > 100_000)
+            val magic = String(file.readBytes().copyOf(4))
+            assertEquals("Expected OpenType CFF header for $name", "OTTO", magic)
+        }
+        assertEquals(SfProDisplayFamily, InterFamily)
+        assertEquals(SfProDisplayFamily, InterDisplayFamily)
+        assertEquals(SfProDisplayFamily, GlassTypography.bodyLarge.fontFamily)
+        assertEquals(SfProDisplayFamily, GlassTypography.displayLarge.fontFamily)
     }
 }

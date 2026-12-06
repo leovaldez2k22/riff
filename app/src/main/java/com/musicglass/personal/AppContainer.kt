@@ -17,7 +17,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import java.io.File
@@ -65,6 +68,7 @@ internal data class StreamRequest(
     val video: Boolean = false,
     val download: Boolean = false,
     val quality: AudioQuality = streamingAudioQuality(false, false),
+    val maxVideoHeight: Int = DEFAULT_VIDEO_QUALITY.maxHeight,
 )
 
 internal fun interface StreamResolver {
@@ -150,12 +154,27 @@ internal class AppContainer(context: Context, val runtime: RuntimeDependencies =
         HistoryRepository(libraryState, epochs, runtime.clocks::wallTimeMillis, retentionDays = { historyRetentionDays(app) },
             keepEncoreTotals = { keepEncoreTotals(app) })
     }
+    /** How far each owner's episodes have been heard (0.46.0). */
+    val episodePlaces: EpisodePlaces by lazy { EpisodePlaces(libraryState, epochs) }
+    /** Keeps [episodePlaces] with the owner, for the pages and the player. Runs until it is cancelled; call on the main thread. */
+    suspend fun followEpisodePlaces() = combine(provider.session, history.episodes) { _, _ -> provider.storageScopeKey() }
+        .collectLatest { scope -> val read = withContext(runtime.dispatchers.io) { episodePlaces.read(scope) }; episodePlaces.show(scope, read) }
     /** Feature 12: the Encore page's reads, with genres from the optional lookup when it is on. */
     val encore: EncoreRepository by lazy { EncoreRepository(libraryState, genres = { names -> encoreGenres.cached(names) }) }
+    /** The year-end story (0.46.0). */
+    val toybox: ToyboxRepository by lazy { ToyboxRepository(libraryState, encore, ToyboxMemory(app), genres = { names -> encoreGenres.cached(names) }) }
     val encoreGenres: EncoreGenres by lazy {
         EncoreGenres(libraryState, runtime.httpCalls, runtime.clocks::wallTimeMillis, enabled = { encoreGenresOn(app) },
             unmetered = { !MeteredNetwork.metered(app) })
     }
+    /** Opt-in animated cover lookup and bounded disk/memory cache. */
+    val animatedArtwork: AnimatedArtworkRepository by lazy {
+        AnimatedArtworkRepository(app, runtime).also { repo ->
+            AnimatedArtworkCache.onCleared = repo::clearMemory
+        }
+    }
+    /** On-demand play count enricher for playlists and Home song rows missing counts from browse responses. */
+    val playCounts: PlayCountEnricher by lazy { PlayCountEnricher(runtime) }
     val snapshots: PlaybackSnapshotRepository by lazy {
         PlaybackSnapshotRepository(libraryState, epochs, runtime.clocks::wallTimeMillis,
             File(app.filesDir, "unassigned/playback-snapshot-rejected.json"), eventLog::append)
@@ -227,6 +246,7 @@ internal class AppContainer(context: Context, val runtime: RuntimeDependencies =
             if (libraryState.upgradedFrom1) runCatching { history.rebuildEncore() }.onFailure { eventLog.append("encore_rebuild_failed kind=${it::class.simpleName}") }
             // Retention is applied when the app runs, at most once a day. Nothing waits for it.
             stateScope.launch { suspendCatching { localData.pruneIfDue() } }
+            stateScope.launch { suspendCatching { AnimatedArtworkDailyClear.onAppStart(app) } }
             Unit
         }
     }

@@ -85,13 +85,18 @@ internal suspend fun tapOverlapResolve(
     }
 }
 
+/** True when a tapped item should pre-resolve with video already requested so podcast Watch mode avoids double-resolving. */
+internal fun tapOverlapWantVideo(track: ProviderTrack, watchPicture: Boolean): Boolean =
+    !track.isLive && !track.isMusic && watchPicture
+
 internal suspend fun tapOverlapResolve(context: Context, track: ProviderTrack, provider: YouTubeMusicProvider) {
-    if (track.isLive || !track.isMusic) return
+    if (track.isLive) return
+    val wantVideo = tapOverlapWantVideo(track, PlaybackModes.picture)
     val offline = OfflineMusicStore.get(context)
     val scopeKey = offline.currentScope
     tapOverlapResolve(
-        hasDownload = { offline.audio(scopeKey, track.videoId) != null },
-        hasDiskCache = { MusicDiskCache.playable(context, scopeKey, track.videoId, provider.streamQualityName()) != null },
-        resolve = { provider.resolve(track.videoId, live = false, video = false) },
+        hasDownload = { !wantVideo && offline.audio(scopeKey, track.videoId) != null },
+        hasDiskCache = { !wantVideo && MusicDiskCache.playable(context, scopeKey, track.videoId, provider.streamQualityName()) != null },
+        resolve = { provider.resolve(track.videoId, live = false, video = wantVideo) },
     )
 }

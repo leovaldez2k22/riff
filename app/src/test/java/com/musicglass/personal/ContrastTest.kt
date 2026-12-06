@@ -74,15 +74,6 @@ class ContrastTest {
             atLeast(RiffContrast.text, White, at(speedDialScrim, fraction).compositeOver(white), "a tile title at $fraction")
     }
 
-    @Test fun homeReadsOverAnyPhotograph() {
-        for (fraction in listOf(0f, .15f, .3f, .6f, 1f))
-            pictures.forEach { photo ->
-                val behind = at(moodScrim, fraction).compositeOver(photo)
-                atLeast(RiffContrast.text, Muted, behind, "a shelf's second line at $fraction")
-                atLeast(RiffContrast.text, White, behind, "a heading at $fraction")
-            }
-    }
-
     /** AmbientBackdrop's layers at one point of a [width] x [height] screen, as it draws them. */
     private fun ambient(palette: AmbientPalette, x: Float, y: Float, width: Float, height: Float): Color {
         fun mix(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, a.alpha + (b.alpha - a.alpha) * t)
@@ -112,6 +103,16 @@ class ContrastTest {
         for (surface in listOf(Ink, Raised, Color(0xFF1D2633))) {
             atLeast(RiffContrast.text, White, surface, "white words"); atLeast(RiffContrast.text, Muted, surface, "muted words")
             atLeast(RiffContrast.text, Pink, surface, "the chosen one")
+        }
+    }
+
+    /** 0.46.0: a page in a cover's colour, whatever the cover: second lines stay readable on it and on its buttons. */
+    @Test fun everyPageColourIsDarkEnoughForItsSecondLines() {
+        val covers = listOf(Color.White, Color.Black, Color.Yellow, Color.Cyan, Color.Green, Color.Red, Color.Blue, Color.Gray, Color(0xFFFFE9C9), Color(0xFF9EA7B8))
+        for (cover in covers) {
+            val page = pageTone(cover)
+            for (surface in listOf(page, PageColour.button.compositeOver(page), PageColour.held.compositeOver(page)))
+                atLeast(RiffContrast.text, PageColour.dim.compositeOver(surface), surface, "second lines on $cover")
         }
     }
 }

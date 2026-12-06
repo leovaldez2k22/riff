@@ -32,3 +32,32 @@ internal fun queueTimeLeftLabel(left: QueueTimeLeft): String {
     val time = string(if (left.approximate) R.string.queue_time_left_about else R.string.queue_time_left, length)
     return if (left.autoplay) string(R.string.queue_time_left_autoplay, time) else time
 }
+
+/**
+ * When each of the songs [after] the one playing starts, if that one ends at [endsAt]. After a song without a length
+ * nothing is known, so nothing is said.
+ */
+internal fun queueStartTimes(after: List<QueueEntry>, endsAt: Long?, speed: Float): List<Long?> {
+    var at = endsAt
+    return after.map { song ->
+        val starts = at
+        at = at?.let { t -> song.durationMs?.takeIf { it > 0 }?.let { t + (it / speed.coerceAtLeast(.1f)).toLong() } }
+        starts
+    }
+}
+
+/** When the queue is over: only with every length known, nothing repeating and autoplay adding nothing. */
+internal fun queueEndsAt(after: List<QueueEntry>, endsAt: Long?, speed: Float, repeats: Boolean): Long? =
+    if (repeats || endsAt == null || after.any { it.automatic || (it.durationMs ?: 0) <= 0 }) null
+    else endsAt + (after.sumOf { it.durationMs ?: 0 } / speed.coerceAtLeast(.1f)).toLong()
+
+/** The cover's side, by how many songs away it plays: the sooner, the larger. 0 is the song playing; played songs are small. */
+internal fun queueCoverDp(away: Int): Int = when (away) { 0 -> 156; 1 -> 112; 2 -> 88; 3 -> 72; else -> 60 }
+
+/**
+ * Where the heading "Autoplay" goes in [rows]: before the first song after the one playing that autoplay added. The song
+ * being dragged ([held], a place in [rows]) counts as the song above it does, so the heading stays where it is until it
+ * is passed; [heldStays] while it has not moved.
+ */
+internal fun queueAutoplayAt(rows: List<QueueEntry>, current: Int, held: Int = -1, heldStays: Boolean = false): Int? =
+    (current + 1 until rows.size).firstOrNull { i -> if (i == held) (heldStays && rows[i].automatic) || i - 1 > current && rows[i - 1].automatic else rows[i].automatic }

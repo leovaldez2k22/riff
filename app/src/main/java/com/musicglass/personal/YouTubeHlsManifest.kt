@@ -5,6 +5,17 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 /** A live manifest's challenge address as a format, so the solver treats it as it treats a song's. */
 internal fun hlsChallengeFormat(challengeUrl: String) = Format(itag = 0, url = challengeUrl, mimeType = "application/x-mpegURL")
 
+/** Asks [players] one after the other until one's answer solves the challenge. One that cannot be fetched is passed over; when none could, its failure counts. */
+internal suspend fun solveWithPlayers(players: List<suspend () -> String>, solve: suspend (String) -> String?): String? {
+    var failed: Exception? = null; var asked = false
+    for (player in players) {
+        val url = try { player() } catch (e: IllegalStateException) { if (e is kotlinx.coroutines.CancellationException) throw e; failed = e; continue }
+        asked = true; solve(url)?.let { return it }
+    }
+    if (!asked) failed?.let { throw it }
+    return null
+}
+
 /** YouTube HLS authentication and n challenges live in the path, before the playlist suffix. */
 internal suspend fun prepareYoutubeHlsManifest(raw: String, solveN: suspend (String) -> String?): String {
     val url=raw.toHttpUrl()

@@ -1,0 +1,70 @@
+package com.musicglass.personal
+
+/**
+ * Pure state and rules for the shared full-screen video player (Podcasts and Radio, review 3.1, 4.2, 4.3).
+ */
+
+internal enum class VideoQuality(val key: String, val maxHeight: Int, val maxWidth: Int, val labelRes: Int) {
+    Auto("auto", 1080, 1920, R.string.fs_quality_auto),
+    P1080("1080", 1080, 1920, R.string.fs_quality_1080p),
+    P720("720", 720, 1280, R.string.fs_quality_720p),
+    P480("480", 480, 854, R.string.fs_quality_480p),
+    P360("360", 360, 640, R.string.fs_quality_360p),
+    P240("240", 240, 426, R.string.fs_quality_240p),
+    P144("144", 144, 256, R.string.fs_quality_144p),
+}
+
+/** All video qualities are available on both Wi-Fi and mobile data (no hardcoded 480p cellular cap). */
+internal fun allowedQualities(metered: Boolean): List<VideoQuality> = VideoQuality.entries
+
+/** Effective (width, height) passed to ExoPlayer track selection with no cellular resolution cap. */
+internal fun effectiveVideoSize(choice: VideoQuality, metered: Boolean): Pair<Int, Int> =
+    choice.maxWidth to choice.maxHeight
+
+/** Decision 53: Radio stations intentionally play 30 s behind the live edge. */
+internal const val LIVE_TARGET_OFFSET_MS = 30_000L
+/** "Behind live" means more than 30 s beyond the intentional 30 s station offset. */
+internal const val GO_LIVE_THRESHOLD_MS = 30_000L
+
+internal fun extraBehindLiveMs(liveOffsetMs: Long): Long = (liveOffsetMs - LIVE_TARGET_OFFSET_MS).coerceAtLeast(0L)
+internal fun shouldShowGoLive(liveOffsetMs: Long): Boolean = extraBehindLiveMs(liveOffsetMs) > GO_LIVE_THRESHOLD_MS
+internal fun formatBehindLive(liveOffsetMs: Long): String = string(R.string.fs_behind_live, episodeClock(extraBehindLiveMs(liveOffsetMs)))
+
+/** Clamps a Radio DVR scrub/seek target to the station's retained window [0, windowMs]. */
+internal fun clampLiveSeekMs(targetMs: Long, windowMs: Long): Long = targetMs.coerceIn(0L, windowMs.coerceAtLeast(0L))
+
+internal const val FS_HIDE_DELAY_MS = 3_000L
+internal const val FS_SINGLE_TAP_DELAY_MS = 250L
+internal const val FS_DOUBLE_TAP_CHAIN_MS = 750L
+internal const val FS_UNLOCK_HOLD_MS = 600L
+internal const val FS_BACK_SECONDS = 15
+internal const val FS_FORWARD_SECONDS = 30
+
+internal val FS_SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+internal val FS_SLEEP_PRESETS = listOf(0, 15, 30, 45, 60)
+
+/** Accumulates repeated left (−15 s) or right (+30 s) double-taps within [FS_DOUBLE_TAP_CHAIN_MS]. */
+internal class DoubleTapAccumulator {
+    var totalSeconds: Int = 0
+        private set
+    private var lastForward: Boolean? = null
+    private var lastAtMs: Long = 0L
+
+    fun tap(forward: Boolean, nowMs: Long): Int {
+        val step = if (forward) FS_FORWARD_SECONDS else -FS_BACK_SECONDS
+        totalSeconds = if (lastForward == forward && nowMs - lastAtMs <= FS_DOUBLE_TAP_CHAIN_MS) {
+            totalSeconds + step
+        } else {
+            step
+        }
+        lastForward = forward
+        lastAtMs = nowMs
+        return totalSeconds
+    }
+
+    fun clear() {
+        totalSeconds = 0
+        lastForward = null
+        lastAtMs = 0L
+    }
+}

@@ -30,14 +30,17 @@ internal data class ProviderHomeCard(val title: String, val subtitle: String,
     /** The row's stated length (Q18-093); null when YouTube shows none. */
     val durationMs:Long?=null,
     /** The audio track of a row that points at the music video, see [albumAudioTracks]. */
-    val songId:String?=null)
+    val songId:String?=null,
+    val facts:CardFacts?=null)
 /** Feature 8: where a shelf's "See all" leads: YouTube's browse id, and its params for grids of albums, singles or videos. */
 @androidx.compose.runtime.Immutable
 internal data class ProviderMoreEndpoint(val browseId: String, val params: String? = null)
 @androidx.compose.runtime.Immutable
 internal data class ProviderHomeSection(val title: String, val cards: List<ProviderHomeCard>,
     /** Null when YouTube sent no "See all" for this shelf; then none is shown. */
-    val more: ProviderMoreEndpoint? = null)
+    val more: ProviderMoreEndpoint? = null,
+    /** What YouTube says over the name of some shelves ("SNUG MUSIC THAT FEELS LIKE A HUG"). */
+    val line: String = "")
 /** [email] comes from the account menu when YouTube includes it; it is shown on the phone and never logged. */
 /** [handle] (@name) stands in for the address where YouTube's account menu gives none (Q18-040). */
 internal data class ProviderProfile(val name: String, val artworkUrl: String?, val email: String? = null, val handle: String? = null)
@@ -71,6 +74,8 @@ internal class YouTubeMusicProvider(context: Context,
         fun shared(context:Context):YouTubeMusicProvider=AppContainer.get(context).provider
     }
     private val sessionManager = ProviderSessionManager(context, dependencies)
+    /** For what is kept on the phone beside the account. */
+    internal val appContext get() = sessionManager.appContext
     private val catalog = ProviderCatalogRepository(sessionManager)
     private val library = ProviderLibraryRepository(sessionManager, catalog)
     private val streams = ProviderStreamResolver(context, sessionManager)
@@ -106,6 +111,8 @@ internal class YouTubeMusicProvider(context: Context,
 
     // ---- catalog
     internal val feedCache get() = catalog.feedCache
+    /** The pictures YouTube keeps of an episode. */
+    internal val films by lazy { FilmStore(sessionManager.http) { loadSheet(appContext, it) } }
     internal val collectionCache get() = catalog.collectionCache
     val homeMoods get() = catalog.homeMoods
     fun feedKey(key:String)=catalog.feedKey(key)
@@ -123,7 +130,10 @@ internal class YouTubeMusicProvider(context: Context,
     suspend fun artistShelfPage(more:ProviderMoreEndpoint,token:String?)=catalog.artistShelfPage(more,token)
     override fun partialCollection(id:String)=catalog.partialCollection(id)
     suspend fun podcastSections(genre:String="For you")=catalog.podcastSections(genre)
-    suspend fun liveStations(category:String="Featured")=catalog.liveStations(category)
+    /** The sound of a station alone was refused: for a week stations use the playlist with the picture, unseen. */
+    fun refuseLiveSound()=streams.refuseLiveSound()
+    fun givesLiveSound()=streams.givesLiveSound()
+    suspend fun radioChannel(channel:RadioChannel)=catalog.radioChannel(channel)
     suspend fun homeSections()=catalog.homeSections("")
     override suspend fun homeSections(mood:String)=catalog.homeSections(mood)
     suspend fun search(query:String)=catalog.search(query)
@@ -134,6 +144,7 @@ internal class YouTubeMusicProvider(context: Context,
     suspend fun artistFor(track:ProviderTrack)=catalog.artistFor(track)
     suspend fun albumFor(videoId:String,known:String?)=catalog.albumFor(videoId,known)
     suspend fun recommendations(videoId:String)=catalog.recommendations(videoId,null)
+    suspend fun artistRadio(radio:ProviderRadio)=catalog.recommendations(radio.videoId.orEmpty(),null,radio.playlistId,radio.params?:"wAEB").map {it.first}
     override suspend fun recommendations(videoId:String,token:String?)=catalog.recommendations(videoId,token)
     override suspend fun videoFor(track:ProviderTrack)=catalog.videoFor(track)
     override suspend fun lyricsFor(videoId:String,durationMs:Long)=catalog.lyricsFor(videoId,durationMs)
@@ -164,8 +175,8 @@ internal class YouTubeMusicProvider(context: Context,
 
     // ---- streams
     internal val cipherIsolated get() = streams.cipherIsolated
-    suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false)=
-        streams.resolve(videoId,live,excludedProfiles,video,download)
+    suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false,maxVideoHeight:Int=effectiveVideoSize(PlaybackModes.quality,false).second)=
+        streams.resolve(videoId,live,excludedProfiles,video,download,maxVideoHeight)
     override suspend fun resolve(request:StreamRequest)=streams.resolve(request)
     suspend fun invalidateAttestation()=streams.invalidateAttestation()
     fun invalidateStream(videoId:String)=streams.invalidateStream(videoId)

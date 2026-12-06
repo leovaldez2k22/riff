@@ -273,7 +273,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val viewportHeight = LocalWindowInfo.current.containerSize.height / density
     val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomSpace = navigationInset + 10.dp
+    // The queue is a page of its own and goes down to the edge; its bar keeps clear of the gesture area itself.
+    val bottomSpace = if (queueOpen) RiffShell.none else navigationInset + 10.dp
     val heroHeight = (viewportHeight / 2f).dp
     val fontScale = LocalDensity.current.fontScale
     val controlHeight = (viewportHeight.dp - navigationInset -
@@ -315,9 +316,13 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     // Feature 2: the player's glass bends its own backdrop, the blurred cover.
     val playerGlass = rememberRiffBackdrop()
     // Feature 34.2: the cover's own colours, blurred, under the whole panel; the video and live radio stay on black.
+    val interactiveNow by rememberUpdatedState(interactive)
+    val panelPlaying by remember(playback) { derivedStateOf { interactiveNow && playback.state.playing } }
+    var videoCoverAlpha by remember(state.mediaId) { mutableFloatStateOf(0f) }
+    val living = rememberLivingBackdropState(panelPlaying && interactive, remotePlayer, dragging, queueOpen) { videoCoverAlpha }
     Box(Modifier.fillMaxWidth().fillMaxHeight()) {
     val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
-    if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value })
+    if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living)
     Column(Modifier.fillMaxWidth().fillMaxHeight().preferredFrameRate(LocalUiRefreshRate.current)
         .drawBehind {if(state.video || state.live) drawRect(Color.Black)}
         .then(if(queueOpen) Modifier else Modifier.nestedScroll(swipeConnection))
@@ -360,7 +365,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                     if(!provider.capabilities.like.available) onNotice(provider.capabilities.like.reason?:CHECKING_ACCOUNT_NOTICE) else scope.launch {
                         provider.setSongLike(videoId,!favorite).fold(onSuccess={uiHaptic(if(favorite) HapticCue.Confirm else HapticCue.Favorite);unlikedOffPhone(collections,providerTrack(),!favorite)},onFailure={uiHaptic(HapticCue.Reject);onNotice(it.message?:string(R.string.could_not_save_like))})
                     }
-                },onMore={moreExpanded=true},onMoreBounds={moreAnchor=it},glass=playerGlass,artworkModifier=Modifier.sharedBounds(rememberSharedContentState("queue-art"),this))
+                },onMore={moreExpanded=true},onMoreBounds={moreAnchor=it},artworkModifier=Modifier.sharedBounds(rememberSharedContentState("queue-art"),this))
             } else Box(Modifier.fillMaxSize()) {
             songTransition.SongContentFade(
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = artworkAlpha() }) { song ->
@@ -375,7 +380,12 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                         dragX = 0f
                     }, onDragCancel = { dragX = 0f })
                 }.doubleTapSeek(!state.live && renderer != 2 && itemId == state.mediaId, seekNudge, playback, state.durationMs)) {
-                    if(renderer==2) InlineYouTubeVideo(playback,itemId.removePrefix("yt:"),Modifier.fillMaxSize()) else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize()) else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                    if(renderer==2) InlineYouTubeVideo(playback,itemId.removePrefix("yt:"),Modifier.fillMaxSize()) else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize()) else if(itemId==state.mediaId) HeroArtwork(
+                        mediaId = itemId, title = song.title, artist = song.artist, album = state.album,
+                        artworkUrl = itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                        playing = panelPlaying, interactive = interactive, dragging = dragging, queueOpen = queueOpen,
+                        modifier = Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility),
+                        onVideoAlphaChanged = { videoCoverAlpha = it }) else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
                         Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility))
                     SeekNudgeOverlay(seekNudge)
                 }

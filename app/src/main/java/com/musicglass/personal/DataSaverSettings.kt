@@ -8,6 +8,15 @@ import com.metrolist.innertubex.extraction.AudioQuality
 
 internal const val DATA_SAVER_PREFS = "streaming_data"
 internal const val SONG_QUALITY_KEY = "song_quality"
+internal const val VIDEO_QUALITY_KEY = "video_quality"
+internal val DEFAULT_VIDEO_QUALITY = VideoQuality.P1080
+internal fun dataSaverOn(context: Context) = context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
+
+internal fun videoQualityFrom(key: String?): VideoQuality =
+    if (key == null) DEFAULT_VIDEO_QUALITY else VideoQuality.entries.firstOrNull { it.key == key } ?: DEFAULT_VIDEO_QUALITY
+
+internal fun defaultVideoQuality(context: Context): VideoQuality =
+    videoQualityFrom(context.applicationContext.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).getString(VIDEO_QUALITY_KEY, null))
 
 /** Q18-099: the quality chosen for streamed songs, kept per phone. High is the default. */
 internal enum class SongQuality(val key: String) { High("high"), Medium("medium"), Low("low") }
@@ -38,6 +47,13 @@ internal class DataSaverSettings(context: Context) {
         // Cache reduction, rule 6: songs kept at a quality no network uses any more go.
         val inUse = cacheQualitiesInUse(unmeteredQuality, meteredQuality)
         cleanCacheLater(app, "quality") { CacheRules.staleQuality(it, inUse) }
+    }
+    /** Default video streaming quality for podcasts and videos; defaults to 1080p. */
+    var videoQuality by mutableStateOf(videoQualityFrom(prefs.getString(VIDEO_QUALITY_KEY, null))); private set
+    fun updateVideoQuality(value: VideoQuality) {
+        videoQuality = value
+        prefs.edit().putString(VIDEO_QUALITY_KEY, value.key).apply()
+        PlaybackModes.quality = value
     }
 }
 

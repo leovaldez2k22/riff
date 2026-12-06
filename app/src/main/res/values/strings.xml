@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Riff</string>
-<string name="widget_compact_name">Riff · Compact</string><string name="widget_compact_description">Compact music controls with current song artwork</string>
-<string name="widget_wide_name">Riff · Wide</string><string name="widget_wide_description">Wide music controls with current song artwork</string>
-<string name="widget_artwork_name">Riff · Artwork</string><string name="widget_artwork_description">Artwork music controls with current song artwork</string>
-<string name="widget_player_name">Riff · Player</string><string name="widget_player_description">Player music controls with current song artwork</string>
-<string name="widget_large_name">Riff · Large</string><string name="widget_large_description">Large music controls with current song artwork</string>
-<string name="widget_circle_name">Riff · Circle</string><string name="widget_circle_description">Circle music controls with current song artwork</string>
-<string name="widget_toggle">Play or pause</string><string name="widget_previous">Previous song</string><string name="widget_next">Next song</string><string name="widget_artwork">Open Riff</string>
-    <string name="about_build_identity">Riff · %1$s (%2$d)\n%3$s</string>
+<string name="widget_small_name">Small</string><string name="widget_small_description">Cover and play</string>
+<string name="widget_bar_name">Bar</string><string name="widget_bar_description">One row: cover, like, play and next</string>
+<string name="widget_cover_name">Cover</string><string name="widget_cover_description">The whole cover, with like, play and next</string>
+<string name="widget_player_name">Player</string><string name="widget_player_description">Cover, name and every button</string>
+<string name="widget_up_next_name">Up next</string><string name="widget_up_next_description">The song playing and the ones after it</string>
+<string name="widget_ring_name">Ring</string><string name="widget_ring_description">A round cover with the song running around it</string>
+<string name="widget_dial_name">Speed dial</string><string name="widget_dial_description">Your first eight: one tap plays</string>
+<string name="widget_previous">Previous song</string><string name="widget_next">Next song</string>    <string name="about_build_identity">Riff · %1$s (%2$d)\n%3$s</string>
     <plurals name="a_queue_of_n_songs"><item quantity="one">a queue of %1$d song</item><item quantity="other">a queue of %1$d songs</item></plurals>
     <plurals name="a_queue_of_n_songs_was_saved"><item quantity="one">A queue of %1$d song was saved by an earlier version. It was not loaded automatically because it may belong to another account.</item><item quantity="other">A queue of %1$d songs was saved by an earlier version. It was not loaded automatically because it may belong to another account.</item></plurals>
     <plurals name="n_accounts_restore_when_they_sign_in"><item quantity="one">%1$d account is restored when it signs in.</item><item quantity="other">%1$d accounts are restored when they sign in.</item></plurals>
@@ -196,7 +196,6 @@
     <string name="back_to_player">Back to player</string>
     <string name="back_to_riff">Back to Riff</string>
     <string name="back_to_x">Back to %1$s</string>
-    <string name="background_photo">Background photo</string>
     <string name="blend_the_end_of_each_song_into">Blend the end of each song into the next</string>
     <string name="boost_level">Boost level</string>
     <string name="business">Business</string>
@@ -211,9 +210,7 @@
     <string name="checking_your_account_try_again_in_a">Checking your account. Try again in a moment.</string>
     <string name="choose_an_editable_playlist">Choose an editable playlist</string>
     <string name="choose_where_to_save">Choose where to save</string>
-    <string name="circle">Circle</string>
     <string name="clear">Clear</string>
-    <string name="clear_all">Clear all</string>
     <string name="clear_cache">Clear cache</string>
     <string name="clear_history_of_audio_on_this_phone">Clear history of audio on this phone</string>
     <string name="clear_history_of_x">Clear history of %1$s</string>
@@ -228,10 +225,8 @@
     <string name="collection_is_unavailable">Collection is unavailable</string>
     <string name="collection_order">Collection order</string>
     <string name="comedy">Comedy</string>
-    <string name="compact">Compact</string>
     <string name="connected_to_youtube_music">Connected to YouTube Music</string>
     <string name="connection_lost_waiting_to_reconnect">Connection lost; waiting to reconnect</string>
-    <string name="continue_playing">Continue Playing</string>
     <string name="continue_to_riff">Continue to Riff</string>
     <string name="copy_playback_diagnostics">Copy playback diagnostics</string>
     <string name="could_not_add_to_queue">Could not add to queue</string>
@@ -307,7 +302,6 @@
     <string name="delete_the_earlier_queue">Delete the earlier queue?</string>
     <string name="delete_unassigned_plays">Delete unassigned plays</string>
     <string name="discover_shows">Discover shows</string>
-    <string name="discover_your_music">Discover your music</string>
     <string name="dismiss">Dismiss</string>
     <string name="dismiss_notice">Dismiss notice</string>
     <string name="done">Done</string>
@@ -332,7 +326,6 @@
     <string name="downloading_again">Downloading again</string>
     <string name="downloading_x">Downloading %1$s%%</string>
     <string name="downloading_x_2">Downloading %1$s</string>
-    <string name="downloading_x_x_ready">Downloading %1$s · %2$s ready</string>
     <string name="downloads">Downloads</string>
     <string name="downloads_2">downloads</string>
     <string name="downloads_are_recorded_by_name_only_nothing">Downloads are recorded by name only. Nothing was downloaded.</string>
@@ -341,6 +334,9 @@
     <string name="earlier_queue_restored_paused">Earlier queue restored, paused</string>
     <string name="earlier_searches_deleted">Earlier searches deleted</string>
     <string name="earphones">Earphones</string>
+    <string name="wired_earphones">Wired earphones</string>
+    <string name="laptop">Laptop</string>
+    <string name="tv">TV</string>
     <string name="education">Education</string>
     <string name="episode">Episode</string>
     <string name="export_cancelled_no_file_was_written">Export cancelled. No file was written.</string>
@@ -362,7 +358,6 @@
     <string name="finding_words">Finding words…</string>
     <string name="follow_lyrics">Follow lyrics</string>
     <string name="for_you">For you</string>
-    <string name="forgotten_favourites">Forgotten favourites</string>
     <string name="from_an_account">From an account</string>
     <string name="from_another_account">From another account</string>
     <string name="from_earlier_versions">From earlier versions</string>
@@ -382,7 +377,6 @@
     <string name="haptic_strong">Strong</string>
     <string name="headphones">Headphones</string>
     <string name="health">Health</string>
-    <string name="hello_x">Hello, %1$s</string>
     <string name="hidden_items">hidden items</string>
     <string name="high_contrast_controls">High-contrast controls</string>
     <string name="history">History</string>
@@ -409,7 +403,6 @@
     <string name="keep_history_for_x">Keep history for %1$s?</string>
     <string name="kept_for_x">Kept for %1$s</string>
     <string name="kept_on_this_phone">Kept on this phone</string>
-    <string name="large">Large</string>
     <string name="less">Less</string>
     <string name="library">Library</string>
     <string name="library_shortcuts">Library shortcuts</string>
@@ -422,7 +415,6 @@
     <string name="listening_history">Listening history</string>
     <string name="listening_history_2">listening history</string>
     <string name="live">LIVE</string>
-    <string name="live_now_on_youtube">Live now on YouTube</string>
     <string name="live_radio">Live radio</string>
     <string name="live_radio_can_t_be_rewound">Live radio can\'t be rewound</string>
     <string name="live_stream_unavailable_try_refreshing_radio">Live stream unavailable. Try refreshing Radio.</string>
@@ -513,7 +505,6 @@
     <string name="paused_starts_again_from_the_beginning">Paused · starts again from the beginning</string>
     <string name="pending">Pending</string>
     <string name="phone_speaker">Phone speaker</string>
-    <string name="photo_credits">Photo credits</string>
     <string name="pin_to_speed_dial">Pin to speed dial</string>
     <string name="pinned">Pinned</string>
     <string name="pinned_to_speed_dial">Pinned to speed dial</string>
@@ -526,7 +517,6 @@
     <string name="playback_could_not_connect_x">Playback could not connect: %1$s</string>
     <string name="playback_diagnostics_copied">Playback diagnostics copied</string>
     <string name="playback_stopped_unexpectedly_tap_play_to_co">Playback stopped unexpectedly. Tap play to continue.</string>
-    <string name="player">Player</string>
     <string name="playing_now_x_of_x">Playing now, %1$s of %2$s</string>
     <string name="playlist">Playlist</string>
     <string name="playlist_saved_to_youtube_music">Playlist saved to YouTube Music</string>
@@ -541,15 +531,20 @@
     <string name="previous_track">Previous track</string>
     <string name="privacy_and_data">Privacy and data</string>
     <string name="provider_playback_is_unavailable">Provider playback is unavailable</string>
-    <string name="public_domain">Public domain</string>
     <string name="queue">Queue</string>
+    <string name="queue_autoplay">Autoplay</string>
+    <string name="queue_autoplay_on">Autoplay on</string>
+    <string name="queue_new_ones">New ones</string>
+    <string name="queue_played">Played</string>
+    <string name="queue_in_a_moment">In a moment</string>
+    <string name="queue_in_minutes">In %1$d min</string>
+    <string name="queue_time_artist">%1$s · %2$s</string>
+    <string name="queue_ends_at">Ends at %1$s</string>
     <string name="queuing_downloads">Queuing downloads…</string>
     <string name="radio">Radio</string>
     <string name="reading_audio_files">Reading audio files</string>
     <string name="reading_the_file">Reading the file</string>
     <string name="ready_offline_x">Ready offline · %1$s</string>
-    <string name="ready_when_you_are">Ready when you are</string>
-    <string name="recent_searches">Recent searches</string>
     <string name="recently_played">Recently played</string>
     <string name="recently_played_2">recently played</string>
     <string name="reconnect_account">Reconnect account</string>
@@ -719,7 +714,6 @@
     <string name="share_song_link">Share song.link</string>
     <string name="show_older_plays">Show older plays</string>
     <string name="showing_the_first_2_000_songs_this">Showing the first 2,000 songs. This collection has more than Riff can load.</string>
-    <string name="shows_and_episodes_for_you">Shows and episodes for you</string>
     <string name="shuffle">Shuffle</string>
     <string name="shuffle_album">Shuffle album</string>
     <string name="shuffle_downloads">Shuffle downloads</string>
@@ -731,7 +725,6 @@
     <string name="sign_in_again_to_access_account_content">Sign in again to access account content</string>
     <string name="sign_in_again_to_sort_this_playlist">Sign in again to sort this playlist</string>
     <string name="sign_in_to_edit_youtube_music_playlists">Sign in to edit YouTube Music playlists</string>
-    <string name="sign_in_to_find_your_forgotten_favourites">Sign in to find your forgotten favourites.</string>
     <string name="sign_in_to_like_songs_on_youtube">Sign in to like songs on YouTube Music</string>
     <string name="sign_in_to_save_albums_on_youtube">Sign in to save albums on YouTube Music</string>
     <string name="sign_in_to_save_songs">Sign in to save songs</string>
@@ -762,22 +755,21 @@
     <string name="song_downloads">Song downloads</string>
     <string name="song_options">Song options</string>
     <string name="song_quality">Song quality</string>
+    <string name="video_quality">Video quality</string>
+    <string name="default_video_quality_help">Default streaming quality for podcasts and videos</string>
     <string name="song_quality_data_saver_on">Data saver is on, so songs stream at Low until it is turned off.</string>
     <string name="song_quality_high">High</string>
     <string name="song_quality_low">Low</string>
     <string name="song_quality_medium">Medium</string>
     <string name="song_saved_in_x_playlists">Song saved in %1$s playlists</string>
     <string name="songs">Songs</string>
-    <string name="songs_albums_artists_and_playlists">Songs, albums, artists and playlists</string>
     <string name="songs_you_play_will_appear_here">Songs you play will appear here.</string>
     <string name="sort_x">Sort: %1$s</string>
     <string name="sorting_playlist">Sorting playlist…</string>
-    <string name="speed_dial">Speed dial</string>
     <string name="speed_dial_is_full">Speed dial is full. Unpin something first.</string>
     <string name="sports">Sports</string>
     <string name="starting_once_all_songs_load">Starting once all songs load</string>
     <string name="starting_voice_search">Starting voice search…</string>
-    <string name="stations_appear_when_their_channels_are_live">Stations appear when their channels are live.</string>
     <string name="stopped_unexpectedly">Stopped unexpectedly</string>
     <string name="stopping">Stopping…</string>
     <string name="storage_budget">Storage budget</string>
@@ -854,8 +846,6 @@
     <string name="view_album">View album</string>
     <string name="view_artist">View artist</string>
     <string name="view_credits">View credits</string>
-    <string name="view_licence">View licence</string>
-    <string name="view_original_photo">View original photo</string>
     <string name="voice_recognition_failed_try_again_or_type">Voice recognition failed. Try again or type a search.</string>
     <string name="voice_recognition_is_unavailable_on_this_dev">Voice recognition is unavailable on this device.</string>
     <string name="voice_recognition_needs_a_network_connection">Voice recognition needs a network connection on this device.</string>
@@ -867,9 +857,7 @@
     <string name="waiting_for_all_songs">Waiting for all songs…</string>
     <string name="waiting_to_download">Waiting to download</string>
     <string name="waiting_to_save_artwork_and_lyrics">Waiting to save artwork and lyrics</string>
-    <string name="welcome_back">Welcome back</string>
     <string name="wi_fi_and_mobile_data">Wi-Fi and mobile data</string>
-    <string name="wide">Wide</string>
     <string name="widgets">Widgets</string>
     <string name="word_synced">Word synced</string>
     <string name="x_minutes">%1$s minutes</string>
@@ -882,7 +870,6 @@
     <string name="your_session_has_expired_reconnect_to_contin">Your session has expired. Reconnect to continue.</string>
     <string name="your_session_has_expired_reconnect_your_yout">Your session has expired. Reconnect your YouTube Music account.</string>
     <string name="your_youtube_music_account">Your YouTube Music account</string>
-    <string name="your_youtube_music_collection">Your YouTube Music collection</string>
     <string name="your_youtube_music_session_has_expired_sign">Your YouTube Music session has expired. Sign in again from Account.</string>
     <string name="youtube_music_account_connected">YouTube Music account connected</string>
     <string name="youtube_music_could_not_apply_this_sort">YouTube Music could not apply this sort preference. Please reload and retry.</string>
@@ -895,7 +882,6 @@
     <string name="youtube_music_did_not_return_a_sorted">YouTube Music did not return a sorted track list</string>
     <string name="youtube_music_did_not_save_the_like">YouTube Music did not save the like. Try again.</string>
     <string name="youtube_music_did_not_supply_this_playlist">YouTube Music did not supply this playlist entry\'s ID</string>
-    <string name="youtube_music_hasn_t_offered_this_shelf">YouTube Music hasn\'t offered this shelf for your account yet.</string>
     <string name="youtube_music_home_is_unavailable_http_x">YouTube Music home is unavailable (HTTP %1$s)</string>
     <string name="youtube_music_is_having_trouble_try_again">YouTube Music is having trouble. Try again later.</string>
     <string name="youtube_music_is_limiting_requests_try_again">YouTube Music is limiting requests. Try again shortly.</string>
@@ -995,8 +981,6 @@
     <string name="summary_updates">Updates</string>
     <string name="stats_for_nerds">Stats for nerds</string>
     <string name="copy">Copy</string>
-    <string name="put_x_in_search">Put %1$s in the search field</string>
-    <string name="top_result">Top result</string>
     <string name="suggestions">Suggestions</string>
     <string name="search_suggestions">Search suggestions</string>
     <string name="search_suggestions_detail">What you type is sent to YouTube Music as you type it.</string>
@@ -1048,10 +1032,7 @@
     <string name="encore_percent">%1$d%%</string>
     <string name="encore_value_line">%1$s · %2$s</string>
     <string name="encore_listening_time">Listening time</string>
-    <string name="encore_change_up">▲ %1$s more than %2$s</string>
-    <string name="encore_change_down">▼ %1$s less than %2$s</string>
     <string name="encore_personality">Listening personality</string>
-    <string name="encore_personality_line">Listening personality: %1$s</string>
     <string name="encore_night_owl">Night owl</string>
     <string name="encore_night_owl_rule" formatted="false">Over 40% of your listening is after 10 PM.</string>
     <string name="encore_early_bird">Early bird</string>
@@ -1060,33 +1041,21 @@
     <string name="encore_loyal_rule">Your top artist has over a quarter of your time.</string>
     <string name="encore_explorer">Explorer</string>
     <string name="encore_explorer_rule" formatted="false">Over 30% of your time went to artists new to you.</string>
-    <string name="encore_peak_hours">Peak hours</string>
     <string name="encore_golden_hour">Your golden hour: %1$s</string>
     <string name="encore_heat_cell">%1$s at %2$s · %3$s in total</string>
-    <string name="encore_by_minutes">Minutes</string>
-    <string name="encore_by_plays">Plays</string>
     <string name="encore_top_songs">Top songs</string>
     <string name="encore_top_albums">Top albums</string>
     <string name="encore_top_artists">Top artists</string>
     <string name="encore_top_genres">Top genres</string>
     <string name="encore_new">NEW</string>
     <string name="encore_show_fewer">Show fewer</string>
-    <string name="encore_habits">Listening habits</string>
     <string name="encore_streak">Streak</string>
-    <string name="encore_longest_session">Longest session</string>
     <string name="encore_discovery">Discovery</string>
-    <string name="encore_completion">Finished, not skipped</string>
-    <string name="encore_most_repeated">Most repeated</string>
-    <string name="encore_repeated_value">%1$s · %2$d× in a day</string>
-    <string name="encore_sources">Sources</string>
     <string name="encore_source_stream">Streaming</string>
     <string name="encore_source_download">Downloads</string>
     <string name="encore_source_device">On this phone</string>
     <string name="encore_calendar">Every day</string>
     <string name="encore_over_time">Over time</string>
-    <string name="encore_calendar_summary">Calendar: music on %1$d days</string>
-    <string name="encore_milestones">Milestones</string>
-    <string name="encore_milestone_line">★ %1$s</string>
     <string name="encore_milestone_10h">10 hours listened</string>
     <string name="encore_milestone_100h">100 hours listened</string>
     <string name="encore_milestone_1000h">1,000 hours listened</string>
@@ -1097,17 +1066,13 @@
     <string name="encore_on_this_day">On this day</string>
     <string name="encore_your_week">Your week in Encore</string>
     <!-- Feature 12, Export -->
-    <string name="encore_save_csv">Save top lists as CSV</string>
     <string name="encore_csv_saved">Top lists saved</string>
     <string name="encore_csv_failed">Couldn\'t save the top lists</string>
     <!-- Feature 12, home widget -->
-    <string name="encore_widget_name">Encore today</string>
-    <string name="encore_widget_description">Today\'s listening time and most played song</string>
-    <string name="encore_widget_label">Today in Encore</string>
+    <string name="encore_widget_name">Encore</string>
+    <string name="encore_widget_description">What you heard today and this week</string>
     <string name="encore_widget_none">Nothing yet</string>
-    <string name="encore_widget_none_detail">Play something to start today</string>
     <string name="encore_widget_top">Most played: %1$s</string>
-    <string name="encore_widget_week">This week: %1$s</string>
     <!-- Feature 12, weekly recap -->
     <string name="encore_recap">Weekly recap</string>
     <string name="encore_recap_channel">Weekly recap</string>
@@ -1133,7 +1098,6 @@
     <string name="encore_history_rank">This year</string>
     <string name="encore_history_rank_value">No. %1$d</string>
     <string name="encore_history_none">Nothing yet. Encore starts counting this the first time you listen to it.</string>
-    <string name="encore_forgotten">Forgotten favourites</string>
     <string name="encore_open_on_phone">This song is a file on the phone. Play it from On this phone.</string>
     <string name="encore_find_genres">Find genres for your artists</string>
     <string name="encore_find_genres_detail">Sends artist names to MusicBrainz, on Wi-Fi only.</string>
@@ -1143,6 +1107,9 @@
     <string name="encore_open_privacy">Open Privacy and data</string>
     <string name="encore_watch">Watch your Encore</string>
     <string name="encore_this_week_value">%1$s this week</string>
+    <string name="toybox_card_title">Your %1$d</string>
+    <string name="toybox_card_text">Your %1$d, ready to play</string>
+    <string name="toybox_put_away">Put away</string>
     <string name="encore_story_day">Your day in Encore</string>
     <string name="encore_story_week">Your week in Encore</string>
     <string name="encore_story_month">Your month in Encore</string>
@@ -1235,6 +1202,10 @@
     <string name="switch_get_plus">Get Riff+</string>
     <string name="switch_to_riff">Switch to Riff</string>
     <string name="update_action">Update</string>
+    <string name="update_prompt_installed">You have %1$s.</string>
+    <string name="update_prompt_size">Download: %1$s</string>
+    <string name="update_prompt_later">Later</string>
+    <string name="update_prompt_skip">Skip this version</string>
     <string name="update_install_title">Install %1$s?</string>
     <string name="update_install_body">Downloads %1$s from GitHub and installs it.</string>
     <string name="update_install_metered">You\'re on a metered network, so this may use your data allowance.</string>
@@ -1512,4 +1483,210 @@
     <string name="wifi_sync_slide_to_pull">Slide to pull to this phone</string>
     <string name="wifi_sync_project_lyrics">Project lyrics</string>
     <string name="wifi_sync_projecting_lyrics">Projecting lyrics to %1$s</string>
+    <string name="all_n_songs">All %1$d songs</string>
+    <string name="explicit">Explicit</string>
+    <string name="live_shows">Live</string>
+    <string name="most_played">most played</string>
+    <string name="most_played_x">Most played: %1$s</string>
+    <string name="next_record">Next record</string>
+    <string name="on_screen">On screen</string>
+    <string name="open_album">Open album</string>
+    <string name="plays">plays</string>
+    <string name="previous_record">Previous record</string>
+    <string name="records">Records</string>
+    <string name="top_songs">Top songs</string>
+    <string name="x_radio">%1$s radio</string>
+    <string name="latest">Latest</string>
+    <string name="most_popular">Most popular</string>
+    <string name="order_colour">Colour</string>
+    <string name="order_newest">Newest</string>
+    <string name="order_popular">Popular</string>
+    <string name="order_title">A to Z</string>
+    <string name="show_as_field">Show as a field</string>
+    <string name="show_as_posters">Show as posters</string>
+    <string name="x_most_popular">%1$s most popular</string>
+    <string name="auto_playlist">Auto playlist</string>
+    <string name="find_in_x">Find in %1$s</string>
+    <string name="find_in_your_library">Find in your library</string>
+    <string name="library_n_loaded">%1$d loaded so far</string>
+    <string name="library_part_missing">Part of your library could not be loaded</string>
+    <string name="nothing_matches_x">Nothing matches “%1$s”</string>
+    <string name="options_for_x">Options for %1$s</string>
+    <string name="recent">Recent</string>
+    <string name="show_as_list">Show as a list</string>
+    <string name="you_typed_x">You typed “%1$s”</string>
+    <string name="also_called_x">Also called %1$s</string>
+    <string name="other_songs">Other songs</string>
+    <string name="best_match">Best match</string>
+    <string name="start_radio">Start radio</string>
+    <string name="search_everything">Search everything</string>
+    <string name="a_line_you_remember">A line you remember</string>
+    <string name="remember_a_line">Remember a line?</string>
+    <string name="songs_albums_artists">Songs, albums, artists</string>
+    <string name="video">Video</string>
+    <string name="good_morning">Good morning</string>
+    <string name="good_morning_x">Good morning, %1$s</string>
+    <string name="good_afternoon">Good afternoon</string>
+    <string name="good_afternoon_x">Good afternoon, %1$s</string>
+    <string name="good_evening">Good evening</string>
+    <string name="good_evening_x">Good evening, %1$s</string>
+    <string name="play_all_of_x">Play all of %1$s</string>
+    <string name="moods">Moods</string>
+    <string name="what_mood">What are you in the mood for?</string>
+    <string name="everything">Everything</string>
+    <string name="leave_x">Leave %1$s</string>
+    <string name="your_rooms">Your rooms</string>
+    <string name="off_air">Off air</string>
+    <string name="x_on_air">%1$d on air</string>
+    <string name="x_tuned_in">%1$s tuned in</string>
+    <string name="x_is_off_air">%1$s is off air now</string>
+    <string name="looking_for_stations">Looking for stations</string>
+    <string name="nothing_on_air">Nothing is on air</string>
+    <string name="back_to_the_building">Back to the building</string>
+    <string name="more_station_options">More station options</string>
+    <string name="station_not_reached">This station could not be reached</string>
+    <string name="take_out_of_your_rooms">Take out of Your rooms</string>
+    <string name="keep_in_your_rooms">Keep in Your rooms</string>
+    <string name="kept_in_your_rooms">Kept in Your rooms, on the top floor</string>
+    <string name="taken_out_of_your_rooms">Taken out of Your rooms</string>
+    <string name="room_above">Room above</string>
+    <string name="room_below">Room below</string>
+    <string name="full_screen">Full screen</string>
+    <string name="listen">Listen</string>
+    <string name="watch">Watch</string>
+    <string name="picture_not_available">The picture is not available</string>
+    <plurals name="stations_on_air">
+        <item quantity="one">%1$d station is on air</item>
+        <item quantity="other">%1$d stations are on air</item>
+    </plurals>
+    <string name="playing_now">Playing now</string>
+    <string name="leave_full_screen">Leave full screen</string>
+    <string name="x_comma_x">%1$s, %2$s</string>
+    <string name="n_h">%1$d h</string>
+    <string name="look_inside">Look inside</string>
+    <string name="next_episode">Next episode</string>
+    <string name="episode_before">Episode before</string>
+    <string name="starts_at_x">Starts at %1$s</string>
+    <string name="inside_x">Inside %1$s</string>
+    <string name="sound_only">Sound only</string>
+    <string name="from_the_start">From the start</string>
+    <string name="nothing_this_short">Nothing this short</string>
+    <string name="minutes_you_have">Minutes you have</string>
+    <string name="how_long_have_you_got">How long have you got?</string>
+    <string name="shows_for_you">Shows for you</string>
+    <string name="carry_on">Carry on</string>
+    <string name="x_left">%1$s left</string>
+    <string name="older_episodes">Older episodes</string>
+    <string name="newest">Newest</string>
+    <string name="chapters">Chapters</string>
+    <string name="back_n_seconds">Back %1$d seconds</string>
+    <string name="forward_n_seconds">Forward %1$d seconds</string>
+    <plurals name="n_episodes_fit">
+        <item quantity="one">%1$d episode fits</item>
+        <item quantity="other">%1$d episodes fit</item>
+    </plurals>
+    <plurals name="n_episode_places">
+        <item quantity="one">%1$d episode place</item>
+        <item quantity="other">%1$d episode places</item>
+    </plurals>
+    <string name="more_episode_options">More episode options</string>
+    <string name="encore_settings">Encore settings</string>
+    <string name="encore_more_than">%1$s more than %2$s</string>
+    <string name="encore_less_than">%1$s less than %2$s</string>
+    <string name="encore_by_now_yesterday">by now yesterday</string>
+    <string name="encore_by_now_last_week">by now last week</string>
+    <string name="encore_by_now_last_month">by now last month</string>
+    <string name="encore_by_now_last_year">by now last year</string>
+    <string name="encore_biggest_day">%1$s was your biggest day</string>
+    <string name="encore_biggest_month">%1$s was your biggest month</string>
+    <string name="encore_biggest_year">%1$s was your biggest year</string>
+    <string name="encore_mostly">%1$s, mostly %2$s</string>
+    <string name="encore_your_hour">Your hour is %1$s</string>
+    <string name="encore_never_at_hour">You never play music at this hour</string>
+    <string name="encore_hour_of_day">Hour of the day</string>
+    <string name="encore_by_weekday">By day of the week</string>
+    <string name="encore_only_you">Only you did this</string>
+    <string name="encore_fact_repeat_day">You played %1$s %2$d times in one day.</string>
+    <string name="encore_fact_repeat_on">You played %1$s %2$d times on %3$s.</string>
+    <string name="encore_fact_late">You were still up, with %1$s.</string>
+    <string name="encore_fact_session_day">%1$d songs without a break.</string>
+    <string name="encore_fact_session_on">%1$d songs without a break on %2$s.</string>
+    <string name="encore_fact_session_from">It began with %1$s and ended with %2$s.</string>
+    <string name="encore_fact_session_same">It started and ended with %1$s.</string>
+    <string name="encore_fact_skipped">You skipped %1$s %2$d times, and still came back.</string>
+    <string name="encore_fact_met">You met %1$s, and spent %2$s together.</string>
+    <string name="encore_fact_finished">of the songs you started, you played to the end.</string>
+    <string name="encore_fact_streak">in a row with at least ten minutes of music.</string>
+    <string name="encore_fact_kind">%1$s. %2$s</string>
+    <string name="encore_by_time">By time</string>
+    <string name="encore_by_plays_short">By plays</string>
+    <string name="encore_loved">You used to love these</string>
+    <string name="encore_last_played">%1$s. Last played %2$s</string>
+    <string name="encore_coin_hours">hours</string>
+    <string name="encore_coin_plays">plays</string>
+    <string name="encore_coin_artists">artists</string>
+    <string name="encore_coin_days">days in a row</string>
+    <string name="encore_struck_on">Struck on</string>
+    <string name="encore_coin_so_far">%1$s so far</string>
+    <string name="encore_coin_reached">%1$s %2$s, reached %3$s</string>
+    <string name="encore_coin_waiting">%1$s %2$s, %3$s so far</string>
+    <string name="encore_play_back">Now play it back</string>
+    <string name="encore_save_as_playlist">Save as playlist</string>
+    <string name="encore_save_as_csv">Save as CSV</string>
+    <string name="encore_listened">listened</string>
+    <string name="encore_first_played">first played</string>
+    <string name="encore_number">Number %1$d</string>
+    <string name="encore_number_in">Number %1$d, %2$s</string>
+    <string name="encore_history_button">History</string>
+    <string name="encore_go_to">Go to %1$s</string>
+    <string name="encore_estimated">Time from before Riff counted it is estimated.</string>
+    <string name="encore_finding_genres">Finding genres…</string>
+    <string name="encore_heap">What you played, sized by time</string>
+    <string name="encore_heap_cover">%1$s, %2$s, number %3$d</string>
+    <string name="encore_choose_bar">Choose one</string>
+    <string name="encore_more_tops">See all %1$d</string>
+    <plurals name="encore_n_genres"><item quantity="one">%1$d genre</item><item quantity="other">%1$d genres</item></plurals>
+    <plurals name="encore_n_coins"><item quantity="one">%1$d coin so far</item><item quantity="other">%1$d coins so far</item></plurals>
+    <plurals name="encore_plays_word"><item quantity="one">play</item><item quantity="other">plays</item></plurals>
+    <string name="encore_failed">Your listening couldn’t be read.</string>
+    <string name="widget_dial_none">Play something in Riff to fill this</string>
+    <string name="widget_dial_pause">Pause %1$s</string>
+    <!-- Phase C: full-screen video player & Radio Go live -->
+    <string name="fs_settings">Settings</string>
+    <string name="fs_lock">Lock screen</string>
+    <string name="fs_unlock_hold">Hold to unlock</string>
+    <string name="fs_locked">Screen locked</string>
+    <string name="fs_chapters">Chapters</string>
+    <string name="fs_quality">Quality</string>
+    <string name="fs_quality_auto">Auto</string>
+    <string name="fs_quality_1080p">1080p</string>
+    <string name="fs_quality_720p">720p</string>
+    <string name="fs_quality_480p">480p</string>
+    <string name="fs_quality_360p">360p</string>
+    <string name="fs_quality_240p">240p</string>
+    <string name="fs_quality_144p">144p</string>
+    <string name="fs_quality_mobile_cap">Capped at 480p on mobile data</string>
+    <string name="fs_captions">Captions</string>
+    <string name="fs_captions_on">On</string>
+    <string name="fs_captions_off">Off</string>
+    <string name="fs_sound_only">Sound only</string>
+    <string name="fs_go_live">Go live</string>
+    <string name="fs_live_badge">LIVE</string>
+    <string name="fs_behind_live">−%1$s behind live</string>
+    <string name="fs_fill_screen">Fill screen</string>
+    <string name="fs_fit_screen">Fit screen</string>
+    <string name="fs_skip_back_total">−%1$ds</string>
+    <string name="fs_skip_fwd_total">+%1$ds</string>
+    <string name="fs_sleep_off">Off</string>
+    <string name="fs_sleep_minutes">%1$d min</string>
+    <string name="play_as_a_song">Play as a song</string>
+    <string name="living_backdrop">Living player background</string>
+    <string name="living_backdrop_help">Gently moves the player\'s background colours while playing</string>
+    <string name="animated_covers">Animated covers</string>
+    <string name="animated_covers_help">Looks up looping album art from Apple Music and TIDAL</string>
+    <string name="animated_covers_wifi_only">Animated covers on Wi-Fi only</string>
+    <string name="animated_covers_wifi_only_help">Saves mobile data; covers already cached still play</string>
+    <string name="storage_animated_artwork">Animated covers</string>
+    <string name="storage_clear_animated_artwork_title">Clear animated covers?</string>
+    <string name="storage_animated_artwork_cleared">Animated covers cleared.</string>
 </resources>

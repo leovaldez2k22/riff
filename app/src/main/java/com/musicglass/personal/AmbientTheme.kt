@@ -23,23 +23,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 
-/**
- * Feature 3: Inter 4.1's variable font, in the two optical sizes SF Pro has. Text (opsz 14) is drawn for reading
- * sizes; Display (opsz 32), tighter and finer, for 20 sp and up, as SF switches from Text to Display.
- */
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private fun interFamily(opticalSize: Float) = FontFamily(listOf(300, 400, 500, 600, 700, 800).map { weight ->
-    Font(R.font.inter_variable, FontWeight(weight),
-        variationSettings = FontVariation.Settings(FontVariation.weight(weight), FontVariation.Setting("opsz", opticalSize)))
-})
-internal val InterFamily = interFamily(14f)
-internal val InterDisplayFamily = interFamily(32f)
+/** Global app typography: Apple San Francisco (SF Pro Display) bundled in res/font. */
+internal val SfProDisplayFamily = FontFamily(
+    Font(R.font.sf_pro_display_regular, FontWeight.Light, FontStyle.Normal),
+    Font(R.font.sf_pro_display_regular, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.sf_pro_display_medium, FontWeight.Medium, FontStyle.Normal),
+    Font(R.font.sf_pro_display_medium, FontWeight.SemiBold, FontStyle.Normal),
+    Font(R.font.sf_pro_display_bold, FontWeight.Bold, FontStyle.Normal),
+    Font(R.font.sf_pro_display_bold, FontWeight.ExtraBold, FontStyle.Normal),
+    Font(R.font.sf_pro_display_semibold_italic, FontWeight.Normal, FontStyle.Italic),
+    Font(R.font.sf_pro_display_semibold_italic, FontWeight.Medium, FontStyle.Italic),
+    Font(R.font.sf_pro_display_semibold_italic, FontWeight.SemiBold, FontStyle.Italic),
+    Font(R.font.sf_pro_display_semibold_italic, FontWeight.Bold, FontStyle.Italic),
+)
+internal val InterFamily = SfProDisplayFamily
+internal val InterDisplayFamily = SfProDisplayFamily
 
 private val baseTypography = Typography()
 
@@ -50,7 +54,10 @@ private val baseTypography = Typography()
  */
 internal fun interTracking(sizeSp: Float) = (-.0223f + .185f * kotlin.math.exp(-.1745f * sizeSp)).em
 
-private fun TextStyle.inter(family: FontFamily) = copy(fontFamily = family, letterSpacing = interTracking(fontSize.value))
+private fun TextStyle.inter(family: FontFamily): TextStyle {
+    val size = fontSize.scaled()
+    return copy(fontFamily = family, fontSize = size, lineHeight = lineHeight.scaled(), letterSpacing = interTracking(size.value))
+}
 
 internal val GlassTypography = Typography(
     displayLarge = baseTypography.displayLarge.inter(InterDisplayFamily),
