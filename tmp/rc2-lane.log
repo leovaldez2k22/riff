@@ -1,0 +1,5 @@
+16:31:23 PR lane start, evidence /c/Volume D/Riff/artifacts/quality/lanes/pr-rc2-0.40.0-20261128T1631
+16:57:12 PR lane exit 0: # pr lane: PASS_LOCAL
+16:57:48 rc2 signed build starting
+17:18:10 rc2 signed build finished: exit 1
+17:18:13 rc2 signed build starting

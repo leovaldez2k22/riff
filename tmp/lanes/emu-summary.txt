@@ -1,0 +1,3 @@
+00:34 API 36 booted (try 17)
+00:45 API 36 riff exit=0 - pairing: PASS - install: PASS - instrumentation: PASS 
+00:45 ALL DONE

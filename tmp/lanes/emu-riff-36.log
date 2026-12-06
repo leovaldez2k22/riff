@@ -1,0 +1,11 @@
+Riff verify: lane emulator, INSTALLS ON A DEVICE
+== device
+== pairing
+== install
+== instrumentation
+# emulator lane: PASS_LOCAL
+
+- device: PASS
+- pairing: PASS
+- install: PASS
+- instrumentation: PASS
