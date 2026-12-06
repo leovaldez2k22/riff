@@ -30,5 +30,5 @@ function whoosh(){if(!on)return;const t=ac.currentTime,s=ac.createBufferSource()
 let extSound=false;
 function setExternalSound(v){extSound=!!v;if(ac&&on)extSound?ac.suspend():(!(typeof storyPaused!="undefined"&&storyPaused)&&ac.resume())}
 function pauseSound(p){if(ac&&on)p?ac.suspend():(!extSound&&ac.resume())}
-function sound(v){if(v!=on)tell("sound",v?"on":"off");on=v;if(v&&!ac)initAudio();if(ac)v&&!extSound&&!(typeof storyPaused!="undefined"&&storyPaused)?ac.resume():ac.suspend();$("#snd").textContent=v?"Sound on":"Sound off";$("#snd").setAttribute("aria-pressed",v)}
+function sound(v){if(v&&typeof Y!="undefined"&&Y&&Y.ids)tell("scenes",Y.ids.map(i=>CAT[i]?.s||"quirk").join(","));if(v!=on)tell("sound",v?"on":"off");on=v;if(v&&!ac)initAudio();if(ac)v&&!extSound&&!(typeof storyPaused!="undefined"&&storyPaused)?ac.resume():ac.suspend();$("#snd").textContent=v?"Sound on":"Sound off";$("#snd").setAttribute("aria-pressed",v)}
 document.addEventListener("visibilitychange",()=>{if(ac&&on)document.hidden?ac.suspend():(!extSound&&!(typeof storyPaused!="undefined"&&storyPaused)&&ac.resume())});

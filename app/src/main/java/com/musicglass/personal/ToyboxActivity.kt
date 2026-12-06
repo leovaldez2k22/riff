@@ -108,15 +108,18 @@ class ToyboxActivity : ComponentActivity() {
                 val categorySongs = assignCategorySongs(TOYBOX_CATEGORIES, trackKeys)
                 if (categorySongs.isNotEmpty()) {
                     val container = AppContainer.get(this@ToyboxActivity)
+                    val seed = (block["seed"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
                     soundtrack = ToyboxSoundtrackController(
                         scope = lifecycleScope,
                         io = container.runtime.dispatchers.io,
-                        categorySongs = categorySongs,
+                        songKeys = trackKeys,
                         resolveAudio = { id -> container.provider.resolve(id, live = false, video = false) },
                         engine = ExoToyboxAudioEngine(this@ToyboxActivity),
                         onExternalSound = { active ->
                             if (!plain) web?.evaluateJavascript("if(typeof setExternalSound=='function')setExternalSound(${if (active) "true" else "false"})", null)
                         },
+                        seed = seed,
+                        peakCue = { id, _ -> toyboxCueMs(this@ToyboxActivity, id) },
                     )
                 }
             }
@@ -215,9 +218,11 @@ class ToyboxActivity : ComponentActivity() {
             "seen" -> toyboxSeen(more)?.let { (scenes, kinds) -> memory.seen(year, scenes, kinds, room, total) }
             "haptic" -> android.os.SystemClock.uptimeMillis().let { if (it - lastHaptic > 60) { lastHaptic = it; uiHaptic(HapticCue.Selection) } }
             "sound" -> if (more == "on") { takeSound(); soundtrack?.onSoundEnabled(true) } else { soundtrack?.onSoundEnabled(false); quiet() }
-            "scene" -> soundtrack?.onSceneCategory(more)
+            "scenes" -> soundtrack?.onSceneList(more.split(','))
+            "scene" -> soundtrack?.onScene(more)
             "pause" -> soundtrack?.onHoldPaused(more == "1")
             "share" -> { soundtrack?.onShareStarted(); share() }
+            "shareDone" -> soundtrack?.onShareFinished()
         }
     }
 
