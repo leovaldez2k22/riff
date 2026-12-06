@@ -82,7 +82,7 @@ class LibrarySearchTest {
             }
         }
         SqliteLibraryRepository(dir).use { upgraded ->
-            assertEquals(18L, upgraded.query("PRAGMA user_version") { it.getLong(1) }.single())
+            assertEquals(19L, upgraded.query("PRAGMA user_version") { it.getLong(1) }.single())
             val kept = upgraded.get(Scopes.LOCAL, "keep1")
             assertEquals("Unbearable Lightness", kept?.title)
             // Substring & accent-folded search works immediately on migrated rows!

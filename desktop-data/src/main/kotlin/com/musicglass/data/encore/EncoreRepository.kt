@@ -113,6 +113,8 @@ const val ENCORE_STREAK_MS = 10 * 60_000L
 const val ENCORE_SESSION_GAP_MS = 20 * 60_000L
 /** Plays recorded before listening time was kept count as this much, or their length if shorter. */
 const val ENCORE_ESTIMATE_MS = 3 * 60_000L
+/** HOST-02: the only wall-clock input, the six-hour import estimate cutoff, changes at this granularity. */
+internal const val ENCORE_ESTIMATE_BUCKET_MS = 6 * 3_600_000L
 const val ENCORE_GENRE_KIND = "genre"
 
 /** "Night owl" and the rest, from the hours and habits; null when nothing stands out. Rules shown under the label. */
@@ -297,7 +299,25 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         val (from,to)=range(period)
         return db.read("SELECT COALESCE(SUM(min(COALESCE(h.import_duration_ms,180000),180000)),0) FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE ${scopes.joinToString(",","h.scope IN (",")"){"?"}} AND h.estimated=1 AND h.listened_ms=0 AND t.is_episode=0 AND h.started_ms>=? AND h.started_ms<? AND h.started_ms<?",(scopes+from.toString()+to.toString()+(now-6*3_600_000L).toString()).toTypedArray()){it.moveToFirst();it.getLong(0)}
     }
-    fun summary(scopes: List<String>, period: EncorePeriod, now: Long, firstDay: DayOfWeek = EncorePeriod.firstDayOfWeek()): EncoreSummary = db.snapshot {
+    // HOST-02: repeated 2 s polls while Encore is open reuse the last summary until history/Encore or the day changes.
+    private data class SummaryKey(val scopes:List<String>,val period:EncorePeriod,val nowBucket:Long,val firstDay:DayOfWeek,val zone:String)
+    private var summaryKey:SummaryKey?=null
+    private var summaryRevision:Long=Long.MIN_VALUE
+    private var summaryValue:EncoreSummary?=null
+    /** Drops the cached projection, for a caller that replaced the underlying file without a committed write. */
+    fun invalidateSummaryCache(){summaryKey=null;summaryRevision=Long.MIN_VALUE;summaryValue=null}
+    @Synchronized
+    fun summary(scopes: List<String>, period: EncorePeriod, now: Long, firstDay: DayOfWeek = EncorePeriod.firstDayOfWeek()): EncoreSummary {
+        // PRAGMA data_version changes whenever the writer commits history, exactly like the maintained rollups.
+        val revision=db.read("PRAGMA data_version",emptyArray()){cursor->cursor.moveToFirst();cursor.getLong(0)}
+        val key=SummaryKey(scopes.toList(),period,now/ENCORE_ESTIMATE_BUCKET_MS,firstDay,zone().id)
+        val cached=summaryValue
+        if(cached!=null&&key==summaryKey&&revision==summaryRevision)return cached
+        val value=readSummary(scopes,period,now,firstDay)
+        summaryKey=key;summaryRevision=revision;summaryValue=value
+        return value
+    }
+    private fun readSummary(scopes: List<String>, period: EncorePeriod, now: Long, firstDay: DayOfWeek): EncoreSummary = db.snapshot {
         val historyStart=historyStart(scopes)
         val all=period.range==EncoreRange.All&&historyStart==period.start&&db.read("SELECT MAX(last_day) FROM encore_lifetime WHERE ${scopeIn(scopes)}",scopes.toTypedArray()){it.moveToFirst()&&(!it.isNull(0)&&LocalDate.parse(it.getString(0)).isBefore(period.end))}
         val hourly=hourly(scopes,period)

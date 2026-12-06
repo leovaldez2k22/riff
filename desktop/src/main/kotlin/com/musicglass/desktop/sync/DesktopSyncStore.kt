@@ -57,12 +57,31 @@ internal class DesktopSyncStore(
     internal val log = SyncLogRepository(db)
     internal val bridge = SyncDataBridge(db, now = clock)
 
+    /**
+     * HOST-01: the SQLite half of the last snapshot. A session sends up to 400 records per batch and each `merge`
+     * used to run every history/playlist join again. The snapshot is reused while no write has committed since it
+     * was taken (and the account set is unchanged), and [apply] folds the incoming batch into it so the next merge
+     * stays incremental. Host-owned records (pins, searches, the setting) are always re-encoded, as they are cheap
+     * and live outside SQLite.
+     */
+    private var sqlSnapshot: LinkedHashMap<Triple<String, String, String>, ByteArray>? = null
+    private var sqlSnapshotRevision = -1L
+    private var sqlSnapshotScopes: Set<String>? = null
+
     /** Snapshots desktop's stores and logs any local additions, edits, or removals since the last refresh. */
     @Synchronized
     fun refresh(now: Long = clock()): Int {
         val scopes = bridge.scopesByAccount(hostBridge.extraScopes())
         val snapshot = LinkedHashMap<Triple<String, String, String>, ByteArray>()
-        snapshot.putAll(bridge.snapshotSql(scopes))
+        val revision = db.revisions.value
+        val cached = sqlSnapshot
+        val fresh = cached != null && revision == sqlSnapshotRevision && sqlSnapshotScopes == scopes.keys
+        if (fresh) snapshot.putAll(cached!!)
+        else {
+            snapshot.putAll(bridge.snapshotSql(scopes))
+            sqlSnapshot = LinkedHashMap(snapshot)
+            sqlSnapshotScopes = HashSet(scopes.keys)
+        }
         for ((account, scope) in scopes) {
             if (scope == Scopes.LOCAL) {
                 hostBridge.speedDialPins().forEach { card ->
@@ -86,7 +105,12 @@ internal class DesktopSyncStore(
                 }
             }
         }
-        return log.refresh(snapshot, scopes.keys, deviceId, now)
+        val written = log.refresh(snapshot, scopes.keys, deviceId, now)
+        // `log.refresh` commits (and bumps the store revision) even when it wrote nothing; that commit did not change
+        // SQL data, so the cached snapshot is still current. Anything else that committed meanwhile invalidates it.
+        if (sqlSnapshot != null && db.revisions.value == revision + 1L) sqlSnapshotRevision = db.revisions.value
+        else sqlSnapshot = null
+        return written
     }
 
     /** Direct local record insertion (useful for tests and synthetic restore flows). */
@@ -130,12 +154,55 @@ internal class DesktopSyncStore(
     override fun apply(records: List<SyncRecord>) {
         if (records.isEmpty()) return
         val logged = ArrayList<SyncLogRow>(records.size)
-        for (r in records) {
-            val scope = bridge.scopeForAccount(r.account)
-            if (scope == null) {
-                // Unknown account format: still keep in change log to relay without corrupting local stores.
-                logged += r.toRow()
-            } else if (r.deleted) {
+        val sqlDeltas = LinkedHashMap<Triple<String, String, String>, ByteArray?>(records.size)
+        val hostOwned = ArrayList<Pair<SyncRecord, String>>()
+        val revisionBefore = db.revisions.value
+        // DATA-05: all SQLite records of this batch join one outer durable transaction. Inner per-record writes see
+        // `transaction`'s reentrancy (`!connection.autoCommit -> action()`) and do not commit separately.
+        bridge.durableBatch {
+            for (r in records) {
+                val scope = bridge.scopeForAccount(r.account)
+                if (scope == null) {
+                    // Unknown account format: still keep in change log to relay without corrupting local stores.
+                    logged += r.toRow()
+                    continue
+                }
+                val kind = SyncKind.of(r.kind)
+                // The snapshot is keyed by the canonical account for the scope, the same mapping `snapshotSql` uses.
+                // A hidden item's stored key is bounded to 240 characters, so its cache key is bounded the same way.
+                val account = bridge.accountForScope(scope)
+                val key = Triple(r.kind, account, if (kind == SyncKind.Hidden) r.id.take(240) else r.id)
+                // `snapshotSql` holds hidden items only for the device scope and the other kinds only for the account
+                // scopes; a delta must match that, or the cache would keep a record a fresh snapshot would not.
+                val inSnapshot = sqlSnapshotScopes?.contains(account) == true && when (kind) {
+                    SyncKind.Hidden -> scope == Scopes.LOCAL
+                    SyncKind.History, SyncKind.Playlist, SyncKind.Saved, SyncKind.NeverPlay -> scope != Scopes.LOCAL
+                    else -> false
+                }
+                if (r.deleted) {
+                    if (kind == SyncKind.Playlist || kind == SyncKind.Saved || kind == SyncKind.NeverPlay || kind == SyncKind.Hidden) {
+                        bridge.deleteSqlRecord(r.kind, scope, r.id)
+                        if (inSnapshot) sqlDeltas[key] = null
+                        logged += r.toRow()
+                    } else {
+                        // Pins, searches and the one setting are host-owned: their bridge can wait on the host actor,
+                        // which in turn may need this database, so they are applied after the transaction commits.
+                        hostOwned += r to scope
+                    }
+                } else if (kind == SyncKind.History || kind == SyncKind.Playlist || kind == SyncKind.Saved || kind == SyncKind.NeverPlay || kind == SyncKind.Hidden) {
+                    val canonical = bridge.applySqlRecord(r.kind, scope, r.id, r.body)
+                    if (canonical != null) {
+                        if (inSnapshot) sqlDeltas[key] = canonical
+                        logged += SyncRecord(r.kind, r.account, r.id, r.changedAt, r.device, false, canonical).toRow()
+                    }
+                } else {
+                    hostOwned += r to scope
+                }
+            }
+        }
+        val revisionAfterSql = db.revisions.value
+        for ((r, scope) in hostOwned) {
+            if (r.deleted) {
                 if (applyDeletion(r, scope)) logged += r.toRow()
             } else {
                 val canonical = applyAddition(r, scope)
@@ -145,6 +212,19 @@ internal class DesktopSyncStore(
             }
         }
         if (logged.isNotEmpty()) log.apply(logged)
+        // HOST-01: keep the session's cached SQL state current with this batch. Any write from outside this apply
+        // (the host actor's privacy handler, say) makes the expected revision differ and drops the cache instead.
+        val expected = revisionAfterSql + if (logged.isNotEmpty()) 1L else 0L
+        val cached = sqlSnapshot
+        if (cached == null || revisionAfterSql != revisionBefore + 1L || db.revisions.value != expected) {
+            sqlSnapshot = null
+            sqlSnapshotRevision = -1L
+        } else {
+            for ((key, body) in sqlDeltas) {
+                if (body == null) cached.remove(key) else cached[key] = body
+            }
+            sqlSnapshotRevision = db.revisions.value
+        }
         hostBridge.onRecordsApplied(records)
     }
 

@@ -66,11 +66,22 @@ internal class CompatibleDataGenerationStore(val root: File, private val usableS
      * second successful start and with no Riff process holding a file.
      */
     fun cleanup(keep: Set<String>): List<String> {
-        val newestAccepted = all().lastOrNull { it.state == State.Accepted }?.id
-        // Candidates may still be activating and quarantined ones are kept for diagnosis; only old accepted ones go.
-        return all().filter { it.id !in keep && it.id != newestAccepted && it.state == State.Accepted }.map { generation ->
-            generation.directory.deleteRecursively(); generation.id
+        val generations = all()
+        val newestAccepted = generations.lastOrNull { it.state == State.Accepted }?.id
+        val newestQuarantined = generations.lastOrNull { it.state == State.Quarantined }?.id
+        // Candidates may still be activating; the newest quarantined generation is kept for diagnosis; older
+        // quarantined and superseded accepted generations go. HOST-09: a failed delete is not reported as removed.
+        val removed = mutableListOf<String>()
+        for (generation in generations) {
+            if (generation.id in keep) continue
+            val removable = when (generation.state) {
+                State.Accepted -> generation.id != newestAccepted
+                State.Quarantined -> generation.id != newestQuarantined
+                State.Candidate -> false
+            }
+            if (removable && generation.directory.deleteRecursively()) removed += generation.id
         }
+        return removed
     }
 
     private fun transition(id: String, state: State): Generation {

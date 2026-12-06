@@ -45,6 +45,12 @@ internal class DesktopDownloads(
     fun selectFolder(folder:File)=locations.select(folder)
     private val exportLeases=mutableMapOf<Pair<String,String>,Int>()
     private var active:Pair<Pair<String,String>,Job>?=null
+    /**
+     * HOST-06: the bytes every download's files occupy, measured once at [recover] and then kept current by the active
+     * transfer and removals. The quota check used to stat every job's three files at each 1 MiB checkpoint.
+     * Guarded by [guard].
+     */
+    private var storedBytesTotal=0L
     private val ownershipChannel:java.nio.channels.FileChannel
     private val ownership:java.nio.channels.FileLock
     private val worker:Job
@@ -133,7 +139,8 @@ internal class DesktopDownloads(
     private fun storageReachable(job:DownloadJob)=locations.folder(job.scope,job.trackId).isDirectory
     private fun valid(path:File,job:DownloadJob)=path.isFile&&!Files.isSymbolicLink(path.toPath())&&path.length()==job.bytes&&job.sha256!=null&&digest(path)==job.sha256
     private fun recover(){
-        for(job in repository.list())try{
+        val jobs=repository.list()
+        for(job in jobs)try{
             when(job.state){
                 // Audit W7 (22 November 2026): with its folder unreachable a finished song is left as it is, not failed.
                 DownloadState.Complete->if(!storageReachable(job))Unit
@@ -152,17 +159,20 @@ internal class DesktopDownloads(
                 else->Unit
             }
         }catch(cancel:CancellationException){throw cancel}catch(error:Exception){if(Thread.currentThread().isInterrupted)throw error;repository.change(job.copy(state=DownloadState.Failed,errorCode="STORAGE_UNAVAILABLE"),setOf(job.state))}
+        // HOST-06: one scan at start; the transfer loop then keeps this total current instead of rescanning.
+        synchronized(guard){storedBytesTotal=jobs.sumOf(::fileBytes)}
     }
+    private fun fileBytes(job:DownloadJob)=listOf(file(job,false),file(job,true),DesktopLoudnessReceipt.path(file(job,false))).sumOf{it.length()}
+    private fun adjustStoredBytes(delta:Long){synchronized(guard){storedBytesTotal=(storedBytesTotal+delta).coerceAtLeast(0L)}}
     private fun cleanRemovals(){
         for(job in repository.list().filter{it.state==DownloadState.Removing})synchronized(guard){if(exportLeases.containsKey(job.scope to job.trackId))return@synchronized
+        val before=fileBytes(job)
         try{
             Files.deleteIfExists(file(job,true).toPath());Files.deleteIfExists(file(job,false).toPath());Files.deleteIfExists(DesktopLoudnessReceipt.path(file(job,false)).toPath());repository.forget(job.scope,job.trackId)
         }catch(error:IOException){ /* Windows may keep an active decoder file locked; retain Removing and retry. */ }
+        // HOST-06: only what actually left the disk leaves the running total (a locked file stays counted).
+        storedBytesTotal=(storedBytesTotal+fileBytes(job)-before).coerceAtLeast(0L)
         }
-    }
-    private fun storedBytes():Long {
-        val jobs=repository.list();if(jobs.size>2000)throw DownloadFailure("STORAGE_LIMIT")
-        return jobs.sumOf{job->listOf(file(job,false),file(job,true),DesktopLoudnessReceipt.path(file(job,false))).sumOf{it.length()}}
     }
     private suspend fun transfer(original:DownloadJob){
         if(!repository.change(original.copy(state=DownloadState.Resolving,errorCode=null),setOf(DownloadState.Queued)))return
@@ -177,7 +187,7 @@ internal class DesktopDownloads(
             if(current.sha256!=null&&valid(final,current)){
                 repository.change(current.copy(state=DownloadState.Complete,errorCode=null),setOf(DownloadState.Resolving));return
             }
-            if(final.exists())Files.delete(final.toPath())
+            if(final.exists()){val stale=final.length();Files.delete(final.toPath());adjustStoredBytes(-stale)}
             val source=if(openPlaybackSource!=null&&original.trackId in playbackRoute)openPlaybackSource.invoke(id)else openSource(id)
             val sourceLoudness=validLoudnessDb(source.loudnessDb)
             val sourceDurationMs=source.durationMs
@@ -189,9 +199,9 @@ internal class DesktopDownloads(
                 RandomAccessFile(partial,"rw").use{output->
                     var position=0L;val existing=output.length();if(existing>maximumTrackBytes)throw DownloadFailure("TRACK_TOO_LARGE")
                     val received=ByteArray(32768);val previous=ByteArray(32768);var checkpointAt=0L
-                    // Audit O2 (22 November 2026): the quota counted every download's files for each 32 KiB written. The
-                    // other downloads' share is now counted once, and again at each 1 MiB checkpoint.
-                    var others=storedBytes()-partial.length()
+                    // Audit O2 (22 November 2026) / HOST-06: one transfer runs at a time, so the other downloads' share
+                    // is fixed for its whole life. This file's growth is added to the running total as it is written.
+                    val others=synchronized(guard){storedBytesTotal}-partial.length()
                     var lastStateAndSpaceCheckAt = -262_144L
                     while(true){
                         if(Thread.currentThread().isInterrupted)throw java.io.InterruptedIOException()
@@ -211,10 +221,10 @@ internal class DesktopDownloads(
                             val added=count-compare
                             if(others+maxOf(existing,position+compare)+added>quotaBytes)throw DownloadFailure("STORAGE_LIMIT")
                             output.seek(position+compare);output.write(received,compare,added)
+                            adjustStoredBytes(added.toLong())
                         }
                         position+=count
-                        if(position-checkpointAt>=1048576){output.channel.force(true);repository.change(original.copy(state=DownloadState.Transferring,bytes=position,total=total),setOf(DownloadState.Transferring),durable=false);checkpointAt=position
-                            others=storedBytes()-partial.length()}
+                        if(position-checkpointAt>=1048576){output.channel.force(true);repository.change(original.copy(state=DownloadState.Transferring,bytes=position,total=total),setOf(DownloadState.Transferring),durable=false);checkpointAt=position}
                     }
                     if(position<existing||(total>=0&&position!=total)||position==0L)throw DownloadFailure("INCOMPLETE_SOURCE")
                     output.setLength(position);output.channel.force(true)
@@ -229,11 +239,14 @@ internal class DesktopDownloads(
             synchronized(guard){
                 if(!repository.change(receipt,setOf(DownloadState.Verifying)))return
                 checkpoint(DownloadCheckpoint.AFTER_VERIFY_RECEIPT)
+                val receiptBefore=DesktopLoudnessReceipt.path(final).length()
                 DesktopLoudnessReceipt.write(final,sha,sourceLoudness)
                 Files.move(partial.toPath(),final.toPath(),ATOMIC_MOVE)
                 checkpoint(DownloadCheckpoint.AFTER_RENAME)
                 check(repository.change(receipt.copy(state=DownloadState.Complete),setOf(DownloadState.Verifying)))
                 checkpoint(DownloadCheckpoint.AFTER_COMPLETE)
+                // HOST-06: the rename keeps the bytes; the loudness receipt is the only new file.
+                storedBytesTotal=(storedBytesTotal+DesktopLoudnessReceipt.path(final).length()-receiptBefore).coerceAtLeast(0L)
             }
             recordMissingLength(original,sourceDurationMs)
             notifyCompleted(original)
@@ -245,9 +258,9 @@ internal class DesktopDownloads(
             // Types and code locations only, never a message (it may hold a URL), as RIFF_AUDIO_FAILURE does.
             if(error !is DownloadFailure)System.err.println("RIFF_DOWNLOAD_FAILURE code=$code status=${Regex("""^Media range HTTP (\d{3})$""").find(error.message.orEmpty())?.groupValues?.get(1)?:"-"} chain=${generateSequence(error as Throwable){it.cause}.take(6).joinToString(" > "){it.javaClass.simpleName}} at="+
                 error.stackTrace.take(14).joinToString(" < "){"${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"})
-            if(code=="REPRESENTATION_CHANGED")try{Files.deleteIfExists(partial.toPath())}catch(_:IOException){}
+            if(code=="REPRESENTATION_CHANGED")try{val freed=partial.length();if(Files.deleteIfExists(partial.toPath()))adjustStoredBytes(-freed)}catch(_:IOException){}
             if(openPlaybackSource!=null&&error is IOException&&error.message=="Media range HTTP 403"&&playbackRoute.add(original.trackId)){
-                try{Files.deleteIfExists(partial.toPath())}catch(_:IOException){}
+                try{val freed=partial.length();if(Files.deleteIfExists(partial.toPath()))adjustStoredBytes(-freed)}catch(_:IOException){}
                 repository.get(original.scope,original.trackId)?.let{job->repository.change(job.copy(state=DownloadState.Queued,bytes=0,errorCode=null),setOf(DownloadState.Resolving,DownloadState.Transferring,DownloadState.Verifying))}
                 wake.trySend(Unit);return
             }

@@ -22,6 +22,8 @@ class LyricsPhraseCandidates(private val store:SqliteLibraryRepository) {
     private var frequencies:Map<String,Int> = emptyMap()
     companion object {
         private const val HEX="0123456789abcdef"
+        /** NET-08: the hint map is a bounded ranking aid, never an authoritative index. */
+        private const val MAX_FREQUENCIES=100_000
         // Deduplicated grams keep the derived index small. Order is confirmed by Android's matcher.
         private fun grams(text:String,width:Int):Sequence<String> = sequence {
             for(i in 0..text.length-width)yield(buildString {
@@ -39,11 +41,15 @@ class LyricsPhraseCandidates(private val store:SqliteLibraryRepository) {
     fun replace(scope:String,rows:Sequence<Pair<String,String>>) {
         val counts=mutableMapOf<String,Int>()
         store.transaction {
-            Scopes.validate(scope);execute("DELETE FROM lyrics_phrase_fts")
-            rows.forEach {(id,tokens)->
+            Scopes.validate(scope)
+            // NET-08: a rebuild belongs to one scope; other owners' saved-lyric candidates survive it.
+            execute("DELETE FROM lyrics_phrase_fts WHERE scope=?",scope)
+            addBatch("INSERT INTO lyrics_phrase_fts(scope,track,tokens) VALUES(?,?,?)",rows.asIterable()){statement,(id,tokens)->
                 require(id.length in 1..32768)
-                tokens.split(' ').filter{it.isNotEmpty()}.distinct().forEach{counts[it]=(counts[it]?:0)+1}
-                execute("INSERT INTO lyrics_phrase_fts(scope,track,tokens) VALUES(?,?,?)",scope,id,tokens)
+                tokens.split(' ').filter{it.isNotEmpty()}.distinct().forEach{gram->
+                    if(counts.size<MAX_FREQUENCIES||counts.containsKey(gram))counts[gram]=(counts[gram]?:0)+1
+                }
+                statement.setString(1,scope);statement.setString(2,id);statement.setString(3,tokens)
             }
         }
         frequencies=counts

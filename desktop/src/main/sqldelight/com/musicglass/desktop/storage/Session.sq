@@ -16,6 +16,7 @@ CREATE TABLE command_receipt (
     payload_sha256 TEXT NOT NULL,
     committed_ms INTEGER NOT NULL
 );
+CREATE INDEX receipt_age ON command_receipt(committed_ms);
 
 readReceipt:
 SELECT revision, payload_sha256 FROM command_receipt WHERE command_id = ?;

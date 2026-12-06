@@ -36,7 +36,14 @@ internal class ProviderLibrary(val token:AccountToken,val revision:Long,private 
     fun cachedLibrary(kind:AccountLibraryKind)=cache[kind to null]
     suspend fun all(kind:AccountLibraryKind,onPage:(List<ProviderHomeCard>,String?)->Unit={_,_->}):List<ProviderHomeCard> {
         val cards=linkedMapOf<String,ProviderHomeCard>();val seen=mutableSetOf<String>();var cursor:String?=null
-        do{val page=page(kind,cursor);page.cards.forEach{cards[it.key()]=it};check(cards.size<=100000){"Account library exceeds the supported snapshot size"};onPage(cards.values.toList(),page.next)
+        // HOST-07: the page callback is fed a snapshot that shares its earlier chunks, instead of copying every card
+        // gathered so far on each page (O(n²/2) for a large account library). The list is immutable and complete.
+        var shown=PageCards.EMPTY
+        do{val page=page(kind,cursor)
+            val added=page.cards.filter{cards.put(it.key(),it)==null}
+            check(cards.size<=100000){"Account library exceeds the supported snapshot size"}
+            if(added.isNotEmpty())shown=shown.plus(added)
+            onPage(shown,page.next)
             cursor=page.next;if(cursor!=null)check(seen.add(cursor)){"The provider repeated a library continuation"}
         }while(cursor!=null)
         checkOwner();return cards.values.toList()
@@ -227,6 +234,39 @@ internal class ProviderLibrary(val token:AccountToken,val revision:Long,private 
         } catch(c:CancellationException){throw c} catch(e:MusicSessionRefused){throw e} catch(e:Exception){failed(e)}
     }
 
+}
+/**
+ * HOST-07: an append-only, immutable `List` for the account-library pages. Adding a page copies at most one
+ * [CHUNK]-sized array plus the (small) chunk index, so a 100-page library costs linear work, not a full copy per page.
+ * Callers see an ordinary `List`, in insertion order, exactly as `cards.values.toList()` presented before.
+ */
+private class PageCards private constructor(private val chunks:List<Array<ProviderHomeCard?>>,private val used:Int,override val size:Int):AbstractList<ProviderHomeCard>() {
+    override fun get(index:Int):ProviderHomeCard {
+        if(index<0||index>=size)throw IndexOutOfBoundsException("index $index, size $size")
+        return checkNotNull(chunks[index/CHUNK][index%CHUNK])
+    }
+    fun plus(cards:List<ProviderHomeCard>):PageCards {
+        if(cards.isEmpty())return this
+        val out=ArrayList<Array<ProviderHomeCard?>>(chunks.size+1+cards.size/CHUNK).apply{addAll(chunks)}
+        var lastUsed=used;var at=0;var copied=false
+        while(at<cards.size){
+            if(out.isEmpty()||lastUsed==CHUNK){
+                // A fresh chunk is this snapshot's own, so it is filled in place.
+                out.add(arrayOfNulls(CHUNK));lastUsed=0;copied=true
+            }else if(!copied){
+                // The last chunk may be shared with an earlier snapshot: copy it once before writing.
+                out[out.lastIndex]=out.last().copyOf();copied=true
+            }
+            val chunk=out.last();val take=minOf(CHUNK-lastUsed,cards.size-at)
+            for(i in 0 until take)chunk[lastUsed+i]=cards[at+i]
+            at+=take;lastUsed+=take
+        }
+        return PageCards(out,lastUsed,size+cards.size)
+    }
+    companion object {
+        const val CHUNK=512
+        val EMPTY=PageCards(emptyList(),0,0)
+    }
 }
 internal fun encodeLibraryCard(card:ProviderHomeCard):String=buildJsonObject{
     encodeSpeedDialPins(listOf(card)).single().jsonObject.forEach{(key,value)->put(key,value)}

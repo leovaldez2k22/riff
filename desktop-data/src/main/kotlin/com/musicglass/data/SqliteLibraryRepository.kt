@@ -45,26 +45,37 @@ class SqliteLibraryRepository(
     private val lyricsSearchRevision=MutableStateFlow(0L)
     val lyricsSearchRevisions:StateFlow<Long> = lyricsSearchRevision
     private var lyricsSearchTouched=false
+    /** DATA-06: history, Encore, privacy and track metadata writes gate history/Encore readers once per commit. */
+    private val historyRevision=MutableStateFlow(0L)
+    val historyRevisions:StateFlow<Long> = historyRevision
+    private var historyTouched=false
     private val lyricsWrite=Regex("(?i)\\b(?:INSERT(?:\\s+OR\\s+\\w+)?\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+(?:lyrics_cache|downloaded_lyrics)\\b")
     internal fun touchLyricsSearch(){lyricsSearchTouched=true}
     private val metadataWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:track|album|artist)\b""")
     private val playlistWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:playlist|playlist_entry)\b""")
     private val downloadWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+download_job\b""")
     private val scanIssueWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+scan_issue\b""")
+    /** DATA-06 contract: track/album/artist and every maintained history/Encore rollup bump [historyRevisions]. */
+    private val historyWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:history_span|history_occurrence|history_epoch|daily_total|encore_daily|encore_lifetime|encore_hourly|privacy_preference|track|album|artist)\b""")
+    /** DATA-02+04: each distinct SQL string is classified once; [execute] then reuses the bitmask. */
+    private val writeClasses=HashMap<String,Int>()
+    /** Test/diagnostic counter proving unrelated writes never evict the 64 MB metadata page cache. */
+    internal var trackCacheClearCount:Long=0L
+        private set
     init {
         check(directory.mkdirs()||directory.isDirectory)
         val url="jdbc:sqlite:${File(directory,"library.sqlite").absolutePath}"
         JdbcSqliteDriver(url).use {driver->
             val version=driver.executeQuery(null,"PRAGMA user_version",{c->c.next();app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)?:0)},0).value
-            check(version in 0..18){"Library was written by a newer app"}
-            if(version==0L){LibraryDb(driver).transaction{LibraryDb.Schema.create(driver);driver.execute(null,"PRAGMA user_version=18",0)}}
-            if(version in 1L..17L){LibraryDb(driver).transaction{
+            check(version in 0..19){"Library was written by a newer app"}
+            if(version==0L){LibraryDb(driver).transaction{LibraryDb.Schema.create(driver);driver.execute(null,"PRAGMA user_version=19",0)}}
+            if(version in 1L..18L){LibraryDb(driver).transaction{
                 val collisions=driver.executeQuery(null,"SELECT count(*) FROM(SELECT scope,occurrence FROM history_span GROUP BY scope,occurrence HAVING count(DISTINCT track_id)>1)",{c->c.next();app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)?:0)},0).value
                 check(collisions==0L){"Legacy listening occurrence contains multiple recording identities; database preserved for review"}
                 migrationObserver(LibraryMigrationCheckpoint.BEFORE_DDL)
-                LibraryDb.Schema.migrate(driver,version,18)
+                LibraryDb.Schema.migrate(driver,version,19)
                 migrationObserver(LibraryMigrationCheckpoint.AFTER_DDL)
-                driver.execute(null,"PRAGMA user_version=18",0)
+                driver.execute(null,"PRAGMA user_version=19",0)
                 migrationObserver(LibraryMigrationCheckpoint.BEFORE_COMMIT)
             };migrationObserver(LibraryMigrationCheckpoint.AFTER_COMMIT)}
         }
@@ -82,6 +93,9 @@ class SqliteLibraryRepository(
             statement.execute("CREATE INDEX IF NOT EXISTS artist_scope_name ON artist(scope,name COLLATE NOCASE,id)")
             statement.execute("CREATE INDEX IF NOT EXISTS album_scope_artist ON album(scope,artist_id,title COLLATE NOCASE,id)")
             statement.execute("CREATE INDEX IF NOT EXISTS encore_repeat ON encore_daily(kind,day,key,scope,plays,title)")
+            // DATA-01: 100k-track album/artist pages seek the scope's added-order rows without a table scan.
+            statement.execute("CREATE INDEX IF NOT EXISTS track_album_order ON track(scope, album_id, added_ms, id)")
+            statement.execute("CREATE INDEX IF NOT EXISTS track_artist_order ON track(scope, artist_id, added_ms, id)")
             statement.execute("CREATE TABLE IF NOT EXISTS sync_seq(next INTEGER NOT NULL)")
             statement.execute("INSERT INTO sync_seq(next) SELECT COALESCE(MAX(seq), 0) + 1 FROM sync_change_log WHERE NOT EXISTS(SELECT 1 FROM sync_seq)")
             statement.execute("CREATE TABLE IF NOT EXISTS sync_account_alias(wire_account TEXT PRIMARY KEY, local_scope TEXT NOT NULL UNIQUE, updated_ms INTEGER NOT NULL)")
@@ -116,8 +130,8 @@ class SqliteLibraryRepository(
         if(!connection.autoCommit)return action()
         if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=FULL")}
         connection.autoCommit=false
-        try {val result=action();connection.commit();revision.value++;if(metadataTouched)metadataRevision.value++;if(playlistTouched)playlistRevision.value++;if(downloadTouched)downloadRevision.value++;if(scanIssueTouched)scanIssueRevision.value++;if(lyricsSearchTouched)lyricsSearchRevision.value++;metadataTouched=false;playlistTouched=false;downloadTouched=false;scanIssueTouched=false;lyricsSearchTouched=false;return result}
-        catch(error:Throwable){connection.rollback();metadataTouched=false;playlistTouched=false;downloadTouched=false;scanIssueTouched=false;lyricsSearchTouched=false;clearTrackCache();throw error}
+        try {val result=action();connection.commit();revision.value++;if(metadataTouched)metadataRevision.value++;if(playlistTouched)playlistRevision.value++;if(downloadTouched)downloadRevision.value++;if(scanIssueTouched)scanIssueRevision.value++;if(lyricsSearchTouched)lyricsSearchRevision.value++;if(historyTouched)historyRevision.value++;metadataTouched=false;playlistTouched=false;downloadTouched=false;scanIssueTouched=false;lyricsSearchTouched=false;historyTouched=false;return result}
+        catch(error:Throwable){connection.rollback();metadataTouched=false;playlistTouched=false;downloadTouched=false;scanIssueTouched=false;lyricsSearchTouched=false;historyTouched=false;clearTrackCache();throw error}
         finally{connection.autoCommit=true;if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=NORMAL")}}
     }
     /** Export reads one committed generation without emitting a write revision. Caller holds the swap read gate. */
@@ -135,43 +149,88 @@ class SqliteLibraryRepository(
         val priorDownloadTouched=downloadTouched
         val priorScanIssueTouched=scanIssueTouched
         val priorLyricsTouched=lyricsSearchTouched
+        val priorHistoryTouched=historyTouched
         try {val result=action();connection.releaseSavepoint(point);return result}
-        catch(error:Throwable){connection.rollback(point);connection.releaseSavepoint(point);metadataTouched=priorMetadataTouched;playlistTouched=priorPlaylistTouched;downloadTouched=priorDownloadTouched;scanIssueTouched=priorScanIssueTouched;lyricsSearchTouched=priorLyricsTouched;clearTrackCache();throw error}
+        catch(error:Throwable){connection.rollback(point);connection.releaseSavepoint(point);metadataTouched=priorMetadataTouched;playlistTouched=priorPlaylistTouched;downloadTouched=priorDownloadTouched;scanIssueTouched=priorScanIssueTouched;lyricsSearchTouched=priorLyricsTouched;historyTouched=priorHistoryTouched;clearTrackCache();throw error}
     }
     private fun statement(sql:String,args:Array<out Any?>):PreparedStatement=statements.getOrPut(sql){connection.prepareStatement(sql)}.also{statement->
         statement.clearParameters();args.forEachIndexed{index,value->statement.setObject(index+1,value)}
     }
+    /** DATA-02+04: one regex sweep per distinct SQL string, reused for every later execution. */
+    private fun classifyWrite(sql:String):Int=writeClasses.getOrPut(sql){
+        var mask=0
+        if(metadataWrite.containsMatchIn(sql))mask=mask or WriteClass.METADATA
+        if(playlistWrite.containsMatchIn(sql))mask=mask or WriteClass.PLAYLIST
+        if(downloadWrite.containsMatchIn(sql))mask=mask or WriteClass.DOWNLOAD
+        if(scanIssueWrite.containsMatchIn(sql))mask=mask or WriteClass.SCAN_ISSUE
+        if(lyricsWrite.containsMatchIn(sql))mask=mask or WriteClass.LYRICS
+        if(historyWrite.containsMatchIn(sql))mask=mask or WriteClass.HISTORY
+        mask
+    }
+    /** Marks the same revision families [execute] used to mark per statement, from one cached bitmask. */
+    private fun markWrites(mask:Int){
+        if(mask and WriteClass.METADATA!=0){metadataTouched=true}
+        if(mask and (WriteClass.METADATA or WriteClass.PLAYLIST)!=0)playlistTouched=true
+        if(mask and (WriteClass.METADATA or WriteClass.DOWNLOAD)!=0)downloadTouched=true
+        if(mask and WriteClass.SCAN_ISSUE!=0)scanIssueTouched=true
+        if(mask and (WriteClass.METADATA or WriteClass.LYRICS)!=0)lyricsSearchTouched=true
+        if(mask and WriteClass.HISTORY!=0)historyTouched=true
+        // DATA-02: only metadata or saved-lyric writes can change the decoded rows the page cache holds.
+        if(mask and (WriteClass.METADATA or WriteClass.LYRICS)!=0)clearTrackCache()
+    }
     @Synchronized internal fun execute(sql:String,vararg args:Any?):Int {
-        clearTrackCache()
+        val mask=classifyWrite(sql)
         val changed=statement(sql,args).executeUpdate()
-        if(changed>0){
-            val isMeta=metadataWrite.containsMatchIn(sql)
-            if(isMeta)metadataTouched=true
-            if(isMeta||playlistWrite.containsMatchIn(sql))playlistTouched=true
-            if(isMeta||downloadWrite.containsMatchIn(sql))downloadTouched=true
-            if(scanIssueWrite.containsMatchIn(sql))scanIssueTouched=true
-            if(isMeta||lyricsWrite.containsMatchIn(sql))lyricsSearchTouched=true
-        }
+        if(changed>0)markWrites(mask)
         return changed
+    }
+    /** NET-08/HOST-07: prepared-statement batches inside the caller's transaction; 500 rows per round trip. */
+    @Synchronized internal fun <T> addBatch(sql:String,values:Iterable<T>,bind:(PreparedStatement,T)->Unit):Int {
+        val batch=statements.getOrPut(sql){connection.prepareStatement(sql)}
+        var total=0
+        var pending=0
+        try{
+            batch.clearBatch()
+            for(value in values){
+                bind(batch,value);batch.addBatch();pending++
+                if(pending==BATCH_ROWS){total+=batch.executeBatch().size;pending=0}
+            }
+            if(pending>0)total+=batch.executeBatch().size
+        }catch(error:Throwable){runCatching{batch.clearBatch()};throw error}
+        return total
     }
     @Synchronized internal fun <T> query(sql:String,vararg args:Any?,map:(ResultSet)->T):List<T> = statement(sql,args).executeQuery().use{rows->buildList{while(rows.next())add(map(rows))}}
     /** Large history rebuilds retain day totals, not every listening span, in JVM memory. */
     @Synchronized internal fun forEachRow(sql:String,vararg args:Any?,read:(ResultSet)->Unit){
         statement(sql,args).executeQuery().use{rows->while(rows.next())read(rows)}
     }
-    @Synchronized fun upsert(track:TrackRecord)=transaction {
+    private val upsertTrackSql="""INSERT INTO track(scope,id,title,artist,album,duration_ms,source_kind,source_path,file_identity,artist_id,album_id,artwork_key,artwork_url,available,codec,added_ms,is_episode,is_live,is_video,track_number,searchable)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,album=excluded.album,duration_ms=excluded.duration_ms,
+        source_path=excluded.source_path,file_identity=excluded.file_identity,artist_id=excluded.artist_id,album_id=excluded.album_id,
+        artwork_key=COALESCE(excluded.artwork_key,track.artwork_key),artwork_url=COALESCE(excluded.artwork_url,track.artwork_url),available=excluded.available,codec=excluded.codec,is_episode=MAX(track.is_episode,excluded.is_episode),is_live=MAX(track.is_live,excluded.is_live),is_video=MAX(track.is_video,excluded.is_video),track_number=COALESCE(excluded.track_number,track.track_number),searchable=excluded.searchable
+        RETURNING *"""
+    private fun validate(track:TrackRecord){
         Scopes.validate(track.scope);require(track.id.length in 1..32768 && track.title.length<=16384 && track.durationMs>=0 && (track.trackNumber==null||track.trackNumber in 1..1000000))
         require(track.sourceKind in setOf("local","youtube"))
+    }
+    /** DATA-03: one canonical row comes straight back from SQLite; a second [get] decode is never needed. */
+    private fun writeTrack(track:TrackRecord,artists:MutableSet<String>?,albums:MutableSet<String>?):TrackRecord {
+        validate(track)
         val artistId=track.artistId?:track.artist.takeIf{it.isNotBlank()&&it!="Unknown artist"}?.let{"local-artist:${digest(it)}"}
         val albumId=track.albumId?:track.album.takeIf{it.isNotBlank()}?.let{"local-album:${digest(track.artist+"\u0000"+it)}"}
-        artistId?.let{execute("INSERT INTO artist(scope,id,name,artwork_url) VALUES(?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET name=excluded.name,artwork_url=COALESCE(excluded.artwork_url,artist.artwork_url)",track.scope,it,track.artist,track.artworkUrl)}
-        albumId?.let{execute("INSERT INTO album(scope,id,title,artist,artist_id,artwork_url) VALUES(?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,artist_id=excluded.artist_id,artwork_url=COALESCE(excluded.artwork_url,album.artwork_url)",track.scope,it,track.album,track.artist,artistId,track.artworkUrl)}
+        if(artistId!=null&&(artists==null||artists.add(track.scope+"\u0000"+artistId+"\u0000"+track.artist+"\u0000"+track.artworkUrl)))
+            execute("INSERT INTO artist(scope,id,name,artwork_url) VALUES(?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET name=excluded.name,artwork_url=COALESCE(excluded.artwork_url,artist.artwork_url)",track.scope,artistId,track.artist,track.artworkUrl)
+        if(albumId!=null&&(albums==null||albums.add(track.scope+"\u0000"+albumId+"\u0000"+track.album+"\u0000"+track.artist+"\u0000"+artistId+"\u0000"+track.artworkUrl)))
+            execute("INSERT INTO album(scope,id,title,artist,artist_id,artwork_url) VALUES(?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,artist_id=excluded.artist_id,artwork_url=COALESCE(excluded.artwork_url,album.artwork_url)",track.scope,albumId,track.album,track.artist,artistId,track.artworkUrl)
         val searchable=foldSearchText("${track.title} ${track.artist} ${track.album}")
-        execute("""INSERT INTO track(scope,id,title,artist,album,duration_ms,source_kind,source_path,file_identity,artist_id,album_id,artwork_key,artwork_url,available,codec,added_ms,is_episode,is_live,is_video,track_number,searchable)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,album=excluded.album,duration_ms=excluded.duration_ms,
-            source_path=excluded.source_path,file_identity=excluded.file_identity,artist_id=excluded.artist_id,album_id=excluded.album_id,
-            artwork_key=COALESCE(excluded.artwork_key,track.artwork_key),artwork_url=COALESCE(excluded.artwork_url,track.artwork_url),available=excluded.available,codec=excluded.codec,is_episode=MAX(track.is_episode,excluded.is_episode),is_live=MAX(track.is_live,excluded.is_live),is_video=MAX(track.is_video,excluded.is_video),track_number=COALESCE(excluded.track_number,track.track_number),searchable=excluded.searchable""",
-            track.scope,track.id,track.title,track.artist,track.album,track.durationMs,track.sourceKind,track.sourcePath,track.fileIdentity,artistId,albumId,track.artworkKey,track.artworkUrl,track.available,track.codec,track.addedMs,track.isEpisode,track.isLive,track.isVideo,track.trackNumber,searchable)
+        val canonical=statement(upsertTrackSql,arrayOf<Any?>(track.scope,track.id,track.title,track.artist,track.album,track.durationMs,track.sourceKind,track.sourcePath,track.fileIdentity,artistId,albumId,track.artworkKey,track.artworkUrl,track.available,track.codec,track.addedMs,track.isEpisode,track.isLive,track.isVideo,track.trackNumber,searchable)).executeQuery().use{rows->
+            check(rows.next()){"Track upsert returned no canonical row"};SqliteLibraryRepository.track(rows)
+        }
+        markWrites(WriteClass.METADATA or WriteClass.HISTORY)
+        return canonical
+    }
+    @Synchronized fun upsert(track:TrackRecord):Unit {
+        transaction {writeTrack(track,null,null)}
     }
     @Synchronized fun upsertAll(tracks: Sequence<TrackRecord>) {
         val imported = TrackMetadataCache()
@@ -180,12 +239,13 @@ class SqliteLibraryRepository(
         var mixedScopes = false
         var order: List<String>? = null
         transaction {
+            // DATA-03: repeated artists/albums inside one import batch are written once.
+            val artists = HashSet<String>()
+            val albums = HashSet<String>()
             tracks.forEach { value ->
                 if (importedScope == null) importedScope = value.scope
                 else if (importedScope != value.scope) mixedScopes = true
-                upsert(value)
-                // Read SQLite's canonical row: conflict updates can retain artwork, episode status and added time.
-                imported.put(checkNotNull(get(value.scope, value.id)))
+                imported.put(writeTrack(value, artists, albums))
             }
             if (!mixedScopes && importedScope != null) {
                 order = readTrackOrder(checkNotNull(importedScope))
@@ -248,6 +308,7 @@ class SqliteLibraryRepository(
     }
 
     private fun clearTrackCache() {
+        trackCacheClearCount++
         trackPages.clear()
         cachedTrackOrder = null
     }
@@ -377,7 +438,7 @@ class SqliteLibraryRepository(
                     statements.values.forEach{it.close()};statements.clear();connection.close();closed=true
                     java.nio.file.Files.move(candidate.toPath(),File(directory,"library.sqlite").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                     published=true;connection=reopenConnection();closed=false
-                    clearTrackCache();cachedDataVersion=-1;revision.value++;metadataRevision.value++
+                    clearTrackCache();cachedDataVersion=-1;revision.value++;metadataRevision.value++;historyRevision.value++
                 }catch(error:Throwable){
                     if(published){
                         if(!closed){connection.close();closed=true}
@@ -393,7 +454,17 @@ class SqliteLibraryRepository(
         }finally{staging.listFiles()?.forEach{it.delete()};staging.delete()}
     }
     @Synchronized override fun close(){clearTrackCache();statements.values.forEach{it.close()};statements.clear();connection.close()}
+    /** DATA-02+04: one bit per revision family a statement can touch. */
+    private object WriteClass {
+        const val METADATA=1
+        const val PLAYLIST=2
+        const val DOWNLOAD=4
+        const val SCAN_ISSUE=8
+        const val LYRICS=16
+        const val HISTORY=32
+    }
     companion object {
+        private const val BATCH_ROWS=500
         fun digest(text:String):String {
             val bytes=MessageDigest.getInstance("SHA-256").digest(text.toByteArray());val hex="0123456789abcdef"
             return buildString(bytes.size*2){for(value in bytes){val n=value.toInt() and 255;append(hex[n ushr 4]);append(hex[n and 15])}}

@@ -8,6 +8,7 @@ import com.musicglass.sync.RemoteCommand
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.asExecutor
 import kotlinx.serialization.json.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,8 +52,12 @@ internal class HostContext(
     internal val m4aBackend:M4aBackend?=null,
     internal val blendLookup:(suspend(String)->ProviderHomeCard?)?=null,internal val blendWaitMs:Long=30000,
     internal val djDecoder:PcmDecoderFactory?=null,
-    internal val singModelFactory:((File)->SingInference)?=null,internal val singDecoder:PcmDecoderFactory?=null,internal val singSource:((SongItem)->SingInput?)?=null,internal val singPollMs:Long=2000,internal val singWorkPriority:Int=Thread.MIN_PRIORITY
+    internal val singModelFactory:((File)->SingInference)?=null,internal val singDecoder:PcmDecoderFactory?=null,internal val singSource:((SongItem)->SingInput?)?=null,internal val singPollMs:Long=2000,internal val singWorkPriority:Int=Thread.MIN_PRIORITY,
+    /** BOOT-02: `settings.json` already read by the cold bootstrap; [loadSettings] consumes it once instead of re-reading. */
+    preloadedSettings:SettingsLoad?=null
 ) : AutoCloseable {
+    /** Consumed by the first [loadSettings] call on the actor; never read again, so a later save still writes to disk. */
+    private var pendingPreloadedSettings:SettingsLoad?=preloadedSettings
     /** The running data import or export, and whether Cancel was pressed (DesktopBackupImport.cancelDataTransfer). */
     @Volatile internal var transferJob:kotlinx.coroutines.Job?=null
     internal val transferStop=java.util.concurrent.atomic.AtomicBoolean()
@@ -399,8 +404,12 @@ internal class HostContext(
             val saved=repository?.load()
             saved?.let { restore(it) }
             loadSettings()
-            if(enableDataLayer){
-                library=DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{
+            // BOOT-08: opening the library's SQLite file, migrating its schema and rebuilding the trigram FTS index are the
+            // slowest start-up steps and do not need the actor thread. They run on Dispatchers.IO while the worker's
+            // handshake and audio settings round-trip below; the actor joins the controller before any library-dependent
+            // work, so ordering and every existing test stay deterministic.
+            val libraryFuture:java.util.concurrent.CompletableFuture<DesktopLibraryController>?=if(enableDataLayer)
+                java.util.concurrent.CompletableFuture.supplyAsync({DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{
                     // An in-flight pre-import projection must not overwrite the imported preferences/data.
                     if(snapshot.running&&projection.owner==accounts.token.value.scope&&projection.revision==(library?.store?.revisions?.value?:projection.revision)){
                         val tracks=if(projection.tracks==snapshot.libraryTracks)snapshot.libraryTracks else projection.tracks
@@ -412,7 +421,22 @@ internal class HostContext(
                         mutableState.value=snapshot.copy(libraryTracks=tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=scanIssues,downloads=downloads)
                         if(mixSettingsChanged&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
-                }}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
+                }}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})},kotlinx.coroutines.Dispatchers.IO.asExecutor())
+            else null
+            sing.syncPolicy()
+            audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
+            audio(AudioCommand.SetBlend(audioBridge.nextId(),snapshot.blendMode,snapshot.blendLengthMs,snapshot.crossfadeEnabled))
+            audio(AudioCommand.SetSkipAllSilence(audioBridge.nextId(),snapshot.skipAllSilence))
+            audio(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),snapshot.skipEndSilence))
+            audio(AudioCommand.SetOutputDevice(audioBridge.nextId(),snapshot.outputDeviceId))
+            configureOutputWatch()
+            audio(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),DesktopStreamingPolicy.from(snapshot)))
+            if(enableDataLayer){
+                library=try{checkNotNull(libraryFuture).join()}catch(error:java.util.concurrent.CompletionException){throw error.cause?:error}
+                // The shell is usable now: the library exists, so collection pages and artwork resolve. The remaining
+                // wiring (downloads, lyrics, legacy imports, the first refresh) continues in this same actor task, so a
+                // command can never observe a half-built data layer.
+                mutableState.value=snapshot.copy(initialized=true,isPlaying=false)
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)},completed={track,input->
                     downloadAnalysis.completed(track,input);downloadedLyrics?.completed()
                     scope.launch(Dispatchers.IO){runCatching{cacheStore.remove(CacheRules.ofSongs(cacheStore.entries(),track.scope,setOf(track.id.removePrefix("youtube:"))))}}
@@ -445,14 +469,6 @@ internal class HostContext(
                 mutableState.value=snapshot.copy(queueEntries=restored,currentTrack=selected)
                 library!!.refresh()
             }
-            sing.syncPolicy()
-            audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
-            audio(AudioCommand.SetBlend(audioBridge.nextId(),snapshot.blendMode,snapshot.blendLengthMs,snapshot.crossfadeEnabled))
-            audio(AudioCommand.SetSkipAllSilence(audioBridge.nextId(),snapshot.skipAllSilence))
-            audio(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),snapshot.skipEndSilence))
-            audio(AudioCommand.SetOutputDevice(audioBridge.nextId(),snapshot.outputDeviceId))
-            configureOutputWatch()
-            audio(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),DesktopStreamingPolicy.from(snapshot)))
             if(saved==null && System.getProperty("riff.data.dir")==null && directory.canonicalFile==DesktopPaths.root.canonicalFile) {
                 try {
                     LegacySessionImporter.inspect(File(System.getProperty("user.home"),".riff/db"),directory)?.let{old->
@@ -610,11 +626,15 @@ internal class HostContext(
             }}
             authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false,notInterestedEntries=notInterested.entries())
-            } catch (t: Exception) {
+            } catch (t: Throwable) {
                 // DESK-HOST-01: keep the shell usable and say what stopped start-up. Nothing here is re-run, so a
                 // corrupt file is cleared from Settings rather than needing the app data folder deleted by hand.
-                mutableState.value = snapshot.copy(initialized=true,isPlaying=false,
+                // BOOT-11: a Throwable, not just an Exception, so a missing class or linkage error (possible once the
+                // build is shrunk) surfaces as this notice instead of leaving the host uninitialised for its lifetime.
+                mutableState.value = snapshot.copy(initialized=true,isPlaying=false,busy=false,
                     notificationMessage = "Could not finish starting: ${t.message?.take(200) ?: t.javaClass.simpleName}")
+                // The state above is published first; a fatal JVM condition is then rethrown rather than swallowed.
+                if (t is VirtualMachineError || t is ThreadDeath) throw t
             }
         }
         scope.launch {
@@ -899,8 +919,11 @@ internal class HostContext(
         }
     }
     internal fun enqueue(action: () -> Unit) {
-        try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.asPresented().currentTrack.id))refreshSavedState() } catch(t:Exception) {
+        try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.asPresented().currentTrack.id))refreshSavedState() } catch(t:Throwable) {
+            // BOOT-11: any failure, including a linkage error from a shrunk build, clears `busy` and says what happened;
+            // only a fatal JVM condition is rethrown, after that state is published.
             mutableState.value=snapshot.copy(busy=false,notificationMessage="${t.message?.take(220) ?: t.javaClass.simpleName}")
+            if(t is VirtualMachineError||t is ThreadDeath)throw t
         } } } } catch(_:java.util.concurrent.RejectedExecutionException) { }
     }
     /** Runs [action] on the host actor and waits for it to commit (used by sync so records land before ack). */
@@ -1339,7 +1362,9 @@ internal class HostContext(
      * moved aside and the same import is used, with a notice.
      */
     internal fun loadSettings() {
-        when(val loaded=settingsStore.load()) {
+        // BOOT-02: consume the bootstrap's read once. The second call (there is none today) falls back to the store.
+        val preloaded=pendingPreloadedSettings.also{pendingPreloadedSettings=null}
+        when(val loaded=preloaded?:settingsStore.load()) {
             is SettingsLoad.Loaded -> {
                 mutableState.value=snapshot.withSettings(loaded.settings);lastSettings=loaded.settings
                 com.musicglass.desktop.audio.DesktopSoundEffects.nightMode=com.musicglass.desktop.audio.NightModePreset.of(loaded.settings.nightMode)
