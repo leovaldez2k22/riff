@@ -66,20 +66,19 @@
 
 ## Candidate
 
-Built on 6 December 2026 from commit `028cf048` (branch `phone-0.50.0-rc1`), in a clean checkout (`C:\Volume D\Riff-0.50.0-rc1`, removed after verification; APK output kept in `artifacts/release/0.50.0-rc1/`). Note: only documentation (`docs/` and `CHANGELOG.md`) changed after `6052a7bd`. Checks run on `6052a7bd` / `028cf048`:
+Built on 6 December 2026 from commit `7b083ba4` (branch `phone-0.50.0-rc2`), in a clean worktree checkout (`sourceState = clean`, removed after verification; APK output kept in `artifacts/release/0.50.0-rc2/`). Checks run across `55e38ff7` / `687cb468` / `7b083ba4`:
 
-- Standalone unit suites (`6052a7bd`): Riff **PASS** (`2,374` tests), Riff+ **PASS** (`2,567` tests).
-- PR lane (`verify.py --lane pr` on `6052a7bd`): **PASS_LOCAL** on all 9 gates across both editions (`pr-20261205T205726Z`).
-- Toybox checks: `test_toybox.mjs` **PASS** (212 scenes, Share gate, hold-pause); `check_scenes.py` **PASS** (188 scenes, all 4 sizes).
-- Emulator lanes (`6052a7bd`): Riff on Android 12 (API 31, `80/80`) **PASS_LOCAL**; Riff on Android 16 (API 36, `81/81`) **PASS_LOCAL**; Riff+ on Android 16 (API 36, `81/81`) **PASS_LOCAL**. Android 11 (API 30) hit the known emulator seek-timing flake (`67/68` on both editions; 3/3 standalone Riff repeats failed one variant per run, `moving < 1,000 ms`, same as `0.45.0`).
-- Clean worktree candidate build (`028cf048`, `build-release-candidate.ps1 -Offline`): Riff unit suite (`2,374` tests) & release lint **PASS**, Riff+ unit suite (`2,567` tests) & release lint **PASS**, release content check & license audit **PASS**, `apksigner` pinned certificate (`e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) verified, `aapt2` confirms `com.musicglass.personal`, `0.50.0` (39).
-- In-place `0.45.0 -> 0.50.0` upgrade on API 31 emulator (`riff-glass-31`): both signed `0.50.0-rc1` APKs installed in place over `0.45.0` keeping `firstInstallTime`, version upgraded `38 -> 39` (`0.45.0 -> 0.50.0`), Riff launched cleanly (`1,837 ms`).
+- PR lane (`verify.py --lane pr` on `55e38ff7`): **PASS_LOCAL** on all 9 gates across both editions (`pr-20261206T123506Z`: Riff `2,384` tests, Riff+ `2,578` tests, 0 lint errors).
+- Toybox checks: `test_toybox.mjs` **PASS** (212 scenes, Share gate, hold-pause); `check_scenes.py` **PASS** (188 scenes, all 4 sizes, 0 BAD).
+- Emulator lanes (`687cb468`, headless): Riff on Android 12 (API 31, `80/80`, `emulator-20261206T141325Z`) **PASS_LOCAL**; Riff on Android 16 (API 36, `81/81`, `emulator-20261206T143104Z`) **PASS_LOCAL**; Riff+ on Android 16 (API 36, `81/81`, `emulator-20261206T144340Z`) **PASS_LOCAL**.
+- Clean worktree candidate build (`7b083ba4`, `build-release-candidate.ps1`): Riff unit suite (`2,384` tests) & release lint (`0` errors) **PASS**, Riff+ unit suite (`2,578` tests) & release lint (`0` errors) **PASS**, release content check & license audit (`257` / `267` deps) **PASS**, `apksigner` pinned certificate (`e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) verified, `aapt2` confirms `com.musicglass.personal`, `0.50.0` (39).
+- In-place `0.45.0 -> 0.50.0-rc2` upgrade on API 31 emulator (`riff-glass-31`): `riff-0.45.0.apk -> riff-0.50.0.apk -> riff-plus-0.50.0.apk` installed in place keeping `firstInstallTime`, version upgraded `38 -> 39` (`0.45.0 -> 0.50.0`), on-device `base.apk` SHA-256 digests matched `SHA256SUMS.txt`, and Riff cold-launched cleanly (`868 ms`).
 
 | File | Package, version | Size | SHA-256 |
 |---|---|---:|---|
-| `riff-0.50.0.apk` (Riff) | `com.musicglass.personal`, 0.50.0 (39) | 12.2 MiB (`12,764,263 B`) | `e86b2050140f33a3c717ae460b64bedcbc4706a22c29c8edfebedf2590554604` |
-| `riff-plus-0.50.0.apk` (Riff+) | `com.musicglass.personal`, 0.50.0 (39) | 130.6 MiB (`136,947,743 B`) | `6400cb788b820654ce66ca360c6979040d11a5670bb6c3f76d8c6111d00517a2` |
+| `riff-0.50.0.apk` (Riff) | `com.musicglass.personal`, 0.50.0 (39) | 12.2 MiB (`12,780,415 B`) | `b5056a9012c75f9e2103594dd6685c3238a16478303d16a62a308df29abb9596` |
+| `riff-plus-0.50.0.apk` (Riff+) | `com.musicglass.personal`, 0.50.0 (39) | 130.6 MiB (`136,963,575 B`) | `6be8e380df51d9073a6c0976fe65005d452a1b231c09b5a81ff7e64507563e81` |
 
 ## Verifying a package
 
-Check the files against `artifacts/release/0.50.0-rc1/SHA256SUMS.txt`, and check each APK's signature with `apksigner verify --print-certs` against the pinned SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`.
+Check the files against `artifacts/release/0.50.0-rc2/SHA256SUMS.txt`, and check each APK's signature with `apksigner verify --print-certs` against the pinned SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`.
