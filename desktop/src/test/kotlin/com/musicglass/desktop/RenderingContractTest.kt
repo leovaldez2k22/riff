@@ -83,7 +83,10 @@ class TokenParityContractTest {
 
     @Test fun generatedTokensHaveEveryAndroidToken() {
         val end=android.lastIndexOf("/**",android.indexOf(" * The one theme"))
-        val first=withoutDesktopOwned(android.substring(android.indexOf("internal object RiffSpace"),end).trim())
+        val typeScale=android.indexOf("internal const val RIFF_TYPE_SCALE")
+        val riffSpace=android.indexOf("internal object RiffSpace")
+        val firstStart=if(typeScale in 0 until riffSpace)typeScale else riffSpace
+        val first=withoutDesktopOwned(android.substring(firstStart,end).trim())
         val second=withoutDesktopOwned(android.substring(android.indexOf("internal object RiffContrast")).trim())
         assertEquals(names(first+"\n\n"+second),names(generated))
         assertTrue(generated.contains(first))
@@ -102,7 +105,7 @@ class TokenParityContractTest {
     }
 
     @Test fun theNewestTokensResolve() {
-        assertEquals(40f,RiffQueue.buttonHeight.value)
+        assertEquals(0.88f,RIFF_TYPE_SCALE)
         assertEquals(216f,RiffSleep.listMax.value)
         assertEquals(RiffMenu.corner/2,RiffSleep.chipCorner)
     }

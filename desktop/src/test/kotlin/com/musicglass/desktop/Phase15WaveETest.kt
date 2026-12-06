@@ -22,6 +22,7 @@ import com.musicglass.desktop.lyrics.viterbiAlignCtc
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -35,11 +36,24 @@ import kotlin.test.assertTrue
 /**
  * PLAN.md Phase 15 Wave E verification on the JVM:
  * - Task 15.15: Timing plain English lyrics (English detector, CTC Viterbi forced aligner, Enhanced LRC cache, model gate)
- * - Task 15.16: "Sounds like this" & mood tags (real 4.75 MiB YAMNet ONNX Runtime inference + nearest-neighbour store)
+ * - Task 15.16: "Sounds like this" & mood tags (YAMNet ONNX inference from a test-only asset, mood mapping, nearest store)
  * - Task 15.17: 3D sound from stems (headphones-only endpoint gate + impulse/click response + stem separation)
  */
 class Phase15WaveETest {
     @get:Rule val temp = TemporaryFolder()
+
+    /**
+     * G5a = (i) (owner, 7 December 2026): YAMNet left the production resources (NEW-01), so the real inference test
+     * reads the owner-approved Android asset when this machine has an Android tree. Absent, it is simply skipped.
+     */
+    private fun androidYamnetFixture(): File? {
+        val roots = buildList {
+            System.getProperty("riff.repo.root")?.let { add(File(it)) }
+            var directory: File? = File(System.getProperty("user.dir")).absoluteFile
+            repeat(4) { directory?.let { add(it);directory = it.parentFile } }
+        }
+        return roots.map { File(it, "app/src/plus/assets/audio/yamnet-int8.onnx") }.firstOrNull { it.isFile }
+    }
 
     // --- Task 15.15: Timing plain English lyrics ---
 
@@ -97,14 +111,17 @@ class Phase15WaveETest {
         assertFalse(LyricTimingModel.present())
     }
 
-    // --- Task 15.16: "Sounds like this" and mood tags (real YAMNet ONNX Runtime inference!) ---
+    // --- Task 15.16: "Sounds like this" and mood tags (real YAMNet ONNX Runtime inference from a test-only asset) ---
 
     @Test
     fun task15_16_yamnetOnnxInferenceAndNearestNeighbourSimilarSongs() {
-        // 1) Real 4.75 MiB yamnet-int8.onnx runs in ONNX Runtime on the JVM
-        val runner = DesktopYamnetRunner.loadFromResources()
-        assertNotNull(runner, "Expected bundled models/yamnet-int8.onnx on desktop classpath")
-        runner.use { yamnet ->
+        // 1) Real 4.75 MiB yamnet-int8.onnx runs in ONNX Runtime on the JVM. G5a = (i) (owner, 7 December 2026) took
+        // YAMNet out of the production resources (NEW-01), so the model is a test-only fixture: the owner-approved
+        // Android asset when this machine has an Android tree, or an already-processed bundle from an older build.
+        val bundled = DesktopYamnetRunner.loadFromResources()
+        val fixture = androidYamnetFixture()
+        val runner = bundled ?: fixture?.let { bytes -> DesktopYamnetRunner(bytes.readBytes()) }
+        if (runner != null) runner.use { yamnet ->
             val waveform = FloatArray(YAMNET_SAMPLE_RATE * 2) { i ->
                 (0.35 * sin(2.0 * PI * 440.0 * i / YAMNET_SAMPLE_RATE)).toFloat()
             }
@@ -114,16 +131,16 @@ class Phase15WaveETest {
             assertEquals(521, output.scores.size, "YAMNet AudioSet scores must have 521 classes")
             val norm = sqrt(output.embedding.sumOf { (it * it).toDouble() })
             assertEquals(1.0, norm, 1e-3, "YAMNet embedding must be unit-normalized")
-
-            // Verify AudioSet mood tagging
-            val calmScores = FloatArray(521).apply { this[241] = 0.45f; this[266] = 0.25f } // Ambient + Lullaby
-            val (calmEnergy, calmTags) = yamnetMoodTags(calmScores)
-            assertTrue("calm" in calmTags && "sleep" in calmTags && calmEnergy < 0.4f)
-
-            val rockScores = FloatArray(521).apply { this[214] = 0.60f; this[269] = 0.40f } // Rock + Dance
-            val (rockEnergy, rockTags) = yamnetMoodTags(rockScores)
-            assertTrue("energetic" in rockTags && "rock" in rockTags && rockEnergy > 0.65f)
         }
+
+        // AudioSet mood tagging is pure Kotlin, so it is checked whether or not the model is on this machine.
+        val calmScores = FloatArray(521).apply { this[241] = 0.45f; this[266] = 0.25f } // Ambient + Lullaby
+        val (calmEnergy, calmTags) = yamnetMoodTags(calmScores)
+        assertTrue("calm" in calmTags && "sleep" in calmTags && calmEnergy < 0.4f)
+
+        val rockScores = FloatArray(521).apply { this[214] = 0.60f; this[269] = 0.40f } // Rock + Dance
+        val (rockEnergy, rockTags) = yamnetMoodTags(rockScores)
+        assertTrue("energetic" in rockTags && "rock" in rockTags && rockEnergy > 0.65f)
 
         // 2) Nearest-neighbour search + persistent SongEmbeddingStore + queue builder
         val store = SongEmbeddingStore(temp.newFolder("audio-tags"))

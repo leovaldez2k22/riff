@@ -7,7 +7,12 @@ internal data class ProviderHomeCard(val title: String, val subtitle: String,
     val artistId: String? = null, val albumId: String? = null, val album: String = "",val musicVideo:Boolean=false,val officialMusicVideo:Boolean=false,val setVideoId:String?=null,val addedAt:Long?=null,
     val notInterestedToken:String?=null,
     /** The row's stated length (Q18-093); null when YouTube shows none. */
-    val durationMs:Long?=null,val trackNumber:Int?=null)
+    val durationMs:Long?=null,val trackNumber:Int?=null,
+    /**
+     * e2d95348: a music video is not music until `Play as a song` copies it with `isMusic=true`; every other song is.
+     * A constructor value (defaulted from the two flags above) so `copy(isMusic=...)` can carry the handoff choice.
+     */
+    val isMusic:Boolean = !musicVideo && kind == CatalogKind.Song)
 /** Feature 8: where a shelf's "See all" leads: YouTube's browse id, and its params for grids of albums, singles or videos. */
 internal data class ProviderMoreEndpoint(val browseId: String, val params: String? = null)
 internal data class ProviderHomeSection(val title: String, val cards: List<ProviderHomeCard>,
@@ -79,20 +84,25 @@ internal fun parseCatalogCards(root: JsonElement,albumTracks:Boolean=false): Lis
                         ?: (item["videoId"] as? JsonPrimitive)?.contentOrNull
                         ?: catalogValue(item["playNavigationEndpoint"],"videoId")
                         ?: catalogValue(catalogRenderer(item["overlay"],"musicPlayButtonRenderer")?.get("playNavigationEndpoint"),"videoId"))?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
-                    val live = item.toString().contains("\"LIVE\"") || item.toString().contains("BADGE_STYLE_TYPE_LIVE_NOW")
-                    val kind = catalogKind(page,browse,subtitle,live).let {
-                        if(it == CatalogKind.Song && (catalogValue(navigation,"musicVideoType") ?: catalogValue(item["playNavigationEndpoint"],"musicVideoType")) == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE") CatalogKind.Episode else it }
+                    val whole = item.toString()
+                    val live = whole.contains("\"LIVE\"") || whole.contains("BADGE_STYLE_TYPE_LIVE_NOW")
+                    val bylines = listOf(item["longBylineText"], item["shortBylineText"], item["ownerText"], subtitleNode, column(1), column(2))
+                    val artistRun = bylines.firstNotNullOfOrNull(::catalogArtistRun)
+                    // c273fcb3: YouTube Music says the same of a song that its label also put into a podcast. An episode
+                    // names its show; such a song names an artist and no show.
+                    val rawKind = catalogKind(page,browse,subtitle,live).let {
+                        if (it == CatalogKind.Song && (catalogValue(navigation,"musicVideoType") ?: catalogValue(item["playNavigationEndpoint"],"musicVideoType")) == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE") CatalogKind.Episode else it
+                    }
+                    val kind = if (rawKind == CatalogKind.Episode && catalogValue(artistRun,"pageType")?.contains("PAGE_TYPE_ARTIST") == true && !whole.contains("\"MPSP") && !whole.contains("PODCAST_SHOW")) CatalogKind.Song else rawKind
                     val video = candidateVideo.takeIf { kind in setOf(CatalogKind.Song,CatalogKind.Episode,CatalogKind.Live) }
                     // A collection's menu can contain playable video IDs. Only the main endpoint defines its kind.
                     if (title.isNotBlank() && (video != null || browse != null)) {
-                        val bylines = listOf(item["longBylineText"], item["shortBylineText"], item["ownerText"], subtitleNode, column(1), column(2))
-                        val artistRun = bylines.firstNotNullOfOrNull(::catalogArtistRun)
                         val albumRun = (subtitleNode as? JsonObject)?.get("runs")?.let {it as? JsonArray}?.firstOrNull {
                             catalogValue(it,"browseId")?.startsWith("MPRE") == true }
                         val artistName = catalogText(artistRun).ifBlank { (artistRun as? JsonObject)?.get("text")?.textOrNull.orEmpty() }
                         val art = providerThumbnail(item["thumbnail"]) ?: providerThumbnail(item["thumbnailRenderer"]) ?: providerThumbnail(item["thumbnails"])
                         val card = ProviderHomeCard(title, if (video != null) artistName.ifBlank { bylines.firstNotNullOfOrNull { playerArtistLabel(catalogText(it)).takeIf(String::isNotBlank) }.orEmpty() } else subtitle,
-                            art ?: video?.let(::providerArtworkUrl), video,browse,kind,
+                            art ?: video?.let(::providerArtworkUrl), video,browse.takeUnless {kind == CatalogKind.Song && it?.startsWith("MPED") == true},kind,
                             catalogValue(artistRun,"browseId"),catalogValue(albumRun,"browseId"),
                             (albumRun as? JsonObject)?.get("text")?.textOrNull.orEmpty(),
                             catalogValue(item,"musicVideoType") in setOf("MUSIC_VIDEO_TYPE_OMV","MUSIC_VIDEO_TYPE_UGC"),

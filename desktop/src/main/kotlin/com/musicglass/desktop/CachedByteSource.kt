@@ -10,6 +10,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 
@@ -28,6 +29,8 @@ internal const val MAX_STREAM_BLOCKS=MAX_STREAM_BYTES/262144
  * opens. FFmpeg needs only the container's opening bytes to start; it waits on the rest of the block as it reads.
  */
 internal const val FIRST_BLOCK_READY_BYTES=32768
+/** AUDIO-01: how long a read waits on the lease begun at open; the provider's own lookup has a 90 s deadline. */
+private const val EAGER_LEASE_WAIT_MS=120_000L
 
 /**
  * Startup speed plan Phase 1 (25 November 2026): one media client per process, so a song after the first reuses the
@@ -66,7 +69,7 @@ internal abstract class CachedByteSource(val durationMs: Long) : AutoCloseable {
  * means the whole song.
  */
 internal class HttpRangeByteSource(
-    /** Null for a song opened from disk (startup plan Phase 3): [address] asks [refreshLease] when it first needs the network. */
+    /** Null for a song opened from disk (startup plan Phase 3): [address] uses [eagerLease] or asks [refreshLease] when it first needs the network. */
     @Volatile private var url: URI?, @Volatile private var headers: Map<String, String>, directory: File,
     durationMs: Long = 0,
     private val requestBudget: Duration = Duration.ofSeconds(25),
@@ -80,6 +83,14 @@ internal class HttpRangeByteSource(
     private val aheadLimitMs:()->Long?={null},
     private val entryTag:CacheEntryTag?=null,
     private val playCounts:()->Map<Pair<String,String>,Int> = { emptyMap() },
+    /**
+     * AUDIO-01: a part-cached song starts its one lease lookup as it opens, so a missing block past block 0 does not
+     * also wait for that lookup. It is in-memory only and is cancelled with the source; a failed or cancelled lookup
+     * falls back to [refreshLease] as before. Null for a whole-cached song (offline playback keeps no network work).
+     */
+    private val eagerLease: CompletableFuture<MediaLease>?=null,
+    /** Cancels the coroutine behind [eagerLease] too; the future alone cannot interrupt it. */
+    private val cancelEagerLease:(()->Unit)?=null,
 ) : CachedByteSource(durationMs) {
     private val file: File
     private val channel: FileChannel
@@ -153,19 +164,52 @@ internal class HttpRangeByteSource(
     private val leaseGuard = Any()
     /**
      * The media address. A song opened from disk has none until its first network read: the lease is asked for then,
-     * once, and must name the same representation as the blocks on disk.
+     * once, and must name the same representation as the blocks on disk. AUDIO-01: a lease already started when the
+     * source opened is used first; a failed or cancelled one falls back to asking again.
      */
     private fun address(): URI {
         url?.let { return it }
+        val eager = eagerLease
+        if (eager != null) {
+            val fresh = try {
+                eager.get(EAGER_LEASE_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            } catch (_: java.util.concurrent.TimeoutException) {
+                eager.cancel(true)
+                null
+            } catch (_: CancellationException) {
+                check(!closed) { "Media source closed" }
+                null
+            } catch (interrupted: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw java.io.InterruptedIOException("Media lease wait cancelled")
+            } catch (_: Exception) {
+                null
+            }
+            if (fresh != null && !expired(fresh)) synchronized(leaseGuard) {
+                url?.let { return it }
+                check(!closed) { "Media source closed" }
+                return install(fresh)
+            }
+        }
         synchronized(leaseGuard) {
             url?.let { return it }
             check(!closed) { "Media source closed" }
-            val fresh = checkNotNull(refreshLease).invoke()
-            if (fresh.representation != representationKey) throw IOException("Media representation changed; reopen at content time")
-            require(fresh.url.scheme == "https" || (fresh.url.host in setOf("127.0.0.1", "localhost") && fresh.url.scheme == "http"))
-            headers = fresh.headers; url = fresh.url
-            return fresh.url
+            return install(checkNotNull(refreshLease).invoke())
         }
+    }
+    /** An eager lease resolved at open could be old by a long pause; inside a minute of expiry it is asked for again. */
+    private fun expired(lease: MediaLease): Boolean {
+        val expire = runCatching {
+            lease.url.rawQuery.orEmpty().split('&').firstOrNull { it.startsWith("expire=") }?.substringAfter('=')?.toLongOrNull()
+        }.getOrNull() ?: return false
+        return expire * 1000L - System.currentTimeMillis() <= 60_000L
+    }
+    /** The one place a lease becomes this source's address, whichever path resolved it. */
+    private fun install(fresh: MediaLease): URI {
+        if (fresh.representation != representationKey) throw IOException("Media representation changed; reopen at content time")
+        require(fresh.url.scheme == "https" || (fresh.url.host in setOf("127.0.0.1", "localhost") && fresh.url.scheme == "http"))
+        headers = fresh.headers; url = fresh.url
+        return fresh.url
     }
     private fun rangeRequest(start:Long,end:Long):HttpRequest.Builder {
         val request = HttpRequest.newBuilder(address()).timeout(Duration.ofSeconds(20)).header("Range", "bytes=$start-$end").header("Accept-Encoding", "identity")
@@ -408,6 +452,8 @@ internal class HttpRangeByteSource(
         // The fill's request is cancelled first so it never holds the lock waiting on the network; the thread itself is
         // never interrupted, because an interrupt during a write would close the playback channel.
         closed=true
+        cancelEagerLease?.invoke()
+        eagerLease?.cancel(true)
         fillRequest?.cancel(true)
         firstBlock?.cancel()
         wake()

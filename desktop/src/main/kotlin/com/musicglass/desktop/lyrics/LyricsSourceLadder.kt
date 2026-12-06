@@ -18,15 +18,21 @@ internal interface LyricsSource {
     suspend fun find(query:LyricsQuery):LyricsSourceAnswer
 }
 
-/** Android's parallel tiers, bounded providers, short rank-swap window and one retry for a timed-out word source. */
+/** Android's parallel tiers, bounded providers, short rank-swap window, staggered word hosts and one retry for a timed-out word source. */
 internal class LyricsSourceLadder(
     private val sources:List<LyricsSource>,
     private val providerLimitMs:Long=15_000,
     private val staggerMs:Long=1_000,
     private val swapWindowMs:Long=2_000,
-    private val clock:()->Long={System.nanoTime()/1_000_000}
+    private val clock:()->Long={System.nanoTime()/1_000_000},
+    /**
+     * NET-04: tier-3 word-sync sources start one after another instead of all in the first 200 ms of audio fetch. The
+     * first starts at once; each later host waits this long and is skipped when an earlier answer already outranks it.
+     * A single tier-3 source starts with no wait.
+     */
+    private val tier3StaggerMs:Long=300L
 ) {
-    init{require(sources.size<=8&&sources.map{it.id}.distinct().size==sources.size);require(providerLimitMs in 1..60_000&&staggerMs in 0..15_000&&swapWindowMs in 0..15_000);sources.forEach{require(it.tier in 0..3)}}
+    init{require(sources.size<=8&&sources.map{it.id}.distinct().size==sources.size);require(providerLimitMs in 1..60_000&&staggerMs in 0..15_000&&swapWindowMs in 0..15_000&&tier3StaggerMs in 0..15_000);sources.forEach{require(it.tier in 0..3)}}
     /** A manual source bypasses tier/rank selection and all cache writes. */
     fun choose(query:LyricsQuery,song:SongItem,repository:SyncedLyricsRepository,only:String):Flow<LyricsLoadState> = flow {
         val source=sources.singleOrNull {it.id==only && (it.id!="YouTube Music" || query.videoId!=null)}
@@ -97,12 +103,25 @@ internal class LyricsSourceLadder(
             val watch=launch{while(isActive){delay(100);cancelOutranked()}}
             try{running.mapNotNull{it.job}.joinAll()}finally{watch.cancelAndJoin()}
         }
-        val word=sources.filter{it.tier==3}.mapNotNull(::start)
+        val word=CopyOnWriteArrayList<Running>()
+        val tier3=sources.filter{it.tier==3}
+        tier3.firstOrNull()?.let{source->start(source)?.let{word+=it}}
+        val wordLauncher=if(tier3.size<=1)null else launch{
+            for(source in tier3.drop(1)){
+                if(tier3StaggerMs>0)delay(tier3StaggerMs)
+                ensureActive()
+                // An earlier word answer outside the rank-swap window keeps its place: a later host is not contacted.
+                if(!canOutrank(source))continue
+                start(source)?.let{word+=it}
+            }
+        }
         if(!upgrading||unsure){
             withTimeoutOrNull(staggerMs){settled.first{best.get().document?.wordTimed==true||word.none{it.job?.isActive==true}}}
             sources.filter{it.tier in 1..2}.forEach(::start)
         }
         awaitStarted()
+        wordLauncher?.join()
+        if(wordLauncher!=null)awaitStarted()
         if(!upgrading&&best.get().document?.timed!=true&&best.get().document?.instrumental!=true){sources.filter{it.tier==0}.forEach(::start);awaitStarted()}
         if(best.get().document?.wordTimed!=true){word.filter{it.timedOut}.map{it.source}.forEach(::start);awaitStarted()}
         ensureActive()

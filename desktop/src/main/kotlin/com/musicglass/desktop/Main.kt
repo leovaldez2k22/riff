@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.first
 private const val SMOKE_TEST_EXIT_GRACE_MS = 1_000L
 
 fun main(rawArgs: Array<String>) {
+    // BOOT-07: the JVM's own start, so every start-up marker can say how far into the process it happened.
+    val startMs = java.lang.management.ManagementFactory.getRuntimeMXBean().startTime
     val args=WindowsLaunchArguments.recover(rawArgs)
     if (args.contentEquals(arrayOf("--desktop-build-identity"))) {
         val version = DesktopBuildIdentity.version()
@@ -61,11 +63,23 @@ fun main(rawArgs: Array<String>) {
         if(migrateDesktopData(legacy,DesktopPaths.defaultRoot(local,home))==DataMigration.KeptLegacy)
             System.setProperty("riff.data.dir",legacy.canonicalPath)
     }
-    val instance=SingleInstance.acquire(DesktopPaths.root,launchValues) ?: return
+    // BOOT-02: one background read of the two files cold start needs, overlapping the instance wait and the UI
+    // toolkit's own initialisation, so neither file is read again on the UI thread.
+    val bootstrapLoad = java.util.concurrent.CompletableFuture.supplyAsync { readDesktopBootstrap() }
+    // BOOT-12: the recorder is installed before the instance wait, so a wait that fails leaves a crash record behind.
     DesktopCrashRecorder.install(DesktopProcessRole.App)
+    val instance=try {
+        SingleInstance.acquire(DesktopPaths.root,launchValues)
+    } catch(error:Throwable) {
+        // BOOT-07: a primary that stopped answering used to kill this launch with no record and no message.
+        reportStartupInstanceFailure(error)
+        return
+    } ?: return
     try {
         application {
-            val host = remember { DesktopHost(replayPeaks=ReplayPeaks()).apply { useWindowsDefaultOutput() } }
+            val bootstrap = remember { bootstrapLoad.join() }
+            val preloadedSettingsLoad = bootstrap.settings
+            val host = remember { DesktopHost(replayPeaks=ReplayPeaks(), preloadedSettings=preloadedSettingsLoad).apply { useWindowsDefaultOutput() } }
             val launchPrompts = remember { DesktopLaunchPrompts(DesktopPaths.root) }
             var releaseCards by remember { mutableStateOf(emptyList<ReleaseNotes>()) }
             var showLinksTip by remember { mutableStateOf(false) }
@@ -90,10 +104,9 @@ fun main(rawArgs: Array<String>) {
             val desktopCatalog by host.catalog.collectAsState()
             LaunchedEffect(hostSnapshot.running) { if(!hostSnapshot.running) exitApplication() }
             val windowStateManager = remember { DesktopWindowStateManager() }
-            val restoredState = remember { windowStateManager.loadState() }
-            val initialSettings = remember {
-                runCatching { (SettingsStore(DesktopPaths.root).load() as? SettingsLoad.Loaded)?.settings }.getOrNull()
-            }
+            // BOOT-02: both values were read once, before the window, by the background bootstrap.
+            val restoredState = bootstrap.windowState
+            val initialSettings = (bootstrap.settings as? SettingsLoad.Loaded)?.settings
             val initialStartupLook = remember(initialSettings) {
                 if (initialSettings != null) {
                     desktopStartupLook(initialSettings.iconStyle, initialSettings.accent, initialSettings.accentMode, initialSettings.customAccentColor)
@@ -110,7 +123,17 @@ fun main(rawArgs: Array<String>) {
                 )
             }
             var shellReady by remember { mutableStateOf(!showStartupOverlay) }
-            var shellLaidOut by remember { mutableStateOf(!showStartupOverlay) }
+            // T1.1: the shell composes beneath the opaque overlay from the first frame, so this is the real layout
+            // signal rather than a composition gate.
+            var shellLaidOut by remember { mutableStateOf(false) }
+            // BOOT-07: the cold-start end marker is printed once, after the overlay has finished and the shell is laid out.
+            var startupOverlayFinished by remember { mutableStateOf(!showStartupOverlay) }
+            val shellReadyMarkerPrinted = remember { java.util.concurrent.atomic.AtomicBoolean() }
+            LaunchedEffect(shellLaidOut, startupOverlayFinished) {
+                if (shellLaidOut && startupOverlayFinished && shellReadyMarkerPrinted.compareAndSet(false, true)) {
+                    println(formatShellReadyMarker(System.currentTimeMillis(), startMs))
+                }
+            }
             var startupPreviewLook by remember { mutableStateOf<DesktopStartupLook?>(null) }
 
             var savedMainWindowSize by remember {
@@ -190,7 +213,8 @@ fun main(rawArgs: Array<String>) {
                 DesktopOSCoordinator(host::dispatch, host.state, host.clock, artwork=host.artworkRepository,
                     onRestoreRequested={ java.awt.EventQueue.invokeLater { windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain) } },
                     onQuitRequested={ java.awt.EventQueue.invokeLater { currentQuit() } },
-                    onTrayMenuRequested={x,y->java.awt.EventQueue.invokeLater{trayMenuPoint=java.awt.Point(x,y)}})
+                    onTrayMenuRequested={x,y->java.awt.EventQueue.invokeLater{trayMenuPoint=java.awt.Point(x,y)}},
+                    deferOsHooks=true)
             }
             DisposableEffect(Unit) { onDispose { osCoordinator.close() } }
             LaunchedEffect(host) {
@@ -218,7 +242,9 @@ fun main(rawArgs: Array<String>) {
             val windowKeyHandler=remember{java.util.concurrent.atomic.AtomicReference<(KeyEvent)->Boolean>({false})}
             val iconDesign = IconDesign.of(hostSnapshot.iconStyle)
             val iconPreset = resolvedDesktopIconPreset(hostSnapshot.accent, hostSnapshot.accentMode, hostSnapshot.customAccentColor)
-            val windowIcon = remember(iconDesign, iconPreset) { AppIcon.painter(iconDesign, iconPreset, 256) }
+            // BOOT-04: a 32 px painter is enough for the first frame (the window's titlebar and taskbar); the
+            // multi-resolution 256 px set follows on a background thread once the window exists.
+            val windowIcon = remember(iconDesign, iconPreset) { AppIcon.painter(iconDesign, iconPreset, 32) }
             Window(
                 onCloseRequest = requestClose,
                 visible = windowVisible,
@@ -245,6 +271,9 @@ fun main(rawArgs: Array<String>) {
                     }
                     window.iconImages = images
                 }
+                // BOOT-04: the tray (a JAXP parse, a 32 px raster and TrayIcon) and the global shortcuts are set up
+                // once the first frame is on screen, never in the composition that prepares it.
+                LaunchedEffect(Unit) { withFrameNanos { }; osCoordinator.startDeferredOsHooks() }
                 LaunchedEffect(restoreGeneration) {
                     if(restoreGeneration>0) {withFrameNanos { };window.toFront();window.requestFocus()}
                 }
@@ -355,7 +384,9 @@ fun main(rawArgs: Array<String>) {
                         if (chrome != null) {
                             check(chrome.verifyInstalled()) { "Native frame hook/style did not survive AWT initialization" }
                         }
-                        println("RIFF_FIRST_COMPOSE_FRAME wallTimeMs=${System.currentTimeMillis()} uiScale=${window.graphicsConfiguration.defaultTransform.scaleX} heapBytes=${Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()}")
+                        println(formatFirstComposeFrameMarker(System.currentTimeMillis(), startMs,
+                            window.graphicsConfiguration.defaultTransform.scaleX.toFloat(),
+                            Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()))
                         kotlinx.coroutines.delay(SMOKE_TEST_EXIT_GRACE_MS)
                         quit()
                     }
@@ -466,7 +497,8 @@ fun main(rawArgs: Array<String>) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
                     val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
                     Box(Modifier.fillMaxSize().background(RiffStartup.backdrop)) {
-                    if (shellReady || hostSnapshot.windowMode != WindowMode.Main) {
+                    // T1.1: the shell composes from the first frame, beneath the opaque startup overlay. The overlay
+                    // hides it and blocks input, so the wave no longer waits for a shell that starts composing at 740 ms.
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
                         rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
                             rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality),
@@ -556,7 +588,6 @@ fun main(rawArgs: Array<String>) {
                         }
                     }
                     }
-                    }
                     DesktopStartupOverlay(
                         visible = showStartupOverlay && hostSnapshot.windowMode == WindowMode.Main,
                         look = startupPreviewLook ?: initialStartupLook,
@@ -565,6 +596,7 @@ fun main(rawArgs: Array<String>) {
                         onPrepareShell = { shellReady = true },
                         onFinished = {
                             shellReady = true
+                            startupOverlayFinished = true
                             showStartupOverlay = false
                             startupPreviewLook = null
                         },
@@ -619,3 +651,68 @@ internal fun overhangPadding(window: java.awt.Rectangle, work: java.awt.Rectangl
         start = side(work.x - window.x), top = side(work.y - window.y),
         end = side(window.x + window.width - (work.x + work.width)), bottom = side(window.y + window.height - (work.y + work.height)))
 }
+
+/** BOOT-02: the two small files cold start needs, read once before the window exists. */
+internal data class DesktopBootstrap(val windowState: WindowGeometryRecord, val settings: SettingsLoad)
+
+/**
+ * BOOT-02: window placement and settings, each read once on the one background thread cold start starts before
+ * `application {}`. The host takes [DesktopBootstrap.settings] instead of reading `settings.json` again, so the file is
+ * read once. A read that fails leaves the defaults: a damaged or unreadable file must not stop the window opening.
+ */
+internal fun readDesktopBootstrap(
+    windowState: () -> WindowGeometryRecord = { DesktopWindowStateManager().loadState() },
+    settings: () -> SettingsLoad = { SettingsStore(DesktopPaths.root).load() },
+): DesktopBootstrap = DesktopBootstrap(
+    windowState = runCatching(windowState).getOrElse { WindowGeometryRecord() },
+    settings = runCatching(settings).getOrElse { SettingsLoad.Missing },
+)
+
+/** BOOT-07: the smoke run's first-frame line, kept in one place so its exact shape is unit-tested. */
+internal fun formatFirstComposeFrameMarker(nowMs: Long, startMs: Long, uiScale: Float, heapBytes: Long): String =
+    "RIFF_FIRST_COMPOSE_FRAME wallTimeMs=$nowMs uiScale=$uiScale heapBytes=$heapBytes elapsedMs=${(nowMs - startMs).coerceAtLeast(0)}"
+
+/** BOOT-07: the cold-start end line: the startup overlay has finished and the shell has been laid out. */
+internal fun formatShellReadyMarker(nowMs: Long, startMs: Long): String =
+    "RIFF_STARTUP_SHELL_READY elapsedMs=${(nowMs - startMs).coerceAtLeast(0)}"
+
+/** BOOT-07: what the Windows recovery dialog says when the instance wait failed. */
+internal const val STARTUP_INSTANCE_FAILURE_MESSAGE =
+    "Riff is already running but is not responding. Close the other Riff window, or end Riff.exe in Task Manager, then open Riff again."
+
+/**
+ * BOOT-12: the instance wait failed (usually a primary that stopped answering). The crash recorder is installed before
+ * this runs, so the reduced record survives; on Windows a dialog says what to do instead of the process dying quietly.
+ */
+internal fun reportStartupInstanceFailure(
+    error: Throwable,
+    store: DesktopCrashStore? = DesktopCrashStore.default(),
+    showMessage: ((String) -> Unit)? = windowsStartupMessageBox(),
+) {
+    System.err.println("Riff startup: ${error.message ?: error.javaClass.simpleName}")
+    if (store != null) runCatching {
+        store.add(reduceDesktopCrash(error, DesktopProcessRole.App, System.currentTimeMillis(), DesktopBuildIdentity.version()?.toString()))
+    }
+    runCatching { showMessage?.invoke(STARTUP_INSTANCE_FAILURE_MESSAGE) }
+}
+
+/** BOOT-07: the Windows recovery dialog, or null where no window can be shown (headless, or another OS). */
+internal fun windowsStartupMessageBox(): ((String) -> Unit)? {
+    if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return null
+    if (java.awt.GraphicsEnvironment.isHeadless()) return null
+    return { text ->
+        runCatching {
+            com.sun.jna.Native.load("user32", StartupMessageBox::class.java)
+                .MessageBoxW(null, com.sun.jna.WString(text), com.sun.jna.WString(DesktopBuildIdentity.displayName), MB_OK_ICON_ERROR_SET_FOREGROUND)
+        }
+        Unit
+    }
+}
+
+/** BOOT-07: MessageBoxW alone, loaded only when a dialog can be shown. */
+internal interface StartupMessageBox : com.sun.jna.win32.StdCallLibrary {
+    fun MessageBoxW(owner: com.sun.jna.Pointer?, text: com.sun.jna.WString, caption: com.sun.jna.WString, type: Int): Int
+}
+
+/** MB_OK (0) | MB_ICONERROR (0x10) | MB_SETFOREGROUND (0x10000). */
+private const val MB_OK_ICON_ERROR_SET_FOREGROUND = 0x00010010

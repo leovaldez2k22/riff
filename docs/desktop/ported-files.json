@@ -2442,6 +2442,30 @@
       "android": "app/src/main/java/com/musicglass/personal/ScreenParts.kt",
       "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
       "note": "Task 13.13 (D36a) page-title heading semantics and route-change focus."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/PlainPlayers.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlainPlayers.kt",
+      "portedFrom": "ae64d0ef3d1dd56faf2bf1b3cf143c96e535f6d3",
+      "note": "0.50.0 Phase 1.1 (T1.6): player_ias_tcl is read as player_ias and its timestamp is scaled back, so live stations stop failing at random. Exact source port."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopProvider.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ProviderStreamResolver.kt",
+      "portedFrom": "ae64d0ef3d1dd56faf2bf1b3cf143c96e535f6d3",
+      "note": "0.50.0 Phase 1.1 (T1.6): YtConfigParserImpl is wrapped in PlainPlayers. HLS manifest parity is not claimed by this entry."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopCatalogParser.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalog.kt",
+      "portedFrom": "c273fcb31578ec3adf76d14d304553a8246941c4",
+      "note": "0.50.0 Phase 1.2 (T1.6): a PODCAST_EPISODE row naming an artist and no show (no MPSP/PODCAST_SHOW) stays CatalogKind.Song; a real episode keeps CatalogKind.Episode."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopCatalogParser.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalog.kt",
+      "portedFrom": "e2d95348dc6de9b89aaf0fcaace7d1a45bde9cef",
+      "note": "0.50.0 Phase 1.3 (T1.6): musicVideo/officialMusicVideo are kept; isMusic defaults to a non-video song and can be copied true for Play as a song, carrying the playback handoff choice. Queue/picture-switch portions are outside this parser entry."
     }
   ]
 }
