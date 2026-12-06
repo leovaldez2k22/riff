@@ -34,7 +34,7 @@ def quirks(big):
         "skip14": {"s": n(55, 5), "n": n(14200, 20)}, "almost": {"n": n(1260, 5)}, "eleven": {"n": n(127, 4), "t": t, "d": "28 September"},
         "gavein": {"t": t, "s": n(114, 3), "n": n(1160, 5)}, "comfort": {"t": t, "n": n(171, 2)}, "half": {"n": n(1310, 10)}, "undo": {"n": n(1140, 5)},
         "second": {"t": t, "n": n(5, 1)}, "fling": {"a": artist, "d": "28 September", "n": n(161, 8)}, "triangle": {"a": artist, "b": artist, "c": artist},
-        "penguin": {"a": artist, "d": "28 September"}, "crowd": {"n": n(1390, 10), "a": artist, "k": n(124, 2)},
+        "penguin": {"a": artist, "d": "28 September", "n": n(48, 8)}, "crowd": {"n": n(1390, 10), "a": artist, "k": n(124, 2)},
         "dolls": {"t": t, "n": n(11, 3), "k": ["live", "acoustic", "remix", "sped up", "slowed down"] if big else []},
         "twin": {"a": artist, "b": artist, "n": n(1170, 15)}, "exes": {"n": n(1800, 5), "t": t}, "jealous": {"a": artist, "b": artist, "n": n(138, 3)},
         "cake": {"n": n(20000, 100), "t": t, "d": "28 September"}, "longest": {"m": n(59, 7), "t": t, "n": n(126, 1)},

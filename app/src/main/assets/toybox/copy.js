@@ -58,7 +58,7 @@ cake:(f,q)=>({T:[`SONG ${nf(q.n)}`],top:"Nobody threw you a party, so",bot:`${nf
 longest:(f,q)=>({T:[`${nf(q.m)} MINUTES`],top:"The longest song you sat through",bot:`${nf(q.m)} minutes: ${q.t}, all of it${q.n>1?`, ${nf(q.n)} times`:""}.`,why:"The longest song finished."}),
 first:(f,q)=>({T:[q.h],top:f.short?"Your very first song on Riff":"The first song of your year",bot:`${q.h}, ${q.d}: ${q.t} was first.`,why:"The first play of them all."}),
 middle:(f,q)=>({T:["THE EXACT","MIDDLE"],top:"Half of it came before, half after",bot:`${q.t}, ${q.d}: the exact middle play.`,why:"The middle play of them all."}),
-jump:(f,q)=>({T:["BIGGEST","LEAP"],top:"Two songs that should never touch",bot:`${q.n} genres apart: ${q.a} into ${q.b}, on ${q.d}.`,why:"A jump between two genres far apart."}),
+jump:(f,q)=>({T:["BIGGEST","LEAP"],top:"Two songs that should never touch",bot:`${q.a} straight into ${q.b}, on ${q.d}.`,why:"A jump between two genres far apart."}),
 flip1:(f,q)=>({T:["COIN FLIP"],top:`${q.a} or ${q.b}`,bot:`${nf(q.n)} plays each for ${q.a} and ${q.b}.`,why:"Two songs tied to the play."}),
 /* genres and seasons behaving oddly */
 xmas:(f,q)=>({T:["TOO SOON"],top:"Your first Christmas song",bot:`${q.h} on ${q.d}: the first Christmas song.`,why:"The first Christmas title of the year."}),
