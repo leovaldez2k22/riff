@@ -1,0 +1,425 @@
+package com.musicglass.desktop
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.sun.jna.Library
+import com.sun.jna.Memory
+import com.sun.jna.Native
+import com.sun.jna.Pointer
+import com.sun.jna.WString
+import com.sun.jna.ptr.IntByReference
+import com.sun.jna.ptr.LongByReference
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
+
+/**
+ * T8.5 (G1 = A1): the Windows Media Foundation decoder behind [DesktopVideoDecoders].
+ *
+ * Frames are decoded by `riff_windows.dll` (`rw_video_*`, see `native/riff-windows/riff_video.cpp`) as top-down BGRA
+ * through the video processor MFT, already scaled to [maxSize] by the native side. This class owns one daemon thread per
+ * open stream, paces frames to `maxFps`, holds the last picture while paused (no timer runs, so a paused cover costs no
+ * CPU) and guarantees the native handle is closed exactly once on [Session.close], end of stream or error.
+ *
+ * Only a readable local file or an `https://` URL is accepted. The source string goes to the native decoder and nowhere
+ * else: it is never logged, stored or quoted in an error.
+ */
+internal class WindowsVideoDecoder(
+    private val bridge: NativeVideoBridge? = WindowsVideoNative.bridge(),
+    private val loopLimitMs: Long = SHORT_CLIP_LOOP_MS,
+    private val closeJoinMs: Long = CLOSE_JOIN_MS,
+) : DesktopVideoFrameDecoder {
+    override val available: Boolean get() = bridge?.available == true
+
+    override fun open(
+        source: String,
+        maxSize: Int,
+        maxFps: Int,
+        onFrame: (ImageBitmap) -> Unit,
+        onEnded: () -> Unit,
+        onError: (Throwable) -> Unit,
+    ): DesktopVideoFrameSession? {
+        val decoder = bridge ?: return null
+        if (!decoder.available) return null
+        val validated = validateVideoSource(source) ?: return null
+        val size = maxSize.coerceIn(MIN_VIDEO_SIZE, MAX_VIDEO_SIZE)
+        // Opening runs on the session's own thread: an https handshake must not stall the caller, and Media Foundation
+        // wants a multi-threaded apartment, which a UI thread may not be free to give it.
+        return Session(
+            openStream = { decoder.open(validated, size) },
+            maxFps = maxFps.coerceIn(MIN_VIDEO_FPS, MAX_VIDEO_FPS),
+            loopLimitMs = loopLimitMs,
+            closeJoinMs = closeJoinMs,
+            onFrame = onFrame,
+            onEnded = onEnded,
+            onError = onError,
+        )
+    }
+
+    /**
+     * One open cover or Theater picture. [seek] is opt-in surface for the Theater scrubber; the seam itself only asks
+     * for play and pause. The stream is opened and decoded on one daemon thread, so every native call has the same
+     * owner and a paused session costs no CPU.
+     */
+    internal class Session(
+        private val openStream: () -> NativeVideoStream?,
+        private val maxFps: Int,
+        private val loopLimitMs: Long,
+        private val closeJoinMs: Long,
+        private val onFrame: (ImageBitmap) -> Unit,
+        private val onEnded: () -> Unit,
+        private val onError: (Throwable) -> Unit,
+    ) : DesktopVideoFrameSession {
+        private val lock = ReentrantLock()
+        private val wake = lock.newCondition()
+        private val stream = AtomicReference<NativeVideoStream?>()
+        private val finished = AtomicBoolean()
+        @Volatile private var playing = true
+        @Volatile private var closed = false
+        private val worker = Thread(::decodeLoop, "RiffVideoFrame").apply { isDaemon = true; start() }
+
+        override fun play() = setPlaying(true)
+
+        override fun pause() = setPlaying(false)
+
+        private fun setPlaying(next: Boolean) {
+            if (closed) return
+            lock.withLock {
+                if (!closed) {
+                    playing = next
+                    wake.signalAll()
+                }
+            }
+        }
+
+        /** Moves the decoder; false before the stream has opened, after close, or when it cannot seek. */
+        fun seek(positionMs: Long): Boolean {
+            if (positionMs < 0L || closed) return false
+            val current = stream.get() ?: return false
+            return runCatching { current.seek(positionMs) }.getOrDefault(false)
+        }
+
+        override fun close() {
+            val alreadyClosed = lock.withLock {
+                val previous = closed
+                if (!previous) {
+                    closed = true
+                    playing = false
+                    wake.signalAll()
+                }
+                previous
+            }
+            if (alreadyClosed) return
+            if (Thread.currentThread() !== worker) worker.join(closeJoinMs)
+            // The join is bounded: a source stuck in a network read is closed here anyway. The native side keeps the
+            // reader alive for the in-flight read and releases it when that read returns, so nothing leaks either way.
+            releaseStream()
+        }
+
+        private fun decodeLoop() {
+            val opened = runCatching { openStream() }.getOrNull()
+            if (opened == null) {
+                if (!closed && finished.compareAndSet(false, true)) runCatching { onError(VideoOpenException()) }
+                return
+            }
+            stream.set(opened)
+            val intervalNanos = 1_000_000_000L / maxFps
+            var nextFrameAt = 0L
+            try {
+                if (closed) return
+                while (true) {
+                    lock.withLock {
+                        while (!closed && !playing) wake.await()
+                    }
+                    if (closed) return
+                    when (val read = opened.readFrame()) {
+                        is NativeVideoRead.Frame -> {
+                            if (closed) return
+                            bgraToImageBitmap(read.pixels, read.width, read.height)?.let(onFrame)
+                            nextFrameAt = if (nextFrameAt == 0L) System.nanoTime() + intervalNanos
+                            else maxOf(nextFrameAt + intervalNanos, System.nanoTime())
+                            waitUntil(nextFrameAt)
+                        }
+                        NativeVideoRead.Pending -> {
+                            nextFrameAt = 0L
+                            waitUntil(System.nanoTime() + PENDING_RETRY_NANOS)
+                        }
+                        NativeVideoRead.Ended -> {
+                            if (!rewind(opened)) {
+                                if (finished.compareAndSet(false, true)) runCatching { onEnded() }
+                                return
+                            }
+                            nextFrameAt = 0L
+                        }
+                    }
+                }
+            } catch (error: Throwable) {
+                if (!closed && finished.compareAndSet(false, true)) runCatching { onError(error) }
+            } finally {
+                releaseStream()
+            }
+        }
+
+        private fun waitUntil(targetNanos: Long) {
+            lock.withLock {
+                var remaining = targetNanos - System.nanoTime()
+                while (!closed && playing && remaining > 0L) remaining = wake.awaitNanos(remaining)
+            }
+        }
+
+        /** Animated covers are one or two seconds: rewind them so the motion keeps looping. Long videos end instead. */
+        private fun rewind(current: NativeVideoStream): Boolean {
+            val duration = current.durationMs
+            if (duration <= 0L || duration > loopLimitMs) return false
+            return runCatching { current.seek(0L) }.getOrDefault(false)
+        }
+
+        /** Exactly one caller wins the handle: the worker's exit, or a close that could not join it in time. */
+        private fun releaseStream() {
+            stream.getAndSet(null)?.let { runCatching { it.close() } }
+        }
+    }
+}
+
+/** The frame source behind [WindowsVideoDecoder]: `riff_windows.dll` in production, a scripted fake in tests. */
+internal interface NativeVideoBridge {
+    val available: Boolean
+    fun open(source: String, maxSize: Int): NativeVideoStream?
+}
+
+/** One `rw_video_*` handle. Calls may come from the decode thread and the UI thread; the native side serialises them. */
+internal interface NativeVideoStream : AutoCloseable {
+    val width: Int
+    val height: Int
+    /** Presentation duration in ms, or 0 when the source does not declare one (a live stream). */
+    val durationMs: Long
+    fun readFrame(): NativeVideoRead
+    fun seek(positionMs: Long): Boolean
+}
+
+internal sealed interface NativeVideoRead {
+    data class Frame(val pixels: ByteArray, val width: Int, val height: Int, val ptsMs: Long) : NativeVideoRead
+
+    /** No picture yet (a stream tick or a buffering source); ask again shortly. */
+    data object Pending : NativeVideoRead
+
+    /** End of stream. The session either rewinds a short clip or reports [DesktopVideoFrameDecoder.open]'s `onEnded`. */
+    data object Ended : NativeVideoRead
+}
+
+/** A native decode failure. Carries the HRESULT only: the source path or URL is never part of it. */
+internal class VideoDecodeException(val hresult: Int) :
+    RuntimeException("Video decode failed (0x${hresult.toUInt().toString(16)})")
+
+/** The native reader refused the source (unsupported container, offline network); deliberately carries no source. */
+internal class VideoOpenException : RuntimeException("Video source could not be opened")
+
+/**
+ * Turns one top-down BGRA frame into an opaque Compose bitmap. The alpha type is [ColorAlphaType.OPAQUE] because MF's
+ * RGB32 fourth byte is padding; a premultiplied read would make those frames invisible.
+ */
+internal fun bgraToImageBitmap(pixels: ByteArray, width: Int, height: Int): ImageBitmap? {
+    if (width !in 1..MAX_FRAME_DIMENSION || height !in 1..MAX_FRAME_DIMENSION) return null
+    val rowBytes = width * 4
+    if (pixels.size.toLong() < rowBytes.toLong() * height) return null
+    val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
+    return Image.makeRaster(info, pixels, rowBytes).toComposeImageBitmap()
+}
+
+private val VIDEO_URL_SCHEME = Regex("""^[a-zA-Z][a-zA-Z0-9+.\-]*://""")
+
+/**
+ * The one gate every source passes before the native decoder sees it: a readable local file or an `https://` URL, with
+ * no control characters (a shared link that carried a NUL must not reach a Win32 path API).
+ */
+internal fun validateVideoSource(source: String): String? {
+    val trimmed = source.trim()
+    if (trimmed.isEmpty() || trimmed.length >= MAX_SOURCE_LENGTH) return null
+    for (character in trimmed) {
+        val code = character.code
+        if (code < 0x20 || code == 0x7F) return null
+    }
+    if (VIDEO_URL_SCHEME.containsMatchIn(trimmed)) {
+        if (!trimmed.startsWith("https://", ignoreCase = true)) return null
+        return trimmed.takeIf { it.length > HTTPS_PREFIX_LENGTH + 1 }
+    }
+    val file = runCatching { File(trimmed).canonicalFile }.getOrNull() ?: return null
+    return file.path.takeIf { file.isFile && file.canRead() }
+}
+
+/** Binds the native decoder once; false leaves [DesktopVideoDecoders.current] on the no-op seam. */
+internal fun installWindowsVideoDecoder(): Boolean {
+    if (DesktopVideoDecoders.current is WindowsVideoDecoder) return true
+    val decoder = WindowsVideoDecoder()
+    if (!decoder.available) return false
+    DesktopVideoDecoders.bind(decoder)
+    return true
+}
+
+private object WindowsVideoNative {
+    @Volatile private var resolved = false
+    @Volatile private var instance: NativeVideoBridge? = null
+
+    fun bridge(): NativeVideoBridge? {
+        if (resolved) return instance
+        return synchronized(this) {
+            if (!resolved) {
+                instance = JnaVideoBridge.create()
+                resolved = true
+            }
+            instance
+        }
+    }
+}
+
+private interface VideoApi : Library {
+    fun rw_video_open(source: WString, maxSize: Int, handle: LongByReference, width: IntByReference,
+        height: IntByReference, durationMs: LongByReference): Int
+    fun rw_video_read_frame(handle: Long, bgra: Pointer, capacity: Int, width: IntByReference,
+        height: IntByReference, ptsMs: LongByReference, flags: IntByReference): Int
+    fun rw_video_seek(handle: Long, positionMs: Long): Int
+    fun rw_video_close(handle: Long): Int
+}
+
+private class JnaVideoBridge private constructor(private val api: VideoApi) : NativeVideoBridge {
+    override val available: Boolean = true
+
+    companion object {
+        /** Null on anything but Windows, when the DLL is missing, or when it predates the `rw_video_*` exports. */
+        fun create(): JnaVideoBridge? {
+            if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return null
+            val configured = System.getProperty("riff.windows.native.dir") ?: System.getProperty("riff.native.dir")
+            val candidates = buildList {
+                if (configured != null) add(File(configured, "riff_windows.dll"))
+                add(File("desktop/build/native/riff_windows.dll"))
+                add(File("build/native/riff_windows.dll"))
+            }
+            val file = candidates.firstNotNullOfOrNull { candidate ->
+                runCatching { candidate.canonicalFile }.getOrNull()?.takeIf { it.isFile }
+            } ?: return null
+            val api = runCatching { Native.load(file.absolutePath, VideoApi::class.java) }.getOrNull() ?: return null
+            return JnaVideoBridge(api).takeIf { it.probe() }
+        }
+    }
+
+    /** Calls all four exports with arguments they reject before doing any work; proves the symbols are bound. */
+    private fun probe(): Boolean {
+        val handle = LongByReference()
+        val width = IntByReference()
+        val height = IntByReference()
+        val duration = LongByReference()
+        val opened = runCatching { api.rw_video_open(WString(""), MIN_VIDEO_SIZE, handle, width, height, duration) }
+            .getOrNull() ?: return false
+        val buffer = Memory(4)
+        val pts = LongByReference()
+        val flags = IntByReference()
+        val read = runCatching {
+            api.rw_video_read_frame(0L, buffer, 4, width, height, pts, flags)
+        }.getOrNull() ?: return false
+        val seek = runCatching { api.rw_video_seek(0L, 0L) }.getOrNull() ?: return false
+        val close = runCatching { api.rw_video_close(0L) }.getOrNull() ?: return false
+        return opened < 0 && read < 0 && seek < 0 && close < 0
+    }
+
+    override fun open(source: String, maxSize: Int): NativeVideoStream? {
+        val handle = LongByReference()
+        val width = IntByReference()
+        val height = IntByReference()
+        val duration = LongByReference()
+        val result = api.rw_video_open(WString(source), maxSize, handle, width, height, duration)
+        if (result < 0 || handle.value == 0L || width.value <= 0 || height.value <= 0) {
+            if (handle.value != 0L) runCatching { api.rw_video_close(handle.value) }
+            return null
+        }
+        val capacity = frameCapacity(width.value, height.value, maxSize)
+        val buffer = runCatching { Memory(capacity.toLong()) }.getOrNull()
+        if (buffer == null) {
+            runCatching { api.rw_video_close(handle.value) }
+            return null
+        }
+        return JnaVideoStream(api, handle.value, width.value, height.value, duration.value, buffer, capacity)
+    }
+}
+
+private class JnaVideoStream(
+    private val api: VideoApi,
+    initialHandle: Long,
+    override val width: Int,
+    override val height: Int,
+    override val durationMs: Long,
+    private val pixels: Memory,
+    private val capacity: Int,
+) : NativeVideoStream {
+    // No monitor here: the native side serialises reader calls itself, and close must never wait on a blocked read.
+    private val handle = AtomicLong(initialHandle)
+    @Volatile private var ended = false
+
+    override fun readFrame(): NativeVideoRead {
+        val target = handle.get()
+        if (target == 0L || ended) return NativeVideoRead.Ended
+        val frameWidth = IntByReference()
+        val frameHeight = IntByReference()
+        val pts = LongByReference()
+        val flags = IntByReference()
+        val result = api.rw_video_read_frame(target, pixels, capacity, frameWidth, frameHeight, pts, flags)
+        if (result < 0) throw VideoDecodeException(result)
+        val endOfStream = flags.value and FLAG_EOF != 0
+        val pixelWidth = frameWidth.value
+        val pixelHeight = frameHeight.value
+        if (result == 0 && pixelWidth > 0 && pixelHeight > 0) {
+            if (pixelWidth > MAX_FRAME_DIMENSION || pixelHeight > MAX_FRAME_DIMENSION) {
+                throw VideoDecodeException(HRESULT_INVALID_ARGUMENT)
+            }
+            val bytes = pixelWidth.toLong() * 4L * pixelHeight
+            if (bytes > capacity.toLong()) throw VideoDecodeException(HRESULT_INVALID_ARGUMENT)
+            if (endOfStream) ended = true
+            return NativeVideoRead.Frame(pixels.getByteArray(0, bytes.toInt()), pixelWidth, pixelHeight, pts.value)
+        }
+        if (endOfStream) {
+            ended = true
+            return NativeVideoRead.Ended
+        }
+        return NativeVideoRead.Pending
+    }
+
+    override fun seek(positionMs: Long): Boolean {
+        val target = handle.get()
+        if (target == 0L || positionMs < 0L) return false
+        val result = api.rw_video_seek(target, positionMs)
+        if (result >= 0) ended = false
+        return result >= 0
+    }
+
+    override fun close() {
+        val target = handle.getAndSet(0L)
+        ended = true
+        if (target != 0L) runCatching { api.rw_video_close(target) }
+    }
+}
+
+/** The largest frame a session can receive: the video's own size capped on both axes by `maxSize`. */
+private fun frameCapacity(width: Int, height: Int, maxSize: Int): Int {
+    val fittedWidth = minOf(width.toLong(), maxSize.toLong())
+    val fittedHeight = minOf(height.toLong(), maxSize.toLong())
+    return (fittedWidth * fittedHeight * 4L).coerceIn(4L, Int.MAX_VALUE.toLong()).toInt()
+}
+
+private const val MIN_VIDEO_SIZE = 16
+private const val MAX_VIDEO_SIZE = 8192
+private const val MIN_VIDEO_FPS = 1
+private const val MAX_VIDEO_FPS = 120
+private const val MAX_FRAME_DIMENSION = 16_384
+private const val MAX_SOURCE_LENGTH = 4096
+private const val HTTPS_PREFIX_LENGTH = 8
+private const val SHORT_CLIP_LOOP_MS = 15_000L
+private const val CLOSE_JOIN_MS = 250L
+private const val PENDING_RETRY_NANOS = 4_000_000L
+private const val FLAG_EOF = 1
+private const val HRESULT_INVALID_ARGUMENT = -0x7FF8FFA9 // E_INVALIDARG

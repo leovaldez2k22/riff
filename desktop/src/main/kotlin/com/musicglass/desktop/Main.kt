@@ -68,6 +68,8 @@ fun main(rawArgs: Array<String>) {
     val bootstrapLoad = java.util.concurrent.CompletableFuture.supplyAsync { readDesktopBootstrap() }
     // BOOT-12: the recorder is installed before the instance wait, so a wait that fails leaves a crash record behind.
     DesktopCrashRecorder.install(DesktopProcessRole.App)
+    // T8.5 (G1=A1): bind Windows Media Foundation video decoder for Animated Covers (T5.2) & Theater Watch (T7.3).
+    runCatching { installWindowsVideoDecoder() }
     val instance=try {
         SingleInstance.acquire(DesktopPaths.root,launchValues)
     } catch(error:Throwable) {

@@ -2,7 +2,12 @@ from pathlib import Path
 import subprocess, shutil, json, hashlib, tarfile
 root=Path.cwd();tools=root/'.toolchain/desktop-native'
 zig=next((tools/'zig-0.15.2').rglob('zig.exe'))
-ff=next(p for p in (tools/'ffmpeg-8.1-lgpl-shared').iterdir() if p.is_dir())
+deps={item['name']:item for item in json.loads((root/'native/riff-audio/dependencies.json').read_text(encoding='utf-8'))}
+ff_dep=deps['ffmpeg-riff-audio-win64-lgpl-shared']
+ff_zip=tools/ff_dep['archive']
+if ff_zip.is_file():
+    assert ff_zip.stat().st_size==ff_dep['bytes'] and hashlib.sha256(ff_zip.read_bytes()).hexdigest()==ff_dep['sha256'],'Audio-only FFmpeg archive digest/size mismatch'
+ff=next(p for p in (tools/'ffmpeg-riff-audio-win64-lgpl-shared').iterdir() if p.is_dir())
 sound=root/'.toolchain/desktop-native/soundtouch-2.4.1'
 archive=root/'native/riff-audio/vendor/soundtouch-2.4.1.tar.gz'
 assert hashlib.sha256(archive.read_bytes()).hexdigest()=='e07abf20ce8f95850c280132e1f61ad400fc1f4011b7fac698a503de6aab6733','SoundTouch pinned source mismatch'
@@ -20,5 +25,6 @@ print('Native SDK:',ff,flush=True)
 args=[str(zig),'c++','-target','x86_64-windows-gnu','-std=c++20','-O2','-shared','-fms-extensions',str(root/'native/riff-audio/riff_audio.cpp'),'-I'+str(ff/'include'),'-I'+str(root/'.toolchain/jdk-21.0.12.1+1/include'),'-I'+str(root/'.toolchain/jdk-21.0.12.1+1/include/win32'),'-L'+str(ff/'lib'),'-lavformat','-lavcodec','-lswresample','-lavutil','-lole32','-lavrt','-luuid','-lwinmm','-o',str(out/'riff_audio.dll')]
 args[args.index('-I'+str(ff/'include')):args.index('-I'+str(ff/'include'))]=['-DSOUNDTOUCH_FLOAT_SAMPLES','-I'+str(sound/'include'),'-I'+str(sound/'source/SoundTouch')]+[str(p) for p in sorted((sound/'source/SoundTouch').glob('*.cpp'))]
 subprocess.run(args,check=True)
-for dll in (ff/'bin').glob('*.dll'):shutil.copy2(dll,out/dll.name)
+for name in ('avutil-60.dll','swresample-6.dll','avcodec-62.dll','avformat-62.dll'):
+    shutil.copy2(ff/'bin'/name,out/name)
 print('Native bridge built:',out,flush=True)
