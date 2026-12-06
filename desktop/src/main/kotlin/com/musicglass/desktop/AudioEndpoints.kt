@@ -5,9 +5,10 @@ import java.util.Locale
 
 /**
  * Windows endpoint identifiers are opaque and survive changes to a device's friendly name. [formFactor] is
- * `PKEY_AudioEndpoint_FormFactor` (the Win32 `EndpointFormFactor` enum) when the audio worker reports it; 0 is both
- * "RemoteNetworkDevice" and the backward-compatible default for an older worker or a cached list, so the friendly name
- * decides there (0.50.0 Phase 2.2, T4.2).
+ * `PKEY_AudioEndpoint_FormFactor` (the Win32 `EndpointFormFactor` enum) when the audio worker reports it; a current
+ * Windows worker reports 10 (`UnknownFormFactor`) if Windows has no property, while 0 is both "RemoteNetworkDevice" and
+ * the backward-compatible default for an older worker or a cached list, so the friendly name decides there
+ * (0.50.0 Phase 2.2, T4.2/T8.3).
  */
 internal data class AudioEndpoint(val id:String,val name:String,val isDefault:Boolean=false,val formFactor:Int=0)
 internal data class OutputDeviceState(val endpoints:List<AudioEndpoint> = emptyList(),val loading:Boolean=false,val error:String?=null,val enumerated:Boolean=false)
@@ -40,7 +41,9 @@ internal fun classifyOutputDevice(formFactor: Int, name: String): OutputDeviceKi
     if (has("wired", "3.5", "jack")) return OutputDeviceKind.WiredEarphones
     return when (formFactor) {
         3, 5 -> OutputDeviceKind.Headphones
-        9 -> OutputDeviceKind.Tv
+        // Digital pass-through (7, the HDMI shape Windows reports for some receivers) and a digital display (9)
+        // are the TV shape; S/PDIF (8) and line level (2) stay speakers.
+        7, 9 -> OutputDeviceKind.Tv
         else -> OutputDeviceKind.Speaker
     }
 }

@@ -13,6 +13,9 @@
 #include <algorithm>
 using Event = int(__cdecl*)(int,const wchar_t*);
 constexpr UINT CAPTURE=WM_APP+41;
+// HOST-08: a WebView2 environment/controller that never completes must not leave the sign-in window alive forever.
+constexpr UINT_PTR kCreationWatchdogTimerId=1;
+constexpr UINT kCreationWatchdogMs=15000;
 struct Browser;
 static std::mutex registryMutex;
 static std::unordered_map<unsigned long long,std::shared_ptr<Browser>> registry;
@@ -94,10 +97,15 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM w,LPARAM l){
  if(message==WM_NCCREATE){b=(Browser*)((CREATESTRUCTW*)l)->lpCreateParams;SetWindowLongPtrW(hwnd,GWLP_USERDATA,(LONG_PTR)b);}
  if(b){
   if(message==WM_SIZE){layout(b);return 0;}
+  if(message==WM_TIMER&&w==kCreationWatchdogTimerId){
+   KillTimer(hwnd,kCreationWatchdogTimerId);
+   if(!b->controller){if(!b->cancelled)b->emit(4,L"startup_failed");PostMessageW(hwnd,WM_CLOSE,0,0);}
+   return 0;
+  }
   if(message==WM_COMMAND&&LOWORD(w)==1001){PostMessageW(hwnd,CAPTURE,0,0);return 0;}
   if(message==CAPTURE){std::shared_ptr<Browser> alive;{std::lock_guard guard(registryMutex);auto it=registry.find(b->id);if(it!=registry.end())alive=it->second;}if(alive)capture(alive);return 0;}
   if(message==WM_CLOSE){b->cancelled=true;DestroyWindow(hwnd);return 0;}
-  if(message==WM_DESTROY){b->cancelled=true;b->publishedWindow=nullptr;releaseBrowser(b);PostQuitMessage(0);return 0;}
+  if(message==WM_DESTROY){b->cancelled=true;b->publishedWindow=nullptr;KillTimer(hwnd,kCreationWatchdogTimerId);releaseBrowser(b);PostQuitMessage(0);return 0;}
  }
  return DefWindowProcW(hwnd,message,w,l);
 }
@@ -162,11 +170,13 @@ static void run(const std::shared_ptr<Browser>& s){
   using Controller=Handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,HRESULT,ICoreWebView2Controller*>;
   auto controller=new Controller([weak](HRESULT status,ICoreWebView2Controller* control)->HRESULT{
    auto b=weak.lock();if(!b||b->cancelled)return S_OK;
+   KillTimer(b->window,kCreationWatchdogTimerId);
    if(FAILED(status)||!control){fail(b,L"startup_failed");PostMessageW(b->window,WM_CLOSE,0,0);return S_OK;}
    b->controller=control;control->AddRef();if(FAILED(control->get_CoreWebView2(&b->view))){fail(b,L"startup_failed");PostMessageW(b->window,WM_CLOSE,0,0);return S_OK;}
    configure(b);return S_OK;
   });HRESULT hr=env->CreateCoreWebView2Controller(b->window,controller);controller->Release();if(FAILED(hr)){fail(b,L"startup_failed");PostMessageW(b->window,WM_CLOSE,0,0);}return S_OK;
  });
+ SetTimer(s->window,kCreationWatchdogTimerId,kCreationWatchdogMs,nullptr);
  HRESULT hr=create(nullptr,s->folder.c_str(),nullptr,environment);environment->Release();
  if(FAILED(hr)){fail(s,L"startup_failed");PostMessageW(s->window,WM_CLOSE,0,0);}
  ShowWindow(s->window,SW_SHOW);SetForegroundWindow(s->window);

@@ -6,10 +6,17 @@
     "bytes": 92614574
   },
   {
-    "name": "ffmpeg-8.1-lgpl-shared",
-    "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip",
-    "sha256": "8f8219f9a6a99da57c6fce6ab285b7dc7aed1d1dba26c1b50146677e63e59371",
-    "bytes": 80349409
+    "name": "ffmpeg-riff-audio-win64-lgpl-shared",
+    "url": "https://github.com/FFmpeg/FFmpeg/archive/760d10603ecd7ea1e47a5787b2c7d47d5bc257f2.tar.gz",
+    "archive": "ffmpeg-riff-audio-win64-lgpl-shared.zip",
+    "sha256": "b578a694577bb1ae27dd16d3213d0bd8e0a9cb82fd1990023995a174b4a25fad",
+    "bytes": 2551031,
+    "commit": "760d10603ecd7ea1e47a5787b2c7d47d5bc257f2",
+    "sourceArchive": "ffmpeg-760d10603e-source.tar.gz",
+    "sourceSha256": "09212b238eeb51959945fb3933c279bb29fb5b1d8a25945fff0f9418b603c430",
+    "sourceBytes": 17032531,
+    "buildScript": "scripts/desktop/build-ffmpeg-audio-only.sh",
+    "license": "LGPL-3.0-or-later"
   },
   {
     "name": "soundtouch-2.4.1",

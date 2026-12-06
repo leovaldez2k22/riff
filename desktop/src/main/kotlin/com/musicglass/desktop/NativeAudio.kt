@@ -57,7 +57,7 @@ internal object NativeAudio {
     external fun decoderTags(handle: Long): Array<String?>
     external fun decoderDuration(handle: Long): Long
     external fun decoderRead(handle: Long, buffer: ByteBuffer, frames: Int): Int
-    external fun decoderRewind(handle: Long)
+    external fun decoderRewind(handle: Long): Boolean
     external fun decoderIndexedSeek(handle: Long, frame: Long): Long
     external fun decoderClose(handle: Long)
     external fun captureLoopback(buffer: ByteBuffer, milliseconds: Int): Long
@@ -67,10 +67,7 @@ internal object NativeAudio {
     external fun routeWatchClose(handle:Long)
     external fun sinkOpen(endpointId:String?):Long
     external fun endpointList():Array<String>
-    fun listEndpoints():List<AudioEndpoint> {
-        val values=endpointList();require(values.size%3==0 && values.size<=384)
-        return checkedAudioEndpoints(values.toList().chunked(3).map{AudioEndpoint(it[0],it[1],when(it[2]){"1"->true;"0"->false;else->error("Invalid endpoint default flag")})})
-    }
+    fun listEndpoints():List<AudioEndpoint> = decodeEndpointList(endpointList().toList())
     external fun sinkWrite(handle: Long, buffer: ByteBuffer, frames: Int): Int
     external fun sinkPlaying(handle: Long, playing: Boolean)
     external fun sinkReset(handle: Long)
@@ -78,6 +75,29 @@ internal object NativeAudio {
     external fun sinkUnderruns(handle: Long): Long
     external fun sinkTelemetry(handle:Long):LongArray
     external fun sinkClose(handle: Long)
+}
+
+/**
+ * One native endpoint row is `id`, friendly name, the default flag, and `PKEY_AudioEndpoint_FormFactor` as decimal
+ * text (Windows' `EndpointFormFactor`; 10 is `UnknownFormFactor` when Windows cannot report it). Keeping the form
+ * factor in the same enumeration as the identity stops a hot-plug from pairing a name with another device's shape.
+ */
+internal fun decodeEndpointList(values:List<String>):List<AudioEndpoint> {
+    require(values.size%4==0 && values.size<=512){"Invalid endpoint list"}
+    return checkedAudioEndpoints(values.chunked(4).map{
+        val formFactor=requireNotNull(it[3].toIntOrNull()){"Invalid endpoint form factor"}
+        require(formFactor in 0..ENDPOINT_FORM_FACTOR_MAX){"Invalid endpoint form factor"}
+        AudioEndpoint(it[0],it[1],when(it[2]){"1"->true;"0"->false;else->error("Invalid endpoint default flag")},formFactor)
+    })
+}
+
+/**
+ * AUDIO-19: a linear seek begins by reopening the source. If that fails, the old decoder is already consumed, so the
+ * seek must fail instead of decoding un-rewound frames. The native call returns false when no replacement opened and
+ * throws [java.io.IOException] for the same failure; both paths fail here.
+ */
+internal fun requireRewound(rewind:() -> Boolean) {
+    if(!rewind()) throw java.io.IOException("Audio source could not be rewound for the seek")
 }
 
 internal interface PcmDecoder : AutoCloseable {
@@ -174,7 +194,7 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
         if (byteSource == null) return seekLinear(frame).also { lastSeekPath = "rewind-decode: local file" }
         if (frame < INDEXED_SEEK_MIN_FRAME) return seekLinear(frame).also { lastSeekPath = "rewind-decode: near the start" }
         var result = indexedSeek(frame)
-        if (result == -8L) { NativeAudio.decoderRewind(handle); result = indexedSeek(frame) }
+        if (result == -8L) { requireRewound { NativeAudio.decoderRewind(handle) }; result = indexedSeek(frame) }
         if (result >= 0) { lastSeekPath = "indexed"; return result }
         val reason = when (result) {
             -2L -> "stream length unknown, not seekable"
@@ -195,7 +215,7 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
     @Synchronized fun seekLinear(frame: Long): Long {
         require(frame >= 0)
         lastSeekPath = "rewind-decode"
-        NativeAudio.decoderRewind(handle)
+        requireRewound { NativeAudio.decoderRewind(handle) }
         var remaining = frame
         val discarded = FloatArray(4096 * 2)
         while (remaining > 0) {
@@ -238,5 +258,13 @@ internal class WasapiPcmOutput(endpointId:String?=null) : PcmOutput {
     override fun presentedFrames(): Long = endpointOperation{NativeAudio.sinkPosition(handle)}
     override fun underrunFrames(): Long = NativeAudio.sinkUnderruns(handle)
     override fun schedulingTelemetry()=NativeAudio.sinkTelemetry(handle)
-    override fun close() { if (handle != 0L) { NativeAudio.sinkClose(handle); handle = 0 } }
+    override fun close() {
+        val closing=handle
+        if(closing!=0L){
+            // The native close is bounded and reports a wedged render thread as IOException (AUDIO_DEVICE_LOST).
+            // Clear the handle first so a retry cannot double-close it.
+            handle=0
+            endpointOperation{NativeAudio.sinkClose(closing)}
+        }
+    }
 }

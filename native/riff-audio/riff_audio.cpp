@@ -14,6 +14,7 @@
 #include <SoundTouch.h>
 #include <cmath>
 #include <algorithm>
+#include <cstring>
 #include <exception>
 #include <stdint.h>
 #include <math.h>
@@ -39,6 +40,8 @@ struct Decoder {
     AVFormatContext* format=nullptr; AVCodecContext* codec=nullptr; SwrContext* resample=nullptr;
     AVPacket* packet=nullptr; AVFrame* frame=nullptr; int stream=-1; int rate=48000; int channels=2;
     std::vector<float> pending; size_t cursor=0; bool eof=false,flushed=false; int64_t position=0;
+    // AUDIO-20: custom-IO opens bound stream analysis, then retry once with library defaults if the bound is too small.
+    bool boundedProbe=false;
     // Indexed seek (PLAN 2.15). pendingPts/pendingRate/pendingIn: stream timestamp, source rate and length of the frame in pending.
     // originIn: stream time, in source samples, of the first sample a linear decode outputs (after the codec's pre-skip),
     // learned from the first two frames. alignSeek: drop input from the next frame until the resampler restarts on a
@@ -56,9 +59,32 @@ struct Decoder {
 static std::mutex handlesMutex;static std::atomic<int64_t> nextHandle{1};
 static std::unordered_map<int64_t,std::shared_ptr<Decoder>> decoders;
 static std::shared_ptr<Decoder> decoder(JNIEnv* e,jlong id){std::lock_guard<std::mutex> l(handlesMutex);auto i=decoders.find(id);if(i==decoders.end()){fail(e,"Decoder handle is closed");return {};}return i->second;}
+static int denyNestedOpen(AVFormatContext*,AVIOContext**,const char*,int,AVDictionary**);
 static jlong finishDecoder(JNIEnv* e,std::shared_ptr<Decoder> d,int status){
     if(e->ExceptionCheck())return 0;
-    if(status<0||avformat_find_stream_info(d->format,nullptr)<0){fail(e,"Unsupported or corrupt audio container");return 0;}
+    if(status<0){fail(e,"Unsupported or corrupt audio container");return 0;}
+    int info=avformat_find_stream_info(d->format,nullptr);
+    if(info<0&&d->boundedProbe){
+        // AUDIO-20: the custom-IO bound may be shorter than this container needs. Reopen the demuxer from the start
+        // of the cache reader with library defaults for one clean retry. The Decoder owns the AVIOContext and, under
+        // AVFMT_FLAG_CUSTOM_IO, avformat_close_input leaves it for that retry (and for the destructor).
+        d->boundedProbe=false;
+        AVIOContext* pb=d->format->pb;
+        avformat_close_input(&d->format);
+        if(pb){
+            pb->error=0;pb->eof_reached=0;
+            if(avio_seek(pb,0,SEEK_SET)>=0){
+                d->format=avformat_alloc_context();
+                if(d->format){
+                    d->format->pb=pb;d->format->flags|=AVFMT_FLAG_CUSTOM_IO;d->format->io_open=denyNestedOpen;
+                    AVDictionary* options=nullptr;av_dict_set(&options,"format_whitelist","wav,mp3,flac,mov,ogg,matroska,webm,aac",0);
+                    int reopened=avformat_open_input(&d->format,nullptr,nullptr,&options);av_dict_free(&options);
+                    info=reopened>=0?avformat_find_stream_info(d->format,nullptr):reopened;
+                }else info=AVERROR(ENOMEM);
+            }
+        }
+    }
+    if(info<0){fail(e,"Unsupported or corrupt audio container");return 0;}
     const AVCodec* codec=nullptr;d->stream=av_find_best_stream(d->format,AVMEDIA_TYPE_AUDIO,-1,-1,&codec,0);
     if(d->stream<0||!codec){fail(e,"No supported audio stream");return 0;}
     d->codec=avcodec_alloc_context3(codec);
@@ -94,7 +120,10 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_decod
     d->format=avformat_alloc_context();if(!d->format){fail(e,"Cache demux allocation failed");return 0;}d->format->pb=d->io;d->format->flags|=AVFMT_FLAG_CUSTOM_IO;
     d->format->io_open=denyNestedOpen;
     AVDictionary* options=nullptr;av_dict_set(&options,"format_whitelist","wav,mp3,flac,mov,ogg,matroska,webm,aac",0);
-    int status=avformat_open_input(&d->format,nullptr,nullptr,&options);av_dict_free(&options);return finishDecoder(e,d,status);
+    int status=avformat_open_input(&d->format,nullptr,nullptr,&options);av_dict_free(&options);
+    // AUDIO-20: a cache reader is a network-backed source; bound how far stream analysis may prefetch.
+    if(status>=0){d->format->probesize=262144;d->format->max_analyze_duration=1000000;d->boundedProbe=true;}
+    return finishDecoder(e,d,status);
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_decoderOpen(JNIEnv* e,jobject,jstring name,jint rate,jint channels){
     if(rate<8000||rate>192000||channels!=2){fail(e,"Unsupported mix format");return 0;}
@@ -200,13 +229,25 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_decod
     }
     d->position=frame;return frame;
 }
-extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_decoderRewind(JNIEnv* e,jobject object,jlong id){
-    auto old=decoder(e,id);if(!old)return;
+extern "C" JNIEXPORT jboolean JNICALL Java_com_musicglass_desktop_NativeAudio_decoderRewind(JNIEnv* e,jobject object,jlong id){
+    auto old=decoder(e,id);if(!old)return JNI_FALSE;
     jlong replacement=0;
     if(old->reader)replacement=Java_com_musicglass_desktop_NativeAudio_decoderOpenReader(e,object,old->reader,old->rate,old->channels);
     else{jstring name=e->NewString((const jchar*)old->sourcePath.data(),(jsize)old->sourcePath.size());replacement=Java_com_musicglass_desktop_NativeAudio_decoderOpen(e,object,name,old->rate,old->channels);e->DeleteLocalRef(name);}
-    if(!replacement)return;
-    std::lock_guard<std::mutex> l(handlesMutex);decoders[id]=decoders.at(replacement);decoders.erase(replacement);
+    // AUDIO-19: a failed reopen leaves only the already-consumed decoder. Report it so the caller fails the seek
+    // instead of decoding frames from the old position.
+    if(!replacement){if(!e->ExceptionCheck())fail(e,"Audio source could not be rewound");return JNI_FALSE;}
+    std::shared_ptr<Decoder> fresh;bool installed=false;
+    {
+        std::lock_guard<std::mutex> lock(handlesMutex);
+        auto found=decoders.find(replacement);
+        if(found!=decoders.end()){fresh=found->second;decoders.erase(found);}
+        auto target=decoders.find(id);
+        if(fresh&&target!=decoders.end()){target->second=fresh;installed=true;}
+    }
+    if(!fresh){fail(e,"Audio source could not be rewound");return JNI_FALSE;}
+    if(!installed){fail(e,"Decoder handle is closed");return JNI_FALSE;}
+    return JNI_TRUE;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_decoderClose(JNIEnv*,jobject,jlong id){std::lock_guard<std::mutex> l(handlesMutex);decoders.erase(id);}
 extern "C" JNIEXPORT jstring JNICALL Java_com_musicglass_desktop_NativeAudio_version(JNIEnv* e,jobject){return e->NewStringUTF(av_version_info());}
@@ -224,16 +265,25 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_musicglass_desktop_NativeAudi
     if(SUCCEEDED(hr)){
         UINT count=0;hr=devices->GetCount(&count);if(SUCCEEDED(hr)&&count>128)hr=E_BOUNDS;
         for(UINT i=0;SUCCEEDED(hr)&&i<count;i++){
-            IMMDevice* device=nullptr;IPropertyStore* properties=nullptr;LPWSTR id=nullptr;PROPVARIANT name;PropVariantInit(&name);
+            IMMDevice* device=nullptr;IPropertyStore* properties=nullptr;LPWSTR id=nullptr;
+            PROPVARIANT name;PropVariantInit(&name);PROPVARIANT factor;PropVariantInit(&factor);
             hr=devices->Item(i,&device);
             if(SUCCEEDED(hr))hr=device->GetId(&id);
             if(SUCCEEDED(hr))hr=device->OpenPropertyStore(STGM_READ,&properties);
             if(SUCCEEDED(hr))hr=properties->GetValue(PKEY_Device_FriendlyName,&name);
             if(SUCCEEDED(hr)){
                 if(!id||wcslen(id)>4096||name.vt!=VT_LPWSTR||!name.pwszVal||!name.pwszVal[0]||wcslen(name.pwszVal)>1024)hr=E_INVALIDARG;
-                else{values.emplace_back(id);values.emplace_back(name.pwszVal);values.emplace_back(defaultId&&wcscmp(defaultId,id)==0?L"1":L"0");}
+                else{
+                    // Form factor is decorative: a missing or foreign property falls back to UnknownFormFactor and
+                    // never fails enumeration (0.50.0 Phase 2.2, T8.3).
+                    static constexpr PROPERTYKEY kAudioEndpointFormFactor={{0x1da5d803,0xd492,0x4edd,{0x8c,0x23,0xe0,0xc0,0xff,0xee,0x7f,0x0e}},0};
+                    ULONG formFactor=(ULONG)UnknownFormFactor;
+                    if(SUCCEEDED(properties->GetValue(kAudioEndpointFormFactor,&factor))&&factor.vt==VT_UI4&&factor.ulVal<=(ULONG)EndpointFormFactor_enum_count-1)formFactor=factor.ulVal;
+                    values.emplace_back(id);values.emplace_back(name.pwszVal);values.emplace_back(defaultId&&wcscmp(defaultId,id)==0?L"1":L"0");
+                    values.emplace_back(std::to_wstring(formFactor));
+                }
             }
-            PropVariantClear(&name);if(id)CoTaskMemFree(id);if(properties)properties->Release();if(device)device->Release();
+            PropVariantClear(&factor);PropVariantClear(&name);if(id)CoTaskMemFree(id);if(properties)properties->Release();if(device)device->Release();
         }
     }
     if(defaultId)CoTaskMemFree(defaultId);if(defaultDevice)defaultDevice->Release();if(devices)devices->Release();if(en)en->Release();if(uninit)CoUninitialize();
@@ -262,8 +312,21 @@ struct Sink {
     std::atomic<HRESULT> status{E_PENDING};int rate=48000,channels=2;static const int capacity=48000;
     std::vector<float> ring=std::vector<float>(capacity*2);std::mutex producer;
     PresentedSpan spans[128];int spanStart=0,spanEnd=0;int64_t deviceSubmitted=0;
+    // A wedged render thread is quarantined by the sink close/open failure paths below, so this join is only
+    // reached after the thread has stopped (or at process teardown).
     ~Sink(){stopping=true;SetEvent(wake);if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);}CloseHandle(ready);CloseHandle(wake);}
 };
+// AUDIO-18: the interleaved stereo ring is copied in at most two contiguous spans, never sample by sample.
+static void ringRead(const Sink* s,int64_t read,float* target,int frames){
+    int start=(int)(read%Sink::capacity),first=std::min(frames,Sink::capacity-start);
+    std::memcpy(target,s->ring.data()+(size_t)start*2,(size_t)first*2*sizeof(float));
+    if(frames>first)std::memcpy(target+(size_t)first*2,s->ring.data(),(size_t)(frames-first)*2*sizeof(float));
+}
+static void ringWrite(Sink* s,int64_t write,const float* source,int frames){
+    int start=(int)(write%Sink::capacity),first=std::min(frames,Sink::capacity-start);
+    std::memcpy(s->ring.data()+(size_t)start*2,source,(size_t)first*2*sizeof(float));
+    if(frames>first)std::memcpy(s->ring.data(),source+(size_t)first*2,(size_t)(frames-first)*2*sizeof(float));
+}
 class EndpointNotifications final:public IMMNotificationClient {
     std::atomic<ULONG> refs{1};Sink* sink;
     void invalidate(){sink->deviceChanged=true;SetEvent(sink->wake);}
@@ -280,6 +343,24 @@ public:
 };
 static std::unordered_map<int64_t,std::shared_ptr<Sink>> sinks;
 static std::shared_ptr<Sink> sink(JNIEnv* e,jlong id){std::lock_guard<std::mutex> l(handlesMutex);auto it=sinks.find(id);if(it==sinks.end()){fail(e,"Audio endpoint handle is closed");return {};}return it->second;}
+// AUDIO-18: a render thread that outlives its bounded join keeps its Sink alive forever. Quarantine is deliberately
+// never destroyed: freeing the Sink under a thread that may still resume would be a use-after-free. Bounded by the
+// number of genuinely wedged endpoints.
+static std::mutex wedgedMutex;
+static std::vector<std::shared_ptr<Sink>>* wedgedSinks=nullptr;
+static void quarantineSink(const std::shared_ptr<Sink>& value){
+    std::lock_guard<std::mutex> lock(wedgedMutex);
+    if(!wedgedSinks)wedgedSinks=new std::vector<std::shared_ptr<Sink>>();
+    wedgedSinks->push_back(value);
+}
+// Signals and joins outside handlesMutex. Returns false when the thread did not stop within the bounded timeout.
+static constexpr DWORD kSinkJoinTimeoutMs=3000;
+static bool stopSinkThread(const std::shared_ptr<Sink>& s){
+    if(!s->thread)return true;
+    s->stopping=true;SetEvent(s->wake);
+    if(WaitForSingleObject(s->thread,kSinkJoinTimeoutMs)!=WAIT_OBJECT_0)return false;
+    CloseHandle(s->thread);s->thread=nullptr;return true;
+}
 static void updatePresentation(Sink* s,IAudioClock* clock){
         UINT64 ticks=0,qpc=0,freq=0;clock->GetFrequency(&freq);clock->GetPosition(&ticks,&qpc);if(freq){
             int64_t position=(int64_t)((double)ticks*48000/freq);
@@ -333,7 +414,7 @@ static DWORD WINAPI render(void* arg){
             continue;
         }
         BYTE* dst=nullptr;hr=render->GetBuffer(available,&dst);if(FAILED(hr))break;
-        for(UINT32 i=0;i<count;i++)for(int ch=0;ch<2;ch++)((float*)dst)[i*2+ch]=s->ring[((read+i)%Sink::capacity)*2+ch];
+        if(count)ringRead(s,read,(float*)dst,(int)count);
         if(count<available){memset((float*)dst+count*2,0,(available-count)*8);s->underruns+=available-count;
             if(!s->firstUnderrunUs.load()){auto now=monotonicUs();s->underrunPadding=padding;s->underrunProducerGapUs=s->lastProducerUs.load()?now-s->lastProducerUs.load():0;s->firstUnderrunUs=now;}}
         s->spans[s->spanEnd]={s->deviceSubmitted,s->deviceSubmitted+available,read,(int64_t)count};
@@ -346,8 +427,18 @@ static DWORD WINAPI render(void* arg){
  done:
     s->active=false;s->status=hr;SetEvent(s->ready);if(notification){if(en)en->UnregisterEndpointNotificationCallback(notification);notification->Release();}if(endpointId)CoTaskMemFree(endpointId);if(client)client->Stop();if(streamVolume)streamVolume->Release();if(clock)clock->Release();if(render)render->Release();if(client)client->Release();if(dev)dev->Release();if(en)en->Release();if(task)AvRevertMmThreadCharacteristics(task);if(com)CoUninitialize();return 0;
 }
-extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_sinkOpen(JNIEnv* e,jobject,jstring requested){auto s=std::make_shared<Sink>();if(requested){auto count=e->GetStringLength(requested);if(count<1||count>4096){fail(e,"Invalid endpoint identifier");return 0;}auto chars=e->GetStringChars(requested,nullptr);if(!chars)return 0;s->requestedDeviceId.assign((const wchar_t*)chars,count);e->ReleaseStringChars(requested,chars);if(s->requestedDeviceId.find(L'\0')!=std::wstring::npos){fail(e,"Invalid endpoint identifier");return 0;}}s->thread=CreateThread(nullptr,0,render,s.get(),0,nullptr);if(!s->thread||WaitForSingleObject(s->ready,10000)!=WAIT_OBJECT_0||FAILED(s->status)){fail(e,"WASAPI audio endpoint could not open");return 0;}auto id=nextHandle++;{std::lock_guard<std::mutex> l(handlesMutex);sinks[id]=s;}return id;}
-extern "C" JNIEXPORT jint JNICALL Java_com_musicglass_desktop_NativeAudio_sinkWrite(JNIEnv* e,jobject,jlong id,jobject buffer,jint frames){auto s=sink(e,id);if(!s)return -1;auto* data=(float*)e->GetDirectBufferAddress(buffer);if(!data||frames<0||e->GetDirectBufferCapacity(buffer)<(int64_t)frames*8){fail(e,"Invalid endpoint PCM buffer");return -1;}if(FAILED(s->status)){fail(e,"Audio endpoint was lost");return -1;}std::lock_guard<std::mutex> l(s->producer);auto now=monotonicUs();auto previous=s->lastProducerUs.exchange(now);if(previous&&s->playing)s->maxProducerGapUs=std::max(s->maxProducerGapUs.load(),now-previous);auto w=s->write.load();int count=(int)std::min<int64_t>(frames,Sink::capacity-(w-s->read.load()));for(int i=0;i<count;i++)for(int ch=0;ch<2;ch++)s->ring[((w+i)%Sink::capacity)*2+ch]=data[i*2+ch];s->write=w+count;SetEvent(s->wake);return count;}
+extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_sinkOpen(JNIEnv* e,jobject,jstring requested){
+    auto s=std::make_shared<Sink>();
+    if(requested){auto count=e->GetStringLength(requested);if(count<1||count>4096){fail(e,"Invalid endpoint identifier");return 0;}auto chars=e->GetStringChars(requested,nullptr);if(!chars)return 0;s->requestedDeviceId.assign((const wchar_t*)chars,count);e->ReleaseStringChars(requested,chars);if(s->requestedDeviceId.find(L'\0')!=std::wstring::npos){fail(e,"Invalid endpoint identifier");return 0;}}
+    s->thread=CreateThread(nullptr,0,render,s.get(),0,nullptr);
+    if(!s->thread||WaitForSingleObject(s->ready,10000)!=WAIT_OBJECT_0||FAILED(s->status)){
+        // AUDIO-18: the Sink owns the render thread's argument; never free it until that thread has stopped.
+        if(!stopSinkThread(s))quarantineSink(s);
+        fail(e,"WASAPI audio endpoint could not open");return 0;
+    }
+    auto id=nextHandle++;{std::lock_guard<std::mutex> l(handlesMutex);sinks[id]=s;}return id;
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_musicglass_desktop_NativeAudio_sinkWrite(JNIEnv* e,jobject,jlong id,jobject buffer,jint frames){auto s=sink(e,id);if(!s)return -1;auto* data=(float*)e->GetDirectBufferAddress(buffer);if(!data||frames<0||e->GetDirectBufferCapacity(buffer)<(int64_t)frames*8){fail(e,"Invalid endpoint PCM buffer");return -1;}if(FAILED(s->status)){fail(e,"Audio endpoint was lost");return -1;}std::lock_guard<std::mutex> l(s->producer);auto now=monotonicUs();auto previous=s->lastProducerUs.exchange(now);if(previous&&s->playing)s->maxProducerGapUs=std::max(s->maxProducerGapUs.load(),now-previous);auto w=s->write.load();int count=(int)std::min<int64_t>(frames,Sink::capacity-(w-s->read.load()));if(count>0)ringWrite(s.get(),w,data,count);s->write=w+count;SetEvent(s->wake);return count;}
 extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_sinkPlaying(JNIEnv* e,jobject,jlong id,jboolean value){auto s=sink(e,id);if(s){s->playing=value;if(!value)s->lastProducerUs=0;SetEvent(s->wake);ULONGLONG until=GetTickCount64()+5000;
     while(s->active.load()!=(bool)value && SUCCEEDED(s->status) && GetTickCount64()<until)Sleep(1);
     if(FAILED(s->status)||s->active.load()!=(bool)value)fail(e,"Audio endpoint state change failed");}}
@@ -359,7 +450,17 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_musicglass_desktop_NativeAudio_
     auto result=e->NewLongArray(8);if(result)e->SetLongArrayRegion(result,0,8,data);return result;
 }
 extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_sinkUnderruns(JNIEnv* e,jobject,jlong id){auto s=sink(e,id);return s?s->underruns.load():0;}
-extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_sinkClose(JNIEnv*,jobject,jlong id){std::lock_guard<std::mutex> l(handlesMutex);sinks.erase(id);}// Diagnostic capture uses the same Windows endpoint's loopback, not the renderer's input buffer.
+extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_sinkClose(JNIEnv* e,jobject,jlong id){
+    std::shared_ptr<Sink> s;
+    {
+        std::lock_guard<std::mutex> lock(handlesMutex);
+        auto found=sinks.find(id);if(found==sinks.end())return;
+        s=found->second;sinks.erase(found);
+    }
+    // AUDIO-18: handlesMutex is released before the render thread is signalled or joined, so neither side can wait on
+    // the other. A thread wedged past three seconds is quarantined (never freed under it) and reported as device loss.
+    if(!stopSinkThread(s)){quarantineSink(s);fail(e,"Audio endpoint thread did not stop");}
+}// Diagnostic capture uses the same Windows endpoint's loopback, not the renderer's input buffer.
 extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_captureLoopback(JNIEnv* e,jobject,jobject buffer,jint milliseconds){
     float* output=(float*)e->GetDirectBufferAddress(buffer);jlong capacity=e->GetDirectBufferCapacity(buffer)/8;
     if(!output||milliseconds<100||milliseconds>30000||capacity<192000LL*milliseconds/1000){fail(e,"Invalid loopback capture bounds");return 0;}

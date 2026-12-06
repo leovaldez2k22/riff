@@ -8,7 +8,7 @@ if not METADATA.is_dir():METADATA=Path(os.environ.get('WINDIR',r'C:\Windows'))/'
 VERSION='3.0.260818.1'
 URL=f'https://api.nuget.org/v3-flatcontainer/microsoft.windows.cppwinrt/{VERSION}/microsoft.windows.cppwinrt.{VERSION}.nupkg'
 SHA='a8993608ae9263a8288e1a1d9ee2684a5632f4acc59e1e89ddd86b3b889a7367'
-LIBS=['api-ms-win-core-winrt-l1-1-0','api-ms-win-core-winrt-string-l1-1-0','api-ms-win-core-winrt-error-l1-1-0','api-ms-win-core-winrt-error-l1-1-1','ole32','oleaut32','uuid','user32','shell32','advapi32','dnsapi']
+LIBS=['api-ms-win-core-winrt-l1-1-0','api-ms-win-core-winrt-string-l1-1-0','api-ms-win-core-winrt-error-l1-1-0','api-ms-win-core-winrt-error-l1-1-1','ole32','oleaut32','uuid','user32','shell32','advapi32','dnsapi','mfplat','mfreadwrite','mfuuid']
 def prepare():
  directory=TOOLS/f'microsoft.windows.cppwinrt-{VERSION}'
  archive=directory/'package.nupkg'
@@ -38,13 +38,14 @@ def prepare():
   stamp.write_text(json.dumps(projection_inputs,indent=2)+"\n")
  return include
 
-def build(source,output,shared=False):
+def build(sources,output,shared=False):
  include=prepare()
  zig=next((ROOT/'.toolchain/desktop-native/zig-0.15.2').rglob('zig.exe'))
+ sources=[sources] if isinstance(sources,str) else list(sources)
  output=Path(output);output.parent.mkdir(parents=True,exist_ok=True)
- command=[str(zig),'c++','-target','x86_64-windows-gnu','-std=c++20','-O2','-fms-extensions','-I'+str(include),str(ROOT/source)]
+ command=[str(zig),'c++','-target','x86_64-windows-gnu','-std=c++20','-O2','-fms-extensions','-I'+str(include)]+[str(ROOT/source) for source in sources]
  if shared:command+=['-shared']
- if source.endswith('observer.cpp'):command+=['-municode']
+ if any(source.endswith('observer.cpp') for source in sources):command+=['-municode']
  command+=['-l'+lib for lib in LIBS]+['-o',str(output)]
  subprocess.run(command,cwd=ROOT,check=True)
  metadata={file.name:hashlib.sha256(file.read_bytes()).hexdigest() for file in METADATA.glob('*.winmd')}
@@ -57,5 +58,5 @@ if __name__=='__main__':
   output=build('native/riff-windows/spike.cpp',ROOT/'artifacts/desktop/phase4/spike.exe')
   subprocess.run([str(output)],check=True)
  else:
-  build('native/riff-windows/riff_windows.cpp',ROOT/'desktop/build/native/riff_windows.dll',True)
+  build(['native/riff-windows/riff_windows.cpp','native/riff-windows/riff_video.cpp'],ROOT/'desktop/build/native/riff_windows.dll',True)
   build('native/riff-windows/observer.cpp',ROOT/'artifacts/desktop/phase4/windows-observer.exe')

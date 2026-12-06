@@ -54,7 +54,6 @@ make distclean >/dev/null 2>&1 || true
     --disable-avdevice \
     --disable-swscale \
     --disable-avfilter \
-    --disable-postproc \
     --disable-network \
     --disable-autodetect \
     --disable-everything \
