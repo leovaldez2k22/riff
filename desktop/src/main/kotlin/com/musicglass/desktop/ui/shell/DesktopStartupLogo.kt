@@ -200,8 +200,9 @@ private fun desktopStartupEaseOutCubic(progress: Float): Float {
  * Riff's signature traveling-wave startup overlay for Desktop, adapting its ambient glows, tile choreography,
  * and wave ribbons to the user's chosen icon design and accent colour.
  *
- * On cold launch, [onPrepareShell] mounts the workspace after the settled mark has had a frame
- * to draw. The dissolve begins as soon as [shellLaidOut] is true.
+ * T1.1: on a cold launch the workspace composes beneath this opaque overlay from the first frame, so [onPrepareShell]
+ * only records that the shell is ready; the dissolve begins as soon as [shellLaidOut] is true. A shell that is not on
+ * screen yet gets one frame to paint before the handoff.
  */
 @Composable
 internal fun DesktopStartupOverlay(
@@ -225,8 +226,9 @@ internal fun DesktopStartupOverlay(
             reveal.floatValue = progress * WAVE_ARRIVAL_REVEAL
         }
         if (needsShell) {
-            // Keep the first composition and paint of the workspace out of the moving wave.
-            withFrameNanos { }
+            // T1.1: with the workspace already composed and painted beneath this overlay, the frame that used to let
+            // a just-created shell paint is only needed when its first layout has not happened yet.
+            if (!latestShellLaidOut.value) withFrameNanos { }
             latestOnPrepareShell()
             snapshotFlow { latestShellLaidOut.value }.first { it }
         }

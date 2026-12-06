@@ -153,7 +153,8 @@ class PlaybackStartupSpeedTest {
         provider(saver).use { provider ->
             provider.openAudio("abcdefghijk").use { source ->
                 assertEquals("cache_start", source.startupTiming?.source)
-                assertEquals(0, lookups.get(), "opened before any lookup")
+                assertEquals(0L, source.startupTiming?.resolveMs, "opened from disk without waiting on lookup")
+                assertTrue(lookups.get() in 0..1, "eager lease may already be in flight on cache_start")
                 val target = ByteArray(1000)
                 assertEquals(1000, source.readAt(1000, target, 0, 1000)); assertEquals(0, mediaRequests.get())
                 assertEquals(1000, source.readAt(300_000, target, 0, 1000))

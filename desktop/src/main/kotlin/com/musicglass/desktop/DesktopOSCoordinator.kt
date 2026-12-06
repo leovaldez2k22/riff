@@ -17,7 +17,12 @@ internal class DesktopOSCoordinator(
     private val onRestoreRequested: () -> Unit = {},
     private val onQuitRequested: () -> Unit = { sink(DesktopCommand.Quit) },
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val onTrayMenuRequested:((Int,Int)->Unit)?=null
+    private val onTrayMenuRequested:((Int,Int)->Unit)?=null,
+    /**
+     * BOOT-04: the app defers the tray icon and the global shortcuts to after its first frame; component tests keep
+     * the eager default so they see a ready tray as soon as the coordinator exists.
+     */
+    private val deferOsHooks:Boolean=false,
 ) : AutoCloseable {
     private val scope=CoroutineScope(SupervisorJob()+dispatcher)
     private val generation=AtomicLong()
@@ -31,23 +36,25 @@ internal class DesktopOSCoordinator(
     private var lastTooltip: String? = null
     private var lastPlaybackStatus: OSPlaybackStatus? = null
     private var closed=false
+    @Volatile private var osHooksStarted=false
     val commandRouter=MediaCommandRouter(::route)
+    private val trayListener=object : TrayListener {
+        override fun usesCustomMenu()=onTrayMenuRequested!=null
+        override fun onShowMenu(x:Int,y:Int){onTrayMenuRequested?.invoke(x,y)}
+        override fun onRestoreWindow()=onRestoreRequested()
+        override fun onTogglePlayPause() { sink(DesktopCommand.TogglePlayPause) }
+        override fun onNext() { sink(DesktopCommand.NextTrack) }
+        override fun onPrevious() { sink(DesktopCommand.PreviousTrack) }
+        override fun onQuit()=onQuitRequested()
+        override fun onToggleLike()=sink(DesktopCommand.ToggleSavedTrack(state.value.currentTrack))
+        override fun onToggleRepeat()=sink(DesktopCommand.ToggleRepeat)
+        override fun onOpenMiniPlayer()=sink(DesktopCommand.SetWindowMode(WindowMode.MiniCompact))
+        override fun onSleepTimer() { sink(DesktopCommand.ShowMain); sink(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) }
+    }
     init {
-        tray.initTray(DesktopBuildIdentity.displayName,object : TrayListener {
-            override fun usesCustomMenu()=onTrayMenuRequested!=null
-            override fun onShowMenu(x:Int,y:Int){onTrayMenuRequested?.invoke(x,y)}
-            override fun onRestoreWindow()=onRestoreRequested()
-            override fun onTogglePlayPause() { sink(DesktopCommand.TogglePlayPause) }
-            override fun onNext() { sink(DesktopCommand.NextTrack) }
-            override fun onPrevious() { sink(DesktopCommand.PreviousTrack) }
-            override fun onQuit()=onQuitRequested()
-            override fun onToggleLike()=sink(DesktopCommand.ToggleSavedTrack(state.value.currentTrack))
-            override fun onToggleRepeat()=sink(DesktopCommand.ToggleRepeat)
-            override fun onOpenMiniPlayer()=sink(DesktopCommand.SetWindowMode(WindowMode.MiniCompact))
-            override fun onSleepTimer() { sink(DesktopCommand.ShowMain); sink(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) }
-        })
+        if (!deferOsHooks) startDeferredOsHooks()
         scope.launch(start=CoroutineStart.UNDISPATCHED) { session.requests.collect { commandRouter.accept(it) } }
-        scope.launch(start=CoroutineStart.UNDISPATCHED) { state.collect { publish();configureShortcuts(it.globalShortcutsEnabled) } }
+        scope.launch(start=CoroutineStart.UNDISPATCHED) { state.collect { publish();if (osHooksStarted) configureShortcuts(it.globalShortcutsEnabled) } }
         scope.launch { var previous: PlaybackClock?=null;clock.collect { value ->
             if(previous?.epoch!=value.epoch || previous?.entryId!=value.entryId || previous?.playing!=value.playing)publish()
             previous=value
@@ -56,6 +63,19 @@ internal class DesktopOSCoordinator(
         scope.launch { session.capability.collect { capability ->
             if(capability is MediaCapability.Unavailable)sink(DesktopCommand.OsCapabilityNotice(capability.reason))
         } }
+    }
+    /**
+     * BOOT-04: the tray icon (a JAXP parse, a 32 px raster, the TrayIcon and its shell broadcast window) and the global
+     * shortcut registrations. The app calls this after its first frame is on screen; the eager default calls it from
+     * [init]. Calling it twice, or after close, does nothing.
+     */
+    @Synchronized fun startDeferredOsHooks() {
+        if(osHooksStarted||closed)return
+        osHooksStarted=true
+        tray.initTray(DesktopBuildIdentity.displayName,trayListener)
+        configureShortcuts(state.value.globalShortcutsEnabled)
+        // publish() leaves the tray untouched until this flag is set, so the current state goes out once now.
+        publish()
     }
     private fun route(request: MediaRequest) {
         if(request.generation>=0 && request.generation!=generation.get())return
@@ -94,26 +114,29 @@ internal class DesktopOSCoordinator(
             lastMediaSnapshot = snapshot
             session.publish(snapshot)
         }
-        if (lastPlaybackStatus != playback) {
-            lastPlaybackStatus = playback
-            tray.updatePlaybackStatus(playback)
-        }
-        val tooltip = trayTooltip(if (hasTrack) snapshot.title else "", snapshot.artist)
-        if (lastTooltip != tooltip) {
-            lastTooltip = tooltip
-            tray.updateTooltip(tooltip)
-        }
-        val trayState = TrayState(if(hasTrack) value.currentTrack.title else "", value.currentTrack.artist,
-            playback == OSPlaybackStatus.PLAYING, value.isCurrentTrackSaved, value.isCurrentTrackSaved,
-            value.repeatMode == RepeatMode.One, sleepRemainingLabel(value.sleep))
-        if (lastTrayState != trayState) {
-            lastTrayState = trayState
-            tray.updateTrayState(trayState)
-        }
-        val iconSpec = IconDesign.of(value.iconStyle) to resolvedDesktopIconPreset(value.accent, value.accentMode, value.customAccentColor)
-        if (iconSpec != lastIconSpec) {
-            lastIconSpec = iconSpec
-            tray.updateIcon(AppIcon.renderImage(iconSpec.first, iconSpec.second, 32))
+        if (osHooksStarted) {
+            // BOOT-04: nothing is built for, or sent to, a tray that does not exist yet; the deferred start republishes.
+            if (lastPlaybackStatus != playback) {
+                lastPlaybackStatus = playback
+                tray.updatePlaybackStatus(playback)
+            }
+            val tooltip = trayTooltip(if (hasTrack) snapshot.title else "", snapshot.artist)
+            if (lastTooltip != tooltip) {
+                lastTooltip = tooltip
+                tray.updateTooltip(tooltip)
+            }
+            val trayState = TrayState(if(hasTrack) value.currentTrack.title else "", value.currentTrack.artist,
+                playback == OSPlaybackStatus.PLAYING, value.isCurrentTrackSaved, value.isCurrentTrackSaved,
+                value.repeatMode == RepeatMode.One, sleepRemainingLabel(value.sleep))
+            if (lastTrayState != trayState) {
+                lastTrayState = trayState
+                tray.updateTrayState(trayState)
+            }
+            val iconSpec = IconDesign.of(value.iconStyle) to resolvedDesktopIconPreset(value.accent, value.accentMode, value.customAccentColor)
+            if (iconSpec != lastIconSpec) {
+                lastIconSpec = iconSpec
+                tray.updateIcon(AppIcon.renderImage(iconSpec.first, iconSpec.second, 32))
+            }
         }
         if(lastPower!=audible) {
             lastPower=audible

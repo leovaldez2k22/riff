@@ -127,7 +127,9 @@ val generateCanonicalTokens = tasks.register("generateCanonicalTokens") {
         val text = path.readText(Charsets.UTF_8).replace("\r\n", "\n")
         fun marker(found: Int, what: String) = found.also { check(it >= 0) { "$path: token marker missing: $what" } }
         check(!Regex("(?m)^import android\\.").containsMatchIn(text)) { "$path imports android.*: desktop cannot use it" }
-        val first = marker(text.indexOf("internal object RiffSpace"), "internal object RiffSpace")
+        val typeScale = text.indexOf("internal const val RIFF_TYPE_SCALE")
+        val riffSpace = marker(text.indexOf("internal object RiffSpace"), "internal object RiffSpace")
+        val first = if (typeScale in 0 until riffSpace) typeScale else riffSpace
         val theme = marker(text.indexOf(" * The one theme"), "the RiffTheme doc comment (\" * The one theme\")")
         val firstEnd = marker(text.lastIndexOf("/**", theme), "the /** before RiffTheme")
         val second = marker(text.indexOf("internal object RiffContrast"), "internal object RiffContrast")
@@ -439,8 +441,29 @@ tasks.register<JavaExec>("windowsPlatformAcceptance") {
 
 tasks.named("nativeAudioTest") { dependsOn(buildDesktopNative) }
 // App size prep (Track 4): strip debug symbols, headers, man pages and use zip-9 compression in jlink.
+// BOOT-03: jlink also dumps the class-data-sharing archive the packaged runtime maps at start-up.
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
     freeArgs.addAll("--strip-debug", "--no-header-files", "--no-man-pages", "--compress=zip-9")
+    // BOOT-03: Compose's jlink task always passes --strip-native-commands, which omits bin/java.exe so jlink's own
+    // --generate-cds-archive plugin cannot exec it. Temporarily place the matching JDK's java.exe into the linked
+    // runtime, run `-Xshare:dump` to create runtime/bin/server/classes.jsa, and remove java.exe immediately.
+    doLast {
+        val runtime = destinationDir.get().asFile
+        val srcJava = File(System.getProperty("java.home"), "bin/java.exe")
+        val tmpJava = runtime.resolve("bin/java.exe")
+        if (srcJava.isFile) {
+            srcJava.copyTo(tmpJava, overwrite = true)
+            try {
+                val proc = ProcessBuilder(tmpJava.absolutePath, "-Xshare:dump")
+                    .redirectErrorStream(true)
+                    .start()
+                val out = proc.inputStream.bufferedReader().readText()
+                check(proc.waitFor() == 0) { "CDS archive generation (-Xshare:dump) failed:\n$out" }
+            } finally {
+                check(!tmpJava.exists() || tmpJava.delete()) { "Could not remove temporary java.exe after CDS dump" }
+            }
+        }
+    }
 }
 tasks.matching { it.name == "createDistributable" }.configureEach {
     dependsOn(buildDesktopNative,buildWindowsNative)
@@ -520,11 +543,23 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         val mainBin = image.resolve("Riff.exe")
         val workerBin = image.resolve("RiffAudioWorker.exe")
         mainBin.copyTo(workerBin, overwrite = true)
-        // Keep the soaked audio worker launcher untouched by UI heap/GC flags (Lag audit Fix 7).
+        // Keep the soaked audio worker launcher untouched by UI heap/GC flags (Lag audit Fix 7) and by the UI's
+        // accessibility start-up cost (BOOT-06): the worker neither draws nor exposes an accessibility tree.
         val workerContent = content.lineSequence()
-            .filterNot { it.startsWith("java-options=-Xmx") || it.startsWith("java-options=-XX:+UseG1GC") || it.startsWith("java-options=-XX:G1PeriodicGCInterval=") }
+            .filterNot { it.startsWith("java-options=-Xmx") || it.startsWith("java-options=-XX:+UseG1GC") || it.startsWith("java-options=-XX:G1PeriodicGCInterval=")
+                || it.startsWith("java-options=--add-modules=jdk.accessibility") || it.startsWith("java-options=-Djavax.accessibility.assistive_technologies=") }
             .joinToString("\n") + "\n"
         appDir.resolve("RiffAudioWorker.cfg").writeText(workerContent.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.AudioWorkerMain"))
+        // G5a = (i) (owner, 7 December 2026), NEW-01: the release image must not carry YAMNet (4.75 MiB, no caller).
+        appDir.listFiles { f -> f.isFile && f.name.startsWith("desktop-") && f.extension == "jar" }?.forEach { jar ->
+            ZipFile(jar).use { z -> check(z.getEntry("models/yamnet-int8.onnx") == null) { "YAMNet must not be bundled in the release image (G5a)" } }
+        }
+        // BOOT-03: jlink's --generate-cds-archive writes classes.jsa beside the java launcher; a JDK 21 image on Windows
+        // lays it out under lib/server instead. Either location must be there, or the packaged runtime loses the
+        // class-data-sharing start-up win this build asks jlink for.
+        val cdsArchive = listOf("runtime/bin/server/classes.jsa", "runtime/lib/server/classes.jsa")
+            .map { image.resolve(it) }.firstOrNull { it.isFile }
+        checkNotNull(cdsArchive) { "The packaged runtime has no classes.jsa; jlink --generate-cds-archive did not run" }
         if (acceptanceImage) {
             image.resolve("Riff.exe").copyTo(image.resolve("RiffAcceptance.exe"), overwrite = true)
             appDir.resolve("RiffAcceptance.cfg").writeText(content.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.RiffAcceptance"))
@@ -880,15 +915,23 @@ val copyDesktopSingModel=tasks.register<Copy>("copyDesktopSingModel"){
 }
 tasks.processResources{dependsOn(copyDesktopSingModel);from(rootProject.file("licenses/SPLEETER-MIT.txt")){into("META-INF/licenses")}}
 
-// PLAN.md Task 15.16: bundle Google Research YAMNet int8 (4.75 MiB, Apache 2.0) for "Sounds like this" & mood tags.
-val copyDesktopYamnetModel = tasks.register<Copy>("copyDesktopYamnetModel") {
-    val androidModel = rootProject.file("app/src/plus/assets/audio/yamnet-int8.onnx")
-    val desktopModel = project.file("models/yamnet-int8.onnx")
-    val chosen = if (androidModel.isFile) androidModel else desktopModel
-    from(chosen)
-    into(layout.buildDirectory.dir("generated/riffResources/models"))
+// G5a = (i) (owner, 7 December 2026), NEW-01: Google Research YAMNet int8 (4.75 MiB, Apache 2.0) is no longer bundled.
+// "Sounds like this" has no production caller and the image never carried YAMNet's Apache-2.0 notice, so the model
+// leaves the distribution. The retired copy task's outputs are deleted, and this task runs while either survives, so
+// a stale build folder cannot keep shipping it in desktop-*.jar.
+val staleDesktopYamnet = layout.buildDirectory.file("generated/riffResources/models/yamnet-int8.onnx")
+val bundledDesktopYamnet = layout.buildDirectory.file("resources/main/models/yamnet-int8.onnx")
+tasks.processResources {
+    outputs.upToDateWhen { !staleDesktopYamnet.get().asFile.exists() && !bundledDesktopYamnet.get().asFile.exists() }
+    doFirst {
+        for (provider in listOf(staleDesktopYamnet, bundledDesktopYamnet)) {
+            val stale = provider.get().asFile
+            stale.delete()
+            val folder = stale.parentFile
+            if (folder != null && folder.isDirectory && folder.listFiles()?.isEmpty() == true) folder.delete()
+        }
+    }
 }
-tasks.processResources { dependsOn(copyDesktopYamnetModel) }
 
 // Decode + CPU inference only. This never opens a WASAPI endpoint or app window.
 tasks.register<JavaExec>("singBenchmark"){

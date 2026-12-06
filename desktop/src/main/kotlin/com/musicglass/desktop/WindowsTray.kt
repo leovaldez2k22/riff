@@ -22,6 +22,12 @@ internal class WindowsTrayAdapter : TrayAdapter {
     override fun isReady()=icon!=null
     override fun initTray(title:String,listener:TrayListener) {
         if(!isSupported())return
+        // BOOT-04: the launcher vector's JAXP parse and 32 px raster run before the EDT work, so only the tray's AWT
+        // objects are created on the EDT, and a pick-up after the first frame never blocks it with XML parsing.
+        val launcher=runCatching { launcherImage() }.getOrElse { error ->
+            System.err.println("Riff tray icon unavailable: ${error.message}")
+            return
+        }
         edt {
             if(icon!=null)return@edt
             val popup=PopupMenu()
@@ -39,7 +45,7 @@ internal class WindowsTrayAdapter : TrayAdapter {
             item("Mini-player",listener::onOpenMiniPlayer)
             sleep=item("Sleep timer",listener::onSleepTimer)
             popup.addSeparator();item("Quit",listener::onQuit)
-            val value=TrayIcon(launcherImage(),title,if(listener.usesCustomMenu())null else popup).apply {
+            val value=TrayIcon(launcher,title,if(listener.usesCustomMenu())null else popup).apply {
                 isImageAutoSize=true
                 addMouseListener(object:MouseAdapter(){
                     override fun mouseClicked(event:MouseEvent){if(event.button==MouseEvent.BUTTON1)listener.onRestoreWindow()}

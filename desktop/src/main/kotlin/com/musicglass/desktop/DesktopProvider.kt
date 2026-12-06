@@ -5,6 +5,7 @@ import com.metrolist.innertubex.cipher.PlayerConfigRepository
 import com.metrolist.innertubex.cipher.RemotePlayerConfigStore
 import com.metrolist.innertubex.cipher.YouTubeCipherService
 import com.metrolist.innertubex.extraction.*
+import com.metrolist.innertubex.extraction.YtConfigParser
 import com.metrolist.innertubex.models.YouTubeClient
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -18,6 +19,7 @@ import io.ktor.utils.io.jvm.javaio.toInputStream
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import java.io.File
+import java.util.concurrent.CompletableFuture
 
 /** Isolated public or verified Music read session. Feed reads never mutate the account. */
 internal class DesktopProvider(
@@ -76,11 +78,22 @@ internal class DesktopProvider(
     }
     private val store = RemotePlayerConfigStore(client, config)
     private val cipher = YouTubeCipherService(client, store)
-    private val configParser = YtConfigParserImpl(client, tube, store)
+    /** ae64d0ef: the `_tcl` player build is read as the plain one, so a live station does not fail at random. */
+    private val configParser: YtConfigParser = PlainPlayers(YtConfigParserImpl(client, tube, store))
     private val extractor = InnerTubeExtractor(configParser, cipher, tube)
     private fun quality(download:Boolean):AudioQuality{
         val cost=if(download)WindowsNetworkCost.Result(null)else networkCost()
         return policy().checked().quality(cost,download).also{onSelection?.invoke(it,cost,download)}
+    }
+    private data class OpenSelection(val quality:AudioQuality,val metered:Boolean)
+    /**
+     * AUDIO-02: an open resolves the Windows network cost once, not on every 256 KiB fill block. A download's quality
+     * is fixed, so it bypasses the query as `quality(download)` already does.
+     */
+    private fun openSelection(download:Boolean):OpenSelection{
+        val cost=if(download)WindowsNetworkCost.Result(null)else networkCost()
+        val quality=policy().checked().quality(cost,download).also{onSelection?.invoke(it,cost,download)}
+        return OpenSelection(quality,!cost.unmetered)
     }
     suspend fun resolve(videoId:String,download:Boolean=false):ExtractedStream = resolveAtQuality(videoId,quality(download),download)
     /*
@@ -332,10 +345,12 @@ internal class DesktopProvider(
         return checkNotNull(payload){"Provider response is not JSON"}
     }
     suspend fun openAudio(videoId:String,download:Boolean=false):CachedByteSource {
-        val selectedQuality=quality(download)
+        val selection=openSelection(download)
+        val selectedQuality=selection.quality
+        val metered=selection.metered
         val directory = File(DesktopPaths.root, "audio-cache")
         val scopeTag = musicSession?.let { musicScopeFor(it.syncId) } ?: "guest"
-        if(!download)openFromDisk(videoId,selectedQuality,directory,scopeTag)?.let{return it}
+        if(!download)openFromDisk(videoId,selectedQuality,directory,scopeTag,metered)?.let{return it}
         val started=System.nanoTime()
         val stream=lookUp(videoId,selectedQuality,download)
         val resolved=System.nanoTime()
@@ -348,7 +363,7 @@ internal class DesktopProvider(
             })
         } ?: HttpRangeByteSource(java.net.URI(stream.audioUrl), stream.headers, directory, duration,representationKey=representation(stream,selectedQuality),cacheBudgetBytes={policy().checked().cacheSizeBytes},
             cacheKeepFreeBytes=CACHE_KEEP_FREE_BYTES,loadWholeSong=!download,
-            aheadLimitMs={desktopAheadLimitMs(policy().dataSaver,!networkCost().unmetered)},
+            aheadLimitMs={desktopAheadLimitMs(policy().dataSaver,metered)},
             entryTag=CacheEntryTag(scopeTag,videoId,selectedQuality.name),
             refreshLease={
             // Audit W5 (22 November 2026): renewed at the quality it opened with, not one picked again under today's network.
@@ -401,33 +416,66 @@ internal class DesktopProvider(
     private fun streamIndex(directory:File)=DesktopCachedStreamIndex.at(File(directory,"stream-index-v1.tsv"))
     /**
      * Startup speed plan Phase 3 (25 November 2026): a song whose first verified block is on disk opens from disk, before
-     * any network lookup (offline too, when the whole song is there). The address is asked for only when a block is
-     * missing, and must name the same representation; anything else drops the index entry and the song is looked up.
+     * any network lookup (offline too, when the whole song is there). A part-cached song resolves its one address as it
+     * opens (AUDIO-01), so the first missing block does not also wait for that lookup; a whole-cached song starts none.
+     * The address must name the same representation; anything else drops the index entry and the song is looked up.
      */
-    private fun openFromDisk(videoId:String,quality:AudioQuality,directory:File,scopeTag:String):CachedByteSource? {
+    private fun openFromDisk(videoId:String,quality:AudioQuality,directory:File,scopeTag:String,metered:Boolean):CachedByteSource? {
         val index=streamIndex(directory)
         val entry=index.get(scopeTag,videoId,quality.name)?:return null
         val folder=File(directory,"verified-blocks/"+com.musicglass.data.SqliteLibraryRepository.digest(entry.representationKey))
         if(!File(folder,"0.block").isFile){index.remove(scopeTag,videoId,quality.name);return null}
-        val whole=(0..(entry.contentLength-1)/262144).all{File(folder,"$it.block").isFile}
+        // AUDIO-04: one directory listing, not a stat of every block (a two-hour song has 8,192 of them).
+        val whole=cachedStreamWhole(folder,entry.contentLength)
         val started=System.nanoTime()
+        suspend fun renewedLease():MediaLease {
+            val renewed=renewLookup(videoId,quality,false)
+            check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
+            val representation=representation(renewed,quality)
+            if(representation!=entry.representationKey)index.remove(scopeTag,videoId,quality.name)
+            return MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation)
+        }
+        // AUDIO-01: a part-cached song resolves its one lease while it opens, so the first missing block does not also
+        // wait for it. A whole-cached song starts nothing: it plays offline as before.
+        val eager:CompletableFuture<MediaLease>?=if(whole||!lookupScope.isActive)null else CompletableFuture<MediaLease>()
+        val eagerJob=eager?.let{future->
+            lookupScope.launch(Dispatchers.IO){
+                try{future.complete(renewedLease())}
+                catch(cancel:CancellationException){future.cancel(false);throw cancel}
+                catch(error:Exception){future.completeExceptionally(error)}
+            }.also{job->job.invokeOnCompletion{cause->if(cause!=null&&!future.isDone)future.completeExceptionally(cause)}}
+        }
         return try{
             HttpRangeByteSource(null,emptyMap(),directory,entry.durationMs,representationKey=entry.representationKey,cacheBudgetBytes={policy().checked().cacheSizeBytes},
                 cacheKeepFreeBytes=CACHE_KEEP_FREE_BYTES,loadWholeSong=true,
-                aheadLimitMs={desktopAheadLimitMs(policy().dataSaver,!networkCost().unmetered)},
+                aheadLimitMs={desktopAheadLimitMs(policy().dataSaver,metered)},
                 entryTag=CacheEntryTag(scopeTag,videoId,quality.name),
-                refreshLease={
-                    val renewed=runBlocking{renewLookup(videoId,quality,false)}
-                    check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
-                    val representation=representation(renewed,quality)
-                    if(representation!=entry.representationKey)index.remove(scopeTag,videoId,quality.name)
-                    MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation)
-                }).also{source->
+                refreshLease={runBlocking{renewedLease()}},
+                eagerLease=eager,
+                cancelEagerLease={eagerJob?.cancel();eager?.cancel(true)}).also{source->
                 if(source.length()!=entry.contentLength){source.close();throw java.io.IOException("Cached representation size changed")}
                 source.loudnessDb=entry.loudnessDb
                 source.startupTiming=StartupTiming(if(whole)"cache_whole" else "cache_start",0,elapsedMs(started))
             }
-        }catch(c:CancellationException){throw c}catch(_:Exception){index.remove(scopeTag,videoId,quality.name);null}
+        }catch(c:CancellationException){eagerJob?.cancel();eager?.cancel(true);throw c}catch(_:Exception){eagerJob?.cancel();eager?.cancel(true);index.remove(scopeTag,videoId,quality.name);null}
+    }
+    /**
+     * AUDIO-04: whether every block of [contentLength] is on disk, in one directory enumeration (at most 8,192 names)
+     * instead of one stat per block. The names are the folder's own `N.block` files; a stray or missing index leaves
+     * its slot false.
+     */
+    internal fun cachedStreamWhole(folder:File,contentLength:Long):Boolean {
+        if(contentLength<=0)return false
+        val blocks=(contentLength-1)/262144+1
+        if(blocks>MAX_STREAM_BLOCKS)return false
+        val seen=BooleanArray(blocks.toInt())
+        val names=folder.list()?:return false
+        for(name in names){
+            if(!name.endsWith(".block"))continue
+            val index=name.substring(0,name.length-6).toIntOrNull()?:continue
+            if(index in seen.indices)seen[index]=true
+        }
+        return seen.all{it}
     }
     internal fun representation(stream:ExtractedStream,quality:AudioQuality):String? {
         val uri=java.net.URI(stream.audioUrl)

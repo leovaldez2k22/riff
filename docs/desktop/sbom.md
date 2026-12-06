@@ -330,3 +330,22 @@ Zero new external libraries, native binaries, or network hosts were added across
 - **Automix overhaul (Tasks 13.1–13.5)**: reuses the existing bundled ONNX Runtime 1.31.1, beat model, Spleeter 2-stems model, and `DesktopDualDeckMixer`.
 - **Cache reduction (Task 13.6)**: pure Kotlin over existing `PersistentAudioBlocks`, `ArtworkRepository`, `WindowsNetworkCost`, and Compose UI.
 - **M1 texts, M3 desktop bug fixes, D32–D37 (Tasks 13.7–13.15)**: pure Kotlin + SQLite schema 18 (`17.sqm`, built-in FTS5 `trigram` tokenizer in Xerial SQLite JDBC 3.51.3.0).
+
+## YAMNet removal — G5a (i), `NEW-01` (7 December 2026)
+
+Owner decision **G5a = (i)**: Google Research YAMNet int8 (`models/yamnet-int8.onnx`, 4,981,238 bytes = 4.75 MiB,
+Apache-2.0) leaves the desktop distribution. The model had zero production callers — `automix/SongEmbedding.kt`
+keeps the `DesktopYamnetRunner`, `yamnetMoodTags` and `SongEmbeddingStore` code, but nothing in the running app loaded
+the model — and the image never carried YAMNet's Apache-2.0 notice, which was the shipped-compliance gap recorded as
+`NEW-01` (`AUDIO-16`). Changes:
+
+- `copyDesktopYamnetModel` and its `processResources` dependency are gone from `desktop/build.gradle.kts`;
+  `processResources` deletes any copy the retired task left in `build/generated/riffResources`, and
+  `createDistributable` fails if `models/yamnet-int8.onnx` reaches `desktop-*.jar`. The release image loses 4.75 MiB
+  and ships no Apache-2.0 model without its notice.
+- `Phase15WaveETest` no longer requires the model: the real ONNX inference runs when the owner-approved Android
+  asset is available as a local test fixture (or an older build's processed copy is still on the classpath), and the
+  AudioSet mood-tag mapping and the nearest-neighbour store run unconditionally.
+- No runtime library, host, download or provider field changed. "Sounds like this" and Calm sleep keep working from
+  `SongEmbeddingStore` entries; nothing generates YAMNet embeddings until `AUDIO-16` gives the model a production
+  caller with its licence file and NOTICE entry.

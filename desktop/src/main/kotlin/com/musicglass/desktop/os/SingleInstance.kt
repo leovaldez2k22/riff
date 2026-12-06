@@ -104,17 +104,51 @@ internal class SingleInstance private constructor(
             // DESK-OS-01: drop what cannot be opened instead of failing to start.
             val message=encode(forwardable(values))
             val hash=MessageDigest.getInstance("SHA-256").digest(directory.canonicalPath.lowercase().toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
-            val deadline=System.nanoTime()+10_000_000_000L
-            while(System.nanoTime()<deadline) {
-                val result=LongByReference();val status=api.rw_instance_acquire(WString(hash),result)
-                check(status>=0) { "Single-instance acquisition failed: ${status.toUInt().toString(16)}" }
-                if(status==0)return SingleInstance(result.value)
-                val sent=api.rw_instance_forward(WString(hash),message,message.size)
-                if(sent==1)return null
-                check(sent>=0) { "The primary rejected the forwarded launch" }
-                Thread.sleep(10)
+            return when(val primary=awaitPrimaryInstance(hash,message,
+                acquire={ scope,result -> api.rw_instance_acquire(scope,result) },
+                forward={ scope,bytes,size -> api.rw_instance_forward(scope,bytes,size) })) {
+                is PrimaryInstance.Acquired -> SingleInstance(primary.handle)
+                PrimaryInstance.Forwarded -> null
             }
-            error("The existing Riff process did not acknowledge the launch")
         }
     }
+}
+
+/** BOOT-07: the wait ended with the primary still not answering, so a second launch can say what happened. */
+internal class SingleInstanceTimeout(message:String):IllegalStateException(message)
+
+/** What waiting for the primary decided. */
+internal sealed interface PrimaryInstance {
+    /** This process is the primary; [handle] is its OS mutex. */
+    class Acquired(val handle:Long):PrimaryInstance
+    /** The primary acknowledged the forwarded launch, so this process shows nothing. */
+    data object Forwarded:PrimaryInstance
+}
+
+/**
+ * BOOT-07: polls for the primary and forwards this launch once, exactly as the Windows API expects. The API calls and
+ * the clock are parameters so a test can drive an unresponsive primary without the native library.
+ */
+internal fun awaitPrimaryInstance(
+    hash:String,
+    message:ByteArray,
+    acquire:(WString,LongByReference)->Int,
+    forward:(WString,ByteArray,Int)->Int,
+    sleep:(Long)->Unit={ Thread.sleep(it) },
+    clock:()->Long=System::nanoTime,
+    timeoutNanos:Long=10_000_000_000L,
+):PrimaryInstance {
+    val scopeName=WString(hash)
+    val result=LongByReference()
+    val deadline=clock()+timeoutNanos
+    while(clock()<deadline) {
+        result.value=0L;val status=acquire(scopeName,result)
+        check(status>=0) { "Single-instance acquisition failed: ${status.toUInt().toString(16)}" }
+        if(status==0)return PrimaryInstance.Acquired(result.value)
+        val sent=forward(scopeName,message,message.size)
+        if(sent==1)return PrimaryInstance.Forwarded
+        check(sent>=0) { "The primary rejected the forwarded launch" }
+        sleep(10)
+    }
+    throw SingleInstanceTimeout("The existing Riff process did not acknowledge the launch within ${timeoutNanos/1_000_000} ms")
 }
