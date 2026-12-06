@@ -75,17 +75,19 @@ import java.time.LocalTime
                 scaleX = grown; scaleY = grown; translationX = (bounds.center.x - window.center.x) * p; translationY = (bounds.center.y - window.center.y) * p
             }
         }) {
+            // Snapshot floors and failed during composition so LazyColumn's interval list cannot shift mid-measure.
+            val shownFloors = floors; val shownFailed = directory.failed
             LazyColumn(Modifier.fillMaxSize().onGloballyPositioned { rooms.building = it }.testTag("radio_list"), state = list) {
                 item(key = "sky", contentType = "sky") { RadioSkyTop(sky, when { stations.isNotEmpty() -> quantity(R.plurals.stations_on_air, stations.size); directory.busy -> string(R.string.looking_for_stations); else -> string(R.string.nothing_on_air) }, status) }
-                stickyHeader(key = "chips", contentType = "chips") { FloorChips(floors.map { it.name }, list, header, wall, status) { index -> scope.launch { if (motion.reduced) list.scrollToItem(FIRST_FLOOR + index, -header + 1) else list.animateScrollToItem(FIRST_FLOOR + index, -header + 1) } } }
-                if (floors.isEmpty()) item(key = "state", contentType = "state") { Box(Modifier.fillMaxWidth().radioWall(wall, true).padding(horizontal = RiffRadio.edge, vertical = RiffSpace.section)) {
-                    if (directory.failed) ContentProblem(string(R.string.no_live_stations_could_be_reached_try), onRetry = { scope.launch { directory.load(force = true) } })
+                stickyHeader(key = "chips", contentType = "chips") { FloorChips(shownFloors.map { it.name }, list, header, wall, status) { index -> scope.launch { if (motion.reduced) list.scrollToItem(FIRST_FLOOR + index, -header + 1) else list.animateScrollToItem(FIRST_FLOOR + index, -header + 1) } } }
+                if (shownFloors.isEmpty()) item(key = "state", contentType = "state") { Box(Modifier.fillMaxWidth().radioWall(wall, true).padding(horizontal = RiffRadio.edge, vertical = RiffSpace.section)) {
+                    if (shownFailed) ContentProblem(string(R.string.no_live_stations_could_be_reached_try), onRetry = { scope.launch { directory.load(force = true) } })
                     else DarkFloors(wall)
                 } }
-                floors.forEachIndexed { index, floor -> item(key = "floor:" + floor.name, contentType = "floor") {
+                shownFloors.forEachIndexed { index, floor -> item(key = "floor:" + floor.name, contentType = "floor") {
                     RadioFloorView(floor, index, floor.name == yours, wall, playingId, lights, rooms, ::open) { dark ->
                         onNotice(string(R.string.x_is_off_air, dark.name)); uiHaptic() } } }
-                if (floors.isNotEmpty() || directory.failed) item(key = "shop", contentType = "shop") { RadioShop(wall, bottom) { uiHaptic(); model.searchQuery = LIVE_SEARCH; model.searchFilter = "All"; model.select("Search") } }
+                if (shownFloors.isNotEmpty() || shownFailed) item(key = "shop", contentType = "shop") { RadioShop(wall, bottom) { uiHaptic(); model.searchQuery = LIVE_SEARCH; model.searchFilter = "All"; model.select("Search") } }
             }
         }
     }

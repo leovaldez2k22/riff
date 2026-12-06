@@ -1424,7 +1424,7 @@
     <string name="wifi_sync_laptop_plays">Playing there: %1$s · %2$s</string>
     <string name="wifi_sync_forget_title">Forget %1$s?</string>
     <string name="wifi_sync_forget_detail">This phone stops connecting to it. To connect again, pair again with a new code.</string>
-    <string name="wifi_sync_unreachable">The laptop did not answer. Check that Riff is open there and both are on the same Wi-Fi.</string>
+    <string name="wifi_sync_unreachable">The laptop did not answer. Check that Riff is open on the same Wi-Fi, or try your phone\'s hotspot.</string>
     <string name="wifi_sync_wrong_code">That code is not the one the laptop shows. Try again.</string>
     <string name="wifi_sync_not_pairing">The laptop is not showing a code. Start pairing on the laptop first.</string>
     <string name="wifi_sync_too_many_tries">Too many wrong codes. The laptop now shows a new one.</string>
