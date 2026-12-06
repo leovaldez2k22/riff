@@ -11,6 +11,7 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,6 +36,25 @@ import kotlin.math.sin
 
 internal const val LIVING_BACKDROP_FRAME_MS = 33L
 internal const val LIVING_BACKDROP_ALPHA = .92f
+/** How long the wash takes to travel from the last cover's palette to the new one (the artwork palette's fade, 520 ms). */
+internal const val LIVING_ANCHOR_FADE_MS = 520L
+
+/**
+ * Eases [from] toward [to] into [out], per channel. Used while the wash changes cover so the palette never jumps;
+ * allocation-free, so it can run on every frame of the transition.
+ */
+internal fun mixLivingAnchors(from: IntArray, to: IntArray, t: Float, out: IntArray) {
+    val p = t.coerceIn(0f, 1f)
+    val eased = p * p * (3f - 2f * p)
+    for (i in 0 until 4) {
+        fun channel(shift: Int): Int {
+            val a = (from[i] shr shift) and 0xFF
+            val b = (to[i] shr shift) and 0xFF
+            return (a + (b - a) * eased + .5f).toInt().coerceIn(0, 255)
+        }
+        out[i] = (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+}
 
 /**
  * Extracts 4 distinct ARGB anchor colours from the [grid] × [grid] [deck] mesh (already [deckTone]-adjusted).
@@ -130,6 +150,13 @@ internal class LivingBackdropState(
     internal var shaderRenderer: Any? = null
     internal val lissajous = LissajousBackdropPainter()
 
+    // The wash's palette travels between covers instead of switching on the frame the new backdrop arrives.
+    private val anchorsFrom = IntArray(4)
+    private val anchorsTo = IntArray(4)
+    private val anchorsNow = IntArray(4)
+    private var anchorsStartMs = 0L
+    private var anchorsReady = false
+
     fun visibility(): Float {
         if (!enabledProvider() || reducedProvider() || powerSaveProvider()) return 0f
         // Stay gently alive in the lower deck even when an animated cover plays in the top half.
@@ -138,6 +165,37 @@ internal class LivingBackdropState(
     }
 
     fun pulse(): Float = pulseProvider().coerceIn(0f, 1f)
+
+    fun hasAnchors(): Boolean = anchorsReady
+
+    /** The four colours the wash is drawn with now: the last cover's palette, easing into the new one. */
+    fun anchors(nowMs: Long = SystemClock.uptimeMillis()): IntArray {
+        if (!anchorsReady) return anchorsNow
+        val elapsed = nowMs - anchorsStartMs
+        if (elapsed >= LIVING_ANCHOR_FADE_MS) return anchorsTo
+        mixLivingAnchors(anchorsFrom, anchorsTo, elapsed / LIVING_ANCHOR_FADE_MS.toFloat(), anchorsNow)
+        return anchorsNow
+    }
+
+    /**
+     * Points the wash at the cover that has just arrived. The first palette is taken at once; later ones ease from
+     * wherever the current transition is, so a quick skip past several covers never jumps back through old colours.
+     */
+    fun setTargetAnchors(target: IntArray?) {
+        if (target == null || target.size < 4) return
+        val now = SystemClock.uptimeMillis()
+        if (!anchorsReady) {
+            target.copyInto(anchorsFrom)
+            target.copyInto(anchorsTo)
+            anchorsStartMs = now
+            anchorsReady = true
+            return
+        }
+        if (target.contentEquals(anchorsTo)) return
+        anchors(now).copyInto(anchorsFrom)
+        target.copyInto(anchorsTo)
+        anchorsStartMs = now
+    }
 }
 
 @Composable
@@ -223,11 +281,16 @@ internal fun rememberLivingBackdropState(
     return state
 }
 
-/** Draws the living colour mesh over [PlayerBackdropImages.mesh] and underneath [PlayerBackdropImages.blurred] & scrims. */
-internal fun DrawScope.drawLivingBackdrop(anchors: IntArray, state: LivingBackdropState, alpha: Float) {
-    if (anchors.size < 4 || alpha <= 0.001f) return
+/**
+ * Draws the living colour mesh over [PlayerBackdropImages.mesh] and underneath the blurred cover's scrims. Called
+ * once per frame: the palette in [LivingBackdropState] is the one animated transition shared by both covers, so the
+ * outgoing and incoming backdrops can never paint two differently-timed washes over each other.
+ */
+internal fun DrawScope.drawLivingBackdrop(state: LivingBackdropState, alpha: Float) {
+    if (!state.hasAnchors() || alpha <= 0.001f) return
     val vis = state.visibility() * alpha * LIVING_BACKDROP_ALPHA
     if (vis <= 0.001f) return
+    val anchors = state.anchors()
     val phase = state.phase.floatValue
     val pulse = state.pulse()
     val canvas = drawContext.canvas.nativeCanvas

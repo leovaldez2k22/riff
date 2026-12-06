@@ -21,15 +21,15 @@ class LivingBackdropTest {
     @Test fun preferencesHaveExpectedDefaultsAndExportOnlyLivingBackdrop() {
         context.getSharedPreferences("accessibility_display", Context.MODE_PRIVATE).edit().clear().commit()
         val settings = AccessibilitySettings(context)
-        assertFalse("Living backdrop defaults off", settings.livingBackdrop)
+        assertTrue("Living backdrop defaults on", settings.livingBackdrop)
         assertTrue("Animated covers defaults on", settings.animatedCovers)
         assertFalse("Wi-Fi only defaults off", settings.animatedCoversWifiOnly)
 
-        settings.updateLivingBackdrop(true)
+        settings.updateLivingBackdrop(false)
         settings.updateAnimatedCovers(false)
         settings.updateAnimatedCoversWifiOnly(true)
         val reloaded = AccessibilitySettings(context)
-        assertTrue(reloaded.livingBackdrop)
+        assertFalse(reloaded.livingBackdrop)
         assertFalse(reloaded.animatedCovers)
         assertTrue(reloaded.animatedCoversWifiOnly)
 
@@ -74,6 +74,29 @@ class LivingBackdropTest {
         assertFalse("Dragging", livingBackdropShouldRun(true, false, false, true, true, false, 0f))
         assertFalse("Queue open", livingBackdropShouldRun(true, false, false, true, false, true, 0f))
         assertTrue("Lower deck stays alive while animated cover plays on top", livingBackdropShouldRun(true, false, false, true, false, false, 0.995f))
+    }
+
+    @Test fun livingPaletteEasesBetweenCoversAndDoesNotJumpBack() {
+        val first = intArrayOf(0xFFE02020.toInt(), 0xFF20E020.toInt(), 0xFF2020E0.toInt(), 0xFFE0E020.toInt())
+        val second = intArrayOf(0xFF402020.toInt(), 0xFF204020.toInt(), 0xFF202040.toInt(), 0xFF404020.toInt())
+        val out = IntArray(4)
+        mixLivingAnchors(first, second, 0f, out)
+        assertArrayEquals(first, out)
+        mixLivingAnchors(first, second, 1f, out)
+        assertArrayEquals(second, out)
+        mixLivingAnchors(first, second, .5f, out)
+        assertNotEquals(first[0], out[0]); assertNotEquals(second[0], out[0])
+
+        val state = LivingBackdropState({ true }, { false }, { false }, { 0f }, { 0f })
+        assertFalse(state.hasAnchors())
+        state.setTargetAnchors(first)
+        assertTrue(state.hasAnchors())
+        assertArrayEquals(first, state.anchors())
+        state.setTargetAnchors(second)
+        // The fade starts where the previous palette was, so a skip never flashes the old colours first.
+        assertEquals(first[0], state.anchors()[0])
+        val afterFade = state.anchors(android.os.SystemClock.uptimeMillis() + LIVING_ANCHOR_FADE_MS + 1)
+        assertArrayEquals(second, afterFade)
     }
 
     @Test fun lissajousPainterDrawsWithoutErrorAcrossFrames() {
