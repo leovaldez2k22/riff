@@ -3,7 +3,7 @@
   "cards": [
     {
       "title": "Pages made of covers",
-      "body": "Home, Library, Search and artist pages are new. Each page takes its colour from the cover in front, and your library is a field of covers you can drag.",
+      "body": "Home, Library, Search and artist pages are new, with a draggable field of covers in Library, animated covers, and a living player background.",
       "action": ""
     },
     {
