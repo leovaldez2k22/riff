@@ -8,7 +8,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** R4.18: loads the retained Encore summary and shows the calm page. */
+/**
+ * 0.50.0 Phase 8 (T7.4): loads the retained Encore summary and shows the interactive heap page. The weekly goal is
+ * Encore's own setting and lives with this page's visit; the genre lookup's progress is the owner's Privacy setting
+ * reported back, never changed from here.
+ */
 @Composable internal fun EncoreStage(state:EncoreScreenState,source:EncoreDataSource,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     val today=LocalDate.now()
     val first=EncorePeriod.firstDayOfWeek()
@@ -17,6 +21,7 @@ import kotlinx.coroutines.withContext
     var historyStart by remember { mutableStateOf<LocalDate?>(null) }
     var summary by remember { mutableStateOf<EncoreSummary?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var goalHours by remember { mutableIntStateOf(0) }
     val period=remember(range,anchor,historyStart){EncorePeriod.containing(range,anchor,first,historyStart)}
     LaunchedEffect(source,period,state.initialized,state.historyPrivacy){
         summary=null;error=null
@@ -26,6 +31,15 @@ import kotlinx.coroutines.withContext
     }
     val window=LocalDesktopWindow.current
     val scope=rememberCoroutineScope()
+    val genreState by source.genreLookupState.collectAsState()
+    val genreProgress=when(val status=genreState){
+        GenreLookupState.Idle->"Genres will be checked in the background."
+        GenreLookupState.Off->"No eligible artists to look up."
+        GenreLookupState.WaitingForUnmetered->"Genre lookup waits for an unmetered connection."
+        is GenreLookupState.Updating->"MusicBrainz: ${status.checked} of ${status.total} checked."
+        is GenreLookupState.Ready->"Cached MusicBrainz genres · ${status.tagged} tagged, ${status.ambiguous} ambiguous."
+        is GenreLookupState.Failed->status.message
+    }
     if(error!=null)RiffText(error!!,color=RiffColors.muted,modifier=modifier)
     val prior=period.previous()?.takeIf{historyStart?.let{start->it.end.isAfter(start)}==true}
     EncorePage(summary=summary,range=range,onRange={range=it;anchor=today},
@@ -41,12 +55,14 @@ import kotlinx.coroutines.withContext
             }
         },modifier=modifier,
         onOpenHome={dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home))},
-        // Encore markup, change 4: a song plays, an artist or album opens.
+        // A song plays; an artist or album opens.
         onOpenItem={item->when(item.kind){
             EncoreKind.SONG->scope.launch{source.encoreTrack(item.key)?.let{dispatch(DesktopCommand.PlayTrack(it))}}
             EncoreKind.ARTIST->dispatch(if(item.key.startsWith("id:"))DesktopCommand.BrowseProvider(item.key.removePrefix("id:"))
                 else DesktopCommand.OpenArtistDetail("artist:${item.title}"))
             EncoreKind.ALBUM->dispatch(DesktopCommand.OpenAlbumDetail("album:${item.title}:${item.subtitle}"))
             else->Unit
-        }})
+        }},
+        goalHours=goalHours,onGoalHours={goalHours=it},
+        genresOn=state.historyPrivacy.genreLookup,genreProgress=genreProgress)
 }

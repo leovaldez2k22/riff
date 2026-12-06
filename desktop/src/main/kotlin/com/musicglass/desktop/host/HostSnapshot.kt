@@ -47,6 +47,11 @@ internal sealed interface DesktopCommand {
     /** T5.2: animated covers and their Wi-Fi-only policy; deliberately excluded from every portable backup. */
     data class SetAnimatedCovers(val enabled:Boolean):DesktopCommand
     data class SetAnimatedCoversWifiOnly(val enabled:Boolean):DesktopCommand
+    /** T7.1: `Your rooms` on the Radio Building, kept by [com.musicglass.data.RadioRoomRepository]. */
+    data class KeepRadioRoom(val station:RadioStation):DesktopCommand
+    data class RemoveRadioRoom(val handle:String):DesktopCommand
+    /** T7.3: the video quality cap; a visible picture flushes its buffered frames at once. */
+    data class SetVideoQuality(val quality:String):DesktopCommand
     data class SetRoute(val route: WorkspaceRoute) : Shell
     data class SetRemoteTarget(val peerId: String?) : Shell
     data class OpenRemotePlayer(val peerId: String, val panel: PlayerPanel = PlayerPanel.Controls) : Shell
@@ -267,6 +272,12 @@ internal data class HostSnapshot(
     /** T5.2 (`G1=A1`, `G3`): looping covers; excluded from portable backup by construction. */
     val animatedCovers: Boolean = true,
     val animatedCoversWifiOnly: Boolean = false,
+    /** T7.3: the video quality cap shown in Settings → Downloads & data; 1080p as on the phone. */
+    val videoQuality: String = "1080p",
+    /** T7.1: the Radio Building's `Your rooms`, for the signed-in account and local scope. */
+    val radioRooms: List<RadioRoomRecord> = emptyList(),
+    /** T7.2: episode resume checkpoints, the last heard first (see `EpisodeProgressRepository`). */
+    val episodeProgress: List<EpisodeProgressRecord> = emptyList(),
     val scrobbling:ScrobblingState=ScrobblingState(),
     val accountState:AccountState=AccountState.SignedOut,
     val accountToken:AccountToken?=null,

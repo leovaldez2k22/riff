@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlin.math.roundToLong
 
 /**
  * Feature 12, sections 12.2 and 12.6: what the Encore page shows, read from the daily totals EncoreStore.kt keeps
@@ -83,6 +84,77 @@ enum class EncorePersonality { NightOwl, EarlyBird, Loyal, Explorer }
 
 enum class EncoreMilestone { Hours10, Hours100, Hours1000, Play1000, Streak30, Artists100 }
 
+/** A lifetime mark's kind and the marks it is struck at. The order is the page's order. */
+enum class CoinKind(val marks: List<Int>) { Hours(listOf(10, 100, 1000)), Plays(listOf(100, 1000, 10_000)), Artists(listOf(10, 100)), Days(listOf(3, 7, 30)) }
+
+/** One lifetime milestone: [reached] when the mark has been passed, [value] how far the level stands. */
+data class EncoreCoin(val kind: CoinKind, val mark: Int, val reached: Boolean, val value: Int) {
+    val progress: Float get() = if (mark <= 0) 1f else (value.toFloat() / mark).coerceIn(0f, 1f)
+}
+
+/**
+ * The lifetime coins (0.50.0 Phase 8): every mark already reached, then the next mark of each kind, the nearest first.
+ * The marks the owner named: 100 and 10,000 plays, 10 artists, and 3- and 7-day streaks (with hours beside them).
+ */
+fun encoreCoins(listenedMs: Long, plays: Int, artists: Int, streakDays: Int): List<EncoreCoin> {
+    fun value(kind: CoinKind) = when (kind) {
+        CoinKind.Hours -> (listenedMs / 3_600_000L).toInt()
+        CoinKind.Plays -> plays
+        CoinKind.Artists -> artists
+        CoinKind.Days -> streakDays
+    }
+    val reached = CoinKind.entries.flatMap { kind ->
+        val mine = value(kind)
+        kind.marks.filter { mine >= it }.map { EncoreCoin(kind, it, true, mine) }
+    }.sortedWith(compareByDescending<EncoreCoin> { it.mark }.thenBy { it.kind.ordinal })
+    val next = CoinKind.entries.mapNotNull { kind ->
+        val mine = value(kind)
+        kind.marks.firstOrNull { mine < it }?.let { EncoreCoin(kind, it, false, mine) }
+    }.sortedByDescending { it.progress }
+    return reached + next
+}
+
+/** The kinds the page can switch between, in the phone's order; genres only when the optional lookup found some. */
+fun encoreKinds(summary: EncoreSummary): List<String> =
+    listOf(EncoreKind.SONG, EncoreKind.ALBUM, EncoreKind.ARTIST, ENCORE_GENRE_KIND).filter { summary.top(it).isNotEmpty() }
+
+/** How many of one kind the period holds. */
+fun encoreKindCount(summary: EncoreSummary, kind: String): Int = when (kind) {
+    EncoreKind.SONG -> summary.songs
+    EncoreKind.ALBUM -> summary.albums
+    EncoreKind.ARTIST -> summary.artists
+    else -> summary.top(ENCORE_GENRE_KIND).size
+}
+
+/** The switch's word: "Songs", "Albums", "Artists", "Genres". */
+fun encoreKindLabel(kind: String): String = when (kind) {
+    EncoreKind.SONG -> "Songs"
+    EncoreKind.ALBUM -> "Albums"
+    EncoreKind.ARTIST -> "Artists"
+    else -> "Genres"
+}
+
+/** The share of [period] that has elapsed at [now], 0 to 1. */
+fun encoreElapsedFraction(period: EncorePeriod, now: Long, zone: ZoneId): Double {
+    val start = period.start.atStartOfDay(zone).toInstant().toEpochMilli()
+    val end = period.end.atStartOfDay(zone).toInstant().toEpochMilli()
+    if (end <= start || now <= start) return 0.0
+    return ((now - start).toDouble() / (end - start)).coerceIn(0.0, 1.0)
+}
+
+/**
+ * The instant in [previous] at the same elapsed share of its length as [now] is into [period]: the comparative cutoff
+ * ("by now last week"). Null when [period] has not begun or either period is empty.
+ */
+fun encoreComparativeCutoff(period: EncorePeriod, previous: EncorePeriod, now: Long, zone: ZoneId): Long? {
+    val start = period.start.atStartOfDay(zone).toInstant().toEpochMilli()
+    if (now < start) return null
+    val previousStart = previous.start.atStartOfDay(zone).toInstant().toEpochMilli()
+    val previousEnd = previous.end.atStartOfDay(zone).toInstant().toEpochMilli()
+    if (previousEnd <= previousStart) return null
+    return previousStart + ((previousEnd - previousStart) * encoreElapsedFraction(period, now, zone)).roundToLong()
+}
+
 enum class EncoreSort { Minutes, Plays }
 
 data class EncoreSummary(
@@ -103,7 +175,21 @@ data class EncoreSummary(
     val goldenHour: Int?,
     val personality: EncorePersonality?,
     val milestones: List<EncoreMilestone>,
-    val historyStart: LocalDate?) {
+    val historyStart: LocalDate?,
+    /** The period before, up to the same elapsed share, while this one still runs; otherwise the same as [previousListenedMs]. */
+    val previousSoFarMs: Long? = previousListenedMs,
+    /** True while the period still runs. */
+    val running: Boolean = false,
+    /** Lifetime totals at the period's end: the levels the coins below are struck against. */
+    val lifetimeListenedMs: Long = listenedMs,
+    val lifetimePlays: Int = plays,
+    val lifetimeArtists: Int = artists,
+    /** Every lifetime mark reached, then the next of each kind. */
+    val coins: List<EncoreCoin> = encoreCoins(lifetimeListenedMs, lifetimePlays, lifetimeArtists, habits.streakDays),
+    /** The cover each calendar day was played most from; empty when the page has no calendar. */
+    val calendarCovers: Map<LocalDate, EncoreItem> = emptyMap(),
+    /** What was played a year ago today, most played first. */
+    val onThisDay: List<EncoreItem> = emptyList()) {
     val empty get() = plays == 0 && listenedMs == 0L
     fun top(kind: String, sort: EncoreSort = EncoreSort.Minutes) = tops[sort]?.get(kind).orEmpty()
 }
@@ -295,9 +381,54 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         }
     }
     /** Android's missing-time rule: wait six hours; never turn an estimate into recorded milliseconds. */
-    private fun importedEstimate(scopes:List<String>,period:EncorePeriod,now:Long):Long {
+    private fun importedEstimate(scopes:List<String>,period:EncorePeriod,now:Long,before:Long?=null):Long {
         val (from,to)=range(period)
-        return db.read("SELECT COALESCE(SUM(min(COALESCE(h.import_duration_ms,180000),180000)),0) FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE ${scopes.joinToString(",","h.scope IN (",")"){"?"}} AND h.estimated=1 AND h.listened_ms=0 AND t.is_episode=0 AND h.started_ms>=? AND h.started_ms<? AND h.started_ms<?",(scopes+from.toString()+to.toString()+(now-6*3_600_000L).toString()).toTypedArray()){it.moveToFirst();it.getLong(0)}
+        val cap=minOf(now-6*3_600_000L,before?:Long.MAX_VALUE)
+        return db.read("SELECT COALESCE(SUM(min(COALESCE(h.import_duration_ms,180000),180000)),0) FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE ${scopes.joinToString(",","h.scope IN (",")"){"?"}} AND h.estimated=1 AND h.listened_ms=0 AND t.is_episode=0 AND h.started_ms>=? AND h.started_ms<? AND h.started_ms<?",(scopes+from.toString()+to.toString()+cap.toString()).toTypedArray()){it.moveToFirst();it.getLong(0)}
+    }
+
+    /**
+     * What was listened in [previous] up to the point [period] has reached: the same elapsed share of the prior period
+     * (by now last week), counting complete days plus the elapsed minutes of the cutoff day. Null when [period] is not
+     * running, so a finished period keeps its whole prior period as the comparison.
+     */
+    fun soFar(scopes: List<String>, period: EncorePeriod, previous: EncorePeriod, now: Long): Long? {
+        if (period.range == EncoreRange.All) return null
+        val zone = zone()
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        if (!period.contains(today)) return null
+        val cutoff = encoreComparativeCutoff(period, previous, now, zone) ?: return null
+        val previousEnd = range(previous).second
+        if (cutoff >= previousEnd) return totals(scopes, previous).second + importedEstimate(scopes, previous, now)
+        val cutoffTime = Instant.ofEpochMilli(cutoff).atZone(zone)
+        val cutoffDay = cutoffTime.toLocalDate()
+        val whole = if (cutoffDay.isAfter(previous.start)) totals(scopes, previous.copy(end = cutoffDay)).second else 0L
+        val part = hourly(scopes, previous.copy(start = cutoffDay, end = cutoffDay.plusDays(1))).sumOf { (_, hour, ms) ->
+            when {
+                hour < cutoffTime.hour -> ms
+                hour == cutoffTime.hour -> ms * cutoffTime.minute / 60
+                else -> 0L
+            }
+        }
+        return whole + part + importedEstimate(scopes, previous, now, cutoff)
+    }
+
+    /**
+     * The cover each of the last 112 days was played most from (song or album). A bounded index range, so a lifetime
+     * calendar never scans every daily row: the page's calendar shows covers, not only heat.
+     */
+    private fun calendarCovers(scopes: List<String>, last: LocalDate): Map<LocalDate, EncoreItem> {
+        val first = last.minusDays(111)
+        return db.read("SELECT day,kind,key,title,subtitle,artwork,plays,ms,MAX(ms*1000+plays*2+(kind='album')) FROM (" +
+            "SELECT day,kind,key,MAX(title) AS title,MAX(subtitle) AS subtitle,MAX(artwork) AS artwork,SUM(plays) AS plays,SUM(listened_ms) AS ms FROM encore_daily " +
+            "WHERE ${scopeIn(scopes)} AND kind IN ('song','album') AND day>=? AND day<? GROUP BY day,kind,key) GROUP BY day",
+            (scopes + first.toString() + last.plusDays(1).toString()).toTypedArray()) { cursor ->
+            buildMap {
+                while (cursor.moveToNext()) put(LocalDate.parse(cursor.getString(0)),
+                    EncoreItem(cursor.getString(1), cursor.getString(2), cursor.getString(3), cursor.getString(4),
+                        if (cursor.isNull(5)) null else cursor.getString(5), cursor.getInt(6), cursor.getLong(7)))
+            }
+        }
     }
     // HOST-02: repeated 2 s polls while Encore is open reuse the last summary until history/Encore or the day changes.
     private data class SummaryKey(val scopes:List<String>,val period:EncorePeriod,val nowBucket:Long,val firstDay:DayOfWeek,val zone:String)
@@ -351,9 +482,19 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         val before=if(all)Lifetime(0,0,0)else lifetime(scopes,period.start)
         val after=if(all)Lifetime(recorded,plays,counts[EncoreKind.ARTIST]?:0)else lifetime(scopes,period.end)
         val estimate=importedEstimate(scopes,period,now)
+        val today=Instant.ofEpochMilli(now).atZone(zone()).toLocalDate()
+        val running=period.range!=EncoreRange.All&&period.contains(today)
+        val previousSoFar=previous?.let{soFar(scopes,period,it,now)?:previousMs}
+        // The bounded cover calendar belongs to the calendar ranges; "On this day" follows every live page. A lifetime
+        // page keeps its existing load path untouched (the <300 ms acceptance is measured on exactly that All-time read).
+        val withCalendar=period.range==EncoreRange.Month||period.range==EncoreRange.Year
+        val covers=if(withCalendar)calendarCovers(scopes,minOf(period.end.minusDays(1),today))else emptyMap()
+        val playedThisDay=if(period.range!=EncoreRange.All)onThisDay(scopes,today)else emptyList()
         EncoreSummary(period,recorded+estimate,estimate>0,plays,counts[EncoreKind.SONG]?:0,counts[EncoreKind.ARTIST]?:0,counts[EncoreKind.ALBUM]?:0,previousMs,
             bars(period,daily,hourly),hours,weekHours,tops,habits,if(period.range==EncoreRange.Day||period.range==EncoreRange.Week)emptyMap()else daily,
-            hours.withIndex().filter{it.value>0}.maxByOrNull{it.value}?.index,encorePersonality(hours,discovery,topArtistShare),encoreMilestones(before,after,streak),historyStart)
+            hours.withIndex().filter{it.value>0}.maxByOrNull{it.value}?.index,encorePersonality(hours,discovery,topArtistShare),encoreMilestones(before,after,streak),historyStart,
+            previousSoFarMs=previousSoFar,running=running,lifetimeListenedMs=after.listenedMs,lifetimePlays=after.plays,lifetimeArtists=after.artists,
+            coins=encoreCoins(after.listenedMs,after.plays,after.artists,streak),calendarCovers=covers,onThisDay=playedThisDay)
     }
 
     /** Genres from the artists' time, each artist's split across its top two genres; null when genres are off or unknown. */

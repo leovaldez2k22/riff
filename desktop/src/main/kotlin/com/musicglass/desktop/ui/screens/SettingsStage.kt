@@ -197,6 +197,15 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffText("Looping sleeves from Apple Music and TIDAL, fetched without cookies after a 350 ms settle wait. Cached up to 150 MB; not included in backups.",
                                 style=RiffText.subtitle,color=RiffColors.muted,maxLines=3)
                         }}
+                        // T7.3: the video quality cap for Watch and the Theater; 1080p is the phone's default.
+                        wideItem{SettingsCard("Video quality") {
+                            val qualities=allowedQualities()
+                            val selected=qualities.indexOf(VideoQuality.of(checkedVideoQuality(state.videoQuality))).coerceAtLeast(0)
+                            RiffChipGroup(qualities.map{it.label},selected,onSelect={index->dispatch(DesktopCommand.SetVideoQuality(qualities[index].label))},
+                                modifier=Modifier.testTag("settings_video_quality"))
+                            RiffText("Applies the next time a picture plays; switching while watching flushes the old-resolution buffer at once. Auto lets the decoder choose, up to 1080p.",
+                                style=RiffText.subtitle,color=RiffColors.muted,maxLines=3)
+                        }}
                         wideItem{StudioPair(
                             left={
                                 SettingsCard("Offline & backup",Modifier.fillMaxHeight()) {

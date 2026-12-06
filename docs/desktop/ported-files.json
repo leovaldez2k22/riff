@@ -2502,6 +2502,90 @@
       "android": "app/src/main/java/com/musicglass/personal/DriftField.kt",
       "portedFrom": "8ee74b124366e106bc6aa1fb2d25eb745103363f",
       "note": "0.50.0 Phase 2.4 (T4.4): the dragged field that snaps to a cover, with only the visible covers composed. Desktop input adds click-drag with an inertia flick, wheel pan, Ctrl+wheel zoom, arrow/Enter/Space/Escape keys, a stateDescription and custom next/previous actions, and a plain list fallback for keyboard-only and screen-reader use."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/HeapPhysics.kt",
+      "android": "app/src/main/java/com/musicglass/personal/HeapPhysics.kt",
+      "portedFrom": "bb10082b999e0c6dd38149c1e886a42252ab02ea",
+      "note": "0.50.0 Phase 8 (T7.4): the 14-body deterministic solver with fixed steps, kept contact impulses, settled/stepsToSettle and the SETTLE_STEPS budget so a resting heap stops asking for frames (0% CPU at rest). Desktop input is the mouse only; no phone accelerometer or tilt sensor, and no year-in-review layer."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/HeapPhysics.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreHeap.kt",
+      "portedFrom": "67d372f9912098b163dbc3bf322e2fd0e3a2c53d",
+      "note": "0.50.0 Phase 8 (T7.4): heap count/sizes/falling layout and the cover drawing adapted for desktop. Mouse pick-up, sideways drag, throw velocity and click-to-inspect replace the phone gestures; the tilt sensor, haptics and the year-in-review ring are explicitly not ported."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncorePage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreScreen.kt",
+      "portedFrom": "bb10082b999e0c6dd38149c1e886a42252ab02ea",
+      "note": "0.50.0 Phase 8 (T7.4): the page order around the heap hero, period and kind switches, and the lower half. The year-in-review cards, rings and notifications are explicitly omitted."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncorePage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreHead.kt",
+      "portedFrom": "67d372f9912098b163dbc3bf322e2fd0e3a2c53d",
+      "note": "0.50.0 Phase 8 (T7.4): the title row, period chips, kind counts, the comparative line against the prior period and the weekly goal bar."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncorePage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreDial.kt",
+      "portedFrom": "67d372f9912098b163dbc3bf322e2fd0e3a2c53d",
+      "note": "0.50.0 Phase 8 (T7.4): the interactive 24-hour clock, its hour arcs, tick labels, keyboard/semantic progress and the by-weekday heat toggle."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncorePage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreCharts.kt",
+      "portedFrom": "67d372f9912098b163dbc3bf322e2fd0e3a2c53d",
+      "note": "0.50.0 Phase 8 (T7.4): the week 7x24 heat map and the hourly chart beside the calendar."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncorePage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreFactCards.kt",
+      "portedFrom": "4ff77aad7854e5ae7d7826c5f264ce3e774c2a63",
+      "note": "0.50.0 Phase 8 (T7.4): 'Only you did this' fact cards, their wording and their place below the clock."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncorePage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreFacts.kt",
+      "portedFrom": "67d372f9912098b163dbc3bf322e2fd0e3a2c53d",
+      "note": "0.50.0 Phase 8 (T7.4): the fact rules (repeat, late hour, session, skipped, met, finished, streak, personality) adapted to the desktop summary; the coin marks and ordering are ported into EncoreRepository.kt."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncorePage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreDays.kt",
+      "portedFrom": "8ee74b124366e106bc6aa1fb2d25eb745103363f",
+      "note": "0.50.0 Phase 8 (T7.4): biggest day/month/year, the calendar of covers and the bar names."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncorePage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreCoins.kt",
+      "portedFrom": "67d372f9912098b163dbc3bf322e2fd0e3a2c53d",
+      "note": "0.50.0 Phase 8 (T7.4): the lifetime coin row and its labels, listed beside the milestones. No notification surface is included."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncorePage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreSettings.kt",
+      "portedFrom": "67d372f9912098b163dbc3bf322e2fd0e3a2c53d",
+      "note": "Read for the weekly goal choices and the Find genres status; the desktop sheet removes the phone notification switch."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncorePage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreTop.kt",
+      "portedFrom": "67d372f9912098b163dbc3bf322e2fd0e3a2c53d",
+      "note": "0.50.0 Phase 8 (T7.4): the top lists (songs, albums, artists), their rows and the movement column against the previous period."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/encore/EncoreRepository.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreRepository.kt",
+      "portedFrom": "67d372f9912098b163dbc3bf322e2fd0e3a2c53d",
+      "note": "0.50.0 Phase 8 (T7.4): kind switches (songs, albums, artists, optional genres), the same-elapsed-share comparative cutoff, lifetime coins (100/10,000 plays, 10 artists, 3/7-day streaks), coins, bounded cover calendar and on-this-day. HOST-02's summary cache and the <300 ms All-time load path are preserved; the extras run only for Month/Year."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/WaveCEncoreOverhaulTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/EncoreRepositoryTest.kt",
+      "portedFrom": "322c903780d8243ddc42fb3f27fecbbd088bf84c",
+      "note": "0.50.0 Phase 8 (T7.4): adapted regression cases for the comparative cutoff, kind filtering and coins, plus new headless solver and offscreen page checks for the desktop heap."
     }
   ]
 }

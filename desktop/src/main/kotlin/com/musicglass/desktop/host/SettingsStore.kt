@@ -96,6 +96,8 @@ internal data class DesktopSettings(
     /** T5.2 (`G1=A1`, `G3`): looping Apple Music/TIDAL covers; excluded from every portable backup. */
     val animatedCovers:Boolean=true,
     val animatedCoversWifiOnly:Boolean=false,
+    /** T7.3: the video quality cap (Auto, 1080p … 144p); 1080p as on the phone. */
+    val videoQuality:String=DEFAULT_VIDEO_QUALITY_KEY,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("savedSoundMoods",encodeSoundMoods(savedSoundMoods));put("chosenSoundMood",chosenSoundMood);put("showStatsForNerds",showStatsForNerds)
@@ -107,6 +109,7 @@ internal data class DesktopSettings(
         put("volumeBoost", volumeBoost);put("boostPercent",boostPercent); put("normalize", normalizationEnabled); put("episodeRate", episodePlaybackRate)
         put("searchSuggestions", searchSuggestionsEnabled); put("lyricsRomanMode", lyricsRomanMode.name)
         put("livingBackdrop", livingBackdrop); put("animatedCovers", animatedCovers); put("animatedCoversWifiOnly", animatedCoversWifiOnly)
+        put("videoQuality", videoQuality)
     }
 
     companion object {
@@ -173,6 +176,7 @@ internal data class DesktopSettings(
                 livingBackdrop = field("livingBackdrop") { it.booleanOrNull } ?: d.livingBackdrop,
                 animatedCovers = field("animatedCovers") { it.booleanOrNull } ?: d.animatedCovers,
                 animatedCoversWifiOnly = field("animatedCoversWifiOnly") { it.booleanOrNull } ?: d.animatedCoversWifiOnly,
+                videoQuality = field("videoQuality") { it.contentOrNull }?.let(::checkedVideoQuality) ?: d.videoQuality,
             )
         }
 
@@ -192,6 +196,7 @@ internal data class DesktopSettings(
             lyricsRomanMode = snapshot.lyricsRomanMode,
             livingBackdrop = snapshot.livingBackdrop, animatedCovers = snapshot.animatedCovers,
             animatedCoversWifiOnly = snapshot.animatedCoversWifiOnly,
+            videoQuality = snapshot.videoQuality,
         )
     }
 }
@@ -212,6 +217,7 @@ internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
     searchSuggestionsEnabled = settings.searchSuggestionsEnabled, lyricsRomanMode = settings.lyricsRomanMode,
     livingBackdrop = settings.livingBackdrop, animatedCovers = settings.animatedCovers,
     animatedCoversWifiOnly = settings.animatedCoversWifiOnly,
+    videoQuality = settings.videoQuality,
 )
 
 /** What [SettingsStore.load] found on disk. */
