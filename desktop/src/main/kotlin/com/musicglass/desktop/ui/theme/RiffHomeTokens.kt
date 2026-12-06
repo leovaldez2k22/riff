@@ -1,4 +1,4 @@
-package com.musicglass.desktop
+﻿package com.musicglass.desktop
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -6,18 +6,18 @@ import androidx.compose.ui.unit.sp
 /** Recovery R4.11: a page's own title, shared by Home and every page that follows it. */
 internal object RiffPage {
     val encoreNumber = androidx.compose.ui.text.TextStyle(
-        fontFamily = InterDisplayFamily, fontSize = 64.sp, lineHeight = 68.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-2).sp)
+        fontFamily = InterDisplayFamily, fontSize = 64.sp.scaled(), lineHeight = 68.sp.scaled(),
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-2).sp.scaled())
     val artistName = androidx.compose.ui.text.TextStyle(
-        fontFamily = InterDisplayFamily, fontSize = 56.sp, lineHeight = 60.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-1).sp)
+        fontFamily = InterDisplayFamily, fontSize = 56.sp.scaled(), lineHeight = 60.sp.scaled(),
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-1).sp.scaled())
     val collectionTitle = androidx.compose.ui.text.TextStyle(
-        fontFamily = InterDisplayFamily, fontSize = 36.sp, lineHeight = 42.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-1).sp)
+        fontFamily = InterDisplayFamily, fontSize = 36.sp.scaled(), lineHeight = 42.sp.scaled(),
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-1).sp.scaled())
     val title = androidx.compose.ui.text.TextStyle(
-        fontFamily = InterDisplayFamily, fontSize = 32.sp, lineHeight = 38.sp,
+        fontFamily = InterDisplayFamily, fontSize = 32.sp.scaled(), lineHeight = 38.sp.scaled(),
         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-        letterSpacing = (-.8).sp)
+        letterSpacing = (-.8).sp.scaled())
 }
 
 /** Recovery R4.11 (vision 2.1): Home's own numbers, shared by the shelves, the speed dial and later pages. */
@@ -28,10 +28,10 @@ internal object RiffHome {
      */
     val chipsTop = 44.dp
     /** The page title (32 sp) every page uses from Step 11 on. */
-    val titleSize = 32.sp
+    val titleSize = 32.sp.scaled()
     /** Owner, 22 November 2026 (option C, speed dial kept to one row): 160 dp, so more choices show; was 200. */
     val speedTile = 160.dp
-    val speedName = 15.sp
+    val speedName = 15.sp.scaled()
     val namePad = 12.dp
     /** The black gradient behind a speed-dial name: the lower 40 % of the tile. */
     const val scrimStart = .60f
@@ -47,8 +47,8 @@ internal object RiffHome {
     val dotGap = 6.dp
     val dotRow = 12.dp
     /** Shelf tiles keep their 160 dp; names sit below the artwork at 13 sp. */
-    val shelfName = 13.sp
-    val shelfArtist = 12.sp
+    val shelfName = 13.sp.scaled()
+    val shelfArtist = 12.sp.scaled()
     /** The title and artist block below every tile. */
     val tileLabelBlock = 46.dp
     val hoverPlay = 44.dp
@@ -56,17 +56,17 @@ internal object RiffHome {
     const val placeholder = .08f
     /** The artist tile's round shape leaves no width at the very bottom, so its centred name sits a little higher. */
     val roundNamePad = 34.dp
-    val shelfTitle = 20.sp
+    val shelfTitle = 20.sp.scaled()
     /**
      * Owner's Home picture (19 November): big headings and wide gaps. Owner, 22 November 2026 ("Home looks a bit empty",
      * option C): tiles 160 dp, as everywhere (were 200) and 40 dp between shelves (were 56), and this device's songs in three columns.
      */
     val shelfHeading = androidx.compose.ui.text.TextStyle(
-        fontFamily = InterDisplayFamily, fontSize = 36.sp, lineHeight = 42.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-.8).sp)
+        fontFamily = InterDisplayFamily, fontSize = 36.sp.scaled(), lineHeight = 42.sp.scaled(),
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-.8).sp.scaled())
     /** Owner, 22 November 2026: every tile in the app is 160 dp (was 200). */
     val tile = 160.dp
-    val tileName = 16.sp
+    val tileName = 16.sp.scaled()
     val tileGap = 28.dp
     val tileLabelBlockLarge = 52.dp
     val headerGap = 16.dp
@@ -75,8 +75,8 @@ internal object RiffHome {
     /** The account picture and name above the first shelf's heading. */
     val eyebrowPicture = 64.dp
     val eyebrowGap = 16.dp
-    val eyebrowName = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, lineHeight = 18.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, letterSpacing = 1.sp)
+    val eyebrowName = androidx.compose.ui.text.TextStyle(fontSize = 15.sp.scaled(), lineHeight = 18.sp.scaled(),
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, letterSpacing = 1.sp.scaled())
     /** The soft white fill of the More pill, the shelf arrows and the mood chips; dimmer when an arrow cannot move. */
     const val softFill = .14f
     const val softFillOff = .06f
@@ -88,7 +88,7 @@ internal object RiffHome {
     val liveGap = 8.dp
     val livePadX = 6.dp
     val livePadY = 2.dp
-    val liveSize = 10.sp
+    val liveSize = 10.sp.scaled()
     /** The mood photo covers the top 60 % of the window and fades out by its bottom. */
     const val photoShare = .60f
     /**

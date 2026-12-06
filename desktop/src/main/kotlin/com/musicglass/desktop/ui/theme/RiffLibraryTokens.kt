@@ -1,4 +1,4 @@
-package com.musicglass.desktop
+﻿package com.musicglass.desktop
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -15,15 +15,15 @@ internal object RiffLibrary {
     val shortcutArt = 26.dp
     val collage = 48.dp
     val shortcutGap = 4.dp
-    val shortcutTitle = 16.sp
-    val shortcutDetail = 13.sp
+    val shortcutTitle = 16.sp.scaled()
+    val shortcutDetail = 13.sp.scaled()
     val pillCorner = 6.dp
     val pillPadX = 8.dp
     val pillPadY = 2.dp
     const val pillWash = .12f
     /** The header's glass strip once content scrolls under it. */
     val stripHeight = 40.dp
-    val subtitle = 15.sp
+    val subtitle = 15.sp.scaled()
     val collageCount = 4
     /** Owner review, 19 November: the collection tabs' tiles, Home's size and gap, at least this wide. Owner, 22 November 2026: every tile in the app is 160 dp (was 200). */
     val tile = 160.dp

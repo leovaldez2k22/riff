@@ -1,4 +1,4 @@
-package com.musicglass.desktop
+﻿package com.musicglass.desktop
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -8,8 +8,8 @@ internal object RiffCollection {
     /** The cover takes 9 of the 16 parts, the list 7. */
     const val coverShare = 9f / 16f
     val titlePad = 32.dp
-    val artistSize = 17.sp
-    val detailSize = 14.sp
+    val artistSize = 17.sp.scaled()
+    val detailSize = 14.sp.scaled()
     val detailGap = 10.dp
     val button = 20.dp
     val buttonGap = 12.dp
@@ -33,11 +33,11 @@ internal object RiffCollection {
     /** The phone's exact stacked threshold. */
     val stackAspect = RiffImmersive.stackBelowAspect
     // Owner review, 19 November: the phone's header controls, sized for the desktop.
-    /** Round Shuffle, Save and ⋮, and the big Play between them (the phone's 52 and 56). */
+    /** Round Shuffle, Save and â‹®, and the big Play between them (the phone's 52 and 56). */
     val roundButton = 52.dp
     val playHeight = 56.dp
     val playGlyph = 26.dp
-    val playText = 20.sp
+    val playText = 20.sp.scaled()
     /** The controls row never runs wider than this (owner, 21 November: Play and four round buttons). */
     val controlsWidth = 500.dp
     val downloadHeight = 44.dp
@@ -60,15 +60,15 @@ internal object RiffCollection {
 
 /** Recovery R4.18: Encore's two sentence sizes. */
 internal object RiffEncoreText {
-    val sentence = 17.sp
-    val facts = 14.sp
+    val sentence = 17.sp.scaled()
+    val facts = 14.sp.scaled()
     val calendarCell = 14.dp
     val calendarGap = 3.dp
     /** Owner, 21 November 2026 (Encore markup): the calendar grows with the page up to this cell, beside a weekday column;
      *  the headline's number tiles; the top lists' artwork. */
     val calendarMaxCell = 32.dp
     val weekdayWidth = 36.dp
-    val tileNumber = 32.sp
+    val tileNumber = 32.sp.scaled()
     val tilePad = 20.dp
     val topArt = 44.dp
     const val headlineWeight = 2.2f
@@ -87,7 +87,7 @@ internal object RiffSettingsHome {
     val tileTint = .08f
     val icon = 28.dp
     val searchWidth = 420.dp
-    val keycapText = 12.sp
+    val keycapText = 12.sp.scaled()
     val keycapCorner = 4.dp
     val look = androidx.compose.ui.graphics.Color(0xFFFF5EAC)
     val sound = androidx.compose.ui.graphics.Color(0xFF4F7CFF)
@@ -112,8 +112,8 @@ internal object RiffStates {
 internal object RiffDialog {
     val width = 440.dp
     val pad = 28.dp
-    val titleSize = 20.sp
-    val bodySize = 15.sp
+    val titleSize = 20.sp.scaled()
+    val bodySize = 15.sp.scaled()
     val destructive = androidx.compose.ui.graphics.Color(0xFFB3261E)
 }
 
@@ -131,4 +131,37 @@ internal object SingPanelTokens {
     val width = 360.dp
     val barHeight = 3.dp
     val barCorner = 2.dp
+}
+
+/**
+ * 0.50.0 Phase 2.4 (T4.4): the reusable Drift field's sink, scrim, zoom and fallback list. The spiral's own measures
+ * live in `ui/kit/DriftLayout.kt`, which is pure geometry; these are the surfaces around it.
+ */
+internal object RiffDrift {
+    /** Covers sink into the page under the heading and above the caption. */
+    val sinkTop = 24.dp
+    val sinkBottom = 88.dp
+    val sink = 48.dp
+    /** How far past the window a cover may still be composed while it slides in. */
+    val spare = 110.dp
+    /** The keyboard/screen-reader fallback list's row and its cover. */
+    val fallbackRow = 56.dp
+    val fallbackArt = 40.dp
+    /** 10 % black at the field's edges, none inside. */
+    const val faintAlpha = .1f
+    /** A cover the lens has pushed out of sight keeps its layer but draws nothing. */
+    const val hiddenAlpha = 0f
+    /** The caption/sink scrim's middle and bottom stops. */
+    const val scrimMidAlpha = .5f
+    const val scrimBottomAlpha = .62f
+    /** Zoom keeps a cover big enough to read and small enough to see several. */
+    const val minZoom = .55f
+    const val maxZoom = 2.6f
+    /** A pointer moves the field this much less than itself, so the middle cover stays under it. */
+    const val drag = 1.5f
+    /** A flick goes on for this many seconds before it snaps. */
+    const val flick = .22f
+    /** One wheel notch: pan this many dp, or zoom by this share while Ctrl is held. */
+    const val wheelPan = 18f
+    const val wheelZoom = .0016f
 }

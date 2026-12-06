@@ -20,15 +20,24 @@ private fun interFamily(opticalSize: Float) = FontFamily(listOf(300, 400, 500, 6
 private object RiffFontProbe
 internal val RiffUsesSatoshi: Boolean by lazy { RiffFontProbe::class.java.classLoader?.getResource("fonts/satoshi_variable.ttf") != null }
 
-/** Satoshi's bold reads lighter than Inter's, so bold and heavier are drawn one step heavier; 300 to 600 are as named. */
-private fun satoshiFamily() = FontFamily(listOf(300, 400, 500, 600, 700, 800).map { weight ->
-    Font("fonts/satoshi_variable.ttf", FontWeight(weight), variationSettings = FontVariation.Settings(
-        FontVariation.weight(if (weight >= 700) weight + 100 else weight)))
-})
+/**
+ * Satoshi's bold reads lighter than Inter's, so bold and heavier are drawn one step heavier; 300 to 600 are as named.
+ *
+ * BOOT-10 (0.50.0 Phase 2.1): one family, registered once. The display and body accessors used to call this twice, which
+ * registered twelve `Font(...)` descriptors instead of six.
+ */
+private val satoshiFamily: FontFamily? by lazy {
+    if (!RiffUsesSatoshi) null
+    else FontFamily(listOf(300, 400, 500, 600, 700, 800).map { weight ->
+        Font("fonts/satoshi_variable.ttf", FontWeight(weight), variationSettings = FontVariation.Settings(
+            FontVariation.weight(if (weight >= 700) weight + 100 else weight)))
+    })
+}
 
-internal val InterDisplayFamily by lazy { if (RiffUsesSatoshi) satoshiFamily() else interFamily(32f) }
+/** Inter's two optical sizes stay two families; Satoshi is one family for both, so the accessors share an instance. */
+internal val InterDisplayFamily by lazy { satoshiFamily ?: interFamily(32f) }
 internal val White = RiffColors.white
-internal val InterFamily by lazy { if (RiffUsesSatoshi) satoshiFamily() else interFamily(14f) }
+internal val InterFamily by lazy { satoshiFamily ?: interFamily(14f) }
 // Allowed RiffColors.pink: Rose preset constant alias retained for theme/test compatibility.
 internal val Pink = RiffColors.pink
 internal val Ink = RiffColors.ink

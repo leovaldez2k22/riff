@@ -1,4 +1,4 @@
-package com.musicglass.desktop
+﻿package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -96,7 +96,7 @@ internal object RiffTurntable {
     const val grainSpecks = 260
     const val labelBand = .55f
     const val labelText = .9f
-    val labelTextSize = 11.sp
+    val labelTextSize = 11.sp.scaled()
     /** The label text's size as a share of R, and the smallest size worth printing. */
     const val labelTextShare = .075f
     const val labelTextMinPx = 7f

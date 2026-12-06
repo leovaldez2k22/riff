@@ -2,6 +2,8 @@ package com.musicglass.desktop
 import kotlinx.serialization.json.*
 // Parser rules ported from Android ProviderCatalog; primary endpoints retain exact provider IDs.
 internal enum class CatalogKind {Song,Album,Artist,Playlist,Podcast,Episode,Live}
+/** A playable YouTube identity: eleven URL-safe characters (Android's `PLAYABLE_ID`). */
+internal val PLAYABLE_ID=Regex("[A-Za-z0-9_-]{11}")
 internal data class ProviderHomeCard(val title: String, val subtitle: String,
     val artworkUrl: String?, val videoId: String? = null, val browseId: String? = null, val kind: CatalogKind = CatalogKind.Song,
     val artistId: String? = null, val albumId: String? = null, val album: String = "",val musicVideo:Boolean=false,val officialMusicVideo:Boolean=false,val setVideoId:String?=null,val addedAt:Long?=null,
@@ -12,12 +14,16 @@ internal data class ProviderHomeCard(val title: String, val subtitle: String,
      * e2d95348: a music video is not music until `Play as a song` copies it with `isMusic=true`; every other song is.
      * A constructor value (defaulted from the two flags above) so `copy(isMusic=...)` can carry the handoff choice.
      */
-    val isMusic:Boolean = !musicVideo && kind == CatalogKind.Song)
+    val isMusic:Boolean = !musicVideo && kind == CatalogKind.Song,
+    /** 0.50.0 Phase 2.3 (T4.3): YouTube's own count/year/badges for this row; null when it said none of them. */
+    val facts:CardFacts?=null)
 /** Feature 8: where a shelf's "See all" leads: YouTube's browse id, and its params for grids of albums, singles or videos. */
 internal data class ProviderMoreEndpoint(val browseId: String, val params: String? = null)
 internal data class ProviderHomeSection(val title: String, val cards: List<ProviderHomeCard>,
     /** Null when YouTube sent no "See all" for this shelf; then none is shown. */
-    val more: ProviderMoreEndpoint? = null)
+    val more: ProviderMoreEndpoint? = null,
+    /** 0.50.0 Phase 2.3 (T4.3): what YouTube prints over some names ("SNUG MUSIC THAT FEELS LIKE A HUG"); null for none. */
+    val strapline: String? = null)
 internal val JsonElement.textOrNull:String? get()=(this as? JsonPrimitive)?.contentOrNull
 internal fun catalogText(node: JsonElement?): String = when(node) {
     is JsonObject -> node["simpleText"]?.textOrNull
@@ -108,7 +114,8 @@ internal fun parseCatalogCards(root: JsonElement,albumTracks:Boolean=false): Lis
                             catalogValue(item,"musicVideoType") in setOf("MUSIC_VIDEO_TYPE_OMV","MUSIC_VIDEO_TYPE_UGC"),
                             catalogValue(item,"musicVideoType")=="MUSIC_VIDEO_TYPE_OMV",
                             catalogValue(item["playlistItemData"],"playlistSetVideoId")?:catalogValue(item,"setVideoId"),playlistEntryAddedAt(item),
-                            notInterestedToken(item["menu"]),catalogDurationMs(item),(if(albumTracks)catalogText(item["index"]).toIntOrNull()?.takeIf{it in 1..1000000}else null)?:(item["trackNumber"] as? JsonPrimitive)?.intOrNull?.takeIf{it in 1..1000000})
+                            notInterestedToken(item["menu"]),catalogDurationMs(item),(if(albumTracks)catalogText(item["index"]).toIntOrNull()?.takeIf{it in 1..1000000}else null)?:(item["trackNumber"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..1000000 },
+                            facts=cardFacts(item))
                         result[card.key()] = card
                     }
                 }
@@ -204,7 +211,11 @@ internal data class DesktopCatalogPage(val cards:List<ProviderHomeCard>,val next
     /** Q18-093/Q18-038: the exact song count the collection header states; null for none or only a floor ("100+ songs"). */
     val headerSongCount:Int?=null,
     /** Album or collection header artist name and channel ID (from strapline / artist run), for track fallback. */
-    val artistName:String="",val artistId:String?=null)
+    val artistName:String="",val artistId:String?=null,
+    /** 0.50.0 Phase 2.3 (T4.3): an album's songs in YouTube's own order, for `RecordDetails`. Empty elsewhere. */
+    val albumTracks:List<ProviderHomeCard> = emptyList(),
+    /** 0.50.0 Phase 2.3 (T4.3): an artist page's audience, views and station; null on every other page. */
+    val artist:ArtistHeader?=null)
 
 private val ALBUM_YEAR=Regex("""\d{4}""")
 private fun albumSubtitleArtist(text:String):String=text.split('\u2022','\u00b7').map(String::trim)
@@ -232,6 +243,47 @@ internal fun collectionHeaderSongCount(root:JsonElement):Int? {
         }
     }
     return null
+}
+
+/** Android ProviderCatalog.orderedCollectionTracks (0.50.0 Phase 2.3): an album's rows in the order YouTube lists them. */
+internal fun orderedCollectionTracks(root:JsonElement):List<ProviderHomeCard> {
+    val contents=collectionShelf(root)?.get("contents") as? JsonArray ?: return emptyList()
+    return contents.flatMap{parseCatalogCards(it,albumTracks=true)}.filter{it.kind in setOf(CatalogKind.Song,CatalogKind.Episode)}
+}
+
+private fun collectionShelf(root:JsonElement):JsonObject? = listOf("musicPlaylistShelfRenderer","musicPlaylistShelfContinuation","musicShelfContinuation","musicShelfRenderer")
+    .firstNotNullOfOrNull{catalogRenderer(root,it)}
+    ?: ((catalogRenderer(root,"appendContinuationItemsAction") ?: catalogRenderer(root,"reloadContinuationItemsCommand"))?.get("continuationItems") as? JsonArray)
+        ?.let{JsonObject(mapOf("contents" to it))}
+
+/**
+ * 0.50.0 Phase 2.3 (T4.3): the line YouTube prints over a shelf's name, by title. The shelf walk mirrors
+ * `parseHomeSections` (HomeFeedPolicy.kt) so the two always see the same shelves; a page's sections get their line
+ * without changing that parser's signature.
+ */
+private fun shelfStraplines(root:JsonElement):Map<String,String> {
+    val lines=linkedMapOf<String,String>()
+    fun visit(node:JsonElement){when(node){
+        is JsonObject->{
+            val shelf=listOf("musicCarouselShelfRenderer","musicShelfRenderer","musicImmersiveCarouselShelfRenderer").firstNotNullOfOrNull{node[it] as? JsonObject}
+            if(shelf!=null) {
+                val header=(shelf["header"] as? JsonObject)?.get("musicCarouselShelfBasicHeaderRenderer") as? JsonObject
+                val title=catalogText(header?.get("title")).ifBlank{catalogText(shelf["title"])}
+                val line=catalogText(header?.get("strapline")).trim()
+                if(title.isNotBlank()&&line.isNotEmpty()&&title !in lines)lines[title]=line
+            }
+            node.values.forEach(::visit)
+        }
+        is JsonArray->node.forEach(::visit)
+        else->Unit
+    }}
+    visit(root);return lines
+}
+internal fun parseHomeSectionsWithStraplines(root:JsonElement):List<ProviderHomeSection> {
+    val lines=shelfStraplines(root)
+    val sections=parseHomeSections(root)
+    if(lines.isEmpty())return sections
+    return sections.map{section->lines[section.title]?.let{section.copy(strapline=it)}?:section}
 }
 internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):DesktopCatalogPage {
     val notice=catalogRenderer(root,"musicTastebuilderRenderer")?.let{catalogText(it["message"])}
@@ -263,7 +315,8 @@ internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):Desk
             )
         } else it.withLikedMusicArt()
     }.map{if(artistPage&&it.videoId!=null&&it.subtitle.isBlank())it.copy(subtitle=headerTitle)else it}
-    return DesktopCatalogPage(parsedCards,catalogContinuation(collection?:root),headerTitle,raw=root.toString(),sections=parseHomeSections(root).map{section->section.copy(cards=section.cards.map{it.withLikedMusicArt()})},moods=parseHomeMoods(root),artworkUrl=headerArtwork,subtitle=headerSubtitle,editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null,headerSongCount=collectionHeaderSongCount(root),artistName=headerArtistName,artistId=headerArtistId)
+    return DesktopCatalogPage(parsedCards,catalogContinuation(collection?:root),headerTitle,raw=root.toString(),sections=parseHomeSectionsWithStraplines(root).map{section->section.copy(cards=section.cards.map{it.withLikedMusicArt()})},moods=parseHomeMoods(root),artworkUrl=headerArtwork,subtitle=headerSubtitle,editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null,headerSongCount=collectionHeaderSongCount(root),artistName=headerArtistName,artistId=headerArtistId,
+        albumTracks=if(albumId!=null)parsedCards.filter{it.kind in setOf(CatalogKind.Song,CatalogKind.Episode)}else emptyList(),artist=artistHeader(root))
 }
 
 /** Full search and quick results share renderer semantics, never collection-menu video identities. */

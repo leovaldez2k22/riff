@@ -111,6 +111,26 @@ internal object RiffIcons {
         WorkspaceRoute.Podcasts->Podcasts;WorkspaceRoute.Radio->Radio;WorkspaceRoute.Settings->Settings
         WorkspaceRoute.Account,WorkspaceRoute.SignIn->Account;WorkspaceRoute.Encore->Encore;WorkspaceRoute.Downloads->Download;WorkspaceRoute.Diagnostics->Settings;else->Library
     }
+    /** 0.50.0 Phase 2.2 (T4.2): the two-tone player family (`ui/kit/PlayerIcons.kt`), kept apart from the Material names. */
+    val TwoToneLyrics get()=PlayerIcons.Lyrics
+    val TwoToneQueue get()=PlayerIcons.Queue
+    val TwoTonePhone get()=PlayerIcons.Phone
+    val TwoToneSpeaker get()=PlayerIcons.Speaker
+    val TwoToneHeadphones get()=PlayerIcons.Headphones
+    val TwoToneWirelessEarphones get()=PlayerIcons.WirelessEarphones
+    val TwoToneWiredEarphones get()=PlayerIcons.WiredEarphones
+    val TwoToneLaptop get()=PlayerIcons.Laptop
+    val TwoToneTv get()=PlayerIcons.Tv
+    val TwoToneCast get()=PlayerIcons.Cast
+}
+/** 0.50.0 Phase 2.2 (T4.2): the icon Windows' endpoint form factor and the device's name describe. */
+internal fun OutputDeviceKind.outputIcon():ImageVector=when(this) {
+    OutputDeviceKind.Speaker->RiffIcons.TwoToneSpeaker
+    OutputDeviceKind.Headphones->RiffIcons.TwoToneHeadphones
+    OutputDeviceKind.WirelessEarphones->RiffIcons.TwoToneWirelessEarphones
+    OutputDeviceKind.WiredEarphones->RiffIcons.TwoToneWiredEarphones
+    OutputDeviceKind.Laptop->RiffIcons.TwoToneLaptop
+    OutputDeviceKind.Tv->RiffIcons.TwoToneTv
 }
 @Composable internal fun RiffIcon(icon:ImageVector,label:String?=null,tint:Color=RiffColors.white,modifier:Modifier=Modifier) {
     Image(rememberVectorPainter(icon),contentDescription=label,colorFilter=ColorFilter.tint(tint),modifier=modifier.size(RiffSpace.icon))

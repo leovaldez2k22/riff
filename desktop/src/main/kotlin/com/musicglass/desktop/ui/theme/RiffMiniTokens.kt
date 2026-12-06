@@ -1,4 +1,4 @@
-package com.musicglass.desktop
+﻿package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -36,8 +36,8 @@ internal object RiffMini {
     val topSeekTouch = 24.dp
     /** Audit A10: the corner buttons' width past the text column's 12 dp edge, kept clear on the title and artist lines. */
     val cornerReserve = 76.dp
-    val titleSize = 15.sp
-    val artistSize = 13.sp
+    val titleSize = 15.sp.scaled()
+    val artistSize = 13.sp.scaled()
     const val expandedArtworkShare = .40f
     /** Audit F9: the transport and Compact rows' fixed block, and the lyrics' smallest viewport. */
     val expandedControls = 112.dp
