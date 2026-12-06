@@ -63,7 +63,10 @@ class PlayerFixesTest {
     private fun showPlayer() {
         val p = ProviderWorld(context, true).also { world = it; it.route = { error("unscripted ${it.endpoint}") } }.provider
         compose.setContent {
-            CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context)) {
+            // The Living player background is on by default now; its 30 fps clock is an infinite animation, so tests
+            // hold it still as the other player tests do (the clock itself is covered by LivingBackdropTest).
+            CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context),
+                LocalMotionPolicy provides MotionPolicy(reduced = true, scale = 1f)) {
                 RiffTheme { Box(Modifier.fillMaxSize()) {
                     NowPlayingPanel(RecordingGateway(track).gateway, LocalCollections(context), p, onClose = {}, onSwipeDrag = { _, _ -> },
                         onSwipeRelease = {}, onQueue = {}, onLibrary = {}, onLyrics = {}, onArtist = {}, onAlbum = {},
