@@ -18,7 +18,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 #head{position:relative;height:44px;display:flex;align-items:center;justify-content:space-between;font-size:13px;margin:0 -8px}#head button{height:44px;padding:0 10px}
 #nav{position:absolute;left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 8px);display:flex;justify-content:space-between}#nav button{width:48px;height:48px;display:grid;place-items:center}#nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .sc{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .22s,visibility 0s .22s}.sc.in{opacity:1;visibility:visible;transition:opacity .45s .75s}
-.t{position:absolute;left:24px;right:24px;text-align:center;text-wrap:balance}.t p{margin:0}.under{top:42%}.under p{text-shadow:0 0 14px var(--g2),0 0 8px var(--g2),0 0 3px var(--g2)}.t .pill{margin-top:14px}
+.t{position:absolute;left:24px;right:24px;text-align:center;text-wrap:balance}.t p{margin:0}.bot{bottom:calc(env(safe-area-inset-bottom,0px) + 34px);left:64px;right:64px}.under{top:42%}.bot p,.under p{text-shadow:0 0 14px var(--g2),0 0 8px var(--g2),0 0 3px var(--g2)}.t .pill{margin-top:14px}
 .pill{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 30px;border-radius:99px;background:var(--ink);color:var(--g1);font-weight:700;font-size:16px}
 .big{font-family:var(--display);font-weight:var(--dw);font-variation-settings:"wdth" 80;line-height:1}
 .pin{position:absolute;left:0;top:0;transform:translate(-50%,-50%);text-align:center;font-weight:700;line-height:1.05;white-space:nowrap}
@@ -36,6 +36,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .deck .feat b{display:block;font-family:var(--display);font-weight:var(--dw);font-variation-settings:"wdth" 84;font-size:15px;line-height:1.05;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .deck .feat span{display:block;font-size:12px;font-weight:600;opacity:.8;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .deck .feat.wide b{font-size:17px;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.deck .feat .cov.big{margin:0;width:min(34vw,136px);height:min(34vw,136px)}.deck .feat .cov.big+div span{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;font-family:var(--display);font-weight:var(--dw);font-size:15px;line-height:1.1;opacity:1}
 .stat{display:inline-flex;align-items:baseline;gap:8px;padding:9px 22px 7px;border-radius:14px;background:var(--g1);color:var(--ink);border:2.5px solid var(--ink);box-shadow:0 8px 20px rgba(0,0,0,.30),inset 0 0 0 3px color-mix(in srgb,var(--g1) 55%,#fff);transform:rotate(1.6deg)}
 .stat b{font-family:var(--display);font-weight:var(--dw);font-variation-settings:"wdth" 78;font-size:34px;line-height:1;letter-spacing:-.02em}
 .stat i{font-style:normal;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;opacity:.78}
