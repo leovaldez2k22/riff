@@ -1,6 +1,12 @@
 package com.musicglass.desktop
 
-/** Before tempo/pitch processing: replacement and original always share the same content frame. */
+/**
+ * Before tempo/pitch processing: replacement and original always share the same content frame.
+ *
+ * AUDIO-22: [usable] opens the instrumental through [SingStore], whose process-lifetime verification cache means the full
+ * SHA-256 is paid on the first open of an unchanged file only. A seek that reopens the track, or a second decoder for the
+ * same song, no longer re-hashes it while the file's length and last-modified stamp are unchanged.
+ */
 internal class SingPcmDecoder(private val source:PcmDecoder,private val store:SingStore,private val key:String,private val enabled:()->Boolean,private val revision:()->Long={0}):PcmDecoder by source {
     private var frame=0L
     private var seen=Long.MIN_VALUE

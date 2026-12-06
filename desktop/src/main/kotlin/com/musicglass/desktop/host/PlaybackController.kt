@@ -4,6 +4,7 @@ import kotlinx.coroutines.launch
 
 import com.musicglass.data.*
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -222,6 +223,15 @@ internal class PlaybackController(private val host: HostContext) {
         applyQueue(HostContext.SelectIntent(entry.queueId, positionMs))
     }
 
+    /**
+     * AUDIO-10: a seek the engine replaced with a newer one, or one a restart cancelled, is not a playback failure and
+     * must not show an error. The newest seek owns `audioOperationPending` in that case.
+     */
+    private fun AudioResult.supersededSeek():Boolean{
+        if(error=="Audio operation was superseded")return true
+        val code=details?.let{runCatching{Json.parseToJsonElement(it).jsonObject["errorCode"]?.jsonPrimitive?.contentOrNull}.getOrNull()}
+        return code=="SEEK_SUPERSEDED"
+    }
     private fun HostContext.seek(positionMs: Long) {
         check(snapshot.currentEntryId != null) { "Choose a track first" }
         val shown=snapshot.asPresented()
@@ -253,6 +263,11 @@ internal class PlaybackController(private val host: HostContext) {
             val result = audioBridge.sendCommand(AudioCommand.Seek(audioBridge.nextId(), target, requestedEpoch))
             enqueue {
                 if (ticket != audioOperationGeneration.get() || !snapshot.running) return@enqueue
+                if(!result.success&&result.supersededSeek()){
+                    // A newer seek (or a restart) replaced this one: no error, no notice; the newer operation owns the flag.
+                    audioOperationPending=false
+                    return@enqueue
+                }
                 audioOperationPending = false
                 check(result.success) { result.error ?: "Seek failed" }
                 lastEpoch = maxOf(lastEpoch, result.appliedStateRevision)

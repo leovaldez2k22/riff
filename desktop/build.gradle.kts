@@ -549,8 +549,9 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         // accessibility start-up cost (BOOT-06): the worker neither draws nor exposes an accessibility tree.
         val workerContent = content.lineSequence()
             .filterNot { it.startsWith("java-options=-Xmx") || it.startsWith("java-options=-XX:+UseG1GC") || it.startsWith("java-options=-XX:G1PeriodicGCInterval=")
-                || it.startsWith("java-options=--add-modules=jdk.accessibility") || it.startsWith("java-options=-Djavax.accessibility.assistive_technologies=") }
-            .joinToString("\n") + "\n"
+                || it.startsWith("java-options=--add-modules=jdk.accessibility") || it.startsWith("java-options=-Djavax.accessibility.assistive_technologies=")
+                || it.startsWith("java-options=-XX:+ExitOnOutOfMemoryError") }
+            .joinToString("\n") + "\njava-options=-XX:+ExitOnOutOfMemoryError\n"
         appDir.resolve("RiffAudioWorker.cfg").writeText(workerContent.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.AudioWorkerMain"))
         // G5a = (i) (owner, 7 December 2026), NEW-01: the release image must not carry YAMNet (4.75 MiB, no caller).
         appDir.listFiles { f -> f.isFile && f.name.startsWith("desktop-") && f.extension == "jar" }?.forEach { jar ->

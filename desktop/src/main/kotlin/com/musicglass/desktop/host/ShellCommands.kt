@@ -13,7 +13,12 @@ internal class ShellCommands(private val host: HostContext) {
         with(host) {
             when (command) {
                 DesktopCommand.OpenSing -> sing.open()
-                is DesktopCommand.Sing -> if((command.expected==null||accounts.isCurrent(command.expected))&&(command.expectedKey==null||command.expectedKey==snapshot.sing.key))sing.handle(command.action)
+                is DesktopCommand.Sing -> if((command.expected==null||accounts.isCurrent(command.expected))&&(command.expectedKey==null||command.expectedKey==snapshot.sing.key)){
+                    val stemsBefore = snapshot.singEnabled
+                    sing.handle(command.action)
+                    // T9.1/AUDIO-13: Sing stems change how Vocal clarity is applied, so the worker's controls follow.
+                    if (snapshot.singEnabled != stemsBefore) sendDsp()
+                }
                 is DesktopCommand.SetRemoteTarget -> setRemoteTarget(command.peerId)
                 is DesktopCommand.OpenRemotePlayer -> if (setRemoteTarget(command.peerId)) {
                     mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel)
@@ -197,15 +202,19 @@ internal class ShellCommands(private val host: HostContext) {
                     val preset = com.musicglass.desktop.audio.NightModePreset.of(command.key)
                     com.musicglass.desktop.audio.DesktopSoundEffects.nightMode = preset
                     mutableState.value = snapshot.copy(nightMode = preset.key)
+                    // T9.1/AUDIO-13: the worker's Float32 thread runs Night mode; the host's copy alone was never heard.
+                    sendDsp()
                 }
                 is DesktopCommand.SetVocalClarity -> {
                     val level = com.musicglass.desktop.audio.VocalClarityLevel.of(command.key)
                     com.musicglass.desktop.audio.DesktopSoundEffects.vocalClarity = level
                     mutableState.value = snapshot.copy(vocalClarity = level.key)
+                    sendDsp()
                 }
                 is DesktopCommand.SetSpatialAudio -> {
                     com.musicglass.desktop.audio.DesktopSoundEffects.spatialAudioEnabled = command.enabled
                     mutableState.value = snapshot.copy(spatialAudioEnabled = command.enabled)
+                    sendDsp()
                 }
                 DesktopCommand.StartCalmSleepQueue -> {
                     val pool = (snapshot.libraryTracks + snapshot.downloads.filter { it.job.state == com.musicglass.data.DownloadState.Complete }.map { it.song }).distinctBy { it.id }

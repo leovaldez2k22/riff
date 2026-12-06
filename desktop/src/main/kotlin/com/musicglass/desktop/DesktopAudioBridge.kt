@@ -16,6 +16,14 @@ internal class DesktopAudioBridge(
     private val inspectLaunch:((ProcessBuilder)->Unit)?=null,
     /** Child fixtures can omit the native path without changing the parent JVM property. */
     private val workerNativeDirectory: () -> String? = { checkNotNull(System.getProperty("riff.native.dir")) },
+    /**
+     * AUDIO-12 test seam: how a replaced worker process is stopped. It runs outside the lifecycle lock, so a device or
+     * process that takes seconds to die cannot block a command on the new connection.
+     */
+    private val stopWorkerProcess:(Process)->Unit = { process ->
+        process.destroy()
+        if(!process.waitFor(2,TimeUnit.SECONDS))process.destroyForcibly().waitFor(2,TimeUnit.SECONDS)
+    },
 ) : AutoCloseable {
     private val desiredSing=java.util.concurrent.atomic.AtomicReference<AudioCommand.SetSing?>()
     fun setSingPolicy(enabled:Boolean,generation:Long){
@@ -74,7 +82,9 @@ internal class DesktopAudioBridge(
     val workerPid: Long? get() = worker?.pid()
     private var output: DataOutputStream? = null
     private var local: DesktopAudioRuntime? = null
-    private val mutableOutputRoutes=kotlinx.coroutines.flow.MutableSharedFlow<AudioEvent.OutputRoute>(replay=1,extraBufferCapacity=128)
+    private val mutableOutputRoutes=kotlinx.coroutines.flow.MutableSharedFlow<AudioEvent.OutputRoute>(
+        replay=1,extraBufferCapacity=128,onBufferOverflow=kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+    )
     val outputRoutes:kotlinx.coroutines.flow.SharedFlow<AudioEvent.OutputRoute> = mutableOutputRoutes
     private val mutableClock = MutableStateFlow<AudioEvent.ClockAnchor?>(null)
     val clockAnchor: StateFlow<AudioEvent.ClockAnchor?> = mutableClock
@@ -85,6 +95,12 @@ internal class DesktopAudioBridge(
     // Faults are reliable events: a later decoder fault must not conflate away the session-expiry report.
     private val mutableFaultEvents=kotlinx.coroutines.flow.MutableSharedFlow<AudioEvent.Fault?>(replay=1,extraBufferCapacity=64)
     val faultEvents:kotlinx.coroutines.flow.SharedFlow<AudioEvent.Fault?> = mutableFaultEvents
+    /**
+     * AUDIO-07: fault reports that had to be dropped because nothing collects [faultEvents] fast enough. Before, a full
+     * buffer threw on the worker reader thread, which then reported a false `WORKER_LOST` and restarted a healthy worker.
+     */
+    private val faultDrops=java.util.concurrent.atomic.AtomicLong()
+    val droppedFaultEvents:Long get()=faultDrops.get()
     private val mutableBuffering=MutableStateFlow<AudioEvent.BufferingState?>(null)
     val bufferingState:StateFlow<AudioEvent.BufferingState?> = mutableBuffering
     /** R3.17: how far the current entry is loaded, for the seek bar's layer; null until the worker reports one. */
@@ -105,10 +121,11 @@ internal class DesktopAudioBridge(
     private fun event(value: AudioEvent, sourceGeneration: Long = liveGeneration) {
         when (value) {
             is AudioEvent.VisualizerFrame -> synchronized(visualizerGuard){if(visualizerEnabled&&value.generation==visualizerGeneration)mutableVisualizer.value=checkedVisualizerFrame(value)}
-            is AudioEvent.OutputRoute -> check(mutableOutputRoutes.tryEmit(checkedOutputRoute(value))){"Output route event queue full"}
+            // AUDIO-07: a full route buffer drops its oldest entry (DROP_OLDEST), which `tryEmit` always accepts.
+            is AudioEvent.OutputRoute -> mutableOutputRoutes.tryEmit(checkedOutputRoute(value))
             is AudioEvent.ClockAnchor -> {if(value.currentEntryId!=mutableClock.value?.currentEntryId)mutableLoaded.value=null;mutableClock.value = value}
             is AudioEvent.TrackTransition -> mutableTransition.value = value
-            is AudioEvent.Fault -> {mutableFault.value=value;check(mutableFaultEvents.tryEmit(value)){"Audio fault event queue full"}}
+            is AudioEvent.Fault -> {mutableFault.value=value;if(!mutableFaultEvents.tryEmit(value))faultDrops.incrementAndGet()}
             is AudioEvent.PlaybackStateChanged -> mutablePlayback.value = value
             is AudioEvent.BufferingState -> {mutableBuffering.value=value;mutableLoaded.value=value.bufferedPositionMs.takeIf{it>0}}
             is AudioEvent.MusicCookiesRotated -> mutableCookieRotations.tryEmit(WorkerCookieRotation(sourceGeneration, value))
@@ -237,16 +254,25 @@ internal class DesktopAudioBridge(
         } catch (_: RejectedExecutionException) {}
     }
     /** Fault recovery recreates only this app's owned worker; the controller replays durable intent paused. */
-    fun restartWorker() = synchronized(lifecycle) {
-        check(!closed)
-        failPendingOn(generation) { ConnectionReplaced() }
-        generation++
-        mutableVisualizer.value=null
-        output?.runCatching { close() };output=null
-        worker?.let { it.destroy();if(!it.waitFor(2,TimeUnit.SECONDS))it.destroyForcibly().waitFor(2,TimeUnit.SECONDS) }
-        worker=null;local?.close();local=null
-        mutableClock.value=null;mutableBuffering.value=null;mutablePlayback.value=null;mutableFault.value=null;mutableFaultEvents.tryEmit(null)
-        ensureWorker()
+    fun restartWorker() {
+        // AUDIO-12: the swap happens under the lifecycle lock; stopping the old process (destroy + waitFor can take
+        // seconds) happens after it, so a concurrent command on the new connection never waits behind the old dying one.
+        val oldProcess:Process?
+        val oldLocal:DesktopAudioRuntime?
+        synchronized(lifecycle) {
+            check(!closed)
+            failPendingOn(generation) { ConnectionReplaced() }
+            generation++
+            mutableVisualizer.value=null
+            output?.runCatching { close() };output=null
+            oldProcess=worker;oldLocal=local
+            worker=null;local=null
+            mutableClock.value=null;mutableBuffering.value=null;mutablePlayback.value=null;mutableFault.value=null;mutableFaultEvents.tryEmit(null)
+            ensureWorker()
+        }
+        oldProcess?.let { process -> runCatching { stopWorkerProcess(process) } }
+        // A half-closed old runtime must not fail a restart whose new connection is already live.
+        runCatching { oldLocal?.close() }
     }
     fun nextId(): Long = ids.incrementAndGet()
     private companion object { const val HANDSHAKE_ATTEMPTS = 3 }

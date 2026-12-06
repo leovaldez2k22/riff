@@ -5,6 +5,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+/**
+ * AUDIO-10: a seek that a newer seek replaced before the decoder reached it. It is not a playback failure: the newer
+ * target owns the timeline, and the older caller is told so cleanly.
+ */
+internal class SeekSuperseded:AudioOperationException("SEEK_SUPERSEDED","A newer seek replaced this one",java.nio.channels.ClosedChannelException())
+
 /** Bounded SPSC decoded ring. File/network/codec work never runs on the mix thread. */
 internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private val onTerminated:(BufferedAudioDeck)->Unit={}) : AutoCloseable {
     private val terminated=java.util.concurrent.CountDownLatch(1)
@@ -16,6 +22,17 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
     private val seek = AtomicReference<Pair<Long, CompletableFuture<Long>>?>()
     private val ready = CompletableFuture<Long>()
     private val primeSeek=AtomicReference<CompletableFuture<Long>?>()
+    /**
+     * AUDIO-14: the fill thread's monitor. The producer waits here untimed when the ring is full or the source ended,
+     * and `readInto`, `seekTo`, `close` and a new source all wake it, so an idle or paused deck costs no wakeups.
+     */
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    private val fillLock=java.lang.Object()
+    /**
+     * AUDIO-09 test seam: when positive, [readInto] returns at most this many frames, reproducing the short read a
+     * concurrent seek can cause mid-blend. Never set in production.
+     */
+    @Volatile internal var shortReadLimit:Int=0
     @Volatile private var analysisDecoder:PcmDecoder?=null
     fun analysisInput(destination:java.io.File):com.musicglass.desktop.automix.AnalysisFileLease? {
         val actual=analysisDecoder?:return null
@@ -60,10 +77,22 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
                     seek.getAndSet(null)?.let { request ->
                         try {
                             val actual=decoder.seek(request.first); seekPath=decoder.seekPath; written.set(0); read.set(0); contentFrame = actual; eof = false
-                            primeSeek.set(request.second)
+                            if (seek.get() != null) {
+                                request.second.completeExceptionally(SeekSuperseded())
+                                continue
+                            }
+                            primeSeek.getAndSet(request.second)?.completeExceptionally(SeekSuperseded())
                         } catch (t: Throwable) { request.second.completeExceptionally(t); throw t }
                     }
-                    if (eof || written.get() - read.get() > 48000 - 1024) { Thread.sleep(2); continue }
+                    if (eof || written.get() - read.get() > 48000 - 1024) {
+                        synchronized(fillLock) {
+                            // Re-checked under the monitor, so a read/seek/close that lands just before the wait is not lost.
+                            if (!closed && seek.get() == null && (eof || written.get() - read.get() > 48000 - 1024)) {
+                                try { fillLock.wait() } catch (_: InterruptedException) { /* close, seek or a read re-checks it */ }
+                            }
+                        }
+                        continue
+                    }
                     val count = decoder.read(block, 1024)
                     if (count == 0) { eof = true; primeSeek.getAndSet(null)?.complete(contentFrame); if (!ready.isDone) ready.completeExceptionally(java.io.EOFException("Audio contains no decoded frames")); continue }
                     sourceChannels=decoder.sourceChannelCount;sourceSampleRate=decoder.sourceSampleRate
@@ -82,16 +111,37 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
     fun readInto(target: FloatArray, frames: Int): Int {
         val at = read.get(); val available = (written.get() - at).toInt()
         if (available == 0) {failure?.let{throw java.io.IOException("Audio decoding failed",it)};return if(eof)-1 else 0}
-        val count = minOf(frames, available)
+        val limit = shortReadLimit
+        val count = if(limit>0)minOf(frames, available, limit) else minOf(frames, available)
         for (i in 0 until count * 2) target[i] = samples[((at * 2 + i) % samples.size).toInt()]
         read.set(at + count);contentUnits+=count*kotlin.math.round(playbackRate*100).toLong()
+        // AUDIO-14: the decoder may be waiting for room; one notify per block is the whole cost.
+        synchronized(fillLock){fillLock.notifyAll()}
         return count
     }
-    /** Caller pauses the consumer before changing its decode timeline. */
+    /**
+     * Caller pauses the consumer before changing its decode timeline.
+     *
+     * AUDIO-10: a newer seek supersedes an in-flight one instead of throwing "Seek already in progress"; the older
+     * call fails with [SeekSuperseded] and the newest target is installed.
+     */
     fun seekTo(frame: Long): Long {
         check(!closed){"Decoder deck is closed"}
         val done = CompletableFuture<Long>()
-        check(seek.compareAndSet(null, frame to done)) { "Seek already in progress" }
+        val request = frame to done
+        while(true){
+            val previous=seek.get()
+            if(previous==null){
+                if(seek.compareAndSet(null,request))break
+                continue
+            }
+            if(seek.compareAndSet(previous,request)){
+                previous.second.completeExceptionally(SeekSuperseded())
+                break
+            }
+        }
+        primeSeek.getAndSet(null)?.completeExceptionally(SeekSuperseded())
+        synchronized(fillLock){fillLock.notifyAll()}
         // Close may race the initial guard, before the request was visible to its cleanup.
         if(closed)seek.getAndSet(null)?.second?.completeExceptionally(java.nio.channels.ClosedChannelException())
         // A growing SABR source may have to acquire an unseen encoded prefix. Its readAt
@@ -99,5 +149,5 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
         // by the worker operation. This is bounded recovery, not indexed-seek latency parity.
         return done.get(if(sourceKind=="network")90 else 30, TimeUnit.SECONDS)
     }
-    override fun close() { closed = true;val error=java.nio.channels.ClosedChannelException();ready.completeExceptionally(error);seek.getAndSet(null)?.second?.completeExceptionally(error);primeSeek.getAndSet(null)?.completeExceptionally(error);worker.interrupt() }
+    override fun close() { closed = true;val error=java.nio.channels.ClosedChannelException();ready.completeExceptionally(error);seek.getAndSet(null)?.second?.completeExceptionally(error);primeSeek.getAndSet(null)?.completeExceptionally(error);synchronized(fillLock){fillLock.notifyAll()};worker.interrupt() }
 }

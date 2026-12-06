@@ -14,7 +14,33 @@ private const val SING_VERSION=2
 internal const val SING_KEEP_FREE=2L*1024*1024*1024
 internal fun singIdentity(value:String)=MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
 private fun hashBytes(hex:String):ByteArray {require(hex.matches(Regex("[0-9a-f]{64}")));return ByteArray(32){hex.substring(it*2,it*2+2).toInt(16).toByte()}}
+/**
+ * AUDIO-22: a complete instrumental's SHA-256 is checked once per unchanged file, for this process. The key is the
+ * canonical path, the length and the file's last-modified stamp (read at nanoseconds where the file system keeps it, so
+ * an edit in the same millisecond is still a change), plus the file identity where the file system reports one so an
+ * atomic replacement cannot inherit a stale verification; any change asks for a fresh full check. The digest is content
+ * identity, never a credential or an address, and nothing here is written anywhere. The map is bounded and
+ * thread-safe: two players opening the same file share one verification.
+ */
+internal object SingVerificationCache {
+    private data class Key(val path:String,val length:Long,val modified:Long,val fileKey:Any?)
+    private const val MAXIMUM_ENTRIES=256
+    private val verified=object:LinkedHashMap<Key,String>(64,.75f,true){
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<Key,String>)=size>MAXIMUM_ENTRIES
+    }
+    private val passes=java.util.concurrent.atomic.AtomicLong()
+    /** The verified digest for exactly this file state, or null when a full check is due. Caller holds the monitor. */
+    @Synchronized internal fun digest(path:String,length:Long,modified:Long,fileKey:Any?):String?=verified[Key(path,length,modified,fileKey)]
+    @Synchronized internal fun record(path:String,length:Long,modified:Long,fileKey:Any?,digest:String){verified[Key(path,length,modified,fileKey)]=digest}
+    /** A full SHA-256 computation was made, whether or not it was recorded. */
+    internal fun recordPass()=passes.incrementAndGet()
+    internal fun hashPasses():Long=passes.get()
+    /** Test seam: counts from here, without discarding another test's verified entries (paths are unique per test). */
+    internal fun resetHashPassesForTest(){passes.set(0)}
+    @Synchronized internal fun clearForTest(){verified.clear();passes.set(0)}
+}
 private fun digestPrefix(file:File,length:Long):ByteArray {
+    SingVerificationCache.recordPass()
     val digest=MessageDigest.getInstance("SHA-256")
     file.inputStream().use{input->var left=length;val bytes=ByteArray(65536);while(left>0){val n=input.read(bytes,0,minOf(left,bytes.size.toLong()).toInt());check(n>0){"Truncated instrumental"};digest.update(bytes,0,n);left-=n}}
     return digest.digest()
@@ -35,6 +61,13 @@ internal class SingTrack(val rate:Int,val channels:Int,val frames:Long,private v
 }
 /** No size cap. Hash both header and PCM; part files never become playable. */
 internal class SingStore(private val directory:File,private val keepFree:Long=SING_KEEP_FREE,private val free:()->Long={directory.usableSpace}) {
+    private data class Stamp(val path:String,val length:Long,val modified:Long,val fileKey:Any?)
+    /** AUDIO-22: the identity a verification belongs to; nanoseconds keep a same-millisecond edit a change. */
+    private fun stamp(file:File):Stamp {
+        val attributes=Files.readAttributes(file.toPath(),java.nio.file.attribute.BasicFileAttributes::class.java,LinkOption.NOFOLLOW_LINKS)
+        return Stamp(file.canonicalPath,attributes.size(),attributes.lastModifiedTime().to(java.util.concurrent.TimeUnit.NANOSECONDS),
+            runCatching{attributes.fileKey()}.getOrNull())
+    }
     fun file(id:String):File {require(id.isNotBlank()&&id.length<=4096);return File(directory,singIdentity(id)+".pcm")}
     fun open(id:String):SingTrack?{
         val file=file(id);if(!file.isFile)return null
@@ -48,10 +81,28 @@ internal class SingStore(private val directory:File,private val keepFree:Long=SI
             check(rate in 8000..384000&&channels in 1..2&&frames in 1..rate*86400L)
             val size=SING_HEADER+frames*channels*2+SING_FOOTER
             check(file.length()==size)
+            val before=stamp(file)
+            check(before.length==size)
             val expected=RandomAccessFile(file,"r").use{it.seek(size-SING_FOOTER);ByteArray(32).also(it::readFully)}
-            check(MessageDigest.isEqual(expected,digestPrefix(file,size-SING_FOOTER)))
+            // AUDIO-22: the first open of an unchanged file hashes it; the next open of the same state uses that result.
+            // If the key matches but the footer does not, the bytes are checked fully before they are called corrupt:
+            // an atomic replacement in the same timestamp tick must not make a valid file look corrupt.
+            fun fullDigest()=digestPrefix(file,size-SING_FOOTER).joinToString(""){"%02x".format(it)}
+            val cached=SingVerificationCache.digest(before.path,before.length,before.modified,before.fileKey)
+            val digest=if(cached==null||!MessageDigest.isEqual(expected,hashBytes(cached)))fullDigest() else cached
+            check(MessageDigest.isEqual(expected,hashBytes(digest)))
+            val hashed=stamp(file)
+            check(hashed.length==before.length&&hashed.modified==before.modified){"Instrumental changed while it was verified"}
+            file.setLastModified(System.currentTimeMillis())
+            // Record the touched state, so the next open of this exact file finds it instead of re-hashing. If the file
+            // was replaced between the check and the touch, its footer no longer matches: keep the track this call
+            // verified, but do not bind the old digest to the new file state.
+            val touched=stamp(file)
+            val still=runCatching{RandomAccessFile(file,"r").use{it.seek(size-SING_FOOTER);ByteArray(32).also(it::readFully)}}.getOrNull()
+            if(touched.length==size&&touched.fileKey==before.fileKey&&still!=null&&MessageDigest.isEqual(expected,still))
+                SingVerificationCache.record(touched.path,touched.length,touched.modified,touched.fileKey,digest)
             val channel=FileChannel.open(file.toPath(),StandardOpenOption.READ)
-            file.setLastModified(System.currentTimeMillis());SingTrack(rate,channels,frames,channel)
+            SingTrack(rate,channels,frames,channel)
         }catch(_:Exception){Files.deleteIfExists(file.toPath());null}
     }
     fun has(id:String):Boolean=open(id)?.use{true}?:false

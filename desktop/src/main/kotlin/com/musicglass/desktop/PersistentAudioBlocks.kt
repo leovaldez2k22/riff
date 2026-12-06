@@ -29,6 +29,9 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         synchronized(GUARD){global{
             if(!directory.mkdirs()&&!directory.isDirectory)throw IOException("Persistent representation directory is unavailable")
             require(directory.canonicalFile.parentFile==root.canonicalFile){"Cache representation escaped its root"}
+            // AUDIO-05: a crash mid-write can leave a `*.tmp` beside the blocks; temporary files only exist under the
+            // cache lock, so this sweep (also under it) only ever removes orphans.
+            sweepTemporaryFiles()
             entryTag?.let{DesktopCacheStore.writeTag(directory,it)}
             val file=File(directory,"${java.util.UUID.randomUUID()}.lease")
             val channel=FileChannel.open(file.toPath(),CREATE_NEW,READ,WRITE)
@@ -74,12 +77,28 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
             FileChannel.open(temporary.toPath(),CREATE_NEW,WRITE).use{channel->
                 val header=ByteBuffer.allocate(88).putInt(0x52414232).put(representationHash).putLong(index).putLong(total).putInt(bytes.size).put(hash).flip()
                 while(header.hasRemaining())channel.write(header)
-                val data=ByteBuffer.wrap(bytes);while(data.hasRemaining())channel.write(data);channel.force(true)
+                val data=ByteBuffer.wrap(bytes);while(data.hasRemaining())channel.write(data)
+                // AUDIO-05: no fsync per 256 KiB block under the global cache lock. The header carries the block's
+                // SHA-256 and the move is atomic, so a torn write fails verification on read and is fetched again.
             }
             Files.move(temporary.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
             counted[root.path]?.let{counted[root.path]=it.first+bytes.size+88 to it.second}
         }finally{temporary.delete()}
     }}
+    /**
+     * AUDIO-05: removes `*.tmp` files an interrupted write left behind. This representation's folder is swept on every
+     * open (one listing); the whole root is swept once per process, so a crash's orphans in another song's folder do not
+     * wait for that song. Callers hold [GUARD] and the cache lock, which every temporary file is created under.
+     */
+    private fun sweepTemporaryFiles(){
+        directory.listFiles().orEmpty().forEach{if(it.isFile&&it.name.endsWith(".tmp"))it.delete()}
+        if(!sweptRoots.add(root.path))return
+        for(candidate in root.listFiles().orEmpty()){
+            if(candidate.isFile&&candidate.name.endsWith(".tmp")){candidate.delete();continue}
+            if(!candidate.isDirectory||!candidate.name.matches(REPRESENTATION_NAME))continue
+            candidate.listFiles().orEmpty().forEach{if(it.isFile&&it.name.endsWith(".tmp"))it.delete()}
+        }
+    }
     private fun used():Long=root.listFiles().orEmpty().filter{it.name.matches(Regex("[0-9a-f]{64}"))&&Files.isDirectory(it.toPath(),LinkOption.NOFOLLOW_LINKS)}.sumOf{dir->dir.listFiles().orEmpty().sumOf{it.length()}}
     /** The cache's size, from the running count when it is recent; the caller holds [GUARD]. */
     private fun knownUsed():Long {
@@ -125,6 +144,9 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         private val GUARD=Any()
         /** Each cache root's size and when it was last walked; guarded by [GUARD]. */
         private val counted=HashMap<String,Pair<Long,Long>>()
+        /** Cache roots whose whole tree has been swept for orphan temporaries this process; guarded by [GUARD]. */
+        private val sweptRoots=HashSet<String>()
+        private val REPRESENTATION_NAME=Regex("[0-9a-f]{64}")
         private const val RECOUNT_NANOS=30_000_000_000L
         internal fun forgetCountForTest(root:File)=synchronized(GUARD){counted.remove(root.path);Unit}
     }

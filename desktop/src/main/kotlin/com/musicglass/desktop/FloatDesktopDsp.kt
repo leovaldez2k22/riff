@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import com.musicglass.desktop.audio.DesktopDspControls
 import com.musicglass.desktop.audio.DesktopSoundEffects
 import com.musicglass.desktop.audio.FloatNightMode
 import com.musicglass.desktop.audio.FloatSpatialBinaural
@@ -11,6 +12,9 @@ import kotlin.math.*
 /**
  * The output stage: optional Riff+ effects (Vocal clarity presence, headphones-only 3D binaural, Night mode compressor),
  * smoothed gain and volume, then the peak limiter. The equalizer is [CanonicalFloatEqualizer].
+ *
+ * AUDIO-13: the Riff+ controls come from the worker's own `SetCanonicalDSP` frame ([applyControls]) instead of the
+ * host process's preferences, so Night mode, Vocal clarity and Spatial audio run on this Float32 thread in production.
  */
 internal class FloatDesktopDsp(private val rate: Int = 48000, private val channels: Int = 2) {
     var gain = 1f
@@ -22,6 +26,23 @@ internal class FloatDesktopDsp(private val rate: Int = 48000, private val channe
     private val vocalPresence = FloatVocalPresence(rate)
     private val spatial = FloatSpatialBinaural(rate)
 
+    /** The controls the render thread obeys. Replaced whole by [applyControls]; never mutated in place. */
+    @Volatile var appliedControls = DesktopDspControls()
+        private set
+    private var controlsGeneration = 0L
+
+    /**
+     * Applies [value] only when [generation] is newer than the last applied one, so a late frame from an older
+     * settings change can never undo a newer one. The mixer calls this on its own thread; the guard keeps the
+     * ordering guarantee explicit for any other caller.
+     */
+    @Synchronized fun applyControls(value: DesktopDspControls, generation: Long) {
+        if (generation <= controlsGeneration) return
+        controlsGeneration = generation
+        appliedControls = value
+        DesktopSoundEffects.apply(value)
+    }
+
     fun reset() {
         limit = 1.0; gainState = gain; volumeState = volume
         nightMode.reset(rate)
@@ -31,15 +52,16 @@ internal class FloatDesktopDsp(private val rate: Int = 48000, private val channe
 
     fun process(samples: FloatArray, frames: Int) {
         require(gain.isFinite() && gain in 0f..3f && volume.isFinite() && volume in 0f..1f)
-        val vcLevel = DesktopSoundEffects.vocalClarity
+        val controls = appliedControls
+        val vcLevel = controls.vocalClarity
         vocalPresence.level = vcLevel
-        if (vcLevel != VocalClarityLevel.Off && !DesktopSoundEffects.singStemsActive) {
+        if (vcLevel != VocalClarityLevel.Off && !controls.singStemsActive) {
             vocalPresence.process(samples, frames, channels, active = true, rate = rate)
         }
-        if (DesktopSoundEffects.spatialAudioEnabled && DesktopSoundEffects.headphonesActive && channels == 2) {
+        if (controls.spatialAudioEnabled && controls.headphonesActive && channels == 2) {
             spatial.process(samples, frames, channels, active = true, rate = rate)
         }
-        val nmPreset = DesktopSoundEffects.nightMode
+        val nmPreset = controls.nightMode
         nightMode.preset = nmPreset
         if (nmPreset != NightModePreset.Off) {
             nightMode.process(samples, frames, channels, rate = rate)

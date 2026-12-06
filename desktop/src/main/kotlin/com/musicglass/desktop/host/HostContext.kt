@@ -293,16 +293,44 @@ internal class HostContext(
         if(!result.success){audioBridge.restartWorker();val handshake=audioBridge.sendCommand(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()));check(handshake.success){"Music worker cleanup failed"};workerMusicLease=null;workerMusicGeneration=audioBridge.connectionGeneration;if(lease!=null){val installed=audioBridge.sendCommand(AudioCommand.MusicSessionUpdate(audioBridge.nextId(),++workerMusicSequence,lease.session),15);check(installed.success){"Music session could not reach the worker"};workerMusicLease=lease};return@synchronized}
         workerMusicLease=lease;workerMusicGeneration=generation
     }
+    /** HOST-04: at most one `ACCOUNT_SESSION_REQUIRED` replay per scope per this window, so a stuck source cannot loop. */
+    private var requiredRecoveryScope:String?=null
+    private var requiredRecoveryNanos=0L
+    /**
+     * HOST-04 / AUDIO-08: the worker could not open the account source. `ACCOUNT_SESSION_REQUIRED` means the session had
+     * not reached the worker yet (an account switch or a worker restart mid-load); once the host's lease is for the
+     * fault's scope, one bounded queue replay installs it instead of leaving the song unplayable. The expired path keeps
+     * its session probe, so only a confirmed refusal expires the account.
+     */
     private fun accountStreamExpired(fault:AudioEvent.Fault){
         val lease=musicSessions.lease()?:return
-        if(fault.accountScope!=lease.token.scope||fault.sessionSequence!=workerMusicSequence||handlingMusicSequence==fault.sessionSequence)return
+        if(fault.accountScope!=lease.token.scope)return
+        val required=fault.errorCode=="ACCOUNT_SESSION_REQUIRED"
+        if(required){
+            if(fault.sessionSequence!=0L&&fault.sessionSequence!=workerMusicSequence)return
+            val now=System.nanoTime()
+            if(requiredRecoveryScope==lease.token.scope&&now-requiredRecoveryNanos<5_000_000_000L)return
+            requiredRecoveryScope=lease.token.scope;requiredRecoveryNanos=now
+        }else if(fault.sessionSequence!=workerMusicSequence||handlingMusicSequence==fault.sessionSequence)return
         val entry=snapshot.queueEntries.firstOrNull{it.queueId==snapshot.currentEntryId}?:return
+        val wanted=snapshot.playWhenReady||snapshot.isPlaying||streamRecoveryPlayIntent
+        streamRecoveryPlayIntent=wanted
+        if(required){
+            // The lease already carries a usable session; the worker simply had not received it. No probe, one replay.
+            mutableState.value=snapshot.copy(isPlaying=false,isBuffering=false,busy=false,notificationMessage="Connecting the Music session")
+            scope.launch(Dispatchers.IO) {
+                enqueue {
+                    if(!snapshot.running||snapshot.currentEntryId!=entry.queueId||!accounts.isCurrent(lease.token))return@enqueue
+                    workerMusicLease=null;engineView=QueueView(emptyList(),null,engine=EngineQueue.Cold)
+                    syncAudioQueue(wanted)
+                }
+            }
+            return
+        }
         handlingMusicSequence=fault.sessionSequence
         val key=lease.token.scope+":"+entry.queueId
         if(accountStreamRetries.size>256)accountStreamRetries.keys.removeIf{it!=key}
         val retry=accountStreamRetries.putIfAbsent(key,true)==null
-        val wanted=snapshot.playWhenReady||snapshot.isPlaying||streamRecoveryPlayIntent
-        streamRecoveryPlayIntent=wanted
         mutableState.value=snapshot.copy(isPlaying=false,isBuffering=false,busy=false,notificationMessage="Checking the Music session")
         scope.launch(Dispatchers.IO) {
             val result = accountRuntime.checkSession(lease.token, forced = true).await()
@@ -500,6 +528,8 @@ internal class HostContext(
             audio(AudioCommand.SetOutputDevice(audioBridge.nextId(),snapshot.outputDeviceId))
             configureOutputWatch()
             audio(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),DesktopStreamingPolicy.from(snapshot)))
+            // T9.1/AUDIO-13: the worker starts with the person's Riff+ sound settings, not the host process's defaults.
+            sendDsp()
             if(enableDataLayer){
                 library=try{checkNotNull(libraryFuture).join()}catch(error:java.util.concurrent.CompletionException){throw error.cause?:error}
                 // The shell is usable now: the library exists, so collection pages and artwork resolve. The remaining
@@ -847,7 +877,7 @@ internal class HostContext(
         }
         scope.launch { audioBridge.faultEvents.collect { fault -> if(fault!=null) enqueue {
             if(!snapshot.running)return@enqueue
-            if(fault.errorCode=="ACCOUNT_SESSION_EXPIRED"){accountStreamExpired(fault);return@enqueue}
+            if(fault.errorCode=="ACCOUNT_SESSION_EXPIRED"||fault.errorCode=="ACCOUNT_SESSION_REQUIRED"){accountStreamExpired(fault);return@enqueue}
             if(fault.errorCode=="NEXT_TRACK_UNAVAILABLE"){
                 if(fault.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(notificationMessage=fault.message)
                 return@enqueue
@@ -910,7 +940,9 @@ internal class HostContext(
         audio(AudioCommand.ListOutputDevices(audioBridge.nextId()),failed={message->
             mutableState.value=snapshot.copy(outputDevices=snapshot.outputDevices.copy(loading=false,error=message))
         }){result->
-            try{val endpoints=decodeAudioEndpoints(checkNotNull(result.details));com.musicglass.desktop.audio.DesktopSoundEffects.headphonesActive=com.musicglass.desktop.audio.hasActiveHeadphoneOutput(endpoints,snapshot.outputDeviceId);mutableState.value=snapshot.copy(outputDevices=OutputDeviceState(endpoints,enumerated=true))}
+            try{val endpoints=decodeAudioEndpoints(checkNotNull(result.details));com.musicglass.desktop.audio.DesktopSoundEffects.headphonesActive=com.musicglass.desktop.audio.hasActiveHeadphoneOutput(endpoints,snapshot.outputDeviceId);mutableState.value=snapshot.copy(outputDevices=OutputDeviceState(endpoints,enumerated=true))
+                // AUDIO-13: a route change decides whether Spatial audio may run; tell the worker at once.
+                sendDsp()}
             catch(_:Exception){mutableState.value=snapshot.copy(outputDevices=snapshot.outputDevices.copy(loading=false,error="Windows returned an invalid output device list"))}
         }
     }
@@ -1161,7 +1193,8 @@ internal class HostContext(
                 send(outputWatchCommand(intended))
                 send(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),DesktopStreamingPolicy.from(intended)))
                 send(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
-                send(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,desktopBoostGain(snapshot.volumeBoost,snapshot.boostPercent),1f,snapshot.normalizationEnabled))
+                // T9.1/AUDIO-13: the Riff+ output controls travel with the load, so a (re)started worker hears them.
+                send(dspCommand(snapshot))
                 val result=send(AudioCommand.LoadQueue(audioBridge.nextId(),entries.map{it.queueId},index,intended.playbackPositionMs,intended.secondaryPositionMs,intended.crossfadeEnabled,effectiveNeverPlayRepeat(intended),intended.presentation?.secondary==true))
                 // PLAN.md Task 2.11: true whether or not this load is still the newest; later edits are planned from it.
                 engineView=QueueView.of(entries,entries.getOrNull(index)?.queueId);engineEpoch=result.appliedStateRevision;sentSources=prepared.associate{it.entryId to it.streamUrl}
@@ -1775,8 +1808,21 @@ internal class HostContext(
         // the clock, and the save right after this (pause, seek, exit) must not write an older anchor's position.
         moveClockToSnapshot()
     }
+    /**
+     * T9.1/AUDIO-13: one command carries the whole output stage. The worker applies it under a generation guard, so the
+     * Riff+ controls (Night mode, Vocal clarity, Spatial audio, headphones, Sing stems) actually run in the worker's
+     * Float32 thread instead of being written into the host process's copy of `DesktopSoundEffects`.
+     */
+    internal fun dspCommand(state:HostSnapshot=snapshot)=AudioCommand.SetCanonicalDSP(
+        audioBridge.nextId(),state.equalizerConfig,desktopBoostGain(state.volumeBoost,state.boostPercent),1f,state.normalizationEnabled,
+        // Normalised keys: a settings file from an older build may hold something unknown, and the 2.26 frame refuses it.
+        nightMode=com.musicglass.desktop.audio.NightModePreset.of(state.nightMode).key,
+        vocalClarity=com.musicglass.desktop.audio.VocalClarityLevel.of(state.vocalClarity).key,
+        spatialAudioEnabled=state.spatialAudioEnabled,
+        headphonesActive=if(state.outputDevices.enumerated)com.musicglass.desktop.audio.hasActiveHeadphoneOutput(state.outputDevices.endpoints,state.outputDeviceId) else com.musicglass.desktop.audio.DesktopSoundEffects.headphonesActive,
+        singStemsActive=state.singEnabled)
     internal fun sendDsp() {
-        audio(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,desktopBoostGain(snapshot.volumeBoost,snapshot.boostPercent),1f,snapshot.normalizationEnabled))
+        audio(dspCommand())
     }
     /** PLAN.md Task 3.7: actor. Runs after the file imports queued so far ([importChain]) have reached the actor. */
     internal fun afterImports(action: () -> Unit) {
