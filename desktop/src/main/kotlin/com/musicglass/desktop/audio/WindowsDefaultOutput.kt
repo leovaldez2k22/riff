@@ -54,9 +54,9 @@ internal object WindowsDefaultOutput {
     /** COM wants one apartment for the object's life; a small thread of its own keeps the caller's apartment out of it. */
     private val thread = Executors.newSingleThreadExecutor { r -> Thread(r, "RiffWindowsDefaultOutput").apply { isDaemon = true } }
 
-    /** True when the OS now plays its default output on [endpointId] (MMDevice id on Windows, PulseAudio sink name on Linux). */
+    /** True when Windows now plays its default output on [endpointId] (MMDevice id). */
     fun set(endpointId: String): Boolean {
-        if (!DesktopOs.isWindows) return LinuxDefaultOutput.set(endpointId)
+        if (!DesktopOs.isWindows) return false
         return runCatching {
             require(endpointId.matches(Regex("""\{[0-9.]+\}\.\{[0-9A-Fa-f-]{36}\}"""))) { "Not an audio endpoint id" }
             thread.submit<Boolean> { setOnComThread(endpointId) }.get(3, TimeUnit.SECONDS)
