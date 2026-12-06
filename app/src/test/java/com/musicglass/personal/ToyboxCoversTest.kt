@@ -2,6 +2,8 @@ package com.musicglass.personal
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -11,7 +13,16 @@ class ToyboxCoversTest {
     @Test fun onlyThePlacesItHandedOutAreServed() {
         assertEquals("song", toyCoverSlot(toyCoverFile(ToyCover.SONG)))
         assertEquals("top4", toyCoverSlot(toyCoverFile(ToyCover.top(4))))
+        assertEquals("sfirst", toyCoverSlot(toyCoverFile(ToyCover.scene("first"))))
         listOf("cov/../facts.js", "cov/.jpg", "cov/Song.jpg", "cov/song.png", "song.jpg", "cov/a/b.jpg", "cov/song.jpg?x").forEach { assertNull(it, toyCoverSlot(it)) }
+    }
+
+    @Test fun aQuirkSceneGetsItsTrackPictureByTheScenesOwnName() {
+        val facts = Json.parseToJsonElement("""{"tr":{"first":{"t":"Song 1","a":"Artist"}}}""").jsonObject
+        val with = facts.withToyCovers(setOf("sfirst", "song"))
+        val cov = with.getValue("cov").jsonObject
+        assertEquals("cov/sfirst.jpg", (cov["first"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("cov/song.jpg", (cov["song"] as kotlinx.serialization.json.JsonPrimitive).content)
     }
 
     @Test fun aPictureThatFailsOrIsLateIsLeftOutAndTheRestArrive() = runTest {
