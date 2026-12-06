@@ -22,8 +22,9 @@ import org.robolectric.annotation.Config
  * Phase F focused tests:
  * - 7.1: Song length and YouTube public play counts on album and playlist pages.
  * - 2.2: All text styles scaled by 0.88 across DesignTokens, PageTokens, and GlassTypography.
- * - 1.6: Wrapped plays a different top song (30-45 s audio-only clip) per category without counting as a play,
- *        falls back to WebAudio on failure/offline, and stops on hold-pause (1.4), Share (1.5), and leave.
+ * - 1.6: Wrapped holds one top song across a run of scenes (30-45 s audio-only clip) without counting as a play,
+ *        crossfades at the next change, falls back to WebAudio only while no song plays, and fades on hold-pause
+ *        (1.4), Share (1.5) and leave.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w393dp-h873dp")
