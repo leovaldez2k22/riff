@@ -265,7 +265,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        context.startActivity(Intent.createChooser(intent, "Share"))
+        context.startActivity(Intent.createChooser(intent, string(R.string.share)))
     }
     var dragX by remember { mutableFloatStateOf(0f) }
     val seekNudge = remember { SeekNudge() }
