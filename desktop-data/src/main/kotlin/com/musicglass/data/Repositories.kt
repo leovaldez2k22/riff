@@ -129,6 +129,9 @@ class PlaylistRepository(private val store:SqliteLibraryRepository) {
 
 class HistoryRepository(private val store:SqliteLibraryRepository,private val zone:ZoneId=ZoneId.systemDefault(),private val maximumOccurrences:Int=100000) {
     private val writes=mutableMapOf<String,Int>()
+    /** DATA-07: the occurrence cap reads count(*) once per scope, then follows commits until retain/clear resets it. */
+    private val retainedCounts=mutableMapOf<String,Long>()
+    private fun retainedCount(scope:String):Long=retainedCounts.getOrPut(scope){store.query("SELECT count(*) FROM history_occurrence WHERE scope=?",scope){it.getLong(1)}.single()}
     private val encore=EncoreRollup(store,zone)
     init{
         require(maximumOccurrences in 1..100000)
@@ -157,31 +160,46 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
         store.execute("DELETE FROM daily_total WHERE scope=?",scope)
         days.forEach{(day,heard)->store.execute("INSERT INTO daily_total VALUES(?,?,?)",scope,day,heard)}
     }
-    fun record(span:ListeningSpan,expectedEpoch:Long=epoch(span.scope))=store.transaction {
-        require(span.listenedMs in 0..5000 && span.startedMs>=0 && span.startedMs<=Long.MAX_VALUE-span.listenedMs)
-        val scope=Scopes.validate(span.scope)
-        if(!privacy(scope).saveHistory||span.listenedMs==0L||epoch(scope)!=expectedEpoch)return@transaction
-        ensureDaily(scope);encore.ensure(scope)
-        val exists=query("SELECT 1 FROM history_span WHERE scope=? AND id=?",scope,span.id){it.getInt(1)}.isNotEmpty()
-        if(exists)return@transaction
-        val prior=query("SELECT track_id,listened_ms,started_ms FROM history_occurrence WHERE scope=? AND occurrence=?",scope,span.occurrence){Triple(it.getString(1),it.getLong(2),it.getLong(3))}.singleOrNull()
-        require(prior==null||prior.first==span.trackId){"A listening occurrence cannot change recording identity"}
-        execute("INSERT INTO history_span VALUES(?,?,?,?,?,?,?)",scope,span.id,span.occurrence,span.trackId,span.startedMs,span.listenedMs,span.completed)
-        execute("""INSERT INTO history_occurrence(scope,occurrence,track_id,started_ms,updated_ms,listened_ms,completed) VALUES(?,?,?,?,?,?,?) ON CONFLICT(scope,occurrence) DO UPDATE SET
-            started_ms=min(started_ms,excluded.started_ms),updated_ms=max(updated_ms,excluded.updated_ms),
-            listened_ms=listened_ms+excluded.listened_ms,completed=max(completed,excluded.completed)""",scope,span.occurrence,span.trackId,span.startedMs,span.startedMs+span.listenedMs,span.listenedMs,span.completed)
-        historyDayParts(span.startedMs,span.listenedMs,zone).forEach{(day,heard)->
-            execute("INSERT INTO daily_total VALUES(?,?,?) ON CONFLICT(scope,day) DO UPDATE SET listened_ms=listened_ms+excluded.listened_ms",scope,day,heard)
+    fun record(span:ListeningSpan,expectedEpoch:Long=epoch(span.scope)):Unit {
+        try{
+            store.transaction {
+                require(span.listenedMs in 0..5000 && span.startedMs>=0 && span.startedMs<=Long.MAX_VALUE-span.listenedMs)
+                val scope=Scopes.validate(span.scope)
+                if(!privacy(scope).saveHistory||span.listenedMs==0L||epoch(scope)!=expectedEpoch)return@transaction
+                ensureDaily(scope);encore.ensure(scope)
+                val exists=query("SELECT 1 FROM history_span WHERE scope=? AND id=?",scope,span.id){it.getInt(1)}.isNotEmpty()
+                if(exists)return@transaction
+                val prior=query("SELECT track_id,listened_ms,started_ms FROM history_occurrence WHERE scope=? AND occurrence=?",scope,span.occurrence){Triple(it.getString(1),it.getLong(2),it.getLong(3))}.singleOrNull()
+                require(prior==null||prior.first==span.trackId){"A listening occurrence cannot change recording identity"}
+                execute("INSERT INTO history_span VALUES(?,?,?,?,?,?,?)",scope,span.id,span.occurrence,span.trackId,span.startedMs,span.listenedMs,span.completed)
+                execute("""INSERT INTO history_occurrence(scope,occurrence,track_id,started_ms,updated_ms,listened_ms,completed) VALUES(?,?,?,?,?,?,?) ON CONFLICT(scope,occurrence) DO UPDATE SET
+                    started_ms=min(started_ms,excluded.started_ms),updated_ms=max(updated_ms,excluded.updated_ms),
+                    listened_ms=listened_ms+excluded.listened_ms,completed=max(completed,excluded.completed)""",scope,span.occurrence,span.trackId,span.startedMs,span.startedMs+span.listenedMs,span.listenedMs,span.completed)
+                historyDayParts(span.startedMs,span.listenedMs,zone).forEach{(day,heard)->
+                    execute("INSERT INTO daily_total VALUES(?,?,?) ON CONFLICT(scope,day) DO UPDATE SET listened_ms=listened_ms+excluded.listened_ms",scope,day,heard)
+                }
+                encore.add(checkNotNull(get(scope,span.trackId)),span.startedMs,span.listenedMs,if((prior?.second?:0)<5000&&(prior?.second?:0)+span.listenedMs>=5000)minOf(prior?.third?:span.startedMs,span.startedMs)else null)
+                var overCap=false
+                if(prior==null){
+                    val count=retainedCount(scope)+1
+                    retainedCounts[scope]=count
+                    overCap=count>maximumOccurrences
+                }
+                val scopeWrites=((writes[scope]?:0)+1)%100;writes[scope]=scopeWrites
+                if(overCap||scopeWrites==0)retain(scope)
+            }
+        }catch(error:Throwable){
+            retainedCounts.remove(span.scope)
+            throw error
         }
-        encore.add(checkNotNull(get(scope,span.trackId)),span.startedMs,span.listenedMs,if((prior?.second?:0)<5000&&(prior?.second?:0)+span.listenedMs>=5000)minOf(prior?.third?:span.startedMs,span.startedMs)else null)
-        val overCap=prior==null&&query("SELECT count(*) FROM history_occurrence WHERE scope=?",scope){it.getLong(1)}.single()>maximumOccurrences
-        val scopeWrites=((writes[scope]?:0)+1)%100;writes[scope]=scopeWrites
-        if(overCap||scopeWrites==0)retain(scope)
     }
     fun clear(scope:String)=store.transaction(durable=true){
         Scopes.validate(scope)
         execute("INSERT INTO history_epoch VALUES(?,1) ON CONFLICT(scope) DO UPDATE SET epoch=epoch+1",scope)
         execute("DELETE FROM history_span WHERE scope=?",scope);execute("DELETE FROM history_occurrence WHERE scope=?",scope);execute("DELETE FROM daily_total WHERE scope=?",scope);encore.clear(scope);execute("DELETE FROM encore_artist_genre WHERE scope=?",scope)
+        // 0.50.0 phase 7.1: podcast resume state is listening history and is cleared with it.
+        execute("DELETE FROM episode_progress WHERE scope=?",scope)
+        retainedCounts.remove(scope)
     }
     fun retain(scope:String,now:Long=System.currentTimeMillis())=store.transaction {
         Scopes.validate(scope);ensureDaily(scope);encore.ensure(scope)
@@ -263,6 +281,8 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
                 execute("DELETE FROM history_occurrence WHERE scope=? AND occurrence=?",scope,id)
             }
         }
+        // DATA-07: the cap/retention pass changed the row set; the next new occurrence re-reads count(*) once.
+        retainedCounts.remove(scope)
     }
     fun summary(scope:String,from:Long=0,until:Long=Long.MAX_VALUE):EncoreSummary=summary(listOf(scope),from,until)
     fun summary(scopes:List<String>,from:Long=0,until:Long=Long.MAX_VALUE):EncoreSummary {

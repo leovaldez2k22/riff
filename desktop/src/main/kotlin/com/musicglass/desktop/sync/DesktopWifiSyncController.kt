@@ -30,6 +30,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 internal const val PAIRING_WINDOW_LIFETIME_MS = 5 * 60_000L
+/** NET-01: the dated backup is a whole-change-log serialization; the ack callbacks write it at most this often. */
+private const val BACKUP_WRITE_INTERVAL_MS = 5 * 60_000L
+/** NET-02: a directory listing for the UI's backup list is reused this long, or until this controller changes backups. */
+private const val BACKUP_LIST_CACHE_MS = 2_000L
 
 /** Emits wall-clock ticks once a second for pairing countdown display without hand-written delays in UI screens. */
 internal fun pairingCountdownTicks(
@@ -165,6 +169,11 @@ internal class DesktopWifiSyncController(
     private val phoneQueues = linkedMapOf<String, QueueSnapshot>()
     private val phoneQueueUnavailable = linkedSetOf<String>()
     private var phoneQueueNotice: String? = null
+    /** NET-02: per-phone backup listing cache (time and entries); invalidated by [writeBackupNow] and [forgetPhone]. */
+    private data class CachedBackups(val atMs: Long, val entries: List<SyncBackupEntry>)
+    private val backupCache = ConcurrentHashMap<String, CachedBackups>()
+    /** NET-01: when each phone's dated backup was last written by a sync callback. */
+    private val lastBackupAt = ConcurrentHashMap<String, Long>()
 
     @Volatile var syncStore: DesktopSyncStore? = null
     @Volatile var settingsCopyProvider: ((Set<String>) -> Map<String, String>)? = null
@@ -313,6 +322,8 @@ internal class DesktopWifiSyncController(
             phoneQueueUnavailable.remove(phoneId)
             syncStore?.forgetPeer(phoneId)
             backups.deletePhoneBackups(phoneId)
+            backupCache.remove(phoneId)
+            lastBackupAt.remove(phoneId)
             val name = phones.list().firstOrNull { it.id == phoneId }?.name
             if (phones.forget(phoneId)) {
                 statusNotice = name?.let { "Forgot $it" } ?: "Forgot device"
@@ -353,17 +364,13 @@ internal class DesktopWifiSyncController(
             if (!pushed) return false
             if (pending.isEmpty()) {
                 phones.recordSynced(phoneId, 0, 0, desktopSyncChangeSummary(0, 0))
-            } else {
-                // Wait briefly for in-flight batches to be acknowledged so callers see settled progress;
-                // actual acknowledged sent counts are recorded by SyncPeerHandler.onSent on each ack.
-                val deadline = System.currentTimeMillis() + 5_000L
-                while (session.open && !session.settled(100L) && System.currentTimeMillis() < deadline) {
-                    Thread.sleep(25L)
-                }
+                // NET-03: this runs on the single Wi-Fi sync executor. It used to sleep up to 5 s waiting for acks,
+                // which kept every other sync action behind it. `push` already put the first batch on the wire; later
+                // acks drive `push` again and record their exact counts through SyncPeerHandler.onSent.
             }
             val activeRecords = store.allActiveRecords()
             if (activeRecords.isNotEmpty()) {
-                runCatching { backups.writeBackup(phoneId, activeRecords, todayProvider()) }
+                runCatching { writeBackupNow(phoneId, activeRecords, todayProvider()) }
             }
         }
         synchronized(lock) { publishLocked() }
@@ -560,6 +567,42 @@ internal class DesktopWifiSyncController(
         runCatching { current?.stop() }
     }
 
+    /**
+     * NET-02: the UI reads `backupsByPhone` on every state publish. A directory listing each time was visible churn
+     * under the controller lock; this reuses a listing for [BACKUP_LIST_CACHE_MS], and every backup write or delete
+     * made here invalidates it, so the list a person sees still reflects the latest write immediately.
+     */
+    private fun backupsFor(phoneId: String): List<SyncBackupEntry> {
+        val now = clock()
+        val cached = backupCache[phoneId]
+        if (cached != null && now - cached.atMs in 0 until BACKUP_LIST_CACHE_MS) return cached.entries
+        val fresh = backups.listBackups(phoneId)
+        backupCache[phoneId] = CachedBackups(now, fresh)
+        return fresh
+    }
+
+    /** NET-01: writes today's backup through one path, so the list cache and the write throttle stay in step. */
+    private fun writeBackupNow(phoneId: String, records: List<SyncRecord>, date: LocalDate) {
+        backups.writeBackup(phoneId, records, date)
+        backupCache.remove(phoneId)
+        lastBackupAt[phoneId] = clock()
+    }
+
+    /**
+     * NET-01: the ack callbacks used to serialize the whole change log and write it to disk on every batch (up to 400
+     * per sync). They now write at most once per [BACKUP_WRITE_INTERVAL_MS]; a failed write is retried on the next
+     * batch. The session start and Sync now still force a fresh backup.
+     */
+    private fun maybeWriteBackup(phoneId: String, store: DesktopSyncStore) {
+        val now = clock()
+        val last = lastBackupAt[phoneId]
+        if (last != null && now - last < BACKUP_WRITE_INTERVAL_MS) return
+        runCatching {
+            val records = store.allActiveRecords()
+            if (records.isNotEmpty()) writeBackupNow(phoneId, records, todayProvider())
+        }
+    }
+
     private fun runPeerSession(peer: PairedPeer, channel: SecureChannel, link: FrameLink) {
         phones.recordConnected(peer.id, peer.name)
         fun publishConnected() = synchronized(lock) {
@@ -596,9 +639,7 @@ internal class DesktopWifiSyncController(
                     if (activeStore != null) {
                         val seen = deletionsSeenBy(activeStore, phones.list().map { it.id })
                         if (seen > 0L) activeStore.pruneDeleted(seen)
-                        runCatching {
-                            backups.writeBackup(peer.id, activeStore.allActiveRecords(), todayProvider())
-                        }
+                        maybeWriteBackup(peer.id, activeStore)
                     }
                     delegate?.onSent(count, kinds)
                     synchronized(lock) { publishLocked() }
@@ -617,9 +658,7 @@ internal class DesktopWifiSyncController(
                     if (activeStore != null) {
                         val seen = deletionsSeenBy(activeStore, phones.list().map { it.id })
                         if (seen > 0L) activeStore.pruneDeleted(seen)
-                        runCatching {
-                            backups.writeBackup(peer.id, activeStore.allActiveRecords(), todayProvider())
-                        }
+                        maybeWriteBackup(peer.id, activeStore)
                     }
                     delegate?.onSynced(applied)
                     synchronized(lock) { publishLocked() }
@@ -738,7 +777,7 @@ internal class DesktopWifiSyncController(
                 if (backups.listBackups(peer.id).none { it.date == today }) {
                     val records = activeStore.allActiveRecords()
                     if (records.isNotEmpty()) {
-                        runCatching { backups.writeBackup(peer.id, records, today) }
+                        runCatching { writeBackupNow(peer.id, records, today) }
                         synchronized(lock) { publishLocked() }
                     }
                 }
@@ -843,7 +882,7 @@ internal class DesktopWifiSyncController(
         val code = window.code
         val expires = if (code != null) pairingExpiresAt else null
         val phoneList = phones.list()
-        val backupMap = phoneList.associate { it.id to backups.listBackups(it.id) }
+        val backupMap = phoneList.associate { it.id to backupsFor(it.id) }
         return WifiSyncUiState(
             enabled = phones.isEnabled(),
             firewallNoticeSeen = phones.firewallNoticeSeen(),

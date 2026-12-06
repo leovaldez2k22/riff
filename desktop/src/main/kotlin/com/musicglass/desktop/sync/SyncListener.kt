@@ -30,7 +30,6 @@ import io.ktor.utils.io.writeFully
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
-import io.ktor.websocket.PINGER_DISABLED
 import io.ktor.websocket.RawWebSocket
 import io.ktor.websocket.close
 import java.io.IOException
@@ -66,6 +65,13 @@ internal const val SYNC_FIREWALL_NOTICE =
 
 private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 private const val PORT_SEARCH_LIMIT = 64
+/** NET-06: a paired device is one person's phone or tablet; 16 covers a household with every device reconnecting. */
+private const val SYNC_MAX_CONNECTIONS = 16
+/** NET-07: WebSocket keep-alive, so a half-open link is detected instead of holding a socket and thread forever. */
+private const val SYNC_HEARTBEAT_MS = 30_000L
+/** NET-07: after a transient accept() failure, wait and retry rather than ending the address's accept loop. */
+private const val ACCEPT_RETRY_MIN_MS = 50L
+private const val ACCEPT_RETRY_MAX_MS = 1_000L
 
 /** Outcome reported by [SyncListener] for Diagnostics and tests. */
 internal sealed interface SyncConnectionEvent {
@@ -313,6 +319,8 @@ internal class SyncListener(
     private val bound = mutableListOf<InetAddress>()
     private val activeLinks = Collections.newSetFromMap(ConcurrentHashMap<FrameLink, Boolean>())
     private val activePeers = ConcurrentHashMap<String, PeerGateFrameLink>()
+    /** NET-06: the accepted sockets that have not finished, across every bound address. */
+    private val connections = java.util.concurrent.Semaphore(SYNC_MAX_CONNECTIONS)
 
     @Volatile var boundPort: Int = 0
         private set
@@ -338,7 +346,9 @@ internal class SyncListener(
         require(addresses.isNotEmpty()) { "SyncListener has no local address to bind" }
         val newSelector = SelectorManager(Dispatchers.IO)
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val newWorkers = Executors.newCachedThreadPool { task ->
+        // NET-06: bounded, matching the connection cap. An unbounded cached pool let a port scan or a storm of
+        // half-open links create a thread per socket.
+        val newWorkers = Executors.newFixedThreadPool(SYNC_MAX_CONNECTIONS) { task ->
             Thread(task, "RiffSyncConnection").apply { isDaemon = true }
         }
         try {
@@ -455,31 +465,66 @@ internal class SyncListener(
         throw IOException("Could not bind Wi-Fi sync listener from port $preferredPort", lastError)
     }
 
+    /**
+     * NET-07: a closed server is the normal stop. Any other `accept()` failure (a selector or OS hiccup) is logged by
+     * its type only (a message can name a peer) and retried after a bounded backoff, instead of ending this address's
+     * accept loop for the life of the process.
+     */
     private suspend fun acceptLoop(server: ServerSocket, parentScope: CoroutineScope, pool: ExecutorService) {
+        var backoffMs = 0L
         while (!server.isClosed) {
             val socket = try {
                 server.accept()
-            } catch (_: Throwable) {
-                break
+            } catch (t: Throwable) {
+                if (server.isClosed) break
+                backoffMs = if (backoffMs == 0L) ACCEPT_RETRY_MIN_MS else (backoffMs * 2).coerceAtMost(ACCEPT_RETRY_MAX_MS)
+                System.err.println("RIFF_SYNC_ACCEPT_FAILED class=${t.javaClass.simpleName} retryMs=$backoffMs")
+                kotlinx.coroutines.delay(backoffMs)
+                continue
             }
-            parentScope.launch { handleSocket(socket, pool) }
+            backoffMs = 0L
+            parentScope.launch {
+                // NET-06: a connection takes one of the bounded slots for its whole life (including the run on the
+                // worker pool). Over the cap, the socket is closed at once rather than queued indefinitely.
+                if (!connections.tryAcquire()) {
+                    runCatching { socket.close() }
+                    return@launch
+                }
+                val released = java.util.concurrent.atomic.AtomicBoolean(false)
+                fun release() {
+                    if (released.compareAndSet(false, true)) connections.release()
+                }
+                var handedOff = false
+                try {
+                    handedOff = handleSocket(socket, pool, ::release)
+                } catch (_: Throwable) {
+                    runCatching { socket.close() }
+                } finally {
+                    // Once the worker task owns the socket, it releases the slot when `serve` returns.
+                    if (!handedOff) release()
+                }
+            }
         }
     }
 
+    /**
+     * NET-07: [release] frees the connection slot. It is called by the worker once `serve` returns; returning false
+     * tells the accept loop to release it itself because no worker took the socket.
+     */
     @OptIn(InternalAPI::class)
-    private suspend fun handleSocket(socket: Socket, pool: ExecutorService) {
+    private suspend fun handleSocket(socket: Socket, pool: ExecutorService, release: () -> Unit): Boolean {
         val remote = (socket.remoteAddress.toJavaAddress() as? java.net.InetSocketAddress)?.address
         if (remote == null || !isRemoteAllowed(remote)) {
             runCatching { socket.close() }
             onConnectionResult(SyncConnectionEvent.RefusedRemote(remote?.hostAddress))
-            return
+            return false
         }
         val read = socket.openReadChannel()
         val write = socket.openWriteChannel(autoFlush = false)
         val acceptKey = upgradeWebSocket(read, write)
         if (acceptKey == null) {
             runCatching { socket.close() }
-            return
+            return false
         }
         val connContext = SupervisorJob() + Dispatchers.IO
         val raw = RawWebSocket(
@@ -491,13 +536,15 @@ internal class SyncListener(
         )
         val wsSession = DefaultWebSocketSession(
             session = raw,
-            pingIntervalMillis = PINGER_DISABLED,
+            // NET-07: a heartbeat lets the stack detect a peer that vanished without closing (the previous pinger was
+            // disabled, so a dead half-open link held its socket and worker until the 5-minute session idle timeout).
+            pingIntervalMillis = SYNC_HEARTBEAT_MS,
             timeoutMillis = stepTimeoutMs,
         ).apply { start() }
         val wsLink = WebSocketFrameLink(wsSession) { runCatching { socket.close() } }
         val gated = PeerGateFrameLink(wsLink, activePeers)
         activeLinks += gated
-        try {
+        return try {
             pool.execute {
                 var peer: PairedPeer? = null
                 try {
@@ -505,21 +552,27 @@ internal class SyncListener(
                 } catch (_: Throwable) {
                     // Handled by closing the link below.
                 } finally {
-                    activeLinks.remove(gated)
-                    gated.close()
-                    onConnectionResult(
-                        SyncConnectionEvent.Served(
-                            peer = peer,
-                            remoteAddress = formatHost(remote),
-                            kind = gated.firstMessageType,
-                            failure = if (peer == null) gated.handshakeFailure else null,
-                        ),
-                    )
+                    try {
+                        activeLinks.remove(gated)
+                        gated.close()
+                        onConnectionResult(
+                            SyncConnectionEvent.Served(
+                                peer = peer,
+                                remoteAddress = formatHost(remote),
+                                kind = gated.firstMessageType,
+                                failure = if (peer == null) gated.handshakeFailure else null,
+                            ),
+                        )
+                    } finally {
+                        release()
+                    }
                 }
             }
+            true
         } catch (_: Throwable) {
             activeLinks.remove(gated)
             gated.close()
+            false
         }
     }
 

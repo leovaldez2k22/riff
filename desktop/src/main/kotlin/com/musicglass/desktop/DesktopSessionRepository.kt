@@ -67,10 +67,14 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
         driver.execute(null, "PRAGMA synchronous=FULL", 0)
         driver.execute(null, "PRAGMA busy_timeout=5000", 0)
         driver.execute(null, "PRAGMA foreign_keys=ON", 0)
+        // DATA-08 (G6b confirmed): keep FULL durability; only cheap read-path tuning is added beside it.
+        driver.execute(null, "PRAGMA cache_size=-16384", 0)
+        driver.execute(null, "PRAGMA temp_store=MEMORY", 0)
         val exists = driver.executeQuery(null, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='session_checkpoint'",
             { cursor -> cursor.next(); QueryResult.Value(cursor.getLong(0) == 1L) }, 0).value
         if (!exists) DesktopSessionDb.Schema.create(driver)
         driver.execute(null,"CREATE TABLE IF NOT EXISTS command_receipt(command_id TEXT NOT NULL PRIMARY KEY,revision INTEGER NOT NULL,payload_sha256 TEXT NOT NULL,committed_ms INTEGER NOT NULL)",0)
+        driver.execute(null,"CREATE INDEX IF NOT EXISTS receipt_age ON command_receipt(committed_ms)",0)
         driver.execute(null,"CREATE TABLE IF NOT EXISTS session_position(scope TEXT NOT NULL PRIMARY KEY,revision INTEGER NOT NULL,entry_id TEXT NOT NULL,position_ms INTEGER NOT NULL,secondary_id TEXT,secondary_ms INTEGER NOT NULL,updated_ms INTEGER NOT NULL)",0)
         val hasPresentation=driver.executeQuery(null,"SELECT count(*) FROM pragma_table_info('session_position') WHERE name='presented_id'",{cursor->cursor.next();QueryResult.Value(cursor.getLong(0)==1L)},0).value
         if(!hasPresentation)driver.execute(null,"ALTER TABLE session_position ADD COLUMN presented_id TEXT",0)
@@ -84,13 +88,37 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
     val positionWrites = java.util.concurrent.atomic.AtomicLong()
     @Synchronized fun load(): JsonObject? = db.sessionQueries.readCheckpoint("default").executeAsOneOrNull()?.let {
         check(it.payload.length <= 8 * 1024 * 1024) { "Session checkpoint exceeds limit" }
-        val value = Json.parseToJsonElement(it.payload).jsonObject.also { value -> check(value["schema"]?.jsonPrimitive?.int == 1) { "Unsupported session version" } }
+        val value = normalizeSavedQueue(Json.parseToJsonElement(it.payload).jsonObject.also { value -> check(value["schema"]?.jsonPrimitive?.int == 1) { "Unsupported session version" } })
         val position = db.sessionQueries.readPosition("default").executeAsOneOrNull()?.takeIf { row -> row.revision == it.revision }
             ?: return@let value
         JsonObject(value + mapOf("current" to JsonPrimitive(position.entry_id), "position" to JsonPrimitive(position.position_ms),
             "secondary" to (position.secondary_id?.let(::JsonPrimitive) ?: JsonNull), "secondaryPosition" to JsonPrimitive(position.secondary_ms),
             "presented" to (position.presented_id?.let(::JsonPrimitive)?:JsonNull),
             "presentedSecondary" to JsonPrimitive(position.presented_secondary!=0L||position.presented_id==null&&position.secondary_ms>0)))
+    }
+    /**
+     * T1.6 (c273fcb3): a provider song queued from a podcast page could be checkpointed with `episode=true` even
+     * though it is ordinary music. A real episode keeps an `MPSP...` album identity or an explicit Episode kind with a
+     * show; only the clearly misclassified song-in-podcast is normalized back to music.
+     */
+    private fun normalizeSavedQueue(value: JsonObject): JsonObject {
+        val queue = value["queue"] as? JsonArray ?: return value
+        var changed = false
+        val entries = queue.map { element ->
+            val entry = element as? JsonObject ?: return@map element
+            val song = entry["song"] as? JsonObject ?: return@map entry
+            if ((song["episode"] as? JsonPrimitive)?.booleanOrNull != true) return@map entry
+            val artist = (song["artist"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val albumId = (song["albumId"] as? JsonPrimitive)?.contentOrNull
+            val explicitEpisode = (song["kind"] as? JsonPrimitive)?.contentOrNull?.equals("Episode", ignoreCase = true) == true &&
+                listOf("show", "showId", "showTitle").any { field -> !(song[field] as? JsonPrimitive)?.contentOrNull.isNullOrBlank() }
+            if (artist.isBlank() || albumId?.startsWith("MPSP") == true || explicitEpisode) entry
+            else {
+                changed = true
+                JsonObject(entry + ("song" to JsonObject(song + ("episode" to JsonPrimitive(false)))))
+            }
+        }
+        return if (changed) JsonObject(value + ("queue" to JsonArray(entries))) else value
     }
     /** Writes the queue and settings checkpoint; see [save]. */
     fun saveQueue(revision: Long, snapshot: JsonObject): String = save(snapshot, revision)
@@ -125,7 +153,7 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
         return commandId
     }
     @Synchronized fun pragma(name: String): String {
-        require(name in setOf("journal_mode", "synchronous", "integrity_check"))
+        require(name in setOf("journal_mode", "synchronous", "cache_size", "temp_store", "integrity_check"))
         return driver.executeQuery(null, "PRAGMA $name", { c -> c.next(); QueryResult.Value(c.getString(0).orEmpty()) }, 0).value
     }
     @Synchronized override fun close() = driver.close()

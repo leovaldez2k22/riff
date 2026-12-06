@@ -35,8 +35,10 @@ internal class DesktopHost(
     singModelFactory:((File)->SingInference)?=null,singDecoder:PcmDecoderFactory?=null,singSource:((SongItem)->SingInput?)?=null,singPollMs:Long=2000,
     /** Sing preparation runs at the lowest priority so it never competes with playback; host tests may raise it. */
     singWorkPriority:Int=Thread.MIN_PRIORITY,
+    /** BOOT-02: the cold bootstrap's single `settings.json` read; [HostContext.loadSettings] consumes it once. */
+    preloadedSettings:SettingsLoad?=null,
 ) : AutoCloseable,EncoreDataSource {
-    private val context = HostContext(audioBridge, directory, executor, initialState, describeSource, audioExecutor, enableDataLayer, catalogGateway, searchProvider, sessionTiming,lyricsLookup,replayPeaks,scrobbleFactory,accountRuntimeFactory,accountMutationFactory,m4aBackend,blendLookup,blendWaitMs,djDecoder,singModelFactory,singDecoder,singSource,singPollMs,singWorkPriority)
+    private val context = HostContext(audioBridge, directory, executor, initialState, describeSource, audioExecutor, enableDataLayer, catalogGateway, searchProvider, sessionTiming,lyricsLookup,replayPeaks,scrobbleFactory,accountRuntimeFactory,accountMutationFactory,m4aBackend,blendLookup,blendWaitMs,djDecoder,singModelFactory,singDecoder,singSource,singPollMs,singWorkPriority,preloadedSettings)
     /** The same flow as the context's; `AsyncControllerContractTest` reaches it by reflection. */
     @Suppress("unused") private val mutableState: MutableStateFlow<HostSnapshot> = context.mutableState
     val state: StateFlow<HostSnapshot> = ProjectedStateFlow(context.state, HostSnapshot::asPresented)

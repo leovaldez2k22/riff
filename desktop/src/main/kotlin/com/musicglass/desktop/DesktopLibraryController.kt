@@ -4,6 +4,7 @@ import com.musicglass.data.*
 import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.graphics.Color
 
 internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val offset:Long,val playlists:List<PlaylistItem>,val encore:EncoreSummary,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0,val owner:String=Scopes.GUEST)
@@ -46,7 +47,16 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         override fun removeEldestEntry(eldest:MutableMap.MutableEntry<HeardOccurrence,String>?)=size>256
     }
     private lateinit var historyJob:Job
-    private val heardChannel=kotlinx.coroutines.channels.Channel<Triple<SongItem,ListeningSpan,Long>>(512)
+    /**
+     * HOST-03: a full buffer used to fail the clock-anchor handler with "Listening history writer is overloaded".
+     * The oldest spans are dropped instead; [droppedHeardSpans] is a diagnostic surface for that.
+     */
+    private val heardChannel=kotlinx.coroutines.channels.Channel<Triple<SongItem,ListeningSpan,Long>>(HEARD_CAPACITY,onBufferOverflow=kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** Spans evicted by the DROP_OLDEST policy, since start (a high-water measurement). A number only: no identity. */
+    internal val droppedHeardSpans=java.util.concurrent.atomic.AtomicLong()
+    /** Spans offered to the writer and spans it took; with the buffer capacity they bound how many were evicted. */
+    private val heardOffered=java.util.concurrent.atomic.AtomicLong()
+    private val heardWritten=java.util.concurrent.atomic.AtomicLong()
     /** Credit each hardware frame once, to the displayed occurrence; overlapping decks do not double time. */
     fun presented(anchor:AudioEvent.ClockAnchor,song:SongItem){
         val prior=priorAnchor;val previousSong=priorSong
@@ -90,11 +100,18 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
             while(remaining>0){
                 val heard=minOf(remaining,5000)
                 val span=ListeningSpan(song.scope,java.util.UUID.randomUUID().toString(),occurrence,song.id,started,heard)
-                check(heardChannel.trySend(Triple(song,span,pendingHistoryEpoch)).isSuccess){"Listening history writer is overloaded"}
+                queueHeard(song,span,pendingHistoryEpoch)
                 started+=heard;remaining-=heard
             }
         }
         pendingHeard=0;pendingSong=null;pendingOccurrence=null
+    }
+    /** HOST-03: never throws into the playback clock-anchor handler; a full buffer drops its oldest span and counts it. */
+    internal fun queueHeard(song:SongItem,span:ListeningSpan,epoch:Long){
+        if(!heardChannel.trySend(Triple(song,span,epoch)).isSuccess){droppedHeardSpans.incrementAndGet();return}
+        // What the writer has taken plus the buffer capacity bounds the spans still waiting; anything above is evicted.
+        val overflow=heardOffered.incrementAndGet()-heardWritten.get()-HEARD_CAPACITY
+        if(overflow>0)droppedHeardSpans.updateAndGet{maxOf(it,overflow)}
     }
     private val scanner=LibraryScanner(store,probe::probe){record->decorate(record)}
     private val watcher=DirectoryWatchCoordinator(store::roots){root->scan(root)}
@@ -104,7 +121,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         // Account scopes kept the defaults (save on, 90 days) before; they now take the choice made in Settings.
         applyChosenPrivacy()
         retainAll()
-        historyJob=scope.launch{for((song,span,epoch) in heardChannel){if(chosenPrivacy(song.scope).saveHistory){if(store.get(song.scope,song.id)==null)store.upsert(song.record());history.record(span,epoch)}}}
+        historyJob=scope.launch{for((song,span,epoch) in heardChannel){heardWritten.incrementAndGet();if(chosenPrivacy(song.scope).saveHistory){if(store.get(song.scope,song.id)==null)store.upsert(song.record());history.record(span,epoch)}}}
         scope.launch{while(isActive){delay(HISTORY_RETAIN_EVERY_MS);runCatching{retainAll()}.onFailure{progress("History retention: ${it.message?.take(100)}")}}}
     }
     /** The choice made in Settings (kept on the local scope), copied onto [scope] first if that scope differs. */
@@ -162,15 +179,24 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         return song(checkNotNull(store.get(actual.scope,actual.id)))
     }
     fun search(query:String):List<SongItem> =(store.search(Scopes.LOCAL,query)+store.search(Scopes.GUEST,query)).map(::song)
-    suspend fun saveProvider(tracks:List<SongItem>,isCurrent:()->Boolean={true}):List<SongItem> =withContext(Dispatchers.IO){tracks.map{item->
-        val record=decorate(item.record().copy(scope=Scopes.GUEST,sourceKind="youtube",sourcePath=null))
+    /** HOST-05: artwork fetches run a few at a time, and the page is written in one bulk transaction, not one per track. */
+    private val decorationGate=kotlinx.coroutines.sync.Semaphore(8)
+    suspend fun saveProvider(tracks:List<SongItem>,isCurrent:()->Boolean={true}):List<SongItem> =withContext(Dispatchers.IO){
+        val expected=tracks.map{item->item.record().copy(scope=Scopes.GUEST,sourceKind="youtube",sourcePath=null)}
+        val records=coroutineScope{expected.map{record->async{decorationGate.withPermit{decorate(record)}}}.awaitAll()}
         if(!isCurrent())throw CancellationException("Account changed while loading")
-        store.upsert(record);song(checkNotNull(store.get(record.scope,record.id)))
-    }}
+        store.upsertAll(records.asSequence())
+        records.map{record->song(checkNotNull(store.get(record.scope,record.id)))}
+    }
     fun song(record:TrackRecord):SongItem {
         val art=record.artworkKey?.let(artwork::metadata)
         return SongItem(record.id,record.title,record.artist,record.album,record.durationMs,Color(art?.dominant?:0xFF181A22.toInt()),art?.mesh?:IntArray(36){0xFF181A22.toInt()},emptyList(),record.scope,record.sourcePath,record.artworkKey,record.albumId,record.artistId,record.available,record.artworkUrl,record.isEpisode,record.isLive,record.isVideo,record.trackNumber)
     }
+    /**
+     * HOST-02: Encore depends on history (and the track metadata its rollups name), not on download progress or
+     * playlist edits, so it follows [SqliteLibraryRepository.historyRevisions]. The old `revisions` sampler refreshed
+     * 29 queries every 2 s while a download wrote progress.
+     */
     fun observeEncore(period:com.musicglass.data.encore.EncorePeriod):Flow<com.musicglass.data.encore.EncoreSummary> = flow {
         val scopes=listOf(Scopes.LOCAL,Scopes.GUEST)
         com.musicglass.data.encore.EncoreRepository(com.musicglass.data.encore.EncoreReadDatabase(store),genres={names->genres.cached(scopes,names)}).use{repository->
@@ -184,7 +210,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
                 }
                 return value
             }
-            emit(read());emitAll(store.revisions.sample(2000).map{read()})
+            emit(read());emitAll(store.historyRevisions.sample(2000).map{read()})
         }
     }.flowOn(Dispatchers.IO)
     private val refreshLock = Any()
@@ -201,8 +227,13 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     private var cachedScanIssues: List<Pair<String, String>> = emptyList()
     private var cachedDownloadRevision = -1L
     private var cachedDownloads: List<DesktopDownloadItem> = emptyList()
+    /** DATA-06: the history summary is a full scan (~405 ms on a large library); it follows history revisions only. */
+    private var cachedHistoryRevision = -1L
+    private var cachedHistorySummary: com.musicglass.data.EncoreSummary? = null
+    private var cachedPrivacy: PrivacyPreferences = PrivacyPreferences()
     internal var playlistQueryCount = 0L
     internal var downloadQueryCount = 0L
+    internal var historyQueryCount = 0L
     fun refresh(){
         // Lag audit Fix 6 + scoped revisions: 1-second listening-history flushes bump store.revisions without touching
         // tracks, playlists, scan issues, or downloads; skip those SQL queries entirely when their table revisions match.
@@ -259,10 +290,27 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
                 downloads=if(nextDownloads==cachedDownloads)cachedDownloads else nextDownloads.also{cachedDownloads=it}
                 cachedDownloadRevision=dlRevision
             }
-            LibraryProjection(tracks,count,offset,list,history.summary(listOf(Scopes.LOCAL,Scopes.GUEST)),store.privacy(Scopes.LOCAL),issues,downloads,projectionRevision,owner)
+            // DATA-06: listening-history flushes, download ticks and playlist toggles all bump `revisions`; only a
+            // history (or the track metadata its rollups name) write changes the summary, so everything else reuses
+            // the last scan and the privacy choice. `historyRevisions` bumps on privacy writes too.
+            val historyRevision=store.historyRevisions.value
+            val historySummary: com.musicglass.data.EncoreSummary
+            val privacy: PrivacyPreferences
+            if(historyRevision==cachedHistoryRevision&&cachedHistorySummary!=null){
+                historySummary=checkNotNull(cachedHistorySummary);privacy=cachedPrivacy
+            }else{
+                historyQueryCount++
+                historySummary=history.summary(listOf(Scopes.LOCAL,Scopes.GUEST))
+                privacy=store.privacy(Scopes.LOCAL)
+                cachedHistorySummary=historySummary
+                cachedPrivacy=privacy
+                cachedHistoryRevision=historyRevision
+            }
+            LibraryProjection(tracks,count,offset,list,historySummary,privacy,issues,downloads,projectionRevision,owner)
         }
         publish(projection)
     }
+    private companion object { const val HEARD_CAPACITY=512 }
     override fun close(){flushListening();heardChannel.close();watcher.close();runBlocking{withTimeoutOrNull(5000){historyJob.join();scope.coroutineContext[Job]?.children?.toList()?.let{jobs->jobs.forEach{it.cancel()};jobs.joinAll()};lyricsSearch?.invalidate()}};scope.cancel();genres.close();store.close()}
 }
 

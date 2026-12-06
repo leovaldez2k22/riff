@@ -209,6 +209,16 @@ class SyncDataBridge(
         return out
     }
 
+    /**
+     * DATA-05: one outer durable transaction for a whole incoming batch. Every inner write ([applySqlRecord],
+     * [deleteSqlRecord], never-play, playlist, history and Encore rollups) joins it through
+     * `SqliteLibraryRepository.transaction`'s reentrancy, so a 400-record batch pays one `synchronous=FULL` commit
+     * instead of ~400 (4.04 ms each, 1.6 s).
+     * The action must not wait on another thread that reads this database (the host actor's pin/search handlers are
+     * applied outside it for that reason).
+     */
+    fun <T> durableBatch(action: SyncDataBridge.() -> T): T = store.transaction(durable = true) { this@SyncDataBridge.action() }
+
     /** Writes a single non-deleted SQLite-backed sync record; returns the canonical body bytes as stored, or null if skipped. */
     fun applySqlRecord(kind: String, scope: String, id: String, body: ByteArray): ByteArray? {
         val obj = runCatching { Json.parseToJsonElement(String(body, Charsets.UTF_8)).jsonObject }.getOrNull() ?: return null

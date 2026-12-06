@@ -25,7 +25,10 @@ class ProviderLibraryCache(private val store:SqliteLibraryRepository) {
             require(revision>=previous){"Older library revision"}
             execute("DELETE FROM provider_library_entry WHERE scope=?",scope)
             execute("INSERT INTO provider_library_snapshot VALUES(?,?,?) ON CONFLICT(scope) DO UPDATE SET revision=excluded.revision,updated_ms=excluded.updated_ms",scope,revision,System.currentTimeMillis())
-            rows.forEach{row->execute("INSERT INTO provider_library_entry VALUES(?,?,?,?,?)",scope,row.kind,row.id,row.position,row.payload)}
+            // HOST-07: 500-row prepared batches inside the existing atomic replace instead of one execute per row.
+            addBatch("INSERT INTO provider_library_entry VALUES(?,?,?,?,?)",rows){statement,row->
+                statement.setString(1,scope);statement.setString(2,row.kind);statement.setString(3,row.id);statement.setLong(4,row.position);statement.setString(5,row.payload)
+            }
             if(!accept())throw CancellationException("Account changed while caching library")
         }
     }

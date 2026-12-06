@@ -216,7 +216,8 @@ internal class InstallHelper(val root: Path, private val data: CompatibleDataGen
         if (journalState != null && !journalState.final) return emptyList()
         val removed = mutableListOf<String>()
         Files.list(root.resolve("versions")).use { it.toList() }.filter { it.fileName.toString() != accepted.versionPath && VERSION_DIR.matches(it.fileName.toString()) }
-            .forEach { it.toFile().deleteRecursively(); removed += it.fileName.toString() }
+            // HOST-09: report only folders that are actually gone; a locked one stays and is retried next start.
+            .forEach { file -> if (file.toFile().deleteRecursively()) removed += file.fileName.toString() }
         removed += data.cleanup(setOf(accepted.dataGeneration))
         return removed
     }

@@ -104,11 +104,15 @@ internal class LyricsHttpTransport(engine:HttpClientEngine=CIO.create{},gates:Ly
         return body(response,raw)
     }
     private suspend fun body(response:HttpResponse,raw:Boolean=false):JsonElement? {
+        // NET-05: an answered miss still owns a body channel; release it rather than leaving the response half-read.
         // Android treats Better Lyrics' keyless 401 as an answered cache miss, not an outage.
-        if(response.status.value in setOf(204,404)||(response.status.value==401&&response.request.url.host=="api.betterlyrics.org"))return null
-        if(response.status.value !in 200..299)throw IOException("Lyrics HTTP ${response.status.value}")
-        val bytes=response.bodyAsChannel().readRemaining(1_000_001).readByteArray()
-        if(bytes.size>1_000_000)throw IOException("Lyrics body exceeds limit")
+        if(response.status.value in setOf(204,404)||(response.status.value==401&&response.request.url.host=="api.betterlyrics.org")){
+            response.bodyAsChannel().cancel();return null
+        }
+        if(response.status.value !in 200..299){response.bodyAsChannel().cancel();throw IOException("Lyrics HTTP ${response.status.value}")}
+        val channel=response.bodyAsChannel()
+        val bytes=channel.readRemaining(1_000_001).readByteArray()
+        if(bytes.size>1_000_000){channel.cancel(IOException("Lyrics body exceeds limit"));throw IOException("Lyrics body exceeds limit")}
         val text=bytes.toString(Charsets.UTF_8)
         if(text.isBlank())return null
         return if(raw)JsonPrimitive(text)else json.parseToJsonElement(text)
