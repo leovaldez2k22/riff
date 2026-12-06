@@ -1,0 +1,29 @@
+Riff verify: lane desktop, READ-ONLY
+== source-drift (advisory): WARNING: Android originals changed; see desktop-drift.log
+== compile
+== unit
+== provider-jvm
+# desktop lane: PASS_LOCAL
+
+- compile: PASS
+- unit: PASS
+- provider-jvm: PASS
+
+## excluded-tests: not run by this lane, each run by its own task
+- :desktop:NativeAudioIntegrationTest: needs the native audio library and the test corpus; run by :desktop:nativeBackgroundTest
+- :desktop:DownloadIntegrationTest: needs the native audio library and the test corpus; run by :desktop:nativeBackgroundTest
+- :desktop:NativeAudioIntegrationTest.actualDualDeckPipelineReachesWindowsLoopback: plays through the Windows audio device and records it; left out of nativeBackgroundTest too, run by hand
+- :desktop:CodecAcceptanceTest: needs the codec corpus; run by :desktop:nativeCodecTest
+- :desktop:M4aCodecTest: decode-only AAC remux/conversion exports need the codec corpus; run by :desktop:nativeCodecTest
+- :desktop:AutomixRecordedIntegrationTest: needs the recorded Automix corpus; run by :desktop:automixRecordedTest
+- :desktop:PreparedNextTimingTest: 100 ms prepared-Next wall-clock budget; run alone by :desktop:preparedNextTimingTest (functional audio checks remain in test)
+- :desktop:LyricsSearchTimingTest: 10k-song warm query timing; run alone by :desktop:lyricsSearchTimingTest
+- :desktop:LargeLibraryBenchmarkTest: a wall-clock 50k-row query limit, unstable in a loaded lane; run alone by :desktop:largeLibraryTimingTest
+- :desktop-data:EncoreLoadAcceptanceTest: a timed 100k-play load acceptance; run by :desktop-data:encoreLoadAcceptance
+- :desktop-data:LibraryTableLoadAcceptanceTest: a timed production-store 100k-row paging acceptance; run alone by :desktop-data:libraryTableLoadAcceptance
+- :desktop-data:LibraryIntegrationTest.fullText100kBenchmarkHasSeparateColdAndWarmObservations: a 10 ms warm full-text p95, unstable in a loaded lane; run alone by :desktop-data:fullTextTimingTest
+
+- source-drift: WARNING (Android originals changed; see desktop-drift.log)
+
+## skipped-tests: skipped by the tests themselves
+- KyantSpikeTimingTest.theDockRendersForAWhileWithBothGlasses: skipped

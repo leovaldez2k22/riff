@@ -1,0 +1,21 @@
+Riff verify: lane pr, READ-ONLY
+== script-tests
+== static
+== release-content
+== apk
+== solver-seam
+== release-content
+== apk
+== solver-seam
+# pr lane: PASS_LOCAL
+
+- script-tests: PASS
+- static: PASS
+- build: PASS
+- artifactIdentity: PASS
+- jvm: PASS
+- lint: PASS
+- release-content: PASS
+- apk: PASS
+- solver-seam: PASS
+PR_LANE_EXIT=0

@@ -1,0 +1,7 @@
+23:46 API 30 booted (try 18)
+23:57 API 30 riff exit=0 - pairing: PASS - install: PASS - instrumentation: PASS 
+00:09 API 30 plus exit=0 - pairing: PASS - install: PASS - instrumentation: PASS 
+00:11 API 36 booted (try 21)
+00:22 API 36 riff exit=0 - pairing: PASS - install: PASS - instrumentation: FAIL (instrumentation: Instrumentation crashed or failed) 
+00:33 API 36 plus exit=0 - pairing: PASS - install: PASS - instrumentation: PASS 
+00:33 ALL DONE

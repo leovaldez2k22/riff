@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="13" failures="0" errors="0" skipped="0" time="0.000" timestamp="2026-11-25T21:30:36" hostname="localhost">
+  <testsuite name="com.musicglass.personal.CrossfadeFixtureDeviceTest" tests="13" failures="0" errors="0" skipped="0" time="189.202" timestamp="2026-11-25T21:30:36" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5580" />
+    </properties>
+    <testcase name="aTwelveSecondBlendIsGradualAndPutsTheLevelBack" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="28.580" />
+    <testcase name="turningCrossfadeOffDuringABlendEndsIt" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="13.180" />
+    <testcase name="aSleepTimerSetDuringABlendEndsItAndKeepsTheLevelForItsOwnFade" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="14.686" />
+    <testcase name="aBlendWithTheBoostAtItsMaximumKeepsTheSameLevels" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="15.824" />
+    <testcase name="losingAudioFocusDuringABlendEndsItAndPausesAsAndroidAsks" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="12.865" />
+    <testcase name="seekDuringABlendEndsIt" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="12.993" />
+    <testcase name="aSixSecondBlendIsGradualAndPutsTheLevelBack" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="18.650" />
+    <testcase name="anAccountSwitchDuringABlendEndsItAndStopsAQueueThatHoldsProviderSongs" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="12.640" />
+    <testcase name="pauseDuringABlendEndsItAndResumeContinuesWithTheNextSongAlone" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="13.735" />
+    <testcase name="aOneSecondBlendIsGradualAndPutsTheLevelBack" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="13.666" />
+    <testcase name="selectingAnotherSongDuringABlendEndsIt" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="12.868" />
+    <testcase name="repeatOneNeverBlendsIntoTheNextSong" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="6.712" />
+    <testcase name="aShortInterruptionDuringABlendEndsItAndPlaybackComesBackAtTheSameLevel" classname="com.musicglass.personal.CrossfadeFixtureDeviceTest" time="12.803" />
+  </testsuite>
+</testsuites>

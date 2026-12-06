@@ -1,0 +1,192 @@
+﻿Starting a Gradle Daemon, 1 busy and 4 stopped Daemons could not be reused, use --status for details
+
+> Configure project :app
+WARNING: The option setting 'android.builtInKotlin=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.newDsl=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: API 'applicationVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling applicationVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+Add android.sync.suppressAgpWarnings=DEPRECATED_DSL to the gradle.properties file to suppress this warning.
+WARNING: API 'testVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling testVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+Add android.sync.suppressAgpWarnings=DEPRECATED_DSL to the gradle.properties file to suppress this warning.
+WARNING: API 'unitTestVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling unitTestVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+Add android.sync.suppressAgpWarnings=DEPRECATED_DSL to the gradle.properties file to suppress this warning.
+w: Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':app' is no longer required for Kotlin support since AGP 9.0.
+Solution: Remove both `android.builtInKotlin=true` and `android.newDsl=false` from `gradle.properties`, then migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Configure project :benchmark
+w: Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':benchmark' is no longer required for Kotlin support since AGP 9.0.
+Solution: Remove both `android.builtInKotlin=true` and `android.newDsl=false` from `gradle.properties`, then migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :riff-sync:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:prePlusDebugBuild UP-TO-DATE
+> Task :app:generatePlusDebugBuildConfig
+> Task :riff-sync:compileKotlin UP-TO-DATE
+> Task :riff-sync:compileJava NO-SOURCE
+> Task :riff-sync:processResources NO-SOURCE
+> Task :riff-sync:classes UP-TO-DATE
+> Task :riff-sync:jar UP-TO-DATE
+> Task :app:generatePlusDebugResources UP-TO-DATE
+> Task :app:packagePlusDebugResources UP-TO-DATE
+> Task :app:processPlusDebugNavigationResources
+> Task :app:parsePlusDebugLocalResources UP-TO-DATE
+> Task :app:generatePlusDebugRFile UP-TO-DATE
+> Task :app:javaPreCompilePlusDebug UP-TO-DATE
+> Task :app:checkPlusDebugAarMetadata UP-TO-DATE
+> Task :app:mapPlusDebugSourceSetPaths UP-TO-DATE
+> Task :app:compilePlusDebugNavigationResources UP-TO-DATE
+> Task :app:mergePlusDebugResources UP-TO-DATE
+> Task :app:createPlusDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksPlusDebug
+> Task :app:processPlusDebugMainManifest
+> Task :app:processPlusDebugManifest
+> Task :app:prePlusDebugAndroidTestBuild SKIPPED
+> Task :app:mergePlusDebugAndroidTestManifest
+> Task :app:processPlusDebugAndroidTestManifest
+> Task :app:generatePlusDebugAndroidTestBuildConfig
+> Task :app:generatePlusDebugAndroidTestResources UP-TO-DATE
+> Task :app:packagePlusDebugAndroidTestResources UP-TO-DATE
+> Task :app:processPlusDebugAndroidTestNavigationResources
+> Task :app:parsePlusDebugAndroidTestLocalResources UP-TO-DATE
+> Task :app:generatePlusDebugAndroidTestRFile UP-TO-DATE
+> Task :app:javaPreCompilePlusDebugAndroidTest UP-TO-DATE
+> Task :app:generatePlusDebugAssets UP-TO-DATE
+> Task :app:generatePlusDebugBuildIdentityAssets
+> Task :app:mergePlusDebugAssets
+> Task :app:generatePlusDebugGlobalSynthetics UP-TO-DATE
+> Task :app:compressPlusDebugAssets
+> Task :app:checkPlusDebugDuplicateClasses UP-TO-DATE
+> Task :app:desugarPlusDebugFileDependencies UP-TO-DATE
+> Task :app:mergeExtDexPlusDebug UP-TO-DATE
+> Task :app:mergeLibDexPlusDebug UP-TO-DATE
+> Task :app:mergePlusDebugJniLibFolders UP-TO-DATE
+> Task :app:mergePlusDebugNativeLibs UP-TO-DATE
+> Task :app:stripPlusDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningPlusDebug UP-TO-DATE
+> Task :app:writePlusDebugAppMetadata UP-TO-DATE
+> Task :app:writePlusDebugSigningConfigVersions UP-TO-DATE
+> Task :app:generatePlusDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergePlusDebugAndroidTestAssets
+> Task :app:generatePlusDebugAndroidTestGlobalSynthetics UP-TO-DATE
+> Task :app:compressPlusDebugAndroidTestAssets
+> Task :app:checkPlusDebugAndroidTestDuplicateClasses UP-TO-DATE
+> Task :app:desugarPlusDebugAndroidTestFileDependencies UP-TO-DATE
+> Task :app:mergeExtDexPlusDebugAndroidTest UP-TO-DATE
+> Task :app:mergeLibDexPlusDebugAndroidTest UP-TO-DATE
+> Task :app:checkPlusDebugAndroidTestAarMetadata UP-TO-DATE
+> Task :app:mapPlusDebugAndroidTestSourceSetPaths UP-TO-DATE
+> Task :app:compilePlusDebugAndroidTestNavigationResources UP-TO-DATE
+> Task :app:mergePlusDebugAndroidTestResources UP-TO-DATE
+> Task :app:mergePlusDebugAndroidTestJniLibFolders UP-TO-DATE
+> Task :app:mergePlusDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripPlusDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningPlusDebugAndroidTest UP-TO-DATE
+> Task :app:writePlusDebugAndroidTestSigningConfigVersions UP-TO-DATE
+> Task :app:processPlusDebugManifestForPackage
+> Task :app:processPlusDebugAndroidTestResources
+> Task :app:processPlusDebugResources
+> Task :app:compilePlusDebugKotlin
+w: file:///C:/Volume%20D/Riff/app/src/main/java/com/musicglass/personal/Crossfade.kt:462:81 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Long'.
+w: file:///C:/Volume%20D/Riff/app/src/main/java/com/musicglass/personal/Crossfade.kt:559:58 Unnecessary non-null assertion (!!) on a non-null receiver of type 'Long'.
+w: file:///C:/Volume%20D/Riff/app/src/main/java/com/musicglass/personal/EncoreGenres.kt:148:72 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///C:/Volume%20D/Riff/app/src/main/java/com/musicglass/personal/LocalDataTransfer.kt:124:84 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///C:/Volume%20D/Riff/app/src/main/java/com/musicglass/personal/MoodPhotos.kt:61:50 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///C:/Volume%20D/Riff/app/src/main/java/com/musicglass/personal/MoodPhotos.kt:61:99 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///C:/Volume%20D/Riff/app/src/main/java/com/musicglass/personal/MoodPhotos.kt:93:38 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///C:/Volume%20D/Riff/app/src/main/java/com/musicglass/personal/MoodPhotos.kt:93:87 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///C:/Volume%20D/Riff/app/src/plus/java/com/musicglass/personal/SongBackground.kt:186:91 Return in function with expression body and without explicit return type. Use block body '{...}' or add an explicit return type. This will become an error in language version 2.5. See https://youtrack.jetbrains.com/issue/KTLC-288.
+w: file:///C:/Volume%20D/Riff/app/src/plus/java/com/musicglass/personal/SongBackground.kt:186:125 Return in function with expression body and without explicit return type. Use block body '{...}' or add an explicit return type. This will become an error in language version 2.5. See https://youtrack.jetbrains.com/issue/KTLC-288.
+w: file:///C:/Volume%20D/Riff/app/src/plus/java/com/musicglass/personal/SongBackground.kt:186:155 Return in function with expression body and without explicit return type. Use block body '{...}' or add an explicit return type. This will become an error in language version 2.5. See https://youtrack.jetbrains.com/issue/KTLC-288.
+w: file:///C:/Volume%20D/Riff/app/src/plus/java/com/musicglass/personal/SongBackground.kt:205:36 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+
+> Task :app:compilePlusDebugJavaWithJavac
+> Task :app:processPlusDebugJavaRes UP-TO-DATE
+> Task :app:mergePlusDebugJavaResource UP-TO-DATE
+> Task :app:dexBuilderPlusDebug
+> Task :app:bundlePlusDebugClassesToCompileJar
+> Task :app:mergeProjectDexPlusDebug
+
+> Task :app:compilePlusDebugAndroidTestKotlin
+w: file:///C:/Volume%20D/Riff/app/src/androidTest/java/com/musicglass/personal/EditionJourneysDeviceTest.kt:24:29 'fun <reified A : ComponentActivity> createAndroidComposeRule(effectContext: CoroutineContext = ...): AndroidComposeTestRule<ActivityScenarioRule<A>, A>' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createAndroidComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file:///C:/Volume%20D/Riff/app/src/androidTest/java/com/musicglass/personal/OfflineSmokeInstrumentation.kt:242:46 Unnecessary non-null assertion (!!) on a non-null receiver of type 'MediaController'.
+w: file:///C:/Volume%20D/Riff/app/src/androidTest/java/com/musicglass/personal/OfflineSmokeInstrumentation.kt:314:106 Unnecessary safe call on a non-null receiver of type 'ResponseBody'.
+w: file:///C:/Volume%20D/Riff/app/src/androidTest/java/com/musicglass/personal/OfflineSmokeInstrumentation.kt:481:214 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///C:/Volume%20D/Riff/app/src/androidTest/java/com/musicglass/personal/OfflineSmokeInstrumentation.kt:481:328 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+
+> Task :app:compilePlusDebugAndroidTestJavaWithJavac
+> Task :app:processPlusDebugAndroidTestJavaRes UP-TO-DATE
+> Task :app:mergePlusDebugAndroidTestJavaResource UP-TO-DATE
+> Task :app:dexBuilderPlusDebugAndroidTest
+> Task :app:packagePlusDebug
+> Task :app:createPlusDebugApkListingFileRedirect
+> Task :app:mergeProjectDexPlusDebugAndroidTest
+> Task :app:packagePlusDebugAndroidTest
+> Task :app:createPlusDebugAndroidTestApkListingFileRedirect
+
+> Task :app:connectedPlusDebugAndroidTest
+Running tests on devices: riff-glass-36(AVD) - 16
+
+gradlew.bat : AndroidTestRunner failed on emulator-5580
+At line:9 char:3
++   & .\gradlew.bat --offline --console=plain :app:connectedPlusDebugAn ...
++   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (AndroidTestRunn...n emulator-5580:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+java.lang.RuntimeException: Failed to install APK C:\Volume 
+D\Riff\app\build\outputs\apk\plus\debug\app-plus-debug.apk: Performing Streamed Install
+ adb.exe: failed to install C:\Volume D\Riff\app\build\outputs\apk\plus\debug\app-plus-debug.apk: Failure 
+[INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package com.musicglass.personal signatures do not match newer version; 
+ignoring!]
+
+
+	at com.android.tools.androidtest.testengine.adb.AdbApkInstaller.installApk(AdbApkInstaller.kt:162)
+	at com.android.tools.androidtest.testengine.adb.AndroidTestRunner.run(AndroidTestRunner.kt:74)
+	at com.android.tools.androidtest.testengine.descriptor.AndroidDeviceDescriptor$execute$runnerThread$1.run(AndroidDevic
+eDescriptor.kt:329)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+
+[Incubating] Problems report is available at: file:///C:/Volume%20D/Riff/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.8.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 2m 36s
+75 actionable tasks: 32 executed, 43 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.8.2/userguide/configuration_cache_enabling.html

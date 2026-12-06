@@ -1,0 +1,336 @@
+﻿Wrote HTML report to file:///C:/Volume%20D/Riff-0.45.0/app/build/reports/lint-results-plusRelease.html
+Wrote HTML report to file:///C:/Volume%20D/Riff-0.45.0/app/build/reports/lint-results-riffRelease.html
+Wrote SARIF report to file:///C:/Volume%20D/Riff-0.45.0/app/build/reports/lint-results-riffRelease.sarif
+Wrote SARIF report to file:///C:/Volume%20D/Riff-0.45.0/app/build/reports/lint-results-plusRelease.sarif
+ok   package is com.musicglass.personal: found com.musicglass.personal
+ok   backup disabled: allowBackup=false
+ok   no legacy backup rules: fullBackupContent=None
+ok   cloud backup and device transfer exclude all app data
+ok   cleartext traffic off: usesCleartextTraffic=false
+ok   no network security override
+ok   not debuggable: debuggable=None
+ok   not test-only: testOnly=None
+ok   no shared user id
+ok   not profileable from the shell
+ok   no instrumentation entry
+ok   launcher entries are none or the reviewed 256: yes
+ok   exported components are the reviewed six: yes
+ok   no provider is exported (2 providers)
+ok   only the reviewed share provider grants URI access: androidx.core.content.FileProvider [com.musicglass.personal.files] (reviewed: cache/shared_lyrics only)
+ok   permissions are the reviewed list: yes
+ok   no test, stress, fixture or benchmark entry in the manifest
+ok   no fixture or benchmark file
+ok   no test, stress, fixture or benchmark class
+ok   no key or credential file
+ok   riff APK at most 30 MiB: 10905328 bytes
+ok   riff ONNX native libraries: absent
+ok   riff models (beat, Sing): absent
+ok   riff AutoEq headphone profiles: absent
+ok   riff ONNX Java bindings: absent
+ok   riff has one launcher entry and no icon entries: yes
+ok   riff has no camera permission or feature: yes
+ok   riff keeps Encore widget and recap: yes
+ok   riff ONNX telemetry initializer absent: yes
+ok   riff compiled launcher label is Riff: Riff
+ok   certificate is the pinned one: found e45ac43b9d1c658c...
+Audited 257 resolved release dependencies
+POM declaration: 253, upstream license page: 1, upstream repository: 3
+C:\Volume D\Riff-0.45.0\artifacts\quality\81ae36270fffe99887ce5cc02d66aec8fa5f5065-clean-e084f70d49d9\20261130T203545Z-a000443e\manifest.json
+PASS_LOCAL
+Signed APK: C:\Volume D\Riff\artifacts\release\0.45.0-rc1\riff-0.45.0.apk (10.4 MiB)
+R8 mapping: C:\Volume D\Riff\artifacts\release\0.45.0-rc1\riff-0.45.0-mapping.txt
+ok   package is com.musicglass.personal: found com.musicglass.personal
+ok   backup disabled: allowBackup=false
+ok   no legacy backup rules: fullBackupContent=None
+ok   cloud backup and device transfer exclude all app data
+ok   cleartext traffic off: usesCleartextTraffic=false
+ok   no network security override
+ok   not debuggable: debuggable=None
+ok   not test-only: testOnly=None
+ok   no shared user id
+ok   not profileable from the shell
+ok   no instrumentation entry
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherRingRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCornerRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDuotoneRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDotsRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherStripesRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherPastelRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDeepRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHorizonRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherSplitRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherIGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherIMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherIIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherISky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherIMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherILime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherIOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherICrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherISilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherICoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherIAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherIGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherITeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherIBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherIViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherIRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherHRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherFRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherEGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherEMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherEIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherESky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherEMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherELime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherEOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherECrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherESilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherECoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherEAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherEGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherETeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherEBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherEViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherERose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherDRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCSky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCLime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCCrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCSilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCCoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCTeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCBlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherCRose
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherAGold
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherAMagenta
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherAIndigo
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherASky
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherAMint
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherALime
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherAOrange
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherACrimson
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherASilver
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherACoral
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherAAmber
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherAGreen
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherATeal
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherABlue
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherAViolet
+ok   launcher entry opens MainActivity unguarded, as before: com.musicglass.personal.LauncherARose
+ok   launcher entries are none or the reviewed 256: yes
+ok   exported components are the reviewed six: yes
+ok   no provider is exported (2 providers)
+ok   only the reviewed share provider grants URI access: androidx.core.content.FileProvider [com.musicglass.personal.files] (reviewed: cache/shared_lyrics only)
+ok   permissions are the reviewed list: yes
+ok   no test, stress, fixture or benchmark entry in the manifest
+ok   no fixture or benchmark file
+ok   no test, stress, fixture or benchmark class
+ok   no key or credential file
+ok   plus APK size (no limit): 135088874 bytes
+ok   plus ONNX native libraries: lib/arm64-v8a/libonnxruntime.so, lib/arm64-v8a/libonnxruntime4j_jni.so
+ok   plus models (beat, Sing): assets/audio/yamnet-int8.onnx, assets/automix/beat-this-small0-int8.onnx, assets/sing/spleeter-2stems.onnx
+ok   plus AutoEq headphone profiles: assets/autoeq/profiles.tsv
+ok   plus ONNX Java bindings: present
+ok   plus has the 256 icon entries, only A/Rose enabled: yes
+ok   plus asks for the camera (blend scanner), never requiring one: yes
+ok   plus keeps Encore widget and recap: yes
+ok   plus ONNX telemetry initializer absent: yes
+ok   plus compiled launcher label is Riff+: Riff+
+ok   certificate is the pinned one: found e45ac43b9d1c658c...
+Audited 267 resolved release dependencies
+POM declaration: 261, upstream license page: 1, upstream repository: 5
+C:\Volume D\Riff-0.45.0\artifacts\quality\81ae36270fffe99887ce5cc02d66aec8fa5f5065-clean-e084f70d49d9\20261130T203602Z-a913a9b8\manifest.json
+PASS_LOCAL
+Signed APK: C:\Volume D\Riff\artifacts\release\0.45.0-rc1\riff-plus-0.45.0.apk (128.8 MiB)
+R8 mapping: C:\Volume D\Riff\artifacts\release\0.45.0-rc1\riff-plus-0.45.0-mapping.txt
+Both editions match the pinned certificate and release identity.
+Built from commit 81ae3627.

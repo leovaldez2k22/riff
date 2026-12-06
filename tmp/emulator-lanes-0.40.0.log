@@ -1,0 +1,57 @@
+23:21:01 == API 30 (riff): starting riff-glass-30
+23:23:08 API 30 booted; running the lane
+23:39:56 API 30 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api30-20261125T2323
+23:40:11 == API 31 (riff): starting riff-glass-31
+23:41:47 API 31 booted; running the lane
+23:52:49 API 31 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api31-20261125T2341
+23:53:04 == API 33 (riff): starting riff-glass-33
+23:54:25 API 33 booted; running the lane
+00:04:52 API 33 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api33-20261125T2354
+00:05:07 == API 36 (riff): starting riff-glass-36
+00:06:39 API 36 booted; running the lane
+00:16:03 API 36 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api36-20261126T0006
+00:16:18 == all done
+00:18:56 == API 30 (riff): starting riff-glass-30
+00:20:44 API 30 booted; running the lane
+00:38:46 API 30 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api30-20261126T0020
+00:39:01 == API 31 (riff): starting riff-glass-31
+00:40:56 API 31 booted; running the lane
+00:57:18 API 31 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api31-20261126T0040
+00:57:33 == API 33 (riff): starting riff-glass-33
+00:59:39 API 33 booted; running the lane
+01:04:27 API 33 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api33-20261126T0059
+01:04:44 == API 36 (riff): starting riff-glass-36
+01:06:34 API 36 booted; running the lane
+01:18:23 API 36 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api36-20261126T0106
+01:18:38 == all done
+01:20:37 == API 30 (riff): starting riff-glass-30
+01:22:13 API 30 booted; running the lane
+01:32:25 API 30 finished: exit 0, # emulator lane: PASS_LOCAL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api30-20261126T0122
+01:32:40 == API 31 (riff): starting riff-glass-31
+01:33:53 API 31 booted; running the lane
+01:44:35 API 31 finished: exit 0, # emulator lane: PASS_LOCAL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api31-20261126T0133
+01:44:50 == API 33 (riff): starting riff-glass-33
+01:46:03 API 33 booted; running the lane
+01:47:54 API 33 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api33-20261126T0146
+01:48:11 == API 36 (riff): starting riff-glass-36
+01:49:45 API 36 booted; running the lane
+02:01:25 API 36 finished: exit 0, # emulator lane: PASS_LOCAL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api36-20261126T0149
+02:01:40 == all done
+02:02:08 == API 33 (riff): starting riff-glass-33
+02:03:21 API 33 booted; running the lane
+02:05:20 API 33 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-riff-api33-20261126T0203
+02:05:37 == all done
+02:22:47 == API 30 (plus): starting riff-glass-30
+02:24:16 API 30 booted; running the lane
+02:37:51 API 30 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-plus-api30-20261126T0224
+02:38:06 == API 36 (plus): starting riff-glass-36
+02:39:30 API 36 booted; running the lane
+02:50:48 API 36 finished: exit 1, # emulator lane: FAIL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-plus-api36-20261126T0239
+02:51:03 == all done
+03:01:04 == API 36 (plus): starting riff-glass-36
+03:02:26 API 36 booted; running the lane
+03:14:36 API 36 finished: exit 0, # emulator lane: PASS_LOCAL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-plus-api36-20261126T0302
+03:14:51 == API 30 (plus): starting riff-glass-30
+03:16:09 API 30 booted; running the lane
+03:25:25 API 30 finished: exit 0, # emulator lane: PASS_LOCAL, evidence C:\Volume D\Riff\artifacts\quality\lanes\emulator-plus-api30-20261126T0316
+03:25:40 == all done

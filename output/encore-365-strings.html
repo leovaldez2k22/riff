@@ -1,0 +1,497 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0;font-size:14px}</style></head><body>
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Encore 365 Strings</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one stage (phone or desktop) whose ground colour floods the whole show area; notes beside it; a quiet build section below.
+   Single committed look: every colour below is explicit and comes from the current scene. */
+:root{
+  --g1:#FF5CAB; --g2:#FF2E88; --ink:#2B0324;          /* current scene: ground, deeper ground, text */
+  --plum:#190B1D; --cream:#FFF1DC; --pink:#FF9BD3;     /* the still section */
+  --display:"Anybody","Arial Black",Impact,sans-serif; --body:"Inter",system-ui,sans-serif;
+}
+@property --ink{syntax:"<color>";inherits:true;initial-value:#2B0324}
+:root{transition:--ink .3s .4s}
+*{box-sizing:border-box}
+body{background:var(--plum);color:var(--cream);font-family:var(--body);line-height:1.5}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.gutter{padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+
+.show{background:var(--g1);color:var(--ink);transition:background-color .9s ease .15s,color .5s ease .2s;
+  margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 24px);padding-bottom:32px}
+.wrap{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:auto minmax(0,1fr);gap:56px;align-items:center}
+.stage{position:relative;height:min(860px,calc(100vh - 56px));min-height:600px;aspect-ratio:9/19.5;border-radius:44px;overflow:hidden;background:var(--g1);
+  box-shadow:0 0 0 7px #120712,0 34px 70px -18px rgba(20,0,20,.5);touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.col{position:absolute;inset:0 auto 0 50%;transform:translateX(-50%);height:100%;aspect-ratio:9/19.5;max-width:100%;container-type:size;pointer-events:none}
+.col button{pointer-events:auto}
+.wrap.wide{grid-template-columns:minmax(0,1fr);gap:28px}
+.wide .stage{aspect-ratio:16/10;height:auto;width:min(100%,calc((100vh - 60px)*1.6));min-height:0;border-radius:18px;margin:0 auto}
+
+.bars{position:absolute;left:5cqw;right:5cqw;top:3.2cqh;display:flex;gap:1cqw}
+.bars i{flex:1;height:3px;border-radius:2px;background:color-mix(in srgb,var(--ink) 26%,transparent);overflow:hidden}
+.bars i::after{content:"";display:block;height:100%;width:100%;background:var(--ink);transform-origin:0 0;transform:scaleX(var(--p,0))}
+.head{position:absolute;left:5cqw;right:3cqw;top:4.2cqh;height:44px;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
+.head button{height:44px;padding:0 10px;font-weight:600}
+
+.sc{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .28s,visibility 0s .28s}
+.sc.in{opacity:1;visibility:visible;transition:opacity .2s .7s}
+.t{position:absolute;left:5cqw;right:5cqw;text-align:center}
+.lead{font-size:4.7cqw;font-weight:600;line-height:1.3;text-wrap:balance}
+.k{font-family:var(--display);font-weight:900;line-height:.86;display:flex;justify-content:center;white-space:pre;letter-spacing:-.01em}
+.k b{font-weight:900;display:inline-block;min-width:.24em;font-variation-settings:"wdth" 88;animation:br 2.143s ease-in-out infinite;animation-delay:calc(var(--i)*-.17s)}
+@keyframes br{0%,100%{font-variation-settings:"wdth" 60}50%{font-variation-settings:"wdth" 118}}
+.sc .r{transform:translateY(5cqh) scaleY(1.5);opacity:0;transition:transform .2s,opacity .2s}
+.sc.in .r{transform:none;opacity:1;transition:transform .85s cubic-bezier(.16,1.25,.3,1),opacity .3s;transition-delay:calc(.8s + var(--d,0)*.11s)}
+.halo::before{content:"";position:absolute;inset:-45% -12%;z-index:-1;background:radial-gradient(closest-side,var(--g2) 35%,transparent);opacity:.85}
+.num{font-family:var(--display);font-weight:900;font-variation-settings:"wdth" 74;font-variant-numeric:tabular-nums;line-height:.9}
+.pill{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 7cqw;border-radius:99px;background:var(--ink);color:var(--g1);font-weight:700;font-size:16px}
+
+.cover{position:absolute;left:50%;top:49%;width:30cqw;height:30cqw;margin:-15cqw 0 0 -15cqw;border-radius:50%;overflow:hidden;background:#FF9BD3}
+.cover svg{width:100%;height:100%;display:block}
+.sc.in .cover{animation:pop .9s cubic-bezier(.2,1.5,.4,1) .75s backwards}
+@keyframes pop{from{scale:0}}
+.lane{position:absolute;right:5cqw;white-space:nowrap;text-align:right;font-size:4.1cqw;line-height:1.1;font-weight:700}
+.lane span{font-weight:500;opacity:.85}
+.lane .n{font-family:var(--display);font-weight:900;margin-right:1.6cqw}
+.opts{position:absolute;left:7cqw;right:7cqw;bottom:6cqh;display:grid;gap:10px}
+.opts button{min-height:52px;border:2px solid var(--ink);border-radius:99px;font-weight:700;font-size:16px;background:color-mix(in srgb,var(--g2) 70%,transparent);transition:opacity .3s,background .2s}
+.opts button:hover{background:var(--ink);color:var(--g2)}
+.opts button.no{animation:nah .4s;opacity:.75}
+@keyframes nah{25%{transform:translateX(-9px)}50%{transform:translateX(8px)}75%{transform:translateX(-5px)}}
+.ask,.ans{transition:opacity .3s}.ans{opacity:0}.done .ask{opacity:0;pointer-events:none}.done .ask button{pointer-events:none}.done .ans{opacity:1;transition-delay:.7s}
+.world{position:absolute;translate:-50% -50%;text-align:center;font-weight:700;line-height:1;width:34cqw;min-height:48px;color:#fff;text-shadow:0 0 12px rgba(0,0,0,.35)}
+.world .num{display:block;font-size:calc(var(--s)*1cqw)}
+.world small{display:block;font-size:3.7cqw;font-weight:700;margin-top:.6cqh}
+.mons span{position:absolute;top:25.6%;translate:-50% 0;font-family:var(--display);font-weight:900;font-size:3.6cqw}
+.era{position:absolute;left:0;right:0;translate:0 -50%;text-align:center;color:#fff;font-size:3.6cqw;font-weight:600;text-shadow:0 0 10px rgba(20,0,50,.75),0 0 3px rgba(20,0,50,.6)}
+.era b{display:block;font-family:var(--display);font-weight:900;font-size:7.4cqw;line-height:1;font-variation-settings:"wdth" 86}
+#axes span{position:absolute;left:0;top:0;translate:-50% -50%;font-weight:700;font-size:4cqw;white-space:nowrap}
+#axes .you{background:var(--ink);color:var(--g1);padding:.5cqh 3cqw;border-radius:99px}
+.gl{list-style:none;margin:3cqh 0 0;padding:0;display:grid;gap:1.7cqh;font-size:4.2cqw;font-weight:500}
+.gl b{display:block;font-family:var(--display);font-weight:900;font-size:6.6cqw;line-height:1;font-variation-settings:"wdth" 84}
+.ask .pill{pointer-events:auto}
+.card{position:absolute;left:8cqw;right:8cqw;top:58%;display:grid;grid-template-columns:1fr 1fr;gap:1.6cqh 4cqw;text-align:left}
+.card div{min-width:0}.card dt{font-size:3.2cqw;font-weight:600}.card dd{margin:0;font-family:var(--display);font-weight:900;font-variation-settings:"wdth" 78;font-size:5.8cqw;line-height:1.05}
+.card dl{margin:0}
+.sw{position:absolute;left:0;right:0;bottom:3.5cqh;display:flex;justify-content:center;gap:8px}
+.sw button{width:44px;height:44px;border-radius:50%;border:3px solid var(--ink);background:linear-gradient(135deg,var(--a) 50%,var(--b) 50%)}
+.sw button[aria-pressed=true]{box-shadow:0 0 0 3px var(--g1),0 0 0 6px var(--ink)}
+
+.notes h1{font-family:var(--display);font-weight:900;font-size:clamp(34px,4.4vw,62px);line-height:.92;margin:0 0 14px;text-wrap:balance;font-variation-settings:"wdth" 92}
+.notes>p{margin:0 0 22px;max-width:56ch;font-size:16px;font-weight:500}
+.now{border-top:2px solid var(--ink);padding-top:16px;min-height:218px}
+.now h2{font-family:var(--display);font-weight:900;font-size:24px;margin:0 0 10px;font-variation-settings:"wdth" 90}
+.now dl{margin:0;display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px 16px;font-size:15px;font-weight:500;max-width:62ch}
+.now dt{font-weight:700}.now dd{margin:0}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+.tools button{min-height:44px;padding:0 18px;border:2px solid var(--ink);border-radius:99px;font-weight:700;font-size:14px}
+.tools button[aria-pressed=true],.tools button:hover{background:var(--ink);color:var(--g1)}
+.film{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:6px}
+.film button{border-radius:9px;overflow:hidden;aspect-ratio:9/16;min-width:0;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--ink) 35%,transparent);transition:transform .3s}
+.film button:hover{transform:translateY(-5px)}
+.film button[aria-current=true]{box-shadow:0 0 0 3px var(--ink);transform:translateY(-5px)}
+.film canvas{width:100%;height:100%;display:block}
+
+.build{padding-block:64px 80px}
+.build>div{max-width:1180px;margin:0 auto}
+.build h2{font-family:var(--display);font-weight:900;font-size:clamp(28px,3.4vw,44px);line-height:1;margin:0 0 14px;color:var(--pink);font-variation-settings:"wdth" 92}
+.build p{max-width:66ch;margin:0 0 16px}
+.build h3{font-size:17px;margin:0 0 6px;color:var(--pink)}
+.scroll{overflow-x:auto;margin:26px 0 44px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:11px 18px 11px 0;border-bottom:1px solid #4a2f4d}
+th{font-weight:600;color:var(--pink)}td:first-child{font-weight:600;white-space:nowrap}
+.yes{color:#7CF0BE;font-weight:600}.part{color:#FFD51F;font-weight:600}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:28px 40px}
+.facts p{font-size:15px;margin:0}
+
+@media (max-width:900px){
+  .wrap{grid-template-columns:minmax(0,1fr);gap:28px}
+  .stage{height:auto;min-height:0;width:min(100%,calc((100svh - 40px)*.4615));margin:0 auto;border-radius:34px}
+  .wide .stage{width:100%;aspect-ratio:9/19.5}
+  .film{grid-template-columns:repeat(8,minmax(0,1fr))}
+  .tools .view{display:none}
+}
+@media (prefers-reduced-motion:reduce){.k b{animation:none}.sc .r,.sc.in .r{transition-duration:.01s;transform:none}.sc.in .cover{animation:none}}
+</style>
+
+<section class="show gutter"><div class="wrap" id="wrap">
+  <div class="stage" id="stage" tabindex="0" role="group" aria-label="Encore 2026 story. Left and right arrow keys change scene.">
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <div class="col" id="col">
+      <div id="scenes"></div>
+      <div class="bars" id="bars"></div>
+      <div class="head"><span>Encore 2026</span><button id="snd" aria-pressed="false">Sound off</button></div>
+    </div>
+  </div>
+  <div class="notes">
+    <h1>365 strings. One for every day you listened.</h1>
+    <p>A year-end story for Riff. The same 365 strings fly from shape to shape and never leave the screen. Sixteen scenes, with ideas from this year's Spotify and YouTube recaps rebuilt as strings. Press play with sound on, then touch everything. All names and numbers are sample data.</p>
+    <div class="now" aria-live="polite"><h2 id="nt"></h2><dl><dt>Your data</dt><dd id="nd"></dd><dt>Your hand</dt><dd id="nh"></dd><dt>Transition</dt><dd id="nm"></dd></dl></div>
+    <div class="tools"><button id="prev">Back</button><button id="next">Next scene</button><button id="auto" aria-pressed="false">Autoplay</button><button id="view" class="view" aria-pressed="false">Desktop size</button></div>
+    <div class="film" id="film"></div>
+  </div>
+</div></section>
+
+<section class="build gutter"><div>
+  <h2>Can Riff do this?</h2>
+  <p>Yes. Encore already records nearly everything these scenes need, and already has a full-screen story player with progress bars, tap, hold and share. Today that story is eleven slides that fade over a dark gradient. The new work is the string renderer, the touch moments and the music.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Scene</th><th>In Encore today</th><th>To add</th></tr></thead>
+    <tbody>
+      <tr><td>Minutes</td><td class="yes">Total and last year's total</td><td>Nothing in the data</td></tr>
+      <tr><td>Year wheel, strum</td><td class="yes">Listening time for every day</td><td>Top song for a chosen day, from the daily totals</td></tr>
+      <tr><td>Cut the strings, top song</td><td class="yes">Plays, time and cover</td><td>Play the real song, with strings moving on its beats</td></tr>
+      <tr><td>The race</td><td class="yes">Daily totals per song</td><td>One query that ranks the top five by month</td></tr>
+      <tr><td>Guess the artist</td><td class="yes">Top artists and their share</td><td>The two wrong answers come from places 2 and 3</td></tr>
+      <tr><td>Their days</td><td class="yes">Daily totals for every artist</td><td>One query for the top artist's days</td></tr>
+      <tr><td>Genres</td><td class="part">Only if genre lookup is on</td><td>Skip the scene when it is off</td></tr>
+      <tr><td>Your eras</td><td class="part">Days yes, genre only with lookup on</td><td>Find where the leader changes. Without genres, use the top artist</td></tr>
+      <tr><td>Your hour</td><td class="yes">Listening for every hour</td><td>Nothing in the data</td></tr>
+      <tr><td>Personality</td><td class="yes">Four types with clear rules</td><td>Three more creatures: early bird, loyal, explorer</td></tr>
+      <tr><td>Your alignment</td><td class="yes">Songs finished, time on new artists</td><td>Names for the four corners. Discovery needs history from before the year</td></tr>
+      <tr><td>Your seal</td><td class="yes">Summary card and 1080 × 1920 sharing</td><td>Colour choices, and optionally a short video</td></tr>
+      <tr><td>The encore</td><td class="part">Top songs</td><td>A way to send it: a file, a link, or a playlist on your account</td></tr>
+    </tbody></table></div>
+  <h2>What came from YouTube</h2>
+  <p>YouTube and YouTube Music put out their 2026 recaps on 1 December. These ideas were strong enough to rebuild with strings.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Theirs</th><th>Here</th></tr></thead>
+    <tbody>
+      <tr><td>Scratch to reveal</td><td>Cut the strings. The curtain snaps, recoils and falls to show your song.</td></tr>
+      <tr><td>Musical alignment chart</td><td>A woven landscape you can walk round, with your place as its peak.</td></tr>
+      <tr><td>Viewing eras</td><td>A clay vase built from 365 rings. You can press your finger into it.</td></tr>
+      <tr><td>Top artist's calendar (2025)</td><td>365 coiled strings on their own dates, filled in when you played that artist.</td></tr>
+      <tr><td>Gift-wrapped playlist</td><td>The last scene. Pull the bow and your songs fall out in confetti.</td></tr>
+      <tr><td>Six-year scrapbook</td><td>Left out for now. Riff has one year. Later, each year can add a vase to a shelf.</td></tr>
+      <tr><td>Passport of artist countries (2025)</td><td>Left out. Riff does not know where artists come from.</td></tr>
+      <tr><td>Ask questions about your year</td><td>Left out. It needs an online AI service, and this story stays on your device.</td></tr>
+    </tbody></table></div>
+  <div class="facts">
+    <div><h3>2026 would be a short year</h3><p>Exact listening time starts with Encore, which shipped in 0.20.0 on 31 October. Older plays are counted at up to three minutes each. December 2027 is the first full year.</p></div>
+    <div><h3>Sixteen is the full set</h3><p>That is close to three minutes. A real story can pick the ten or so scenes where your year has the most to say.</p></div>
+    <div><h3>It works for months too</h3><p>Thirty thick strings make a monthly story from the same scenes, so it need not wait a year to be used.</p></div>
+    <div><h3>Phone</h3><p>The shapes run in one small GPU program. OpenGL ES 3 can run it on Android 11 and later. Speed on a real phone still has to be measured.</p></div>
+    <div><h3>Windows</h3><p>The scenes widen to fill a desktop window. How the Windows app draws the strings needs a short trial first.</p></div>
+    <div><h3>Private</h3><p>The story is worked out on your device. There is no server and no account data leaves it.</p></div>
+    <div><h3>Reduced motion</h3><p>Shapes cross over calmly, nothing advances by itself and every number is still shown.</p></div>
+  </div>
+</div></section>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), RM=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const TAU=Math.PI*2, clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), fr=x=>x-Math.floor(x);
+/* ---------- sample year: everything shown is computed from this ---------- */
+let seed=20260; const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+const DAYS=Array.from({length:365},(_,i)=>{const we=((i+4)%7)>4?1.35:1;const sea=1+.35*Math.sin(i/365*TAU*2-1)+.25*Math.sin(i/365*TAU*5);
+  return Math.round(clamp(118*sea*we*(.45+rnd()*1.05),6,400))}); DAYS[283]=431;
+const TOTAL=DAYS.reduce((a,b)=>a+b,0), BEST=DAYS.indexOf(Math.max(...DAYS)), MAXD=DAYS[BEST];
+const HOURS=[9,7,4,1.6,.6,.4,.8,2.4,4,3.4,2.2,2,2.6,2.8,2.2,2.6,3.6,5,5.6,5,5.4,6.6,9.4,11.8]; const HT=HOURS.reduce((a,b)=>a+b,0);
+const NIGHT=Math.round([22,23,0,1,2,3].reduce((a,h)=>a+HOURS[h],0)/HT*100);
+const SM=(()=>{const a=DAYS.map((_,i)=>{let t=0,w=0;for(let k=-16;k<=16;k++){const j=i+k;if(j<0||j>364)continue;const g=Math.exp(-k*k/90);t+=DAYS[j]*g;w+=g}return t/w}),lo=Math.min(...a),hi=Math.max(...a);return a.map(v=>(v-lo)/(hi-lo))})();
+const MD=DAYS.map((_,i)=>{const d=new Date(Date.UTC(2026,0,1+i));return[d.getUTCMonth(),d.getUTCDate()-1]});
+const FAN=DAYS.map((_,i)=>{const w=.5+.5*Math.sin(i/365*9-1.2);return(i>205&&i<229)||rnd()<.18+.62*w*(.3+.7*i/365)?1:0});
+const FANDAYS=FAN.reduce((a,b)=>a+b,0);let FANRUN=0;FAN.reduce((a,b)=>{const c=b?a+1:0;FANRUN=Math.max(FANRUN,c);return c},0);
+const DISC=.22,FIN=.86;
+const DAYSONG=["Glass Harbour","Paper Tigers","Slow Voltage","Tamarind","Room 19"];
+const SONGS=[["Glass Harbour","Nila Voss"],["Paper Tigers","The Orchard Line"],["Slow Voltage","Kite Season"],["Tamarind","Ode Marrow"],["Room 19","Nila Voss"]];
+const RANK=[[5,5,4,4,3,2,2,1,2,1,1,1],[1,1,1,2,1,1,1,2,1,2,2,2],[3,2,2,1,2,3,4,4,4,4,3,3],[4,4,5,5,5,5,3,3,3,3,4,4],[2,3,3,3,4,4,5,5,5,5,5,5]].flat();
+const GEN=[["Dream pop",34,-.17,.27],["House",24,.22,-.05],["Indie folk",18,-.24,-.20],["Synthwave",14,.04,-.45],["Jazz",10,.30,.40]];
+const dayName=i=>new Date(Date.UTC(2026,0,1+i)).toLocaleDateString("en-GB",{day:"numeric",month:"long",timeZone:"UTC"});
+const hm=m=>(m>=60?Math.floor(m/60)+" h ":"")+(m%60)+" min";
+/* ---------- palettes: ground, deep ground, five string colours, text ---------- */
+const P={
+ mark:["#FF5CAB","#FF2E88",["#FFF1DC","#FFC400","#FF3D1F","#5B0B4B","#FFB3DB"],"#2B0324"],
+ tunnel:["#2716F5","#1609A8",["#6A5CFF","#FF5CAB","#FFE14A","#2BE3FF","#3D2EFF"],"#FFFFFF"],
+ wheel:["#FFD51F","#FFB800",["#E0115F","#FF3D1F","#2716F5","#0B7A53","#3B0A45"],"#2B0A2E"],
+ disc:["#FF5426","#F03A12",["#2A0610","#4A0A22","#6B0D33","#FF9BD3","#1C040C"],"#1E0309"],
+ race:["#12CC88","#00A56C",["#FFF1DC","#FF2E88","#FFE14A","#2716F5","#06382A"],"#04251A"],
+ knot:["#7B2BFF","#5312D6",["#FFD51F","#FF5CAB","#FF7A1A","#FFF1DC","#37E6C0"],"#FFFFFF"],
+ worlds:["#FFC2E2","#FF9BD3",["#2716F5","#E8270B","#08724D","#7B2BFF","#B3005E"],"#2B0324"],
+ hour:["#1A1266","#0A0A33",["#FFE9A8","#FF8A3C","#FF4F8B","#5B3BFF","#2BB8FF"],"#FFFFFF"],
+ eyes:["#14102B","#0A0818",["#FF8A00","#FFD51F","#FF3D1F","#8A6BFF","#4A3A9E"],"#FFE9C9"],
+ harp:["#2BE0EC","#06BFDC",["#3B0A45","#E0115F","#2716F5","#FF3D1F","#FFF1DC"],"#06222B"],
+ cut:["#B30F4C","#7A0A34",["#6E0830","#9E0E45","#D01258","#FF3F7F","#FFD51F"],"#FFF1DC"],
+ cal:["#FF8A1F","#FF6A00",["#2B0324","#6B0A4A","#B0003A","#FFF1DC","#FFC48A"],"#2B0324"],
+ vase:["#BFA4FF","#9D7BFF",["#E8270B","#0A8A5C","#2716F5","#D0105A","#FFF1DC"],"#1D0B3F"],
+ align:["#C9F53A","#A6DB12",["#2716F5","#7B2BFF","#E0115F","#FF5426","#FFF1DC"],"#14210A"],
+ gift:["#FFF1DC","#FFDDB0",["#2716F5","#1C0FC4","#FF2E88","#FF5CAB","#FFC400"],"#2B0324"],
+ seal:["#FF5CAB","#FF2E88",["#2B0324","#2716F5","#FFF1DC","#B0003A","#FFD51F"],"#2B0324"]};
+const WAYS=[P.seal,["#FFD51F","#FFB800",["#2716F5","#E0115F","#3B0A45","#FF3D1F","#0B7A53"],"#2B0A2E"],["#2716F5","#1609A8",["#FFE14A","#FF5CAB","#FFF1DC","#2BE3FF","#FF7A1A"],"#FFFFFF"],["#14102B","#0A0818",["#FF9BD3","#FF8A00","#37E6C0","#8A6BFF","#FFF1DC"],"#FFE9C9"]];
+/* ---------- scenes ---------- */
+const kin=(s,size,d=0)=>`<div class="k r" style="font-size:${size}cqw;--d:${d}" role="text" aria-label="${s}">${[...s].map((c,i)=>`<b aria-hidden="true" style="--i:${i}">${c}</b>`).join("")}</div>`;
+const laneY=i=>50-(.46-i*.205-.075)*50;
+const S=[
+{id:"mark",n:"The mark",shape:0,pal:P.mark,dur:8,html:`<div class="t" style="top:13%">${kin("YOUR",25)}${kin("YEAR",25,1)}</div><div class="t" style="bottom:7%"><p class="lead r" style="--d:2;margin:0 0 2.4cqh">365 days. 365 strings.</p><button class="pill r" id="play" style="--d:3">Play my year</button></div>`,
+ d:"Nothing yet. The strings gather into Riff's two waves.",h:"Press play. Sound starts here.",m:"Colour floods out from the exact point you touch, trailing rings of the next scene's colours."},
+{id:"mins",n:"Minutes",shape:1,pal:P.tunnel,dur:9,html:`<div class="t halo" style="top:15%"><p class="lead r" style="margin:0">This year you listened for</p></div><div class="t halo" style="top:42%"><div class="num r" id="mins" style="font-size:28cqw;--d:1">0</div>${kin("MINUTES",13.5,2)}</div><div class="t halo" style="bottom:9%"><p class="lead r" style="--d:4;margin:0">That is ${Math.round(TOTAL/1440)} full days<br>with the music on.</p></div>`,
+ d:"Total listening time, counted while the music really played.",h:"Hold anywhere to slow the flight.",m:"Each wave unrolls into a ring and you fall through all 365 of them while the number climbs."},
+{id:"wheel",n:"Year wheel",shape:2,pal:P.wheel,dur:12,html:`<div class="t" style="top:12.5%">${kin("EVERY DAY",14.5)}<p class="lead r" style="--d:1;margin:1.4cqh 0 0">Spin your year</p></div><div class="t" style="top:49%;transform:translateY(-50%);left:31cqw;right:31cqw"><div class="num r" id="wd" style="font-size:8.4cqw;--d:2"></div><div id="wm" class="r" style="font-size:4.2cqw;font-weight:700;margin-top:.8cqh;--d:3"></div></div><div class="t" style="bottom:8%"><p class="lead r" id="ws" style="--d:4;margin:0"></p></div>`,
+ d:"One string per day, as long as that day's listening. 1 January to 31 December, clockwise.",h:"Drag to spin. The day at the top stretches out and tells you what you played.",m:"The tunnel flattens: every ring snaps open into a single ray."},
+{id:"cut",n:"Cut the strings",shape:12,pal:P.cut,dur:11,html:`<div class="t ask halo" style="top:12.5%"><p class="lead r" style="margin:0 0 1cqh">Your song of the year is behind this</p>${kin("CUT THE",18.5,1)}${kin("STRINGS",18.5,2)}</div><div class="t ans" style="top:12.5%"><p class="lead" style="margin:0 0 1cqh">Your song of the year</p>${kin("GLASS",19.5)}${kin("HARBOUR",14.8)}</div><div class="t ans" style="bottom:8%;color:#FFF1DC"><p class="lead" style="margin:0">by Nila Voss</p></div>`,
+ d:"Your most-played song. In Riff its real cover fills the screen behind the curtain.",h:"Swipe across. Every string you touch snaps, recoils upwards and drops.",m:"The rays of the wheel fall straight down and close like a theatre curtain."},
+{id:"disc",n:"Top song",shape:3,pal:P.disc,dur:11,html:`<div class="t" style="top:12.5%"><p class="lead r" style="margin:0 0 1cqh">You played it</p>${kin("214",22,1)}${kin("TIMES",13,2)}</div><div class="cover" id="cover"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#FF9BD3"/><circle cx="62" cy="38" r="20" fill="#FFD51F"/><path d="M0 55Q25 42 50 55T100 55V100H0Z" fill="#2716F5"/><path d="M0 68Q25 56 50 68T100 68V100H0Z" fill="#E0115F"/><path d="M0 81Q25 70 50 81T100 81V100H0Z" fill="#2B0324"/><circle cx="50" cy="50" r="5" fill="#FF5426"/></svg></div><div class="t" style="bottom:9%"><p class="lead r" style="--d:4;margin:0">First on 9 January.<br>Eleven times on 11 October alone.</p></div>`,
+ d:"Most-played song, its plays, first day and cover. In Riff the grooves take the cover's colours.",h:"Grab the record and scratch it.",m:"The cut strings whip back on screen and lock into the grooves of a record."},
+{id:"race",n:"The race",shape:4,pal:P.race,dur:12,html:`<div class="t" style="top:11.5%">${kin("THE RACE",17)}<p class="lead r" id="rm" style="--d:1;margin:1cqh 0 0">January</p></div><div id="lanes">${SONGS.map((s,i)=>`<div class="lane r" style="top:${laneY(i)}%;--d:${13+i*2}"><span class="n">${i+1}</span>${s[0]} <span>${s[1]}</span></div>`).join("")}</div><div class="t" style="bottom:6%"><p class="lead r" style="--d:22;margin:0">Glass Harbour started fifth.</p></div>`,
+ d:"Your top five songs ranked month by month.",h:"Drag left or right to rewind the year.",m:"The record is cut and unspools into five ribbons that race, overtake and cross the line."},
+{id:"guess",n:"Guess the artist",shape:5,pal:P.knot,dur:14,html:`<div class="t ask" style="top:12.5%">${kin("WHO TIED",16)}${kin("YOU UP?",17.5,1)}</div><div class="opts ask"><button class="r" style="--d:3" data-g="0">Kite Season</button><button class="r" style="--d:4" data-g="1">Nila Voss</button><button class="r" style="--d:5" data-g="0">The Orchard Line</button></div><div class="t ans" style="top:12.5%">${kin("NILA",26)}${kin("VOSS",25)}</div><div class="t ans" style="bottom:8%"><div class="num" style="font-size:13cqw">11% of it all</div><p class="lead" style="margin:.8cqh 0 0">Nobody else came close.</p></div>`,
+ d:"Your top artist and their share of your listening. The other answers are your second and third.",h:"Pick an answer. A wrong one shakes its head and lets you try again.",m:"The five ribbons tie themselves in a knot. The right answer makes it burst open into a flower."},
+{id:"cal",n:"Their days",shape:15,pal:P.cal,dur:11,html:`<div class="t" style="top:10.5%">${kin(FANDAYS+" DAYS",17)}<p class="lead r" style="--d:1;margin:.6cqh 0 0">with Nila Voss</p></div><div class="mons r" style="--d:2" aria-hidden="true">${[..."JFMAMJJASOND"].map((c,i)=>`<span style="left:${50+(i-5.5)*.0755/.4615*50}%">${c}</span>`).join("")}</div><div class="t" style="bottom:7%"><p class="lead r" style="--d:4;margin:0">${FANRUN} days in a row at one point.<br>That is a friendship.</p></div>`,
+ d:"The days you played your top artist. Twelve months across, days downwards.",h:"Brush over the calendar. The days swell and lean away from your finger.",m:"The flower sheds 365 petals and each one rolls up into its own date."},
+{id:"worlds",n:"Genres",shape:7,pal:P.worlds,dur:11,html:`<div class="t" style="top:11.5%">${kin("FIVE WORLDS",12.6)}</div>${GEN.map((g,i)=>`<button class="world r" data-w="${i}" style="left:${50+g[2]/.4615*50}%;top:${50-g[3]*50}%;--s:${7+g[1]*.2};--d:${2+i}"><span class="num">${g[1]}%</span><small>${g[0]}</small></button>`).join("")}<div class="t" style="bottom:8%"><p class="lead r" style="--d:8;margin:0">Dream pop is where you live.</p></div>`,
+ d:"Share of listening by genre. Only shown when genre lookup is switched on.",h:"Tap a world to make it swell.",m:"The dates roll together in five groups and wind themselves into planets."},
+{id:"vase",n:"Your eras",shape:16,pal:P.vase,dur:12,html:`<div class="t" style="top:11.5%">${kin("FOUR ERAS",15)}</div>${[["Dream pop","October to December",.86],["Synthwave","July to September",.6],["House","April to June",.385],["Indie folk","January to March",.055]].map((e,i)=>`<div class="era r" style="top:${50-(-.55+1.02*e[2])*50}%;--d:${5-i}"><b>${e[0]}</b>${e[1]}</div>`).join("")}<div class="t" style="bottom:6%"><p class="lead r" style="--d:7;margin:0">January at the base, December at the rim.</p></div>`,
+ d:"A ring for every day, as wide as your listening that fortnight, coloured by the genre that led.",h:"Press into it. It is wet clay on a wheel, and it springs back.",m:"The planets flatten into rings and stack up into a spinning vase."},
+{id:"hour",n:"Your hour",shape:8,pal:P.hour,dur:12,html:`<div class="t" style="top:12%"><div class="num r" id="hh" style="font-size:27cqw">23:00</div><p class="lead r" id="hs" style="--d:1;margin:1cqh 0 0"></p></div><div class="t halo" style="bottom:7%"><p class="lead r" style="--d:3;margin:0">Your day peaks when<br>everyone else's is over.</p></div>`,
+ d:"Listening for each hour. The sun is as big as that hour's share.",h:"Drag across to move through the day. The whole sky changes with it.",m:"The vase spins apart into one sun while the other strings lie down and become the sea."},
+{id:"eyes",n:"Personality",shape:9,pal:P.eyes,dur:10,html:`<div class="t" style="top:12.5%"><p class="lead r" style="margin:0 0 1cqh">You are a</p>${kin("NIGHT",20,1)}</div><div class="t" style="bottom:8%">${kin("OWL",33,2)}<p class="lead r" style="--d:4;margin:1.2cqh 0 0">${NIGHT}% of your music plays<br>between 10 pm and 4 am.</p></div>`,
+ d:"Encore's own personality rules, with the reason always shown.",h:"Move your finger. It watches you, and it blinks.",m:"Night falls. The sun splits in two, opens its eyes and looks straight at you."},
+{id:"align",n:"Your alignment",shape:13,pal:P.align,dur:12,html:`<div class="t" style="top:11.5%"><p class="lead r" style="margin:0 0 1cqh">Your musical alignment</p>${kin("DEVOTED",18,1)}${kin("LISTENER",17,2)}</div><div id="axes" class="r" style="--d:3"><span>Finishes</span><span>Skips</span><span>Repeats</span><span>Discovers</span><span class="you">You</span></div><div class="t" style="bottom:7%"><p class="lead r" style="--d:5;margin:0">You finish ${Math.round(FIN*100)}% of songs.<br>${Math.round(DISC*100)}% of your time went to new artists.</p></div>`,
+ d:"Two habits Encore already measures: songs finished or skipped, and time spent on artists new to you.",h:"Drag to walk round the mountain.",m:"The owl's feathers weave into a net, and your place on the map pushes up a peak."},
+{id:"harp",n:"Strum it",shape:10,pal:P.harp,dur:14,html:`<div class="t" style="top:12.5%">${kin("NOW",27)}${kin("STRUM IT",16.5,1)}<p class="lead r" style="--d:3;margin:1.6cqh 0 0">All 365 days, in order.<br>Drag across them.</p></div>`,
+ d:"Every day again, as a playable string. A longer day gives a higher note.",h:"Drag across the strings and play your year as a riff.",m:"The net comes loose and every thread pulls tight from the floor up."},
+{id:"seal",n:"Your seal",shape:11,pal:P.seal,dur:16,html:`<div class="t" style="top:11.5%">${kin("ENCORE 2026",12.4)}</div><dl class="card"><div class="r" style="--d:2"><dt>Minutes</dt><dd>${TOTAL.toLocaleString("en-GB")}</dd></div><div class="r" style="--d:3"><dt>Personality</dt><dd>Night owl</dd></div><div class="r" style="--d:4"><dt>Top song</dt><dd>Glass Harbour</dd></div><div class="r" style="--d:5"><dt>Top artist</dt><dd>Nila Voss</dd></div><div class="r" style="--d:6"><dt>Biggest day</dt><dd>${dayName(BEST)}</dd></div><div class="r" style="--d:7"><dt>Top genre</dt><dd>Dream pop</dd></div></dl><div class="sw" role="group" aria-label="Card colours">${WAYS.map((w,i)=>`<button data-c="${i}" aria-pressed="${i==0}" aria-label="Colour set ${i+1}" style="--a:${w[0]};--b:${w[2][0]}"></button>`).join("")}</div>`,
+ d:"365 loops, each sized by its day. No two listeners get the same seal. This is the picture you share.",h:"Choose the card's colours.",m:"The strings you just strummed curl into loops and weave a seal."},
+{id:"gift",n:"The encore",shape:14,pal:P.gift,dur:12,html:`<div class="t ask" style="top:11.5%">${kin("ONE MORE",16.5)}${kin("THING",25,1)}</div><div class="t ask" style="bottom:6%"><p class="lead r" style="--d:3;margin:0 0 2cqh">Your year, wrapped for a friend.</p><button class="pill r" id="pull" style="--d:4">Pull the bow</button></div><div class="t ans halo" style="top:16%">${kin("FOR YOU",20)}<ol class="gl">${SONGS.map(x=>`<li><b>${x[0]}</b>${x[1]}</li>`).join("")}</ol><p class="lead" style="margin:3cqh 0 0">Five songs that were my 2026.</p></div>`,
+ d:"Your top songs as a gift, with a note. How it reaches a friend is still to be decided.",h:"Pull the bow. Your friend gets the same moment when they open it.",m:"The seal unwinds and ties itself round a box."}];
+const K=Object.fromEntries(S.map((x,i)=>[x.id,i])),is=id=>S[cur].id===id;
+$("#scenes").innerHTML=S.map((s,i)=>`<div class="sc" id="s${i}">${s.html}</div>`).join("");
+$("#bars").innerHTML=S.map(()=>"<i></i>").join("");
+$("#film").innerHTML=S.map((s,i)=>`<button data-i="${i}" aria-label="${s.n}" title="${s.n}"><canvas width="135" height="240"></canvas></button>`).join("");
+
+/* ---------- WebGL ---------- */
+const cv=$("#gl"), gl=cv.getContext("webgl2",{antialias:true,alpha:false});
+const VS=`#version 300 es
+precision highp float;
+layout(location=0) in vec2 aV; layout(location=1) in vec4 aI; layout(location=2) in vec4 aD; layout(location=3) in vec2 aK; // u,side | n,minutes,random,id
+uniform int uA,uB; uniform float uT,uTime,uBeat,uAsp,uH,uTwist,uRot,uSel,uSpin,uProg,uSun,uSunS,uBlink,uFly,uPick,uYaw,uPress,uPx,uPz; uniform vec2 uPtr;
+uniform vec2 uLook; uniform float uRank[60]; uniform vec3 uPl[12]; uniform vec3 uCA[5],uCB[5]; uniform vec3 uGA,uGB;
+out vec3 vC; out float vS;
+const float TAU=6.2831853; const float R=.4615;
+float gW,gC,gF;
+float lane(float f,int b){ float y=0.; for(int j=0;j<7;j++){ float g=clamp(f+(float(j)-3.)*.3,0.,11.); int i=int(min(g,10.)); y+=mix(uRank[b+i],uRank[b+i+1],smoothstep(0.,1.,g-float(i))); } return .46-(y/7.-1.)*.205; }
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+float ease(float x){return x*x*x*(x*(x*6.-15.)+10.);}
+vec3 shape(int k,float u){
+  float n=aI.x,m=aI.y,r=aI.z,id=aI.w; gW=.004; gC=mod(id,5.); gF=0.; float t=uTime; vec3 p=vec3(0);
+  if(k==0){ float g=id<182.?0.:1.; float v=(g<.5?id/181.:(id-182.)/182.)*2.-1.;
+    float x=mix(-1.15,1.15,u); float a=u*3.4+t*.55+g*1.3; float ph=u*TAU*.95-t*.5;
+    p=vec3(x*max(uAsp,.5),(g<.5?.17:-.21)+sin(ph)*.12+v*(.135+.025*uBeat)*(.6+.4*cos(a)),v*.34*sin(a)+g*.05);
+    p.y+=.008*sin(u*30.+id*.5+t*2.)*uBeat; gW=.0034; gC=floor((v*.5+.5)*4.99); }
+  else if(k==1){ float z=mix(-15.,2.9,fract(n+uFly)); float a=u*TAU*(.72+.2*r)+r*TAU+z*.16+t*.12;
+    float q=.98+.12*sin(a*3.+z*.7)+.05*uBeat; p=vec3(cos(a)*q,sin(a)*q,z); gW=.012+.02*step(.8,r); gC=mod(id,9.)<7.?(mod(id,2.)*4.):1.+mod(id,3.); gF=smoothstep(-3.,-14.,z); }
+  else if(k==2){ float d=abs(fract(n-uSel+.5)-.5); float hi=exp(-d*d*9000.); float a=TAU*(.25-n+uRot);
+    float q=R*(.43+u*(.05+.52*pow(m,.8)+.03*uBeat*m+.15*hi)); p=vec3(cos(a)*q,sin(a)*q+.02,.02*hi); gW=.00155+.0022*hi; gC=floor(mod(n*12.,5.)); }
+  else if(k==3){ float g=floor(id/5.),s=mod(id,5.); float q=R*(.345+.60*g/72.); float a=TAU*((s+u*.93)/5.)+g*.35-uSpin;
+    q+=.0035*sin(a*(10.+mod(g,7.))+t*4.)*(m*.6+uBeat*.8); p=vec3(cos(a)*q,sin(a)*q+.02,0.); gW=.0017; float l=abs(sin(atan(p.y-.02,p.x)+.6)); gC=mod(g,18.)<1.?3.:(l>.93?2.:(l>.75?1.:mod(g,2.)*4.)); }
+  else if(k==4){ float fe=uAsp>.8?.42:.47; float h=floor(id/73.); float v=mod(id,73.)/72.*2.-1.; float w=min(u,uProg); float f=clamp(w/fe,0.,1.)*11.; int b=int(h)*12;
+    float y=lane(f,b); float sl=(lane(f+.1,b)-lane(f-.1,b))/.2*11./fe/(max(uAsp,R)*2.14); if(w>=fe) sl=0.;
+    float tw=cos(w*8.+h*1.7-t*.9); float th=v*(.036+.01*uBeat)*(.62+.38*tw); vec2 nr=vec2(-sl,1.)/sqrt(1.+sl*sl);
+    p=vec3(mix(-max(uAsp,R)*1.08,max(uAsp,R)*1.06,w),y+.010*sin(w*14.-t*2.+h),h*.03+v*.012); p.xy+=nr*th; gW=.0016; gC=h; }
+  else if(k==5){ float f=u*TAU; float h=floor(id/73.); float o=n*TAU+f*2.; float q=(2.+cos(3.*f))/3.;
+    vec3 c=vec3(cos(2.*f)*q,sin(2.*f)*q,sin(3.*f)*.42); vec2 d=normalize(c.xy+1e-4); float b=.145*(1.+.14*uBeat);
+    c.xy+=d*cos(o)*b; c.z+=sin(o)*b; c*=R*.86; c.xz=rot(t*.5)*c.xz; c.yz=rot(.35*sin(t*.4))*c.yz; p=c+vec3(0,.02,0); gW=.0032; gC=h; }
+  else if(k==6){ float l=mod(id,3.); float a=n*TAU; float pe=pow(abs(sin(a*2.5+l*1.05)),.55); float q=u*(.5+.5*pe)*(1.-.24*l)*(1.+.07*uBeat);
+    float b=a+u*.75*sin(t*.45+l)+t*.1*(l-1.); p=vec3(cos(b)*q*R,sin(b)*q*R+.02,(sin(u*2.7)*.34-.2*u)*(.4+.35*l)+l*.07); gW=.0052*(.3+u); gC=mod(floor((a*2.5+l*1.05)/3.14159)+l*2.,5.); }
+  else if(k==7){ float w; vec4 c; float a0,ct;
+    if(id<124.){c=vec4(-.17,.27,.25,0);a0=0.;ct=124.;}else if(id<212.){c=vec4(.22,-.05,.21,1);a0=124.;ct=88.;}else if(id<278.){c=vec4(-.24,-.20,.18,2);a0=212.;ct=66.;}
+    else if(id<329.){c=vec4(.04,-.45,.16,3);a0=278.;ct=51.;}else{c=vec4(.30,.40,.135,4);a0=329.;ct=36.;}
+    float la=((id-a0)+.5)/ct*3.14159; float ph=u*TAU; float rr=c.z*(1.+.035*uBeat)*(abs(uPick-c.w)<.5?1.17:(uPick>-.5?.9:1.));
+    vec3 s=vec3(sin(la)*cos(ph),cos(la),sin(la)*sin(ph)); s*=1.+.022*sin(la*9.+ph*3.+t*2.); s.xy=rot(.5+c.w+t*.22)*s.xy; s.yz=rot(.7+.2*sin(t*.5+c.w))*s.yz;
+    p=vec3(c.xy,0.)+s*rr; p.y+=.008*sin(t+c.w*2.); gW=c.z*.0145; gC=c.w; gF=(1.-smoothstep(-.6,.5,s.z))*.45; }
+  else if(k==8){ if(id<150.){ float g=id/149.; float q=R*uSunS*sqrt(g); float a=u*TAU*1.01+g*9.+t*.2; q+=.006*sin(a*8.+t*3.)*uBeat*g;
+      float s=(uSun-12.)/12.; p=vec3(cos(a)*q+sin(t*.3)*.01,sin(a)*q+.02,-.3); gW=.0095; gC=g<.34?0.:(g<.68?1.:2.); }
+    else { float g=(id-150.)/214.; float x=mix(-1.2,1.2,u)*max(uAsp,.5); float y=-.10-.95*pow(g,1.45);
+      float wv=sin(x*(9.-5.*g)+t*(.8+g)+id*.21)*(.006+.035*g)+.025*g*uBeat*sin(x*13.-t*3.); p=vec3(x,y+wv,g*.3); gW=.0026+.0035*g;
+      float re=smoothstep(uSunS*R*(1.1+.4*sin(id*1.7+t)),0.,abs(x)); gC=re>.18?(mod(id,2.)):(mod(id,5.)<3.?3.:4.); } }
+  else if(k==9){ if(id>=347.){ float g=(id-347.)/17.; p=vec3(mix(-.052,.052,g)*(1.-u),-.045-.15*u,.16*sin(g*3.14)); gW=.005; gC=g<.5?0.:1.; }
+    else { float e=id<174.?-1.:1.; float j=e<0.?id:id-174.; vec2 c=vec2(e*.222,.085); float li=mod(j,3.);
+      if(li<1.5){ float a=j/173.*TAU; float q=mix(.072+.022*uBeat,.158,u); vec2 o=vec2(cos(a),sin(a)); vec2 d=o*q+uLook*.04*(1.-u*.75); d.y*=uBlink; p=vec3(c+d,.06); gW=.0016+.004*u; gC=u<.32?1.:(mod(j,4.)<1.?1.:0.); if(mod(j,12.)<1.)gC=2.; }
+      else { float a=j/173.*TAU; float up=smoothstep(.15,1.,dot(normalize(vec2(e*.75,.95)),vec2(cos(a),sin(a)))); float q=.172+u*(.045+.16*up+.012*uBeat);
+        a+=e*u*.35*up+.04*sin(t*1.5+j)*u; p=vec3(c+vec2(cos(a),sin(a))*q,0.); gW=.0075*(1.-u*.8); gC=3.+mod(floor(j/3.),2.); } } }
+  else if(k==10){ float x=mix(-1.02,1.02,n)*max(uAsp,.2); float top=-.32+.52*m+.04*sin(n*30.+t); float y=mix(-1.1,top,u); float dx=0.;
+    for(int i=0;i<12;i++){ float d=n-uPl[i].x; float q=uPl[i].y; dx+=uPl[i].z*exp(-q*2.3)*sin(q*34.)*exp(-d*d*1500.); }
+    p=vec3(x+dx*sin(u*3.1)*.07+.004*sin(t*1.3+n*20.)*u,y+.02*uBeat*m*u,abs(dx)*.12); gW=.0011*max(uAsp/R,1.)+.0015*min(abs(dx),1.); gC=abs(dx)>.12?4.:floor(mod(n*12.,4.)); }
+  else if(k==12){ float A=max(uAsp,.2); float fo=sin(n*46.+sin(t*.5)*.6); float y=mix(1.12,-1.12,u);
+    p=vec3(mix(-1.03,1.03,n)*A+cos(n*46.)*.005+.007*sin(y*2.4+t*1.2+n*9.)*(u+.2),y,fo*.05); gW=.0027*max(A/R,1.); gC=floor(clamp(fo*.5+.5+.06*sin(t+n*20.),0.,.99)*4.);
+    if(aK.x>=0.){ float q=aK.x; if(u>aK.y){ p.y-=q*q*(2.6+1.6*r); p.x+=.10*q*sin(q*7.+r*6.+u*7.); p.z+=.3*q*r; } else { p.y=1.14-(1.14-y)*exp(-q*(5.+3.*r)); p.x+=.02*sin(q*38.+u*9.)*exp(-q*3.); } if(abs(u-aK.y)<.0125) gW=0.; } }
+  else if(k==13){ bool f=id<183.; float j=f?id/182.:(id-183.)/181.; float a=f?u*2.-1.:j*2.-1., b=f?j*2.-1.:u*2.-1.; vec2 d=vec2(a-uPx,b-uPz);
+    float hh=exp(-dot(d,d)*6.5); float w=hh*(.30+.02*uBeat)+.012*sin(a*7.+t*1.3)*cos(b*6.-t)+.012*uBeat*sin(length(d)*16.-t*6.);
+    p=vec3(a*.30,w,b*.30); p.xz=rot(uYaw)*p.xz; p.yz=rot(.82)*p.yz; p.y-=.10; gW=.0012+.0009*hh; gC=hh>.72?4.:(hh>.42?3.:(hh>.16?2.:(f?0.:1.))); }
+  else if(k==14){ float bo=.012*uBeat;
+    if(id<140.){ float g=id/139.; float y=mix(-.52,-.02,g); float w=g>.80?.335:.30; p=vec3(mix(-w,w,u),y,.02*sin(u*3.14)+(g>.80?.03:0.)); gW=.0023; gC=g>.80?0.:mod(floor(id/3.),2.); if(g>.79&&g<.81) gC=1.; }
+    else if(id<180.){ float v=(id-160.)/20.; p=vec3(v*.042,mix(-.52,-.02,u),.10); gW=.0017; gC=2.+step(.55,abs(v)); }
+    else if(id<220.){ float v=(id-200.)/20.; p=vec3(mix(-.287,.287,u),-.30+v*.036,.09); gW=.0017; gC=2.+step(.55,abs(v)); }
+    else if(id<320.){ float e=id<270.?-1.:1.; float v=mod(id-220.,50.)/49.*2.-1.; float f=u*TAU; float sc=1.+bo*4.+.05*sin(t*1.6+e); float w=.5-.5*cos(f);
+      p=vec3(e*w*(.215+.02*v)*sc,-.01+(sin(f)*(.085+.03*v)*(.5+.5*w)+w*(.12+.02*sin(t*1.1)))*sc,.16+v*.05*w); gW=.0026; gC=v>.5?4.:2.+step(0.,sin(v*9.)); }
+    else { float e=id<342.?-1.:1.; float v=(e<0.?(id-320.)/21.:(id-342.)/22.)*2.-1.; p=vec3(e*(.02+.20*u)+v*.03*(.4+u),-.01-.21*u+.025*sin(u*7.+t*1.5+e),.2+.04*sin(u*6.)); gW=.0026; gC=v>.4?4.:2.; } }
+  else if(k==15){ vec2 c=vec2((aD.x-5.5)*.0755,.435-aD.y*.0340); vec2 d=c-uPtr; float nr=exp(-dot(d,d)*95.)*uPress; float f=aD.w;
+    float rad=mix(.0050,.0150+.0025*uBeat*step(.4,r),f)*(1.+.9*nr); float a=u*TAU*3.2+t*(.6+r)+id; c+=normalize(d+1e-4)*nr*.045; c.y+=.0015*sin(t*2.+aD.x+aD.y*.4);
+    p=vec3(c+vec2(cos(a),sin(a))*rad*sqrt(u),.25*nr); gW=mix(.0014,.0030,f)*(1.+.5*nr); gC=f>.5?(nr>.35?3.:mod(aD.x,3.)):4.; }
+  else if(k==16){ float y=mix(-.55,.47,n); float q=R*(.25+.60*aD.z+.015*uBeat*sin(n*40.)); float dn=y-uPtr.y; q*=1.-.42*uPress*exp(-dn*dn*55.); q*=smoothstep(-.03,.05,n)*.25+.75;
+    float a=u*TAU*1.004+t*1.1+n*3.; q+=.0045*sin(a*9.+n*70.); p=vec3(cos(a)*q,y,sin(a)*q); p.x+=.012*sin(t*1.1+y*3.)*(y+.6); p.yz=rot(.30)*p.yz; p.y+=.0; gW=.0030; gC=n<.246?0.:(n<.496?1.:(n<.748?2.:3.)); if(mod(id,23.)<1.) gC=4.; }
+  else if(k==17){ float sp=.10+.16*r; float y=1.25-fract(n*7.31+r*3.7+t*sp*.6)*2.5; float x=(fract(n*57.3+r)*2.-1.)*max(uAsp,.4)*1.05+.05*sin(t*(1.+r)+id); float a=u*TAU*(.35+1.3*r)+t*(1.5+2.*r)+id;
+    float q=.024+.03*r; p=vec3(x+cos(a)*q,y+sin(a)*q*.7+(u-.5)*.09,.5*sin(id*1.7)); gW=.006; gC=mod(id,5.); }
+  else { float a=n*TAU+t*.06; float q=R*.40; float s=q*(.62+.40*m+.03*uBeat); float f=u*TAU+a; p=vec3(cos(a)*q*.98+cos(f)*s,sin(a)*q*.98+sin(f)*s,0.); p.xy*=1.04; p.y+=.22; p.z=.05*sin(f*2.); gW=.0011; gC=floor(mod(n*15.,5.)); }
+  return p; }
+float W,Cc,Cd,Fg,E;
+vec3 pos(float u){
+  float h=aI.z*.45+aI.x*.55; E=ease(clamp(uT*1.55-h*.55,0.,1.));
+  vec3 a=shape(uA,u); float wa=gW,fa=gF; Cc=gC; vec3 b=shape(uB,u); W=mix(wa,gW,E); Fg=mix(fa,gF,E); Cd=gC;
+  if(uA==uB) return b; a.z=max(a.z,-15.); vec3 q=mix(a,b,E); float s=sin(E*3.14159);
+  q.xy=rot(s*uTwist*(.5+aI.z*.8))*q.xy; q.z+=s*(aI.z*1.9-.7); q.xy*=1.+.3*s; W+=.003*s; return q; }
+vec2 proj(vec3 p,out float k){ k=3./max(3.-p.z,.1); return p.xy*k; }
+void main(){ float u=aV.x; float k,k2; vec3 p=pos(u); float w=W,fg=Fg,e=E; vec3 c=mix(uCA[int(clamp(Cc,0.,4.)+.5)],uCB[int(clamp(Cd,0.,4.)+.5)],e);
+  float d=u>.5?-.004:.004; vec3 q=pos(u+d); vec2 s=proj(p,k),s2=proj(q,k2); vec2 tg=(s2-s)*sign(d); tg=length(tg)>1e-6?normalize(tg):vec2(0,1);
+  float hw=w<5e-5?0.:max(w*k,1.1/uH); s+=vec2(-tg.y,tg.x)*aV.y*hw; float rim=.5+.5*sin(u*9.+aI.z*6.+uTime*1.4);
+  c=mix(c,vec3(1),.10*rim); vC=mix(c,mix(uGA,uGB,e),fg); vS=aV.y; gl_Position=vec4(s.x/uAsp,s.y,clamp(-p.z/16.-aI.w*2e-6,-.98,.98),1.); }`;
+const FS=`#version 300 es
+precision highp float; in vec3 vC; in float vS; out vec4 o;
+void main(){ float n=sqrt(max(1.-vS*vS,0.)); vec3 c=vC*(.74+.3*n); c+=.16*pow(max(0.,1.-abs(vS+.35)*1.9),3.); o=vec4(c,1.); }`;
+const BV=`#version 300 es
+out vec2 v; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); v=p; gl_Position=vec4(p*2.-1.,.999,1.); }`;
+const BF=`#version 300 es
+precision highp float; in vec2 v; out vec4 o; uniform vec3 uA1,uA2,uB1,uB2; uniform vec3 uCB[5]; uniform float uT,uTime,uAsp,uBeat; uniform vec2 uO,uCv;
+vec3 cover(vec2 p){ vec3 c=mix(vec3(1.,.61,.83),vec3(1.,.76,.72),clamp(.5-p.y,0.,1.)); float d=length(p-vec2(.10,.02)); c=mix(c,vec3(1.,.84,.12),smoothstep(.232,.228,d)); c=mix(c,vec3(1.,.92,.45),smoothstep(.15,.146,d)*.6);
+  float y=p.y; float t=uTime; c=mix(vec3(.153,.086,.96),c,smoothstep(-.004,.004,y+.14-.045*sin(p.x*7.+t))); c=mix(vec3(.88,.067,.37),c,smoothstep(-.004,.004,y+.36-.05*sin(p.x*6.-t*.8+1.))); c=mix(vec3(.17,.012,.14),c,smoothstep(-.004,.004,y+.60-.05*sin(p.x*5.+t*.6+2.))); return c; }
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){ vec2 p=(v*2.-1.)*vec2(uAsp,1.); vec2 q=p-uO; float a=atan(q.y,q.x);
+  float g=clamp(.5-.5*p.y+.22*sin(p.x*2.2+uTime*.35)+.12*sin(p.y*3.+uTime*.5+p.x),0.,1.);
+  vec3 A=mix(uA1,uA2,g),B=mix(uB1,uB2,g); A=mix(A,cover(p),uCv.x); B=mix(B,cover(p),uCv.y); float t=uT*1.75; float rr=t*t*(2.9+uAsp);
+  float d=length(q)+.05*sin(a*5.+uTime*2.)+.03*sin(a*11.-uTime*3.); vec3 c=A;
+  if(uT<1.){ for(int i=0;i<5;i++){ float e=rr*(1.-float(i)*.085); c=mix(c,uCB[i],smoothstep(0.,.006,e-d)); } c=mix(c,B,smoothstep(0.,.006,rr*.56-d)); } else c=B;
+  c+=(h(gl_FragCoord.xy+fract(uTime))-.5)*.025; o=vec4(c,1.); }`;
+function prog(v,f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));gl.attachShader(p,x)}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(p));
+  const u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS)||0;for(let i=0;i<n;i++){const k=gl.getActiveUniform(p,i).name;u[k.replace("[0]","")]=gl.getUniformLocation(p,k)}return{p,u}}
+const SEG=110; let sp,bp,vao;
+if(gl){ sp=prog(VS,FS); bp=prog(BV,BF); vao=gl.createVertexArray(); gl.bindVertexArray(vao);
+  const a=[];for(let i=0;i<=SEG;i++)a.push(i/SEG,-1,i/SEG,1); const b=[];DAYS.forEach((m,i)=>b.push(i/364,m/MAXD,fr(Math.sin(i*91.7)*4375.5),i));
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(b),gl.STATIC_DRAW);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(1,1);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(DAYS.flatMap((_,i)=>[...MD[i],SM[i],FAN[i]])),gl.STATIC_DRAW);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,4,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(2,1);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,365*8,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,2,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(3,1);
+  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL); }
+const KA=new Float32Array(730),resetCut=()=>{for(let i=0;i<365;i++){KA[i*2]=-9;KA[i*2+1]=.5}};resetCut();
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255), cache=new Map();
+const pal=p=>{if(!cache.has(p))cache.set(p,{g1:hex(p[0]),g2:hex(p[1]),c:p[2].flatMap(hex)});return cache.get(p)};
+const st={A:0,B:0,T:1,pA:P.mark,pB:P.mark,o:[0,-.7],tw:1,time:3,beat:0,rot:0,spin:0,prog:1,sun:23,sunS:.9,blink:1,fly:.3,pick:-1,look:[0,0],yaw:.6,press:0,ptr:[0,0],cov:0,pl:Array.from({length:12},()=>[0,9,0]),sky:null};
+function draw(w,h,s){ const asp=w/h,a=pal(s.pA),b=pal(s.pB); gl.viewport(0,0,w,h); gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
+  const ga=s.pA===P.hour&&s.sky?s.sky:[a.g1,a.g2], gb=s.pB===P.hour&&s.sky?s.sky:[b.g1,b.g2];
+  let u=bp.u; gl.useProgram(bp.p); gl.disable(gl.DEPTH_TEST); gl.uniform3fv(u.uA1,ga[0]);gl.uniform3fv(u.uA2,ga[1]);gl.uniform3fv(u.uB1,gb[0]);gl.uniform3fv(u.uB2,gb[1]);gl.uniform3fv(u.uCB,b.c);
+  gl.uniform1f(u.uT,s.T);gl.uniform1f(u.uTime,s.time);gl.uniform1f(u.uAsp,asp);gl.uniform2fv(u.uO,s.o);gl.uniform2f(u.uCv,s.A==12?s.cov:0,s.B==12?s.cov:0); gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,KA); gl.enable(gl.DEPTH_TEST); u=sp.u; gl.useProgram(sp.p); gl.uniform1i(u.uA,s.A);gl.uniform1i(u.uB,s.B);
+  const f={uT:s.T,uTime:s.time,uBeat:s.beat,uAsp:asp,uH:h,uTwist:s.tw,uRot:s.rot,uSel:fr(s.rot),uSpin:s.spin,uProg:s.prog,uSun:s.sun,uSunS:s.sunS,uBlink:s.blink,uFly:s.fly,uPick:s.pick,uYaw:s.yaw,uPress:s.press,uPx:(DISC-.5)*1.7,uPz:-(FIN-.5)*1.5}; for(const k in f)if(u[k])gl.uniform1f(u[k],f[k]);
+  gl.uniform2fv(u.uLook,s.look);gl.uniform2fv(u.uPtr,s.ptr);gl.uniform1fv(u.uRank,RANK);gl.uniform3fv(u.uPl,s.pl.flat());gl.uniform3fv(u.uCA,a.c);gl.uniform3fv(u.uCB,b.c);gl.uniform3fv(u.uGA,ga[0]);gl.uniform3fv(u.uGB,gb[0]);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,(SEG+1)*2,365); }
+
+/* ---------- sound: an original loop, made here ---------- */
+let ac=null,out,nz,scr,on=false,step=0,nextT=0,t0=0; const BPM=112,S16=60/BPM/4;
+const CH=[[45,57,60,64,67],[41,57,60,65,69],[48,55,60,64,67],[43,55,59,62,69]], PENT=[57,60,62,64,67,69,72,74,76,79,81,84,86,88,91];
+const RIFF=[7,-1,5,-1,6,4,-1,5,-1,7,-1,8,6,-1,5,3];
+//            kick hat bass riff pad semitones
+const MIXES={mark:[.0,.0,.5,.35,1,0],mins:[1,.6,1,.2,.6,0],wheel:[.9,.9,1,.8,.5,0],cut:[.0,.5,.5,.0,1.2,0],disc:[1,.8,1,1,.7,0],race:[1.1,1,1,.7,.3,2],guess:[.0,.3,.6,.5,1,2],cal:[.8,.7,.8,1,.6,2],worlds:[.9,.7,.9,.5,.8,-3],vase:[.7,.9,1,.6,.8,-3],hour:[.4,.2,.6,.3,1.1,-3],eyes:[.6,.4,1,.4,.6,-5],align:[1,.7,1,.8,.5,-5],harp:[.0,.0,.3,.0,.8,0],seal:[1,.9,1,1,.8,0],gift:[.0,.3,.4,.9,1,0]};
+const MX=()=>is("gift")&&solved?MIXES.seal:MIXES[S[cur].id];
+const hz=m=>440*2**((m-69)/12);
+function tone(m,t,d,v,type,fc,at=.005){const o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter();o.type=type;o.frequency.value=hz(m);f.type="lowpass";f.frequency.setValueAtTime(fc,t);f.frequency.exponentialRampToValueAtTime(Math.max(120,fc*.25),t+d);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+at);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(f).connect(g).connect(out);o.start(t);o.stop(t+d+.05)}
+function kick(t,v){const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(44,t+.11);g.gain.setValueAtTime(v*.75,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g).connect(out);o.start(t);o.stop(t+.32)}
+function hat(t,v){const s=ac.createBufferSource(),g=ac.createGain(),f=ac.createBiquadFilter();s.buffer=nz;f.type="highpass";f.frequency.value=7500;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);s.connect(f).connect(g).connect(out);s.start(t,Math.random());s.stop(t+.06)}
+function initAudio(){ac=new(window.AudioContext||window.webkitAudioContext)();const c=ac.createDynamicsCompressor(),m=ac.createGain();m.gain.value=.5;out=ac.createGain();out.connect(c).connect(m).connect(ac.destination);
+  const dl=ac.createDelay(1),fb=ac.createGain(),wt=ac.createGain();dl.delayTime.value=S16*3;fb.gain.value=.34;wt.gain.value=.2;out.connect(dl);dl.connect(fb).connect(dl);dl.connect(wt).connect(c);
+  nz=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=nz.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const s=ac.createBufferSource(),f=ac.createBiquadFilter();s.buffer=nz;s.loop=true;f.type="bandpass";f.Q.value=2.5;f.frequency.value=900;scr=ac.createGain();scr.gain.value=0;scr.f=f;s.connect(f).connect(scr).connect(c);s.start();
+  t0=nextT=ac.currentTime+.06;step=0;setInterval(sched,25)}
+function sched(){if(!on||ac.state!=="running")return;if(nextT<ac.currentTime-.2){const k=Math.ceil((ac.currentTime-nextT)/S16);nextT+=k*S16;step+=k}
+  while(nextT<ac.currentTime+.12){const t=nextT,s=step%16,bar=Math.floor(step/16),c=CH[bar%4],[k,h,b,r,p,tr]=MX();
+    if(k&&s%4==0)kick(t,k);if(h&&s%4==2)hat(t,.16*h);if(h>.6&&s%2)hat(t,.05*h);if(b&&[0,3,6,10,11,14].includes(s))tone(c[0]+tr-(c[0]>44?12:0),t,.26,.34*b,"sawtooth",620);
+    if(r&&RIFF[s]>=0&&(bar%4!=3||s<10))tone(PENT[RIFF[s]+(bar%2&&s>8?1:0)]+tr,t,.34,.12*r,"triangle",4200);if(p&&s==0)c.slice(1).forEach(n=>tone(n+tr,t,S16*17,.05*p,"sawtooth",1300,.35));
+    step++;nextT+=S16}}
+function whoosh(){if(!on)return;const t=ac.currentTime,s=ac.createBufferSource(),g=ac.createGain(),f=ac.createBiquadFilter();s.buffer=nz;f.type="bandpass";f.Q.value=1.2;f.frequency.setValueAtTime(260,t);f.frequency.exponentialRampToValueAtTime(5200,t+.8);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.2,t+.45);g.gain.exponentialRampToValueAtTime(.001,t+1.1);s.connect(f).connect(g).connect(out);s.start(t);s.stop(t+1.2)}
+function sound(v){on=v;if(v&&!ac)initAudio();if(ac)v?ac.resume():ac.suspend();$("#snd").textContent=v?"Sound on":"Sound off";$("#snd").setAttribute("aria-pressed",v)}
+document.addEventListener("visibilitychange",()=>{if(ac&&on)document.hidden?ac.suspend():ac.resume()});
+
+/* ---------- story ---------- */
+let cur=0,auto=false,el=0,held=false,enterAt=0,solved=false,vel=0,lastDay=-1,userHour=false,userProg=false;
+const bars=[...document.querySelectorAll("#bars i")],films=[...document.querySelectorAll("#film button")];
+function paint(p){const r=document.documentElement.style;r.setProperty("--g1",p[0]);r.setProperty("--g2",p[1]);r.setProperty("--ink",p[3])}
+function morph(shape,p,o){st.A=st.B;st.pA=st.pB;st.B=shape;st.pB=p;st.T=0;st.o=o?[o[0],o[1]]:[0,0];st.tw=(Math.random()<.5?-1:1)*(1.3+Math.random()*1.4);whoosh();if(p)paint(p)}
+function go(i,o){i=clamp(i,0,S.length-1);if(i===cur&&enterAt)return;$("#s"+cur).classList.remove("in");cur=i;const s=S[i];el=0;enterAt=performance.now();solved=false;userHour=userProg=false;vel=0;
+  document.querySelectorAll(".sc.done").forEach(x=>x.classList.remove("done"));st.press=0;document.querySelectorAll(".no").forEach(b=>b.classList.remove("no"));st.pick=-1;if(i==K.wheel){st.rot=BEST/364-.9;lastDay=-1}if(i==K.race)st.prog=0;if(i==K.hour)st.sun=6;if(i==K.align)st.yaw=.6;if(i==K.cut){resetCut();st.cov=0}
+  if(i==K.seal)document.querySelectorAll(".sw button").forEach((b,j)=>b.setAttribute("aria-pressed",j==0));
+  morph(s.shape,s.pal,o);$("#s"+i).classList.add("in");$("#nt").textContent=s.n;$("#nd").textContent=s.d;$("#nh").textContent=s.h;$("#nm").textContent=s.m;films.forEach((f,j)=>f.setAttribute("aria-current",j==i))}
+function next(o){if(!solved&&REV[S[cur].id]){REV[S[cur].id](o);return}if(cur<S.length-1)go(cur+1,o);else setAuto(false)}
+const done=()=>{solved=true;el=S[cur].dur*.45;$("#s"+cur).classList.add("done")};
+function solve(o){done();morph(6,P.knot,o)}
+function snap(n,u,w=.022){let c=0;for(let i=0;i<365;i++)if(KA[i*2]<-8&&Math.abs(i/364-n)<w){KA[i*2]=-Math.abs(i/364-n)*2;KA[i*2+1]=clamp(u+(Math.random()-.5)*.05,.08,.95);c++}
+  if(c&&on)tone(PENT[14-Math.floor(Math.random()*6)],ac.currentTime,.12,.1,"square",6000,.002);
+  if(!solved){let k=0;for(let i=0;i<365;i++)if(KA[i*2]>-8)k++;if(k>190)fall()}}
+function fall(){if(solved)return;for(let i=0;i<365;i++)if(KA[i*2]<-8){KA[i*2]=-Math.random()*.7;KA[i*2+1]=.1+Math.random()*.5}done();paint(["#FF9BD3","#FF5CAB",,"#2B0324"]);whoosh()}
+function unwrap(o){done();morph(17,P.gift,o||[0,-.02])}
+const REV={guess:solve,cut:fall,gift:unwrap};
+function setAuto(v){auto=v&&!RM;$("#auto").setAttribute("aria-pressed",auto)}
+const bt=$("#stage");
+const at=e=>{const r=bt.getBoundingClientRect();return[((e.clientX-r.left)/r.width*2-1)*r.width/r.height,1-(e.clientY-r.top)/r.height*2,(e.clientX-r.left)/r.width]};
+let dn=null;
+function pluck(n){const d=clamp(Math.round(n*364),0,364);st.pl.shift();st.pl.push([d/364,0,1.25]);if(on)tone(PENT[clamp(Math.round(DAYS[d]/MAXD*19),0,14)],ac.currentTime,1.1,.2,"triangle",5200,.003)}
+bt.addEventListener("pointerdown",e=>{if(e.target.closest("button"))return;dn={x:e.clientX,y:e.clientY,t:performance.now(),p:at(e),mv:false,ln:at(e)[2],rot:st.rot,sun:st.sun,prog:st.prog,yaw:st.yaw};st.ptr=dn.p.slice(0,2);held=true;try{bt.setPointerCapture(e.pointerId)}catch(_){ }if(is("harp"))pluck(dn.ln);if(is("cut")&&st.T>=1)snap(dn.ln,1-(dn.p[1]+1)/2)});
+bt.addEventListener("pointermove",e=>{const p=at(e);st.lt=[clamp(p[0]/.46,-1,1),clamp((p[1]-.08)/.6,-1,1)];if(dn||!is("vase"))st.ptr=p.slice(0,2);st.hov=performance.now();if(!dn)return;const dx=e.clientX-dn.x;if(Math.hypot(dx,e.clientY-dn.y)>9)dn.mv=true;if(!dn.mv)return;const w=Math.min(bt.clientWidth,500);
+  if(is("cut")){const a=dn.ln,b=p[2],c=Math.max(1,Math.ceil(Math.abs(b-a)/.03));for(let i=1;i<=c;i++)snap(a+(b-a)*i/c,1-(p[1]+1)/2);dn.ln=b}
+  if(is("align")){userHour=true;st.yaw=dn.yaw+dx/w*3.4}
+  if(is("wheel")){const a=Math.atan2(p[1]-.02,p[0]),b=Math.atan2(dn.p[1]-.02,dn.p[0]);let d=a-b;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;st.rot+=d/TAU;vel=d/TAU*30;userHour=true;dn.p=p}
+  if(is("disc")){const a=Math.atan2(p[1],p[0]),b=Math.atan2(dn.p[1],dn.p[0]);let d=a-b;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;st.spin-=d;vel=-d*40;if(on){scr.gain.setTargetAtTime(Math.min(.5,Math.abs(d)*4),ac.currentTime,.01);scr.f.frequency.setTargetAtTime(500+Math.abs(d)*9000,ac.currentTime,.01);scr.gain.setTargetAtTime(0,ac.currentTime+.05,.03)}dn.p=p}
+  if(is("race")){userProg=true;st.prog=clamp(dn.prog+dx/w*1.1,.04,1)}
+  if(is("hour")){userHour=true;st.sun=(dn.sun+dx/w*18+48)%24}
+  if(is("harp")){const a=dn.ln,b=p[2],k=Math.round(a*46),l=Math.round(b*46);if(k!=l){const s=Math.sign(l-k);for(let i=k+s,c=0;c<4&&i!=l+s;i+=s,c++)pluck(i/46);dn.ln=b}}});
+function up(e){held=false;if(!dn)return;const d=dn;dn=null;if(e.type=="pointercancel")return;const dx=e.clientX-d.x;
+  if(d.mv){if(!["wheel","cut","disc","race","cal","vase","hour","align","harp"].includes(S[cur].id)&&Math.abs(dx)>50)dx<0?next(at(e)):go(cur-1,at(e));return}
+  if(performance.now()-d.t>400||is("harp")&&d.p[1]<.1||is("cut")&&!solved)return;const p=at(e);p[2]<.3?go(cur-1,p):next(p)}
+bt.addEventListener("pointerup",up);bt.addEventListener("pointercancel",up);
+bt.addEventListener("keydown",e=>{if(e.key=="ArrowRight"){next();e.preventDefault()}if(e.key=="ArrowLeft"){go(cur-1);e.preventDefault()}});
+$("#play").onclick=e=>{sound(true);setAuto(true);go(1,at(e))};
+$("#snd").onclick=()=>sound(!on);$("#next").onclick=()=>next();$("#prev").onclick=()=>go(cur-1);$("#auto").onclick=()=>setAuto(!auto);
+$("#view").onclick=e=>{const w=$("#wrap").classList.toggle("wide");e.currentTarget.setAttribute("aria-pressed",w);bt.scrollIntoView({block:"center"})};
+$("#film").onclick=e=>{const b=e.target.closest("button");if(b)go(+b.dataset.i)};
+document.querySelectorAll("[data-g]").forEach(b=>b.onclick=e=>{if(b.dataset.g=="1")solve(at(e));else{b.classList.remove("no");void b.offsetWidth;b.classList.add("no")}});
+$("#pull").onclick=e=>unwrap(at(e));
+document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{st.pickT=st.pick==b.dataset.w?-1:+b.dataset.w;st.pick=st.pickT;el=0});
+document.querySelectorAll("[data-c]").forEach(b=>b.onclick=e=>{document.querySelectorAll("[data-c]").forEach(x=>x.setAttribute("aria-pressed",x==b));el=0;morph(11,WAYS[b.dataset.c],at(e))});
+
+const MO=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const SKY=[[0,"#1A1266","#0A0A33"],[5,"#3A1C8C","#B0246B"],[7,"#C23A7A","#E85A1C"],[11,"#0B62E0","#0A4FC4"],[16,"#0B5AD0","#1A3FB8"],[18.5,"#A11F7E","#E04A12"],[21,"#3A1590","#8C1466"],[24,"#1A1266","#0A0A33"]];
+function sky(h){let i=0;while(i<SKY.length-2&&SKY[i+1][0]<=h)i++;const a=SKY[i],b=SKY[i+1],t=(h-a[0])/(b[0]-a[0]),m=k=>hex(a[k]).map((v,j)=>v+(hex(b[k])[j]-v)*t);return[m(1),m(2)]}
+const rgb=c=>`rgb(${c.map(v=>Math.round(v*255)).join(" ")})`;
+let txt={};const set=(id,v)=>{if(txt[id]!==v){txt[id]=v;$(id).textContent=v}};
+const axs=[...document.querySelectorAll("#axes span")];let last=performance.now();
+function tick(now){ const dt=Math.min(.05,(now-last)/1000);last=now;const age=(now-enterAt)/1000;
+  st.time+=dt*(RM?.12:1);if(st.T<1)st.T=Math.min(1,st.T+dt/(RM?.5:1.75));
+  const ct=on&&ac?ac.currentTime-t0:now/1000;st.beat=RM?0:Math.exp(-4.2*fr(ct*BPM/60))*(on?(.35+.65*Math.min(1,MX()[0])):.45);
+  st.fly+=dt*(RM?.004:held&&is("mins")?.008:.05);
+  if(is("mins")){const k=1-Math.pow(1-clamp((age-.9)/3.2,0,1),4);set("#mins",Math.round(TOTAL*(RM?1:k)).toLocaleString("en-GB"))}
+  if(is("wheel")||st.A==2){if(!userHour&&is("wheel"))st.rot+=(BEST/364-st.rot)*(1-Math.exp(-dt*1.3));else if(!held){st.rot+=vel*dt;vel*=Math.exp(-dt*2.2)}
+    const d=Math.round(fr(st.rot)*364);if(d!=lastDay){lastDay=d;const[dd,mm]=dayName(d).split(" ");set("#wd",dd+" "+mm.slice(0,3));set("#wm",hm(DAYS[d]));set("#ws",d==BEST?"Your biggest day of 2026.":"Mostly "+DAYSONG[(d*7+(d>>3))%5]+".")}}
+  if(is("disc")||st.A==3){if(!held||!is("disc")){vel+=(3.1-vel)*(1-Math.exp(-dt*2));st.spin+=vel*dt*(RM?.1:1)}$("#cover").style.rotate=st.spin+"rad"}
+  if(is("race")){if(!userProg)st.prog=RM?1:clamp((age-.7)/4,0.02,1);set("#rm",MO[clamp(Math.floor(st.prog/(bt.clientWidth>bt.clientHeight*.8?.42:.47)*11.5),0,11)]);$("#lanes").style.opacity=st.prog>.97?1:.0;$("#lanes").style.transition="opacity .3s"}
+  if(is("hour")){if(!userHour)st.sun=RM?23:6+17*(1-Math.pow(1-clamp((age-.5)/4,0,1),3));const h=Math.floor(st.sun+.001)%24,f=fr(st.sun),v=HOURS[h]+(HOURS[(h+1)%24]-HOURS[h])*f;st.sunS=.2+.72*Math.sqrt(v/11.8);st.sky=sky(st.sun);
+    set("#hh",String(h).padStart(2,"0")+":00");const pc=HOURS[h]/HT*100;set("#hs",(pc<1?"Under 1":Math.round(pc))+"% of your listening starts here");paint([rgb(st.sky[0]),rgb(st.sky[1]),,"#FFFFFF"])}
+  const L=st.lt||[0,0],wob=[Math.sin(now/1900)*.5,Math.cos(now/2600)*.3];for(const i of[0,1])st.look[i]+=((st.lt?L[i]:wob[i])-st.look[i])*(1-Math.exp(-dt*9));
+  const bl=fr(now/3700);st.blink=RM?1:bl<.05?Math.max(.04,Math.abs(1-bl/.025)):1;
+  st.pl.forEach(p=>p[1]+=dt);
+  for(let i=0;i<730;i+=2)if(KA[i]>-8)KA[i]=Math.min(9,KA[i]+dt);
+  if(is("cut")){if(st.T>=1)st.cov=1;if(!solved&&!dn&&auto&&age>5.5&&st.T>=1)snap(fr((age-5.5)*.55),.45+.2*Math.sin(age*3))}
+  if(is("cal")&&!dn&&(!st.hov||now-st.hov>1800)&&!RM)st.ptr=[.36*Math.sin(now/900),-.08+.42*Math.sin(now/1470)];
+  const pt=is("cal")?1:is("vase")&&held?1:0;st.press+=(pt-st.press)*(1-Math.exp(-dt*(pt?9:5)));
+  if(is("align")){if(!userHour&&!RM)st.yaw=.6+.35*Math.sin(age*.5);const Y=st.yaw,c=Math.cos(Y),n=Math.sin(Y),C=Math.cos(.82),N=Math.sin(.82),X=(DISC-.5)*1.7,Z=-(FIN-.5)*1.5;
+    [[0,0,-1.5],[0,0,1.45],[-1.5,0,0],[1.55,0,0],[X,.375,Z]].forEach((q,i)=>{const a=q[0]*.3,b=q[2]*.3,x=c*a-n*b,z=n*a+c*b,y=C*q[1]-N*z-.10,k=3/(3-(N*q[1]+C*z)),e=axs[i].style;e.left=clamp(50+x*k/.4615*50,14,86)+"%";e.top=50-y*k*50+"%"})}
+  if(is("harp")&&!RM&&!dn&&age>1.7&&age<3.6){const k=Math.floor((age-1.7)*24);if(k!=st.k0){st.k0=k;pluck(k/46)}}
+  if(auto&&!held){el+=dt;if(el>=S[cur].dur)next()}
+  bars.forEach((b,i)=>b.style.setProperty("--p",i<cur?1:i>cur?0:auto?clamp(el/S[cur].dur,0,1):1));
+  const dpr=Math.min(2,devicePixelRatio||1),w=Math.round(bt.clientWidth*dpr),h=Math.round(bt.clientHeight*dpr);if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}
+  if(gl&&w&&h)draw(w,h,st);requestAnimationFrame(tick)}
+function thumbs(){if(!gl)return;cv.width=270;cv.height=480;S.forEach((s,i)=>{if(s.id=="cut")for(let k=120;k<265;k++){KA[k*2]=.22+.2*Math.random();KA[k*2+1]=.5}else resetCut();const q={...st,A:s.shape,B:s.shape,T:1,pA:s.pal,pB:s.pal,beat:.4,rot:BEST/364,time:4,sky:sky(21),cov:1,press:s.id=="cal"?1:0,ptr:[.1,0]};draw(270,480,q);films[i].firstChild.getContext("2d").drawImage(cv,0,0,135,240)})}
+thumbs();resetCut();go(0);st.T=1;st.A=0;requestAnimationFrame(tick);
+if(!gl)$("#nt").insertAdjacentHTML("beforebegin","<p>This browser has no WebGL 2, so the strings cannot be drawn.</p>");
+</script>
+</body></html>
