@@ -85,6 +85,11 @@ class PlayerFixesDeviceTest {
         val provider = YouTubeMusicProvider.shared(compose.activity)
         val progress = mutableFloatStateOf(1f)
         val accessibility = AccessibilitySettings(compose.activity)
+        // Living player background is on by default and runs a 30 fps frame clock while playing, so Compose never
+        // reports idle for waitForIdle() / captureToImage(); hold it off during fixed-point morph captures and restore.
+        val storedLiving = accessibility.livingBackdrop
+        accessibility.updateLivingBackdrop(false)
+        try {
         compose.setContent {
             CompositionLocalProvider(LocalAccessibilitySettings provides accessibility, LocalMotionPolicy provides MotionPolicy(false, 1f)) {
                 RiffTheme {
@@ -105,6 +110,7 @@ class PlayerFixesDeviceTest {
         for (p in listOf(.5f, .9f, .965f, .98f)) { compose.runOnIdle { progress.floatValue = p }; keep("morph-${(p * 1000).toInt()}") }
         // The mini-player end (Q18-001): through its hand-over and just after, for review against one title and one cover.
         for (p in listOf(.005f, .01f, .02f, .035f)) { compose.runOnIdle { progress.floatValue = p }; keep("mini-${(p * 1000).toInt()}") }
+        } finally { accessibility.updateLivingBackdrop(storedLiving) }
     }
 
     /**
@@ -123,7 +129,9 @@ class PlayerFixesDeviceTest {
         val accessibility = AccessibilitySettings(compose.activity)
         // Whatever an earlier test or run left stored is not what this one checks (Q18-068): set it, put it back after.
         val stored = accessibility.solidControls
+        val storedLiving = accessibility.livingBackdrop
         accessibility.updateSolidControls(solid)
+        accessibility.updateLivingBackdrop(false)
         try {
         val model = ShellModel().apply { miniVisible = true }
         var miniBounds: Rect? by mutableStateOf(null)
@@ -170,7 +178,7 @@ class PlayerFixesDeviceTest {
             Log.i("RiffQ18", "q18-055 solid=$solid p=$p changed=$changed of ${rest.width * rest.height}")
             assertTrue("at p=$p (solid controls $solid), $changed pixels differ from the mini player at rest", changed < rest.width * rest.height / 400)
         }
-        } finally { accessibility.updateSolidControls(stored) }
+        } finally { accessibility.updateSolidControls(stored); accessibility.updateLivingBackdrop(storedLiving) }
     }
 
     private fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
