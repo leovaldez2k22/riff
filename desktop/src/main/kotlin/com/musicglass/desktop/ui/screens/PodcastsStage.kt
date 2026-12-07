@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import com.musicglass.data.EpisodeProgressRecord
 import com.musicglass.data.PageState
 import com.musicglass.data.Scopes
@@ -56,8 +55,9 @@ internal val podcastChips = listOf("For you", "Tech", "True crime", "Politics", 
         recentPlaces(progress).mapValues { (id, place) -> byId[id]?.let { place.with(it) } ?: place }
     }
     val track = collectHostSlice(PodcastTrack(false, false, "", "", "", 0L, 0L, false)) { snap ->
+        // The position itself comes from the host's clock below; the snapshot's checkpoint is not read here.
         PodcastTrack(snap.currentTrack.isEpisode, snap.isPlaying, snap.currentTrack.id.removePrefix("youtube:"),
-            snap.currentTrack.title, snap.currentTrack.artist, snap.playbackPositionMs, snap.currentTrack.durationMs,
+            snap.currentTrack.title, snap.currentTrack.artist, 0L, snap.currentTrack.durationMs,
             snap.currentTrack.isVideo)
     }
     val host = LocalDesktopHost.current
@@ -124,7 +124,7 @@ internal val podcastChips = listOf("For you", "Tech", "True crime", "Politics", 
             onClose = { theater = false }) {
             currentEpisode?.let { episode ->
                 val density = LocalDensity.current
-                val pixels = remember(density.density) { artworkRequestPixels(with(density) { 1600.dp.toPx() }) }
+                val pixels = remember(density.density) { artworkRequestPixels(with(density) { Riff050.Podcasts.coverPixels.toPx() }) }
                 Box(Modifier.matchParentSize().background(Color.Black)) {
                     Box(Modifier.matchParentSize().trackArtwork(episode.card().song(owner), pixels))
                 }
@@ -149,6 +149,7 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
     val place = places[episode.id]
     val parts = remember(episode) { chapters(episode.about, episode.lengthMs) }
     val tone = rememberArtworkTone(episode.card().song(owner))
+    val accent = LocalAccent.current
     ShareToneWithShell(tone.value)
     Column(Modifier.fillMaxWidth().padding(start = RiffSpace.screenEdge, end = RiffSpace.screenEdge, top = RiffSpace.item)
         .testTag("podcast_stage"), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
@@ -162,15 +163,15 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffSpace.block), verticalAlignment = Alignment.Top) {
             val density = LocalDensity.current
-            val pixels = remember(density.density) { artworkRequestPixels(with(density) { 320.dp.toPx() }) }
-            Box(Modifier.width(320.dp).height(180.dp).clip(RoundedCornerShape(RiffRadius.card)).background(Color.Black)
+            val pixels = remember(density.density) { artworkRequestPixels(with(density) { Riff050.Podcasts.frontWidth.toPx() }) }
+            Box(Modifier.width(Riff050.Podcasts.frontWidth).height(Riff050.Podcasts.frontHeight).clip(RoundedCornerShape(RiffRadius.card)).background(Color.Black)
                 .semantics { contentDescription = episode.title }
                 .riffClickable(role = Role.Button, label = episode.title, hover = HoverKind.None, onClick = { onPlay(episode, null) })
                 .testTag("stage_front")) {
                 Box(Modifier.matchParentSize().trackArtwork(episode.card().song(owner), pixels))
                 Box(Modifier.matchParentSize().background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .45f)))))
-                if (place != null && place.part > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(place.part).height(4.dp).background(RiffColors.pink))
+                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = Riff050.Podcasts.frontScrim)))))
+                if (place != null && place.part > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(place.part).height(Riff050.Podcasts.progressHeight).background(accent))
                 RiffText(if (parts.isEmpty()) "" else episodeSpan(episode.seconds), style = RiffText.subtitle, color = RiffColors.white,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(RiffSpace.item))
             }
@@ -192,7 +193,7 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
             }
         }
         FilmStrip(episode = episode, chapters = parts, look = look, onLook = onLook, onSeek = { onSeekLook(episode, it) },
-            modifier = Modifier.fillMaxWidth().height(54.dp).testTag("stage_film"))
+            modifier = Modifier.fillMaxWidth().height(Riff050.Podcasts.filmHeight).testTag("stage_film"))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             RiffText(if (look > 0) "Starts at " + episodeClock(look) else "Look inside", style = RiffText.rowTitle, color = RiffColors.white,
                 modifier = Modifier.testTag("stage_moment"))
@@ -215,20 +216,21 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
 /** A "Carry on" card: the episode, its show and how far it was heard. */
 @Composable private fun CarryOnCard(place: EpisodePlace, owner: String, onPlay: () -> Unit) {
     val density = LocalDensity.current
-    val pixels = remember(density.density) { artworkRequestPixels(with(density) { 48.dp.toPx() }) }
-    Row(Modifier.width(300.dp).height(60.dp).clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha = RiffOpacity.card))
+    val accent = LocalAccent.current
+    val pixels = remember(density.density) { artworkRequestPixels(with(density) { Riff050.Podcasts.carryArt.toPx() }) }
+    Row(Modifier.width(Riff050.Podcasts.carryWidth).height(Riff050.Podcasts.carryHeight).clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha = RiffOpacity.card))
         .riffClickable(role = Role.Button, label = "Carry on " + place.title, hover = HoverKind.None, onClick = onPlay)
         .padding(RiffSpace.item).testTag("carry_on_item"), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(RiffRadius.card)).background(Color.Black)) {
+        Box(Modifier.size(Riff050.Podcasts.carryCover).clip(RoundedCornerShape(RiffRadius.card)).background(Color.Black)) {
             Box(Modifier.matchParentSize().trackArtwork(place.episode.card().song(owner), pixels))
         }
         Column(Modifier.weight(1f)) {
             RiffText(place.title, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 1)
             RiffText(listOf(place.show, episodeClock(place.leftMs) + " left").filter { it.isNotBlank() }.joinToString(" · "),
                 style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
-            Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(RiffColors.white.copy(alpha = .22f))) {
-                Box(Modifier.fillMaxWidth(place.part).fillMaxHeight().background(RiffColors.pink))
+            Box(Modifier.fillMaxWidth().height(Riff050.Podcasts.progressTrack).clip(RoundedCornerShape(Riff050.Podcasts.barCorner)).background(RiffColors.white.copy(alpha = Riff050.Podcasts.progressTrackVeil))) {
+                Box(Modifier.fillMaxWidth(place.part).fillMaxHeight().background(accent))
             }
         }
     }
@@ -241,12 +243,13 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
 @Composable private fun FilmStrip(episode: Episode, chapters: List<Chapter>, look: Long, onLook: (Long) -> Unit, onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    val pixels = remember(density.density, episode.id) { artworkRequestPixels(with(density) { 120.dp.toPx() }) }
+    val accent = LocalAccent.current
+    val pixels = remember(density.density, episode.id) { artworkRequestPixels(with(density) { Riff050.Podcasts.framePixels.toPx() }) }
     var width by remember { mutableFloatStateOf(1f) }
     var dragged by remember { mutableStateOf(false) }
     var draggedTo by remember { mutableLongStateOf(look) }
     val length = episode.lengthMs
-    Box(modifier.clip(RoundedCornerShape(RiffRadius.card)).background(Color(0xFF0B0D12))
+    Box(modifier.clip(RoundedCornerShape(RiffRadius.card)).background(Riff050.Podcasts.filmBase)
         .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
         .pointerInput(episode.id, length) {
             detectHorizontalDragGestures(
@@ -268,10 +271,10 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
         .testTag("film_strip")) {
         Row(Modifier.fillMaxSize()) {
             repeat(FILM_FRAMES) { index ->
-                Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 1.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(Color(0xFF1A1D26))) {
+                Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = Riff050.Podcasts.frameGap, vertical = Riff050.Podcasts.framePad)
+                    .clip(RoundedCornerShape(Riff050.Podcasts.barCorner)).background(Riff050.Podcasts.frameBase)) {
                     Box(Modifier.matchParentSize().trackArtwork(episode.card().song(), pixels))
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (dragged) .25f else .45f)))
+                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (dragged) Riff050.Podcasts.frameDimHeld else Riff050.Podcasts.frameDim)))
                 }
             }
         }
@@ -280,14 +283,15 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
             chapters.forEach { chapter ->
                 if (chapter.startMs > 0 && length > 0) {
                     val x = chapter.startMs.toFloat() / length * size.width
-                    drawRect(Color.Black.copy(alpha = .55f), Offset(x - 1.5f, 0f), Size(3f, size.height))
+                    drawRect(Color.Black.copy(alpha = Riff050.Podcasts.chapterTick), Offset(x - 1.5f, 0f), Size(3f, size.height))
                 }
             }
             val middle = size.width / 2
-            drawRect(RiffColors.pink.copy(alpha = .25f), Offset(middle - 9f, 0f), Size(18f, size.height))
-            drawRoundRect(RiffColors.pink, Offset(middle - 1.5f, 0f), Size(3f, size.height), CornerRadius(1.5f))
+            drawRect(accent.copy(alpha = Riff050.Podcasts.needleHalo), Offset(middle - 9f, 0f), Size(18f, size.height))
+            drawRoundRect(accent, Offset(middle - 1.5f, 0f), Size(3f, size.height), CornerRadius(1.5f))
             // The look position as a small marker, so dragging the strip shows where it is.
-            drawCircle(RiffColors.white.copy(alpha = .9f), 3.dp.toPx(), Offset((part * size.width).coerceIn(0f, size.width), size.height - 5.dp.toPx()))
+            drawCircle(RiffColors.white.copy(alpha = Riff050.Podcasts.lookMarkerVeil), Riff050.Podcasts.lookMarker.toPx(),
+                Offset((part * size.width).coerceIn(0f, size.width), size.height - Riff050.Podcasts.lookMarkerLift.toPx()))
         }
     }
 }
@@ -301,7 +305,8 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
     val picks = remember(episodes, minutes) { rulerPicks(episodes, minutes, 3) }
     val fits = remember(episodes, minutes) { rulerFits(episodes, minutes) }
     val density = LocalDensity.current
-    val perMinute = with(density) { 4.dp.toPx() }
+    val accent = LocalAccent.current
+    val perMinute = with(density) { Riff050.Podcasts.rulerPerMinute.toPx() }
     Column(Modifier.fillMaxWidth().testTag("podcast_ruler"), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             RiffText("How long have you got?", style = RiffText.sectionHeading, color = RiffColors.white, modifier = Modifier.weight(1f))
@@ -314,7 +319,7 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
             Spacer(Modifier.weight(1f))
             if (fits > 0) RiffText(picks.firstOrNull()?.let { episodeSpan(it.seconds) } ?: "", style = RiffText.subtitle, color = RiffColors.muted)
         }
-        Box(Modifier.fillMaxWidth().height(58.dp)
+        Box(Modifier.fillMaxWidth().height(Riff050.Podcasts.rulerHeight)
             .pointerInput(episodes) {
                 detectHorizontalDragGestures { change, amount ->
                     change.consume()
@@ -327,30 +332,33 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
             .testTag("ruler")) {
             Canvas(Modifier.fillMaxSize()) {
                 val marks = RULER_MOST - RULER_LEAST
-                val y = size.height - 16.dp.toPx()
+                val y = size.height - Riff050.Podcasts.rulerBase.toPx()
                 for (m in RULER_LEAST..RULER_MOST step 5) {
                     val x = (m - RULER_LEAST).toFloat() / marks * size.width
                     val long = m % 15 == 0
-                    drawRect(Color.White.copy(alpha = if (long) .7f else .3f), Offset(x - 1f, if (long) y - 14.dp.toPx() else y - 7.dp.toPx()),
-                        Size(2f, if (long) 14.dp.toPx() else 7.dp.toPx()))
+                    drawRect(Color.White.copy(alpha = if (long) Riff050.Podcasts.rulerOn else Riff050.Podcasts.rulerOff),
+                        Offset(x - 1f, if (long) y - Riff050.Podcasts.rulerLong.toPx() else y - Riff050.Podcasts.rulerShort.toPx()),
+                        Size(2f, if (long) Riff050.Podcasts.rulerLong.toPx() else Riff050.Podcasts.rulerShort.toPx()))
                 }
                 episodes.forEach { episode ->
                     if (episode.seconds > 0) {
                         val x = (episode.seconds / 60f - RULER_LEAST).coerceIn(0f, marks.toFloat()) / marks * size.width
                         val up = if (episode.seconds <= minutes * 60) 1f else .35f
-                        drawRoundRect(if (up > .5f) RiffColors.pink else Color.White.copy(alpha = .45f),
-                            Offset(x - 1.5f, y - 10.dp.toPx() - 14.dp.toPx() * up), Size(3f, 10.dp.toPx() + 14.dp.toPx() * up), CornerRadius(1.5f))
+                        drawRoundRect(if (up > .5f) accent else Color.White.copy(alpha = Riff050.Podcasts.rulerOffVeil),
+                            Offset(x - 1.5f, y - Riff050.Podcasts.episodeMark.toPx() - Riff050.Podcasts.rulerLong.toPx() * up),
+                            Size(3f, Riff050.Podcasts.episodeMark.toPx() + Riff050.Podcasts.rulerLong.toPx() * up), CornerRadius(1.5f))
                     }
                 }
                 val needle = (minutes - RULER_LEAST).toFloat() / marks * size.width
-                drawRoundRect(RiffColors.pink, Offset(needle - 2f, 4.dp.toPx()), Size(4f, size.height - 8.dp.toPx()), CornerRadius(2f))
+                drawRoundRect(accent, Offset(needle - 2f, Riff050.Podcasts.needleTop.toPx()),
+                    Size(4f, size.height - Riff050.Podcasts.needleBottom.toPx()), CornerRadius(2f))
             }
         }
         if (picks.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             picks.forEach { episode ->
                 RiffButton(episode.title, { onPlay(episode) }, emphasis = ButtonEmphasis.Secondary,
-                    modifier = Modifier.widthIn(max = 260.dp).testTag("ruler_pick"))
+                    modifier = Modifier.widthIn(max = Riff050.Podcasts.pickMax).testTag("ruler_pick"))
             }
         }
     }
@@ -359,6 +367,7 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
 /** A show's page: its episodes with a bar for their length and how much of each was heard. */
 @Composable private fun PodcastShowPage(episodes: List<Episode>, places: Map<String, EpisodePlace>, title: String, onPlay: (Episode) -> Unit, onClose: () -> Unit) {
     val longest = remember(episodes) { episodes.maxOfOrNull { it.seconds } ?: 0 }
+    val accent = LocalAccent.current
     Column(Modifier.fillMaxWidth().padding(start = RiffSpace.screenEdge, end = RiffSpace.screenEdge, top = RiffSpace.tight)
         .clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha = RiffOpacity.card)).padding(RiffSpace.block)
         .testTag("podcast_show_page"), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
@@ -368,17 +377,17 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
         }
         episodes.forEach { episode ->
             val place = places[episode.id]
-            Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(RiffRadius.card))
+            Column(Modifier.fillMaxWidth().heightIn(min = Riff050.Podcasts.showRow).clip(RoundedCornerShape(RiffRadius.card))
                 .riffClickable(role = Role.Button, label = episode.title, hover = HoverKind.None, onClick = { onPlay(episode) })
-                .padding(horizontal = RiffSpace.item, vertical = 6.dp).testTag("show_episode")) {
+                .padding(horizontal = RiffSpace.item, vertical = Riff050.Podcasts.showRowPad).testTag("show_episode")) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     RiffText(episode.title, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 1, modifier = Modifier.weight(1f))
                     RiffText(listOf(episodeSpan(episode.seconds).takeIf { episode.seconds > 0 }, episode.age).filterNotNull().joinToString(" · "),
                         style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
                 }
-                Box(Modifier.fillMaxWidth(lengthShare(episode.seconds, longest)).height(4.dp).padding(top = 3.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(RiffColors.white.copy(alpha = .22f))) {
-                    if (place != null && place.part > 0f) Box(Modifier.fillMaxWidth(place.part).fillMaxHeight().background(RiffColors.pink))
+                Box(Modifier.fillMaxWidth(lengthShare(episode.seconds, longest)).height(Riff050.Podcasts.progressHeight).padding(top = Riff050.Podcasts.showBarTop)
+                    .clip(RoundedCornerShape(Riff050.Podcasts.barCorner)).background(RiffColors.white.copy(alpha = Riff050.Podcasts.progressTrackVeil))) {
+                    if (place != null && place.part > 0f) Box(Modifier.fillMaxWidth(place.part).fillMaxHeight().background(accent))
                 }
             }
         }
@@ -407,11 +416,11 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
         if (track.id == episode.id && track.playing && !track.video) mode = PlaybackMode.SoundOnly
     }
     val density = LocalDensity.current
-    val pixels = remember(density.density, episode.id) { artworkRequestPixels(with(density) { 88.dp.toPx() }) }
+    val pixels = remember(density.density, episode.id) { artworkRequestPixels(with(density) { Riff050.Podcasts.playerArt.toPx() }) }
     Row(Modifier.fillMaxWidth().padding(start = RiffSpace.screenEdge, end = RiffSpace.screenEdge, top = RiffSpace.item)
         .clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha = RiffOpacity.card)).padding(RiffSpace.item)
         .testTag("episode_player"), horizontalArrangement = Arrangement.spacedBy(RiffSpace.block), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(88.dp).clip(RoundedCornerShape(RiffRadius.card)).background(Color.Black)) {
+        Box(Modifier.size(Riff050.Podcasts.playerArt).clip(RoundedCornerShape(RiffRadius.card)).background(Color.Black)) {
             Box(Modifier.matchParentSize().trackArtwork(episode.card().song(), pixels))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
@@ -428,11 +437,11 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 RiffButton("−15 s", { dispatch(DesktopCommand.SeekTo((position - 15_000).coerceAtLeast(0))) },
                     emphasis = ButtonEmphasis.Quiet, modifier = Modifier.testTag("episode_back"))
-                Box(Modifier.size(40.dp).clip(CircleShape).background(RiffColors.white)
+                Box(Modifier.size(Riff050.Podcasts.playerPlay).clip(CircleShape).background(RiffColors.white)
                     .riffClickable(role = Role.Button, label = if (playing) "Pause" else "Play", hover = HoverKind.None, onClick = {
                         if (playing) dispatch(DesktopCommand.SetPlaying(false)) else dispatch(DesktopCommand.PlayTrack(episode.card().song(owner)))
                     }).testTag("episode_play"), contentAlignment = Alignment.Center) {
-                    RiffIcon(if (playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink, modifier = Modifier.size(20.dp))
+                    RiffIcon(if (playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink, modifier = Modifier.size(Riff050.Podcasts.playerPlayGlyph))
                 }
                 RiffButton("+30 s", { dispatch(DesktopCommand.SeekTo((position + 30_000).coerceAtMost(length.takeIf { it > 0 } ?: Long.MAX_VALUE))) },
                     emphasis = ButtonEmphasis.Quiet, modifier = Modifier.testTag("episode_forward"))
@@ -448,7 +457,7 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
                 Spacer(Modifier.weight(1f))
                 RiffButton("Full screen", onFullScreen, emphasis = ButtonEmphasis.Quiet, modifier = Modifier.testTag("episode_full"))
                 RiffSlider(label = "Volume", value = volume, range = 0f..1f, onChange = { dispatch(DesktopCommand.SetVolume(it)) },
-                    modifier = Modifier.width(140.dp).testTag("episode_volume"), step = .01f, valueText = { "${(it * 100).roundToInt()}%" })
+                    modifier = Modifier.width(Riff050.Podcasts.volumeWidth).testTag("episode_volume"), step = .01f, valueText = { "${(it * 100).roundToInt()}%" })
             }
         }
     }
@@ -459,9 +468,10 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
     var width by remember { mutableFloatStateOf(1f) }
     var dragged by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
+    val accent = LocalAccent.current
     val fraction = if (length > 0) (position.toFloat() / length).coerceIn(0f, 1f) else 0f
     fun at(x: Float) = if (length <= 0 || width <= 0f) 0L else ((x.coerceIn(0f, width) / width) * length).toLong().coerceIn(0L, length)
-    Box(Modifier.fillMaxWidth().height(26.dp).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+    Box(Modifier.fillMaxWidth().height(Riff050.Podcasts.seekStrip).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
         .pointerInput(length, chapters) {
             detectHorizontalDragGestures(
                 onDragStart = { offset -> dragging = true; dragged = offset.x },
@@ -473,16 +483,16 @@ private data class PodcastTrack(val episode: Boolean, val playing: Boolean, val 
         .pointerInput(length) { detectTapGestures { offset -> onSeek(at(offset.x)) } }
         .testTag("episode_film")) {
         Canvas(Modifier.fillMaxSize()) {
-            val bar = 7.dp.toPx(); val top = (size.height - bar) / 2
-            drawRoundRect(Color.White.copy(alpha = .18f), Offset(0f, top), Size(size.width, bar), CornerRadius(bar / 2))
-            if (fraction > 0f) drawRoundRect(RiffColors.pink, Offset(0f, top), Size(size.width * fraction, bar), CornerRadius(bar / 2))
+            val bar = Riff050.Podcasts.seekBar.toPx(); val top = (size.height - bar) / 2
+            drawRoundRect(Color.White.copy(alpha = Riff050.Podcasts.seekTrack), Offset(0f, top), Size(size.width, bar), CornerRadius(bar / 2))
+            if (fraction > 0f) drawRoundRect(accent, Offset(0f, top), Size(size.width * fraction, bar), CornerRadius(bar / 2))
             if (length > 0) chapters.drop(1).forEach { chapter ->
                 val x = (chapter.startMs.toFloat() / length).coerceIn(0f, 1f) * size.width
                 drawRect(Color.Black, Offset(x - 1f, top), Size(2f, bar))
             }
             val shown = if (dragging) at(dragged) else position
             val where = if (length > 0) (shown.toFloat() / length).coerceIn(0f, 1f) else fraction
-            drawCircle(RiffColors.pink, 5.dp.toPx(), Offset(where * size.width, size.height / 2))
+            drawCircle(accent, Riff050.Podcasts.seekThumb.toPx(), Offset(where * size.width, size.height / 2))
         }
     }
 }

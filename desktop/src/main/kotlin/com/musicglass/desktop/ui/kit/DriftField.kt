@@ -3,10 +3,8 @@ package com.musicglass.desktop
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -120,9 +118,7 @@ internal fun rememberDriftState(key: Any?, first: Int = 0): DriftState {
     return remember(key) { DriftState(first, scope) }
 }
 
-private fun driftSpec(policy: MotionPolicy): FiniteAnimationSpec<Offset> =
-    if (policy.reduced) snap() else spring(dampingRatio = .9f,
-        stiffness = Spring.StiffnessMediumLow / (policy.scale * policy.scale).coerceAtLeast(.01f))
+private fun driftSpec(policy: MotionPolicy): FiniteAnimationSpec<Offset> = GlassMotion.settle(policy)
 
 private fun driftGrowth(policy: MotionPolicy): FiniteAnimationSpec<Float> =
     if (policy.reduced) snap() else tween((GlassMotion.artworkMs * policy.scale).toInt().coerceAtLeast(1), easing = GlassMotion.calmEasing)

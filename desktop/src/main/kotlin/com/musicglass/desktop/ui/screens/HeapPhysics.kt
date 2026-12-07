@@ -677,8 +677,8 @@ internal fun EncoreHeap(keeper: HeapKeeper, id: String, items: List<EncoreItem>,
                 }
             }
         }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp)
-            .drawBehind { drawRect(Brush.horizontalGradient(listOf(Color.Transparent, RiffColors.white.copy(alpha = .42f), Color.Transparent))) })
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(Riff050.Heap.floorLine)
+            .drawBehind { drawRect(Brush.horizontalGradient(listOf(Color.Transparent, RiffColors.white.copy(alpha = Riff050.Heap.floorLineVeil), Color.Transparent))) })
     }
 }
 
@@ -719,7 +719,7 @@ private fun HeapCover(keeper: HeapKeeper, body: HeapBody, item: EncoreItem, plac
             Box(Modifier.matchParentSize().trackArtwork(encoreArtworkSong(item, url), requestPixels = 160))
         }
         if (item.kind == ENCORE_GENRE_KIND) {
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .72f)))))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = Riff050.Heap.genreVeil)))))
             RiffText(item.title, style = RiffText.subtitle, color = RiffColors.white, maxLines = 2,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(RiffSpace.chipGap))

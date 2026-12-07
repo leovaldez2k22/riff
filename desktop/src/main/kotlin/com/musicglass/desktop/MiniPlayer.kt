@@ -37,7 +37,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private fun Color.darker(factor: Float) = Color(red * factor, green * factor, blue * factor)
@@ -107,11 +106,11 @@ internal fun OutputDeviceGlyph(kind: OutputDeviceKind, modifier: Modifier = Modi
     RiffIcon(kind.outputIcon(), label = "Output device: ${kind.name}", tint = tint, modifier = modifier)
 }
 
-private val MiniOutputBadge = 22.dp
-private val MiniOutputGlyphSize = 14.dp
-private const val MiniOutputVeil = .55f
-private val MiniPeekLine = 34.dp
-private val MiniPeekRowHeight = 40.dp
+private val MiniOutputBadge = Riff050.Mini.outputBadge
+private val MiniOutputGlyphSize = Riff050.Mini.outputGlyph
+private val MiniOutputVeil = Riff050.Mini.outputVeil
+private val MiniPeekLine = Riff050.Mini.peekLine
+private val MiniPeekRowHeight = Riff050.Mini.peekRow
 
 @Composable
 internal fun MiniPlayerContent(

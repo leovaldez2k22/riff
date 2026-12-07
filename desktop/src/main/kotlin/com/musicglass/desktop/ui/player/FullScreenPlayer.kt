@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -107,7 +106,7 @@ import kotlin.math.roundToInt
         if (!autohide.visible) return@LaunchedEffect
         autohide.interaction(System.nanoTime() / 1_000_000)
         while (autohide.visible) {
-            delay(200)
+            delay(TheaterAutoHidePollMs)
             autohide.update(System.nanoTime() / 1_000_000, playing, scrubbing = scrubbing, panelOpen = settingsOpen)
         }
     }
@@ -146,13 +145,13 @@ import kotlin.math.roundToInt
             )
         }) {
         // The picture: the decoder's frames when a video is active, otherwise the episode's cover.
-        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(if (fill) 0.dp else RiffRadius.card)).background(Color.Black)) {
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(if (fill) Riff050.Theater.cornerNone else RiffRadius.card)).background(Color.Black)) {
             if (videoUrl != null && !soundOnly) {
                 TheaterVideoSurface(videoUrl, quality, playing, fill, Modifier.fillMaxSize())
             } else if (cover != null) {
                 cover()
             } else {
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF12151F), Color.Black))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Riff050.Theater.pictureTop, Color.Black))))
             }
             // Drag down to leave: the phone's gesture, kept for the mouse.
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
@@ -165,8 +164,8 @@ import kotlin.math.roundToInt
         }
 
         doubleTap?.let { seconds ->
-            Box(Modifier.align(if (seconds < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 48.dp)
-                .clip(CircleShape).background(Color.Black.copy(alpha = .55f))
+            Box(Modifier.align(if (seconds < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = Riff050.Theater.doubleTapInset)
+                .clip(CircleShape).background(Color.Black.copy(alpha = Riff050.Theater.doubleTapVeil))
                 .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_double_tap_total")) {
                 RiffText((if (seconds < 0) "−" else "+") + abs(seconds) + " s", style = RiffText.rowTitle, color = RiffColors.white)
             }
@@ -177,8 +176,8 @@ import kotlin.math.roundToInt
         val alpha by animateFloatAsState(if (visible) 1f else 0f, GlassMotion.timed(GlassMotion.pressMs, motion), label = "fs controls")
         if (alpha > .01f) Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }.testTag("fs_controls")) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = .62f), .32f to Color.Transparent, .66f to Color.Transparent, 1f to Color.Black.copy(alpha = .78f))))
-            Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 32.dp, vertical = 20.dp),
+                0f to Color.Black.copy(alpha = Riff050.Theater.scrimTop), .32f to Color.Transparent, .66f to Color.Transparent, 1f to Color.Black.copy(alpha = Riff050.Theater.scrimBottom))))
+            Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = Riff050.Theater.controlsSide, vertical = Riff050.Theater.controlsEdge),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 RoomButton("Leave the Theater", onClose)
                 Column(Modifier.weight(1f)) {
@@ -198,15 +197,15 @@ import kotlin.math.roundToInt
             Row(Modifier.align(Alignment.Center).fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically) {
                 if (!isLive || total > 0) TheaterSkipChip(-FS_BACK_SECONDS, "fs_back15") { skip(-FS_BACK_SECONDS) }
-                Box(Modifier.padding(horizontal = RiffSpace.section).size(72.dp).clip(CircleShape).background(RiffColors.white)
+                Box(Modifier.padding(horizontal = RiffSpace.section).size(Riff050.Theater.play).clip(CircleShape).background(RiffColors.white)
                     .riffClickable(role = Role.Button, label = if (playing) "Pause" else "Play", hover = HoverKind.None, onClick = {
                         tick++; onPlayPause()
                     }).testTag("fs_play"), contentAlignment = Alignment.Center) {
-                    RiffIcon(if (playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink, modifier = Modifier.size(34.dp))
+                    RiffIcon(if (playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink, modifier = Modifier.size(Riff050.Theater.playGlyph))
                 }
                 if (!isLive || total > 0) TheaterSkipChip(FS_FORWARD_SECONDS, "fs_fwd30") { skip(FS_FORWARD_SECONDS) }
             }
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 32.dp, vertical = 20.dp),
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Riff050.Theater.controlsSide, vertical = Riff050.Theater.controlsEdge),
                 verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 TheaterTimeline(total = total, position = shownPosition, chapters = chapters, episode = episode,
                     onScrubStart = { scrubMs = it; scrubbing = true; tick++ },
@@ -226,7 +225,7 @@ import kotlin.math.roundToInt
                     Spacer(Modifier.weight(1f))
                     TheaterIconChip("Sound only", "fs_sound_only", soundOnly, onSoundOnly)
                     RiffSlider(label = "Volume", value = volume, range = 0f..1f, onChange = onVolume,
-                        modifier = Modifier.width(160.dp).testTag("fs_volume"), step = .01f, valueText = { "${(it * 100).roundToInt()}%" })
+                        modifier = Modifier.width(Riff050.Theater.volumeWidth).testTag("fs_volume"), step = .01f, valueText = { "${(it * 100).roundToInt()}%" })
                 }
             }
             if (settingsOpen) TheaterSettings(quality = quality, captions = captions, speed = speed, isLive = isLive,
@@ -254,21 +253,21 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
 
 @Composable private fun TheaterSkipChip(seconds: Int, tag: String, onClick: () -> Unit) {
     val back = seconds < 0
-    Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f))
+    Box(Modifier.size(Riff050.Theater.skip).clip(CircleShape).background(Color.White.copy(alpha = Riff050.Theater.skipFill))
         .riffClickable(role = Role.Button, label = (if (back) "Back " else "Forward ") + abs(seconds) + " seconds",
             hover = HoverKind.None, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            RiffIcon(RiffIcons.Refresh, tint = RiffColors.white, modifier = Modifier.size(18.dp).graphicsLayer { if (!back) scaleX = -1f })
+            RiffIcon(RiffIcons.Refresh, tint = RiffColors.white, modifier = Modifier.size(Riff050.Theater.skipGlyph).graphicsLayer { if (!back) scaleX = -1f })
             RiffText(abs(seconds).toString(), style = RiffText.subtitle, color = RiffColors.white)
         }
     }
 }
 
 @Composable private fun TheaterIconChip(label: String, tag: String, selected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = 32.dp).clip(CircleShape)
-        .background(if (selected) RiffColors.white.copy(alpha = .9f) else Color.White.copy(alpha = .14f))
+    Box(Modifier.heightIn(min = Riff050.Theater.chipHeight).clip(CircleShape)
+        .background(if (selected) RiffColors.white.copy(alpha = Riff050.Theater.chipOn) else Color.White.copy(alpha = Riff050.Theater.chipOff))
         .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
-        .padding(horizontal = 12.dp, vertical = 6.dp).testTag(tag), contentAlignment = Alignment.Center) {
+        .padding(horizontal = Riff050.Theater.chipPadX, vertical = Riff050.Theater.chipPadY).testTag(tag), contentAlignment = Alignment.Center) {
         RiffText(label, style = RiffText.subtitle, color = if (selected) RiffColors.ink else RiffColors.white, maxLines = 1)
     }
 }
@@ -283,9 +282,10 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
     var dragging by remember { mutableStateOf(false) }
     var hoverX by remember { mutableFloatStateOf(-1f) }
     var lastX by remember { mutableFloatStateOf(0f) }
+    val accent = LocalAccent.current
     val fraction = if (total > 0) (position.toFloat() / total).coerceIn(0f, 1f) else 0f
     fun at(x: Float): Long = hoverTime(x, width, total)
-    Box(Modifier.fillMaxWidth().height(44.dp).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+    Box(Modifier.fillMaxWidth().height(Riff050.Theater.timeline).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
         .onPointerEvent(PointerEventType.Move) { event -> hoverX = event.changes.firstOrNull()?.position?.x ?: -1f }
         .onPointerEvent(PointerEventType.Exit) { hoverX = -1f }
         .pointerInput(total, chapters) {
@@ -300,32 +300,32 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
         .semantics { contentDescription = if (episode != null) "Position in ${episode.title}" else "Position" }
         .testTag("fs_timeline")) {
         Canvas(Modifier.fillMaxSize()) {
-            val bar = if (dragging) 8.dp.toPx() else 5.dp.toPx()
+            val bar = if (dragging) Riff050.Theater.barHeld.toPx() else Riff050.Theater.barRest.toPx()
             val top = (size.height - bar) / 2
-            drawRoundRect(Color.White.copy(alpha = .28f), Offset(0f, top), Size(size.width, bar), CornerRadius(bar / 2))
-            if (fraction > 0f) drawRoundRect(RiffColors.pink, Offset(0f, top), Size(size.width * fraction, bar), CornerRadius(bar / 2))
+            drawRoundRect(Color.White.copy(alpha = Riff050.Theater.track), Offset(0f, top), Size(size.width, bar), CornerRadius(bar / 2))
+            if (fraction > 0f) drawRoundRect(accent, Offset(0f, top), Size(size.width * fraction, bar), CornerRadius(bar / 2))
             if (total > 0 && chapters.size > 1) {
-                val gap = 2.dp.toPx()
+                val gap = Riff050.Theater.chapterGap.toPx()
                 chapters.drop(1).forEach { chapter ->
                     val x = (chapter.startMs.toFloat() / total).coerceIn(0f, 1f) * size.width
                     drawRect(Color.Black, Offset(x - gap / 2, top), Size(gap, bar))
                 }
             }
-            drawCircle(RiffColors.pink, if (dragging) 8.dp.toPx() else 6.dp.toPx(),
+            drawCircle(accent, if (dragging) Riff050.Theater.thumbHeld.toPx() else Riff050.Theater.thumbRest.toPx(),
                 Offset((fraction * size.width).coerceIn(0f, size.width), size.height / 2))
         }
         if (hoverX >= 0f && total > 0) {
             val atMs = hoverTime(hoverX, width, total)
             val chapter = chapterFor(chapters, atMs)?.title.orEmpty()
-            val previewWidth = 176.dp
+            val previewWidth = Riff050.Theater.preview
             Column(Modifier.offset { IntOffset((hoverX - previewWidth.toPx() / 2).roundToInt()
                 .coerceIn(0, (width - previewWidth.toPx()).toInt().coerceAtLeast(0)), 0) }
-                .width(previewWidth).clip(RoundedCornerShape(RiffRadius.card)).background(Color.Black.copy(alpha = .82f))
-                .padding(6.dp).testTag("fs_hover_preview"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                .width(previewWidth).clip(RoundedCornerShape(RiffRadius.card)).background(Color.Black.copy(alpha = Riff050.Theater.previewVeil))
+                .padding(Riff050.Theater.previewPad).testTag("fs_hover_preview"), verticalArrangement = Arrangement.spacedBy(Riff050.Theater.previewGap)) {
                 if (episode != null) {
                     val density = LocalDensity.current
-                    val pixels = remember(density.density) { artworkRequestPixels(with(density) { 176.dp.toPx() }) }
-                    Box(Modifier.fillMaxWidth().height(88.dp).clip(RoundedCornerShape(RiffRadius.card)).background(Color.Black)) {
+                    val pixels = remember(density.density) { artworkRequestPixels(with(density) { Riff050.Theater.preview.toPx() }) }
+                    Box(Modifier.fillMaxWidth().height(Riff050.Theater.previewArt).clip(RoundedCornerShape(RiffRadius.card)).background(Color.Black)) {
                         Box(Modifier.matchParentSize().trackArtwork(episode.card().song(), pixels))
                     }
                 }
@@ -370,7 +370,7 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
 @Composable private fun TheaterSettings(quality: String, captions: Boolean, speed: Float, isLive: Boolean, soundOnly: Boolean,
     onQuality: (String) -> Unit, onCaptions: (Boolean) -> Unit, onSpeed: (Float) -> Unit, onSleep: (Int) -> Unit,
     onSoundOnly: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.width(300.dp).fillMaxHeight().background(Color(0xFF0B0D14).copy(alpha = .96f))
+    Column(modifier.width(Riff050.Theater.benchWidth).fillMaxHeight().background(Riff050.Theater.bench.copy(alpha = Riff050.Theater.benchVeil))
         .padding(RiffSpace.block).testTag("fs_settings_panel"), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RiffText("Theater", style = RiffText.sectionHeading, color = RiffColors.white, modifier = Modifier.weight(1f))
@@ -396,11 +396,15 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
 }
 
 @Composable private fun TheaterSettingRow(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 34.dp).clip(RoundedCornerShape(RiffRadius.card))
+    val accent = LocalAccent.current
+    Row(Modifier.fillMaxWidth().heightIn(min = Riff050.Theater.settingRow).clip(RoundedCornerShape(RiffRadius.card))
         .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick).padding(horizontal = RiffSpace.item)
         .testTag(tag), verticalAlignment = Alignment.CenterVertically) {
-        RiffText(label, style = RiffText.body, color = if (selected) RiffColors.pink else RiffColors.white,
+        RiffText(label, style = RiffText.body, color = if (selected) accent else RiffColors.white,
             modifier = Modifier.weight(1f), maxLines = 1)
-        if (selected) RiffIcon(RiffIcons.Check, tint = RiffColors.pink, modifier = Modifier.size(16.dp))
+        if (selected) RiffIcon(RiffIcons.Check, tint = accent, modifier = Modifier.size(Riff050.Theater.check))
     }
 }
+
+/** The controls' auto-hide loop asks its clock how long is left this often; it is not a motion length. */
+private const val TheaterAutoHidePollMs = 200L

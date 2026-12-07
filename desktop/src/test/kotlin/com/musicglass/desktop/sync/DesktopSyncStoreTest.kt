@@ -248,7 +248,9 @@ class DesktopSyncStoreTest {
                 val phone1Session2 = SyncSession(laptopKey1.id, ch2, link2, phone1Store, object : SyncPeerHandler {})
                 val reader2 = thread { phone1Session2.run() }
                 awaitCondition {
-                    desktopStore.current(SyncKind.Playlist.key, "guest", "pl-1")?.deleted == true &&
+                    // Once the only paired phone has acknowledged the tombstone, pruneDeleted removes the row (null);
+                    // either deleted==true (before prune) or null (pruned) with the playlist gone from SQLite proves convergence.
+                    desktopStore.current(SyncKind.Playlist.key, "guest", "pl-1")?.deleted != false &&
                         PlaylistRepository(db).list(Scopes.GUEST).none { it.id == "pl-1" }
                 }
 
