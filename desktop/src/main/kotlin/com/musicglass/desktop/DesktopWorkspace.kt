@@ -184,7 +184,55 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 focusGeneration = searchFocusGeneration,
                             )
                             WorkspaceRoute.Discover -> CatalogBrowserStage()
-                            WorkspaceRoute.Library -> LibraryStage(LibraryScreenState(LocalDesktopCatalog.current,hostSnapshot.downloads,hostSnapshot.pendingDownloadRemoval,libraryPages,collectionPages,hostSnapshot.accountLibrary,hostSnapshot.accountState is AccountState.SignedIn||hostSnapshot.accountState is AccountState.Expired),host::dispatch,onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }, onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }, onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) })
+                            WorkspaceRoute.Library -> {
+                                val libAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
+                                val libAvatarKey = remember(hostSnapshot.accountState) {
+                                    val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                                        ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                }
+                                val libCatalog = LocalDesktopCatalog.current
+                                val libPlayingFrom = remember(hostSnapshot.queueSourcePlaylistId, hostSnapshot.currentTrack.album, libCatalog.playlists, hostSnapshot.accountLibrary) {
+                                    val plId = hostSnapshot.queueSourcePlaylistId
+                                    if (plId != null) {
+                                        libCatalog.playlists.firstOrNull { it.id == plId }?.name
+                                            ?: (hostSnapshot.accountLibrary.pages[AccountLibraryKind.Playlists] as? com.musicglass.data.PageState.Ready)?.items
+                                                ?.firstOrNull { it.browseId == plId }?.title
+                                            ?: plId
+                                    } else {
+                                        hostSnapshot.currentTrack.album
+                                    }
+                                }
+                                val libPinnedKeys = remember(hostSnapshot.speedDialPins) {
+                                    hostSnapshot.speedDialPins.flatMap { listOfNotNull(it.browseId, it.title) }.toSet()
+                                }
+                                LibraryStage(
+                                    LibraryScreenState(
+                                        catalog = libCatalog,
+                                        downloads = hostSnapshot.downloads,
+                                        pendingRemoval = hostSnapshot.pendingDownloadRemoval,
+                                        pages = libraryPages,
+                                        collections = collectionPages,
+                                        account = hostSnapshot.accountLibrary,
+                                        accountAvailable = hostSnapshot.accountState is AccountState.SignedIn || hostSnapshot.accountState is AccountState.Expired,
+                                        accountState = hostSnapshot.accountState,
+                                        accountName = libAccountName,
+                                        avatarKey = libAvatarKey,
+                                        playingTrackId = hostSnapshot.currentTrack.id,
+                                        playingFromTitle = libPlayingFrom,
+                                        primaryFolderName = hostSnapshot.primaryLibraryFolderName,
+                                        encoreWeekMs = hostSnapshot.encore?.listenedMs ?: 0L,
+                                        pinnedKeys = libPinnedKeys,
+                                        podcasts = hostSnapshot.savedPodcasts,
+                                    ),
+                                    host::dispatch,
+                                    onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
+                                    onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) },
+                                    onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) },
+                                    onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) },
+                                )
+                            }
                             WorkspaceRoute.Downloads -> DownloadsStage(hostSnapshot.downloads,hostSnapshot.pendingDownloadRemoval,hostSnapshot.downloadFolder,host::dispatch)
                             WorkspaceRoute.Diagnostics -> DiagnosticsStage(hostSnapshot.diagnostics,hostSnapshot.diagnosticsStatus,host::dispatch,wifiSync=hostSnapshot.wifiSync)
                             WorkspaceRoute.Podcasts -> PodcastsStage(hostSnapshot.podcastFeed,host::dispatch,genre=hostSnapshot.podcastGenre,personalized=hostSnapshot.podcastFeedScope!="guest",owner=hostSnapshot.podcastFeedScope)

@@ -72,6 +72,28 @@ internal object RiffIcons {
     val ArrowDown:ImageVector by lazy { icon("ArrowDown","M7 10l5 5 5-5z") }
     val TriangleUp:ImageVector by lazy { icon("TriangleUp","M5 1l4 6H1z",10f) }
     val TriangleDown:ImageVector by lazy { icon("TriangleDown","M5 9 1 3h8z",10f) }
+    /** Redesign v2 05-library.html icons: Drift field honeycomb, Library list, Encore bars, Song note. */
+    val DriftField:ImageVector by lazy {
+        icon(
+            "DriftField",
+            "M7 4a3 3 0 1 0 0 6 3 3 0 1 0 0-6zM17 4a3 3 0 1 0 0 6 3 3 0 1 0 0-6zM12 12.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 1 0 0-7.2zM4 14a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM20 14a2 2 0 1 0 0 4 2 2 0 1 0 0-4z",
+        )
+    }
+    val LibraryList:ImageVector by lazy {
+        icon(
+            "LibraryList",
+            "M4.7 4.5h2.6c.66 0 1.2.54 1.2 1.2v2.6c0 .66-.54 1.2-1.2 1.2H4.7c-.66 0-1.2-.54-1.2-1.2V5.7c0-.66.54-1.2 1.2-1.2zM4.7 14.5h2.6c.66 0 1.2.54 1.2 1.2v2.6c0 .66-.54 1.2-1.2 1.2H4.7c-.66 0-1.2-.54-1.2-1.2v-2.6c0-.66.54-1.2 1.2-1.2zM12 6h8.5a1 1 0 0 1 0 2H12a1 1 0 0 1 0-2zM12 16h8.5a1 1 0 0 1 0 2H12a1 1 0 0 1 0-2z",
+        )
+    }
+    val EncoreBars:ImageVector by lazy {
+        icon(
+            "EncoreBars",
+            "M5.2 12h1c.66 0 1.2.54 1.2 1.2v5.6c0 .66-.54 1.2-1.2 1.2h-1c-.66 0-1.2-.54-1.2-1.2v-5.6c0-.66.54-1.2 1.2-1.2zM11.5 6h1c.66 0 1.2.54 1.2 1.2v11.6c0 .66-.54 1.2-1.2 1.2h-1c-.66 0-1.2-.54-1.2-1.2V7.2c0-.66.54-1.2 1.2-1.2zM17.8 9h1c.66 0 1.2.54 1.2 1.2v8.6c0 .66-.54 1.2-1.2 1.2h-1c-.66 0-1.2-.54-1.2-1.2v-8.6c0-.66.54-1.2 1.2-1.2z",
+        )
+    }
+    val MusicNote:ImageVector by lazy {
+        icon("MusicNote","M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z")
+    }
     /** Recovery R3.8: the lyrics panel's tools (timing, romanisation, translation, sharing). */
     val Timer:ImageVector by lazy { icon("Timer","M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z") }
     val Romanize:ImageVector by lazy { icon("Romanize","M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z") }

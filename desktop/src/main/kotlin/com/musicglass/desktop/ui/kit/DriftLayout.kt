@@ -44,15 +44,32 @@ internal object DriftLayout {
     fun nearest(places: List<Offset>, to: Offset): Int = places.indices.minByOrNull { (places[it] - to).getDistanceSquared() } ?: 0
 
     /** Those that can be seen while the field's middle is within a step of [middle]. */
-    fun near(places: List<Offset>, middle: Offset): List<Int> = places.indices.filter { (places[it] - middle).getDistance() < SEEN + STEP }
+    fun near(places: List<Offset>, middle: Offset, reachX: Float = REACH, reachY: Float = REACH): List<Int> {
+        val seen = GONE * maxOf(reachX, reachY) / SWELL + STEP
+        return places.indices.filter { (places[it] - middle).getDistance() < seen }
+    }
 
     /** Where a cover [dx], [dy] from the field's middle is drawn, from the middle of the screen. Null where it cannot be seen. */
-    fun spot(dx: Float, dy: Float, grown: Float = 1f): Spot? {
-        val r = hypot(dx, dy); val z = SWELL * r / REACH
+    fun spot(
+        dx: Float,
+        dy: Float,
+        grown: Float = 1f,
+        reachX: Float = REACH,
+        reachY: Float = REACH,
+        scaleFactor: Float = 1f,
+        minSide: Float = 0f,
+    ): Spot? {
+        val u = dx * SWELL / reachX
+        val v = dy * SWELL / reachY
+        val z = hypot(u, v)
         if (z > GONE) return null
-        val t = tanh(z); val bend = if (r < 1f) SWELL else REACH * t / r
-        val side = SWELL * (1 - t * t) * STEP * .9f + 44f * exp(-r * r / 2600f)
-        return Spot(dx * bend * grown, dy * bend * grown, side * (.4f + .6f * grown) / SIDE, ((GONE - z) * 1.6f).coerceIn(0f, 1f))
+        val t = tanh(z)
+        val k = if (z < 1e-4f) 1f else t / z
+        val x = reachX * u * k
+        val y = reachY * v * k
+        val side = (SWELL * (1f - t * t) * STEP * .9f + 44f * exp(-(dx * dx + dy * dy) / 2600f)) * scaleFactor
+        if (side < minSide) return null
+        return Spot(x * grown, y * grown, side * (.4f + .6f * grown) / SIDE, ((GONE - z) * 1.6f).coerceIn(0f, 1f))
     }
 
     /** The place an arrow key leads to from [from]. */
@@ -66,11 +83,22 @@ internal object DriftLayout {
      * The places a field shows with its middle at [middle], [zoom] applied about the screen's middle. [width] and [height]
      * are the field's own dp; [spare] keeps a cover composed while it slides in.
      */
-    fun visible(places: List<Offset>, middle: Offset, width: Float, height: Float, spare: Float = 110f, zoom: Float = 1f): List<Int> {
+    fun visible(
+        places: List<Offset>,
+        middle: Offset,
+        width: Float,
+        height: Float,
+        spare: Float = 110f,
+        zoom: Float = 1f,
+        reachX: Float = REACH,
+        reachY: Float = REACH,
+        scaleFactor: Float = 1f,
+        minSide: Float = 0f,
+    ): List<Int> {
         val z = zoom.coerceIn(.1f, 10f)
-        return near(places, middle).filter { i ->
+        return near(places, middle, reachX, reachY).filter { i ->
             val away = places[i] - middle
-            val spot = spot(away.x, away.y) ?: return@filter false
+            val spot = spot(away.x, away.y, reachX = reachX, reachY = reachY, scaleFactor = scaleFactor, minSide = minSide) ?: return@filter false
             // The whole field is drawn at [zoom]: its lens position and its cover size both scale.
             val half = SIDE * spot.scale * z / 2f
             kotlin.math.abs(spot.x * z) < width / 2f + half + spare && kotlin.math.abs(spot.y * z) < height / 2f + half + spare

@@ -425,6 +425,9 @@ internal data class HostSnapshot(
     val homePicksRefill:HomePicksRefill=HomePicksRefill(),
     val homeMixesRefill:HomePicksRefill=HomePicksRefill(),
     val accountLibrary:AccountLibraryView=AccountLibraryView(),
+    /** Redesign v2 Track 4: saved podcast shows in Library and primary watched local folder basename. */
+    val savedPodcasts: List<ProviderHomeCard> = emptyList(),
+    val primaryLibraryFolderName: String? = null,
     val homeFeedScope:String="guest",
     /** R3.18: the last Home failure was a network failure, so the error row offers Downloads. */
     val homeOffline:Boolean=false,

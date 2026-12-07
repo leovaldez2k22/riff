@@ -93,6 +93,7 @@ internal object RedesignGallery {
                 positionMs: Long = 78_000L,
                 scrollOffsetPx: Int = 0,
                 includeResponsive: Boolean = true,
+                catalog: DesktopCatalog? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -103,13 +104,24 @@ internal object RedesignGallery {
                             LocalHomeGreetingHour provides 21,
                             LocalRecentSearches provides recentsRepo,
                         ) {
-                            OffscreenGallery.Shell(
-                                host = host,
-                                snapshot = snapshot,
-                                size = sizeFull,
-                                position = remember { mutableStateOf(positionMs) },
-                                glow = glow,
-                            )
+                            if (catalog != null) {
+                                OffscreenGallery.Shell(
+                                    host = host,
+                                    snapshot = snapshot,
+                                    size = sizeFull,
+                                    position = remember { mutableStateOf(positionMs) },
+                                    glow = glow,
+                                    catalog = catalog,
+                                )
+                            } else {
+                                OffscreenGallery.Shell(
+                                    host = host,
+                                    snapshot = snapshot,
+                                    size = sizeFull,
+                                    position = remember { mutableStateOf(positionMs) },
+                                    glow = glow,
+                                )
+                            }
                         }
                     }
                 }
@@ -122,13 +134,24 @@ internal object RedesignGallery {
                                     LocalHomeGreetingHour provides 21,
                                     LocalRecentSearches provides recentsRepo,
                                 ) {
-                                    OffscreenGallery.Shell(
-                                        host = host,
-                                        snapshot = snapshot,
-                                        size = size,
-                                        position = remember { mutableStateOf(positionMs) },
-                                        glow = glow,
-                                    )
+                                    if (catalog != null) {
+                                        OffscreenGallery.Shell(
+                                            host = host,
+                                            snapshot = snapshot,
+                                            size = size,
+                                            position = remember { mutableStateOf(positionMs) },
+                                            glow = glow,
+                                            catalog = catalog,
+                                        )
+                                    } else {
+                                        OffscreenGallery.Shell(
+                                            host = host,
+                                            snapshot = snapshot,
+                                            size = size,
+                                            position = remember { mutableStateOf(positionMs) },
+                                            glow = glow,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -186,6 +209,48 @@ internal object RedesignGallery {
                         scene.sendPointerEvent(PointerEventType.Move, node.boundsInRoot.center)
                     }
                     findByTag(scene, "charts_country_pill")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+                },
+            )
+
+            // Track 4 (T4.1): Library (`05-library-field`, `playlists`, `podcasts`, `artists`, `list`).
+            fun clickByLabel(scene: ImageComposeScene, label: String) {
+                fun walk(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
+                val target = scene.semanticsOwners.flatMap { walk(it.unmergedRootSemanticsNode) }.firstOrNull { node ->
+                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == label } ||
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
+                }
+                target?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+            }
+            val (libSnap, libCatalog) = RedesignFixtures.libraryFixture(host)
+            renderState("05-library-field", libSnap, catalog = libCatalog)
+            renderState(
+                "05-library-playlists",
+                libSnap,
+                includeResponsive = false,
+                catalog = libCatalog,
+                onInteract = { scene -> clickByLabel(scene, "Playlists") },
+            )
+            renderState(
+                "05-library-podcasts",
+                libSnap,
+                includeResponsive = false,
+                catalog = libCatalog,
+                onInteract = { scene -> clickByLabel(scene, "Podcasts") },
+            )
+            renderState(
+                "05-library-artists",
+                libSnap,
+                includeResponsive = false,
+                catalog = libCatalog,
+                onInteract = { scene -> clickByLabel(scene, "Artists") },
+            )
+            renderState(
+                "05-library-list",
+                libSnap,
+                catalog = libCatalog,
+                onInteract = { scene ->
+                    clickByLabel(scene, "Playlists")
+                    findByTag(scene, "library_view_list")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
                 },
             )
         } finally {
