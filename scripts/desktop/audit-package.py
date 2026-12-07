@@ -9,12 +9,13 @@ parser=argparse.ArgumentParser(description="Audit the current desktop distributa
 parser.add_argument("--report",type=Path,default=Path("artifacts/desktop/package-audit.json"))
 args=parser.parse_args()
 root=Path(__file__).resolve().parents[2]
-dist=root/'desktop/build/compose/binaries/main/app'
+release_dist=root/'desktop/build/compose/binaries/main-release/app'
+dist=release_dist if release_dist.is_dir() else root/'desktop/build/compose/binaries/main/app'
 apps=[p for p in dist.iterdir() if p.is_dir()]
 assert len(apps)==1,apps
 app=apps[0]
 jars=[]
-for candidate in (app/'app').glob('desktop-*.jar'):
+for candidate in (app/'app').glob('*.jar'):
     with zipfile.ZipFile(candidate) as archive:
         if 'com/musicglass/desktop/MainKt.class' in archive.namelist():jars.append(candidate)
 assert len(jars)==1,jars

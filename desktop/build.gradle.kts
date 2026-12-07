@@ -24,7 +24,15 @@ dependencies {
     implementation(libs.zxing.core)
     implementation("com.ibm.icu:icu4j:78.3")
     implementation("com.microsoft.onnxruntime:onnxruntime:1.31.1")
-    implementation(compose.desktop.currentOs)
+    implementation(compose.desktop.currentOs) {
+        // T10.1 (SIZE-05): Riff Desktop uses its own kit (no Compose Material or Preview tooling).
+        exclude(group = "org.jetbrains.compose.material", module = "material")
+        exclude(group = "org.jetbrains.compose.material", module = "material-desktop")
+        exclude(group = "org.jetbrains.compose.material", module = "material-ripple")
+        exclude(group = "org.jetbrains.compose.material", module = "material-ripple-desktop")
+        exclude(group = "org.jetbrains.compose.ui", module = "ui-tooling-preview")
+        exclude(group = "org.jetbrains.compose.ui", module = "ui-tooling-preview-desktop")
+    }
     implementation("net.java.dev.jna:jna:5.19.1")
     implementation("app.cash.sqldelight:sqlite-driver:2.1.0")
     implementation("app.cash.sqldelight:coroutines-extensions:2.1.0")
@@ -86,7 +94,7 @@ val copyFontLicense = tasks.register<Copy>("copyFontLicense") {
 tasks.processResources { dependsOn(copyRiffFont, copyFontLicense) }
 
 // Preserve the existing declared desktop release version; runtime and native package consume this one value.
-val riffDesktopVersion = "0.45.0" // D19 (owner, 14 November): the same version as the phone
+val riffDesktopVersion = "0.50.0" // D19 (owner, 14 November): the same version as the phone
 val desktopIdentityResources = layout.buildDirectory.dir("generated/desktopIdentity")
 val generateDesktopBuildIdentity = tasks.register("generateDesktopBuildIdentity") {
     inputs.property("desktopVersion", riffDesktopVersion)
@@ -213,6 +221,16 @@ kotlin.sourceSets.main { kotlin.srcDir(generateAccentPresets) }
 compose.desktop {
     application {
         mainClass = "com.musicglass.desktop.MainKt"
+        // T10.6 (SIZE-02): ProGuard 7.8.0 shrinking for release distributions (unshrunk createDistributable stays intact).
+        // optimize = false avoids ProGuard 7.8.0 stack-map VerifyError on Kotlin 2.4 / JDK 21 lambdas while keeping full tree-shaking.
+        buildTypes.release.proguard {
+            isEnabled.set(true)
+            version.set("7.8.0")
+            obfuscate.set(false)
+            optimize.set(false)
+            joinOutputJars.set(true)
+            configurationFiles.from(project.file("proguard-rules.pro"))
+        }
         // Lag audit Fix 7 (27 November 2026): cap the UI JVM heap at 768 MB and let G1 return idle memory to the OS.
         jvmArgs(
             *buildList {
@@ -263,9 +281,9 @@ tasks.matching { it.name == "packageMsi" || it.name == "packageExe" || it.name =
 }
 val packageRiffMsi = tasks.register<Exec>("packageRiffMsi") {
     group = "distribution"
-    description = "Builds the per-user MSI from the finished app image, with Open-with registration."
-    dependsOn("createDistributable", ":unzipWix")
-    val image = layout.buildDirectory.dir("compose/binaries/main/app/Riff")
+    description = "Builds the per-user MSI from the finished ProGuard-shrunk release app image, with Open-with registration."
+    dependsOn("createReleaseDistributable", ":unzipWix")
+    val image = layout.buildDirectory.dir("compose/binaries/main-release/app/Riff")
     val wix = project.file("packaging/wix")
     val wixStaged = layout.buildDirectory.dir("wix-resources")
     val wixTools = rootProject.layout.buildDirectory.dir("wix311")
@@ -467,20 +485,67 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
         }
     }
 }
-tasks.matching { it.name == "createDistributable" }.configureEach {
-    dependsOn(buildDesktopNative,buildWindowsNative)
+tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDistributable" }.configureEach {
+    val isReleaseImage = name == "createReleaseDistributable"
+    dependsOn(buildDesktopNative, buildWindowsNative)
     // A release image and a test image share one output folder, so switching kinds must rebuild it.
     inputs.property("riffAcceptanceImage", acceptanceImage)
     inputs.property("stripNonWinX64Jars", true)
+    inputs.property("stripIcuData", true)
+    inputs.property("preExtractJna", true)
+    inputs.property("stripRuntimeLeftovers", true)
     inputs.dir(layout.buildDirectory.dir("native"))
-    inputs.files(rootProject.file("licenses/CPPWINRT-MIT.txt"),rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"),rootProject.file("LICENSE"),rootProject.file("native/riff-audio/README.md"),rootProject.file("native/riff-audio/dependencies.json"))
+    inputs.files(rootProject.file("licenses/CPPWINRT-MIT.txt"), rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"), rootProject.file("LICENSE"), rootProject.file("native/riff-audio/README.md"), rootProject.file("native/riff-audio/dependencies.json"))
     doLast {
-        val image = layout.buildDirectory.dir("compose/binaries/main/app/Riff").get().asFile
+        val image = layout.buildDirectory.dir(if (isReleaseImage) "compose/binaries/main-release/app/Riff" else "compose/binaries/main/app/Riff").get().asFile
         val appDir = image.resolve("app")
-        // App size prep (Track 4): strip foreign native binaries from onnxruntime, sqlite-jdbc, and jna JARs.
-        fun stripJarEntries(jar: File, keep: (String) -> Boolean, requiredEntry: String) {
+        val nativeDir = appDir.resolve("native").apply { mkdirs() }
+        // App size prep (Track 4 + T10.3 + T10.4): strip foreign native binaries, pre-extract jnidispatch.dll, and
+        // strip unused icudata (coll/brkitr/zone/curr/unit/lang/region/rbnf/unames.icu) from both unjoined & joined JARs.
+        val jnaNativeDir = Regex("^com/sun/jna/(?:win32-|darwin-|linux-|sunos-|freebsd-|openbsd-|dragonflybsd-|aix-|netbsd-|w32ce-)[^/]*/.*")
+        val icuDataPrefix = "com/ibm/icu/impl/data/icudata/"
+        val icuDropDirs = listOf("coll/", "zone/", "curr/", "unit/", "lang/", "region/", "rbnf/")
+        val icuDropFiles = setOf("unames.icu", "zoneinfo64.res", "metaZones.res", "timezoneTypes.res", "windowsZones.res")
+        fun keepIcuEntry(name: String): Boolean {
+            if (!name.startsWith(icuDataPrefix)) return true
+            val rel = name.removePrefix(icuDataPrefix)
+            if (rel.startsWith("translit/")) return true
+            if (rel.startsWith("brkitr/")) {
+                val file = rel.removePrefix("brkitr/")
+                return file == "root.res" || file == "res_index.res" || file == "word.brk" || file == "thaidict.dict" || file.startsWith("th")
+            }
+            if (icuDropDirs.any { rel.startsWith(it) }) return false
+            if (rel in icuDropFiles || rel.endsWith("/cjdict.dict") || rel == "cjdict.dict") return false
+            return true
+        }
+        var extractedJna = false
+        var verifiedIcuTranslit = false
+        var verifiedOnnxWin = false
+        var verifiedSqliteWin = false
+        fun filterJar(jar: File) {
+            var needsRewrite = false
+            ZipFile(jar).use { z ->
+                val entries = z.entries()
+                while (entries.hasMoreElements()) {
+                    val name = entries.nextElement().name
+                    if (name == "com/sun/jna/win32-x86-64/jnidispatch.dll") {
+                        z.getInputStream(z.getEntry(name)).use { input ->
+                            nativeDir.resolve("jnidispatch.dll").outputStream().use { input.copyTo(it) }
+                        }
+                        extractedJna = true
+                    }
+                    if (name == "ai/onnxruntime/native/win-x64/onnxruntime.dll") verifiedOnnxWin = true
+                    if (name == "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll") verifiedSqliteWin = true
+                    if (name.startsWith("${icuDataPrefix}translit/")) verifiedIcuTranslit = true
+                    val dropOnnx = name.startsWith("ai/onnxruntime/native/") && !name.startsWith("ai/onnxruntime/native/win-x64/")
+                    val dropSqlite = name.startsWith("org/sqlite/native/") && !name.startsWith("org/sqlite/native/Windows/x86_64/")
+                    val dropJna = jnaNativeDir.matches(name) && !name.startsWith("com/sun/jna/win32-x86-64/")
+                    val dropIcu = !keepIcuEntry(name)
+                    if (dropOnnx || dropSqlite || dropJna || dropIcu) needsRewrite = true
+                }
+            }
+            if (!needsRewrite) return
             val tmp = File(jar.parentFile, jar.name + ".stripped.tmp")
-            var keptRequired = false
             ZipFile(jar).use { src ->
                 ZipOutputStream(tmp.outputStream().buffered()).use { dst ->
                     dst.setLevel(Deflater.BEST_COMPRESSION)
@@ -488,8 +553,10 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
                     while (entries.hasMoreElements()) {
                         val e = entries.nextElement()
                         val name = e.name
-                        if (!keep(name)) continue
-                        if (name == requiredEntry) keptRequired = true
+                        if (name.startsWith("ai/onnxruntime/native/") && !name.startsWith("ai/onnxruntime/native/win-x64/")) continue
+                        if (name.startsWith("org/sqlite/native/") && !name.startsWith("org/sqlite/native/Windows/x86_64/")) continue
+                        if (jnaNativeDir.matches(name) && !name.startsWith("com/sun/jna/win32-x86-64/")) continue
+                        if (!keepIcuEntry(name)) continue
                         val outEntry = ZipEntry(name).apply { time = e.time }
                         dst.putNextEntry(outEntry)
                         if (!e.isDirectory) src.getInputStream(e).use { it.copyTo(dst) }
@@ -497,50 +564,33 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
                     }
                 }
             }
-            check(keptRequired) { "Expected native entry '$requiredEntry' missing after stripping ${jar.name}" }
             if (!jar.delete() || !tmp.renameTo(jar)) {
                 tmp.copyTo(jar, overwrite = true)
                 tmp.delete()
             }
         }
-        val jnaNativeDir = Regex("^com/sun/jna/(?:win32-|darwin-|linux-|sunos-|freebsd-|openbsd-|dragonflybsd-|aix-|netbsd-|w32ce-)[^/]*/.*")
-        appDir.listFiles { f -> f.isFile && f.extension == "jar" }?.forEach { jar ->
-            when {
-                jar.name.startsWith("onnxruntime-") -> stripJarEntries(
-                    jar,
-                    keep = { name -> name.endsWith(".class") || !name.startsWith("ai/onnxruntime/native/") || name.startsWith("ai/onnxruntime/native/win-x64/") },
-                    requiredEntry = "ai/onnxruntime/native/win-x64/onnxruntime.dll",
-                )
-                jar.name.startsWith("sqlite-jdbc-") -> stripJarEntries(
-                    jar,
-                    keep = { name -> name.endsWith(".class") || !name.startsWith("org/sqlite/native/") || name.startsWith("org/sqlite/native/Windows/x86_64/") },
-                    requiredEntry = "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll",
-                )
-                jar.name.startsWith("jna-") && !jar.name.startsWith("jna-platform-") -> {
-                    stripJarEntries(
-                        jar,
-                        keep = { name -> name.endsWith(".class") || !jnaNativeDir.matches(name) || name.startsWith("com/sun/jna/win32-x86-64/") },
-                        requiredEntry = "com/sun/jna/win32-x86-64/jnidispatch.dll",
-                    )
-                    // Guard against ever stripping JNA's com/sun/jna/win32/*.class package needed by Native.initIDs().
-                    ZipFile(jar).use { z ->
-                        check(z.getEntry("com/sun/jna/win32/DLLCallback.class") != null) {
-                            "JNA win32 Java classes missing after stripping ${jar.name}"
-                        }
-                    }
-                }
-            }
+        val appJars = appDir.listFiles { f -> f.isFile && f.extension == "jar" }?.toList().orEmpty()
+        appJars.forEach(::filterJar)
+        check(verifiedOnnxWin) { "Expected win-x64 onnxruntime.dll missing from packaged JARs" }
+        check(verifiedSqliteWin) { "Expected Windows/x86_64 sqlitejdbc.dll missing from packaged JARs" }
+        check(extractedJna && nativeDir.resolve("jnidispatch.dll").isFile) { "Expected jnidispatch.dll was not pre-extracted into app/native (BOOT-09)" }
+        check(verifiedIcuTranslit) { "Expected ICU4J translit data missing after icudata stripping (SIZE-03)" }
+        // Guard against ever stripping JNA's com/sun/jna/win32/*.class package needed by Native.initIDs().
+        check(appJars.any { jar -> ZipFile(jar).use { it.getEntry("com/sun/jna/win32/DLLCallback.class") != null } }) {
+            "JNA win32 Java classes missing from packaged JARs"
         }
         copy {
             from(layout.buildDirectory.dir("native"))
             include("riff_webview.dll", "WebView2Loader.dll", "riff_windows.dll", "riff_audio.dll", "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll")
-            into(appDir.resolve("native"))
+            into(nativeDir)
         }
         copy { from(rootProject.file("licenses/CPPWINRT-MIT.txt"));from(rootProject.file("LICENSE"));from(rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"));from(rootProject.file("licenses/SOUNDTOUCH-LGPL-2.1.txt"));from(rootProject.file("native/riff-audio/vendor/soundtouch-2.4.1.tar.gz"));from(rootProject.file("native/riff-audio/README.md"));from(rootProject.file("native/riff-audio/dependencies.json"));into(appDir.resolve("native/licenses")) }
         copy { from(rootProject.file("native/riff-windows/README.md"));from(rootProject.file("native/riff-windows/dependencies.json"));into(appDir.resolve("native/licenses/riff-windows")) }
         val cfg = appDir.resolve("Riff.cfg")
         check(cfg.isFile) { "Packaged launcher configuration missing" }
-        val content = cfg.readText().lineSequence().filterNot { it.startsWith("java-options=-Driff.native.dir=") }.joinToString("\n") + "\njava-options=-Driff.native.dir=$" + "APPDIR/native\n"
+        val content = cfg.readText().lineSequence()
+            .filterNot { it.startsWith("java-options=-Driff.native.dir=") || it.startsWith("java-options=-Djna.boot.library.path=") }
+            .joinToString("\n") + "\njava-options=-Driff.native.dir=$" + "APPDIR/native\njava-options=-Djna.boot.library.path=$" + "APPDIR/native\n"
         cfg.writeText(content)
         val mainBin = image.resolve("Riff.exe")
         val workerBin = image.resolve("RiffAudioWorker.exe")
@@ -554,7 +604,7 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
             .joinToString("\n") + "\njava-options=-XX:+ExitOnOutOfMemoryError\n"
         appDir.resolve("RiffAudioWorker.cfg").writeText(workerContent.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.AudioWorkerMain"))
         // G5a = (i) (owner, 7 December 2026), NEW-01: the release image must not carry YAMNet (4.75 MiB, no caller).
-        appDir.listFiles { f -> f.isFile && f.name.startsWith("desktop-") && f.extension == "jar" }?.forEach { jar ->
+        appJars.forEach { jar ->
             ZipFile(jar).use { z -> check(z.getEntry("models/yamnet-int8.onnx") == null) { "YAMNet must not be bundled in the release image (G5a)" } }
         }
         // BOOT-03: jlink's --generate-cds-archive writes classes.jsa beside the java launcher; a JDK 21 image on Windows
@@ -563,6 +613,9 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         val cdsArchive = listOf("runtime/bin/server/classes.jsa", "runtime/lib/server/classes.jsa")
             .map { image.resolve(it) }.firstOrNull { it.isFile }
         checkNotNull(cdsArchive) { "The packaged runtime has no classes.jsa; jlink --generate-cds-archive did not run" }
+        // T10.2 (SIZE-06): strip 4 build-time runtime/ leftovers strictly AFTER CDS generation, preserving runtime/legal/.
+        listOf("runtime/lib/jvm.lib", "runtime/lib/jrt-fs.jar", "runtime/lib/classlist", "runtime/bin/splashscreen.dll")
+            .map { image.resolve(it) }.forEach { leftover -> if (leftover.isFile) check(leftover.delete()) { "Could not delete ${leftover.name}" } }
         if (acceptanceImage) {
             image.resolve("Riff.exe").copyTo(image.resolve("RiffAcceptance.exe"), overwrite = true)
             appDir.resolve("RiffAcceptance.cfg").writeText(content.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.RiffAcceptance"))
