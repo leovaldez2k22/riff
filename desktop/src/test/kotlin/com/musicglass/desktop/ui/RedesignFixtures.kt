@@ -1406,4 +1406,223 @@ internal object RedesignFixtures {
         )
         return Triple(snapshot, catalog, CollectionGalleryOverride(model, playCounts))
     }
+
+    /** Track 5 (T5.3): See all fixtures (`18-see-all-albums`, `songs`, `videos`, `artist`). */
+    fun seeAllAlbumsFixture(host: DesktopHost): Pair<HostSnapshot, SeeAllScreenState> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        val specs = listOf(
+            Triple("Blue Hour Tapes", "Album \u00b7 Kaito Mendes", 8),
+            Triple("Coastline", "Album \u00b7 Nova Ferreira", 20),
+            Triple("After Hours, Again", "Album \u00b7 Juno Vale", 44),
+            Triple("Little Fires", "Album \u00b7 Tamsin Rowe", 33),
+            Triple("Low Tide Radio", "Album \u00b7 Mira Okafor", 12),
+            Triple("Overgrown", "Album \u00b7 Wren Atlas", 71),
+            Triple("Paper Moons", "Single \u00b7 The Lantern Club", 25),
+            Triple("Static Bloom", "Album \u00b7 Halden", 17),
+            Triple("Velvet Engine", "Album \u00b7 Orrin Gale", 62),
+            Triple("Harbour Songs", "Album \u00b7 The Quiet Ports", 225),
+            Triple("Fever Garden", "Album \u00b7 Rue Akari", 224),
+            Triple("Undertow", "EP \u00b7 Low Orbit", 213),
+            Triple("Paper Lanterns", "Album \u00b7 Mina Sol", 210),
+            Triple("Night Signals", "Album \u00b7 Kito Mae", 211),
+            Triple("Ivory Hours", "Album \u00b7 Lune Park", 52),
+            Triple("Copper Mile", "Album \u00b7 Dax Okoro", 230),
+            Triple("Second Sun", "EP \u00b7 Teo Varga", 217),
+            Triple("Soft Machines", "Album \u00b7 Ida Brennan", 53),
+            Triple("Moth & Mooring", "Album \u00b7 Isla Varga", 219),
+            Triple("Glass Hours", "Single \u00b7 Corner Caf\u00e9", 231),
+            Triple("Signal Fires", "Album \u00b7 The Quiet Ports", 232),
+        )
+        val entries = specs.mapIndexed { i, (title, sub, seed) ->
+            val url = cover(artRepo, seed).first
+            SeeAllEntry(
+                id = "seeall-alb-$i",
+                title = title,
+                subtitle = sub,
+                artworkUrl = url,
+                card = ProviderHomeCard(title = title, subtitle = sub, browseId = "MPREb_seeall_$i", artworkUrl = url, kind = CatalogKind.Album),
+            )
+        }
+        val state = SeeAllScreenState(
+            title = "Albums for you",
+            source = "Home",
+            kind = SeeAllKind.Albums,
+            items = entries,
+            totalCount = 42,
+            hasMore = true,
+            loadingMore = true,
+            account = base.accountState,
+            accountName = "L",
+            hoveredIndex = 2,
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.SeeAll,
+            navigationEntry = NavEntry(WorkspaceRoute.SeeAll, RouteArgs(shelfTitle = state.title, shelfSource = "Home", shelfKind = "albums", origin = RailSection.Home), "nav-seeall-albums"),
+            navigationKeys = setOf("nav-seeall-albums"),
+            canNavigateBack = true,
+        )
+        return snap to state
+    }
+
+    fun seeAllSongsFixture(host: DesktopHost): Pair<HostSnapshot, SeeAllScreenState> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        data class Spec(val title: String, val artist: String, val album: String, val dur: String, val ms: Long, val seed: Int)
+        val specs = listOf(
+            Spec("Glass Harbour", "Nova Ferreira", "Coastline", "3:48", 228_000L, 20),
+            Spec("Neon on Wet Glass", "Juno Vale", "After Hours, Again", "3:22", 202_000L, 44),
+            Spec("Overpass Lights", "Kaito Mendes", "Blue Hour Tapes", "4:05", 245_000L, 8),
+            Spec("Slow Lane", "Orrin Gale", "Velvet Engine", "3:57", 237_000L, 62),
+            Spec("Static Bloom", "Halden", "Static Bloom", "4:18", 258_000L, 17),
+            Spec("Service Station, 2 a.m.", "Tamsin Rowe", "Little Fires", "3:09", 189_000L, 33),
+            Spec("Paper Moons", "The Lantern Club", "Paper Moons", "3:44", 224_000L, 25),
+            Spec("Exit 14", "Wren Atlas", "Overgrown", "2:51", 171_000L, 71),
+            Spec("Lanterns Out", "Nova Ferreira", "Coastline", "3:33", 213_000L, 20),
+            Spec("Night Bus Home", "Mira Okafor", "Low Tide Radio", "4:40", 280_000L, 12),
+            Spec("Soft Machines", "Ida Brennan", "Soft Machines", "3:16", 196_000L, 53),
+            Spec("Run the Static", "Kito Mae", "Night Signals", "3:41", 221_000L, 211),
+            Spec("Lantern Season", "Mina Sol", "Paper Lanterns", "4:12", 252_000L, 210),
+            Spec("Fever Garden", "Rue Akari", "Fever Garden", "3:05", 185_000L, 212),
+            Spec("Undertow", "Low Orbit", "Undertow", "3:52", 232_000L, 213),
+            Spec("Velvet Engine", "Dax Okoro", "Copper Mile", "3:58", 238_000L, 215),
+            Spec("Second Sun", "Teo Varga", "Second Sun", "3:29", 209_000L, 217),
+            Spec("Apricot", "Lune Park", "Ivory Hours", "3:16", 196_000L, 218),
+            Spec("Moth & Mooring", "Isla Varga", "Moth & Mooring", "4:02", 242_000L, 219),
+            Spec("Signal Fires", "The Quiet Ports", "Harbour Songs", "3:37", 217_000L, 225),
+            Spec("Copper Rain", "Rue Akari", "Fever Garden", "3:12", 192_000L, 224),
+            Spec("Low Tide Letters", "Wren Halloway", "Low Tide Radio", "4:41", 281_000L, 12),
+        )
+        val entries = specs.mapIndexed { i, s ->
+            val url = cover(artRepo, s.seed).first
+            val song = SongItem("youtube:seeallSong$i", s.title, s.artist, s.album, s.ms, RiffColors.raised, IntArray(36), emptyList(), artworkUrl = url)
+            SeeAllEntry(
+                id = "seeall-song-$i",
+                title = s.title,
+                subtitle = s.artist,
+                album = s.album,
+                durationLabel = s.dur,
+                durationMs = s.ms,
+                artworkUrl = url,
+                song = song,
+            )
+        }
+        val state = SeeAllScreenState(
+            title = "Listen again",
+            source = "Home",
+            kind = SeeAllKind.Songs,
+            items = entries,
+            totalCount = 50,
+            totalDurationText = "3 h 12 min",
+            account = base.accountState,
+            accountName = "L",
+            hoveredIndex = 4,
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.SeeAll,
+            navigationEntry = NavEntry(WorkspaceRoute.SeeAll, RouteArgs(shelfTitle = state.title, shelfSource = "Home", shelfKind = "songs", origin = RailSection.Home), "nav-seeall-songs"),
+            navigationKeys = setOf("nav-seeall-songs"),
+            canNavigateBack = true,
+        )
+        return snap to state
+    }
+
+    fun seeAllVideosFixture(host: DesktopHost): Pair<HostSnapshot, SeeAllScreenState> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        val specs = listOf(
+            Triple("Run the Static (Official Video)", "Kito Mae \u00b7 120M views", "3:41"),
+            Triple("Lantern Season (Live at Harbour Hall)", "Mina Sol \u00b7 96M views", "4:12"),
+            Triple("Fever Garden", "Rue Akari \u00b7 81M views", "3:05"),
+            Triple("Velvet Engine (Official Video)", "Dax Okoro \u00b7 64M views", "3:58"),
+            Triple("Undertow (Visualiser)", "Low Orbit \u00b7 41M views", "3:52"),
+            Triple("Glass Harbour (Lyric Video)", "Nova Ferreira \u00b7 38M views", "3:48"),
+            Triple("Second Sun (Acoustic)", "Teo Varga \u00b7 22M views", "3:29"),
+            Triple("Paper Lanterns (Official Video)", "Ines Arca \u00b7 19M views", "3:31"),
+            Triple("Moth & Mooring (Live)", "Isla Varga \u00b7 12M views", "4:40"),
+            Triple("Apricot (Official Video)", "Lune Park \u00b7 9.4M views", "3:16"),
+            Triple("Copper Rain (Performance Video)", "Rue Akari \u00b7 8.8M views", "3:12"),
+            Triple("Signal Fires", "The Quiet Ports \u00b7 6.1M views", "3:37"),
+            Triple("Static Bloom (Official Video)", "Halden \u00b7 5.5M views", "4:18"),
+            Triple("Night Bus Home (Live)", "Mira Okafor \u00b7 4.2M views", "4:40"),
+            Triple("Exit 14 (Visualiser)", "Wren Atlas \u00b7 2.9M views", "2:51"),
+        )
+        val entries = specs.mapIndexed { i, (title, sub, dur) ->
+            val url = cover(artRepo, 240 + i).first
+            val avUrl = cover(artRepo, 260 + i).first
+            SeeAllEntry(
+                id = "seeall-vid-$i",
+                title = title,
+                subtitle = sub,
+                durationLabel = dur,
+                artworkUrl = url,
+                avatarUrl = avUrl,
+                card = ProviderHomeCard(title = title, subtitle = sub, videoId = "vid_$i", artworkUrl = url, musicVideo = true),
+            )
+        }
+        val state = SeeAllScreenState(
+            title = "Music videos for you",
+            source = "Home",
+            kind = SeeAllKind.Videos,
+            items = entries,
+            totalCount = 30,
+            account = base.accountState,
+            accountName = "L",
+            hoveredIndex = 1,
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.SeeAll,
+            navigationEntry = NavEntry(WorkspaceRoute.SeeAll, RouteArgs(shelfTitle = state.title, shelfSource = "Home", shelfKind = "videos", origin = RailSection.Home), "nav-seeall-videos"),
+            navigationKeys = setOf("nav-seeall-videos"),
+            canNavigateBack = true,
+        )
+        return snap to state
+    }
+
+    fun seeAllArtistFixture(host: DesktopHost): Pair<HostSnapshot, SeeAllScreenState> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        data class Rec(val title: String, val sub: String, val year: Int, val singleOrEp: Boolean, val seed: Int)
+        val specs = listOf(
+            Rec("Night Signals", "Album \u00b7 12 songs", 2026, false, 211),
+            Rec("Run the Static", "Single", 2026, true, 214),
+            Rec("Afterglow Radio", "EP \u00b7 5 songs", 2026, true, 216),
+            Rec("Static Hearts", "Album \u00b7 14 songs", 2025, false, 222),
+            Rec("Low Battery", "Single", 2025, true, 226),
+            Rec("Lantern Remixes", "EP \u00b7 6 songs", 2025, true, 228),
+            Rec("Wire & Wool", "Single", 2025, true, 229),
+            Rec("Late Bloom (Live)", "Album \u00b7 10 songs", 2025, false, 233),
+            Rec("Harbour Lights", "Album \u00b7 11 songs", 2023, false, 234),
+            Rec("First Static", "EP \u00b7 4 songs", 2023, true, 235),
+        )
+        val entries = specs.mapIndexed { i, r ->
+            val url = cover(artRepo, r.seed).first
+            SeeAllEntry(
+                id = "seeall-art-$i",
+                title = r.title,
+                subtitle = r.sub,
+                year = r.year,
+                isSingleOrEp = r.singleOrEp,
+                artworkUrl = url,
+                card = ProviderHomeCard(title = r.title, subtitle = r.sub, browseId = "MPREb_kito_$i", artworkUrl = url, kind = CatalogKind.Album),
+            )
+        }
+        val state = SeeAllScreenState(
+            title = "Kito Mae",
+            source = "Albums, singles and EPs",
+            kind = SeeAllKind.ArtistRecords,
+            items = entries,
+            totalCount = 10,
+            account = base.accountState,
+            accountName = "L",
+            hoveredIndex = 0,
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.SeeAll,
+            navigationEntry = NavEntry(WorkspaceRoute.SeeAll, RouteArgs(shelfTitle = state.title, shelfSource = state.source, shelfKind = "artist", origin = RailSection.Search), "nav-seeall-artist"),
+            navigationKeys = setOf("nav-seeall-artist"),
+            canNavigateBack = true,
+        )
+        return snap to state
+    }
 }

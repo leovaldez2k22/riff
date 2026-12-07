@@ -321,7 +321,36 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 )
                             }
                             WorkspaceRoute.Browse -> RedesignRoutePlaceholder(shownEntry.args.browseTitle?.takeIf { it.isNotBlank() } ?: WorkspaceRoute.Browse.label) { host.dispatch(DesktopCommand.NavigateBack) }
-                            WorkspaceRoute.SeeAll -> RedesignRoutePlaceholder(shownEntry.args.shelfTitle?.takeIf { it.isNotBlank() } ?: WorkspaceRoute.SeeAll.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.SeeAll -> {
+                                val seeAllAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
+                                val seeAllAvatarKey = remember(hostSnapshot.accountState) {
+                                    val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                                        ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                }
+                                val seeAllCatalog = CatalogScreenState(
+                                    title = hostSnapshot.catalogTitle,
+                                    subtitle = hostSnapshot.catalogSubtitle,
+                                    artwork = hostSnapshot.catalogArtwork,
+                                    sections = hostSnapshot.catalogSections,
+                                    page = hostSnapshot.catalogPage,
+                                    request = hostSnapshot.catalogRequest,
+                                    headerSongCount = hostSnapshot.catalogHeaderSongCount,
+                                    truncation = hostSnapshot.catalogTruncation,
+                                )
+                                SeeAllStage(
+                                    state = LocalSeeAllGalleryOverride.current ?: seeAllScreenStateFromHost(
+                                        args = shownEntry.args,
+                                        catalog = seeAllCatalog,
+                                        account = hostSnapshot.accountState,
+                                        accountName = seeAllAccountName,
+                                        avatarKey = seeAllAvatarKey,
+                                        dispatch = host::dispatch,
+                                    ),
+                                    dispatch = host::dispatch,
+                                )
+                            }
                             WorkspaceRoute.WifiSync -> RedesignRoutePlaceholder(WorkspaceRoute.WifiSync.label) { host.dispatch(DesktopCommand.NavigateBack) }
                             WorkspaceRoute.VideoPlayer -> RedesignRoutePlaceholder(WorkspaceRoute.VideoPlayer.label) { host.dispatch(DesktopCommand.NavigateBack) }
                         }
@@ -457,6 +486,7 @@ internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.History,
     WorkspaceRoute.AlbumDetail,
     WorkspaceRoute.PlaylistDetail,
+    WorkspaceRoute.SeeAll,
 )
 
 /** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */

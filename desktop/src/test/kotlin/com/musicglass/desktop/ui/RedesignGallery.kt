@@ -97,6 +97,7 @@ internal object RedesignGallery {
                 downloadsExtra: DownloadsExtraState? = null,
                 historyFixture: HistoryFixtureData? = null,
                 collectionOverride: CollectionGalleryOverride? = null,
+                seeAllOverride: SeeAllScreenState? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -109,6 +110,7 @@ internal object RedesignGallery {
                             LocalDownloadsExtra provides downloadsExtra,
                             LocalHistoryFixture provides historyFixture,
                             LocalCollectionGalleryOverride provides collectionOverride,
+                            LocalSeeAllGalleryOverride provides seeAllOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -142,6 +144,7 @@ internal object RedesignGallery {
                                     LocalDownloadsExtra provides downloadsExtra,
                                     LocalHistoryFixture provides historyFixture,
                                     LocalCollectionGalleryOverride provides collectionOverride,
+                                    LocalSeeAllGalleryOverride provides seeAllOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -380,6 +383,16 @@ internal object RedesignGallery {
                     findByTag(scene, "collection_cover_more")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
                 },
             )
+
+            // Track 5 (T5.3): See all (`18-see-all-albums`, `songs`, `videos`, `artist`).
+            val (saAlbSnap, saAlbState) = RedesignFixtures.seeAllAlbumsFixture(host)
+            val (saSongSnap, saSongState) = RedesignFixtures.seeAllSongsFixture(host)
+            val (saVidSnap, saVidState) = RedesignFixtures.seeAllVideosFixture(host)
+            val (saArtSnap, saArtState) = RedesignFixtures.seeAllArtistFixture(host)
+            renderState("18-see-all-albums", saAlbSnap, seeAllOverride = saAlbState)
+            renderState("18-see-all-songs", saSongSnap, seeAllOverride = saSongState)
+            renderState("18-see-all-videos", saVidSnap, includeResponsive = false, seeAllOverride = saVidState)
+            renderState("18-see-all-artist", saArtSnap, includeResponsive = false, seeAllOverride = saArtState)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

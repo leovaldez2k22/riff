@@ -182,7 +182,7 @@ internal fun HostContext.navigate(route: WorkspaceRoute, args: RouteArgs = Route
 internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
     val entry = navigation.current
     if(entry.route!=WorkspaceRoute.SignIn&&snapshot.musicSignIn.phase in setOf(MusicSignInPhase.Opening,MusicSignInPhase.Open,MusicSignInPhase.Checking))accountRuntime.cancel()
-    val restoreCatalog = loadContent && entry.route == WorkspaceRoute.Discover
+    val restoreCatalog = loadContent && entry.route in setOf(WorkspaceRoute.Discover, WorkspaceRoute.SeeAll, WorkspaceRoute.Browse)
     val savedCatalog = entry.args.catalogState?.takeIf { accounts.isCurrent(it.token) }
     mutableState.value = snapshot.copy(
         currentRoute = entry.route,
@@ -211,6 +211,10 @@ internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
         WorkspaceRoute.Discover -> {
             if (savedCatalog != null) catalogJob?.cancel()
             else entry.args.catalogRequest?.let { handle(it) }
+        }
+        WorkspaceRoute.SeeAll, WorkspaceRoute.Browse -> {
+            if (savedCatalog != null) catalogJob?.cancel()
+            else entry.args.browseId?.let { id -> handle(DesktopCommand.BrowseProvider(id, params = entry.args.browseParams)) }
         }
         else -> Unit
     }
