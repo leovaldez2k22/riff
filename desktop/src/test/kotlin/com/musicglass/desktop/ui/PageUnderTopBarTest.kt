@@ -39,4 +39,35 @@ class PageUnderTopBarTest {
         assertEquals(0f, top, "G2: pages start at y = 0 and place their own title at y = 34")
         assertEquals(0.dp, inset)
     }
+
+    @Test fun framedPageUsesSection6MarginsAndBottomClearanceAt1920AndNarrow() {
+        var left = -1f
+        var width = -1f
+        var bottomClearance = Dp(-1f)
+        val wide = ImageComposeScene(1920, 1080, Density(1f), Dispatchers.Unconfined) {
+            StagePageFrame(false, RiffRedesignShell.contentLeft, Dp.Unspecified) {
+                bottomClearance = LocalPageBottomClearance.current
+                Box(Modifier.fillMaxSize().onGloballyPositioned {
+                    left = it.positionInRoot().x
+                    width = it.size.width.toFloat()
+                })
+            }
+        }
+        try { wide.render(0L).close() } finally { wide.close() }
+        assertEquals(140f, left, "content starts at x = 140")
+        assertEquals(1740f, width, "content spans 1920 - 140 - 40 = 1740")
+        assertEquals(RiffRedesignShell.pageBottomClearance, bottomClearance)
+
+        val narrow = ImageComposeScene(800, 600, Density(1f), Dispatchers.Unconfined) {
+            StagePageFrame(false, RiffRedesignShell.narrowContentLeft, Dp.Unspecified) {
+                Box(Modifier.fillMaxSize().onGloballyPositioned {
+                    left = it.positionInRoot().x
+                    width = it.size.width.toFloat()
+                })
+            }
+        }
+        try { narrow.render(0L).close() } finally { narrow.close() }
+        assertEquals(124f, left, "narrow content starts at x = 124")
+        assertEquals(636f, width, "narrow content spans 800 - 124 - 40 = 636")
+    }
 }

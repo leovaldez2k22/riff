@@ -34,6 +34,8 @@ internal object RiffRedesignShell {
     val railHeight = railPadding * 2 + railTabHeight * 4 + railTabGap * 3
     const val railZIndex = 5f
     const val playerBarZIndex = 6f
+    const val pageEdgeFadeZIndex = 2f
+    const val alphaMinVisible = 0.001f
     const val railTabInactiveAlpha = 0.78f
     /** shell.css .tab.on: active lens white 14% fill with 1px top highlight white 18%. */
     const val railTabActiveFillAlpha = 0.14f

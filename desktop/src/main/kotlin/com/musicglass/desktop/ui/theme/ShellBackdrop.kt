@@ -138,16 +138,16 @@ internal class LivingGlowBrushes(glow:LivingGlow,width:Float,height:Float) {
     private val a=glow.alpha
     private val top=Brush.verticalGradient(
         0f to colours.top.copy(alpha=GlowAlpha.top*a),
-        .18f to colours.middle.copy(alpha=GlowAlpha.middle*a),
-        .68f to Color.Transparent,
+        RiffRedesignShell.glowMiddleStop to colours.middle.copy(alpha=GlowAlpha.middle*a),
+        RiffRedesignShell.glowVerticalEnd to Color.Transparent,
     )
     private val accent=Brush.radialGradient(listOf(colours.accent.copy(alpha=GlowAlpha.accent*a),Color.Transparent),
-        center=Offset(width*.08f,height*.10f),radius=height*.36f)
+        center=Offset(width*.08f,height*.10f),radius=height*RiffRedesignShell.glowAccentRadiusFactor)
     private val right=Brush.radialGradient(listOf(colours.middle.copy(alpha=GlowAlpha.right*a),Color.Transparent),
-        center=Offset(width*.92f,height*.03f),radius=height*.36f)
+        center=Offset(width*.92f,height*.03f),radius=height*RiffRedesignShell.glowRightRadiusFactor)
     private val veil=Brush.radialGradient(listOf(colours.top.copy(alpha=GlowAlpha.veil*a),Color.Transparent),
-        center=Offset(width*.55f,height*.22f),radius=height*.31f)
-    fun draw(scope:DrawScope){scope.drawRect(top);scope.drawRect(accent);scope.drawRect(right);scope.drawRect(veil)}
+        center=Offset(width*.55f,height*.22f),radius=height*RiffRedesignShell.glowVeilRadiusFactor)
+    fun draw(scope:DrawScope){scope.drawRect(top);scope.drawRect(veil);scope.drawRect(right);scope.drawRect(accent)}
 }
 
 @Composable internal fun RiffShellSurface(track:()->SongItem,quality:GlassQuality,glow:State<LivingGlow>?=null,

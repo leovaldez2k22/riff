@@ -80,17 +80,25 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 )
             }
             // Center Main Stage
+            val pageGroundHost = remember { ShellPageGroundHost() }
+            val pageScrollHost = remember { PageScrollHost() }
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter
             ) {
+                CompositionLocalProvider(
+                    LocalShellPageGround provides pageGroundHost,
+                    LocalPageScrollHost provides pageScrollHost,
+                ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // R4.3: the stage records itself for glass pop-ups (and the dock), only while one reads it.
                     val shellBackdrop=LocalRiffBackdrop.current
                     // The owner wants the page visible behind the player bar: it overlays the content instead of
                     // reserving a black strip above it.
-                    Column(Modifier.fillMaxSize()
+                    Box(Modifier.fillMaxSize()
                         .then(if(shellBackdrop!=null)Modifier.kyantPageSource(shellBackdrop) else Modifier)) {
+                    PageGround(pageGroundHost.spec, Modifier.fillMaxSize())
+                    Column(Modifier.fillMaxSize()) {
                     if(hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library))
                         Box(Modifier.padding(start=clearance,top=RiffDesktop.captionRowHeight)){SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)}
                     // Task 13.13 (D36a): move focus to the page title only on a route change, never on start, refresh, or while typing in Search.
@@ -108,7 +116,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
                     val bannerShown=hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library)
-                    // Redesign v2 (G2): pages start at y = 0 under the transparent 32 dp window strip.
+                    // Redesign v2 (G2, §6): pages start at y = 0 under the transparent 32 dp strip, content from 140 (124 narrow) to edge 40.
                     StagePageFrame(runsUnderDock(shownEntry.route,hostSnapshot.catalogRequest,hostSnapshot.catalogPage),clearance,
                         if(shownEntry.route in FULL_WIDTH_ROUTES)androidx.compose.ui.unit.Dp.Unspecified else constraints.mainContentMaxWidth,
                         top=if(bannerShown)RiffDesktop.zero else RiffDesktop.zero) {
@@ -194,10 +202,17 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     }
                     }
                     }
+                    PageEdgeFades(
+                        scrolled = pageScrollHost.scrolled,
+                        showBottomFade = showChrome && !hostSnapshot.playerOpen,
+                        modifier = Modifier.zIndex(RiffRedesignShell.pageEdgeFadeZIndex),
+                    )
+                    }
                 }
 
                 Box(Modifier.fillMaxSize().padding(start=clearance,top=RiffDesktop.captionRowHeight)) {
                     BlendStage(hostSnapshot.blend,host::dispatch)
+                }
                 }
             }
             }
@@ -277,13 +292,18 @@ internal val FULL_WIDTH_ROUTES = setOf(WorkspaceRoute.Home, WorkspaceRoute.Searc
 
 @Composable
 private fun RedesignRoutePlaceholder(title: String, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(start = RiffRedesignShell.edge, end = RiffRedesignShell.edge, top = RiffRedesignShell.topRowMarginTop)) {
+    Column(Modifier.fillMaxSize().padding(top = RiffRedesignShell.topRowMarginTop)) {
         RiffText(title, style = RiffRedesignShell.pageTitleStyle, tracked = false, isPageTitle = true)
     }
 }
 
-/** Pages whose artwork runs under the floating dock; they keep their words clear of it with [LocalSidebarClearance]. */
-internal val FULL_BLEED_ROUTES = setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail, WorkspaceRoute.ArtistDetail)
+/** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */
+internal val FULL_BLEED_ROUTES = setOf(
+    WorkspaceRoute.AlbumDetail,
+    WorkspaceRoute.PlaylistDetail,
+    WorkspaceRoute.ArtistDetail,
+    WorkspaceRoute.VideoPlayer,
+)
 
 /**
  * Owner, 20 November 2026: the sidebar lies over album, playlist and artist pages instead of pushing them aside, the
@@ -299,16 +319,35 @@ internal fun runsUnderDock(route: WorkspaceRoute, request: DesktopCommand.Browse
  * other page starts past the dock, centred within the content's maximum width as before.
  */
 @Composable
-internal fun StagePageFrame(fullBleed:Boolean,clearance:androidx.compose.ui.unit.Dp,maxWidth:androidx.compose.ui.unit.Dp,
-    top:androidx.compose.ui.unit.Dp=RiffDesktop.zero,content:@Composable ()->Unit) {
-    // Redesign v2 (G2): every page starts at y = 0 under the transparent 32 dp caption strip and lays out its own title at y = 34.
-    CompositionLocalProvider(LocalPageBottomClearance provides RiffPlayerBar.clearance) {
-    if(fullBleed) CompositionLocalProvider(LocalSidebarClearance provides clearance,LocalPageTopInset provides RiffDesktop.captionRowHeight) {
-        Box(Modifier.fillMaxSize()) { content() }
-    } else Box(Modifier.fillMaxSize().padding(start=clearance,top=top),contentAlignment=Alignment.TopCenter) {
-        Box((if(maxWidth!=androidx.compose.ui.unit.Dp.Unspecified)Modifier.widthIn(max=maxWidth) else Modifier.fillMaxWidth())
-            .fillMaxHeight()) { content() }
-    }
+internal fun StagePageFrame(
+    fullBleed: Boolean,
+    clearance: androidx.compose.ui.unit.Dp,
+    maxWidth: androidx.compose.ui.unit.Dp,
+    top: androidx.compose.ui.unit.Dp = RiffDesktop.zero,
+    end: androidx.compose.ui.unit.Dp = RiffRedesignShell.edge,
+    content: @Composable () -> Unit,
+) {
+    // Redesign v2 §6: every page starts at y = 0; framed pages span contentLeft (140 / 124 narrow) to edge (40);
+    // scrolling pages clear RiffPlayerBar.clearance + 24 dp at the bottom.
+    CompositionLocalProvider(LocalPageBottomClearance provides RiffRedesignShell.pageBottomClearance) {
+        if (fullBleed) {
+            CompositionLocalProvider(
+                LocalSidebarClearance provides clearance,
+                LocalPageTopInset provides RiffDesktop.captionRowHeight,
+            ) {
+                Box(Modifier.fillMaxSize()) { content() }
+            }
+        } else {
+            Box(
+                Modifier.fillMaxSize().padding(start = clearance, top = top, end = end),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(
+                    (if (maxWidth != androidx.compose.ui.unit.Dp.Unspecified) Modifier.widthIn(max = maxWidth) else Modifier.fillMaxWidth())
+                        .fillMaxHeight(),
+                ) { content() }
+            }
+        }
     }
 }
 
