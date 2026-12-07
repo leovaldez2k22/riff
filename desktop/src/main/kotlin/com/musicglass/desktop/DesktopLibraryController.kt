@@ -139,6 +139,11 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         resetListening()
         store.transaction(durable=true){history.scopes().forEach(history::clear)}
     }
+    /** Clears one history scope (all plays if [sinceMs] is null, or plays since [sinceMs]), leaving other scopes intact. */
+    fun clearHistoryScope(scope:String,sinceMs:Long?){
+        resetListening()
+        if(sinceMs==null) history.clear(scope) else history.clearSince(scope,sinceMs)
+    }
     fun setHistoryPrivacy(preferences:PrivacyPreferences){
         if(store.privacy(Scopes.LOCAL).genreLookup!=preferences.genreLookup){genres.invalidate();genreJob?.cancel();lastGenreCheck=0L}
         resetListening()

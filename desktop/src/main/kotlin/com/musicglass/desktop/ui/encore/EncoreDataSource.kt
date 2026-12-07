@@ -7,9 +7,16 @@ import kotlinx.coroutines.flow.*
 internal data class EncoreScreenState(val initialized:Boolean,val historyPrivacy:PrivacyPreferences,val encoreSeen:Set<String>)
 internal data class HistorySelectionRow(val key:String,val song:SongItem,val startedMs:Long)
 internal data class HistorySelectionPage(val rows:List<HistorySelectionRow>,val hasMore:Boolean)
+internal data class ScopedHistoryPage(
+    val rows:List<HistorySelectionRow>,
+    val hasMore:Boolean,
+    val totalPlays:Int,
+    val dailyTotalsMs:Map<String,Long>,
+)
 internal interface EncoreDataSource {
     val selectionHistoryAvailable:Boolean get()=false
     suspend fun selectionHistory(offset:Long):HistorySelectionPage=HistorySelectionPage(emptyList(),false)
+    suspend fun scopedHistory(scope:String,offset:Long=0L,limit:Int=200):ScopedHistoryPage=ScopedHistoryPage(emptyList(),false,0,emptyMap())
     val genreLookupState:StateFlow<GenreLookupState>
     suspend fun encoreGenreFacts(names:List<String>):Map<String,List<String>>
     suspend fun encoreHistory(kind:String,key:String):EncoreHistory?

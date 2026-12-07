@@ -95,6 +95,7 @@ internal object RedesignGallery {
                 includeResponsive: Boolean = true,
                 catalog: DesktopCatalog? = null,
                 downloadsExtra: DownloadsExtraState? = null,
+                historyFixture: HistoryFixtureData? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -105,6 +106,7 @@ internal object RedesignGallery {
                             LocalHomeGreetingHour provides 21,
                             LocalRecentSearches provides recentsRepo,
                             LocalDownloadsExtra provides downloadsExtra,
+                            LocalHistoryFixture provides historyFixture,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -136,6 +138,7 @@ internal object RedesignGallery {
                                     LocalHomeGreetingHour provides 21,
                                     LocalRecentSearches provides recentsRepo,
                                     LocalDownloadsExtra provides downloadsExtra,
+                                    LocalHistoryFixture provides historyFixture,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -317,6 +320,16 @@ internal object RedesignGallery {
             )
             renderState("13-downloads-undo", dlUndoSnap, includeResponsive = false, downloadsExtra = dlUndoExtra)
             renderState("13-downloads-empty", dlEmptySnap, downloadsExtra = dlEmptyExtra)
+
+            // Track 4 (T4.4): History (`15-history-list`, `pc`, `search`, `clear`).
+            val (histListSnap, histListFix) = RedesignFixtures.historyFixture(host)
+            val (histPcSnap, histPcFix) = RedesignFixtures.historyFixture(host, tab = HistoryScopeTab.OnThisPc)
+            val (histSearchSnap, histSearchFix) = RedesignFixtures.historyFixture(host, query = "lantern")
+            val (histClearSnap, histClearFix) = RedesignFixtures.historyFixture(host, clearOpen = true)
+            renderState("15-history-list", histListSnap, historyFixture = histListFix)
+            renderState("15-history-pc", histPcSnap, includeResponsive = false, historyFixture = histPcFix)
+            renderState("15-history-search", histSearchSnap, includeResponsive = false, historyFixture = histSearchFix)
+            renderState("15-history-clear", histClearSnap, includeResponsive = false, historyFixture = histClearFix)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

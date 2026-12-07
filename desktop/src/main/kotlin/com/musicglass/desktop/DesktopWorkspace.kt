@@ -302,7 +302,24 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                     onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) },
                                 )
                             }
-                            WorkspaceRoute.History -> RedesignRoutePlaceholder(WorkspaceRoute.History.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.History -> {
+                                val histAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
+                                val histAvatarKey = remember(hostSnapshot.accountState) {
+                                    val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                                        ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                }
+                                HistoryStage(
+                                    source = host,
+                                    accountScope = hostSnapshot.accountToken?.scope ?: com.musicglass.data.Scopes.GUEST,
+                                    accountState = hostSnapshot.accountState,
+                                    accountName = histAccountName,
+                                    avatarKey = histAvatarKey,
+                                    initialScope = shownEntry.args.historyScope,
+                                    dispatch = host::dispatch,
+                                )
+                            }
                             WorkspaceRoute.Browse -> RedesignRoutePlaceholder(shownEntry.args.browseTitle?.takeIf { it.isNotBlank() } ?: WorkspaceRoute.Browse.label) { host.dispatch(DesktopCommand.NavigateBack) }
                             WorkspaceRoute.SeeAll -> RedesignRoutePlaceholder(shownEntry.args.shelfTitle?.takeIf { it.isNotBlank() } ?: WorkspaceRoute.SeeAll.label) { host.dispatch(DesktopCommand.NavigateBack) }
                             WorkspaceRoute.WifiSync -> RedesignRoutePlaceholder(WorkspaceRoute.WifiSync.label) { host.dispatch(DesktopCommand.NavigateBack) }
@@ -437,6 +454,7 @@ internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.Charts,
     WorkspaceRoute.ThisPc,
     WorkspaceRoute.Downloads,
+    WorkspaceRoute.History,
 )
 
 /** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */

@@ -201,6 +201,24 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
         execute("DELETE FROM episode_progress WHERE scope=?",scope)
         retainedCounts.remove(scope)
     }
+    /** Clears history plays recorded at or after [sinceMs] for [scope], leaving earlier plays and other scopes intact. */
+    fun clearSince(scope:String,sinceMs:Long)=store.transaction(durable=true){
+        Scopes.validate(scope)
+        execute("INSERT INTO history_epoch VALUES(?,1) ON CONFLICT(scope) DO UPDATE SET epoch=epoch+1",scope)
+        execute("DELETE FROM history_span WHERE scope=? AND started_ms>=?",scope,sinceMs)
+        execute("DELETE FROM history_occurrence WHERE scope=? AND started_ms>=?",scope,sinceMs)
+        rebuildDaily(scope)
+        encore.clear(scope)
+        encore.ensure(scope)
+        retainedCounts.remove(scope)
+    }
+    /** Per-day listened milliseconds for [scope] from [fromDay] (YYYY-MM-DD) onwards. */
+    fun dailyTotals(scope:String,fromDay:String):Map<String,Long>{
+        Scopes.validate(scope)
+        return store.query("SELECT day,listened_ms FROM daily_total WHERE scope=? AND day>=?",scope,fromDay){
+            it.getString(1) to it.getLong(2)
+        }.toMap()
+    }
     fun retain(scope:String,now:Long=System.currentTimeMillis())=store.transaction {
         Scopes.validate(scope);ensureDaily(scope);encore.ensure(scope)
         val prefs=privacy(scope);val cutoff=now-prefs.retentionDays*86_400_000L
