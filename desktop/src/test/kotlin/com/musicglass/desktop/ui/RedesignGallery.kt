@@ -38,7 +38,8 @@ internal object RedesignGallery {
     private val sizeMedium = IntSize(1280, 800)
     private val sizeSmall = IntSize(800, 600)
 
-    private val fixedGlowTime: LocalDateTime = LocalDateTime.of(2026, 12, 7, 21, 0)
+    // Exact shell.css #ground::before palette (#271044 / #123653 / #742A69 = ambientPalettes[0]) pinned for deterministic comparison.
+    private val fixedGlow: LivingGlow = readableGlow(ambientPalettes.first(), RiffOpacity.opaque)
 
     private fun settled(frames: Int = 30): (ImageComposeScene) -> Boolean {
         var count = 0
@@ -52,7 +53,7 @@ internal object RedesignGallery {
         val only = System.getProperty("riff.gallery.only")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
         val files = mutableListOf<File>()
         try {
-            val glow = glowFor(fixedGlowTime, null, null, Duration.ZERO, GlassQuality.Full)
+            val glow = fixedGlow
             fun include(name: String): Boolean = only == null || name in only
             fun renderState(
                 name: String,

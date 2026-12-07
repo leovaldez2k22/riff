@@ -28,7 +28,15 @@ class SidebarDockTest {
         nodes(scene).first { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
 
     @Test fun onlyCoverPagesRunUnderTheDock() {
-        assertEquals(setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail, WorkspaceRoute.ArtistDetail), FULL_BLEED_ROUTES)
+        assertEquals(
+            setOf(
+                WorkspaceRoute.AlbumDetail,
+                WorkspaceRoute.PlaylistDetail,
+                WorkspaceRoute.ArtistDetail,
+                WorkspaceRoute.VideoPlayer,
+            ),
+            FULL_BLEED_ROUTES,
+        )
         val ready = com.musicglass.data.PageState.Ready(emptyList<ProviderHomeCard>())
         for (id in listOf("UCartist", "MPREalbum", "VLplaylist"))
             assertTrue(runsUnderDock(WorkspaceRoute.Discover, DesktopCommand.BrowseProvider(id), ready), id)
