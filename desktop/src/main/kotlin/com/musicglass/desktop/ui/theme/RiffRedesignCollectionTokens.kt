@@ -157,6 +157,7 @@ internal object RiffRedesignCollection {
     val menuOverlapAboveRowBottom = 6.dp
     val menuGapBelowAnchor = 8.dp
     val songMenuRightInset = 26.dp
+    val sortMenuRightInset = 25.dp
     val menuSurface = Color(0xFF30323A)
     const val menuBgAlpha = 0.72f
     const val menuRimAlpha = 0.12f

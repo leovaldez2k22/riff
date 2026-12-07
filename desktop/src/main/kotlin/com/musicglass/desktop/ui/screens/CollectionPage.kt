@@ -1675,7 +1675,8 @@ private fun CollectionSortMenuPopup(
     val accent = LocalAccent.current
     val density = LocalDensity.current
     val gapY = with(density) { RiffRedesignCollection.menuGapBelowAnchor.roundToPx() }
-    val provider = remember(anchor, gapY) {
+    val rightInset = with(density) { RiffRedesignCollection.sortMenuRightInset.roundToPx() }
+    val provider = remember(anchor, gapY, rightInset) {
         object : PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: IntRect,
@@ -1684,7 +1685,7 @@ private fun CollectionSortMenuPopup(
                 popupContentSize: IntSize,
             ): IntOffset {
                 val a = anchor
-                val x = if (a != null) (a.right.toInt() - popupContentSize.width).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                val x = if (a != null) (a.right.toInt() - popupContentSize.width - rightInset).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
                 else ((windowSize.width - popupContentSize.width) / 2).coerceAtLeast(0)
                 val y = if (a != null) (a.bottom.toInt() + gapY).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
                 else ((windowSize.height - popupContentSize.height) / 2).coerceAtLeast(0)
