@@ -1821,4 +1821,116 @@ internal object RedesignFixtures {
         )
         return snap to state
     }
+
+    /** Track 6 (T6.1): Artist fixtures (`08-artist-top`, `08-artist-turned`, `08-artist-scroll`). */
+    fun artistFixture(
+        host: DesktopHost,
+        turned: Boolean = false,
+    ): Pair<HostSnapshot, ArtistGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        fun art(seed: Int): String = cover(artRepo, seed).first
+
+        val heroArt = cover(artRepo, 11)
+        val featVidArt = cover(artRepo, 44)
+        if (artRepo != null) {
+            kotlinx.coroutines.runBlocking {
+                heroArt.second?.key?.let { artRepo.bitmap(it, 2048) }
+                featVidArt.second?.key?.let { artRepo.bitmap(it, 1024) }
+            }
+        }
+        val heroSong = EmptyDesktopTrack.copy(id = "art-hero", title = "Nova Ferreira", artworkUrl = heroArt.first)
+        val topSongCards = listOf(
+            ProviderHomeCard("Glass Harbour", "Nova Ferreira", art(20), videoId = "artTop0", kind = CatalogKind.Song, album = "Coastline", durationMs = 228_000L, facts = CardFacts(count = "3.4M plays", number = 3_400_000L)),
+            ProviderHomeCard("Lanterns Out", "Nova Ferreira", art(20), videoId = "artTop1", kind = CatalogKind.Song, album = "Coastline", durationMs = 213_000L, facts = CardFacts(count = "1.9M plays", number = 1_900_000L)),
+            ProviderHomeCard("Northbound", "Nova Ferreira", art(31), videoId = "artTop2", kind = CatalogKind.Song, album = "Low Lights", durationMs = 232_000L, facts = CardFacts(count = "1.6M plays", number = 1_600_000L, explicit = true)),
+            ProviderHomeCard("Coastline", "Nova Ferreira", art(20), videoId = "artTop3", kind = CatalogKind.Song, album = "Coastline", durationMs = 250_000L, facts = CardFacts(count = "2.1M plays", number = 2_100_000L)),
+            ProviderHomeCard("Winter Signal", "Nova Ferreira", art(47), videoId = "artTop4", kind = CatalogKind.Song, album = "Winter Signal", durationMs = 218_000L, facts = CardFacts(count = "1.2M plays", number = 1_200_000L)),
+        )
+        val recordCards = listOf(
+            ProviderHomeCard("Low Lights", "2023", art(31), browseId = "MPREb_lowlights", kind = CatalogKind.Album, facts = CardFacts(year = 2023)),
+            ProviderHomeCard("Ferry Songs", "2024", art(47), browseId = "MPREb_ferry", kind = CatalogKind.Album, facts = CardFacts(year = 2024)),
+            ProviderHomeCard("Coastline", "2025", art(20), browseId = "MPREb_coastline", kind = CatalogKind.Album, facts = CardFacts(year = 2025)),
+            ProviderHomeCard("First Tide", "2021", art(9), browseId = "MPREb_firsttide", kind = CatalogKind.Album, facts = CardFacts(year = 2021)),
+            ProviderHomeCard("Winter Signal", "2022", art(58), browseId = "MPREb_winter", kind = CatalogKind.Album, facts = CardFacts(year = 2022)),
+        )
+        val singlesCards = listOf(
+            ProviderHomeCard("Harbour Mist", "Single \u00b7 2025", art(25), browseId = "MPREb_hmist", kind = CatalogKind.Album, facts = CardFacts(year = 2025)),
+        )
+        val videoCards = listOf(
+            ProviderHomeCard("Coastline (Official Video)", "24M views", featVidArt.first, videoId = "artVid0", musicVideo = true, durationMs = 255_000L, facts = CardFacts(count = "24M views", wide = true)),
+            ProviderHomeCard("Glass Harbour (Official Video)", "12M views", art(13), videoId = "artVid1", musicVideo = true, durationMs = 232_000L, facts = CardFacts(count = "12M views", wide = true)),
+            ProviderHomeCard("Lanterns Out (Live at the Loft)", "1.1M views", art(29), videoId = "artVid2", musicVideo = true, durationMs = 250_000L, facts = CardFacts(count = "1.1M views", wide = true)),
+            ProviderHomeCard("Northbound (Lyric Video)", "860K views", art(41), videoId = "artVid3", musicVideo = true, durationMs = 210_000L, facts = CardFacts(count = "860K views", wide = true)),
+            ProviderHomeCard("Making Coastline", "402K views", art(6), videoId = "artVid4", musicVideo = true, durationMs = 684_000L, facts = CardFacts(count = "402K views", wide = true)),
+        )
+        val liveCards = listOf(
+            ProviderHomeCard("Live at Harbour Hall", "620K views", art(29), videoId = "artLive0", musicVideo = true, durationMs = 1_840_000L, facts = CardFacts(count = "620K views", wide = true)),
+        )
+        val fansCards = listOf(
+            ProviderHomeCard("Mira Okafor", "1.1M audience", art(12), browseId = "UC_mira", kind = CatalogKind.Artist),
+            ProviderHomeCard("Halden", "860K audience", art(38), browseId = "UC_halden", kind = CatalogKind.Artist),
+            ProviderHomeCard("Tamsin Rowe", "640K audience", art(52), browseId = "UC_tamsin", kind = CatalogKind.Artist),
+            ProviderHomeCard("Kaito Mendes", "1.4M audience", art(3), browseId = "UC_kaito", kind = CatalogKind.Artist),
+            ProviderHomeCard("Wren Atlas", "310K audience", art(27), browseId = "UC_wren", kind = CatalogKind.Artist),
+        )
+        val coastlineTracks = listOf(
+            ProviderHomeCard("Tidewater", "Nova Ferreira", art(20), videoId = "coast0", kind = CatalogKind.Song, durationMs = 221_000L),
+            ProviderHomeCard("Glass Harbour", "Nova Ferreira", art(20), videoId = "artTop0", kind = CatalogKind.Song, durationMs = 228_000L),
+            ProviderHomeCard("Salt in the Lamp", "Nova Ferreira", art(20), videoId = "coast2", kind = CatalogKind.Song, durationMs = 242_000L),
+            ProviderHomeCard("Breakwater Hymn", "Nova Ferreira", art(20), videoId = "coast3", kind = CatalogKind.Song, durationMs = 195_000L),
+            ProviderHomeCard("Northern Ferry", "Nova Ferreira", art(20), videoId = "coast4", kind = CatalogKind.Song, durationMs = 267_000L),
+            ProviderHomeCard("Lanterns Out", "Nova Ferreira", art(20), videoId = "coast5", kind = CatalogKind.Song, durationMs = 213_000L),
+            ProviderHomeCard("Paper Gulls", "Nova Ferreira", art(20), videoId = "coast6", kind = CatalogKind.Song, durationMs = 178_000L),
+            ProviderHomeCard("Driftwood Choir", "Nova Ferreira", art(20), videoId = "coast7", kind = CatalogKind.Song, durationMs = 251_000L),
+        )
+        val details = RecordDetails(load = {
+            Result.success(DesktopCatalogPage(cards = coastlineTracks, next = null, title = "Coastline", albumTracks = coastlineTracks, headerSongCount = 11))
+        })
+        kotlinx.coroutines.runBlocking { details.want(recordCards[2]) }
+
+        val shelves = listOf(
+            ProviderHomeSection("Top songs", topSongCards, more = ProviderMoreEndpoint("FEmusic_top_nova")),
+            ProviderHomeSection("Albums", recordCards, more = ProviderMoreEndpoint("FEmusic_alb_nova")),
+            ProviderHomeSection("Singles & EPs", singlesCards, more = ProviderMoreEndpoint("FEmusic_sng_nova")),
+            ProviderHomeSection("Videos", videoCards, more = ProviderMoreEndpoint("FEmusic_vid_nova")),
+            ProviderHomeSection("Live performances", liveCards, more = ProviderMoreEndpoint("FEmusic_live_nova")),
+            ProviderHomeSection("Fans also like", fansCards),
+        )
+        val state = CollectionScreenState(
+            id = "UC_nova_ferreira",
+            kind = "artist",
+            title = "Nova Ferreira",
+            subtitle = "2.4M monthly audience",
+            tracks = topSongCards.map { it.song(Scopes.GUEST) },
+            page = PageState.Ready(topSongCards.map { it.song(Scopes.GUEST) }),
+            offset = 0L,
+            count = topSongCards.size.toLong(),
+            artwork = heroSong,
+            shelves = shelves,
+            owner = Scopes.GUEST,
+        )
+        val override = ArtistGalleryOverride(
+            state = state,
+            biography = "Nova Ferreira writes songs about harbours, night ferries and the people who wait up. Raised between two coastal towns, she recorded her first EP on a cassette four-track in a boathouse and has since made three albums of tape loops, upright piano and borrowed choirs.",
+            viewsCount = "48M views",
+            toneOverride = Color(0xFF24152F),
+            playingVideoId = "artTop0",
+            initialRecordIndex = 2,
+            initialTurned = turned,
+            recordLineOverride = "Album \u00b7 2025 \u00b7 11 songs \u00b7 42 min",
+            recordAllLabelOverride = "All 11 songs",
+            recordMostPlayedOverride = "Glass Harbour",
+            recordTrackShares = listOf(0.35f, 1.0f, 0.18f, 0.12f, 0.08f, 0.56f, 0.06f, 0.07f),
+            details = details,
+            showHeroSilhouette = true,
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.ArtistDetail,
+            navigationEntry = NavEntry(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = state.id, origin = RailSection.Library), "nav-artist"),
+            navigationKeys = setOf("nav-artist"),
+            canNavigateBack = true,
+        )
+        return snap to override
+    }
 }

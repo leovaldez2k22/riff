@@ -1,672 +1,1804 @@
 package com.musicglass.desktop
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import kotlin.math.abs
+import kotlin.math.min
 
-/** How many songs Top songs lists: ten, five to a column, as every desktop page has shown them. */
+/** How many songs Top songs lists in the full view. */
 internal const val ARTIST_TOP_SONGS = 10
-/** T6.2: the five most played songs carry the play-share bars; the rest stay readable rows. */
+
+/** The five most played songs carry the play-share bars on the Artist page (`08-artist.html`). */
 internal const val ARTIST_PLAY_BARS = 5
-/** The row's cover tint and the play bars' own alphas, named so the design lint sees tokens rather than literals. */
-private const val ARTIST_ROW_TINT_TOP = .42f
-private const val ARTIST_ROW_TINT_BOTTOM = .22f
+
 private const val ARTIST_BAR_TOP_ALPHA = .56f
 private const val ARTIST_BAR_MIDDLE_ALPHA = .44f
 private const val ARTIST_BAR_BOTTOM_ALPHA = .34f
 
-/** The four corners of an artist page's own measures; no literal is repeated in the composables below. */
-private object RiffArtistUi {
-    val bar = RiffSpace.compactRow
-    val widest = RiffRevamp.readingWidth
-    val recordCard = RiffHome.tile
-    val recordBack = RiffHome.tile * 1.8f
-    val recordBackHeight = RiffHome.tile * 3f
-    val wideAspect = 16f / 9f
-    val heroNamePad = RiffSpace.block
-    val barTitlePad = RiffSpace.item
-    val barPlay = RiffSpace.touch
-    val shelfTop = RiffSpace.section
-    val topBarStart = RiffSpace.tight
-    val captionGap = RiffSpace.tight
-    val recordSongRow = RiffSpace.listRow
-    val recordSongArt = RiffDesktop.compactArtwork
-    val disc = RiffCollection.artwork
-    val audienceBar = RiffSpace.progressLine
-    val equalizerBar = RiffSpace.tight
-    val videoTitlePad = RiffSpace.block
-}
+/** Optional gallery override for deterministic Artist offscreen renders (`08-artist-top`, `turned`, `scroll`). */
+internal data class ArtistGalleryOverride(
+    val state: CollectionScreenState,
+    val biography: String = "",
+    val viewsCount: String = "",
+    val toneOverride: Color? = null,
+    val playingVideoId: String? = null,
+    val initialRecordIndex: Int = 0,
+    val initialTurned: Boolean = false,
+    val recordLineOverride: String? = null,
+    val recordAllLabelOverride: String? = null,
+    val recordMostPlayedOverride: String? = null,
+    val recordTrackShares: List<Float>? = null,
+    val details: RecordDetails? = null,
+    val showHeroSilhouette: Boolean = false,
+)
+
+internal val LocalArtistGalleryOverride = staticCompositionLocalOf<ArtistGalleryOverride?> { null }
 
 /**
- * 0.50.0 Phase 5.1 (T6.2), rebuilt from the phone's artist page: a photo that shrinks under a sticky bar carrying the
- * name as the hero name fades, Play / Shuffle / Radio and the monthly audience, the Top five songs as a chart of their
- * plays, the records as a shelf that flips to its songs, the wide videos and live performances, similar artists, and the
- * biography. The page keeps the desktop's older album and fans shelves too, so a local library and a provider page look
- * alike.
+ * Redesign v2 Artist page (`docs/desktop/redesign-v2/08-artist.html` & `LOCKED.md` "Artist page"):
+ * full-bleed 450 dp hero fading into the artist's colour; Play / Shuffle / Radio; two-column top band with
+ * 5 cover-coloured play-bar Top songs beside the interactive 3D vinyl Records shelf (draggable & flippable to
+ * its track list); sticky name bar once the hero scrolls past; On screen (featured video + 2x2 grid);
+ * Fans also like beside About.
  */
 @Composable
-internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, dispatch: HostCommandSink,
+internal fun ArtistPage(
+    state: CollectionScreenState,
+    albums: List<AlbumItem>,
+    dispatch: HostCommandSink,
     modifier: Modifier = Modifier,
-    /** T6.2: a record opened elsewhere is free; null builds one from this page's songs. */
     recordDetails: RecordDetails? = null,
     biography: String = "",
-    views: String = "") {
-    val motion = LocalMotionPolicy.current
-    val songsShelf = remember(state.shelves) { artistSongsShelf(state.shelves) }
-    val sections = remember(state.shelves) { artistSections(state.shelves) }
+    views: String = "",
+) {
+    val gallery = LocalArtistGalleryOverride.current
+    val effState = gallery?.state ?: state
+    val effBio = gallery?.biography?.takeIf { it.isNotBlank() } ?: biography
+    val effViews = gallery?.viewsCount?.takeIf { it.isNotBlank() } ?: views
+
+    val songsShelf = remember(effState.shelves) { artistSongsShelf(effState.shelves) }
+    val sections = remember(effState.shelves) { artistSections(effState.shelves) }
     val topCards = remember(songsShelf) { songsShelf?.cards?.filter { it.videoId != null }.orEmpty() }
-    val tracks = remember(state.tracks, topCards, state.owner) {
-        topCards.map { it.song(state.owner) }.ifEmpty { state.tracks }
+    val tracks = remember(effState.tracks, topCards, effState.owner) {
+        topCards.map { it.song(effState.owner) }.ifEmpty { effState.tracks }
     }
     val shares = remember(topCards) { playShares(topCards) }
-    val playingId = collectHostSlice<String?>(null) { it.currentTrack.id.removePrefix("youtube:").takeIf(String::isNotBlank) }
-    val playing = collectHostSlice(false) { it.isPlaying }
-    // The record shelf reads its songs lazily. With no provider page passed in, the page's own songs stand in, so a
-    // record still opens instantly and a fetched page can replace it without changing the shelf.
-    val recordCards = remember(state.shelves, albums) {
-        sections.albums?.cards.orEmpty() + sections.singles?.cards.orEmpty()
+    val hostPlayingId = collectHostSlice<String?>(null) { it.currentTrack.id.removePrefix("youtube:").takeIf(String::isNotBlank) }
+    val hostPlaying = collectHostSlice(false) { it.isPlaying }
+    val playingId = gallery?.playingVideoId ?: hostPlayingId
+    val isPlaying = if (gallery?.playingVideoId != null) true else hostPlaying
+
+    val albumShelf = remember(sections.albums, albums, effState.owner) {
+        sections.albums ?: if (albums.isNotEmpty()) {
+            ProviderHomeSection(
+                title = "Albums",
+                cards = albums.map { alb ->
+                    val leadTrack = alb.tracks.firstOrNull()
+                    ProviderHomeCard(
+                        title = alb.title,
+                        subtitle = if (alb.year > 0) "Album \u00b7 ${alb.year}" else "Album",
+                        artworkUrl = leadTrack?.artworkUrl,
+                        browseId = alb.id,
+                        kind = CatalogKind.Album,
+                        facts = CardFacts(year = alb.year.takeIf { it > 0 }),
+                    )
+                },
+            )
+        } else null
     }
-    val details = remember(recordDetails, recordCards, state.tracks) {
-        recordDetails ?: RecordDetails(load = { id ->
-            Result.success(localRecordPage(id, recordCards, state.tracks))
+    val singlesShelf = sections.singles
+    val recordCards = remember(albumShelf, singlesShelf) {
+        albumShelf?.cards.orEmpty() + singlesShelf?.cards.orEmpty()
+    }
+    val details = remember(gallery?.details, recordDetails, recordCards, effState.tracks, albums) {
+        gallery?.details ?: recordDetails ?: RecordDetails(load = { id ->
+            val localAlb = albums.firstOrNull { it.id == id }
+            if (localAlb != null) {
+                val cards = localAlb.tracks.map { it.recordCard() }
+                Result.success(DesktopCatalogPage(cards = cards, next = null, title = localAlb.title, albumTracks = cards, headerSongCount = cards.size))
+            } else {
+                Result.success(localRecordPage(id, recordCards, effState.tracks))
+            }
         })
     }
-    val realPhoto = state.artwork?.takeIf { it.artworkUrl != null || it.artworkKey != null }
+
+    val realPhoto = effState.artwork?.takeIf { it.artworkUrl != null || it.artworkKey != null }
     val photo = realPhoto ?: tracks.firstOrNull()
-    val tone by rememberArtworkTone(photo ?: EmptyDesktopTrack)
-    val ground = Color.Black.copy(alpha = RiffOpacity.photoScrim).compositeOver(tone)
-    val entrance = remember { androidx.compose.animation.core.Animatable(if (motion.reduced) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (!motion.reduced) entrance.animateTo(1f, GlassMotion.timed(GlassMotion.artworkMs, motion))
-    }
-    val scale by animateFloatAsState(if (motion.reduced) 1f else 1.03f - .03f * entrance.value,
-        GlassMotion.timed(GlassMotion.ambientMs, motion), label = "artist photo scale")
+    val derivedTone by rememberArtworkTone(photo ?: EmptyDesktopTrack)
+    val tone = gallery?.toneOverride ?: if (photo != null) derivedTone else RiffRedesignArtist.defaultTone
     val lead = LocalSidebarClearance.current
     ShareToneWithTopBar(tone)
     ShareToneWithShell(tone)
-    val surfaces = rememberSurfaceBackdrops(2)
-    CompositionLocalProvider(LocalPageTint provides tone, LocalSurfaceBackdrops provides surfaces) {
-        BoxWithConstraints(modifier.fillMaxSize()) {
+
+    val listState = rememberRiffLazyListState()
+    val galleryScroll = LocalRedesignScrollOffset.current
+    LaunchedEffect(galleryScroll) {
+        if (galleryScroll > 0) {
+            listState.scrollBy(galleryScroll.toFloat())
+        }
+    }
+    val pageScroll = LocalPageScrollHost.current
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        pageScroll?.scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+    }
+
+    CompositionLocalProvider(LocalPageTint provides tone) {
+        BoxWithConstraints(modifier.fillMaxSize().background(tone).testTag("artist_page")) {
             val density = LocalDensity.current
-            val heroHeight = if (realPhoto != null)
-                (maxHeight * .5f).coerceAtLeast(RiffCollection.photoMin) else RiffCollection.photoMin
-            val barHeight = RiffArtistUi.bar
-            val listState = rememberRiffLazyListState()
-            val shown = { barShown(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset,
-                with(density) { heroHeight.toPx() }, with(density) { barHeight.toPx() }) }
-            val words = Modifier.padding(start = lead + RiffCollection.overPad, end = RiffCollection.overPad)
-            Box(Modifier.matchParentSize().background(ground).kyantBackdropSource(surfaces.parts[0]))
-            RiffLazyColumn(Modifier.fillMaxSize(), state = listState,
-                contentPadding = PaddingValues(bottom = RiffPlayerBar.clearance)) {
-                item(key = "artist-photo") {
-                    Box(Modifier.fillMaxWidth().height(heroHeight).testTag("artist_photo")) {
-                        Box(Modifier.matchParentSize().kyantBackdropSource(surfaces.parts[1])) {
-                            if (realPhoto != null) {
-                                Box(Modifier.matchParentSize().graphicsLayer {
-                                    scaleX = scale; scaleY = scale; alpha = entrance.value
-                                }.trackArtwork(realPhoto, requestPixels = 2048))
-                                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                                    RiffCollection.overGradientStart to Color.Transparent,
-                                    .82f to tone.copy(alpha = RiffOpacity.strong), 1f to tone)))
-                            } else Box(Modifier.matchParentSize().background(tone))
-                            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                                .45f to Color.Transparent, 1f to Color.Black.copy(alpha = RiffOpacity.photoScrim))))
-                        }
-                        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().then(words)
-                            .padding(bottom = RiffCollection.overPad), verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(RiffCollection.titlePad)) {
-                            if (realPhoto == null && photo != null)
-                                Box(Modifier.size(RiffCollection.portrait).clip(CircleShape)
-                                    .graphicsLayer { alpha = entrance.value }.trackArtwork(photo, requestPixels = 512)
-                                    .testTag("artist_portrait"))
-                            ArtistHeading(state, tracks, topCards, dispatch, biography, views,
-                                Modifier.weight(1f), shares)
-                        }
-                    }
+            val wide = maxWidth >= RiffRedesignArtist.stackBreakpoint
+            val heroHeight = if (wide) RiffRedesignArtist.heroHeight else RiffRedesignArtist.heroCompactHeight
+            val heroPx = with(density) { heroHeight.toPx() }
+            val barPx = with(density) { RiffSpace.compactRow.toPx() }
+            val stickyShown: () -> Float = {
+                when {
+                    galleryScroll >= 400 -> RiffOpacity.opaque
+                    listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 -> RiffOpacity.transparent
+                    else -> barShown(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, heroPx, barPx)
                 }
-                if (tracks.isNotEmpty() || topCards.isNotEmpty()) {
-                    item(key = "artist-top") {
-                        Row(Modifier.fillMaxWidth().then(words).padding(top = RiffCollection.overPad,
-                            bottom = RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
-                            RiffText("Top songs", style = RiffSearch.sectionHeading, modifier = Modifier.weight(1f))
-                            songsShelf?.more?.let { more ->
-                                RiffMorePill("Top songs") {
-                                    dispatch(DesktopCommand.BrowseProvider(more.browseId, params = more.params,
-                                        accountScope = state.owner.takeIf { it.startsWith("account_") }))
-                                }
-                            }
-                        }
-                    }
-                    item(key = "artist-top-rows") {
-                        ArtistTopSongs(topCards, tracks, shares, playingId, playing, state.owner,
-                            columns = if (maxWidth - lead < RiffRevamp.bentoBreak) 1 else 2,
-                            onPlay = { index ->
-                                val playable = if (topCards.isNotEmpty()) topCards.map { it.song(state.owner) } else tracks
-                                dispatch(DesktopCommand.PlayCollection(playable, index))
-                            }, modifier = words)
-                    }
-                }
-                // Older desktop pages carry their own album list; it stays beside the provider's record shelf.
-                if (albums.isNotEmpty()) item(key = "artist-albums") {
-                    val keys = remember(albums) { occurrenceKeys(albums.map { it.id }) }
-                    Box(Modifier.padding(artistShelfPadding(lead))) {
-                        RiffShelf("Albums", height = RiffHome.tile, endPad = RiffCollection.overPad,
-                            titleStyle = RiffSearch.sectionHeading) {
-                            itemsIndexed(albums, key = { index, _ -> keys[index] }, contentType = { _, _ -> "album" }) { _, album ->
-                                Box(Modifier.width(RiffHome.tile)) {
-                                    LibraryTileCard(LibraryTile(album.id, album.title, album.year.takeIf { it > 0 }?.toString()
-                                        ?: album.artist, album.tracks.firstOrNull(), tracks = album.tracks)) {
-                                        dispatch(DesktopCommand.OpenAlbumDetail(album.id))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (sections.albums != null || sections.singles != null) item(key = "artist-records") {
-                    ArtistRecordShelf(
-                        albums = sections.albums, singles = sections.singles, details = details,
-                        owner = state.owner, localTracks = state.tracks, playingId = playingId, playing = playing,
-                        onPlay = { card, at ->
-                            val songs = recordShelfTracks(card, details.page(card), state.tracks)
-                            if (songs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(songs.map { it.song(state.owner) }, at ?: 0))
-                        },
-                        onOpen = { card -> card.browseId?.let {
-                            dispatch(DesktopCommand.BrowseProvider(it, accountScope = state.owner.takeIf { scope -> scope.startsWith("account_") }))
-                        } },
-                        onAll = { shelf -> shelf.more?.let { more ->
-                            dispatch(DesktopCommand.BrowseProvider(more.browseId, params = more.params,
-                                accountScope = state.owner.takeIf { it.startsWith("account_") }))
-                        } },
-                        modifier = Modifier.padding(artistShelfPadding(lead)),
+            }
+            val sidePad = Modifier.padding(start = lead, end = RiffRedesignShell.edge)
+
+            RiffLazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(bottom = RiffRedesignArtist.bottomClearance),
+            ) {
+                item(key = "artist-hero") {
+                    ArtistRedesignHero(
+                        state = effState,
+                        photo = realPhoto,
+                        tone = tone,
+                        lead = lead,
+                        heroHeight = heroHeight,
+                        tracks = tracks,
+                        cards = topCards,
+                        showSilhouette = gallery?.showHeroSilhouette == true,
+                        dispatch = dispatch,
                     )
                 }
-                if (sections.videos != null || sections.live != null) item(key = "artist-screen") {
-                    ArtistOnScreen(sections, state.owner, dispatch,
-                        Modifier.padding(artistShelfPadding(lead)))
-                }
-                sections.others.forEachIndexed { index, shelf ->
-                    if (shelf.cards.isNotEmpty()) item(key = "artist-provider-shelf:$index") {
-                        val keys = remember(shelf.cards) { occurrenceKeys(shelf.cards.map { it.key() }) }
-                        Box(Modifier.padding(artistShelfPadding(lead))) {
-                            RiffShelf(shelf.title, height = RiffHome.tile, endPad = RiffCollection.overPad,
-                                titleStyle = RiffSearch.sectionHeading, more = shelf.more?.takeUnless {
-                                    it.browseId.startsWith("UC")
-                                }?.let { more ->
-                                    {
-                                        dispatch(DesktopCommand.BrowseProvider(more.browseId, params = more.params,
-                                            accountScope = state.owner.takeIf { it.startsWith("account_") }))
+
+                // Top songs + Records band (.cols).
+                val hasSongs = tracks.isNotEmpty() || topCards.isNotEmpty()
+                val hasRecords = albumShelf != null || singlesShelf != null
+                if (hasSongs || hasRecords) {
+                    item(key = "artist-top-band") {
+                        if (wide) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(sidePad)
+                                    .padding(top = RiffRedesignArtist.colsTop),
+                                horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.colsGap),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                if (hasSongs) {
+                                    Box(Modifier.width(RiffRedesignArtist.leftColWidth)) {
+                                        ArtistTopSongsColumn(
+                                            artistName = effState.title,
+                                            songsShelf = songsShelf,
+                                            topCards = topCards,
+                                            tracks = tracks,
+                                            shares = shares,
+                                            playingId = playingId,
+                                            isPlaying = isPlaying,
+                                            owner = effState.owner,
+                                            dispatch = dispatch,
+                                        )
                                     }
-                                }) {
-                                itemsIndexed(shelf.cards, key = { cardIndex, _ -> keys[cardIndex] },
-                                    contentType = { _, _ -> "artist-card" }) { _, card ->
-                                    ProviderTile(card, false, dispatch, owner = state.owner, size = RiffHome.tile,
-                                        nameSize = RiffHome.tileName)
+                                }
+                                if (hasRecords) {
+                                    Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                                        ArtistRecordShelf(
+                                            albums = albumShelf,
+                                            singles = singlesShelf,
+                                            details = details,
+                                            owner = effState.owner,
+                                            localTracks = effState.tracks,
+                                            playingId = playingId,
+                                            playing = isPlaying,
+                                            onPlay = { card, at ->
+                                                val songs = recordShelfTracks(card, details.page(card), effState.tracks)
+                                                if (songs.isNotEmpty()) {
+                                                    dispatch(DesktopCommand.PlayCollection(songs.map { it.song(effState.owner) }, at ?: 0))
+                                                } else {
+                                                    card.browseId?.let { id ->
+                                                        if (id.startsWith("MPRE")) dispatch(DesktopCommand.OpenAlbumDetail(id))
+                                                        else dispatch(DesktopCommand.OpenAlbumDetail(id))
+                                                    }
+                                                }
+                                            },
+                                            onOpen = { card ->
+                                                card.browseId?.let { id ->
+                                                    if (id.startsWith("MPRE") || id.startsWith("VL")) {
+                                                        dispatch(DesktopCommand.BrowseProvider(id, accountScope = effState.owner.takeIf { it.startsWith("account_") }))
+                                                    } else {
+                                                        dispatch(DesktopCommand.OpenAlbumDetail(id))
+                                                    }
+                                                }
+                                            },
+                                            onAll = { shelf ->
+                                                dispatch(
+                                                    DesktopCommand.OpenSeeAll(
+                                                        title = effState.title,
+                                                        source = "Albums, singles and EPs",
+                                                        browseId = shelf.more?.browseId,
+                                                        params = shelf.more?.params,
+                                                        kind = "artist",
+                                                    ),
+                                                )
+                                            },
+                                            tone = tone,
+                                            initialIndex = gallery?.initialRecordIndex ?: 0,
+                                            initialTurned = gallery?.initialTurned == true,
+                                            recordLineOverride = gallery?.recordLineOverride,
+                                            recordAllLabelOverride = gallery?.recordAllLabelOverride,
+                                            recordMostPlayedOverride = gallery?.recordMostPlayedOverride,
+                                            recordTrackShares = gallery?.recordTrackShares,
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(sidePad)
+                                    .padding(top = RiffRedesignArtist.colsTop),
+                                verticalArrangement = Arrangement.spacedBy(RiffRedesignArtist.lowerTop),
+                            ) {
+                                if (hasSongs) {
+                                    ArtistTopSongsColumn(
+                                        artistName = effState.title,
+                                        songsShelf = songsShelf,
+                                        topCards = topCards,
+                                        tracks = tracks,
+                                        shares = shares,
+                                        playingId = playingId,
+                                        isPlaying = isPlaying,
+                                        owner = effState.owner,
+                                        dispatch = dispatch,
+                                    )
+                                }
+                                if (hasRecords) {
+                                    ArtistRecordShelf(
+                                        albums = albumShelf,
+                                        singles = singlesShelf,
+                                        details = details,
+                                        owner = effState.owner,
+                                        localTracks = effState.tracks,
+                                        playingId = playingId,
+                                        playing = isPlaying,
+                                        onPlay = { card, at ->
+                                            val songs = recordShelfTracks(card, details.page(card), effState.tracks)
+                                            if (songs.isNotEmpty()) {
+                                                dispatch(DesktopCommand.PlayCollection(songs.map { it.song(effState.owner) }, at ?: 0))
+                                            }
+                                        },
+                                        onOpen = { card ->
+                                            card.browseId?.let { id ->
+                                                dispatch(DesktopCommand.OpenAlbumDetail(id))
+                                            }
+                                        },
+                                        onAll = { shelf ->
+                                            dispatch(
+                                                DesktopCommand.OpenSeeAll(
+                                                    title = effState.title,
+                                                    source = "Albums, singles and EPs",
+                                                    browseId = shelf.more?.browseId,
+                                                    params = shelf.more?.params,
+                                                    kind = "artist",
+                                                ),
+                                            )
+                                        },
+                                        tone = tone,
+                                        initialIndex = gallery?.initialRecordIndex ?: 0,
+                                        initialTurned = gallery?.initialTurned == true,
+                                        recordLineOverride = gallery?.recordLineOverride,
+                                        recordAllLabelOverride = gallery?.recordAllLabelOverride,
+                                        recordMostPlayedOverride = gallery?.recordMostPlayedOverride,
+                                        recordTrackShares = gallery?.recordTrackShares,
+                                    )
                                 }
                             }
                         }
                     }
                 }
-                sections.similar?.let { shelf -> item(key = "artist-similar") {
-                    val keys = remember(shelf.cards) { occurrenceKeys(shelf.cards.map { it.key() }) }
-                    Box(Modifier.padding(artistShelfPadding(lead))) {
-                        RiffShelf(shelf.title, height = RiffHome.tile, endPad = RiffCollection.overPad,
-                            titleStyle = RiffSearch.sectionHeading) {
-                            itemsIndexed(shelf.cards, key = { index, _ -> keys[index] },
-                                contentType = { _, _ -> "artist" }) { _, card ->
-                                ProviderTile(card, false, dispatch, owner = state.owner, size = RiffHome.tile,
-                                    nameSize = RiffHome.tileName)
+
+                // On screen (Videos / Live shows).
+                if (sections.videos != null || sections.live != null) {
+                    item(key = "artist-on-screen") {
+                        ArtistOnScreenSection(
+                            artistName = effState.title,
+                            sections = sections,
+                            wide = wide,
+                            owner = effState.owner,
+                            dispatch = dispatch,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(sidePad)
+                                .padding(top = RiffRedesignArtist.lowerTop),
+                        )
+                    }
+                }
+
+                // Extra YouTube Music shelves (Featured on, playlists, etc.).
+                sections.others.forEachIndexed { idx, shelf ->
+                    if (shelf.cards.isNotEmpty()) {
+                        item(key = "artist-other-$idx") {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(sidePad)
+                                    .padding(top = RiffRedesignArtist.lowerTop),
+                            ) {
+                                ArtistSectionHeader(
+                                    title = shelf.title,
+                                    onSeeAll = shelf.more?.takeUnless { it.browseId.startsWith("UC") }?.let { more ->
+                                        {
+                                            dispatch(
+                                                DesktopCommand.OpenSeeAll(
+                                                    title = shelf.title,
+                                                    source = effState.title,
+                                                    browseId = more.browseId,
+                                                    params = more.params,
+                                                    kind = "albums",
+                                                ),
+                                            )
+                                        }
+                                    },
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignBrowse.coverGap),
+                                ) {
+                                    shelf.cards.forEach { card ->
+                                        ProviderTile(card, false, dispatch, owner = effState.owner, size = RiffRedesignBrowse.cardCompactSize)
+                                    }
+                                }
                             }
                         }
                     }
-                } }
-                if (biography.isNotBlank() || views.isNotBlank()) item(key = "artist-about") {
-                    ArtistBiography(state.title, biography, views, words.padding(top = RiffCollection.overPad))
                 }
-                state.onLoadMore?.let { load ->
-                    item(key = "artist-more") { RiffButton("Load more", load, modifier = words.padding(vertical = RiffCollection.overPad)) }
-                }
-            }
-            ArtistStickyBar(state.title, tone, barHeight, shown, tracks.isNotEmpty(), playing,
-                onPlay = { dispatch(DesktopCommand.PlayCollection(tracks, 0)) })
-        }
-    }
-}
 
-/**
- * The eyebrow, name, subscriber line and buttons over the band's foot (artist markup, changes 1 and 5). A long name
- * takes the smaller title and may wrap to two lines instead of being cut. T6.2 adds the monthly audience bar.
- */
-@Composable
-private fun ArtistHeading(state: CollectionScreenState, tracks: List<SongItem>, cards: List<ProviderHomeCard>,
-    dispatch: HostCommandSink, biography: String, views: String, modifier: Modifier = Modifier,
-    shares: List<Float>?) {
-    val long = state.title.length > RiffCollection.longName
-    val audience = state.subtitle.ifBlank { biography.lineSequence().firstOrNull().orEmpty() }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(RiffCollection.detailGap)) {
-        RiffText("ARTIST", style = RiffHome.eyebrowName, color = RiffColors.white, modifier = Modifier.riseIn(0))
-        RiffText(state.title, style = if (long) RiffPage.collectionTitle else RiffPage.artistName,
-            maxLines = if (long) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.riseIn(0).testTag("artist_name"))
-        if (audience.isNotBlank()) {
-            RiffText(audience, style = RiffText.body.copy(fontSize = RiffCollection.detailSize), color = RiffColors.white,
-                maxLines = 2, modifier = Modifier.riseIn(1).testTag("artist_audience"))
-            val share = remember(audience) { audienceShare(audience) }
-            if (share != null) Box(Modifier.riseIn(1).widthIn(max = RiffCollection.controlsWidth)
-                .height(RiffArtistUi.audienceBar).clip(RoundedCornerShape(RiffArtistUi.audienceBar))
-                .background(RiffColors.white.copy(alpha = RiffOpacity.rim)).testTag("artist_audience_bar")) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(share).background(RiffColors.white.copy(alpha = RiffOpacity.strong)))
-            }
-        }
-        Row(Modifier.riseIn(2).padding(top = RiffSpace.item), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RiffCollection.buttonGap)) {
-            ArtistPlay(tracks, dispatch)
-            ArtistRound("Shuffle", RiffIcons.Shuffle, enabled = tracks.isNotEmpty()) {
-                dispatch(DesktopCommand.PlayCollection(tracks.shuffled(), 0))
-            }
-            ArtistRound("Radio", RiffIcons.Radio, enabled = tracks.any { it.accountVideoId() != null } || cards.any { it.videoId != null }) {
-                (cards.firstNotNullOfOrNull { it.videoId } ?: tracks.firstNotNullOfOrNull { it.accountVideoId() })
-                    ?.let { dispatch(DesktopCommand.BrowseProvider(radioVideoId = it)) }
-            }
-        }
-        if (views.isNotBlank()) RiffText(views, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
-    }
-}
-
-/** H1 (change 1): the collection page's big white Play, its icon and word in the page's colour. */
-@Composable
-private fun ArtistPlay(tracks: List<SongItem>, dispatch: HostCommandSink) {
-    val tint = LocalPageTint.current
-    Box(Modifier.width(RiffCollection.artistPlayWidth).height(RiffCollection.playHeight)
-        .clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white)
-        .riffClickable(focusShape = RoundedCornerShape(RiffRadius.pill), role = Role.Button, label = "Play",
-            enabled = tracks.isNotEmpty(), onClick = { dispatch(DesktopCommand.PlayCollection(tracks, 0)) })
-        .semantics { contentDescription = "Play" }, contentAlignment = Alignment.Center) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RiffIcon(RiffIcons.Play, tint = tint, modifier = Modifier.size(RiffCollection.playGlyph))
-            Spacer(Modifier.width(RiffSpace.item))
-            RiffText("Play", style = RiffText.body.copy(fontSize = RiffCollection.playText, fontWeight = FontWeight.SemiBold),
-                color = tint)
-        }
-    }
-}
-
-/** Shuffle and Radio: round glass buttons the size of the collection page's. */
-@Composable
-private fun ArtistRound(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean = true,
-    onClick: () -> Unit) {
-    val tint = if (enabled) RiffColors.white else RiffColors.muted
-    Box(Modifier.size(RiffCollection.roundButton).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
-        .riffClickable(focusShape = CircleShape, role = Role.Button, label = label, enabled = enabled, hover = HoverKind.None, onClick = onClick)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        RiffIcon(icon, tint = tint, modifier = Modifier.size(RiffSearch.playGlyph))
-    }
-}
-
-/** T6.2: the shrinking sticky bar. The hero name fades out as its title fades in, with no blank gap between them. */
-@Composable
-private fun BoxScope.ArtistStickyBar(name: String, tone: Color, height: Dp, shown: () -> Float,
-    canPlay: Boolean, playing: Boolean, onPlay: () -> Unit) {
-    val alpha = stickyTitleAlpha(shown())
-    Row(Modifier.align(Alignment.TopStart).fillMaxWidth().height(height)
-        .drawBehind {
-            val progress = shown()
-            if (progress > 0f) drawRect(Brush.verticalGradient(0f to tone,
-                .72f to tone.copy(alpha = RiffOpacity.nearOpaque), 1f to Color.Transparent), alpha = progress)
-        }.testTag("artist_bar"), verticalAlignment = Alignment.CenterVertically) {
-        if (alpha > .01f) RiffText(name, style = RiffText.rowTitle, color = RiffColors.white,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = RiffArtistUi.barTitlePad)
-                .graphicsLayer { this.alpha = alpha; translationY = (1f - alpha) * RiffArtistUi.barTitlePad.toPx() }
-                .testTag("artist_bar_title"))
-        else Spacer(Modifier.weight(1f))
-        if (canPlay && alpha > .01f) Box(Modifier.graphicsLayer { this.alpha = alpha }) {
-            ArtistRound(if (playing) "Pause" else "Play", if (playing) RiffIcons.Pause else RiffIcons.Play,
-                onClick = onPlay)
-        }
-        Spacer(Modifier.width(RiffCollection.overPad))
-    }
-}
-
-/**
- * T6.2: Top songs as two columns on a wide window, one down a narrow one. A row carries the song's cover blurred into
- * the page, a bar as long as its share of the artist's plays, the "Most played" badge on the first, and a live
- * equalizer over the cover while it plays.
- */
-@Composable
-private fun ArtistTopSongs(cards: List<ProviderHomeCard>, tracks: List<SongItem>, shares: List<Float>?,
-    playingId: String?, playing: Boolean, owner: String, columns: Int, onPlay: (Int) -> Unit, modifier: Modifier) {
-    val count = if (cards.isNotEmpty()) cards.size.coerceAtMost(ARTIST_TOP_SONGS) else tracks.size.coerceAtMost(ARTIST_TOP_SONGS)
-    if (count == 0) return
-    val perColumn = (count + columns - 1) / columns
-    // Down the first column, then the next, as YouTube Music numbers them; each visual row carries its two songs,
-    // so the desktop's long-standing two-column Top songs reading is kept.
-    val byRow = (0 until perColumn).map { row ->
-        (0 until columns).mapNotNull { column -> (column * perColumn + row).takeIf { it < count } }
-    }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-        byRow.forEach { row ->
-            Row(Modifier.fillMaxWidth().testTag("artist_top_row"),
-                horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-                row.forEach { index ->
-                    Box(Modifier.weight(1f)) {
-                        if (cards.isNotEmpty()) {
-                            val card = cards[index]
-                            val song = card.song(owner)
-                            ArtistSongRow(card = card, song = song, index = index,
-                                share = shares?.getOrNull(index).takeIf { index < ARTIST_PLAY_BARS },
-                                current = playing && playingId != null && card.videoId == playingId,
-                                playing = playing, mostPlayed = index == 0 && shares?.getOrNull(0) == 1f,
-                                onClick = { onPlay(index) })
+                // Fans also like beside About.
+                val similar = sections.similar?.takeIf { it.cards.isNotEmpty() }
+                val hasAbout = effBio.isNotBlank() || effViews.isNotBlank()
+                if (similar != null || hasAbout) {
+                    item(key = "artist-fans-about") {
+                        if (wide && similar != null && hasAbout) {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(sidePad)
+                                    .padding(top = RiffRedesignArtist.lowerTop),
+                                horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.colsGap),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Box(Modifier.width(RiffRedesignArtist.leftColWidth)) {
+                                    ArtistFansSection(similar, effState.owner, dispatch)
+                                }
+                                Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                                    ArtistAboutSection(effState.title, effBio, effViews)
+                                }
+                            }
                         } else {
-                            val song = tracks[index]
-                            ArtistSongRow(card = null, song = song, index = index, share = null,
-                                current = playing && song.id.removePrefix("youtube:") == playingId,
-                                playing = playing, mostPlayed = false, onClick = { onPlay(index) })
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(sidePad)
+                                    .padding(top = RiffRedesignArtist.lowerTop),
+                                verticalArrangement = Arrangement.spacedBy(RiffRedesignArtist.lowerTop),
+                            ) {
+                                if (similar != null) ArtistFansSection(similar, effState.owner, dispatch)
+                                if (hasAbout) ArtistAboutSection(effState.title, effBio, effViews)
+                            }
                         }
                     }
                 }
-                repeat(columns - row.size) { Box(Modifier.weight(1f)) {} }
+
+                effState.onLoadMore?.let { load ->
+                    item(key = "artist-load-more") {
+                        Box(Modifier.then(sidePad).padding(top = RiffRedesignArtist.lowerTop)) {
+                            RiffButton("Load more", load)
+                        }
+                    }
+                }
+            }
+
+            ArtistStickyBar(
+                name = effState.title,
+                tone = tone,
+                shown = stickyShown,
+                canPlay = tracks.isNotEmpty(),
+                playing = isPlaying,
+                onPlay = { dispatch(DesktopCommand.PlayCollection(tracks, 0)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArtistRedesignHero(
+    state: CollectionScreenState,
+    photo: SongItem?,
+    tone: Color,
+    lead: Dp,
+    heroHeight: Dp,
+    tracks: List<SongItem>,
+    cards: List<ProviderHomeCard>,
+    showSilhouette: Boolean,
+    dispatch: HostCommandSink,
+) {
+    val longName = state.title.length > RiffCollection.longName
+    val canRadio = tracks.any { it.accountVideoId() != null } || cards.any { it.videoId != null }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(heroHeight)
+            .clip(RoundedCornerShape(RiffDesktop.zero))
+            .testTag("artist_photo"),
+    ) {
+        if (photo != null) {
+            Box(Modifier.fillMaxSize().trackArtwork(photo, requestPixels = 2048))
+        } else {
+            Box(Modifier.fillMaxSize().background(tone))
+        }
+        if (showSilhouette) {
+            ArtistHeroSilhouette(Modifier.fillMaxSize())
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        RiffOpacity.transparent to Color.Black.copy(alpha = RiffRedesignArtist.heroShadeTopAlpha),
+                        RiffRedesignArtist.heroShadeMidStop to Color.Transparent,
+                        RiffRedesignArtist.heroShadeToneStop to tone.copy(alpha = RiffRedesignArtist.heroShadeToneAlpha),
+                        RiffOpacity.opaque to tone,
+                    ),
+                ),
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = lead, end = RiffRedesignShell.edge, bottom = RiffRedesignArtist.heroBottomPad),
+        ) {
+            Box(
+                Modifier.height(if (longName) RiffRedesignArtist.heroTitleCompactHeight else RiffRedesignArtist.heroTitleHeight),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                RiffText(
+                    text = state.title,
+                    style = if (longName) RiffRedesignArtist.heroNameLongStyle else RiffRedesignArtist.heroNameStyle,
+                    color = RiffColors.white,
+                    tracked = false,
+                    isPageTitle = true,
+                    maxLines = if (longName) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.wrapContentHeight(unbounded = true).pageTitleFocus().testTag("artist_name"),
+                )
+            }
+            if (state.subtitle.isNotBlank()) {
+                Spacer(Modifier.height(RiffRedesignArtist.heroAudienceTop))
+                RiffText(
+                    text = state.subtitle,
+                    style = RiffRedesignArtist.audienceStyle,
+                    color = RiffColors.white,
+                    tracked = false,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("artist_audience"),
+                )
+            }
+            Spacer(Modifier.height(RiffRedesignArtist.heroActsTop))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.heroActsGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ArtistActionPill(
+                    label = "Play",
+                    icon = RiffIcons.Play,
+                    light = true,
+                    tone = tone,
+                    enabled = tracks.isNotEmpty(),
+                    onClick = { dispatch(DesktopCommand.PlayCollection(tracks, 0)) },
+                )
+                ArtistRoundAction(
+                    label = "Shuffle",
+                    icon = RiffIcons.Shuffle,
+                    light = false,
+                    tone = tone,
+                    enabled = tracks.isNotEmpty(),
+                    onClick = { dispatch(DesktopCommand.PlayCollection(tracks.shuffled(), 0)) },
+                )
+                ArtistActionPill(
+                    label = "Radio",
+                    icon = RiffIcons.RadioWaves,
+                    light = false,
+                    tone = tone,
+                    enabled = canRadio,
+                    onClick = {
+                        (cards.firstNotNullOfOrNull { it.videoId } ?: tracks.firstNotNullOfOrNull { it.accountVideoId() })
+                            ?.let { dispatch(DesktopCommand.BrowseProvider(radioVideoId = it)) }
+                    },
+                )
             }
         }
     }
 }
 
-/**
- * One of an artist's top songs on its own cover's colours: a blurred cover behind, a lighter vertical-gradient bar as
- * long as its plays beside the most played, the "Most played" badge, and a live equalizer while it plays. A click plays
- * Top songs from this row, as on the phone.
- */
 @Composable
-private fun ArtistSongRow(card: ProviderHomeCard?, song: SongItem, index: Int, share: Float?, current: Boolean,
-    playing: Boolean, mostPlayed: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val motion = LocalMotionPolicy.current
-    var grown by remember { mutableStateOf(motion.reduced) }
-    LaunchedEffect(Unit) { grown = true }
-    val length by animateFloatAsState(if (grown) share ?: 0f else 0f,
-        GlassMotion.timed(GlassMotion.artworkMs, motion), label = "plays")
-    val cover by rememberArtworkColour(song)
-    val barColors = remember(cover) { artistSongBarColors(cover) }
-    val rowBg = remember(cover) { coverTint(cover) }
-    val host = LocalDesktopHost.current
-    var menu by remember { mutableStateOf(false) }
-    var menuButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    val surface = Modifier.fillMaxWidth().heightIn(min = RiffSpace.listRow).clip(RoundedCornerShape(RiffArtistUi.recordSongArt))
-        .background(RiffColors.white.copy(alpha = RiffOpacity.surface))
-        .drawBehind {
-            drawRoundRect(brush = Brush.verticalGradient(listOf(rowBg.copy(alpha = ARTIST_ROW_TINT_TOP),
-                rowBg.copy(alpha = ARTIST_ROW_TINT_BOTTOM))),
-                cornerRadius = CornerRadius(RiffArtistUi.recordSongArt.toPx()))
-            if (share != null) {
-                val from = RiffArtistUi.recordSongArt.toPx()
-                val width = artistSongBarWidth(size.width, from, length)
-                if (width > 0f) drawRoundRect(brush = Brush.verticalGradient(barColors), topLeft = Offset(from, 0f),
-                    size = Size(width, size.height), cornerRadius = CornerRadius(RiffArtistUi.recordSongArt.toPx()))
-            }
-        }.testTag("artist_song_$index")
-    RiffSongContextMenu(song) {
-        Box(modifier) {
-            Box(surface.riffClickable(label = song.title, onClick = onClick)) {
-                Box(Modifier.matchParentSize().clip(RoundedCornerShape(RiffArtistUi.recordSongArt))
-                    .graphicsLayer { alpha = RiffOpacity.border; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                    .blur(RiffHome.tileGap)) {
-                    Box(Modifier.matchParentSize().background(rowBg).trackArtwork(song, requestPixels = 128))
-                }
-                Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.listRow), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(RiffSpace.listRow), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(RiffCollection.artwork).clip(RoundedCornerShape(RiffRadius.artwork))
-                            .trackArtwork(song, requestPixels = 96))
-                        if (current) Box(Modifier.size(RiffCollection.artwork).clip(RoundedCornerShape(RiffRadius.artwork))
-                            .background(Color.Black.copy(alpha = RiffOpacity.half)), contentAlignment = Alignment.Center) {
-                            LiveEqualizer(playing)
-                        }
-                    }
-                    Column(Modifier.weight(1f).padding(horizontal = RiffSpace.rowGap, vertical = RiffSpace.item)) {
-                        RiffText(song.title, color = if (current) LocalAccent.current else RiffColors.white,
-                            style = RiffText.rowTitle, maxLines = 1)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.chipGap)) {
-                            if (card?.facts?.explicit == true) ArtistExplicitMark()
-                            RiffText(song.album.ifBlank { song.artist }, color = RiffColors.muted,
-                                style = RiffText.subtitle, maxLines = 1)
-                        }
-                    }
-                    val facts = card?.facts
-                    if (facts?.count != null) {
-                        val count = facts.count
-                        val known = facts.number != null
-                        Column(Modifier.padding(end = RiffSpace.block), horizontalAlignment = Alignment.End) {
-                            RiffText(if (known) facts.short ?: count else count, color = RiffColors.white,
-                                style = if (known) RiffText.rowTitle else RiffText.subtitle)
-                            if (mostPlayed) RiffText("Most played", style = RiffText.subtitle, color = RiffColors.muted)
-                            else if (known) RiffText("plays", style = RiffText.subtitle, color = RiffColors.muted)
-                        }
-                    }
-                    Box(Modifier.size(RiffDesktop.iconTarget).onGloballyPositioned { menuButton = it.boundsInWindow() }
-                        .clip(CircleShape).riffClickable(focusShape = CircleShape, role = Role.Button,
-                            label = "More for ${song.title}", hover = HoverKind.None) { if (host != null) menu = true }
-                        .semantics { contentDescription = "More for ${song.title}" }, contentAlignment = Alignment.Center) {
-                        RiffIcon(RiffIcons.More, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.playGlyph))
-                    }
-                }
-            }
-        }
-        if (menu && host != null) {
-            val snapshot = host.snapshot
-            val actions = songActions(song, ActionContext(host::dispatch, neverPlay = snapshot.neverPlayEntries,
-                accountToken = snapshot.accountToken, accountConnected = canLikeOnAccount(song, snapshot),
-                accountLiked = snapshot.accountLikes[song.accountVideoId()],
-                saved = if (snapshot.currentTrack.id == song.id) snapshot.isCurrentTrackSaved else null))
-            if (actions.isNotEmpty()) RiffMenuPopup(actions, buttonAnchor = menuButton, expanded = true, onDismiss = { menu = false })
-        }
-    }
-}
-
-/** An "E" in a small box, as YouTube marks a song with explicit words; read out as a word. */
-@Composable
-private fun ArtistExplicitMark() {
-    RiffText("E", color = RiffColors.white, style = RiffText.subtitle,
-        modifier = Modifier.clip(RoundedCornerShape(RiffSpace.tight))
-            .background(RiffColors.white.copy(alpha = RiffOpacity.strong))
-            .padding(horizontal = RiffSpace.tight)
-            .semantics { contentDescription = "Explicit" })
-}
-
-/** T6.2: a small live equalizer over the playing cover, built from the player's own equalizer bars. */
-@Composable
-private fun LiveEqualizer(playing: Boolean) {
-    val motion = LocalMotionPolicy.current
-    val heights = if (motion.reduced || !playing) listOf(.45f, .7f, .55f) else {
-        val transition = rememberInfiniteTransition(label = "artist equalizer")
-        listOf(
-            transition.animateFloat(.25f, .95f, infiniteRepeatable(tween(620, easing = LinearEasing)), label = "bar 0").value, // motion: loop
-            transition.animateFloat(.85f, .3f, infiniteRepeatable(tween(740, easing = LinearEasing)), label = "bar 1").value, // motion: loop
-            transition.animateFloat(.35f, .8f, infiniteRepeatable(tween(560, easing = LinearEasing)), label = "bar 2").value, // motion: loop
+private fun ArtistHeroSilhouette(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val cx = size.width * 0.66f
+        val baseY = size.height + 40f
+        drawOval(
+            color = RiffRedesignArtist.silhouetteHeadColor,
+            topLeft = Offset(cx - 104f, baseY - 524f),
+            size = Size(208f, 248f),
+        )
+        drawOval(
+            color = RiffRedesignArtist.silhouetteBodyColor,
+            topLeft = Offset(cx - 260f, baseY - 256f),
+            size = Size(520f, 380f),
         )
     }
-    Canvas(Modifier.size(RiffCollection.mark)) {
-        val bar = size.width / 5f
-        heights.forEachIndexed { index, height ->
-            val left = index * bar * 1.7f
-            drawRoundRect(RiffColors.white, topLeft = Offset(left, size.height * (1f - height)),
-                size = Size(bar, size.height * height), cornerRadius = CornerRadius(bar / 2))
+}
+
+@Composable
+private fun ArtistActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    light: Boolean,
+    tone: Color,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(RiffRedesignArtist.pillCorner)
+    val bg = if (light) RiffColors.white else Color.Black.copy(alpha = RiffRedesignArtist.darkBtnBgAlpha)
+    val fg = if (light) tone else RiffColors.white
+    Row(
+        Modifier
+            .height(RiffRedesignArtist.pillHeight)
+            .clip(shape)
+            .background(bg, shape)
+            .then(
+                if (!light) Modifier.border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignArtist.darkBtnRimAlpha), shape)
+                else Modifier,
+            )
+            .riffClickable(focusShape = shape, role = Role.Button, label = label, enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(start = RiffRedesignArtist.pillStartPad, end = RiffRedesignArtist.pillEndPad),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.pillGap),
+    ) {
+        RiffIcon(icon, tint = fg, modifier = Modifier.size(RiffRedesignArtist.pillIcon))
+        RiffText(label, style = RiffRedesignArtist.actionLabelStyle, color = fg, tracked = false, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ArtistRoundAction(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    light: Boolean,
+    tone: Color,
+    enabled: Boolean = true,
+    size: Dp = RiffRedesignArtist.roundSize,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val bg = if (light) RiffColors.white else Color.Black.copy(alpha = RiffRedesignArtist.darkBtnBgAlpha)
+    val fg = if (light) tone else RiffColors.white
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(bg, CircleShape)
+            .then(
+                if (!light) Modifier.border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignArtist.darkBtnRimAlpha), CircleShape)
+                else Modifier,
+            )
+            .riffClickable(focusShape = CircleShape, role = Role.Button, label = label, enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        RiffIcon(icon, tint = fg, modifier = Modifier.size(RiffRedesignArtist.pillIcon))
+    }
+}
+
+@Composable
+private fun ArtistSectionHeader(
+    title: String,
+    onSeeAll: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(RiffRedesignArtist.sectionHeadHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        RiffText(
+            text = title,
+            style = RiffRedesignArtist.sectionHeadStyle,
+            color = RiffColors.white,
+            tracked = false,
+            isHeading = true,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (onSeeAll != null) {
+            Box(
+                Modifier
+                    .clickable(role = Role.Button, onClickLabel = "See all $title", onClick = onSeeAll)
+                    .testTag("artist_see_all:$title"),
+            ) {
+                RiffText(
+                    text = "See all",
+                    style = RiffRedesignArtist.seeAllStyle,
+                    color = RiffColors.white.copy(alpha = RiffRedesignArtist.seeAllAlpha),
+                    tracked = false,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistTopSongsColumn(
+    artistName: String,
+    songsShelf: ProviderHomeSection?,
+    topCards: List<ProviderHomeCard>,
+    tracks: List<SongItem>,
+    shares: List<Float>?,
+    playingId: String?,
+    isPlaying: Boolean,
+    owner: String,
+    dispatch: HostCommandSink,
+) {
+    val shownCount = if (topCards.isNotEmpty()) topCards.size.coerceAtMost(ARTIST_PLAY_BARS) else tracks.size.coerceAtMost(ARTIST_PLAY_BARS)
+    val allPlayable = remember(topCards, tracks, owner) {
+        if (topCards.isNotEmpty()) topCards.map { it.song(owner) } else tracks
+    }
+    Column(Modifier.fillMaxWidth()) {
+        ArtistSectionHeader(
+            title = "Top songs",
+            onSeeAll = if (songsShelf?.more != null || allPlayable.size > ARTIST_PLAY_BARS) {
+                {
+                    dispatch(
+                        DesktopCommand.OpenSeeAll(
+                            title = "Top songs",
+                            source = artistName,
+                            browseId = songsShelf?.more?.browseId,
+                            params = songsShelf?.more?.params,
+                            kind = "songs",
+                        ),
+                    )
+                }
+            } else null,
+        )
+        Column(
+            Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(RiffRedesignArtist.songRowGap),
+        ) {
+            repeat(shownCount) { index ->
+                val card = topCards.getOrNull(index)
+                val song = card?.song(owner) ?: tracks[index]
+                val share = shares?.getOrNull(index)
+                val isCurrent = isPlaying && playingId != null &&
+                    (card?.videoId == playingId || song.id.removePrefix("youtube:") == playingId)
+                val mostPlayed = share != null && share >= 0.999f
+                ArtistTopSongRow(
+                    card = card,
+                    song = song,
+                    index = index,
+                    share = share,
+                    current = isCurrent,
+                    mostPlayed = mostPlayed,
+                    onClick = { dispatch(DesktopCommand.PlayCollection(allPlayable, index)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistTopSongRow(
+    card: ProviderHomeCard?,
+    song: SongItem,
+    index: Int,
+    share: Float?,
+    current: Boolean,
+    mostPlayed: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = LocalAccent.current
+    val cover by rememberArtworkColour(song)
+    val rowBg = remember(cover) { coverTint(cover) }
+    val barColors = remember(cover) {
+        val bright = lerp(cover, RiffColors.white, RiffRedesignArtist.songBarBrightMix)
+        listOf(
+            bright.copy(alpha = RiffRedesignArtist.songBarTopAlpha),
+            rowBg.copy(alpha = RiffRedesignArtist.songBarBottomAlpha),
+        )
+    }
+    val shape = RoundedCornerShape(RiffRedesignArtist.songRowCorner)
+    val facts = card?.facts
+    val countText = facts?.short ?: facts?.count
+
+    RiffSongContextMenu(song) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(RiffRedesignArtist.songRowHeight)
+                .clip(shape)
+                .background(RiffColors.white.copy(alpha = RiffRedesignArtist.songBaseAlpha), shape)
+                .drawBehind {
+                    val corner = CornerRadius(RiffRedesignArtist.songRowCorner.toPx())
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                rowBg.copy(alpha = RiffRedesignArtist.songTintTopAlpha),
+                                rowBg.copy(alpha = RiffRedesignArtist.songTintBottomAlpha),
+                            ),
+                        ),
+                        cornerRadius = corner,
+                    )
+                    if (share != null) {
+                        val startX = RiffRedesignArtist.songBarStart.toPx()
+                        val w = artistSongBarWidth(size.width, startX, share)
+                        if (w > 0f) {
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(barColors),
+                                topLeft = Offset(startX, RiffOpacity.transparent),
+                                size = Size(w, size.height),
+                                cornerRadius = corner,
+                            )
+                        }
+                    }
+                }
+                .riffClickable(focusShape = shape, role = Role.Button, label = song.title, onClick = onClick)
+                .testTag("artist_song_$index"),
+        ) {
+            Row(
+                Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(RiffRedesignArtist.songRowHeight)
+                        .clip(shape)
+                        .background(RiffPageColour.slot),
+                ) {
+                    Box(Modifier.fillMaxSize().trackArtwork(song, requestPixels = 160))
+                    if (current) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = RiffRedesignArtist.songEqScrimAlpha)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.songEqBarGap),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val eqShape = RoundedCornerShape(RiffRedesignArtist.songEqBarCorner)
+                                Box(Modifier.size(RiffRedesignArtist.songEqBarWidth, RiffRedesignArtist.songEqBar1).background(accent, eqShape))
+                                Box(Modifier.size(RiffRedesignArtist.songEqBarWidth, RiffRedesignArtist.songEqBar2).background(accent, eqShape))
+                                Box(Modifier.size(RiffRedesignArtist.songEqBarWidth, RiffRedesignArtist.songEqBar3).background(accent, eqShape))
+                            }
+                        }
+                    }
+                }
+                Column(
+                    Modifier
+                        .weight(RiffRedesignShell.fullFraction)
+                        .padding(horizontal = RiffRedesignArtist.songTextPadX),
+                ) {
+                    RiffText(
+                        text = song.title,
+                        style = RiffRedesignArtist.songTitleStyle,
+                        color = RiffColors.white,
+                        tracked = false,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.songSubGap),
+                    ) {
+                        if (facts?.explicit == true) {
+                            Box(
+                                Modifier
+                                    .size(RiffRedesignArtist.explicitSize)
+                                    .clip(RoundedCornerShape(RiffRedesignArtist.explicitCorner))
+                                    .background(RiffColors.white.copy(alpha = RiffRedesignArtist.explicitBgAlpha))
+                                    .semantics { contentDescription = "Explicit" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                RiffText("E", style = RiffRedesignArtist.explicitStyle, color = Color.Black, tracked = false, maxLines = 1)
+                            }
+                        }
+                        RiffText(
+                            text = song.album.ifBlank { song.artist },
+                            style = RiffRedesignArtist.songSubStyle,
+                            color = RiffColors.white.copy(alpha = RiffRedesignArtist.songSubAlpha),
+                            tracked = false,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (!countText.isNullOrBlank()) {
+                    Column(
+                        Modifier.padding(end = RiffRedesignArtist.songCountPadEnd),
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        RiffText(
+                            text = countText,
+                            style = RiffRedesignArtist.songCountStyle,
+                            color = RiffColors.white,
+                            tracked = false,
+                            maxLines = 1,
+                        )
+                        RiffText(
+                            text = if (mostPlayed) "Most played" else "plays",
+                            style = RiffRedesignArtist.songPlaysLabelStyle,
+                            color = RiffColors.white.copy(alpha = RiffRedesignArtist.songPlaysLabelAlpha),
+                            tracked = false,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 /**
- * T6.2: the interactive Record Shelf. Albums and singles are two sides of one shelf; the cover peeks a spinning disc
- * under the pointer and a click flips the record to as many as eight songs, their plays and lengths, and "All N songs".
+ * Interactive 3D vinyl Record Shelf (`08-artist.html .stage`, `.rec`, `.disc`, `.back2`):
+ * Albums and Singles & EPs toggle; front sleeve with peeking vinyl disc and side sleeves angled away;
+ * drag or Left/Right arrow keys move the shelf; clicking the front sleeve or Songs button turns it over
+ * to its first 8 songs with play bars, "Most played: …", close, and "All N songs".
  */
 @Composable
-internal fun ArtistRecordShelf(albums: ProviderHomeSection?, singles: ProviderHomeSection?, details: RecordDetails?,
-    owner: String, localTracks: List<SongItem>, playingId: String?, playing: Boolean,
-    onPlay: (ProviderHomeCard, Int?) -> Unit, onOpen: (ProviderHomeCard) -> Unit,
-    onAll: (ProviderHomeSection) -> Unit = {}, modifier: Modifier = Modifier) {
+internal fun ArtistRecordShelf(
+    albums: ProviderHomeSection?,
+    singles: ProviderHomeSection?,
+    details: RecordDetails?,
+    owner: String,
+    localTracks: List<SongItem>,
+    playingId: String?,
+    playing: Boolean,
+    onPlay: (ProviderHomeCard, Int?) -> Unit,
+    onOpen: (ProviderHomeCard) -> Unit,
+    onAll: (ProviderHomeSection) -> Unit = {},
+    modifier: Modifier = Modifier,
+    tone: Color = RiffRedesignArtist.defaultTone,
+    initialIndex: Int = 0,
+    initialTurned: Boolean = false,
+    recordLineOverride: String? = null,
+    recordAllLabelOverride: String? = null,
+    recordMostPlayedOverride: String? = null,
+    recordTrackShares: List<Float>? = null,
+) {
     val both = albums != null && singles != null
-    var singlesShown by remember { mutableStateOf(albums == null) }
+    var singlesShown by remember(albums, singles) { mutableStateOf(albums == null) }
     val shelf = (if (singlesShown) singles else albums) ?: albums ?: singles ?: return
+    val cards = shelf.cards
+    if (cards.isEmpty()) return
+
+    var activeIndex by remember(shelf, initialIndex) {
+        mutableIntStateOf(initialIndex.coerceIn(0, cards.lastIndex))
+    }
+    var turned by remember(shelf, initialTurned) { mutableStateOf(initialTurned) }
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+
+    val activeCard = cards[activeIndex.coerceIn(0, cards.lastIndex)]
+    val page = details?.page(activeCard)
+    LaunchedEffect(turned, activeCard.key()) {
+        if (turned && page == null && activeCard.browseId != null) details?.want(activeCard)
+    }
+    val songs = remember(activeCard, page, localTracks) { recordShelfTracks(activeCard, page, localTracks) }
+    val allLabel = recordAllLabelOverride ?: recordAllSongsLabel(activeCard, page) ?: "All ${songs.size} songs"
+    val activeSongItem = remember(activeCard, owner) { activeCard.song(owner) }
+    val frontColor by rememberArtworkColour(activeSongItem)
+    val infoLine = recordLineOverride ?: recordLine(activeCard, page)
+    val density = LocalDensity.current
+
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(end = RiffCollection.overPad), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            RiffText(if (both) "Records" else shelf.title, style = RiffSearch.sectionHeading,
-                modifier = Modifier.weight(1f))
-            if (both) {
-                RiffChip("Albums", !singlesShown, onClick = { singlesShown = false })
-                RiffChip("Singles & EPs", singlesShown, onClick = { singlesShown = true })
-            }
-            shelf.more?.let { more -> RiffMorePill(shelf.title) { onAll(shelf) } }
-        }
-        Spacer(Modifier.height(RiffSpace.item))
-        val keys = remember(shelf.cards) { occurrenceKeys(shelf.cards.map { it.key() }) }
-        RiffLazyRow(Modifier.fillMaxWidth().height(RiffArtistUi.recordBackHeight),
-            horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-            itemsIndexed(shelf.cards, key = { index, _ -> keys[index] }) { index, card ->
-                key(card.key()) {
-                    RecordShelfCard(card = card, details = details, owner = owner, localTracks = localTracks,
-                        playingId = playingId, playing = playing, onPlay = { at -> onPlay(card, at) },
-                        onOpen = { onOpen(card) })
+        ArtistSectionHeader(
+            title = if (both) "Records" else shelf.title,
+            onSeeAll = if (shelf.more != null || cards.size > 1) {
+                { onAll(shelf) }
+            } else null,
+        )
+        if (both) {
+            Row(
+                Modifier.padding(top = RiffRedesignArtist.chipsTop),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.chipsGap),
+            ) {
+                ArtistChip("Albums", !singlesShown) {
+                    singlesShown = false
+                    turned = false
                 }
+                ArtistChip("Singles & EPs", singlesShown) {
+                    singlesShown = true
+                    turned = false
+                }
+            }
+        }
+
+        // 3D Stage (.stage) + optional turned-over overlay (.back2).
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = RiffRedesignArtist.stageTop)
+                .height(RiffRedesignArtist.stageHeight)
+                .focusable()
+                .onKeyEvent { ev ->
+                    if (ev.type == KeyEventType.KeyDown) {
+                        when (ev.key) {
+                            Key.DirectionLeft -> {
+                                if (activeIndex > 0) { activeIndex--; turned = false }
+                                true
+                            }
+                            Key.DirectionRight -> {
+                                if (activeIndex < cards.lastIndex) { activeIndex++; turned = false }
+                                true
+                            }
+                            Key.Escape -> {
+                                if (turned) { turned = false; true } else false
+                            }
+                            else -> false
+                        }
+                    } else false
+                }
+                .pointerInput(cards.size) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = { dragAccum = 0f },
+                        onHorizontalDrag = { _, delta ->
+                            dragAccum += delta
+                            val step = 90f
+                            if (dragAccum <= -step && activeIndex < cards.lastIndex) {
+                                activeIndex++
+                                turned = false
+                                dragAccum = 0f
+                            } else if (dragAccum >= step && activeIndex > 0) {
+                                activeIndex--
+                                turned = false
+                                dragAccum = 0f
+                            }
+                        },
+                    )
+                },
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            // Soft colour wash behind front sleeve.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(frontColor.copy(alpha = RiffRedesignArtist.washAlpha), Color.Transparent),
+                                center = Offset(size.width / 2f, size.height * 0.56f),
+                                radius = size.height * 0.95f,
+                            ),
+                        )
+                    },
+            )
+
+            // Side records angled away (hidden while front record is turned over).
+            if (!turned) {
+                cards.forEachIndexed { idx, card ->
+                    val d = idx - activeIndex
+                    if (d != 0 && abs(d) <= 3) {
+                        val k = d.coerceIn(-1, 1)
+                        val tx = k * RiffRedesignArtist.sleeveStepNear + (d - k) * RiffRedesignArtist.sleeveStepFar
+                        val scale = 1f - min(abs(d), 3) * RiffRedesignArtist.sleeveScaleStep
+                        val dimAlpha = (abs(d) * RiffRedesignArtist.sleeveDimStep).coerceAtMost(RiffRedesignArtist.sleeveMaxDimAlpha)
+                        val shape = RoundedCornerShape(RiffRedesignArtist.sleeveCorner)
+                        val sideSong = remember(card, owner) { card.song(owner) }
+                        Box(
+                            Modifier
+                                .zIndex((10 - abs(d)).toFloat())
+                                .padding(top = RiffRedesignArtist.sleeveTop)
+                                .size(RiffRedesignArtist.sleeveSize)
+                                .graphicsLayer {
+                                    translationX = tx * density.density
+                                    rotationY = -k * RiffRedesignArtist.sleeveRotateDeg
+                                    scaleX = scale
+                                    scaleY = scale
+                                    cameraDistance = RiffRedesignArtist.sleeveCameraDistance * density.density
+                                }
+                                .shadow(RiffRedesignArtist.sleeveShadow, shape)
+                                .clip(shape)
+                                .background(RiffPageColour.slot)
+                                .riffClickable(focusShape = shape, role = Role.Button, label = card.title) {
+                                    activeIndex = idx
+                                },
+                        ) {
+                            Box(Modifier.fillMaxSize().trackArtwork(sideSong, requestPixels = 384))
+                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimAlpha)))
+                        }
+                    }
+                }
+
+                // Peeking grooved vinyl disc above the front sleeve.
+                ArtistVinylDisc(
+                    coverTrack = activeSongItem,
+                    modifier = Modifier
+                        .zIndex(19f)
+                        .padding(top = RiffRedesignArtist.discTop),
+                )
+
+                // Front record sleeve (.rec).
+                val sleeveShape = RoundedCornerShape(RiffRedesignArtist.sleeveCorner)
+                Box(
+                    Modifier
+                        .zIndex(20f)
+                        .padding(top = RiffRedesignArtist.sleeveTop)
+                        .size(RiffRedesignArtist.sleeveSize)
+                        .shadow(RiffRedesignArtist.sleeveShadow, sleeveShape)
+                        .clip(sleeveShape)
+                        .background(RiffPageColour.slot)
+                        .riffClickable(focusShape = sleeveShape, role = Role.Button, label = activeCard.title) {
+                            turned = true
+                        }
+                        .testTag("record_card:${activeCard.title}"),
+                ) {
+                    Box(Modifier.fillMaxSize().trackArtwork(activeSongItem, requestPixels = 512))
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    0f to RiffColors.white.copy(alpha = RiffRedesignArtist.sleeveHighlightAlpha),
+                                    0.03f to Color.Transparent,
+                                    0.92f to Color.Transparent,
+                                    1f to Color.Black.copy(alpha = RiffRedesignArtist.sleeveShadeAlpha),
+                                ),
+                            ),
+                    )
+                }
+            }
+
+            // Turned-over record panel (.back2).
+            if (turned) {
+                ArtistRecordTurnedPanel(
+                    card = activeCard,
+                    coverTrack = activeSongItem,
+                    songs = songs,
+                    shares = recordTrackShares ?: playShares(songs),
+                    mostPlayedTitle = recordMostPlayedOverride ?: songs.maxByOrNull { it.facts?.number ?: 0L }?.takeIf { (it.facts?.number ?: 0L) > 0L }?.title,
+                    allLabel = allLabel,
+                    playingId = playingId,
+                    onPlaySong = { idx -> onPlay(activeCard, idx) },
+                    onOpenAll = { onOpen(activeCard) },
+                    onClose = { turned = false },
+                    modifier = Modifier
+                        .zIndex(30f)
+                        .offset(y = RiffRedesignArtist.turnedTopOffset),
+                )
+            }
+        }
+
+        // Info row below stage (.info).
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = RiffRedesignArtist.recordInfoTop),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.recordInfoGap),
+        ) {
+            Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                RiffText(
+                    text = activeCard.title,
+                    style = RiffRedesignArtist.recordTitleStyle,
+                    color = RiffColors.white,
+                    tracked = false,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (infoLine.isNotBlank()) {
+                    Spacer(Modifier.height(RiffRedesignArtist.recordSubTop))
+                    RiffText(
+                        text = infoLine,
+                        style = RiffRedesignArtist.recordSubStyle,
+                        color = RiffColors.white.copy(alpha = RiffRedesignArtist.recordSubAlpha),
+                        tracked = false,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            ArtistRoundAction(
+                label = if (turned) "Close songs" else "Songs",
+                icon = if (turned) RiffIcons.Close else RiffIcons.Queue,
+                light = false,
+                tone = tone,
+                onClick = { turned = !turned },
+            )
+            ArtistRoundAction(
+                label = "Play ${activeCard.title}",
+                icon = RiffIcons.Play,
+                light = true,
+                tone = tone,
+                onClick = { onPlay(activeCard, 0) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArtistVinylDisc(
+    coverTrack: SongItem,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .size(RiffRedesignArtist.discSize)
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f
+            drawCircle(color = RiffRedesignArtist.vinylGrooveDark, radius = r)
+            var groove = r - 4f
+            while (groove > r * 0.36f) {
+                drawCircle(color = RiffRedesignArtist.vinylGrooveLight, radius = groove, style = Stroke(width = 1.5f))
+                groove -= 4f
+            }
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    0f to Color.Transparent,
+                    0.12f to RiffColors.white.copy(alpha = RiffRedesignArtist.vinylShineAlpha),
+                    0.22f to Color.Transparent,
+                    0.62f to RiffColors.white.copy(alpha = RiffRedesignArtist.vinylShineSecondAlpha),
+                    0.72f to Color.Transparent,
+                    1f to Color.Transparent,
+                ),
+                radius = r,
+            )
+        }
+        Box(
+            Modifier
+                .size(RiffRedesignArtist.discLabelSize)
+                .clip(CircleShape)
+                .background(RiffPageColour.slot),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.fillMaxSize().trackArtwork(coverTrack, requestPixels = 160))
+            Box(
+                Modifier
+                    .size(RiffRedesignArtist.discHoleSize)
+                    .clip(CircleShape)
+                    .background(RiffRedesignArtist.vinylHoleColor),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArtistRecordTurnedPanel(
+    card: ProviderHomeCard,
+    coverTrack: SongItem,
+    songs: List<ProviderHomeCard>,
+    shares: List<Float>?,
+    mostPlayedTitle: String?,
+    allLabel: String,
+    playingId: String?,
+    onPlaySong: (Int) -> Unit,
+    onOpenAll: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = LocalAccent.current
+    val shape = RoundedCornerShape(RiffRedesignArtist.turnedCorner)
+    Box(
+        modifier
+            .width(RiffRedesignArtist.turnedWidth)
+            .wrapContentHeight(unbounded = true, align = Alignment.Top)
+            .shadow(RiffRedesignArtist.turnedShadow, shape)
+            .clip(shape)
+            .testTag("record_flip:${card.title}"),
+    ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .blur(RiffRedesignArtist.turnedBlur)
+                .trackArtwork(coverTrack, requestPixels = 256),
+        )
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = RiffRedesignArtist.turnedScrimAlpha)))
+        Column(Modifier.fillMaxWidth().padding(vertical = RiffRedesignArtist.turnedPadY)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = RiffRedesignArtist.turnedHeadStart,
+                        end = RiffRedesignArtist.turnedHeadEnd,
+                        bottom = RiffRedesignArtist.turnedHeadBottom,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                    RiffText("Songs", style = RiffRedesignArtist.turnedTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
+                    if (!mostPlayedTitle.isNullOrBlank()) {
+                        RiffText(
+                            text = "Most played: $mostPlayedTitle",
+                            style = RiffRedesignArtist.recordSubStyle,
+                            color = RiffColors.white.copy(alpha = RiffRedesignArtist.turnedSubAlpha),
+                            tracked = false,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(
+                    Modifier
+                        .size(RiffRedesignArtist.turnedCloseSize)
+                        .clip(CircleShape)
+                        .background(RiffColors.white.copy(alpha = RiffRedesignArtist.turnedCloseBgAlpha), CircleShape)
+                        .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Close songs", onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RiffIcon(RiffIcons.Close, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignArtist.pillIcon))
+                }
+            }
+
+            if (songs.isEmpty()) {
+                Box(
+                    Modifier.fillMaxWidth().height(RiffRedesignArtist.turnedRowHeight).padding(horizontal = RiffRedesignArtist.turnedRowPadX),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    RiffText("No songs listed", style = RiffRedesignArtist.recordSubStyle, color = RiffColors.muted, tracked = false)
+                }
+            } else {
+                songs.take(8).forEachIndexed { idx, track ->
+                    val share = shares?.getOrNull(idx) ?: 0f
+                    val isNow = playingId != null && track.videoId == playingId
+                    val lenText = track.durationMs?.takeIf { it > 0L }?.let(::formatSeeAllTrackTime).orEmpty()
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(RiffRedesignArtist.turnedRowHeight)
+                            .drawBehind {
+                                if (share > 0.01f) {
+                                    val insetX = RiffRedesignArtist.turnedBarInsetX.toPx()
+                                    val insetY = RiffRedesignArtist.turnedBarInsetY.toPx()
+                                    val barW = ((size.width - insetX * 2f) * share.coerceIn(0f, 1f)).coerceAtLeast(0f)
+                                    drawRoundRect(
+                                        color = RiffColors.white.copy(alpha = RiffRedesignArtist.turnedBarAlpha),
+                                        topLeft = Offset(insetX, insetY),
+                                        size = Size(barW, size.height - insetY * 2f),
+                                        cornerRadius = CornerRadius(RiffRedesignArtist.turnedBarCorner.toPx()),
+                                    )
+                                }
+                            }
+                            .riffClickable(role = Role.Button, label = track.title) { onPlaySong(idx) }
+                            .padding(horizontal = RiffRedesignArtist.turnedRowPadX),
+                    ) {
+                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                            RiffText(
+                                text = "${idx + 1}",
+                                style = RiffRedesignArtist.turnedLenStyle,
+                                color = RiffColors.white.copy(alpha = RiffRedesignArtist.turnedMutedAlpha),
+                                tracked = false,
+                                maxLines = 1,
+                                modifier = Modifier.width(RiffRedesignArtist.turnedNumWidth),
+                            )
+                            RiffText(
+                                text = track.title,
+                                style = if (isNow) RiffRedesignArtist.turnedRowNowStyle else RiffRedesignArtist.turnedRowStyle,
+                                color = if (isNow) accent else RiffColors.white,
+                                tracked = false,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+                            )
+                            if (lenText.isNotBlank()) {
+                                RiffText(
+                                    text = lenText,
+                                    style = RiffRedesignArtist.turnedLenStyle,
+                                    color = RiffColors.white.copy(alpha = RiffRedesignArtist.turnedMutedAlpha),
+                                    tracked = false,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(RiffRedesignArtist.turnedAllHeight)
+                    .riffClickable(role = Role.Button, label = allLabel, onClick = onOpenAll),
+                contentAlignment = Alignment.Center,
+            ) {
+                RiffText(allLabel, style = RiffRedesignArtist.turnedAllStyle, color = RiffColors.white, tracked = false, maxLines = 1)
             }
         }
     }
 }
 
 @Composable
-private fun RecordShelfCard(card: ProviderHomeCard, details: RecordDetails?, owner: String,
-    localTracks: List<SongItem>, playingId: String?, playing: Boolean,
-    onPlay: (Int?) -> Unit, onOpen: () -> Unit) {
-    var flipped by remember(card.key()) { mutableStateOf(false) }
-    val page = details?.page(card)
-    val songs = remember(card, page, localTracks) { recordShelfTracks(card, page, localTracks) }
-    val allSongs = recordAllSongsLabel(card, page) ?: "All ${songs.size} songs"
-    val motion = LocalMotionPolicy.current
-    LaunchedEffect(flipped, card.key()) { if (flipped && page == null && card.browseId != null) details?.want(card) }
-    AnimatedContent(targetState = flipped, label = "record flip",
-        transitionSpec = { fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
-            fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) }) { back ->
-        if (!back) {
-            val interaction = remember { MutableInteractionSource() }
-            val hovered by interaction.collectIsHoveredAsState()
-            Box(Modifier.width(RiffArtistUi.recordCard).height(RiffArtistUi.recordCard + RiffHome.tileLabelBlock)
-                .hoverable(interaction)
-                .riffClickable(label = card.title) { flipped = true }
-                .testTag("record_card:${card.title}")) {
-                Box(Modifier.fillMaxWidth().height(RiffArtistUi.recordCard).clip(RoundedCornerShape(RiffRadius.artwork))
-                    .background(RiffColors.white.copy(alpha = RiffHome.placeholder))) {
-                    Box(Modifier.matchParentSize().trackArtwork(card.song(owner), requestPixels = 384))
-                    SpinningDisc(card.title, visible = hovered, modifier = Modifier.align(Alignment.CenterEnd)
-                        .offset(x = RiffHome.tileGap, y = RiffHome.tileGap))
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                        .66f to Color.Transparent, 1f to Color.Black.copy(alpha = RiffOpacity.photoScrim))))
-                    if (playing && playingId != null && page?.albumTracks?.any { it.videoId == playingId } == true)
-                        LiveEqualizer(true)
-                }
-                Column(Modifier.padding(top = RiffHome.tileGap)) {
-                    RiffText(card.title, style = RiffText.rowTitle.copy(fontSize = RiffHome.tileName),
-                        color = RiffColors.white, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    RiffText(recordLine(card, page), style = RiffText.subtitle.copy(fontSize = RiffHome.shelfArtist),
-                        color = RiffColors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Box(Modifier.align(Alignment.BottomEnd).offset(y = -(RiffHome.tileLabelBlock)).padding(RiffSpace.tight)
-                    .size(RiffDesktop.iconTarget).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
-                    .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Play ${card.title}",
-                        hover = HoverKind.None) { onPlay(0) }
-                    .semantics { contentDescription = "Play ${card.title}" }, contentAlignment = Alignment.Center) {
-                    RiffIcon(RiffIcons.Play, tint = RiffColors.white, modifier = Modifier.size(RiffSearch.playGlyph))
-                }
+private fun ArtistChip(label: String, active: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(RiffRedesignArtist.chipCorner)
+    Box(
+        Modifier
+            .height(RiffRedesignArtist.chipHeight)
+            .clip(shape)
+            .background(if (active) RiffColors.white else Color.Black.copy(alpha = RiffRedesignArtist.chipBgAlpha), shape)
+            .then(
+                if (!active) Modifier.border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignArtist.chipRimAlpha), shape)
+                else Modifier,
+            )
+            .riffClickable(focusShape = shape, role = Role.Tab, label = label, onClick = onClick)
+            .semantics {
+                selected = active
+                contentDescription = label
             }
-        } else {
-            RecordShelfBack(card, songs, allSongs, page, onPlay, onOpen) { flipped = false }
-        }
+            .padding(horizontal = RiffRedesignArtist.chipPadX),
+        contentAlignment = Alignment.Center,
+    ) {
+        RiffText(
+            text = label,
+            style = RiffRedesignArtist.chipStyle,
+            color = if (active) Color.Black else RiffColors.white,
+            tracked = false,
+            maxLines = 1,
+        )
     }
 }
 
-/** The flipped record: up to eight songs with plays and length, and "All N songs" for the rest. */
 @Composable
-private fun RecordShelfBack(card: ProviderHomeCard, songs: List<ProviderHomeCard>, allSongs: String,
-    page: DesktopCatalogPage?, onPlay: (Int?) -> Unit, onOpen: () -> Unit, onBack: () -> Unit) {
-    Column(Modifier.width(RiffArtistUi.recordBack).height(RiffArtistUi.recordBackHeight)
-        .clip(RoundedCornerShape(RiffRadius.artwork)).background(RiffColors.raised.copy(alpha = RiffOpacity.nearOpaque))
-        .testTag("record_flip:${card.title}").padding(RiffSpace.item),
-        verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            RiffText(card.title, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 1,
-                modifier = Modifier.weight(1f))
-            Box(Modifier.size(RiffDesktop.iconTarget).clip(CircleShape).riffClickable(focusShape = CircleShape,
-                role = Role.Button, label = "Back to the cover", hover = HoverKind.None, onClick = onBack)
-                .semantics { contentDescription = "Back to the cover" }, contentAlignment = Alignment.Center) {
-                RiffIcon(RiffIcons.ChevronLeft, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.playGlyph))
+private fun ArtistOnScreenSection(
+    artistName: String,
+    sections: ArtistSections,
+    wide: Boolean,
+    owner: String,
+    dispatch: HostCommandSink,
+    modifier: Modifier = Modifier,
+) {
+    val videos = sections.videos
+    val live = sections.live
+    val both = videos != null && live != null
+    var liveShown by remember(videos, live) { mutableStateOf(videos == null) }
+    val shelf = (if (liveShown) live else videos) ?: videos ?: live ?: return
+    val first = shelf.cards.firstOrNull() ?: return
+    val rest = shelf.cards.drop(1).take(4)
+
+    Column(modifier) {
+        ArtistSectionHeader(
+            title = if (both) "On screen" else shelf.title,
+            onSeeAll = if (shelf.more != null || shelf.cards.size > 1) {
+                {
+                    dispatch(
+                        DesktopCommand.OpenSeeAll(
+                            title = if (both) "On screen" else shelf.title,
+                            source = artistName,
+                            browseId = shelf.more?.browseId,
+                            params = shelf.more?.params,
+                            kind = "videos",
+                        ),
+                    )
+                }
+            } else null,
+        )
+        if (both) {
+            Row(
+                Modifier.padding(top = RiffRedesignArtist.chipsTop, bottom = RiffRedesignArtist.onScreenChipsBottom),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.chipsGap),
+            ) {
+                ArtistChip("Videos", !liveShown) { liveShown = false }
+                ArtistChip("Live shows", liveShown) { liveShown = true }
             }
         }
-        if (songs.isEmpty()) {
-            RiffText(if (card.browseId != null && page == null) "Loading songs…" else "No songs listed",
-                style = RiffText.subtitle, color = RiffColors.muted)
+
+        if (wide) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.screenGapX),
+                verticalAlignment = Alignment.Top,
+            ) {
+                ArtistFeaturedVideoCard(
+                    card = first,
+                    owner = owner,
+                    onClick = { watchCard(first, owner, dispatch) },
+                    modifier = Modifier.width(RiffRedesignArtist.leftColWidth),
+                )
+                Column(
+                    Modifier.weight(RiffRedesignShell.fullFraction),
+                    verticalArrangement = Arrangement.spacedBy(RiffRedesignArtist.screenGapY),
+                ) {
+                    val row1 = rest.take(2)
+                    val row2 = rest.drop(2).take(2)
+                    if (row1.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.screenGapX)) {
+                            row1.forEach { v -> ArtistSmallVideoCard(v, owner, { watchCard(v, owner, dispatch) }, Modifier.weight(RiffRedesignShell.fullFraction)) }
+                            if (row1.size == 1) Spacer(Modifier.weight(RiffRedesignShell.fullFraction))
+                        }
+                    }
+                    if (row2.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.screenGapX)) {
+                            row2.forEach { v -> ArtistSmallVideoCard(v, owner, { watchCard(v, owner, dispatch) }, Modifier.weight(RiffRedesignShell.fullFraction)) }
+                            if (row2.size == 1) Spacer(Modifier.weight(RiffRedesignShell.fullFraction))
+                        }
+                    }
+                }
+            }
         } else {
-            songs.take(8).forEachIndexed { index, song ->
-                Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.tight + RiffArtistUi.recordSongArt)
-                    .clip(RoundedCornerShape(RiffRadius.artwork))
-                    .riffClickable(label = song.title) { onPlay(index) }
-                    .padding(horizontal = RiffSpace.tight), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                    RiffText("${index + 1}", style = RiffText.subtitle.copy(fontFeatureSettings = RiffText.TABULAR),
-                        color = RiffColors.muted)
-                    RiffText(song.title, style = RiffText.subtitle, color = RiffColors.white, maxLines = 1,
-                        modifier = Modifier.weight(1f))
-                    song.facts?.count?.let { RiffText(it, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1) }
-                    song.durationMs?.takeIf { it > 0 }?.let {
-                        RiffText(formatDuration(it), style = RiffText.subtitle.copy(fontFeatureSettings = RiffText.TABULAR),
-                            color = RiffColors.muted)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffRedesignArtist.screenGapY)) {
+                ArtistFeaturedVideoCard(first, owner, { watchCard(first, owner, dispatch) }, Modifier.fillMaxWidth())
+                rest.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.screenGapX)) {
+                        pair.forEach { v -> ArtistSmallVideoCard(v, owner, { watchCard(v, owner, dispatch) }, Modifier.weight(RiffRedesignShell.fullFraction)) }
+                        if (pair.size == 1) Spacer(Modifier.weight(RiffRedesignShell.fullFraction))
                     }
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RiffLink(allSongs, onOpen, Modifier.semantics { contentDescription = allSongs })
-            Spacer(Modifier.weight(1f))
-            RiffLink("Play", { onPlay(0) })
+    }
+}
+
+@Composable
+private fun ArtistFeaturedVideoCard(
+    card: ProviderHomeCard,
+    owner: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(RiffRedesignArtist.videoBigCorner)
+    val song = remember(card, owner) { card.song(owner) }
+    Box(
+        modifier
+            .height(RiffRedesignArtist.videoBigHeight)
+            .clip(shape)
+            .background(RiffPageColour.slot)
+            .riffClickable(focusShape = shape, role = Role.Button, label = "Watch ${card.title}", onClick = onClick)
+            .testTag("artist_video"),
+    ) {
+        Box(Modifier.fillMaxSize().trackArtwork(song, requestPixels = 1024))
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        RiffRedesignArtist.videoBigScrimStop to Color.Transparent,
+                        RiffOpacity.opaque to Color.Black.copy(alpha = RiffRedesignArtist.videoBigScrimAlpha),
+                    ),
+                ),
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = RiffRedesignArtist.videoBigCapStart, bottom = RiffRedesignArtist.videoBigCapBottom, end = RiffRedesignArtist.videoBigPlaySize + RiffRedesignArtist.videoBigPlayEnd),
+        ) {
+            RiffText(card.title, style = RiffRedesignArtist.videoBigTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = card.facts?.count ?: card.subtitle
+            if (sub.isNotBlank()) {
+                RiffText(sub, style = RiffRedesignArtist.recordSubStyle, color = RiffColors.white.copy(alpha = RiffRedesignArtist.turnedSubAlpha), tracked = false, maxLines = 1)
+            }
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = RiffRedesignArtist.videoBigPlayEnd, bottom = RiffRedesignArtist.videoBigPlayBottom)
+                .size(RiffRedesignArtist.videoBigPlaySize)
+                .clip(CircleShape)
+                .background(RiffColors.white.copy(alpha = RiffRedesignArtist.videoBigPlayAlpha), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            RiffIcon(RiffIcons.Play, tint = Color.Black, modifier = Modifier.size(RiffRedesignArtist.videoBigPlayIcon))
+        }
+    }
+}
+
+@Composable
+private fun ArtistSmallVideoCard(
+    card: ProviderHomeCard,
+    owner: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(RiffRedesignArtist.videoSmallCorner)
+    val lenShape = RoundedCornerShape(RiffRedesignArtist.videoLenCorner)
+    val song = remember(card, owner) { card.song(owner) }
+    val len = card.durationMs?.takeIf { it > 0L }?.let(::formatSeeAllTrackTime).orEmpty()
+    Column(
+        modifier
+            .riffClickable(focusShape = shape, role = Role.Button, label = "Watch ${card.title}", onClick = onClick)
+            .testTag("artist_video_small"),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(RiffRedesignArtist.videoSmallHeight)
+                .clip(shape)
+                .background(RiffPageColour.slot),
+        ) {
+            Box(Modifier.fillMaxSize().trackArtwork(song, requestPixels = 512))
+            if (len.isNotBlank()) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(RiffRedesignArtist.videoLenInset)
+                        .clip(lenShape)
+                        .background(Color.Black.copy(alpha = RiffRedesignArtist.videoLenBgAlpha), lenShape)
+                        .padding(horizontal = RiffRedesignArtist.videoLenPadX, vertical = RiffRedesignArtist.videoLenPadY),
+                ) {
+                    RiffText(len, style = RiffRedesignArtist.videoLenStyle, color = RiffColors.white, tracked = false, maxLines = 1)
+                }
+            }
+        }
+        Spacer(Modifier.height(RiffRedesignArtist.videoSmallTitleTop))
+        RiffText(card.title, style = RiffRedesignArtist.videoSmallTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val sub = card.facts?.count ?: card.subtitle
+        if (sub.isNotBlank()) {
+            RiffText(sub, style = RiffRedesignArtist.recordSubStyle, color = RiffColors.white.copy(alpha = RiffRedesignArtist.videoSubAlpha), tracked = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun ArtistFansSection(
+    shelf: ProviderHomeSection,
+    owner: String,
+    dispatch: HostCommandSink,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        ArtistSectionHeader(title = shelf.title)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.fansGap),
+        ) {
+            shelf.cards.take(5).forEach { card ->
+                val song = remember(card, owner) { card.song(owner) }
+                Column(
+                    Modifier
+                        .width(RiffRedesignArtist.fanSize)
+                        .riffClickable(focusShape = CircleShape, role = Role.Button, label = card.title) {
+                            card.browseId?.let { id ->
+                                if (id.startsWith("UC")) dispatch(DesktopCommand.OpenArtistDetail(id))
+                                else dispatch(DesktopCommand.BrowseProvider(id, accountScope = owner.takeIf { it.startsWith("account_") }))
+                            }
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier
+                            .size(RiffRedesignArtist.fanSize)
+                            .clip(CircleShape)
+                            .background(RiffPageColour.slot)
+                            .testTag("tile_artwork_round:${card.title}"),
+                    ) {
+                        Box(Modifier.fillMaxSize().trackArtwork(song, requestPixels = 320))
+                    }
+                    Spacer(Modifier.height(RiffRedesignArtist.fanTitleTop))
+                    RiffText(
+                        text = card.title,
+                        style = RiffRedesignArtist.videoSmallTitleStyle.copy(textAlign = TextAlign.Center),
+                        color = RiffColors.white,
+                        tracked = false,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (card.subtitle.isNotBlank()) {
+                        RiffText(
+                            text = card.subtitle,
+                            style = RiffRedesignArtist.recordSubStyle.copy(textAlign = TextAlign.Center),
+                            color = RiffColors.white.copy(alpha = RiffRedesignArtist.videoSubAlpha),
+                            tracked = false,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistAboutSection(name: String, biography: String, views: String) {
+    var expanded by remember(name) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        ArtistSectionHeader(title = "About")
+        if (biography.isNotBlank()) {
+            RiffText(
+                text = biography,
+                style = RiffRedesignArtist.aboutBodyStyle,
+                color = RiffColors.white.copy(alpha = RiffRedesignArtist.aboutBodyAlpha),
+                tracked = false,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("artist_about"),
+            )
+        }
+        if (views.isNotBlank() || biography.isNotBlank()) {
+            Spacer(Modifier.height(RiffRedesignArtist.aboutFooterTop))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (views.isNotBlank()) {
+                    val parts = views.split(" ", limit = 2)
+                    val annotated = buildAnnotatedString {
+                        withStyle(SpanStyle(color = RiffColors.white, fontWeight = FontWeight.Bold, fontSize = RiffRedesignArtist.aboutBoldStyle.fontSize)) {
+                            append(parts[0])
+                        }
+                        if (parts.size > 1) {
+                            append(" ${parts[1]}")
+                        }
+                    }
+                    RiffText(
+                        text = annotated,
+                        style = RiffRedesignArtist.recordSubStyle,
+                        color = RiffColors.white.copy(alpha = RiffRedesignArtist.videoSubAlpha),
+                        tracked = false,
+                        maxLines = 1,
+                    )
+                } else {
+                    Spacer(Modifier.width(RiffDesktop.zero))
+                }
+                if (biography.isNotBlank()) {
+                    Box(Modifier.clickable(role = Role.Button, onClickLabel = if (expanded) "Less" else "More") { expanded = !expanded }) {
+                        RiffText(
+                            text = if (expanded) "Less" else "More",
+                            style = RiffRedesignArtist.aboutBoldStyle,
+                            color = RiffColors.white,
+                            tracked = false,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Sticky top bar that takes the artist's name and Play button once the hero photo scrolls past (`08-artist-scroll.png`). */
+@Composable
+private fun BoxScope.ArtistStickyBar(
+    name: String,
+    tone: Color,
+    shown: () -> Float,
+    canPlay: Boolean,
+    playing: Boolean,
+    onPlay: () -> Unit,
+) {
+    val progress = shown()
+    val alpha = stickyTitleAlpha(progress)
+    Box(
+        Modifier
+            .align(Alignment.TopStart)
+            .fillMaxWidth()
+            .height(RiffRedesignArtist.stickyHeight)
+            .drawBehind {
+                if (progress > RiffRedesignShell.alphaMinVisible) {
+                    drawRect(
+                        Brush.verticalGradient(
+                            RiffOpacity.transparent to tone,
+                            RiffRedesignArtist.stickyOpaqueStop to tone,
+                            RiffOpacity.opaque to Color.Transparent,
+                        ),
+                        alpha = progress,
+                    )
+                }
+            }
+            .testTag("artist_bar"),
+    ) {
+        if (alpha > RiffRedesignShell.alphaMinVisible) {
+            RiffText(
+                text = name,
+                style = RiffRedesignArtist.stickyNameStyle,
+                color = RiffColors.white,
+                tracked = false,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = RiffRedesignArtist.stickyNameLeft, top = RiffRedesignArtist.stickyNameTop, end = RiffRedesignArtist.stickyNameLeft)
+                    .graphicsLayer { this.alpha = alpha }
+                    .testTag("artist_bar_title"),
+            )
+            if (canPlay) {
+                ArtistRoundAction(
+                    label = "Play",
+                    icon = RiffIcons.Play,
+                    light = true,
+                    tone = tone,
+                    size = RiffRedesignArtist.stickyPlaySize,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = RiffRedesignArtist.stickyPlayRight, top = RiffRedesignArtist.stickyPlayTop)
+                        .graphicsLayer { this.alpha = alpha },
+                    onClick = onPlay,
+                )
+            }
         }
     }
 }
@@ -680,75 +1812,16 @@ internal fun SpinningDisc(title: String, visible: Boolean, modifier: Modifier = 
         transition.animateFloat(0f, 360f, infiniteRepeatable(tween(5_600, easing = LinearEasing)), label = "disc angle").value // motion: loop
     } else 0f
     if (!visible) return
-    Box(modifier.size(RiffArtistUi.disc).graphicsLayer {
-        this.rotationZ = rotation
-    }.clip(CircleShape).background(Color.Black.copy(alpha = RiffOpacity.nearOpaque))
-        .semantics { contentDescription = "Record disc" }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(RiffCollection.mark).clip(CircleShape)
-            .background(RiffColors.white.copy(alpha = RiffOpacity.rim)))
-    }
-}
-
-/**
- * T6.2: wide 16:9 videos and live performances. A click watches; "Play as a song" is always beside it, so a music video
- * can join the queue without opening the video player.
- */
-@Composable
-private fun ArtistOnScreen(sections: ArtistSections, owner: String, dispatch: HostCommandSink, modifier: Modifier = Modifier) {
-    val videos = sections.videos
-    val live = sections.live
-    var liveShown by remember { mutableStateOf(videos == null) }
-    val shelf = (if (liveShown) live else videos) ?: videos ?: live ?: return
-    val both = videos != null && live != null
-    Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(end = RiffCollection.overPad), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            RiffText(if (both) "On screen" else shelf.title, style = RiffSearch.sectionHeading, modifier = Modifier.weight(1f))
-            if (both) {
-                RiffChip(sections.videos?.title ?: "Videos", !liveShown, onClick = { liveShown = false })
-                RiffChip("Live shows", liveShown, onClick = { liveShown = true })
-            }
-        }
-        val first = shelf.cards.firstOrNull() ?: return@Column
-        Spacer(Modifier.height(RiffSpace.item))
-        Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-            Box(Modifier.weight(1f).aspectRatio(RiffArtistUi.wideAspect).clip(RoundedCornerShape(RiffRadius.artwork))
-                .riffClickable(label = "Watch ${first.title}") { watchCard(first, owner, dispatch) }.testTag("artist_video")) {
-                Box(Modifier.matchParentSize().trackArtwork(first.song(owner), requestPixels = 1024))
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                    .45f to Color.Transparent, 1f to Color.Black.copy(alpha = RiffOpacity.caption))))
-                Column(Modifier.align(Alignment.BottomStart).padding(RiffArtistUi.videoTitlePad)) {
-                    RiffText(first.title, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 2)
-                    first.facts?.count?.let { RiffText(it, style = RiffText.subtitle, color = RiffColors.muted) }
-                }
-                PlayAsSongPill(first, owner, dispatch, Modifier.align(Alignment.BottomEnd).padding(RiffArtistUi.videoTitlePad))
-            }
-            Column(Modifier.width(RiffHome.tile)) {
-                shelf.cards.drop(1).take(2).forEach { card ->
-                    Box(Modifier.fillMaxWidth().aspectRatio(RiffArtistUi.wideAspect).clip(RoundedCornerShape(RiffRadius.artwork))
-                        .riffClickable(label = "Watch ${card.title}") { watchCard(card, owner, dispatch) }
-                        .testTag("artist_video_small")) {
-                        Box(Modifier.matchParentSize().trackArtwork(card.song(owner), requestPixels = 384))
-                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                            .35f to Color.Transparent, 1f to Color.Black.copy(alpha = RiffOpacity.caption))))
-                        PlayAsSongPill(card, owner, dispatch, Modifier.align(Alignment.BottomEnd).padding(RiffSpace.tight))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlayAsSongPill(card: ProviderHomeCard, owner: String, dispatch: HostCommandSink, modifier: Modifier = Modifier) {
-    Box(modifier.height(RiffDesktop.iconTarget).clip(RoundedCornerShape(RiffRadius.pill))
-        .riffGlass(RiffGlassRole.Pill, RoundedCornerShape(RiffRadius.pill))
-        .riffClickable(focusShape = RoundedCornerShape(RiffRadius.pill), role = Role.Button,
-            label = "Play as a song", hover = HoverKind.None) {
-            dispatch(DesktopCommand.PlayTrack(card.song(owner)))
-        }.semantics { contentDescription = "Play as a song" }.padding(horizontal = RiffSpace.item),
-        contentAlignment = Alignment.Center) {
-        RiffText("Play as a song", style = RiffText.subtitle, color = RiffColors.white)
+    Box(
+        modifier
+            .size(RiffCollection.artwork)
+            .graphicsLayer { this.rotationZ = rotation }
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = RiffOpacity.nearOpaque))
+            .semantics { contentDescription = "Record disc" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(RiffCollection.mark).clip(CircleShape).background(RiffColors.white.copy(alpha = RiffOpacity.rim)))
     }
 }
 
@@ -756,31 +1829,13 @@ private fun watchCard(card: ProviderHomeCard, owner: String, dispatch: HostComma
     dispatch(DesktopCommand.PlayTrack(card.song(owner).copy(isVideo = true)))
 }
 
-@Composable
-private fun ArtistBiography(name: String, biography: String, views: String, modifier: Modifier = Modifier) {
-    var open by remember(name) { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().widthIn(max = RiffArtistUi.widest)) {
-        RiffText("About", style = RiffSearch.sectionHeading)
-        Spacer(Modifier.height(RiffSpace.item))
-        if (biography.isNotBlank()) {
-            RiffText(biography, style = RiffText.body, color = RiffColors.muted,
-                maxLines = if (open) Int.MAX_VALUE else 3, modifier = Modifier.testTag("artist_about"))
-            RiffLink(if (open) "Less" else "More", { open = !open })
-        }
-        if (views.isNotBlank()) RiffText(views, style = RiffText.subtitle, color = RiffColors.muted)
-    }
-}
-
 /** The artist's own Songs shelf ("Songs", "Top songs"), whose cards are playable; null when the page has none. */
 internal fun artistSongsShelf(shelves: List<ProviderHomeSection>): ProviderHomeSection? = shelves.firstOrNull { shelf ->
     shelf.title.contains("song", ignoreCase = true) && shelf.cards.any { it.videoId != null }
 }
 
-/**
- * The artist page's shelves start where its name and Top songs do; since the artist markup their rows run on to the
- * window's edge, so only the start is padded and the heading's end comes from the shelf's endPad.
- */
-internal fun artistShelfPadding(lead: androidx.compose.ui.unit.Dp): PaddingValues =
+/** The artist page's shelf padding helper (kept for LiveAuditFixesTest compatibility). */
+internal fun artistShelfPadding(lead: Dp): PaddingValues =
     PaddingValues(start = lead + RiffCollection.overPad, top = RiffCollection.overPad)
 
 /** 0 while the picture is in view, 1 once the name has gone under the bar. */
@@ -793,10 +1848,7 @@ internal fun heroNameAlpha(shown: Float): Float = (1f - (shown / .75f)).coerceIn
 /** Crossfade curve for the sticky bar title: fades in from 20% to 100%, overlapping the hero name with no blank gap. */
 internal fun stickyTitleAlpha(shown: Float): Float = ((shown - .2f) / .8f).coerceIn(0f, 1f)
 
-/**
- * T6.2: how much of the audience bar a stated monthly audience fills. Counts read by the provider's own units grow
- * logarithmically, so 1K, 1M and 100M stay readable against one another. Null for words without a count.
- */
+/** Logarithmic monthly-audience ratio helper. */
 internal fun audienceShare(text: String): Float? {
     val number = countNumber(text) ?: return null
     if (number <= 0) return null
@@ -817,10 +1869,10 @@ internal fun artistSongBarColors(cover: Color): List<Color> {
     )
 }
 
-/** A cover colour pulled towards the page so a row's text stays readable; the phone's .38 shade. */
+/** A cover colour pulled towards ink so a row's text stays readable; the phone's .38 shade. */
 private fun coverTint(cover: Color): Color = lerp(cover, RiffColors.ink, .38f)
 
-/** T6.2: the songs a record's back shows: the fetched page first, then whatever this page already knows. */
+/** The songs a record's back shows: the fetched page first, then whatever this page already knows. */
 internal fun recordShelfTracks(card: ProviderHomeCard, page: DesktopCatalogPage?, localTracks: List<SongItem>): List<ProviderHomeCard> {
     val fromPage = page?.let { recordTracks(card, it) }.orEmpty()
     if (fromPage.isNotEmpty()) return fromPage
@@ -840,12 +1892,24 @@ private fun localRecordPage(id: String, cards: List<ProviderHomeCard>, tracks: L
     val card = cards.firstOrNull { it.browseId == id }
     val songs = tracks.filter { song -> song.albumId == id || (card != null && song.album.equals(card.title, true)) }
         .map { it.recordCard() }
-    return DesktopCatalogPage(cards = songs, next = null, title = card?.title.orEmpty(), albumTracks = songs,
-        artistName = card?.subtitle.orEmpty(), artworkUrl = card?.artworkUrl)
+    return DesktopCatalogPage(
+        cards = songs,
+        next = null,
+        title = card?.title.orEmpty(),
+        albumTracks = songs,
+        artistName = card?.subtitle.orEmpty(),
+        artworkUrl = card?.artworkUrl,
+    )
 }
 
-/** The card a SongItem makes for a record's track list; its fields stay those the list already shows. */
 private fun SongItem.recordCard(): ProviderHomeCard = ProviderHomeCard(
-    title = title, subtitle = artist, artworkUrl = artworkUrl, videoId = accountVideoId(), kind = CatalogKind.Song,
-    albumId = albumId, album = album, durationMs = durationMs, trackNumber = trackNumber,
+    title = title,
+    subtitle = artist,
+    artworkUrl = artworkUrl,
+    videoId = accountVideoId(),
+    kind = CatalogKind.Song,
+    albumId = albumId,
+    album = album,
+    durationMs = durationMs,
+    trackNumber = trackNumber,
 )

@@ -99,6 +99,7 @@ internal object RedesignGallery {
                 collectionOverride: CollectionGalleryOverride? = null,
                 seeAllOverride: SeeAllScreenState? = null,
                 browseOverride: BrowseScreenState? = null,
+                artistOverride: ArtistGalleryOverride? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -113,6 +114,7 @@ internal object RedesignGallery {
                             LocalCollectionGalleryOverride provides collectionOverride,
                             LocalSeeAllGalleryOverride provides seeAllOverride,
                             LocalBrowseGalleryOverride provides browseOverride,
+                            LocalArtistGalleryOverride provides artistOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -148,6 +150,7 @@ internal object RedesignGallery {
                                     LocalCollectionGalleryOverride provides collectionOverride,
                                     LocalSeeAllGalleryOverride provides seeAllOverride,
                                     LocalBrowseGalleryOverride provides browseOverride,
+                                    LocalArtistGalleryOverride provides artistOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -403,6 +406,13 @@ internal object RedesignGallery {
             renderState("17-mood-mood", moodSnap, browseOverride = moodState)
             renderState("17-mood-scroll", moodSnap, scrollOffsetPx = 982, includeResponsive = false, browseOverride = moodState)
             renderState("17-mood-genre", genreSnap, browseOverride = genreState)
+
+            // Track 6 (T6.1): Artist (`08-artist-top`, `08-artist-turned`, `08-artist-scroll`).
+            val (artTopSnap, artTopOverride) = RedesignFixtures.artistFixture(host, turned = false)
+            val (artTurnedSnap, artTurnedOverride) = RedesignFixtures.artistFixture(host, turned = true)
+            renderState("08-artist-top", artTopSnap, artistOverride = artTopOverride)
+            renderState("08-artist-turned", artTurnedSnap, includeResponsive = false, artistOverride = artTurnedOverride)
+            renderState("08-artist-scroll", artTopSnap, scrollOffsetPx = 860, includeResponsive = false, artistOverride = artTopOverride)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }
