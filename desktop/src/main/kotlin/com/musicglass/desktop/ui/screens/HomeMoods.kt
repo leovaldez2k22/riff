@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 
 /**
  * 0.50.0 Phase 6.1 (T6.5, G6c): Home's moods as the phone's 0.50.0 sheet draws them - a cover tile in the mood's own
@@ -109,12 +108,10 @@ private fun HomeMoodTile(title: String, tag: String, chosen: Boolean, coverUrl: 
 
 /** A mood's colour until its shelf cover is known: always the same colour for the same name, as the phone does. */
 internal fun homeMoodTone(title: String): Color =
-    homeMoodPalette[Math.floorMod(title.hashCode(), homeMoodPalette.size)]
+    Riff050.HomeMoods.palette[Math.floorMod(title.hashCode(), Riff050.HomeMoods.palette.size)]
 
-private val homeMoodPalette = listOf(Color(0xFF5B4A7A), Color(0xFF33597A), Color(0xFF2F6658), Color(0xFF7A4A33),
-    Color(0xFF7A3B55), Color(0xFF5F5B2E), Color(0xFF3D4C86), Color(0xFF6A3F3F))
-private val HomeMoodTileHeight = 96.dp
-private val HomeMoodCover = 56.dp
-private val HomeMoodCoverInset = 10.dp
-private val HomeMoodRing = 2.dp
-private val HomeMoodGlyph = 16.dp
+private val HomeMoodTileHeight = Riff050.HomeMoods.tileHeight
+private val HomeMoodCover = Riff050.HomeMoods.cover
+private val HomeMoodCoverInset = Riff050.HomeMoods.coverInset
+private val HomeMoodRing = Riff050.HomeMoods.ring
+private val HomeMoodGlyph = Riff050.HomeMoods.glyph

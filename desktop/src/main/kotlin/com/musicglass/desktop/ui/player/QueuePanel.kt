@@ -76,7 +76,7 @@ private class QueueDragSession(
 
 /** One item of the queue list: a real row, or one of the headings that group it. */
 private data class QueueSlot(val row: QueueInspectorRow?=null,val title:String?=null) {
-    val key:String get()=row?.entry?.queueId?.let{"row:$it"}?:"heading:$title"
+    val key:String get()=row?.entry?.queueId ?: "heading:$title"
 }
 
 @Composable
@@ -339,6 +339,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
         ) {
             RiffLazyColumn(
                 modifier = Modifier.fillMaxSize(), state = listState,
+                contentPadding = if (queueEntries.isNotEmpty()) PaddingValues(bottom = RiffQueuePanel.pillHeight + RiffDesktop.cardInset) else PaddingValues(),
                 verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap)
             ) {
                 // Queue markup: the current song is on the left and in the player, so the list starts with what comes next.
@@ -577,18 +578,24 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                     )
                 }
             }
+            // T6.1: the footer says what is left and when it ends, with the matched shuffle and repeat controls beside it.
+            // Positioned inside the drag container Box (below the zIndex=10f floating dragged row) so dragging to the
+            // lower viewport edge stays strictly pointer-synced with zero clamping offset.
+            if(queueEntries.isNotEmpty()) Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().zIndex(3f)
+                    .background(RiffColors.ink.copy(alpha = RiffOpacity.frost))
+            ) {
+                QueueFooter(
+                    left=queueTimeLeft(queueEntries,currentIndex,currentDuration,positionMs),
+                    endsAt=queueEndsAt(upNextEntries,endAt,playback.speed,playback.repeat!=RepeatMode.Off),
+                    autoplay=queueEntries.any{it.automatic},
+                    shuffle=playback.shuffle,
+                    repeat=playback.repeat,
+                    onShuffle=dropHost?.let { host -> { host.dispatch(DesktopCommand.ToggleShuffle) } },
+                    onRepeat=dropHost?.let { host -> { host.dispatch(DesktopCommand.ToggleRepeat) } },
+                )
+            }
         }
-
-        // T6.1: the footer says what is left and when it ends, with the matched shuffle and repeat controls beside it.
-        if(queueEntries.isNotEmpty())QueueFooter(
-            left=queueTimeLeft(queueEntries,currentIndex,currentDuration,positionMs),
-            endsAt=queueEndsAt(upNextEntries,endAt,playback.speed,playback.repeat!=RepeatMode.Off),
-            autoplay=queueEntries.any{it.automatic},
-            shuffle=playback.shuffle,
-            repeat=playback.repeat,
-            onShuffle=dropHost?.let { host -> { host.dispatch(DesktopCommand.ToggleShuffle) } },
-            onRepeat=dropHost?.let { host -> { host.dispatch(DesktopCommand.ToggleRepeat) } },
-        )
 
         // Themed Glass Context Menu
         contextMenuEntry?.let { entry ->
@@ -713,10 +720,10 @@ private fun QueueRowContent(
 }
 
 /** Edge-scroll velocity parameters in dp/second (frame-rate independent via withFrameNanos). */
-private const val QUEUE_EDGE_SCROLL_MIN_DP_PER_SEC = 160f
-private const val QUEUE_EDGE_SCROLL_MAX_DP_PER_SEC = 780f
+private const val QUEUE_EDGE_SCROLL_MIN_DP_PER_SEC = 180f
+private const val QUEUE_EDGE_SCROLL_MAX_DP_PER_SEC = 920f
 private const val QUEUE_EDGE_SCROLL_OVERSHOOT_DP_PER_SEC = 360f
-private const val QUEUE_EDGE_SCROLL_CAP_DP_PER_SEC = 960f
+private const val QUEUE_EDGE_SCROLL_CAP_DP_PER_SEC = 1100f
 private const val QUEUE_EDGE_SCROLL_MAX_ZONE_FRACTION = 0.25f
 private const val QUEUE_EDGE_SCROLL_MAX_DT_SEC = 0.05f
 /** T6.1: start-time labels settle five times a minute; a queue of a thousand rows is never recomputed per frame. */

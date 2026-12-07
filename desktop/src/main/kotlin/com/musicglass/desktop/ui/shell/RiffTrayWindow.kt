@@ -130,4 +130,4 @@ internal fun trayPanelPosition(point:Point,work:Rectangle,width:Int,height:Int)=
     }
 }
 
-private val TrayChip = 40.dp
+private val TrayChip = Riff050.Tray.chip

@@ -27,8 +27,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.musicglass.data.PageState
 import java.time.LocalTime
 
@@ -458,5 +456,5 @@ internal fun Modifier.greyed(amount:()->Float):Modifier {
 }
 
 /** T6.5's large "Albums for you" covers: a step above every other 160 dp shelf, without moving the shared token. */
-private val HomeAlbumTile=192.dp
-private val HomeAlbumName=17.sp.scaled()
+private val HomeAlbumTile=Riff050.HomeStage.albumTile
+private val HomeAlbumName=Riff050.HomeStage.albumName.scaled()

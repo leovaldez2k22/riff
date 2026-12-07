@@ -27,8 +27,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.musicglass.data.encore.*
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -125,7 +123,7 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 RiffChipGroup(available.map(::encoreKindLabel), available.indexOf(kind),
                     onSelect = { chosenKind = available[it] })
-                EncoreHeap(keeper, heapId, items, kind, 220.dp) { item -> onOpenItem(item) }
+                EncoreHeap(keeper, heapId, items, kind, Riff050.EncorePage.heapHeight) { item -> onOpenItem(item) }
                 EncoreLine(summary, goalHours)
             }
         }
@@ -271,7 +269,7 @@ private fun EncoreLine(summary: EncoreSummary, goalHours: Int) {
             val words = if (part >= 1f) "Weekly goal reached · ${goalHours} h" else "${encoreNumberText(summary.listenedMs)} of ${goalHours} h this week"
             Column(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.section).semantics { contentDescription = words }
                 .testTag("encore_goal"), verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap)) {
-                Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(RiffColors.white.copy(alpha = RiffOpacity.quiet))) {
+                Box(Modifier.fillMaxWidth().height(Riff050.EncorePage.goalTrack).clip(CircleShape).background(RiffColors.white.copy(alpha = RiffOpacity.quiet))) {
                     Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).background(LocalAccent.current))
                 }
                 RiffText(words, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
@@ -319,7 +317,7 @@ private fun EncoreBiggest(summary: EncoreSummary, range: EncoreRange, onOpen: (E
             return@Column
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-            Box(Modifier.size(96.dp).clip(RoundedCornerShape(RiffRadius.artwork))
+            Box(Modifier.size(Riff050.EncorePage.biggestArt).clip(RoundedCornerShape(RiffRadius.artwork))
                 .background(RiffColors.white.copy(alpha = RiffHome.placeholder))) {
                 cover?.let { item ->
                     item.artwork?.let { url ->
@@ -349,13 +347,13 @@ private fun EncoreDial(summary: EncoreSummary, firstDay: DayOfWeek, onOpen: (Enc
     var chosen by remember(hours.toList()) { mutableIntStateOf(peak) }
     var weekShown by remember { mutableStateOf(false) }
     val measurer = rememberTextMeasurer()
-    val tick = remember { TextStyle(fontSize = 11.sp, color = RiffColors.muted) }
+    val tick = remember { TextStyle(fontSize = Riff050.EncorePage.dialTick, color = RiffColors.muted) }
     val accent = LocalAccent.current
     val cover = summary.top(EncoreKind.SONG).firstOrNull()
     Column(Modifier.fillMaxWidth().testTag("encore_dial"), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         RiffText("Peak at ${encoreHourLabel(peak)}", style = RiffSearch.sectionHeading)
-        Box(Modifier.padding(top = RiffSpace.block).size(260.dp)
+        Box(Modifier.padding(top = RiffSpace.block).size(Riff050.EncorePage.dial)
             .pointerInput(hours) {
                 fun turn(at: Offset) {
                     val r = size.width / 2f
@@ -388,7 +386,7 @@ private fun EncoreDial(summary: EncoreSummary, firstDay: DayOfWeek, onOpen: (Enc
                     val ms = hours[hour]
                     val long = if (ms > 0) 3f + 36f * sqrt(ms.toFloat() / top) else 5f
                     val r = (114f + long / 2) * k
-                    drawArc(if (hour == chosen) accent else RiffColors.white.copy(alpha = if (ms > 0) .62f else .2f),
+                    drawArc(if (hour == chosen) accent else RiffColors.white.copy(alpha = if (ms > 0) Riff050.EncorePage.dialOn else Riff050.EncorePage.dialOff),
                         hour * 15f - 96f, 12f, false, Offset(center.x - r, center.y - r), Size(r * 2, r * 2),
                         style = Stroke(long * k))
                 }
@@ -427,7 +425,7 @@ private fun EncoreWeekHeat(rows: List<LongArray>, firstDay: DayOfWeek) {
     val accent = LocalAccent.current
     val days = List(7) { firstDay.plus(it.toLong()) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
-        Canvas(Modifier.fillMaxWidth().height(150.dp).testTag("encore_heatmap").pointerInput(rows) {
+        Canvas(Modifier.fillMaxWidth().height(Riff050.EncorePage.heatHeight).testTag("encore_heatmap").pointerInput(rows) {
             detectTapGestures { offset ->
                 val column = (offset.x / size.width * 24).toInt().coerceIn(0, 23)
                 val row = (offset.y / size.height * 7).toInt().coerceIn(0, 6)
@@ -436,13 +434,13 @@ private fun EncoreWeekHeat(rows: List<LongArray>, firstDay: DayOfWeek) {
         }) {
             val side = size.width / 24f
             val high = size.height / 7f
-            val gap = 1.dp.toPx()
-            val corner = CornerRadius(3.dp.toPx())
+            val gap = Riff050.EncorePage.heatGap.toPx()
+            val corner = CornerRadius(Riff050.EncorePage.heatCorner.toPx())
             rows.forEachIndexed { row, hours ->
                 hours.forEachIndexed { hour, ms ->
                     val color = if (chosen == row to hour) accent
-                    else if (ms > 0) RiffColors.white.copy(alpha = .10f + .70f * (ms.toFloat() / top))
-                    else RiffColors.white.copy(alpha = .06f)
+                    else if (ms > 0) RiffColors.white.copy(alpha = Riff050.EncorePage.heatFloor + Riff050.EncorePage.heatShare * (ms.toFloat() / top))
+                    else RiffColors.white.copy(alpha = Riff050.EncorePage.heatNone)
                     drawRoundRect(color, Offset(hour * side + gap / 2, row * high + gap / 2),
                         Size(side - gap, high - gap), corner)
                 }
@@ -641,7 +639,7 @@ private fun SourceBars(sources: Map<String, Int>) {
 private fun EncoreSettingsSheet(goalHours: Int, onGoalHours: (Int) -> Unit, genresOn: Boolean, genreProgress: String?,
     onDismiss: () -> Unit) {
     RiffGlassPopup(expanded = true, onDismissRequest = onDismiss, anchor = null, veil = true,
-        width = 420.dp, paneTitle = "Encore settings", clearPlayerBar = false) {
+        width = Riff050.EncorePage.settingsWidth, paneTitle = "Encore settings", clearPlayerBar = false) {
         Column(Modifier.fillMaxWidth().padding(horizontal = RiffDialog.pad, vertical = RiffSpace.block)
             .testTag("encore_settings_sheet"), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("Encore settings", style = RiffText.rowTitle)

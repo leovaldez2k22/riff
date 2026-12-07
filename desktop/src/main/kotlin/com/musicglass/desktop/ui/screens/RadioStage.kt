@@ -103,7 +103,7 @@ internal const val YOUR_ROOMS = "Your rooms"
 /** The sky over the building, and the one floor the pills choose, as a wall of lit and dark windows. */
 @Composable private fun RadioBuilding(sky: RadioSky, floors: List<RadioFloor>, floor: String, kept: Set<String>, playingId: String?,
     onFloor: (String) -> Unit, onOpen: (RadioStation) -> Unit, onKeep: (RadioStation) -> Unit) {
-    val wall = when (sky) { RadioSky.Night -> Color(0xFF171B2D); RadioSky.Dusk -> Color(0xFF2A2136); RadioSky.Day -> Color(0xFF38435C) }
+    val wall = when (sky) { RadioSky.Night -> Riff050.Radio.wallNight; RadioSky.Dusk -> Riff050.Radio.wallDusk; RadioSky.Day -> Riff050.Radio.wallDay }
     val shown = floors.firstOrNull { it.name == floor } ?: floors.firstOrNull { it.name != YOUR_ROOMS }
     val yours = floors.firstOrNull { it.name == YOUR_ROOMS }
     val names = listOf(YOUR_ROOMS) + radioFloorOrder.filter { name -> floors.any { it.name == name } }
@@ -154,12 +154,12 @@ internal const val YOUR_ROOMS = "Your rooms"
 /** The sky: its gradient, stars at night and dusk, the sun or moon, the roofs and one breathing lamp. */
 @Composable private fun SkyCanvas(sky: RadioSky) {
     val motion = LocalMotionPolicy.current
-    val top = when (sky) { RadioSky.Night -> Color(0xFF060A1C); RadioSky.Dusk -> Color(0xFF241F52); RadioSky.Day -> Color(0xFF23507F) }
-    val middle = when (sky) { RadioSky.Night -> Color(0xFF1C2551); RadioSky.Dusk -> Color(0xFF8D3F68); RadioSky.Day -> Color(0xFF4D82B3) }
-    val low = when (sky) { RadioSky.Night -> Color(0xFF4B4A82); RadioSky.Dusk -> Color(0xFFE88A5C); RadioSky.Day -> Color(0xFFA9C8DC) }
+    val top = when (sky) { RadioSky.Night -> Riff050.Radio.skyTopNight; RadioSky.Dusk -> Riff050.Radio.skyTopDusk; RadioSky.Day -> Riff050.Radio.skyTopDay }
+    val middle = when (sky) { RadioSky.Night -> Riff050.Radio.skyMidNight; RadioSky.Dusk -> Riff050.Radio.skyMidDusk; RadioSky.Day -> Riff050.Radio.skyMidDay }
+    val low = when (sky) { RadioSky.Night -> Riff050.Radio.skyLowNight; RadioSky.Dusk -> Riff050.Radio.skyLowDusk; RadioSky.Day -> Riff050.Radio.skyLowDay }
     val lamp = if (motion.reduced) 1f else {
         val value = remember { Animatable(1f) }
-        LaunchedEffect(Unit) { while (true) { value.animateTo(.25f, tween(1400)); value.animateTo(1f, tween(1400)) } }
+        LaunchedEffect(Unit) { while (true) { value.animateTo(.25f, tween(1400)); value.animateTo(1f, tween(1400)) } } // motion: loop
         value.value
     }
     Canvas(Modifier.fillMaxSize()) {
@@ -169,32 +169,34 @@ internal const val YOUR_ROOMS = "Your rooms"
             while (y < size.height * .78f) {
                 var x = 12f + (row % 3) * 37f
                 while (x < size.width) {
-                    drawCircle(Color.White.copy(alpha = if (sky == RadioSky.Night) .75f else .3f), 1.1f, Offset(x.dp.toPx(), y.dp.toPx()))
+                    drawCircle(Color.White.copy(alpha = if (sky == RadioSky.Night) Riff050.Radio.starNight else Riff050.Radio.starDusk),
+                        1.1f, Offset(x.dp.toPx(), y.dp.toPx()))
                     x += 97f + (row % 2) * 34f
                 }
                 y += 61f; row++
             }
         }
-        val moon = 24.dp.toPx()
-        val at = Offset(size.width - 57.dp.toPx(), 35.dp.toPx())
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .35f), Color.Transparent), at, moon * 2.6f), moon * 2.6f, at)
-        drawCircle(if (sky == RadioSky.Dusk) Color(0xFFFFD9A0) else Color(0xFFF4F1E8), moon, at)
+        val moon = Riff050.Radio.moonSize.toPx()
+        val at = Offset(size.width - Riff050.Radio.moonRight.toPx(), Riff050.Radio.moonTop.toPx())
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = Riff050.Radio.moonHalo), Color.Transparent), at, moon * 2.6f), moon * 2.6f, at)
+        drawCircle(if (sky == RadioSky.Dusk) Riff050.Radio.moonDusk else Riff050.Radio.moon, moon, at)
         val roof = Path().apply {
             val high = size.height * .82f
             moveTo(0f, size.height); lineTo(0f, high)
-            lineTo(size.width * .06f, high); lineTo(size.width * .06f, high - 34.dp.toPx())
-            lineTo(size.width * .12f, high - 34.dp.toPx()); lineTo(size.width * .12f, high - 12.dp.toPx())
-            lineTo(size.width * .21f, high - 12.dp.toPx()); lineTo(size.width * .23f, high - 54.dp.toPx())
-            lineTo(size.width * .27f, high - 80.dp.toPx()); lineTo(size.width * .31f, high - 54.dp.toPx())
-            lineTo(size.width * .33f, high - 12.dp.toPx()); lineTo(size.width * .47f, high - 12.dp.toPx())
-            lineTo(size.width * .47f, high - 96.dp.toPx()); lineTo(size.width * .62f, high - 96.dp.toPx())
-            lineTo(size.width * .62f, high - 22.dp.toPx()); lineTo(size.width * .72f, high - 22.dp.toPx())
-            lineTo(size.width * .74f, high - 62.dp.toPx()); lineTo(size.width * .86f, high - 62.dp.toPx())
-            lineTo(size.width * .86f, high - 30.dp.toPx()); lineTo(size.width, high - 30.dp.toPx())
+            lineTo(size.width * .06f, high); lineTo(size.width * .06f, high - Riff050.Radio.roofStep.toPx())
+            lineTo(size.width * .12f, high - Riff050.Radio.roofStep.toPx()); lineTo(size.width * .12f, high - Riff050.Radio.roofLow.toPx())
+            lineTo(size.width * .21f, high - Riff050.Radio.roofLow.toPx()); lineTo(size.width * .23f, high - Riff050.Radio.roofMid.toPx())
+            lineTo(size.width * .27f, high - Riff050.Radio.roofHigh.toPx()); lineTo(size.width * .31f, high - Riff050.Radio.roofMid.toPx())
+            lineTo(size.width * .33f, high - Riff050.Radio.roofLow.toPx()); lineTo(size.width * .47f, high - Riff050.Radio.roofLow.toPx())
+            lineTo(size.width * .47f, high - Riff050.Radio.roofTall.toPx()); lineTo(size.width * .62f, high - Riff050.Radio.roofTall.toPx())
+            lineTo(size.width * .62f, high - Riff050.Radio.roofSmall.toPx()); lineTo(size.width * .72f, high - Riff050.Radio.roofSmall.toPx())
+            lineTo(size.width * .74f, high - Riff050.Radio.roofWide.toPx()); lineTo(size.width * .86f, high - Riff050.Radio.roofWide.toPx())
+            lineTo(size.width * .86f, high - Riff050.Radio.roofEdge.toPx()); lineTo(size.width, high - Riff050.Radio.roofEdge.toPx())
             lineTo(size.width, size.height); close()
         }
-        drawPath(roof, Color(0xFF0A0D17).copy(alpha = .82f))
-        drawCircle(Color(0xFFFFD27A).copy(alpha = .9f * lamp), 3.6.dp.toPx(), Offset(size.width * .61f, size.height * .82f - 24.dp.toPx()))
+        drawPath(roof, Riff050.Radio.roof.copy(alpha = Riff050.Radio.roofVeil))
+        drawCircle(Riff050.Radio.lamp.copy(alpha = Riff050.Radio.lampGlow * lamp), Riff050.Radio.lampDot.toPx(),
+            Offset(size.width * .61f, size.height * .82f - Riff050.Radio.lampLift.toPx()))
     }
 }
 
@@ -208,23 +210,23 @@ internal const val YOUR_ROOMS = "Your rooms"
             .background(RiffColors.white.copy(alpha = RiffOpacity.faint))
             .riffClickable(role = Role.Button, label = station.title, onClick = onOpen)) {
             Box(Modifier.matchParentSize().trackArtwork(station.card.song(), pixels))
-            Box(Modifier.matchParentSize().background(Color(0xFF0B0F1C).copy(alpha = dim)))
-            Box(Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter).offset(y = RADIO_WINDOW_HEIGHT * .34f)
-                .background(Color(0xFF1B2030).copy(alpha = .8f)))
-            if (playing) Box(Modifier.matchParentSize().background(LocalAccent.current.copy(alpha = .14f)))
+            Box(Modifier.matchParentSize().background(Riff050.Radio.windowVeil.copy(alpha = dim)))
+            Box(Modifier.fillMaxWidth().height(Riff050.Radio.windowRule).align(Alignment.TopCenter).offset(y = RADIO_WINDOW_HEIGHT * .34f)
+                .background(Riff050.Radio.windowLine.copy(alpha = Riff050.Radio.ruleVeil)))
+            if (playing) Box(Modifier.matchParentSize().background(LocalAccent.current.copy(alpha = Riff050.Radio.playingWash)))
             if (station.listeners > 0) Box(Modifier.align(Alignment.BottomStart).padding(RiffSpace.tight)
-                .clip(RoundedCornerShape(RiffHome.liveCorner)).background(Color.Black.copy(alpha = .55f))
+                .clip(RoundedCornerShape(RiffHome.liveCorner)).background(Color.Black.copy(alpha = Riff050.Radio.listenersVeil))
                 .padding(horizontal = RiffHome.livePadX, vertical = RiffHome.livePadY)) {
                 RiffText(listenersShort(station.listeners) + " listening",
                     style = RiffText.subtitle.copy(fontSize = RiffHome.liveSize), color = RiffColors.white)
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(RiffSpace.tight).size(26.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = .45f)).testTag("radio_keep:${station.title}")
+            Box(Modifier.align(Alignment.TopEnd).padding(RiffSpace.tight).size(Riff050.Radio.keepButton).clip(CircleShape)
+                .background(Color.Black.copy(alpha = Riff050.Radio.keepVeil)).testTag("radio_keep:${station.title}")
                 .riffClickable(role = Role.Button, label = if (kept) "Remove from your rooms" else "Keep this room",
                     hover = HoverKind.None, onClick = onKeep),
                 contentAlignment = Alignment.Center) {
                 RiffIcon(if (kept) RiffIcons.likeFilled else RiffIcons.like,
-                    tint = if (kept) LocalAccent.current else RiffColors.white, modifier = Modifier.size(14.dp))
+                    tint = if (kept) LocalAccent.current else RiffColors.white, modifier = Modifier.size(Riff050.Radio.keepGlyph))
             }
         }
         RiffText(station.title, style = RiffText.rowTitle, color = if (playing) LocalAccent.current else RiffColors.white,
@@ -236,11 +238,11 @@ internal const val YOUR_ROOMS = "Your rooms"
 /** A channel of the list that is not on air: curtains drawn. */
 @Composable private fun DarkWindowCell(dark: DarkWindow) {
     Column(Modifier.width(RADIO_WINDOW_WIDTH).testTag("radio_dark")) {
-        Box(Modifier.fillMaxWidth().height(RADIO_WINDOW_HEIGHT).clip(RoundedCornerShape(RiffRadius.artwork)).background(Color(0xFF12151F))) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(.2f).background(Color(0xFF0A0C12)))
-            Box(Modifier.fillMaxHeight().fillMaxWidth(.2f).align(Alignment.CenterEnd).background(Color(0xFF0A0C12)))
-            Box(Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter).offset(y = RADIO_WINDOW_HEIGHT * .34f)
-                .background(Color(0xFF1B2030).copy(alpha = .8f)))
+        Box(Modifier.fillMaxWidth().height(RADIO_WINDOW_HEIGHT).clip(RoundedCornerShape(RiffRadius.artwork)).background(Riff050.Radio.darkCell)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(.2f).background(Riff050.Radio.curtain))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(.2f).align(Alignment.CenterEnd).background(Riff050.Radio.curtain))
+            Box(Modifier.fillMaxWidth().height(Riff050.Radio.windowRule).align(Alignment.TopCenter).offset(y = RADIO_WINDOW_HEIGHT * .34f)
+                .background(Riff050.Radio.windowLine.copy(alpha = Riff050.Radio.ruleVeil)))
         }
         RiffText(dark.name, style = RiffText.rowTitle, color = RiffColors.muted, maxLines = 1, modifier = Modifier.padding(top = RiffSpace.tight))
         RiffText("Off air", style = RiffText.subtitle, color = RiffColors.muted.copy(alpha = RiffOpacity.secondary))
@@ -265,7 +267,7 @@ internal const val YOUR_ROOMS = "Your rooms"
     val look = remember { mutableFloatStateOf(0f) }
     var held by remember { mutableStateOf(false) }
     val most = remember { mutableFloatStateOf(0f) }
-    val pixels = remember(density.density) { artworkRequestPixels(with(density) { 1600.dp.toPx() }) }
+    val pixels = remember(density.density) { artworkRequestPixels(with(density) { Riff050.Radio.roomPixels.toPx() }) }
     // The phone's drift: a slow sine, held still under a pointer and never under reduced motion.
     if (playing && mode == PlaybackMode.Listen && !motion.reduced && !held) LaunchedEffect(station.id) {
         var last = withFrameNanos { it }; var phase = 0f
@@ -274,9 +276,9 @@ internal const val YOUR_ROOMS = "Your rooms"
             look.floatValue = kotlin.math.sin(phase) * most.floatValue
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .9f)).blockInputBehind().testTag("radio_room")) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = Riff050.Radio.roomVeil)).blockInputBehind().testTag("radio_room")) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(RiffSpace.section)) {
-            val pictureHeight = (maxHeight - 116.dp).coerceAtLeast(120.dp)
+            val pictureHeight = (maxHeight - Riff050.Radio.roomChrome).coerceAtLeast(Riff050.Radio.roomLeast)
             val watchWidth = (pictureHeight * 16f / 9f).coerceAtMost(maxWidth)
             val pictureWidth = if (mode == PlaybackMode.Watch) watchWidth else maxWidth * 1.25f
             SideEffect { most.floatValue = with(density) { ((pictureWidth - maxWidth) / 2).toPx() }.coerceAtLeast(0f) }
@@ -291,7 +293,7 @@ internal const val YOUR_ROOMS = "Your rooms"
                 }) {
                     Box(Modifier.matchParentSize().trackArtwork(station.card.song(), pixels))
                     Box(Modifier.matchParentSize().background(
-                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = .18f), Color.Transparent, Color.Black.copy(alpha = .62f)))))
+                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = Riff050.Radio.pictureTop), Color.Transparent, Color.Black.copy(alpha = Riff050.Radio.pictureBottom)))))
                 }
             }
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -318,14 +320,14 @@ internal const val YOUR_ROOMS = "Your rooms"
                         .riffClickable(role = Role.Button, label = if (playing) "Pause" else "Play", hover = HoverKind.None, onClick = {
                             if (playing) dispatch(DesktopCommand.SetPlaying(false)) else dispatch(DesktopCommand.PlayTrack(station.card.song(owner)))
                         }), contentAlignment = Alignment.Center) {
-                        RiffIcon(if (playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink, modifier = Modifier.size(26.dp))
+                        RiffIcon(if (playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink, modifier = Modifier.size(Riff050.Radio.playGlyph))
                     }
                     Column(Modifier.weight(1f)) {
                         RiffText("Playing on " + output, style = RiffText.subtitle,
                             color = RiffColors.white.copy(alpha = RiffOpacity.secondary), maxLines = 1)
                         RiffSlider(label = "Volume", value = volume, range = 0f..1f,
                             onChange = { dispatch(DesktopCommand.SetVolume(it)) },
-                            modifier = Modifier.widthIn(max = 280.dp).testTag("radio_volume"),
+                            modifier = Modifier.widthIn(max = Riff050.Radio.volumeMax).testTag("radio_volume"),
                             step = .01f, valueText = { "${(it * 100).roundToInt()}%" })
                     }
                     RiffText(if (mode == PlaybackMode.Watch) "Watching" else "Listening", style = RiffText.subtitle,
@@ -338,9 +340,10 @@ internal const val YOUR_ROOMS = "Your rooms"
 
 /** The deep-pink LIVE badge, shared by the room and the Theater. */
 @Composable internal fun LiveBadge(modifier: Modifier = Modifier, tag: String = "live_badge") {
-    Row(modifier.clip(CircleShape).background(Color(0xFFB01645)).padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(RiffColors.white))
+    Row(modifier.clip(CircleShape).background(Riff050.Radio.liveBadge)
+        .padding(horizontal = Riff050.Radio.badgePadX, vertical = Riff050.Radio.badgePadY).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Riff050.Radio.badgeGap)) {
+        Box(Modifier.size(Riff050.Radio.badgeDot).clip(CircleShape).background(RiffColors.white))
         RiffText("LIVE", style = RiffText.subtitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = RiffColors.white)
     }
 }
@@ -355,10 +358,10 @@ internal const val YOUR_ROOMS = "Your rooms"
     var width by remember { mutableFloatStateOf(1f) }
     var dragging by remember { mutableStateOf(false) }
     var fraction by remember { mutableFloatStateOf(chosen) }
-    val settled by animateFloatAsState(chosen, spring(stiffness = 900f), label = "listen watch")
+    val settled by animateFloatAsState(chosen, spring(stiffness = 900f), label = "listen watch") // motion: gesture
     LaunchedEffect(chosen) { fraction = chosen }
     val lens = if (dragging) fraction else settled
-    Box(Modifier.width(196.dp).height(44.dp).riffGlass(RiffGlassRole.Pill, capsule).testTag("listen_watch_pill")
+    Box(Modifier.width(Riff050.Radio.pillWidth).height(Riff050.Radio.pillHeight).riffGlass(RiffGlassRole.Pill, capsule).testTag("listen_watch_pill")
         .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
         .pointerInput(Unit) {
             detectHorizontalDragGestures(
@@ -377,7 +380,7 @@ internal const val YOUR_ROOMS = "Your rooms"
         }
         .riffClickable(role = Role.Button, label = if (mode == PlaybackMode.Watch) "Watch" else "Listen",
             hover = HoverKind.None, onClick = { onChoose(mode != PlaybackMode.Watch) })) {
-        Box(Modifier.fillMaxSize().padding(4.dp)) {
+        Box(Modifier.fillMaxSize().padding(Riff050.Radio.pillInset)) {
             Box(Modifier.offset { IntOffset((width * .5f * lens).roundToInt(), 0) }
                 .fillMaxHeight().fillMaxWidth(.5f)
                 .background(RiffColors.white.copy(alpha = RiffOpacity.nearOpaque), capsule))
@@ -396,13 +399,13 @@ internal const val YOUR_ROOMS = "Your rooms"
 
 /** A small round glass button for the room and the Theater. */
 @Composable internal fun RoomButton(label: String, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = .45f))
+    Box(Modifier.size(Riff050.Radio.roomButton).clip(CircleShape).background(Color.Black.copy(alpha = Riff050.Radio.buttonVeil))
         .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick), contentAlignment = Alignment.Center) {
-        RiffIcon(RiffIcons.Back, tint = RiffColors.white, modifier = Modifier.size(20.dp))
+        RiffIcon(RiffIcons.Back, tint = RiffColors.white, modifier = Modifier.size(Riff050.Radio.roomButtonGlyph))
     }
 }
 
-private val RADIO_BUILDING_HEIGHT = 340.dp
-private val RADIO_SKY_HEIGHT = 168.dp
-private val RADIO_WINDOW_WIDTH = 148.dp
-private val RADIO_WINDOW_HEIGHT = 83.dp
+private val RADIO_BUILDING_HEIGHT = Riff050.Radio.buildingHeight
+private val RADIO_SKY_HEIGHT = Riff050.Radio.skyHeight
+private val RADIO_WINDOW_WIDTH = Riff050.Radio.windowWidth
+private val RADIO_WINDOW_HEIGHT = Riff050.Radio.windowHeight

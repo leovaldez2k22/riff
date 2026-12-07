@@ -42,8 +42,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -521,7 +519,7 @@ internal fun alsoCalled(top:ProviderHomeCard?,cards:List<ProviderHomeCard>,limit
     tag:String="search_top",onRecord:(ProviderHomeCard)->Unit={},onOpenArtist:((String,String?)->Unit)?=null) {
     val motion=LocalMotionPolicy.current
     var grown by remember(card.key()){mutableStateOf(motion.reduced)}
-    LaunchedEffect(card.key()){ if(!grown){ delay(140); grown=true } }
+    LaunchedEffect(card.key()){ if(!grown){ delay(BestMatchGrowDelayMs); grown=true } }
     val art by animateDpAsState(if(grown) RiffSearch.wideArt else SearchBestSmallArt,GlassMotion.timed(GlassMotion.selectionMs,motion),label="best match cover")
     val action={
         onRecord(card)
@@ -771,14 +769,17 @@ internal fun topResultLine(card:ProviderHomeCard):String {
 }
 
 /** T6.6's compact song rows: 48 dp with a 36 dp cover, a step down from the 56 dp table row they came from. */
-private val RiffSearchCompactSongRow=48.dp
-private val RiffSearchCompactSongArtwork=36.dp
-private val RiffSearchCompactPlayGlyph=16.dp
+private val RiffSearchCompactSongRow=Riff050.Search.compactRow
+private val RiffSearchCompactSongArtwork=Riff050.Search.compactArtwork
+private val RiffSearchCompactPlayGlyph=Riff050.Search.compactGlyph
 /** T6.6's Best Match cover starts at 128 dp and grows to the wide 160 dp once the answer settles. */
-private val SearchBestSmallArt=128.dp
+private val SearchBestSmallArt=Riff050.Search.bestSmallArt
 /** T6.6's rich recent finds: a 72 dp cover, artists 56 dp round, so the row stays one short line under the artwork. */
-private val RecentFindArt=72.dp
-private val RecentFindArtistArt=56.dp
-private val RecentFindWidth=104.dp
-private val RecentFindArtistWidth=92.dp
-private val RecentFindRow=150.dp
+private val RecentFindArt=Riff050.Search.recentArt
+private val RecentFindArtistArt=Riff050.Search.recentArtistArt
+private val RecentFindWidth=Riff050.Search.recentWidth
+private val RecentFindArtistWidth=Riff050.Search.recentArtistWidth
+private val RecentFindRow=Riff050.Search.recentRow
+
+/** How long the Best Match card takes to grow once its answer settles, as the phone's does. */
+private const val BestMatchGrowDelayMs=140L
