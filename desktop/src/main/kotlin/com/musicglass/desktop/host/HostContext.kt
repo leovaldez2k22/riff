@@ -1636,6 +1636,18 @@ internal class HostContext(
             is DesktopCommand.SetAnimatedCovers -> mutableState.value = snapshot.copy(animatedCovers = command.enabled)
             is DesktopCommand.SetAnimatedCoversWifiOnly -> mutableState.value = snapshot.copy(animatedCoversWifiOnly = command.enabled)
             is DesktopCommand.SetVideoQuality -> mutableState.value = snapshot.copy(videoQuality = checkedVideoQuality(command.quality))
+            is DesktopCommand.SetChartsCountry -> {
+                val code = checkedChartsCountry(command.countryCode)
+                mutableState.value = snapshot.copy(
+                    chartsCountry = code,
+                    chartsData = snapshot.chartsData.copy(
+                        countryCode = code,
+                        countryName = chartCountryName(code, snapshot.chartsData.countries),
+                    ),
+                )
+                persistPlaybackSnapshot()
+                providerCommands.handle(DesktopCommand.LoadCharts(code))
+            }
             // T7.1: `Your rooms`. The repository is scoped like listening history, and the snapshot's list is its copy.
             is DesktopCommand.KeepRadioRoom -> {
                 val repo=radioRoomRepository

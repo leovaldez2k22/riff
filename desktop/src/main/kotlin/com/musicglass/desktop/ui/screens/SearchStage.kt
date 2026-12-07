@@ -31,8 +31,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -54,22 +61,65 @@ internal fun sortSearchResults(sort:SearchResultSort,top:ProviderHomeCard?,cards
     SearchResultSort.Relevance->SortedSearchResults(top,cards,songs)
     SearchResultSort.Title->SortedSearchResults(null,cards.sortedBy{it.title.lowercase()},songs.sortedBy{it.title.lowercase()})
 }
-internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList(),val updating:Boolean=false,val matches:List<SongItem> = catalog.searchResults,val moods:List<HomeMood> = emptyList())
-/** Dedicated Search tab: the field stays above catalog and lyric results, and Ctrl+K focuses it. */
+internal data class SearchScreenState(
+    val query: String,
+    val catalog: DesktopCatalog,
+    val suggestions: SearchSuggestions,
+    val recent: List<String>,
+    val status: String?,
+    val top: ProviderHomeCard?,
+    val cards: List<ProviderHomeCard>,
+    val mode: SearchMode = SearchMode.Catalog,
+    val lyricHits: List<LyricsSearchHit> = emptyList(),
+    val updating: Boolean = false,
+    val matches: List<SongItem> = catalog.searchResults,
+    val moods: List<HomeMood> = emptyList(),
+    val account: AccountState = AccountState.SignedOut,
+    val accountName: String? = null,
+    val avatarKey: String? = null,
+    val exploreMoods: List<ExploreMoodTile> = emptyList(),
+    val newReleases: List<ProviderHomeCard> = emptyList(),
+    val charts: ChartsData = ChartsData(),
+    val chartsCountry: String = DEFAULT_CHARTS_COUNTRY,
+    val playingTrackId: String = "",
+)
+
+/** YouTube Music's search kinds in the locked order (`LOCKED.md` "Search", `02-search.html`). */
+internal val SEARCH_KIND_PILLS = listOf("All", "Songs", "Videos", "Albums", "Artists", "Playlists", "Podcasts")
+
 /**
- * The Search page. Owner, 19 November 2026: the field lives in the top bar ([TopBarSearch]); this page shows what it
- * finds, or, before anything is typed, the Catalog / Lyrics choice.
- *
- * 0.50.0 Phase 6.2 (T6.6): the page keeps the app's Dark glow, never a cover wash
- * ([SEARCH_USES_COVER_BACKGROUND]); [recents], when the host supplies it, is the rich recent-search shelf of Track 2's
- * `RecentSearchRepository`, with the snapshot's text history as the graceful fallback.
+ * Redesign v2 Search page (`LOCKED.md` "Search", `02-search.html`):
+ * - `PageTitleRow("Search")` with account picture at top right.
+ * - 960 dp glass search field at the top of the page (Ctrl+K focuses it).
+ * - Kind pills (`All..Podcasts`) + vertical divider + `Lyrics in downloads`.
+ * - Before typing: Recent finds beside Recent searches, Moods & genres grid, New releases, and Charts.
+ * - Keeps the app's Dark glow, never a cover wash ([SEARCH_USES_COVER_BACKGROUND]).
  */
-@Composable internal fun SearchPage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier,
-    recents:RecentSearchRepository?=LocalRecentSearches.current) {
-    Column(modifier.fillMaxSize().padding(top=RiffSpace.screenEdge),
-        verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-        if(state.query.isBlank()&&state.mode==SearchMode.Catalog)SearchLanding(state,dispatch,recents,Modifier.weight(1f).fillMaxWidth())
-        else SearchStage(state,dispatch,Modifier.weight(1f).fillMaxWidth(),recents)
+@Composable
+internal fun SearchPage(
+    state: SearchScreenState,
+    dispatch: HostCommandSink,
+    modifier: Modifier = Modifier,
+    recents: RecentSearchRepository? = LocalRecentSearches.current,
+    searchFocus: FocusRequester = remember { FocusRequester() },
+    focusGeneration: Int = 0,
+) {
+    LaunchedEffect(focusGeneration) {
+        if (focusGeneration > 0) {
+            withFrameNanos {}
+            runCatching { searchFocus.requestFocus() }
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (state.exploreMoods.isEmpty() && state.newReleases.isEmpty()) {
+            dispatch(DesktopCommand.LoadExplore)
+        }
+    }
+    ProvidePageGround(PageGroundSpec.DarkGlow)
+    if (state.query.isBlank() && state.mode == SearchMode.Catalog) {
+        SearchLanding(state, dispatch, recents, searchFocus, modifier.fillMaxSize())
+    } else {
+        SearchStage(state, dispatch, modifier.fillMaxSize(), recents)
     }
 }
 
@@ -86,10 +136,642 @@ internal const val SEARCH_USES_COVER_BACKGROUND=false
 /** The page's right margin; shelves run past it to the window's edge and fade, as Home's do. */
 private val searchPageEnd get()=RiffSpace.screenEdge+RiffHome.pageEnd
 
+/** Redesign v2 Search glass field (`02-search.html .field`): 960 max width, 56 high, 28 corners. */
+@Composable
+internal fun SearchRedesignField(
+    query: String,
+    onQuery: (String) -> Unit,
+    onSubmit: (String) -> Unit,
+    focus: FocusRequester,
+    modifier: Modifier = Modifier,
+    onFocusChanged: (Boolean) -> Unit = {},
+    onKey: (KeyEvent) -> Boolean = { false },
+    showFakeCaret: Boolean = false,
+) {
+    var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    val sent = remember { ArrayDeque<String>() }
+    LaunchedEffect(query) { field = searchFieldEcho(field, sent, query) }
+    val shape = RoundedCornerShape(RiffRedesignSearch.fieldCorner)
+    val accent = LocalAccent.current
+    Row(
+        modifier = modifier
+            .widthIn(max = RiffRedesignSearch.fieldMaxWidth)
+            .fillMaxWidth()
+            .height(RiffRedesignSearch.fieldHeight)
+            .clip(shape)
+            .riffGlass(RiffGlassRole.Field, shape)
+            .border(
+                RiffRedesignShell.hairline,
+                RiffColors.white.copy(alpha = RiffRedesignShell.glassRimAlpha),
+                shape,
+            )
+            .padding(horizontal = RiffRedesignSearch.fieldPadX)
+            .testTag("redesign_search_field"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.fieldGap),
+    ) {
+        RiffIcon(
+            icon = RiffIcons.Search,
+            tint = RiffColors.white,
+            modifier = Modifier.size(RiffRedesignSearch.fieldIcon),
+        )
+        Box(Modifier.weight(RiffRedesignShell.fullFraction), contentAlignment = Alignment.CenterStart) {
+            if (field.text.isEmpty()) {
+                RiffText(
+                    text = "Songs, artists, albums, podcasts",
+                    style = RiffRedesignSearch.fieldPlaceholderStyle,
+                    color = RiffColors.white.copy(alpha = RiffRedesignSearch.fieldPlaceholderAlpha),
+                    tracked = false,
+                    maxLines = 1,
+                )
+            }
+            if (showFakeCaret && field.text.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RiffText(
+                        text = field.text,
+                        style = RiffRedesignSearch.fieldQueryStyle,
+                        color = RiffColors.white,
+                        tracked = false,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(RiffRedesignSearch.fieldCaretGap))
+                    Box(
+                        Modifier
+                            .width(RiffRedesignSearch.fieldCaretWidth)
+                            .height(RiffRedesignSearch.fieldCaretHeight)
+                            .background(accent),
+                    )
+                }
+            } else {
+                BasicTextField(
+                    value = field,
+                    onValueChange = { next ->
+                        val changed = next.text != field.text
+                        field = next
+                        if (changed) {
+                            sent.addLast(next.text)
+                            while (sent.size > SEARCH_SENT_LIMIT) sent.removeFirst()
+                            onQuery(next.text)
+                        }
+                    },
+                    textStyle = RiffRedesignSearch.fieldQueryStyle.copy(color = RiffColors.white),
+                    singleLine = true,
+                    cursorBrush = SolidColor(accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit(field.text) }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focus)
+                        .onFocusChanged { onFocusChanged(it.isFocused) }
+                        .onPreviewKeyEvent(onKey)
+                        .testTag("search_query_field")
+                        .semantics { contentDescription = "Search music" },
+                )
+            }
+        }
+        if (field.text.isNotEmpty()) {
+            Box(
+                Modifier
+                    .size(RiffRedesignSearch.fieldClearSize)
+                    .clip(CircleShape)
+                    .background(RiffColors.white.copy(alpha = RiffRedesignSearch.fieldClearBgAlpha))
+                    .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Clear search") {
+                        field = TextFieldValue("")
+                        sent.clear()
+                        onQuery("")
+                    }
+                    .semantics { contentDescription = "Clear search" }
+                    .testTag("search_clear"),
+                contentAlignment = Alignment.Center,
+            ) {
+                RiffIcon(
+                    icon = RiffIcons.Close,
+                    tint = RiffColors.white,
+                    modifier = Modifier.size(RiffRedesignSearch.fieldClearIcon),
+                )
+            }
+        }
+    }
+}
+
+private const val SEARCH_SENT_LIMIT = 64
+
+/** Redesign v2 Search kind pills (`02-search.html .pills`): All..Podcasts | Lyrics in downloads. */
+@Composable
+internal fun SearchRedesignPills(
+    kinds: List<String>,
+    selectedKind: String,
+    lyricsSelected: Boolean,
+    onSelectKind: (String) -> Unit,
+    onSelectLyrics: () -> Unit,
+    modifier: Modifier = Modifier,
+    dimmed: Boolean = false,
+) {
+    val pillShape = RoundedCornerShape(RiffRedesignSearch.pillCorner)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (dimmed) Modifier.alpha(RiffRedesignSearch.pillsDimmedAlpha) else Modifier)
+            .horizontalScroll(rememberScrollState())
+            .testTag("redesign_search_pills"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.pillsGap),
+    ) {
+        for (kind in kinds) {
+            val active = !lyricsSelected && kind == selectedKind
+            SearchKindPill(
+                label = kind,
+                active = active,
+                shape = pillShape,
+                onClick = { onSelectKind(kind) },
+            )
+        }
+        Box(
+            Modifier
+                .padding(horizontal = RiffRedesignSearch.pillsDividerPadX)
+                .width(RiffRedesignSearch.pillsDividerWidth)
+                .height(RiffRedesignSearch.pillsDividerHeight)
+                .background(RiffColors.white.copy(alpha = RiffRedesignSearch.pillsDividerAlpha)),
+        )
+        SearchKindPill(
+            label = "Lyrics in downloads",
+            active = lyricsSelected,
+            shape = pillShape,
+            onClick = onSelectLyrics,
+        )
+    }
+}
+
+@Composable
+private fun SearchKindPill(
+    label: String,
+    active: Boolean,
+    shape: RoundedCornerShape,
+    onClick: () -> Unit,
+) {
+    val fill = if (active) RiffColors.white else RiffPageColour.button
+    val fg = if (active) RiffColors.ink else RiffColors.white
+    Box(
+        Modifier
+            .height(RiffRedesignSearch.pillHeight)
+            .clip(shape)
+            .background(fill)
+            .then(
+                if (!active) {
+                    Modifier.border(
+                        RiffRedesignShell.hairline,
+                        RiffColors.white.copy(alpha = RiffRedesignSearch.pillRimAlpha),
+                        shape,
+                    )
+                } else Modifier,
+            )
+            .riffClickable(focusShape = shape, role = Role.RadioButton, label = label, onClick = onClick)
+            .semantics {
+                selected = active
+                role = Role.RadioButton
+            }
+            .padding(horizontal = RiffRedesignSearch.pillPadX),
+        contentAlignment = Alignment.Center,
+    ) {
+        RiffText(
+            text = label,
+            style = RiffRedesignShell.pillLabelStyle,
+            color = fg,
+            tracked = false,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Trailing "See all ›" link (`02-search.html .see`). */
+@Composable
+internal fun SearchSeeAllChevron(
+    sectionLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .riffClickable(role = Role.Button, label = "See all $sectionLabel", onClick = onClick)
+            .testTag("search_see_all:$sectionLabel"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.seeAllGap),
+    ) {
+        RiffText(
+            text = "See all",
+            style = RiffRedesignShell.pillLabelStyle,
+            color = RiffColors.muted,
+            tracked = false,
+        )
+        RiffIcon(
+            icon = RiffIcons.ChevronRight,
+            tint = RiffColors.muted,
+            modifier = Modifier.size(RiffRedesignSearch.seeAllChevron),
+        )
+    }
+}
+
 /**
- * Owner, 21 November 2026 (Search markup, change 2): Home's soft chips for the kinds, then a thin divider and Lyrics as an
- * outlined chip, since it switches the mode rather than narrowing the results.
+ * Redesign v2 Search landing (`02-search-empty.png` / `02-search-charts.png`):
+ * Title row, 960 dp glass search field, kind pills + Lyrics in downloads,
+ * Recent finds beside Recent searches, Moods & genres 6-column grid, New releases, and Charts.
  */
+@Composable
+private fun SearchLanding(
+    state: SearchScreenState,
+    dispatch: HostCommandSink,
+    recents: RecentSearchRepository?,
+    searchFocus: FocusRequester,
+    modifier: Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val owner = searchRecentScope(LocalDesktopHost.current)
+    var finds by remember(recents, owner) { mutableStateOf<List<RecentSearchRecord>>(emptyList()) }
+    LaunchedEffect(recents, owner) {
+        if (recents != null) {
+            finds = withContext(Dispatchers.IO) { runCatching { recents.list(owner) }.getOrDefault(emptyList()) }
+        }
+    }
+    var selectedKind by remember { mutableStateOf("All") }
+    val listState = rememberLazyListState()
+    val scrollOffset = LocalRedesignScrollOffset.current
+    LaunchedEffect(scrollOffset) {
+        if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
+    }
+    ReportPageScrolled(listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+
+    val moodTiles = remember(state.exploreMoods, state.moods) {
+        if (state.exploreMoods.isNotEmpty()) {
+            state.exploreMoods.take(RiffRedesignSearch.moodsMaxTiles)
+        } else {
+            state.moods.take(RiffRedesignSearch.moodsMaxTiles).map { mood ->
+                ExploreMoodTile(title = mood.title, browseId = mood.browseId, params = mood.params, kind = "mood")
+            }
+        }
+    }
+    val hasFinds = finds.isNotEmpty()
+    val hasRecent = state.recent.isNotEmpty()
+
+    RiffLazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = LocalPageBottomClearance.current),
+    ) {
+        item(key = "search-landing-header") {
+            Column(Modifier.fillMaxWidth()) {
+                PageTitleRow(
+                    title = "Search",
+                    account = state.account,
+                    accountName = state.accountName,
+                    avatarKey = state.avatarKey,
+                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                )
+                Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
+                SearchRedesignField(
+                    query = state.query,
+                    onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
+                    onSubmit = { if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it)) },
+                    focus = searchFocus,
+                )
+                Spacer(Modifier.height(RiffRedesignSearch.pillsMarginTop))
+                SearchRedesignPills(
+                    kinds = SEARCH_KIND_PILLS,
+                    selectedKind = selectedKind,
+                    lyricsSelected = false,
+                    onSelectKind = { selectedKind = it },
+                    onSelectLyrics = { dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics)) },
+                )
+            }
+        }
+
+        if (hasFinds || hasRecent) {
+            item(key = "search-landing-recents") {
+                Spacer(Modifier.height(RiffRedesignShell.shelfGap))
+                SearchRecentsSplit(
+                    finds = finds,
+                    recentQueries = state.recent,
+                    owner = owner,
+                    dispatch = dispatch,
+                    onRemoveFind = { record ->
+                        finds = finds.filterNot { it.queryKey == record.queryKey }
+                        recents?.let { repo -> scope.launch(Dispatchers.IO) { runCatching { repo.remove(owner, record.queryKey) } } }
+                    },
+                )
+            }
+        }
+
+        if (moodTiles.isNotEmpty()) {
+            item(key = "search-landing-moods") {
+                Spacer(Modifier.height(RiffRedesignShell.shelfGap))
+                SearchMoodsGrid(moodTiles, dispatch)
+            }
+        }
+
+        if (state.newReleases.isNotEmpty()) {
+            item(key = "search-landing-releases") {
+                Spacer(Modifier.height(RiffRedesignShell.shelfGap))
+                CoverShelf(
+                    title = "New releases",
+                    items = state.newReleases,
+                    tileWidth = RiffRedesignSearch.newReleaseTile,
+                    trailing = {
+                        SearchSeeAllChevron(
+                            sectionLabel = "New releases",
+                            onClick = {
+                                dispatch(DesktopCommand.OpenSeeAll("New releases", "search", EXPLORE_NEW_RELEASES_BROWSE_ID, kind = "albums"))
+                            },
+                        )
+                    },
+                ) { card, tileWidth ->
+                    CoverCard(
+                        title = card.title,
+                        subtitle = card.subtitle,
+                        width = tileWidth,
+                        round = card.kind == CatalogKind.Artist,
+                        onClick = { openSearchCard(card, dispatch, owner) },
+                        onPlay = if (card.videoId != null) {
+                            { dispatch(DesktopCommand.PlayTrack(card.song(owner))) }
+                        } else null,
+                    ) {
+                        Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 512))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchRecentsSplit(
+    finds: List<RecentSearchRecord>,
+    recentQueries: List<String>,
+    owner: String,
+    dispatch: HostCommandSink,
+    onRemoveFind: (RecentSearchRecord) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = maxWidth < RiffRedesignSearch.splitStackBreakpoint
+        val both = finds.isNotEmpty() && recentQueries.isNotEmpty()
+        if (stacked || !both) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffRedesignShell.shelfGap)) {
+                if (finds.isNotEmpty()) {
+                    SearchRecentFindsColumn(finds, owner, dispatch, onRemoveFind, Modifier.fillMaxWidth())
+                }
+                if (recentQueries.isNotEmpty()) {
+                    SearchRecentQueriesColumn(recentQueries, dispatch, Modifier.fillMaxWidth())
+                }
+            }
+        } else {
+            val wide = maxWidth >= RiffRedesignSearch.recentFindsWideBreakpoint
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.splitGap),
+                verticalAlignment = Alignment.Top,
+            ) {
+                val findsModifier = if (wide) {
+                    Modifier.width(RiffRedesignSearch.recentFindsWidth)
+                } else {
+                    Modifier.weight(RiffRedesignShell.fullFraction)
+                }
+                SearchRecentFindsColumn(finds, owner, dispatch, onRemoveFind, findsModifier)
+                SearchRecentQueriesColumn(recentQueries, dispatch, Modifier.weight(RiffRedesignShell.fullFraction))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchRecentFindsColumn(
+    finds: List<RecentSearchRecord>,
+    owner: String,
+    dispatch: HostCommandSink,
+    @Suppress("UNUSED_PARAMETER") onRemoveFind: (RecentSearchRecord) -> Unit,
+    modifier: Modifier,
+) {
+    val cards = remember(finds) {
+        finds.take(RiffRedesignSearch.recentFindMax).mapNotNull { record ->
+            searchRecentCard(record)?.let { record to it }
+        }
+    }
+    Column(modifier) {
+        ShelfHeading(title = "Recent finds")
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val count = shelfColumnCount(maxWidth, RiffRedesignSearch.recentFindTile, RiffRedesignSearch.recentFindGap)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.recentFindGap),
+            ) {
+                for ((_, card) in cards.take(count)) {
+                    val round = card.kind == CatalogKind.Artist
+                    CoverCard(
+                        title = card.title,
+                        subtitle = topResultLine(card),
+                        width = RiffRedesignSearch.recentFindTile,
+                        round = round,
+                        onClick = { openSearchCard(card, dispatch, owner) },
+                        modifier = Modifier.testTag("recent_find:${card.title}"),
+                    ) {
+                        Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 256))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchRecentQueriesColumn(
+    queries: List<String>,
+    dispatch: HostCommandSink,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        ShelfHeading(
+            title = "Recent searches",
+            trailing = {
+                Box(
+                    Modifier
+                        .riffClickable(role = Role.Button, label = "Clear recent searches") {
+                            dispatch(DesktopCommand.ClearSearchHistory)
+                        }
+                        .testTag("recent_clear"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RiffText(
+                        text = "Clear",
+                        style = RiffRedesignShell.pillLabelStyle,
+                        color = RiffColors.muted,
+                        tracked = false,
+                    )
+                }
+            },
+        )
+        queries.take(RiffRedesignSearch.recentSearchMax).forEach { query ->
+            SearchRecentQueryRow(query, dispatch)
+        }
+    }
+}
+
+@Composable
+private fun SearchRecentQueryRow(query: String, dispatch: HostCommandSink) {
+    val shape = RoundedCornerShape(RiffRedesignSearch.recentRowCorner)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(RiffRedesignSearch.recentRowHeight)
+            .clip(shape)
+            .riffClickable(focusShape = shape, role = Role.Button, label = query) {
+                dispatch(DesktopCommand.SetSearchQuery(query))
+                dispatch(DesktopCommand.SubmitSearch(query))
+            }
+            .testTag("recent:$query"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.recentRowGap),
+    ) {
+        RiffIcon(
+            icon = RiffIcons.History,
+            tint = RiffColors.muted,
+            modifier = Modifier.size(RiffRedesignSearch.recentRowClockIcon),
+        )
+        RiffText(
+            text = query,
+            style = RiffRedesignSearch.recentRowStyle,
+            color = RiffColors.white,
+            tracked = false,
+            maxLines = 1,
+            modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+        )
+        Box(
+            Modifier
+                .size(RiffRedesignSearch.recentRowClockIcon)
+                .clip(CircleShape)
+                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Remove $query") {
+                    dispatch(DesktopCommand.RemoveRecentSearch(query))
+                }
+                .semantics { contentDescription = "Remove $query" },
+            contentAlignment = Alignment.Center,
+        ) {
+            RiffIcon(
+                icon = RiffIcons.Close,
+                tint = RiffColors.muted,
+                modifier = Modifier.size(RiffRedesignSearch.recentRowCloseIcon),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchMoodsGrid(
+    tiles: List<ExploreMoodTile>,
+    dispatch: HostCommandSink,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        ShelfHeading(
+            title = "Moods & genres",
+            trailing = {
+                SearchSeeAllChevron(
+                    sectionLabel = "Moods & genres",
+                    onClick = {
+                        dispatch(DesktopCommand.OpenSeeAll("Moods & genres", "search", EXPLORE_MOODS_BROWSE_ID, kind = "moods"))
+                    },
+                )
+            },
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = when {
+                maxWidth >= RiffRedesignSearch.moodsWideBreakpoint -> RiffRedesignSearch.moodsColsWide
+                maxWidth >= RiffRedesignSearch.moodsMediumBreakpoint -> RiffRedesignSearch.moodsColsMedium
+                else -> RiffRedesignSearch.moodsColsNarrow
+            }
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(RiffRedesignSearch.moodGap),
+            ) {
+                tiles.chunked(columns).forEach { row ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.moodGap),
+                    ) {
+                        row.forEach { tile ->
+                            SearchMoodTile(tile, dispatch, Modifier.weight(RiffRedesignShell.fullFraction))
+                        }
+                        repeat(columns - row.size) {
+                            Spacer(Modifier.weight(RiffRedesignShell.fullFraction))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchMoodTile(
+    tile: ExploreMoodTile,
+    dispatch: HostCommandSink,
+    modifier: Modifier,
+) {
+    val bgColor = remember(tile.title, tile.colorArgb) {
+        tile.colorArgb?.let { Color(it.toInt()) } ?: run {
+            val hue = ((tile.title.hashCode().toLong() and 0xFFFF).toFloat()) % 360f
+            Color.hsl(hue, RiffRedesignSearch.moodFallbackSaturation, RiffRedesignSearch.moodFallbackLightness)
+        }
+    }
+    val shape = RoundedCornerShape(RiffRedesignSearch.moodCorner)
+    val artShape = RoundedCornerShape(RiffRedesignSearch.moodArtCorner)
+    val artTrack = remember(tile.title, tile.artworkUrl) {
+        tile.artworkUrl?.let { EmptyDesktopTrack.copy(id = "mood:${tile.title}", title = tile.title, artworkUrl = it) }
+    }
+    Box(
+        modifier = modifier
+            .height(RiffRedesignSearch.moodHeight)
+            .clip(shape)
+            .background(bgColor)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        RiffColors.white.copy(alpha = RiffRedesignSearch.moodSheenTopAlpha),
+                        Color.Black.copy(alpha = RiffRedesignSearch.moodSheenBottomAlpha),
+                    ),
+                ),
+            )
+            .riffClickable(focusShape = shape, role = Role.Button, label = tile.title) {
+                dispatch(DesktopCommand.OpenBrowse(tile.browseId, tile.params, tile.title, tile.kind))
+            }
+            .testTag("mood:${tile.title}"),
+    ) {
+        if (artTrack != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = RiffRedesignSearch.moodArtOffsetX, y = RiffRedesignSearch.moodArtOffsetY)
+                    .graphicsLayer { rotationZ = RiffRedesignSearch.moodArtAngle }
+                    .shadow(RiffRedesignSearch.moodArtShadow, artShape)
+                    .size(RiffRedesignSearch.moodArtSize)
+                    .clip(artShape)
+                    .background(RiffPageColour.slot),
+            ) {
+                Box(Modifier.fillMaxSize().trackArtwork(artTrack, requestPixels = 256))
+            }
+        }
+        RiffText(
+            text = tile.title,
+            style = RiffRedesignSearch.moodTileTitleStyle,
+            color = RiffColors.white,
+            tracked = false,
+            maxLines = 1,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(
+                    start = RiffRedesignSearch.moodTitleStart,
+                    bottom = RiffRedesignSearch.moodTitleBottom,
+                    end = RiffRedesignSearch.moodTitleEndPad,
+                ),
+        )
+    }
+}
+
+/** Legacy chip helper retained for SearchStage until T3.3 rebuilds Search results. */
 @Composable private fun SearchChips(filters:List<String>,chosen:Int,lyrics:Boolean,onFilter:(Int)->Unit,onLyrics:()->Unit) {
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         RiffChipGroup(filters,if(lyrics)-1 else chosen,onFilter,soft=true)
@@ -103,134 +785,6 @@ private val searchPageEnd get()=RiffSpace.screenEdge+RiffHome.pageEnd
             .semantics{selected=lyrics;role=Role.RadioButton}
             .padding(horizontal=RiffDesktop.compactInset),contentAlignment=Alignment.Center) {
             RiffText("Lyrics",style=RiffText.subtitle,color=if(lyrics)RiffColors.ink else RiffColors.white)
-        }
-    }
-}
-
-/**
- * Change 6: before anything is typed, the page offers the account's recent searches (x removes one) and the mood tiles
- * Home's chips carry, instead of one sentence. T6.6 adds the rich recent finds above them when a store is available.
- */
-@Composable private fun SearchLanding(state:SearchScreenState,dispatch:HostCommandSink,recents:RecentSearchRepository?,
-    modifier:Modifier) {
-    val scope=rememberCoroutineScope()
-    val owner=searchRecentScope(LocalDesktopHost.current)
-    var finds by remember(recents,owner){mutableStateOf<List<RecentSearchRecord>>(emptyList())}
-    LaunchedEffect(recents,owner){ if(recents!=null) finds=withContext(Dispatchers.IO){runCatching{recents.list(owner)}.getOrDefault(emptyList())} }
-    RiffLazyColumn(modifier.fillMaxSize().padding(start=RiffSpace.screenEdge,end=searchPageEnd),
-        contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),
-        verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
-        item(key="landing-header") {
-            Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                RiffText("Search",style=RiffPage.title)
-                SearchChips(listOf("All"),0,lyrics=false,onFilter={},onLyrics={dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))})
-                if(state.recent.isEmpty()&&state.moods.isEmpty()&&finds.isEmpty())
-                    RiffText("Type in the search field at the top to find songs, albums, artists, playlists and podcasts.",color=RiffColors.muted,maxLines=2)
-            }
-        }
-        if(recents!=null&&finds.isNotEmpty())item(key="landing-finds") {
-            Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                    RiffText("Recent finds",style=RiffSearch.sectionHeading)
-                    RiffLink("Clear",{
-                        recents?.let{repo->scope.launch(Dispatchers.IO){runCatching{repo.clear(owner)}}}
-                        finds=emptyList()
-                    },modifier=Modifier.testTag("recent_finds_clear"))
-                }
-                RecentFinds(finds,owner,dispatch,onRemove={record->
-                    finds=finds.filterNot{it.queryKey==record.queryKey}
-                    recents?.let{repo->scope.launch(Dispatchers.IO){runCatching{repo.remove(owner,record.queryKey)}}}
-                })
-            }
-        }
-        if(state.recent.isNotEmpty())item(key="landing-recent") {
-            Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                // Feature 26: Clear removes them all at once, and the notice that says so offers Undo.
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                    RiffText("Recent searches",style=RiffSearch.sectionHeading)
-                    RiffLink("Clear",{dispatch(DesktopCommand.ClearSearchHistory)},modifier=Modifier.testTag("recent_clear"))
-                }
-                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                    horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                    state.recent.forEach{query->RecentSearchChip(query,dispatch)}
-                }
-            }
-        }
-        if(state.moods.isNotEmpty())item(key="landing-moods") {
-            Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                RiffText("Browse moods",style=RiffSearch.sectionHeading)
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val columns=adaptiveGridColumns(maxWidth,RiffSearch.moodTile)
-                    Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                        state.moods.chunked(columns).forEach{row->
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                                row.forEach{mood->Box(Modifier.weight(1f)){MoodTile(mood,dispatch)}}
-                                repeat(columns-row.size){Box(Modifier.weight(1f)){}}
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable private fun RecentSearchChip(query:String,dispatch:HostCommandSink) {
-    val shape=RoundedCornerShape(RiffRadius.pill)
-    Row(Modifier.height(RiffDesktop.iconTarget).riffGlass(RiffGlassRole.Chip,shape,tint=RiffColors.white.copy(alpha=RiffHome.softFill))
-        .testTag("recent:$query"),verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.fillMaxHeight().riffClickable(focusShape=shape,role=Role.Button,label=query,onClick={
-            dispatch(DesktopCommand.SetSearchQuery(query));dispatch(DesktopCommand.SubmitSearch(query))
-        }).padding(start=RiffDesktop.compactInset,end=RiffDesktop.microInset),contentAlignment=Alignment.Center) {
-            RiffText(query,style=RiffText.subtitle,color=RiffColors.white)
-        }
-        Box(Modifier.padding(end=RiffDesktop.microInset).size(RiffSearch.recentClose).clip(CircleShape)
-            .riffClickable(focusShape=CircleShape,role=Role.Button,label="Remove $query",hover=HoverKind.None,
-                onClick={dispatch(DesktopCommand.RemoveRecentSearch(query))})
-            .semantics{contentDescription="Remove $query"},contentAlignment=Alignment.Center) {
-            RiffIcon(RiffIcons.Close,tint=RiffColors.muted,modifier=Modifier.size(RiffSearch.recentGlyph))
-        }
-    }
-}
-
-/** T6.6: the rich recent finds as compact cards; artists are round and a step smaller, as on the phone. */
-@Composable private fun RecentFinds(finds:List<RecentSearchRecord>,owner:String,dispatch:HostCommandSink,
-    onRemove:(RecentSearchRecord)->Unit) {
-    RiffLazyRow(Modifier.fillMaxWidth().height(RecentFindRow),contentPadding=PaddingValues(end=searchPageEnd),
-        horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-        items(finds,key={it.queryKey}){record->
-            val card=remember(record){searchRecentCard(record)}?:return@items
-            RecentFindCard(record,card,owner,dispatch){onRemove(record)}
-        }
-    }
-}
-
-@Composable private fun RecentFindCard(record:RecentSearchRecord,card:ProviderHomeCard,owner:String,
-    dispatch:HostCommandSink,onRemove:()->Unit) {
-    val round=card.kind==CatalogKind.Artist
-    val art=if(round)RecentFindArtistArt else RecentFindArt
-    val open={openSearchCard(card,dispatch,owner)}
-    Column(Modifier.width(if(round) RecentFindArtistWidth else RecentFindWidth).testTag("recent_find:${card.title}")) {
-        Box(Modifier.size(art).clip(if(round) CircleShape else RoundedCornerShape(RiffRadius.artwork))
-            .riffClickable(focusShape=if(round) CircleShape else RoundedCornerShape(RiffRadius.artwork),label=card.title,onClick=open)
-            .semantics{contentDescription=card.title}) {
-            Box(Modifier.matchParentSize().background(RiffColors.white.copy(alpha=RiffHome.placeholder)))
-            Box(Modifier.matchParentSize().trackArtwork(card.song(owner),requestPixels=256))
-        }
-        Row(Modifier.padding(top=RiffSpace.tight),verticalAlignment=Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                RiffText(card.title,style=RiffText.rowTitle,maxLines=1,modifier=Modifier.riffClickable(label=card.title,onClick=open))
-                val artist=remember(card.subtitle){playerArtistLabel(card.subtitle)}
-                if(!round&&artist.isNotBlank())RiffText(artist,style=RiffText.subtitle,color=RiffColors.muted,maxLines=1,
-                    modifier=Modifier.riffClickable(label="Open $artist",onClick={openSearchArtist(artist,card.artistId,dispatch)})
-                        .semantics{contentDescription="Open $artist"}.testTag("recent_find_artist:${card.title}"))
-                else RiffText(searchKindLine(record.kind),style=RiffText.subtitle,color=RiffColors.muted,maxLines=1)
-            }
-            Box(Modifier.size(RiffSpace.icon).clip(CircleShape)
-                .riffClickable(focusShape=CircleShape,role=Role.Button,label="Remove ${card.title}",hover=HoverKind.None,onClick=onRemove)
-                .semantics{contentDescription="Remove ${card.title}"},contentAlignment=Alignment.Center) {
-                RiffIcon(RiffIcons.Close,tint=RiffColors.muted,modifier=Modifier.size(RiffSearch.recentGlyph))
-            }
         }
     }
 }
@@ -276,20 +830,6 @@ internal fun openSearchArtist(name:String,id:String?,dispatch:HostCommandSink) {
     if(clean.isEmpty())return
     if(!id.isNullOrBlank())dispatch(DesktopCommand.OpenArtistDetail(id))
     else { dispatch(DesktopCommand.SetSearchQuery(clean)); dispatch(DesktopCommand.SubmitSearch(clean)) }
-}
-
-/** A mood tile: a colour drawn from the mood's name, its title in the corner; it opens Home on that mood. */
-@Composable private fun MoodTile(mood:HomeMood,dispatch:HostCommandSink) {
-    val hue=remember(mood.title){(mood.title.hashCode().toLong() and 0xFFFF).toFloat()%360f}
-    val shape=RoundedCornerShape(RiffRadius.card)
-    Box(Modifier.fillMaxWidth().height(RiffSearch.moodHeight).clip(shape)
-        .background(Brush.linearGradient(listOf(Color.hsl(hue,RiffSearch.moodSaturation,RiffSearch.moodLightness),
-            Color.hsl((hue+40f)%360f,RiffSearch.moodSaturation,RiffSearch.moodLightness*.6f))))
-        .riffClickable(focusShape=shape,role=Role.Button,label=mood.title,onClick={
-            dispatch(DesktopCommand.SelectHomeMood(mood));dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home))
-        }).testTag("mood:${mood.title}").padding(RiffSpace.block),contentAlignment=Alignment.BottomStart) {
-        RiffText(mood.title,style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle),color=RiffColors.white,maxLines=2)
-    }
 }
 
 /**

@@ -169,7 +169,12 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 }
                                 HomeStage(homeState, host::dispatch, host.moodPhotos)
                             }
-                            WorkspaceRoute.Search -> SearchPage(searchScreenState(host,hostSnapshot,LocalDesktopCatalog.current),host::dispatch)
+                            WorkspaceRoute.Search -> SearchPage(
+                                searchScreenState(host, hostSnapshot, LocalDesktopCatalog.current),
+                                host::dispatch,
+                                searchFocus = searchFocusRequester,
+                                focusGeneration = searchFocusGeneration,
+                            )
                             WorkspaceRoute.Discover -> CatalogBrowserStage()
                             WorkspaceRoute.Library -> LibraryStage(LibraryScreenState(LocalDesktopCatalog.current,hostSnapshot.downloads,hostSnapshot.pendingDownloadRemoval,libraryPages,collectionPages,hostSnapshot.accountLibrary,hostSnapshot.accountState is AccountState.SignedIn||hostSnapshot.accountState is AccountState.Expired),host::dispatch,onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }, onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }, onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) })
                             WorkspaceRoute.Downloads -> DownloadsStage(hostSnapshot.downloads,hostSnapshot.pendingDownloadRemoval,hostSnapshot.downloadFolder,host::dispatch)
@@ -279,10 +284,35 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
     }
 }
 /** What the Search page and the top bar's field read. */
-internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCatalog)=SearchScreenState(s.searchQuery,catalog,
-    s.suggestions,s.recentSearches[host.accounts.token.value.scope].orEmpty(),s.searchStatus,s.searchTopResult,s.searchCards,
-    s.searchMode,s.lyricsSearchHits,s.searchUpdating,s.searchResults,
-    s.homeMoods.filterNot{it.title=="All"||it.title=="Speed dial"})
+internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCatalog):SearchScreenState {
+    val accountName = (s.accountState as? AccountState.SignedIn)?.profile?.name
+        ?: (s.accountState as? AccountState.Expired)?.profile?.name
+    val avatarUrl = (s.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+        ?: (s.accountState as? AccountState.Expired)?.profile?.avatarUrl
+    val avatarKey = avatarUrl?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+    return SearchScreenState(
+        query = s.searchQuery,
+        catalog = catalog,
+        suggestions = s.suggestions,
+        recent = s.recentSearches[host.accounts.token.value.scope].orEmpty(),
+        status = s.searchStatus,
+        top = s.searchTopResult,
+        cards = s.searchCards,
+        mode = s.searchMode,
+        lyricHits = s.lyricsSearchHits,
+        updating = s.searchUpdating,
+        matches = s.searchResults,
+        moods = s.homeMoods.filterNot { it.title == "All" || it.title == "Speed dial" },
+        account = s.accountState,
+        accountName = accountName,
+        avatarKey = avatarKey,
+        exploreMoods = s.exploreMoods,
+        newReleases = s.exploreNewReleases,
+        charts = s.chartsData,
+        chartsCountry = s.chartsCountry,
+        playingTrackId = s.currentTrack.id,
+    )
+}
 
 /** Owner, 21 November 2026 (markups): pages that use the window's full width instead of the 1280 dp column. */
 internal val FULL_WIDTH_ROUTES = setOf(WorkspaceRoute.Home, WorkspaceRoute.Search, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio,

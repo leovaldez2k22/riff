@@ -97,6 +97,7 @@ internal fun BackButton(
     icon: ImageVector = RiffIcons.Back,
     label: String = "Back",
     positioned: Boolean = true,
+    readPage: Boolean = false,
 ) {
     val placed = if (positioned) {
         modifier.offset(x = RiffRedesignShell.backLeft, y = RiffRedesignShell.backTop)
@@ -108,7 +109,7 @@ internal fun BackButton(
         placed
             .size(RiffRedesignShell.backSize)
             .clip(shape)
-            .riffGlass(RiffGlassRole.Chrome, shape, readPage = true)
+            .riffGlass(RiffGlassRole.Chrome, shape, readPage = readPage)
             .border(
                 RiffRedesignShell.hairline,
                 RiffColors.white.copy(alpha = RiffRedesignShell.glassRimAlpha),
