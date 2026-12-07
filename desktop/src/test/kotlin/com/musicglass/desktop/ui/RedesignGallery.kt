@@ -21,6 +21,11 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -44,9 +49,28 @@ internal object RedesignGallery {
     // Exact shell.css #ground::before palette (#271044 / #123653 / #742A69 = ambientPalettes[0]) pinned for deterministic comparison.
     private val fixedGlow: LivingGlow = readableGlow(ambientPalettes.first(), RiffOpacity.opaque)
 
-    private fun settled(frames: Int = 30): (ImageComposeScene) -> Boolean {
+    private fun settled(
+        frames: Int = 30,
+        atFrame: Int = 10,
+        onFrame: ((ImageComposeScene) -> Unit)? = null,
+    ): (ImageComposeScene) -> Boolean {
         var count = 0
-        return { count++ >= frames }
+        var acted = false
+        return { scene ->
+            if (!acted && onFrame != null && count >= atFrame) {
+                acted = true
+                onFrame(scene)
+            }
+            count++ >= frames
+        }
+    }
+
+    private fun findByTag(scene: ImageComposeScene, tag: String): SemanticsNode? {
+        fun walk(node: SemanticsNode): SemanticsNode? {
+            if (node.config.getOrNull(SemanticsProperties.TestTag) == tag) return node
+            return node.children.firstNotNullOfOrNull(::walk)
+        }
+        return scene.semanticsOwners.firstNotNullOfOrNull { walk(it.unmergedRootSemanticsNode) }
     }
 
     fun render(host: DesktopHost): List<File> {
@@ -69,9 +93,10 @@ internal object RedesignGallery {
                 positionMs: Long = 78_000L,
                 scrollOffsetPx: Int = 0,
                 includeResponsive: Boolean = true,
+                onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
-                files += OffscreenGallery.renderScreen(name, sizeFull, 1f, settled = settled(), exactName = true) {
+                files += OffscreenGallery.renderScreen(name, sizeFull, 1f, settled = settled(onFrame = onInteract), exactName = true) {
                     RiffTheme(true) {
                         CompositionLocalProvider(
                             LocalRedesignScrollOffset provides scrollOffsetPx,
@@ -90,7 +115,7 @@ internal object RedesignGallery {
                 }
                 if (includeResponsive) {
                     for ((suffix, size) in listOf("@1280" to sizeMedium, "@800" to sizeSmall)) {
-                        files += OffscreenGallery.renderScreen("$name$suffix", size, 1f, settled = settled(), exactName = true) {
+                        files += OffscreenGallery.renderScreen("$name$suffix", size, 1f, settled = settled(onFrame = onInteract), exactName = true) {
                             RiffTheme(true) {
                                 CompositionLocalProvider(
                                     LocalRedesignScrollOffset provides scrollOffsetPx,
@@ -137,6 +162,32 @@ internal object RedesignGallery {
             renderState("02-search-typing", RedesignFixtures.searchTypingSnapshot(host), includeResponsive = false)
             renderState("02-search-results", RedesignFixtures.searchResultsSnapshot(host))
             renderState("02-search-charts", searchEmpty, scrollOffsetPx = 660, includeResponsive = false)
+
+            // Track 3 (T3.5): Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`).
+            val chartsSnap = RedesignFixtures.chartsSnapshot(host)
+            renderState(
+                "11-charts-top",
+                chartsSnap,
+                onInteract = { scene ->
+                    findByTag(scene, "charts_row:4")?.let { node ->
+                        if (node.boundsInRoot.width > 0f && node.boundsInRoot.left > 140f) {
+                            scene.sendPointerEvent(PointerEventType.Move, node.boundsInRoot.center)
+                        }
+                    }
+                },
+            )
+            renderState("11-charts-scroll", chartsSnap, scrollOffsetPx = 802, includeResponsive = false)
+            renderState(
+                "11-charts-country",
+                chartsSnap,
+                includeResponsive = false,
+                onInteract = { scene ->
+                    findByTag(scene, "charts_row:4")?.let { node ->
+                        scene.sendPointerEvent(PointerEventType.Move, node.boundsInRoot.center)
+                    }
+                    findByTag(scene, "charts_country_pill")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+                },
+            )
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

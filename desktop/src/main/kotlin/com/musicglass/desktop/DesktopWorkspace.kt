@@ -78,6 +78,14 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     modifier = Modifier.zIndex(RiffRedesignShell.railZIndex),
                     readsPage = true,
                 )
+                if (hostSnapshot.currentRoute in BACK_BUTTON_ROUTES && !hostSnapshot.playerOpen) {
+                    BackButton(
+                        onClick = { host.dispatch(DesktopCommand.NavigateBack) },
+                        icon = RiffIcons.ChevronLeft,
+                        readPage = true,
+                        modifier = Modifier.zIndex(RiffRedesignShell.playerBarZIndex),
+                    )
+                }
             }
             // Center Main Stage
             val pageGroundHost = remember { ShellPageGroundHost() }
@@ -195,7 +203,25 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 neverPlay=hostSnapshot.neverPlayEntries,scrobbling=hostSnapshot.scrobbling,
                                 wifiSync=hostSnapshot.wifiSync, section=shownEntry.args.settingsSection)
                             WorkspaceRoute.Encore -> EncoreStage(EncoreScreenState(hostSnapshot.initialized,hostSnapshot.historyPrivacy,hostSnapshot.encoreSeen),host,host::dispatch)
-                            WorkspaceRoute.Charts -> RedesignRoutePlaceholder(WorkspaceRoute.Charts.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.Charts -> {
+                                val chartsAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
+                                val chartsAvatarKey = remember(hostSnapshot.accountState) {
+                                    val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                                        ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                }
+                                ChartsStage(
+                                    state = ChartsScreenState(
+                                        data = hostSnapshot.chartsData,
+                                        account = hostSnapshot.accountState,
+                                        accountName = chartsAccountName,
+                                        avatarKey = chartsAvatarKey,
+                                        playingTrackId = hostSnapshot.currentTrack.id,
+                                    ),
+                                    dispatch = host::dispatch,
+                                )
+                            }
                             WorkspaceRoute.ThisPc -> RedesignRoutePlaceholder(WorkspaceRoute.ThisPc.label) { host.dispatch(DesktopCommand.NavigateBack) }
                             WorkspaceRoute.History -> RedesignRoutePlaceholder(WorkspaceRoute.History.label) { host.dispatch(DesktopCommand.NavigateBack) }
                             WorkspaceRoute.Browse -> RedesignRoutePlaceholder(shownEntry.args.browseTitle?.takeIf { it.isNotBlank() } ?: WorkspaceRoute.Browse.label) { host.dispatch(DesktopCommand.NavigateBack) }
@@ -326,6 +352,11 @@ private fun RedesignRoutePlaceholder(title: String, onBack: () -> Unit) {
         RiffText(title, style = RiffRedesignShell.pageTitleStyle, tracked = false, isPageTitle = true)
     }
 }
+
+/** Deeper framed routes that display the fixed floating BackButton at (38, 34). */
+internal val BACK_BUTTON_ROUTES = setOf(
+    WorkspaceRoute.Charts,
+)
 
 /** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */
 internal val FULL_BLEED_ROUTES = setOf(
