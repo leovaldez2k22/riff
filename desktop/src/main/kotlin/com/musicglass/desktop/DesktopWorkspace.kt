@@ -233,7 +233,13 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                     onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) },
                                 )
                             }
-                            WorkspaceRoute.Downloads -> DownloadsStage(hostSnapshot.downloads,hostSnapshot.pendingDownloadRemoval,hostSnapshot.downloadFolder,host::dispatch)
+                            WorkspaceRoute.Downloads -> DownloadsStage(
+                                rows = hostSnapshot.downloads,
+                                pending = hostSnapshot.pendingDownloadRemoval,
+                                folder = hostSnapshot.downloadFolder,
+                                dispatch = host::dispatch,
+                                extra = DownloadsExtraState(playingTrackId = hostSnapshot.currentTrack.id),
+                            )
                             WorkspaceRoute.Diagnostics -> DiagnosticsStage(hostSnapshot.diagnostics,hostSnapshot.diagnosticsStatus,host::dispatch,wifiSync=hostSnapshot.wifiSync)
                             WorkspaceRoute.Podcasts -> PodcastsStage(hostSnapshot.podcastFeed,host::dispatch,genre=hostSnapshot.podcastGenre,personalized=hostSnapshot.podcastFeedScope!="guest",owner=hostSnapshot.podcastFeedScope)
                             WorkspaceRoute.Radio -> RadioStage(hostSnapshot.radioFeed,hostSnapshot.radioCategory,host::dispatch)
@@ -430,6 +436,7 @@ private fun RedesignRoutePlaceholder(title: String, onBack: () -> Unit) {
 internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.Charts,
     WorkspaceRoute.ThisPc,
+    WorkspaceRoute.Downloads,
 )
 
 /** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */
@@ -437,6 +444,7 @@ internal val FULL_BLEED_ROUTES = setOf(
     WorkspaceRoute.AlbumDetail,
     WorkspaceRoute.PlaylistDetail,
     WorkspaceRoute.ArtistDetail,
+    WorkspaceRoute.Downloads,
     WorkspaceRoute.VideoPlayer,
 )
 
