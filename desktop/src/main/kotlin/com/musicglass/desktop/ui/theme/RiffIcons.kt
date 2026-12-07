@@ -109,7 +109,10 @@ internal object RiffIcons {
     fun route(route:WorkspaceRoute)=when(route) {
         WorkspaceRoute.Home->Home;WorkspaceRoute.Search->Search;WorkspaceRoute.Library->Library
         WorkspaceRoute.Podcasts->Podcasts;WorkspaceRoute.Radio->Radio;WorkspaceRoute.Settings->Settings
-        WorkspaceRoute.Account,WorkspaceRoute.SignIn->Account;WorkspaceRoute.Encore->Encore;WorkspaceRoute.Downloads->Download;WorkspaceRoute.Diagnostics->Settings;else->Library
+        WorkspaceRoute.Account,WorkspaceRoute.SignIn->Account;WorkspaceRoute.Encore->Encore;WorkspaceRoute.Downloads->Download
+        WorkspaceRoute.Diagnostics->Settings;WorkspaceRoute.ThisPc->Folder;WorkspaceRoute.History->History
+        WorkspaceRoute.WifiSync->Phone;WorkspaceRoute.Charts->Encore;WorkspaceRoute.Browse->Search
+        WorkspaceRoute.VideoPlayer->Play;else->Library
     }
     /** 0.50.0 Phase 2.2 (T4.2): the two-tone player family (`ui/kit/PlayerIcons.kt`), kept apart from the Material names. */
     val TwoToneLyrics get()=PlayerIcons.Lyrics

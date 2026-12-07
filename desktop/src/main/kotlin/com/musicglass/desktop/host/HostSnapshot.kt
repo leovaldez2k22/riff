@@ -132,6 +132,13 @@ internal sealed interface DesktopCommand {
     data class OpenSongAlbum(val song: SongItem) : Shell
     data class OpenSongArtist(val song: SongItem) : Shell
     data class OpenPlaylistDetail(val playlistId: String) : Shell
+    data class OpenCharts(val countryCode: String? = null) : Shell
+    data object OpenThisPc : Shell
+    data class OpenHistory(val scope: String? = null) : Shell
+    data class OpenBrowse(val browseId: String, val params: String? = null, val title: String = "", val kind: String = "mood") : Shell
+    data class OpenSeeAll(val title: String, val source: String, val browseId: String? = null, val params: String? = null, val kind: String = "albums") : Shell
+    data object OpenWifiSync : Shell
+    data object OpenVideoPlayer : Shell
     data class Scrobble(val action:ScrobbleAction):Library
     data class PlaylistImport(val action:PlaylistImportAction,val expected:String?=null):Library
     data class PreviewAndroidBackup(val file:File):Library

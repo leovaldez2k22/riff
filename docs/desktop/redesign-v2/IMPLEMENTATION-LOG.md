@@ -24,9 +24,9 @@ Rendered today's Home (`01-home-top.png`, `01-home-top@1280.png`, `01-home-top@8
 | T0.2 | Redesign gallery, fixtures, and comparison script | Done | `b105f0f7` | 2026-12-07 |
 | T0.3 | Codebase inventory (19 sections) | Done | `a76c9a58` | 2026-12-07 |
 | T1.1 | Font (SF Pro Display) | Done | `f3b4b6d2` | 2026-12-07 |
-| T1.2 | Tokens and helpers (`mockSp`, colours, `RiffRedesignShell`) | Done | *(this commit)* | 2026-12-07 |
-| T1.3 | Routes and navigation (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`, origin, G7) | In progress | — | 2026-12-07 |
-| T1.4 | The rail and the Search button | Not started | — | — |
+| T1.2 | Tokens and helpers (`mockSp`, colours, `RiffRedesignShell`) | Done | `381ae2c1` | 2026-12-07 |
+| T1.3 | Routes and navigation (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`, origin, G7) | Done | *(this commit)* | 2026-12-07 |
+| T1.4 | The rail and the Search button | In progress | — | 2026-12-07 |
 | T1.5 | The title bar (G2) | Not started | — | — |
 | T1.6 | Page frame, grounds, and fades | Not started | — | — |
 | T1.7 | Building blocks and `00-kit.png` | Not started | — | — |
@@ -99,6 +99,7 @@ Rendered today's Home (`01-home-top.png`, `01-home-top@1280.png`, `01-home-top@8
 | §9.1 says `OffscreenGallery.renderScreen` + `OffscreenGallery.Shell` with output `artifacts/desktop/gallery/redesign-v2/` and exact locked PNG names | `renderScreen` appended `-${w}x${h}-${scale}.png`; `Shell` did not wrap in `RiffTheme(true)` (missing 1.12× `textScale`); `build.gradle.kts` passed `artifacts/desktop/gallery/current` by default. | Added `exactName: Boolean = false` to `renderScreen`, optional `catalog`/`shellBackground` to `Shell`, redirected default `"current"` → `"redesign-v2"`, and wrapped `Shell` in `RiffTheme(true)` inside `RedesignGallery`. |
 | §6 says `LivingGlow.kt` / `ShellBackdrop.kt` match CSS glow geometry | Radial centres (`8%/10%`, `92%/3%`, `55%/22%`) and radii (`height * 0.36f`, `height * 0.31f`) match `shell.css`, but vertical gradient ends at `0.68f` (vs CSS `0.53f`) and `GlowAlpha` is `1.0 / 0.9 / 1.0 / 0.95 / 0.75` (vs CSS `0.74 / 0.42 / 0.62 / 0.58 / 0.36`). | Will align in T1.6 while preserving contrast guards. |
 | `bar.js` draws 16 px corners on `.pbar` | `RiffPlayerBarTokens.kt:37` uses `corner = 22.dp`; `LOCKED.md` (Rank 1) states "Player bar: the app's current one, kept as it is (`PlayerBar.kt`, `RiffPlayerBarTokens.kt`)". | Keeping `PlayerBar.kt` and `RiffPlayerBarTokens.kt` unchanged (except remote-control styling in T9.2). |
+| T1.3 says "Extend `NavigationControllerTest`, `RouteHostTest` and `RouteUiTest` for them (`RouteContractTest` is about audio routes; leave it alone)." | `RouteHostTest` and `RouteUiTest` are also about audio output routes (`OutputRouteMonitor` / `RouteOptions`), not navigation routes. | Extended `NavigationControllerTest` for all 7 new routes, commands, origin inheritance, and G7; kept `RouteHostTest` and `RouteUiTest` intact and verified green. |
 
 ---
 
