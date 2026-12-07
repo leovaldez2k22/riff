@@ -992,7 +992,23 @@ private fun HomeCoversShelf(
     val density = LocalDensity.current
     val pixels = remember(density.density, tileWidth) { artworkRequestPixels(with(density) { tileWidth.toPx() }) }
     Column(Modifier.fillMaxWidth()) {
-        ShelfHeading(shelf.title)
+        ShelfHeading(
+            title = shelf.title,
+            seeAllLabel = if (shelf.more != null) "See all" else null,
+            onSeeAll = shelf.more?.let { more ->
+                {
+                    dispatch(
+                        DesktopCommand.OpenSeeAll(
+                            title = shelf.title,
+                            source = "Home",
+                            browseId = more.browseId,
+                            params = more.params,
+                            kind = "albums",
+                        ),
+                    )
+                }
+            },
+        )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val count = shelfColumnCount(maxWidth, tileWidth, RiffRedesignHome.coverGap)
             Row(
@@ -1167,7 +1183,23 @@ private fun HomeVideoShelf(
     val pixels = remember(density.density) { artworkRequestPixels(with(density) { RiffRedesignHome.videoWidth.toPx() }) }
     val corner = RoundedCornerShape(RiffRedesignShell.coverCorner)
     Column(Modifier.fillMaxWidth()) {
-        ShelfHeading(shelf.title)
+        ShelfHeading(
+            title = shelf.title,
+            seeAllLabel = if (shelf.more != null) "See all" else null,
+            onSeeAll = shelf.more?.let { more ->
+                {
+                    dispatch(
+                        DesktopCommand.OpenSeeAll(
+                            title = shelf.title,
+                            source = "Home",
+                            browseId = more.browseId,
+                            params = more.params,
+                            kind = "videos",
+                        ),
+                    )
+                }
+            },
+        )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val count = shelfColumnCount(maxWidth, RiffRedesignHome.videoWidth, RiffRedesignHome.coverGap)
             Row(

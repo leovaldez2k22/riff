@@ -220,7 +220,10 @@ internal class ProviderCommands(private val host: HostContext) {
         val cacheOwner=lease?.token?.scope?:Scopes.GUEST
         val existing = if (command.cursor != null) (snapshot.catalogPage as? PageState.Ready)?.items.orEmpty() else emptyList()
         val rootRequest = command.copy(cursor = null)
-        if (navigation.current.route != WorkspaceRoute.Discover || navigation.current.args.catalogRequest != rootRequest) {
+        val stayOnScopedRoute = navigation.current.route in setOf(WorkspaceRoute.SeeAll, WorkspaceRoute.Browse) &&
+            navigation.current.args.browseId == rootRequest.id &&
+            navigation.current.args.browseParams == rootRequest.params
+        if (!stayOnScopedRoute && (navigation.current.route != WorkspaceRoute.Discover || navigation.current.args.catalogRequest != rootRequest)) {
             navigation.push(WorkspaceRoute.Discover, RouteArgs(catalogRequest = rootRequest))
         }
         mutableState.value = snapshot.copy(catalogPage = PageState.Loading, catalogRequest = command,catalogTruncation=if(command.cursor==null)null else snapshot.catalogTruncation,catalogSections=if(command.cursor==null)emptyList()else snapshot.catalogSections,catalogArtwork=if(command.cursor==null)null else snapshot.catalogArtwork)

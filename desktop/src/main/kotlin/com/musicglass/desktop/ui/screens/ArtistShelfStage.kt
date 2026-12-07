@@ -182,7 +182,7 @@ private fun ArtistShelfHead(title: String, count: String, posters: Boolean, orde
 
 /** T6.3: the Posters wall: each cover fades into a band of its own colour, where its name and line stand. */
 @Composable
-private fun ArtistPosterWall(cards: List<ProviderHomeCard>, listState: androidx.compose.foundation.lazy.LazyListState,
+internal fun ArtistPosterWall(cards: List<ProviderHomeCard>, listState: androidx.compose.foundation.lazy.LazyListState,
     owner: String, modifier: Modifier = Modifier, onOpen: (ProviderHomeCard) -> Unit, onPlay: (ProviderHomeCard) -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns = (maxWidth / RiffHome.tile).toInt().coerceAtLeast(2)
@@ -232,7 +232,7 @@ private fun ArtistPoster(card: ProviderHomeCard, owner: String, onOpen: () -> Un
 
 /** T6.3: a lifted record: its disc turning, its first four songs, and Play. */
 @Composable
-private fun ArtistShelfLift(card: ProviderHomeCard, details: RecordDetails?, owner: String,
+internal fun ArtistShelfLift(card: ProviderHomeCard, details: RecordDetails?, owner: String,
     onPlay: (Int?) -> Unit, onOpen: () -> Unit, onDismiss: () -> Unit) {
     LaunchedEffect(card.key()) { if (details?.page(card) == null) details?.want(card) }
     val songs = recordShelfTracks(card, details?.page(card), emptyList())
