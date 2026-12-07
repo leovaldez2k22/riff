@@ -43,8 +43,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T3.2 | Search, typing (`02-search-typing`) | Done | `90a331ec` | 2026-12-07 |
 | T3.3 | Search, results (`02-search-results`) | Done | `fe28e4f1` | 2026-12-07 |
 | T3.4 | Charts shelf on Search (`02-search-charts`) | Done | `ca5b7848` | 2026-12-07 |
-| T3.5 | Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`) | Done | *(this commit)* | 2026-12-08 |
-| T4.1 | Library (`05-library-*`) | Not started | — | — |
+| T3.5 | Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`) | Done | `4e65adc5` | 2026-12-08 |
+| T4.1 | Library (`05-library-*`) | Done | *(this commit)* | 2026-12-08 |
 | T4.2 | On this PC (`14-this-pc-*`) | Not started | — | — |
 | T4.3 | Downloads (`13-downloads-*`) | Not started | — | — |
 | T4.4 | History (`15-history-*`) | Not started | — | — |
@@ -76,6 +76,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 |---|---|---|---|
 | `11-charts-top`, `11-charts-country` | `India` country pill & anchored country menu X position (~10 px left) | Subtitle `"This week · updated Thursday 3 December"` is ~10 px narrower in SF Pro Display (Skia) than Segoe UI (Edge mockup), shifting the subtitle-aligned pill and menu anchor left by 10 px; all vertical coordinates and box sizes match to 0–1 px. | Genuine SF Pro Display vs Segoe UI glyph-width difference; layout tracks the subtitle cleanly without hardcoded widths. |
 | `11-charts-top`, `11-charts-country` | `#1` hero card cover tint (warm umber vs plum `#4a2350`) | Real `rememberArtworkColour` + `pageTone` extraction from the #1 cover artwork (`LOCKED.md`: "a card in its cover's colour") rather than a hardcoded plum override. | Faithful to the real app's dynamic cover colour rule. |
+| `05-library-playlists`, `05-library-podcasts` | Outer honeycomb tile count (31 playlists / 9 podcasts vs tiled 900 slots) | Real `LibraryDriftField` renders only the actual playlists (31) or podcasts (9) without duplicating tiles to fill outer rings; every rendered tile overlaps its locked honeycomb slot at 0 px. | §8: never duplicate or fake items to pad a view. |
+| `05-library-field`, `05-library-list` | `On this PC` shortcut count (`1,288 files in Music` vs `1,032 files in Music`) | Shortcut reads the real local catalog track count (1,288) rather than a separate hardcoded number. | §8: single real count derived from stored local songs. |
 
 ---
 
@@ -85,6 +87,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 |---|---|---|---|
 | Search (before typing) | Tilted album cover on live `Moods & genres` tiles | YouTube Music's `FEmusic_moods_and_genres` `musicNavigationButtonRenderer` sends only a category name, browse endpoint, and `leftStripeColor`, with no cover URL. The tilted cover renders whenever an artwork URL is supplied and is hidden cleanly when none exists (no fake art). | A second per-tile browse lookup or a provider endpoint returning mood thumbnails. |
 | Search Charts shelf & Charts page | Week-on-week rank move, `"4th week at number one"`, and `"updated Thursday 3 December"` | YouTube Music's `FEmusic_charts` public browse response omits rank-delta counts, consecutive-weeks-at-#1 counters, and update-date stamps on most responses. Per §8, the movement column, #1 streak label, and updated subtitle are shown only when the provider actually returns them and hidden otherwise. | A provider endpoint returning rank history / chart metadata, or local week-over-week snapshots of `FEmusic_charts`. |
+| Library | Saved Podcasts pill count and shows | `AccountLibraryKind` currently fetches Playlists, Favorites, Albums, and Artists, not `FEmusic_library_podcasts`. `LibraryStage` reads `HostSnapshot.savedPodcasts` when populated and hides the pill count / shows `"No saved podcasts yet"` + `"Browse podcasts"` when empty. | Wiring `FEmusic_library_podcasts` into `ProviderLibraryController` alongside the other account library tabs. |
 
 ---
 
@@ -109,6 +112,9 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | `SearchSortTest.searchStageOffscreenSortChipTogglesBetweenRelevanceAndTitle` | Expected `search_sort` chip on the `All` view header. | Passes `initialFilter = "Songs"` and asserts toggling `search_sort` between `Sort: Relevance` and `Sort: Title` reorders songs alphabetically (unit test of `sortSearchResults` dropping top result stays unchanged). | T3.3 keeps the locked `All` pills row uncluttered (`02-search-results.png`) and shows `SortChip` on narrowed kind views. |
 | `LyricsSearchUiTest` | Clicked `"Lyrics"` pill to switch to Lyrics search mode. | Clicks `"Lyrics in downloads"` pill. | T3.3 updated the pill wording to the locked `"Lyrics in downloads"` label. |
 | `WaveCHomeSearchLibraryTest.aPillFindsItsShelfHeadingInTheAllPage` | Expected shelf order `Albums, Artists, Playlists` and separate Best match / Songs lazy indices. | Expects locked order `Artists, Albums, Playlists` and index 1 for the combined Best match + Songs split. | T3.3 follows `LOCKED.md` "Search" (`Artists, Albums, Videos, Playlists, Podcasts` below the Best match + Songs split). |
+| `LibraryShortcutsTest` | Expected clicking `"On this PC"` to switch locally to a Songs tab and checked pure-white (>200 RGB) pixels for the empty Downloads icon. | Asserts `"On this PC"` dispatches `DesktopCommand.OpenThisPc` and checks accent-tinted icon pixels in the 40 dp Downloads badge. | T4.1/T4.2 moved On this PC to `WorkspaceRoute.ThisPc` and uses the locked pink-tinted Downloads icon badge (`05-library.html`). |
+| `LibraryTabsTest` | Tested November 2026 Library layout: 8 chips including `"History"`, tile grids with `library_tile_square:`/`library_tile_round:`, standalone `"Blend with a friend"` button, no `"New playlist"` button. | Tests locked Redesign v2 Library: 7 kind pills (`All, Albums, Artists, Playlists, Liked songs, Songs, Podcasts`), default widened Drift field with front tile & caption bar, Field/List toggle with `library_az_rail`, G8 `+ New playlist` pop-out menu (`New playlist`, `Import a playlist`, `Blend with a friend`), History head button (`OpenHistory`), and account collections opening via `BrowseProvider`. | T4.1 rebuilt Library to `LOCKED.md` "Library", `05-library.html`, and G8 while preserving every functional intent. |
+| `WaveCHomeSearchLibraryTest` (`libraryOffersDriftFieldAndListSwitch`, `theSignedOutAllPillIsWideEnoughAndInOrder`) | Tested the Songs-tab `library_view:list/table/drift` switcher and 48 dp tall `Role.RadioButton` chips. | Preserves `libraryViewModes` check, tests Library's default Drift field + front-item play + Field/List toggle, and verifies locked 40 dp tall `Role.Tab` kind pills with `>= 47 dp` width on `"All"` and clean horizontal order. | T4.1 moved Library's default view to the widened Drift field with Field/List switch (`05-library.html`); the local Songs List/Table/Drift switch moves to `On this PC` in T4.2. |
 
 ---
 

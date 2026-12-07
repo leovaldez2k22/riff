@@ -99,16 +99,18 @@ class LibraryShortcutsTest {
             val image = scene.render(1_000_000_000L)
             val pixels = image.toComposeImageBitmap().toAwtImage()
             val card = rig.text("Downloads") ?: error("the card")
-            // The 56 dp collage spot left of the title: a white icon is drawn there now, so it has bright pixels.
-            val top = card.boundsInRoot.top.toInt() - 20
-            val left = card.boundsInRoot.left.toInt() - 70
+            // The 40 dp pink-tinted icon box left of "Downloads" draws the accent download glyph.
+            val top = card.boundsInRoot.top.toInt() - 10
+            val left = card.boundsInRoot.left.toInt() - 56
             var bright = 0
-            for (y in top until top + 40) for (x in left until left + 40) {
+            for (y in top until top + 44) for (x in left until left + 44) {
                 val rgb = pixels.getRGB(x.coerceIn(0, pixels.width - 1), y.coerceIn(0, pixels.height - 1))
-                if ((rgb shr 16 and 0xff) > 200 && (rgb shr 8 and 0xff) > 200 && (rgb and 0xff) > 200) bright++
+                val r = rgb shr 16 and 0xff
+                val b = rgb and 0xff
+                if (r > 180 && b > 100) bright++
             }
             image.close()
-            assertTrue(bright > 10, "an icon is drawn where the grey squares were ($bright bright pixels)")
+            assertTrue(bright > 10, "the Downloads icon is drawn in its tinted badge ($bright bright pixels)")
         } finally { scene.close() }
     }
 
@@ -122,11 +124,10 @@ class LibraryShortcutsTest {
         assertTrue(r.calls.any { it is DesktopCommand.SetRoute && it.route == WorkspaceRoute.Encore }, "${r.calls}")
     }
 
-    @Test fun onThisPcSwitchesToTheSongsTable() = withStage { r ->
+    @Test fun onThisPcOpensTheThisPcRoute() = withStage { r ->
         r.settle()
         r.click(r.text("On this PC") ?: error("the On this PC card"))
         r.settle()
-        assertTrue(r.scene.renderedText().any { "songs" in it }, "the Songs table opened: ${r.scene.renderedText()}")
-        assertEquals(0, r.calls.size, "the switch is local; no host command is needed")
+        assertTrue(r.calls.any { it is DesktopCommand.OpenThisPc }, "On this PC opens WorkspaceRoute.ThisPc: ${r.calls}")
     }
 }

@@ -393,12 +393,12 @@ class WaveCHomeSearchLibraryTest {
     private fun libraryState(account: AccountLibraryView = AccountLibraryView(), available: Boolean = account.owner != null) =
         LibraryScreenState(libraryCatalog, emptyList(), null, table, null, account, available)
 
-    @Test fun libraryOffersDriftBesideListAndTable() = withOffscreenUi { ui ->
+    @Test fun libraryOffersDriftFieldAndListSwitch() { withOffscreenUi { ui ->
         assertEquals(listOf(LibraryViewMode.List, LibraryViewMode.Table, LibraryViewMode.Drift), libraryViewModes(true))
         assertEquals(listOf(LibraryViewMode.List, LibraryViewMode.Drift), libraryViewModes(false))
 
         val played = mutableListOf<SongItem>()
-        val scene = ImageComposeScene(1200, 900, Density(1f), ui) {
+        val scene = ImageComposeScene(1280, 900, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
                     LocalArtworkRepository provides null) {
@@ -409,16 +409,17 @@ class WaveCHomeSearchLibraryTest {
         val rig = Rig(scene)
         try {
             rig.settle()
-            assertNotNull(rig.tagged("library_view:list"), "List stays")
-            assertNotNull(rig.tagged("library_view:table"), "the 50k-row table stays")
-            rig.activate(assertNotNull(rig.tagged("library_view:drift"), "the Drift toggle"))
-            rig.settle()
-            val field = assertNotNull(rig.tagged("drift_field"), "Wave B's DriftField: ${scene.renderedText()}")
+            assertNotNull(rig.tagged("library_view_field"), "Field switch button stays")
+            assertNotNull(rig.tagged("library_view_list"), "List switch button stays")
+            val field = assertNotNull(rig.tagged("drift_field"), "Library opens in widened DriftField: ${scene.renderedText()}")
             rig.activate(field)
             rig.settle()
             assertTrue(played.isNotEmpty(), "the front cover plays: $played")
+            rig.activate(assertNotNull(rig.tagged("library_view_list"), "List switch"))
+            rig.settle()
+            assertNotNull(rig.tagged("library_list"), "List view opens cleanly")
         } finally { scene.close() }
-    }
+    } }
 
     @Test fun likedSongsAreDeduplicatedAndTheLikedPlaylistIsNotRepeated() = withOffscreenUi { ui ->
         val owner = "account_" + "a".repeat(64)
@@ -445,8 +446,8 @@ class WaveCHomeSearchLibraryTest {
         } finally { scene.close() }
     }
 
-    @Test fun theSignedOutAllPillIsAtLeastFortyEight() = withOffscreenUi { ui ->
-        val scene = ImageComposeScene(1200, 900, Density(1f), ui) {
+    @Test fun theSignedOutAllPillIsWideEnoughAndInOrder() = withOffscreenUi { ui ->
+        val scene = ImageComposeScene(1280, 900, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
                     LocalArtworkRepository provides null) {
@@ -459,18 +460,18 @@ class WaveCHomeSearchLibraryTest {
         try {
             rig.settle()
             val pills = libraryChips.map { label ->
-                label to assertNotNull(rig.described(label, Role.RadioButton), "the $label pill: ${scene.renderedText()}")
+                label to assertNotNull(rig.described(label, Role.Tab), "the $label pill: ${scene.renderedText()}")
             }
             pills.forEach { (label, node) ->
-                assertTrue(node.boundsInRoot.width >= 47f, "$label is a 48 dp pill: ${node.boundsInRoot}")
-                assertTrue(node.boundsInRoot.height >= 47f, "$label is a 48 dp pill tall: ${node.boundsInRoot}")
+                assertTrue(node.boundsInRoot.width >= 47f, "$label is wide enough to hit: ${node.boundsInRoot}")
+                assertTrue(node.boundsInRoot.height >= 39f, "$label is a 40 dp pill tall: ${node.boundsInRoot}")
             }
             val all = pills.first { it.first == "All" }.second
-            val songs = pills.first { it.first == "Songs" }.second
-            assertTrue(songs.boundsInRoot.center.x - all.boundsInRoot.center.x >= 48f,
-                "All and Songs keep a finger apart: ${all.boundsInRoot} / ${songs.boundsInRoot}")
+            val albums = pills.first { it.first == "Albums" }.second
+            assertTrue(albums.boundsInRoot.center.x - all.boundsInRoot.center.x >= 48f,
+                "All and Albums keep clean separation: ${all.boundsInRoot} / ${albums.boundsInRoot}")
             assertTrue(pills.zipWithNext().all { (a, b) -> a.second.boundsInRoot.left < b.second.boundsInRoot.left },
-                "the chips keep the phone's order")
+                "the chips keep the locked order")
         } finally { scene.close() }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -20,11 +21,13 @@ import org.junit.Test
 import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * Recovery R4.14: Library's persistent chip row under the page title. The chips are the phone's, not the old tabs, and
- * switching one never drills down or shows Back. Offscreen; no window, provider or account.
+ * Redesign v2 T4.1 (`LOCKED.md` "Library"): persistent kind pills under the shortcuts, Field/List toggle,
+ * G8 New playlist pop-out menu (New playlist, Import a playlist, Blend with a friend), History head button,
+ * and signed-in YouTube Music collections opening through BrowseProvider. Offscreen; no window.
  */
 class LibraryTabsTest {
     private val playlists = listOf(PlaylistItem("pl-one", "Morning mix", "A local playlist", RiffColors.pink, FixtureTracks.all))
@@ -38,8 +41,10 @@ class LibraryTabsTest {
         override fun tracks(ids: List<String>) = FixtureTracks.all.filter { it.id in ids }
     }
 
-    private fun state() = LibraryScreenState(catalog, emptyList(), null, table, null,
-        AccountLibraryView(owner = null, pages = emptyMap()), accountAvailable = false)
+    private fun state() = LibraryScreenState(
+        catalog, emptyList(), null, table, null,
+        AccountLibraryView(owner = null, pages = emptyMap()), accountAvailable = false,
+    )
 
     private class Rig(val scene: ImageComposeScene, val state: MutableState<LibraryScreenState>) {
         private var frame = 0L
@@ -51,10 +56,18 @@ class LibraryTabsTest {
         fun textNode(value: String): SemanticsNode? = nodes().firstOrNull {
             it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == value }
         }
+        fun tagged(tag: String): SemanticsNode? = nodes().firstOrNull {
+            it.config.getOrNull(SemanticsProperties.TestTag) == tag
+        }
         fun click(node: SemanticsNode) {
             val at = node.boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true))
             scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons())
+        }
+        suspend fun invokeTag(tag: String) {
+            val node = tagged(tag) ?: error("missing tag $tag: ${scene.renderedText()}")
+            node.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() ?: click(node)
+            settle()
         }
         suspend fun clickChip(label: String) { click(textNode(label) ?: error("chip $label: ${scene.renderedText()}")); settle() }
         fun text() = scene.renderedText()
@@ -63,8 +76,7 @@ class LibraryTabsTest {
     private fun withRig(block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val state = mutableStateOf(state())
-        val scene = ImageComposeScene(1200, 800, Density(1f), ui) {
-            // Owner, 21 November 2026: Library opens on All; these tile checks open the Playlists tab themselves.
+        val scene = ImageComposeScene(1280, 800, Density(1f), ui) {
             RiffTheme(true) { LibraryStage(state.value, {}, {}, modifier = Modifier.fillMaxSize(), initialTab = "Playlists") }
         }
         val rig = Rig(scene, state)
@@ -74,9 +86,9 @@ class LibraryTabsTest {
 
     @Test fun theChipsAreThePhonesInItsOrder() = withRig { r ->
         r.settle()
-        assertEquals(libraryChips, listOf("All", "Songs", "Liked songs", "Playlists", "Albums", "Artists", "Podcasts", "History"))
+        assertEquals(listOf("All", "Albums", "Artists", "Playlists", "Liked songs", "Songs", "Podcasts"), libraryChips)
         val visible = libraryChips.mapNotNull { label -> r.textNode(label)?.let { label to it } }
-        assertTrue(visible.size >= 6, "the chips are drawn: ${r.text()}")
+        assertEquals(libraryChips.size, visible.size, "every kind pill is drawn: ${r.text()}")
         visible.zipWithNext().forEach { (a, b) ->
             assertTrue(a.second.boundsInRoot.left < b.second.boundsInRoot.left, "${a.first} before ${b.first}")
             assertTrue(abs(a.second.boundsInRoot.top - b.second.boundsInRoot.top) <= 1f, "${a.first} and ${b.first} share one row")
@@ -84,60 +96,57 @@ class LibraryTabsTest {
         assertFalse(r.text().contains("Account"), "the old Account tab is gone: ${r.text()}")
     }
 
-    @Test fun choosingSongsShowsTheTableAndTheChipsStay() = withRig { r ->
+    @Test fun switchingToListShowsRowsAndKeepsTheKindPills() = withRig { r ->
         r.settle()
-        r.clickChip("Songs")
+        r.invokeTag("library_view_list")
         val text = r.text()
-        assertTrue(text.any { "songs" in it }, "the Songs table is shown: $text")
+        assertTrue("Morning mix" in text, "List mode renders playlists: $text")
         assertTrue("Playlists" in text && "Liked songs" in text, "the chips stay visible: $text")
+        assertNotNull(r.tagged("library_az_rail"), "A-Z rail is shown in List mode")
         assertFalse(text.any { it.contains("Back to collections") }, "no Back control: $text")
     }
 
     @Test fun noChipEverShowsABackControl() = withRig { r ->
         r.settle()
-        for (chip in listOf("Songs", "Liked songs", "Playlists", "Albums", "Artists", "Podcasts", "History", "All")) {
+        for (chip in libraryChips) {
             r.clickChip(chip)
             assertFalse(r.text().any { it.contains("Back to collections") }, "$chip has no Back control")
         }
     }
 
-    private fun Rig.tagged(tag: String) = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
-
-    // Owner review, 19 November: the collection tabs are Home-style tiles, artists round, and New playlist is gone.
-    @Test fun playlistsAreSquareTilesWithTheNameBelow() = withRig { r ->
+    @Test fun playlistsShowFrontTileAndCaptionInFieldAndRowsInList() = withRig { r ->
         r.settle()
-        val art = r.tagged("library_tile_square:Morning mix") ?: error("the playlist tile: ${r.text()}")
-        val name = r.textNode("Morning mix") ?: error("the playlist name")
-        val size = art.boundsInRoot.size
-        assertTrue(abs(size.width - size.height) <= 1f && size.width >= 159f, "a square of at least 160 dp (owner, 22 November 2026): $size")
-        assertTrue(name.boundsInRoot.top >= art.boundsInRoot.bottom, "the name sits under the cover")
-        assertTrue(r.textNode("${FixtureTracks.all.size} songs") != null, "the grey line counts the songs: ${r.text()}")
-        assertFalse(r.text().any { it == "Total length" }, "no table header: ${r.text()}")
-        assertTrue(r.textNode("New playlist") == null, "New playlist lives only in the sidebar: ${r.text()}")
+        val front = r.tagged("library_field_front") ?: error("the front playlist tile: ${r.text()}")
+        val caption = r.tagged("library_field_caption") ?: error("the field caption")
+        val size = front.boundsInRoot.size
+        assertTrue(abs(size.width - size.height) <= 1f && size.width >= 150f, "front tile is square: $size")
+        assertTrue(caption.boundsInRoot.top >= front.boundsInRoot.bottom - 20f, "caption sits below front cover")
+        assertTrue(r.textNode("Morning mix") != null, "caption names the playlist: ${r.text()}")
+        assertTrue(r.textNode("${FixtureTracks.all.size} songs") != null, "subtitle counts songs: ${r.text()}")
+        assertNotNull(r.tagged("library_new_playlist"), "G8 New playlist button appears on Playlists")
+        r.invokeTag("library_view_list")
+        assertNotNull(r.tagged("library_list_row:Morning mix"), "List view shows playlist row")
     }
 
-    @Test fun albumsAreSquareAndArtistsRound() = withRig { r ->
+    @Test fun albumsAndArtistsSwitchCleanlyInFieldAndList() = withRig { r ->
         r.settle()
         r.clickChip("Albums")
-        assertTrue(r.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("library_tile_square:") == true },
-            "album tiles: ${r.text()}")
+        assertNotNull(r.tagged("library_field_front"), "Albums front tile: ${r.text()}")
+        assertEquals(null, r.tagged("library_new_playlist"), "New playlist is Playlists-only")
         r.clickChip("Artists")
-        val round = r.nodes().filter { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("library_tile_round:") == true }
-        assertTrue(round.isNotEmpty(), "round artist tiles: ${r.text()}")
-        assertFalse(r.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("library_tile_square:") == true },
-            "no square tiles on Artists")
+        assertNotNull(r.tagged("library_field_front"), "Artists front tile: ${r.text()}")
+        assertNotNull(r.tagged("library_shuffle_all"), "Shuffle all appears on Artists")
     }
 
-    @Test fun clickingATileOpensIt() = withOffscreenUi { ui ->
+    @Test fun clickingOpenOnAPlaylistOpensIt() = withOffscreenUi { ui ->
         val opened = mutableListOf<String>()
-        val scene = ImageComposeScene(1200, 800, Density(1f), ui) {
+        val scene = ImageComposeScene(1280, 800, Density(1f), ui) {
             RiffTheme(true) { LibraryStage(state(), {}, {}, onOpenPlaylist = { opened += it }, modifier = Modifier.fillMaxSize(), initialTab = "Playlists") }
         }
         val rig = Rig(scene, mutableStateOf(state()))
         try {
             rig.settle()
-            rig.click(rig.tagged("library_tile_square:Morning mix") ?: error("the tile"))
-            rig.settle()
+            rig.invokeTag("library_caption_open")
             assertEquals(listOf("pl-one"), opened)
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
@@ -157,29 +166,24 @@ class LibraryTabsTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    /** Owner, 21 November 2026 (Library markup): All is shelves plus the first songs; empty tabs lead somewhere. */
-    @Test fun allShowsShelvesAndTheFirstSongsAndEmptyTabsOfferAWayOn() = withOffscreenUi { ui ->
+    @Test fun emptyKindOffersAWayOnAndHistoryHeadButtonOpensHistory() = withOffscreenUi { ui ->
         val calls = mutableListOf<DesktopCommand>()
-        val scene = ImageComposeScene(1200, 1600, Density(1f), ui) {
+        val scene = ImageComposeScene(1280, 900, Density(1f), ui) {
             RiffTheme(true) { LibraryStage(state(), { calls += it }, {}, modifier = Modifier.fillMaxSize()) }
         }
         val r = Rig(scene, mutableStateOf(state()))
         try {
             r.settle()
-            assertTrue(r.textNode("Playlists") != null && r.textNode("Morning mix") != null, "the Playlists shelf: ${r.text()}")
-            assertTrue(r.textNode("Your YouTube Music collection") == null, "no subtitle")
-            assertTrue(r.textNode("Song") == null, "no Type pill on every row: ${r.text()}")
-            val more = FixtureTracks.all.size > LIBRARY_ALL_SONGS
-            if (more) assertTrue(r.textNode("See all ${FixtureTracks.all.size} songs") != null, "the way on to Songs: ${r.text()}")
-            r.clickChip("History")
-            val button = r.textNode("Open Encore") ?: error("the History card's button: ${r.text()}")
-            assertTrue(r.textNode("No history here yet") != null)
+            r.clickChip("Podcasts")
+            val button = r.textNode("Browse podcasts") ?: error("empty Podcasts action: ${r.text()}")
             r.click(button); r.settle()
-            assertTrue(calls.any { it is DesktopCommand.SetRoute && it.route == WorkspaceRoute.Encore }, "$calls")
+            assertTrue(calls.any { it is DesktopCommand.SetRoute && it.route == WorkspaceRoute.Podcasts }, "$calls")
+
+            r.invokeTag("library_history_button")
+            assertTrue(calls.any { it is DesktopCommand.OpenHistory }, "History head button opens History: $calls")
         } finally { scene.close() }
     }
 
-    /** Owner, 23 November 2026: signed-in account playlists, albums and artists show in Library (All and tabs), not just the sidebar. */
     @Test fun accountPlaylistsAlbumsAndArtistsShowInLibraryAndOpenThroughProvider() = withOffscreenUi { ui ->
         val owner = "account_" + "a".repeat(64)
         val accountView = AccountLibraryView(
@@ -198,48 +202,49 @@ class LibraryTabsTest {
             connected = true,
         )
         val emptyLocal = DesktopCatalog(emptyList(), emptyList(), emptyList())
-        val screenState = LibraryScreenState(emptyLocal, emptyList(), null, null, null, accountView, accountAvailable = true)
+        val screenState = LibraryScreenState(emptyLocal, emptyList(), null, null, null, accountView, accountAvailable = true, initialViewList = true)
         val calls = mutableListOf<DesktopCommand>()
-        val scene = ImageComposeScene(1200, 900, Density(1f), ui) {
+        val scene = ImageComposeScene(1280, 900, Density(1f), ui) {
             RiffTheme(true) { LibraryStage(screenState, { calls += it }, {}, modifier = Modifier.fillMaxSize()) }
         }
         val r = Rig(scene, mutableStateOf(screenState))
         try {
             r.settle()
-            assertTrue(r.textNode("Late Night Drive") != null, "account playlist on All: ${r.text()}")
-            assertTrue(r.textNode("Blue Hour") != null, "account album on All: ${r.text()}")
-            assertTrue(r.textNode("Nora Vale") != null, "account artist on All: ${r.text()}")
+            assertTrue(r.textNode("Late Night Drive") != null, "account playlist on All list: ${r.text()}")
+            assertTrue(r.textNode("Blue Hour") != null, "account album on All list: ${r.text()}")
+            assertTrue(r.textNode("Nora Vale") != null, "account artist on All list: ${r.text()}")
 
             r.clickChip("Playlists")
-            val plTile = r.tagged("library_tile_square:Late Night Drive") ?: error("account playlist tile: ${r.text()}")
-            r.click(plTile); r.settle()
+            r.invokeTag("library_list_row:Late Night Drive")
             assertTrue(
                 calls.any { it is DesktopCommand.BrowseProvider && it.id == "VLPL123" && it.accountScope == owner },
                 "clicking an account playlist opens BrowseProvider: $calls",
             )
 
             r.clickChip("Albums")
-            assertTrue(r.tagged("library_tile_square:Blue Hour") != null, "account album tile: ${r.text()}")
+            assertNotNull(r.tagged("library_list_row:Blue Hour"), "account album row: ${r.text()}")
             r.clickChip("Artists")
-            assertTrue(r.tagged("library_tile_round:Nora Vale") != null, "account artist round tile: ${r.text()}")
+            assertNotNull(r.tagged("library_list_row:Nora Vale"), "account artist row: ${r.text()}")
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    /** Owner, 27 November 2026: Blend with a friend is on the Playlists tab again, as on the phone. */
-    @Test fun thePlaylistsTabOpensBlendWithAFriend() = withOffscreenUi { ui ->
+    @Test fun theNewPlaylistPopOutOpensBlendImportAndCreate() = withOffscreenUi { ui ->
         val sent = mutableListOf<DesktopCommand>()
-        val scene = ImageComposeScene(1200, 800, Density(1f), ui) {
+        val scene = ImageComposeScene(1280, 800, Density(1f), ui) {
             RiffTheme(true) { LibraryStage(state(), { sent += it }, {}, modifier = Modifier.fillMaxSize(), initialTab = "Playlists") }
         }
         val r = Rig(scene, mutableStateOf(state()))
         try {
             r.settle()
-            r.click(r.textNode("Blend with a friend") ?: error("no Blend button: ${r.text()}"))
+            r.invokeTag("library_new_playlist")
+            assertNotNull(r.textNode("Import a playlist"), "G8 menu includes Import a playlist: ${r.text()}")
+            val blend = r.textNode("Blend with a friend") ?: error("G8 menu includes Blend with a friend: ${r.text()}")
+            r.click(blend)
             r.settle()
             assertTrue(DesktopCommand.Blend(BlendAction.Open) in sent, "Blend opened: $sent")
             r.clickChip("Albums")
-            assertEquals(null, r.textNode("Blend with a friend"), "the button belongs to Playlists only")
+            assertEquals(null, r.tagged("library_new_playlist"), "New playlist belongs to Playlists only")
         } finally { scene.close() }
     }
 }

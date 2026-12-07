@@ -625,4 +625,168 @@ internal object RedesignFixtures {
             canNavigateBack = true,
         )
     }
+
+    /**
+     * Library fixture snapshot + local catalog matching all 5 locked Library states:
+     * `05-library-field`, `05-library-playlists`, `05-library-podcasts`, `05-library-artists`, `05-library-list`.
+     */
+    fun libraryFixture(host: DesktopHost): Pair<HostSnapshot, DesktopCatalog> {
+        val repo = host.artworkRepository
+        val base = homeSnapshot(host)
+        val owner = "account_" + "l".repeat(64)
+        // Pre-seed 97 procedural covers (matching 05-library.html (i*7+3)%97).
+        val pool = (0 until 97).map { seed -> cover(repo, seed) }
+        fun art(seed: Int) = pool[((seed % 97) + 97) % 97]
+
+        val albumSeeds = listOf(
+            "Coastline" to "Album \u00b7 Nova Ferreira \u00b7 2025 \u00b7 11 songs",
+            "Paper Moons" to "Album \u00b7 The Lantern Club \u00b7 2024",
+            "Low Tide Radio" to "Album \u00b7 Mira Okafor \u00b7 2024",
+            "Static Bloom" to "Album \u00b7 Halden \u00b7 2025",
+            "After Hours, Again" to "Album \u00b7 Juno Vale \u00b7 2023",
+            "Northbound" to "Album \u00b7 Sela & the Kites \u00b7 2024",
+            "Velvet Engine" to "Album \u00b7 Orrin Gale \u00b7 2025",
+            "Little Fires" to "Album \u00b7 Tamsin Rowe \u00b7 2024",
+            "Blue Hour Tapes" to "Album \u00b7 Kaito Mendes \u00b7 2025",
+            "Glassline" to "Album \u00b7 Glassline \u00b7 2024",
+            "Soft Machines" to "Album \u00b7 Ida Brennan \u00b7 2025",
+            "Overgrown" to "Album \u00b7 Wren Atlas \u00b7 2023",
+        )
+        val albums = List(85) { i ->
+            val (t, s) = albumSeeds.getOrNull(i) ?: ("Record ${i + 1}" to "Album \u00b7 Studio Archive")
+            val (url, _) = art(if (i == 0) 20 else i * 7 + 3)
+            ProviderHomeCard(t, s, url, browseId = "MPREb_lib_%03d".format(i), kind = CatalogKind.Album)
+        }
+
+        val artistSeeds = listOf(
+            "Nova Ferreira" to "Artist \u00b7 412 plays \u00b7 3 albums saved",
+            "Mira Okafor" to "Artist",
+            "Halden" to "Artist",
+            "Juno Vale" to "Artist",
+            "Orrin Gale" to "Artist",
+            "Tamsin Rowe" to "Artist",
+            "Kaito Mendes" to "Artist",
+        )
+        val artists = List(141) { i ->
+            val (t, s) = artistSeeds.getOrNull(i) ?: ("Artist ${i + 1}" to "Artist")
+            val (url, _) = art(if (i == 0) 33 else i * 7 + 5)
+            ProviderHomeCard(t, s, url, browseId = "UC_lib_%03d".format(i), kind = CatalogKind.Artist)
+        }
+
+        val playlistSpecs = listOf(
+            "Late Night Drive" to "Playlist \u00b7 You \u00b7 48 songs",
+            "Rainy Window" to "Playlist \u00b7 You \u00b7 32 songs",
+            "Gym, Loud" to "Playlist \u00b7 You \u00b7 61 songs",
+            "Focus Fog" to "Playlist \u00b7 You \u00b7 27 songs",
+            "Sunday Kitchen" to "Playlist \u00b7 You \u00b7 40 songs",
+            "Coastline Era" to "Playlist \u00b7 You \u00b7 19 songs",
+            "Supermix" to "Playlist \u00b7 YouTube Music",
+            "Discover Mix" to "Playlist \u00b7 YouTube Music",
+            "Night Bus Home" to "Playlist \u00b7 Mira Okafor \u00b7 54 songs",
+            "Old Phone Favourites" to "Playlist \u00b7 You \u00b7 88 songs",
+            "Slow Burn" to "Playlist \u00b7 Tamsin Rowe \u00b7 22 songs",
+            "Road Trip 2025" to "Playlist \u00b7 You \u00b7 73 songs",
+        )
+        val accountPlaylists = List(25) { i ->
+            val (t, s) = playlistSpecs.getOrNull(i) ?: ("Playlist ${i + 1}" to "Playlist \u00b7 You \u00b7 ${12 + i} songs")
+            val (url, _) = art(if (i == 0) 20 else i * 5 + 20)
+            ProviderHomeCard(t, s, url, browseId = "VL_lib_%03d".format(i), kind = CatalogKind.Playlist)
+        }
+
+        val likedCards = List(412) { i ->
+            val (url, _) = art(i * 7 + 11)
+            ProviderHomeCard("Liked Track ${i + 1}", "Nova Ferreira", url, videoId = "lk_%08d".format(i), kind = CatalogKind.Song)
+        }
+
+        val localSongs = List(1288) { i ->
+            val (url, _) = art(i * 7 + 13)
+            SongItem(
+                id = "loc_%05d".format(i),
+                title = "Local Track ${i + 1}",
+                artist = "Nova Ferreira",
+                album = "Coastline",
+                durationMs = 212_000L,
+                dominantColor = RiffColors.raised,
+                deckMesh = IntArray(36) { 0xFF1E1E28.toInt() },
+                lyrics = emptyList(),
+                artworkKey = null,
+                artworkUrl = url,
+            )
+        }
+        val localPlaylists = List(6) { i ->
+            PlaylistItem(
+                id = "loc_pl_$i",
+                name = "Folder Mix ${i + 1}",
+                description = "Playlist \u00b7 On this PC \u00b7 ${15 + i * 3} songs",
+                dominantColor = RiffColors.raised,
+                tracks = localSongs.drop(i * 5).take(5),
+            )
+        }
+        val catalog = DesktopCatalog(all = localSongs, playlists = localPlaylists)
+
+        val podcastSpecs = listOf(
+            "The Long Signal" to "Podcast \u00b7 Ada Whitlock \u00b7 3 new episodes",
+            "Tape Deck Diaries" to "Podcast \u00b7 Kaito Mendes",
+            "Night Shift Radio" to "Podcast \u00b7 Halden",
+            "Harbour Frequencies" to "Podcast \u00b7 Nova Ferreira",
+            "Quiet Mechanics" to "Podcast \u00b7 Ida Brennan",
+            "Sound & Structure" to "Podcast \u00b7 Orrin Gale",
+            "Field Notes FM" to "Podcast \u00b7 Tamsin Rowe",
+            "After Midnight" to "Podcast \u00b7 Juno Vale",
+            "Analog Hours" to "Podcast \u00b7 Wren Atlas",
+        )
+        val podcasts = podcastSpecs.mapIndexed { i, (t, s) ->
+            val (url, _) = art(if (i == 0) 44 else i * 7 + 17)
+            ProviderHomeCard(t, s, url, browseId = "MPSPP_lib_%03d".format(i), kind = CatalogKind.Podcast)
+        }
+
+        val perDownloadBytes = 1_288_490_189L / 214L
+        val downloads = List(214) { i ->
+            val song = localSongs[i]
+            DesktopDownloadItem(
+                job = com.musicglass.data.DownloadJob(
+                    scope = Scopes.GUEST,
+                    trackId = "dl_%04d".format(i),
+                    state = com.musicglass.data.DownloadState.Complete,
+                    bytes = perDownloadBytes,
+                    total = perDownloadBytes,
+                ),
+                song = song.copy(id = "dl_%04d".format(i)),
+            )
+        }
+
+        val accountLibrary = AccountLibraryView(
+            owner = owner,
+            pages = mapOf(
+                AccountLibraryKind.Albums to PageState.Ready(albums),
+                AccountLibraryKind.Artists to PageState.Ready(artists),
+                AccountLibraryKind.Playlists to PageState.Ready(accountPlaylists),
+                AccountLibraryKind.Favorites to PageState.Ready(likedCards),
+            ),
+            connected = true,
+        )
+
+        val snapshot = base.copy(
+            currentRoute = WorkspaceRoute.Library,
+            navigationEntry = NavEntry(WorkspaceRoute.Library, RouteArgs(origin = RailSection.Library), "nav-library"),
+            navigationKeys = setOf("nav-library"),
+            accountLibrary = accountLibrary,
+            savedPodcasts = podcasts,
+            downloads = downloads,
+            primaryLibraryFolderName = "Music",
+            encore = com.musicglass.data.EncoreSummary(
+                listenedMs = (14L * 60L + 22L) * 60_000L,
+                plays = 212L,
+                distinctTracks = 98L,
+                distinctArtists = 34L,
+                topTracks = emptyList(),
+            ),
+            queueSourcePlaylistId = "VL_lib_000",
+            speedDialPins = listOf(
+                ProviderHomeCard("Late Night Drive", "", null, browseId = "VL_lib_000", kind = CatalogKind.Playlist),
+                ProviderHomeCard("Rainy Window", "", null, browseId = "VL_lib_001", kind = CatalogKind.Playlist),
+            ),
+        )
+        return snapshot to catalog
+    }
 }
