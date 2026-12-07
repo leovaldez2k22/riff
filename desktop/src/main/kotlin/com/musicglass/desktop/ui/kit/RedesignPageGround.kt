@@ -20,8 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /**
  * Redesign v2 §10 `PageGround` specifications:
@@ -45,11 +47,15 @@ internal sealed interface PageGroundSpec {
         val cover: Color,
         val contrast: Double = RiffPageColour.CONTRAST,
     ) : PageGroundSpec
+    data class MoodWash(
+        val color: Color,
+    ) : PageGroundSpec
 }
 
 internal data class ResolvedPageGround(
     val color: Color?,
     val bottomShadeAlpha: Float,
+    val moodWash: Boolean = false,
 )
 
 /** Pure resolution of a [PageGroundSpec] into its target base tone (null for [PageGroundSpec.DarkGlow]) and bottom shade alpha. */
@@ -61,6 +67,7 @@ internal fun resolvePageGround(spec: PageGroundSpec): ResolvedPageGround = when 
         pageTone(spec.cover, spec.contrast),
         RiffPageColour.moodBottomShadeAlpha,
     )
+    is PageGroundSpec.MoodWash -> ResolvedPageGround(spec.color, RiffOpacity.transparent, moodWash = true)
 }
 
 /** Shell-level holder allowing framed pages to paint a full-window ground behind the rail and margins. */
@@ -123,7 +130,28 @@ internal fun PageGround(
                         glowBrushes.draw(this)
                     }
                     if (baseColor.alpha > RiffRedesignShell.alphaMinVisible) {
-                        drawRect(baseColor)
+                        if (resolved.moodWash) {
+                            val midColor = lerp(Color.Black, baseColor, RiffRedesignBrowse.groundMidMix)
+                            drawRect(
+                                Brush.verticalGradient(
+                                    RiffOpacity.transparent to baseColor,
+                                    RiffRedesignBrowse.groundMidStop to midColor,
+                                    RiffRedesignBrowse.groundBottomStop to RiffRedesignBrowse.groundBottom,
+                                    RiffOpacity.opaque to RiffRedesignBrowse.groundBottom,
+                                ),
+                            )
+                            val highlight = lerp(baseColor, Color.White, RiffRedesignBrowse.groundHighlightWhiteMix)
+                            val radius = (size.width * RiffRedesignBrowse.groundHighlightRadiusFraction).coerceAtLeast(RiffOpacity.opaque)
+                            drawRect(
+                                Brush.radialGradient(
+                                    colors = listOf(highlight, Color.Transparent),
+                                    center = Offset(size.width * RiffRedesignBrowse.groundHighlightCenterX, RiffOpacity.transparent),
+                                    radius = radius,
+                                ),
+                            )
+                        } else {
+                            drawRect(baseColor)
+                        }
                     }
                     if (shadeAlpha > RiffRedesignShell.alphaMinVisible) {
                         drawRect(

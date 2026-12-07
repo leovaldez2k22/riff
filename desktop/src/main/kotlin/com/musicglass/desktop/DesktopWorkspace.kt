@@ -320,7 +320,26 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                     dispatch = host::dispatch,
                                 )
                             }
-                            WorkspaceRoute.Browse -> RedesignRoutePlaceholder(shownEntry.args.browseTitle?.takeIf { it.isNotBlank() } ?: WorkspaceRoute.Browse.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.Browse -> {
+                                val browseCatalog = CatalogScreenState(
+                                    title = hostSnapshot.catalogTitle,
+                                    subtitle = hostSnapshot.catalogSubtitle,
+                                    artwork = hostSnapshot.catalogArtwork,
+                                    sections = hostSnapshot.catalogSections,
+                                    page = hostSnapshot.catalogPage,
+                                    request = hostSnapshot.catalogRequest,
+                                    headerSongCount = hostSnapshot.catalogHeaderSongCount,
+                                    truncation = hostSnapshot.catalogTruncation,
+                                )
+                                BrowseStage(
+                                    state = LocalBrowseGalleryOverride.current ?: browseScreenStateFromHost(
+                                        args = shownEntry.args,
+                                        catalog = browseCatalog,
+                                        dispatch = host::dispatch,
+                                    ),
+                                    dispatch = host::dispatch,
+                                )
+                            }
                             WorkspaceRoute.SeeAll -> {
                                 val seeAllAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
@@ -487,6 +506,7 @@ internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.AlbumDetail,
     WorkspaceRoute.PlaylistDetail,
     WorkspaceRoute.SeeAll,
+    WorkspaceRoute.Browse,
 )
 
 /** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */

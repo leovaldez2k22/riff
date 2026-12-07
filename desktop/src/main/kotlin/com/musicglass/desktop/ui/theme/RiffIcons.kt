@@ -144,6 +144,8 @@ internal object RiffIcons {
     val ExpandUp:ImageVector by lazy { icon("ExpandUp","M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z") }
     val Computer:ImageVector by lazy { icon("Computer","M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z") }
     val Cast:ImageVector by lazy { icon("Cast","M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z") }
+    /** Broadcast radio waves (Material sensors) used on Mood/Genre mix and Artist radio pills. */
+    val RadioWaves:ImageVector by lazy { icon("RadioWaves","M7.76 16.24C6.67 15.16 6 13.66 6 12s.67-3.16 1.76-4.24l1.42 1.42C8.45 9.9 8 10.9 8 12s.45 2.1 1.17 2.83l-1.41 1.41zm8.48 0C17.33 15.16 18 13.66 18 12s-.67-3.16-1.76-4.24l-1.42 1.42C15.55 9.9 16 10.9 16 12s-.45 2.1-1.17 2.83l1.41 1.41zM12 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm8 2c0 2.21-.9 4.21-2.35 5.65l1.42 1.42C20.88 17.26 22 14.76 22 12s-1.12-5.26-2.93-7.07l-1.42 1.42C19.1 7.79 20 9.79 20 12zM6.35 6.35L4.93 4.93C3.12 6.74 2 9.24 2 12s1.12 5.26 2.93 7.07l1.42-1.42C4.9 16.21 4 14.21 4 12s.9-4.21 2.35-5.65z") }
     val like:ImageVector by lazy { icon("Like",RiffHeartOutlineData) }
     val likeFilled:ImageVector by lazy { icon("LikeFilled",RiffHeartFilledData) }
     /** Audit T3: the launcher ribbon cropped to its drawn square (x = 27..81 of 108), for the title bar. */

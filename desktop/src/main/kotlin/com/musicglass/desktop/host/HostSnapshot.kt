@@ -139,7 +139,7 @@ internal sealed interface DesktopCommand {
     data class OpenCharts(val countryCode: String? = null) : Shell
     data object OpenThisPc : Shell
     data class OpenHistory(val scope: String? = null) : Shell
-    data class OpenBrowse(val browseId: String, val params: String? = null, val title: String = "", val kind: String = "mood") : Shell
+    data class OpenBrowse(val browseId: String, val params: String? = null, val title: String = "", val kind: String = "mood", val toneArgb: Long? = null) : Shell
     data class OpenSeeAll(val title: String, val source: String, val browseId: String? = null, val params: String? = null, val kind: String = "albums") : Shell
     data object OpenWifiSync : Shell
     data object OpenVideoPlayer : Shell

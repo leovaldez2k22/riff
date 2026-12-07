@@ -1625,4 +1625,200 @@ internal object RedesignFixtures {
         )
         return snap to state
     }
+
+    /** Track 5 (T5.4): Mood and genre fixtures (`17-mood-mood`, `17-mood-scroll`, `17-mood-genre`). */
+    fun browseMoodFixture(host: DesktopHost): Pair<HostSnapshot, BrowseScreenState> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        fun coverList(specs: List<Pair<String, String>>, startSeed: Int, compact: Boolean = false, hovered: Int = -1, title: String, id: String): BrowseShelf.Covers =
+            BrowseShelf.Covers(
+                id = id,
+                title = title,
+                items = specs.mapIndexed { i, (t, s) ->
+                    val url = cover(artRepo, startSeed + i).first
+                    BrowseCardItem(
+                        id = "$id-$i",
+                        title = t,
+                        subtitle = s,
+                        artworkUrl = url,
+                        card = ProviderHomeCard(title = t, subtitle = s, browseId = "VL_${id}_$i", artworkUrl = url, kind = if (compact) CatalogKind.Album else CatalogKind.Playlist),
+                    )
+                },
+                compact = compact,
+                hoveredIndex = hovered,
+                seeAllBrowseId = "FEmusic_seeall_$id",
+            )
+
+        data class SongSpec(val title: String, val artist: String, val dur: String, val ms: Long, val seed: Int)
+        val songSpecs = listOf(
+            SongSpec("Low Tide Letters", "Wren Halloway", "4:41", 281_000L, 12),
+            SongSpec("Neon on Wet Glass", "Juno Vale", "3:22", 202_000L, 44),
+            SongSpec("Apricot Sky", "Lune Park", "3:31", 211_000L, 52),
+            SongSpec("Night Bus Home", "Mira Okafor", "4:40", 280_000L, 12),
+            SongSpec("Soft Machines", "Ida Brennan", "3:16", 196_000L, 53),
+            SongSpec("Breakwater Hymn", "Nova Ferreira", "5:02", 302_000L, 20),
+            SongSpec("Overpass Lights", "Kaito Mendes", "4:05", 245_000L, 8),
+            SongSpec("Exit 14", "Wren Atlas", "2:51", 171_000L, 71),
+            SongSpec("Paper Moons", "The Lantern Club", "3:44", 224_000L, 25),
+        )
+        val songsShelf = BrowseShelf.Songs(
+            id = "mood-songs",
+            title = "Songs for the mood",
+            items = songSpecs.mapIndexed { i, s ->
+                val url = cover(artRepo, s.seed).first
+                val song = SongItem("youtube:moodSong$i", s.title, s.artist, "", s.ms, RiffColors.raised, IntArray(36), emptyList(), artworkUrl = url)
+                BrowseSongItem("ms-$i", s.title, s.artist, s.dur, s.ms, url, song)
+            },
+        )
+        val shelves = listOf(
+            coverList(
+                listOf(
+                    "Chill Hits" to "The calmest songs people love",
+                    "Lo-fi Loft" to "Beats to think to",
+                    "Acoustic Evening" to "Guitars, no hurry",
+                    "Coffee Shop Jazz" to "Warm cups, soft keys",
+                    "Indie Unwind" to "Quiet bands, big hearts",
+                    "Ambient Rooms" to "Space to breathe",
+                    "Slow R&B" to "Late, low and smooth",
+                ),
+                startSeed = 150,
+                hovered = 1,
+                title = "Featured playlists",
+                id = "chill-featured",
+            ),
+            songsShelf,
+            coverList(
+                listOf(
+                    "Rainy Window" to "by Juno \u00b7 41K saves",
+                    "Sunday Slow" to "by kito.fan \u00b7 12K saves",
+                    "Study Haze" to "by Mira \u00b7 88K saves",
+                    "Tea and Static" to "by orrin \u00b7 6K saves",
+                    "Beach at 6 a.m." to "by Nova's crew \u00b7 23K saves",
+                    "Night Train Lo-fi" to "by wren \u00b7 19K saves",
+                    "Soft Focus" to "by Ida \u00b7 4K saves",
+                ),
+                startSeed = 160,
+                title = "Community playlists",
+                id = "chill-community",
+            ),
+            coverList(
+                listOf(
+                    "Low Tide Radio" to "Album \u00b7 Mira Okafor",
+                    "Blue Hour Tapes" to "Album \u00b7 Kaito Mendes",
+                    "Soft Machines" to "EP \u00b7 Ida Brennan",
+                    "Overgrown" to "Album \u00b7 Wren Atlas",
+                    "Ivory Hours" to "Single \u00b7 Lune Park",
+                    "Little Fires" to "Album \u00b7 Tamsin Rowe",
+                    "Coastline" to "Album \u00b7 Nova Ferreira",
+                    "Paper Moons" to "Single \u00b7 The Lantern Club",
+                ),
+                startSeed = 170,
+                compact = true,
+                title = "New in Chill",
+                id = "chill-new",
+            ),
+            coverList(
+                listOf(
+                    "Chill India" to "Lofi, indie and acoustic",
+                    "Chill Japan" to "City pop after dark",
+                    "Chill Brazil" to "Bossa and beyond",
+                    "Chill Korea" to "K-indie, slowed",
+                    "Chill Africa" to "Afro soul, unhurried",
+                    "Chill Latin" to "Suave and slow",
+                    "Chill France" to "Caf\u00e9 and chanson",
+                ),
+                startSeed = 180,
+                title = "Chill around the world",
+                id = "chill-world",
+            ),
+        )
+        val state = BrowseScreenState(
+            title = "Chill",
+            isGenre = false,
+            tagline = "Playlists, songs and new music to slow down to",
+            tone = Color(0xFF1F5A63),
+            fanArtworkUrls = listOf(141, 120, 143).map { cover(artRepo, it).first },
+            subKinds = listOf("All", "Lo-fi", "Acoustic", "Jazz", "Ambient", "Indie", "R&B", "Classical").map { BrowseSubKind(it) },
+            shelves = shelves,
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.Browse,
+            navigationEntry = NavEntry(WorkspaceRoute.Browse, RouteArgs(browseId = "FEmusic_mood_chill", browseTitle = "Chill", browseKind = "mood", origin = RailSection.Search), "nav-browse-mood"),
+            navigationKeys = setOf("nav-browse-mood"),
+            canNavigateBack = true,
+        )
+        return snap to state
+    }
+
+    fun browseGenreFixture(host: DesktopHost): Pair<HostSnapshot, BrowseScreenState> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        val essential = BrowseShelf.Covers(
+            id = "genre-essential",
+            title = "Essential hip-hop",
+            items = listOf(
+                "Hip-hop Essentials" to "The ones that built it",
+                "Boom Bap Forever" to "Dusty drums, sharp words",
+                "New Wave Rap" to "Who is breaking out now",
+                "Desi Hip-hop Rising" to "From the gully up",
+                "Late Night Bars" to "Slower, darker, closer",
+                "Workout Rap" to "Lift to the beat",
+                "Conscious Rap" to "Words with weight",
+            ).mapIndexed { i, (t, s) ->
+                val url = cover(artRepo, 310 + i).first
+                BrowseCardItem("ge-$i", t, s, url, card = ProviderHomeCard(t, s, browseId = "VL_hh_$i", artworkUrl = url, kind = CatalogKind.Playlist))
+            },
+            hoveredIndex = 1,
+            seeAllBrowseId = "FEmusic_seeall_hh",
+        )
+        val decades = BrowseShelf.Decades(
+            id = "genre-decades",
+            title = "Through the decades",
+            items = listOf(
+                "80s" to "Where it started",
+                "90s" to "The golden years",
+                "00s" to "Bling and backpacks",
+                "10s" to "Streams and SoundCloud",
+                "20s" to "Right now",
+            ).mapIndexed { i, (d, n) ->
+                BrowseDecadeItem(d, n, cover(artRepo, 330 + i).first, browseId = "FEmusic_dec_$d")
+            },
+        )
+        val artists = BrowseShelf.Covers(
+            id = "genre-artists",
+            title = "Artists to know",
+            items = listOf(
+                "Kito Mae" to "Artist \u00b7 9.8M",
+                "Dax Okoro" to "Artist \u00b7 6.9M",
+                "Low Orbit" to "Artist \u00b7 4.1M",
+                "Teo Varga" to "Artist \u00b7 5.2M",
+                "Rue Akari" to "Artist \u00b7 8.1M",
+                "Corner Caf\u00e9" to "Artist \u00b7 1.5M",
+                "Wren Atlas" to "Artist \u00b7 960K",
+                "Isla Varga" to "Artist \u00b7 2.2M",
+            ).mapIndexed { i, (t, s) ->
+                val url = cover(artRepo, 320 + i).first
+                BrowseCardItem("ga-$i", t, s, url, round = true, card = ProviderHomeCard(t, s, browseId = "UC_hh_$i", artworkUrl = url, kind = CatalogKind.Artist))
+            },
+            compact = true,
+            round = true,
+            seeAllBrowseId = "FEmusic_seeall_hh_artists",
+        )
+        val state = BrowseScreenState(
+            title = "Hip-hop",
+            isGenre = true,
+            tagline = "The essentials, the new ones and the voices to know",
+            tone = Color(0xFF6B4F1C),
+            fanArtworkUrls = listOf(301, 302, 303).map { cover(artRepo, it).first },
+            subKinds = listOf("All", "Boom bap", "Trap", "Conscious", "Lo-fi beats", "UK rap", "Desi hip-hop", "Drill").map { BrowseSubKind(it) },
+            shelves = listOf(essential, decades, artists),
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.Browse,
+            navigationEntry = NavEntry(WorkspaceRoute.Browse, RouteArgs(browseId = "FEmusic_genre_hiphop", browseTitle = "Hip-hop", browseKind = "genre", origin = RailSection.Search), "nav-browse-genre"),
+            navigationKeys = setOf("nav-browse-genre"),
+            canNavigateBack = true,
+        )
+        return snap to state
+    }
 }
