@@ -253,6 +253,41 @@ internal object RedesignGallery {
                     findByTag(scene, "library_view_list")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
                 },
             )
+
+            // Track 4 (T4.2): On this PC (`14-this-pc-songs`, `albums`, `menu`, `empty`).
+            val (pcSnap, pcCatalog) = RedesignFixtures.thisPcFixture(host)
+            val (pcEmptySnap, pcEmptyCatalog) = RedesignFixtures.thisPcEmptyFixture(host)
+            renderState(
+                "14-this-pc-songs",
+                pcSnap,
+                catalog = pcCatalog,
+                onInteract = { scene ->
+                    findByTag(scene, "this_pc_row:3")?.let { node ->
+                        if (node.boundsInRoot.width > 0f && node.boundsInRoot.left > 140f) {
+                            scene.sendPointerEvent(PointerEventType.Move, node.boundsInRoot.center)
+                        }
+                    }
+                },
+            )
+            renderState(
+                "14-this-pc-albums",
+                pcSnap,
+                includeResponsive = false,
+                catalog = pcCatalog,
+                onInteract = { scene ->
+                    findByTag(scene, "this_pc_pill:Albums")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+                },
+            )
+            renderState(
+                "14-this-pc-menu",
+                pcSnap,
+                includeResponsive = false,
+                catalog = pcCatalog,
+                onInteract = { scene ->
+                    findByTag(scene, "this_pc_row_more:7")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+                },
+            )
+            renderState("14-this-pc-empty", pcEmptySnap, catalog = pcEmptyCatalog)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

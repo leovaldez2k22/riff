@@ -270,7 +270,32 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                     dispatch = host::dispatch,
                                 )
                             }
-                            WorkspaceRoute.ThisPc -> RedesignRoutePlaceholder(WorkspaceRoute.ThisPc.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.ThisPc -> {
+                                val pcAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
+                                val pcAvatarKey = remember(hostSnapshot.accountState) {
+                                    val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                                        ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                }
+                                ThisPcStage(
+                                    state = ThisPcScreenState(
+                                        catalog = LocalDesktopCatalog.current,
+                                        folders = hostSnapshot.watchedFolders,
+                                        metadata = hostSnapshot.localTrackMetadata,
+                                        pages = libraryPages,
+                                        accountState = hostSnapshot.accountState,
+                                        accountName = pcAccountName,
+                                        avatarKey = pcAvatarKey,
+                                        playingTrackId = hostSnapshot.currentTrack.id,
+                                    ),
+                                    dispatch = host::dispatch,
+                                    onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
+                                    onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) },
+                                    onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) },
+                                    onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) },
+                                )
+                            }
                             WorkspaceRoute.History -> RedesignRoutePlaceholder(WorkspaceRoute.History.label) { host.dispatch(DesktopCommand.NavigateBack) }
                             WorkspaceRoute.Browse -> RedesignRoutePlaceholder(shownEntry.args.browseTitle?.takeIf { it.isNotBlank() } ?: WorkspaceRoute.Browse.label) { host.dispatch(DesktopCommand.NavigateBack) }
                             WorkspaceRoute.SeeAll -> RedesignRoutePlaceholder(shownEntry.args.shelfTitle?.takeIf { it.isNotBlank() } ?: WorkspaceRoute.SeeAll.label) { host.dispatch(DesktopCommand.NavigateBack) }
@@ -404,6 +429,7 @@ private fun RedesignRoutePlaceholder(title: String, onBack: () -> Unit) {
 /** Deeper framed routes that display the fixed floating BackButton at (38, 34). */
 internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.Charts,
+    WorkspaceRoute.ThisPc,
 )
 
 /** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */
