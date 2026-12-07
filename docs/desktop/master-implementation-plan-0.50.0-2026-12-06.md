@@ -544,27 +544,27 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 ### Track 10 — Packaging, Shrinking, ProGuard `7.8.0` & Model Policy (`License/SBOM` + `D13`)
 **Owner Gates:** `License/SBOM` for all tasks; **G5b** for `T10.5`. Runs **before** Track 11's final 8-hour soak so the soak tests the exact shrunk worker JAR.
 
-- [ ] **T10.1 — Exclude Unused Material JARs & Deduplicate 5 Compose/Lifecycle Artifact Pairs (`SIZE-05`)**
+- [x] **T10.1 — Exclude Unused Material JARs & Deduplicate 5 Compose/Lifecycle Artifact Pairs (`SIZE-05`)**
   - **Files:** `desktop/build.gradle.kts:28`, `docs/desktop/sbom.md`
   - **Exact Spec:** Exclude `org.jetbrains.compose.material:material-desktop` (1.41 MiB), `material-ripple-desktop` (77 KB), and `ui-tooling-preview` (28 KB) from `runtimeClasspath`; force single aligned versions via `resolutionStrategy` across the 5 duplicate pairs (`runtime-desktop`, `savedstate-compose`, `lifecycle-runtime-compose`, `navigationevent-compose`, `runtime-saveable`).
   - **Verification:** `:desktop:renderGallery`, `:desktop:auditSweep`, `:desktop:test`, `:desktop:verifyProviderJvm`, JAR inventory check after `createDistributable`.
 
-- [ ] **T10.2 — Strip 4 Build-Time `runtime/` Leftovers (`SIZE-06`)**
+- [x] **T10.2 — Strip 4 Build-Time `runtime/` Leftovers (`SIZE-06`)**
   - **Files:** `desktop/build.gradle.kts:497-611`
   - **Exact Spec:** In `createDistributable.doLast` (strictly **after** CDS archive generation), delete `runtime/lib/jvm.lib`, `runtime/lib/jrt-fs.jar`, `runtime/lib/classlist`, and `runtime/bin/splashscreen.dll` (-1.60 MB). Preserve `runtime/legal/` and all 7 verified `jlink` modules.
   - **Verification:** `:desktop:test`, headless launcher identity check, `python scripts/desktop/audit-phase1-package.py`.
 
-- [ ] **T10.3 — Pre-Extract `jnidispatch.dll` Into `app/native` (`BOOT-09`)**
+- [x] **T10.3 — Pre-Extract `jnidispatch.dll` Into `app/native` (`BOOT-09`)**
   - **Files:** `desktop/build.gradle.kts:547-606`, `scripts/desktop/audit-phase1-package.py:50-52`, `docs/desktop/sbom.md`
   - **Exact Spec:** Extract `com/sun/jna/win32-x86-64/jnidispatch.dll` into `app/native/jnidispatch.dll`, add `java-options=-Djna.boot.library.path=$APPDIR/native` to both `Riff.cfg` and `RiffAudioWorker.cfg`, and update `audit-phase1-package.py`'s exact native-DLL set assertion + `sbom.md`.
   - **Verification:** Verify zero `%TEMP%\jna*` extraction when running headless `Riff.exe --desktop-build-identity` + `python scripts/desktop/audit-phase1-package.py`.
 
-- [ ] **T10.4 — Strip Unused `icudata` From Packaged `icu4j-78.3.jar` (`SIZE-03`)**
+- [x] **T10.4 — Strip Unused `icudata` From Packaged `icu4j-78.3.jar` (`SIZE-03`)**
   - **Files:** `desktop/build.gradle.kts:534-580`, `docs/desktop/sbom.md`
   - **Exact Spec:** Extend existing `stripJarEntries` in `createDistributable.doLast` to filter `icu4j-78.3-*.jar`: keep all `.class` files + `translit/**` + `.nrm` normalization tables + `uprops.icu` + root/pool bundles required by `Transliterator.getInstance("Any-Latin; Latin-ASCII")`; drop `coll/`, `brkitr/`, `zone*`, `curr/`, `unit/`, `cjdict.dict`, `unames.icu` (**~8–10 MiB saved**). Retain `licenses/ICU4J-78.3-LICENSE.txt` unchanged.
   - **Verification:** Run `DesktopLyricsRomanizeParityTest` + a multi-script (Japanese, Korean, Chinese, Cyrillic, Arabic, Greek, Hindi, Thai) `Transliterator` matrix against the **stripped packaged JAR**.
 
-- [ ] **T10.5 — Apply Owner Model Packaging Decision (`SIZE-04`, `G5b`)**
+- [x] **T10.5 — Apply Owner Model Packaging Decision (`SIZE-04`, `G5b`)**
   - **Files:** `desktop/build.gradle.kts:787-795, 950-960`, `audio/SingModel.kt` (if on-demand/quantized), `docs/desktop/sbom.md`, `docs/privacy.md`
   - **Exact Spec:**
     - If **G5b = (i) Keep Spleeter bundled (D13)**: no change to `spleeter-2stems.onnx` (74.97 MiB) or `beat-this-small0-int8.onnx` (4.44 MiB); verify exact SHA-256 assertions remain green.
@@ -572,7 +572,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
     - If **G5b = (iii) Quantize Spleeter**: land only after owner A/B separation approval on `:desktop:singBenchmark` & `:desktop:singPipelineProbe`.
   - **Verification:** `:desktop:singBenchmark`, `:desktop:singPipelineProbe`, `:desktop:automixAnalysisAcceptance`, `python scripts/desktop/audit-phase1-package.py`.
 
-- [ ] **T10.6 — Enable Compose Desktop ProGuard `7.8.0` Release Distribution (`SIZE-02`, `SIZE-07`)**
+- [x] **T10.6 — Enable Compose Desktop ProGuard `7.8.0` Release Distribution (`SIZE-02`, `SIZE-07`)**
   - **Files:** `desktop/build.gradle.kts:210-345, 497-611`, new `desktop/proguard-rules.pro`, `docs/desktop/sbom.md`
   - **Exact Spec:**
     - Configure `compose.desktop.application.buildTypes.release.proguard { isEnabled.set(true); version.set("7.8.0"); obfuscate.set(false); optimize.set(true); joinOutputJars.set(true) }` with explicit keep rules in `desktop/proguard-rules.pro` for: `MainKt`, `AudioWorkerMain`, JNA interfaces/structures, ONNX Runtime JNI (`ai.onnxruntime.**`), `org.sqlite.**`, SQLDelight drivers/queries, `kotlinx.serialization` serializers, Ktor CIO/WebSockets/service loaders, ICU4J `Transliterator`, Kyant Backdrop, and `META-INF/licenses/**`.
@@ -585,17 +585,17 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
 ### Track 11 — Update Pop-up, Polish, Docs, Version `0.50.0`, Final 8-Hour Soak & Release Sign-Off
 **Owner Gates:** **G4** for `T11.1`; **Audio Worker Soak** for `T11.4`; **Owner Screen/Listening Checks** for `T11.6`.
 
-- [ ] **T11.1 — Home Update Pop-up (`0.50.0 Phase 9.1`, `G4`)**
+- [x] **T11.1 — Home Update Pop-up (`0.50.0 Phase 9.1`, `G4`)**
   - **Files:** `desktop/src/main/kotlin/com/musicglass/desktop/ui/UpdateNotice.kt`
   - **Exact Spec:** Port frosted Home `UpdatePrompt` (`Update`, `Later`, `Skip this version`, shown once Home is unobstructed) wired per Gate G4 (dormant behind `UpdateNoticePolicy.ENABLED_BY_DEFAULT = false` until Task 11.9, or passive GitHub release-link mode).
   - **Verification:** Unit tests for `Later` / `Skip this version` persistence and unobstructed-Home gating; `:desktop:renderGallery`.
 
-- [ ] **T11.2 — Optional Native Windows Tray / MiniPlayer Visual Refresh (`0.50.0 Phase 9.2`)**
+- [x] **T11.2 — Optional Native Windows Tray / MiniPlayer Visual Refresh (`0.50.0 Phase 9.2`)**
   - **Files:** `desktop/src/main/kotlin/com/musicglass/desktop/os/RiffTrayWindow.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/MiniPlayer.kt`
   - **Exact Spec:** Apply the new two-tone output icon (`T4.2`) and optional Up Next / Speed Dial peek to mirror mobile `0.50.0`'s widget visual refresh natively on Windows without breaking `UI-08`/`UI-11` optimizations.
   - **Verification:** `:desktop:test --tests "*MiniPlayerTest"`, `:desktop:renderGallery`, `:desktop:auditSweep`.
 
-- [ ] **T11.3 — Bump Version to `0.50.0` & Update All Release Documentation (`0.50.0 Phase 9.3`)**
+- [x] **T11.3 — Bump Version to `0.50.0` & Update All Release Documentation (`0.50.0 Phase 9.3`)**
   - **Files:** `desktop/build.gradle.kts:88`, `docs/desktop/parity-register.md`, `docs/desktop/ported-files.json`, `docs/desktop/sbom.md`, `docs/privacy.md`, `NOTICE.md`, `desktop/src/main/resources/whats-new.md`, `CHANGELOG.md`
   - **Exact Spec:** Set `riffDesktopVersion = "0.50.0"`; regenerate `docs/desktop/sbom.md` from the final `main-release` image (every JAR, native DLL, model, and font SHA-256); update `parity-register.md`, `ported-files.json`, `privacy.md`, `whats-new.md`, and `CHANGELOG.md`.
   - **Verification:** `python scripts/desktop/audit-phase1-package.py`, `python scripts/desktop/audit-package.py`, `:desktop:test` (asserts `riff.test.desktopVersion == "0.50.0"`).

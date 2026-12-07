@@ -1,3 +1,9 @@
+# 0.50.0
+Living player background and animated covers, plus native Windows video playback for Podcasts and Radio.
+Redesigned Home, Search, Library (with Drift cover field), Queue, Artist page, See all (Drift and Posters), Radio Building, Podcasts Film Stage and Encore Heap.
+Night mode, Vocal clarity and 3D spatial audio now run directly in the audio worker, alongside faster cold start, tighter audio stability and a much lighter Windows install.
+Two-tone audio output icons across the player, mini player and tray, with live stations opening at the live edge and episode checkpoints travelling in backups.
+
 # 0.45.0
 One-tap Wi-Fi pairing: tap your PC from your phone and click Allow with a 4-digit check code.
 Redesigned Settings with a persistent category rail, live status strip, balanced horizontal panels and smooth sliders.
