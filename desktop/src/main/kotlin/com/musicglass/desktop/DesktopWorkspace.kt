@@ -92,7 +92,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     Column(Modifier.fillMaxSize()
                         .then(if(shellBackdrop!=null)Modifier.kyantPageSource(shellBackdrop) else Modifier)) {
                     if(hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library))
-                        Box(Modifier.padding(start=clearance,top=RiffDesktop.titleBarHeight)){SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)}
+                        Box(Modifier.padding(start=clearance,top=RiffDesktop.captionRowHeight)){SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)}
                     // Task 13.13 (D36a): move focus to the page title only on a route change, never on start, refresh, or while typing in Search.
                     var lastFocusedRoute by remember { mutableStateOf(hostSnapshot.navigationEntry.route) }
                     var titleFocusGen by remember { mutableIntStateOf(0) }
@@ -108,11 +108,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
                     val bannerShown=hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library)
-                    // Owner, 21 November 2026 (Home markup, change 1): Home's shelves use the whole width instead of a
-                    // centred 1280 dp column, so a 1920 px window shows seven tiles, not five and a half.
+                    // Redesign v2 (G2): pages start at y = 0 under the transparent 32 dp window strip.
                     StagePageFrame(runsUnderDock(shownEntry.route,hostSnapshot.catalogRequest,hostSnapshot.catalogPage),clearance,
                         if(shownEntry.route in FULL_WIDTH_ROUTES)androidx.compose.ui.unit.Dp.Unspecified else constraints.mainContentMaxWidth,
-                        top=if(bannerShown)RiffDesktop.zero else RiffDesktop.titleBarHeight) {
+                        top=if(bannerShown)RiffDesktop.zero else RiffDesktop.zero) {
                         when (shownEntry.route) {
                             WorkspaceRoute.Home -> {
                                 // Lag audit Fix 6 (27 November 2026): memoize not-interested filtering and HomeScreenState
@@ -197,7 +196,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     }
                 }
 
-                Box(Modifier.fillMaxSize().padding(start=clearance,top=RiffDesktop.titleBarHeight)) {
+                Box(Modifier.fillMaxSize().padding(start=clearance,top=RiffDesktop.captionRowHeight)) {
                     BlendStage(hostSnapshot.blend,host::dispatch)
                 }
             }
@@ -301,11 +300,10 @@ internal fun runsUnderDock(route: WorkspaceRoute, request: DesktopCommand.Browse
  */
 @Composable
 internal fun StagePageFrame(fullBleed:Boolean,clearance:androidx.compose.ui.unit.Dp,maxWidth:androidx.compose.ui.unit.Dp,
-    top:androidx.compose.ui.unit.Dp=RiffDesktop.titleBarHeight,content:@Composable ()->Unit) {
-    // A full-bleed page starts at the window's top edge (owner, 20 November 2026: no band over album, playlist and artist
-    // pages); its words and lists keep the bar's height through [LocalPageTopInset].
+    top:androidx.compose.ui.unit.Dp=RiffDesktop.zero,content:@Composable ()->Unit) {
+    // Redesign v2 (G2): every page starts at y = 0 under the transparent 32 dp caption strip and lays out its own title at y = 34.
     CompositionLocalProvider(LocalPageBottomClearance provides RiffPlayerBar.clearance) {
-    if(fullBleed) CompositionLocalProvider(LocalSidebarClearance provides clearance,LocalPageTopInset provides RiffDesktop.titleBarHeight) {
+    if(fullBleed) CompositionLocalProvider(LocalSidebarClearance provides clearance,LocalPageTopInset provides RiffDesktop.captionRowHeight) {
         Box(Modifier.fillMaxSize()) { content() }
     } else Box(Modifier.fillMaxSize().padding(start=clearance,top=top),contentAlignment=Alignment.TopCenter) {
         Box((if(maxWidth!=androidx.compose.ui.unit.Dp.Unspecified)Modifier.widthIn(max=maxWidth) else Modifier.fillMaxWidth())

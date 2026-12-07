@@ -133,8 +133,8 @@ class AccountScreenTest {
             click("Sign out");click("Confirm sign out");assertEquals(DesktopCommand.ConfirmSignOut(token),commands.single());commands.clear()
             account.value=AccountState.Expired(fakeMusicProfile,SessionProblem.Unverified);frames();assertTrue(scene.renderedText().any{it.contains("could not be verified")});click("Reconnect");assertIs<DesktopCommand.BeginMusicSignIn>(commands.single())
         }finally{scene.close()}
-        // The account picture lives in the top bar (owner, 19 November 2026); it opens Settings, whose account row opens Account.
-        var opened=0;val bar=ImageComposeScene(1000,60,Density(1f),ui){RiffTheme(true){TitleBar(TitleBarState(false,false),{},account=AccountState.SignedIn(fakeMusicProfile),onAccount={opened++})}}
+        // Redesign v2 (G2): the account picture lives in the page title row via AccountButton; pressing it opens Settings.
+        var opened=0;val bar=ImageComposeScene(200,80,Density(1f),ui){RiffTheme(true){AccountButton(AccountState.SignedIn(fakeMusicProfile),fakeMusicProfile.name,LocalAccent.current,null,{opened++})}}
         try{repeat(6){bar.render(tick++*16000000).close()};fun all(n:SemanticsNode):List<SemanticsNode> = listOf(n)+n.children.flatMap(::all)
             val n=bar.semanticsOwners.flatMap{all(it.rootSemanticsNode)}.first{"Account and settings" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()}
             bar.sendPointerEvent(PointerEventType.Press,n.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));bar.sendPointerEvent(PointerEventType.Release,n.boundsInRoot.center,buttons=PointerButtons())

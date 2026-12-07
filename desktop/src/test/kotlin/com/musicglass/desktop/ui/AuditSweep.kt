@@ -63,14 +63,7 @@ internal object AuditSweep {
                             }
                         }
                         if (snapshot.windowMode == WindowMode.Main) {
-                            val pageUnder = topBarTone.color != null && !snapshot.playerOpen
-                            Box(Modifier.fillMaxWidth().height((if (snapshot.playerOpen || pageUnder) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra)
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak,
-                                    if (pageUnder) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black))))
-                            TitleBar(TitleBarState(false, false, canGoBack = snapshot.canNavigateBack, canGoForward = snapshot.canNavigateForward,
-                                playerOpen = snapshot.playerOpen, pageUnder = pageUnder), {}, account = snapshot.accountState, accountName = "Alex",
-                                search = { m -> TopBarSearch(searchScreenState(host, snapshot, catalog), snapshot.currentRoute, host::dispatch,
-                                    remember { FocusRequester() }, 0, m) })
+                            TitleBar(TitleBarState(mini = false, maximized = false), {})
                         }
                         RiffNotice(snapshot.notificationMessage, undoLabel = null, onUndo = {}, onDismiss = {},
                             modifier = Modifier.align(Alignment.BottomCenter).padding(

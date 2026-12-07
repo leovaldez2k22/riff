@@ -156,13 +156,13 @@ internal object RiffDesktop {
     val selectionBarWidth=760.dp
     val iconTarget=32.dp
     /**
-     * Owner, 20 November 2026: the top bar is two rows. The caption row holds Back, Forward, Refresh and the window's
-     * buttons; the brand row below it holds the Riff mark, the search field and the account picture.
+     * Redesign v2 (G2): single transparent 32 dp window strip holding only Minimize, Maximize and Close (46 dp each) at
+     * the top right; the empty left area drags the window and pages start at y = 0.
      */
-    val captionRowHeight=40.dp
+    val captionRowHeight=32.dp
     val captionResizeInset=8.dp
-    val brandRowHeight=52.dp
-    val titleBarHeight=captionRowHeight+brandRowHeight
+    val brandRowHeight=0.dp
+    val titleBarHeight=captionRowHeight
     val dockHeight=88.dp
     // Windows caption targets deliberately follow desktop chrome rather than phone touch targets.
     val captionWidth=46.dp

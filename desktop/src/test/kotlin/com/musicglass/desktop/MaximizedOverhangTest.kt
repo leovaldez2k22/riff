@@ -21,4 +21,15 @@ class MaximizedOverhangTest {
         assertEquals(0.dp, padding.calculateLeftPadding(LayoutDirection.Ltr))
         assertEquals(0.dp, padding.calculateBottomPadding())
     }
+
+    @Test fun maximized32DpTitleStripKeepsCaptionAndWindowButtonsHittableAtTopEdge() {
+        val caption = Rectangle(0, 0, 1782, 32)
+        val maximize = Rectangle(1828, 0, 46, 32)
+        val controls = Rectangle(1782, 0, 139, 32)
+        assertEquals(32.dp, RiffDesktop.captionRowHeight)
+        assertEquals(32.dp, RiffDesktop.titleBarHeight)
+        assertEquals(2, chromeHitTest(500, 0, 1920, 1080, 6, true, caption, maximize, controls))
+        assertEquals(9, chromeHitTest(1850, 0, 1920, 1080, 6, true, caption, maximize, controls))
+        assertEquals(0, chromeHitTest(1919, 0, 1920, 1080, 6, true, caption, maximize, controls))
+    }
 }

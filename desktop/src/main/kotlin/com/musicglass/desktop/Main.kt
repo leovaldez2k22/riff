@@ -529,18 +529,13 @@ fun main(rawArgs: Array<String>) {
                             LocalRiffBackdrop provides activeBackdrop,
                             LocalPageBackdrop provides activeBackdrop,
                         ) {
-                        // G5: the always-black gradient and title bar belong to the main window only; the mini-player
-                        // fills its own window with the song's tone, so no black band or caption bar sits over it.
+                        // Redesign v2 (G2): transparent 32 dp strip with window controls only (main window).
                         if (hostSnapshot.windowMode == WindowMode.Main) {
-                        // Owner, 20 November: on album, playlist and artist pages there is no band at all; the page runs
-                        // under the top bar. Elsewhere, and over the full player, the black band stays.
-                        val pageUnder = topBarTone.color != null && !playerOverlayActive
-                        TopBarFadeBand(playerOverlayActive, pageUnder)
                         TitleBar(
-                            TitleBarState(hostSnapshot.windowMode != WindowMode.Main,
-                                windowState.placement == WindowPlacement.Maximized,
-                                canGoBack = hostSnapshot.canNavigateBack, canGoForward = hostSnapshot.canNavigateForward,
-                                playerOpen = playerOverlayActive, pageUnder = pageUnder),
+                            TitleBarState(
+                                mini = false,
+                                maximized = windowState.placement == WindowPlacement.Maximized,
+                            ),
                             onCaption = { action -> when (action) {
                                 CaptionAction.RestoreMain -> host.dispatch(DesktopCommand.ShowMain)
                                 CaptionAction.Minimize -> windowState.isMinimized = true
@@ -555,18 +550,7 @@ fun main(rawArgs: Array<String>) {
                             onMaximizeBounds = { rect -> maximizeBounds.set(rect); nativeChrome?.maximizeBounds = rect },
                             onControlsBounds = { rect -> controlsBounds.set(rect); nativeChrome?.controlsBounds = rect },
                             dragArea = { modifier, content -> WindowDraggableArea(modifier, content) },
-                            account = hostSnapshot.accountState,
-                            accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
-                                ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
-                            accountColor = LocalAccent.current,
-                            avatarKey = remember(hostSnapshot.accountState) {
-                                val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
-                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
-                            },
-                            onAccount = { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
-                            search = { modifier -> TopBarSearch(searchScreenState(host, hostSnapshot, desktopCatalog),
-                                hostSnapshot.currentRoute, host::dispatch, searchFocusRequester, searchFocusGeneration, modifier) })
+                        )
                         }
                         if (showShortcuts) RiffShortcutHelp { showShortcuts = false }
                         if (canShowLaunchPrompt && (releaseCards.isNotEmpty() || showLinksTip)) {
@@ -627,23 +611,6 @@ internal fun maximizedOverhang(window: java.awt.Frame, maximized: Boolean): andr
     val work = java.awt.Rectangle(screen.x + insets.left, screen.y + insets.top,
         screen.width - insets.left - insets.right, screen.height - insets.top - insets.bottom)
     return overhangPadding(window.bounds, work)
-}
-
-@Composable
-private fun TopBarFadeBand(playerOpen: Boolean, pageUnder: Boolean) {
-    val motion = LocalMotionPolicy.current
-    val barTone by androidx.compose.animation.animateColorAsState(
-        if (pageUnder) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black,
-        GlassMotion.timed(GlassMotion.artworkMs, motion), label = "top bar band",
-    )
-    val bandHeight by androidx.compose.animation.core.animateDpAsState(
-        (if (playerOpen || pageUnder) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra,
-        GlassMotion.player(open = playerOpen, policy = motion), label = "top bar band height",
-    )
-    Box(
-        Modifier.fillMaxWidth().height(bandHeight)
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak, barTone)))
-    )
 }
 
 /** How far [window] reaches past [work] on each side, never negative. */

@@ -140,12 +140,7 @@ internal object ReviewGallery {
                                 remember { FocusRequester() }, 0, null)
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight + RiffEdgeFade.topExtra)
-                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak))))
-                    TitleBar(TitleBarState(snapshot.windowMode != WindowMode.Main, false, canGoBack = snapshot.canNavigateBack,
-                        canGoForward = snapshot.canNavigateForward, playerOpen = snapshot.playerOpen), {}, account = snapshot.accountState, accountName = "Alex",
-                        search = { m -> TopBarSearch(searchScreenState(host, snapshot, catalog), snapshot.currentRoute, host::dispatch,
-                            remember { FocusRequester() }, 0, m) })
+                    TitleBar(TitleBarState(snapshot.windowMode != WindowMode.Main, false), {})
                 }
             }
         }

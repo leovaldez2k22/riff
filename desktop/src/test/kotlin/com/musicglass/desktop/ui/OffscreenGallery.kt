@@ -369,7 +369,7 @@ internal object OffscreenGallery {
                 RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalMotionPolicy provides MotionPolicy(true,1f),
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
                     RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
-                        Box(Modifier.fillMaxSize()){TitleBar(TitleBarState(mini=false,maximized=false,canGoBack=true,canGoForward=false),{})}
+                        Box(Modifier.fillMaxSize()){TitleBar(TitleBarState(mini=false,maximized=false),{})}
                     }
                 }}
             }
@@ -458,10 +458,8 @@ internal object OffscreenGallery {
                         DesktopWorkspace(host, snapshot, position?:remember {mutableStateOf(42000L)}, WorkspaceLayoutCalculator.calculate(size.width.dp,size.height.dp,snapshot.inspectorTab), remember{FocusRequester()}, 0, loadedMs)
                     }
                     }
-                    // R4.5: the bar and its gradient float over the page, exactly as in Main.
-                    Box(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight + RiffEdgeFade.topExtra)
-                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak))))
-                    TitleBar(TitleBarState(snapshot.windowMode!=WindowMode.Main,false,canGoBack=snapshot.canNavigateBack,canGoForward=snapshot.canNavigateForward),{})
+                    // Redesign v2 (G2): transparent 32 dp window-control strip; no always-black top band.
+                    TitleBar(TitleBarState(snapshot.windowMode!=WindowMode.Main,false),{})
                 }
             }
         }
