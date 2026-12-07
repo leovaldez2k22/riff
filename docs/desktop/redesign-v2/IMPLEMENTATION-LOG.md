@@ -46,8 +46,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T3.5 | Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`) | Done | `4e65adc5` | 2026-12-08 |
 | T4.1 | Library (`05-library-*`) | Done | `213e5fa8` | 2026-12-08 |
 | T4.2 | On this PC (`14-this-pc-*`) | Done | `9d6f7b56` | 2026-12-08 |
-| T4.3 | Downloads (`13-downloads-*`) | Done | *(this commit)* | 2026-12-08 |
-| T4.4 | History (`15-history-*`) | Not started | — | — |
+| T4.3 | Downloads (`13-downloads-*`) | Done | `e02e3be3` | 2026-12-08 |
+| T4.4 | History (`15-history-*`) | Done | *(this commit)* | 2026-12-08 |
 | T5.1 | Album (`06-album-*`) | Not started | — | — |
 | T5.2 | Playlist (`07-playlist-*`) | Not started | — | — |
 | T5.3 | See all (`18-see-all-*`) | Not started | — | — |
@@ -90,6 +90,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | Library | Saved Podcasts pill count and shows | `AccountLibraryKind` currently fetches Playlists, Favorites, Albums, and Artists, not `FEmusic_library_podcasts`. `LibraryStage` reads `HostSnapshot.savedPodcasts` when populated and hides the pill count / shows `"No saved podcasts yet"` + `"Browse podcasts"` when empty. | Wiring `FEmusic_library_podcasts` into `ProviderLibraryController` alongside the other account library tabs. |
 | On this PC | Per-track bit-depth/sample-rate, bitrate, file size, release year, play count, and live folder scan byte totals | `SqliteLibraryRepository` currently stores path, title, artist, album, and duration; per-file audio stream format (`FLAC 24/96`, `MP3 320`), byte size, release year, and local play-count joins are read from `HostSnapshot.localTrackMetadata` / `HostSnapshot.watchedFolders` when present and fall back to extension/codec derivation or `"—"` without inventing values. | Storing probed codec/sample-rate/bit-depth/file-size/year metadata during `LibraryScanner` ingest and exposing live per-root scan progress in `HostSnapshot.watchedFolders`. |
 | Downloads | Live transfer ETA (`"about 30 s on Wi-Fi"`, `"· 8 s"`) and separate downloaded Episodes kind | `DownloadJob` stores `(scope, trackId, state, bytes, total, errorCode, updatedMs)` without transfer throughput/ETA or episode-kind classification; `DownloadsStage` displays real `bytes`/`total` and hides ETA or empty Episode counts cleanly when absent. | Recording rolling transfer rate on `DesktopDownloads` and storing media kind (`episode` vs `song`) on `DownloadJob`. |
+| History | Per-play origin source (`Radio · …`, `Playlist · …`, `Automix · …`, `Search`, `Moved from your phone`) | `history_occurrence` currently records `(scope, occurrence, track_id, started_ms, updated_ms, listened_ms, completed)` without a play-origin column. `HistoryStage` derives `"D:\Folder · Album"` for `On this PC` plays and `"Album · …"` for YouTube Music plays when album metadata exists, and omits the origin column cleanly whenever unknown per §8. | Adding an optional `origin_kind` / `origin_label` column to `history_occurrence` populated by playback commands and Wi-Fi sync hand-offs. |
 
 ---
 

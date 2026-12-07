@@ -1099,4 +1099,147 @@ internal object RedesignFixtures {
         )
         return snapshot to extra
     }
+
+    /** Track 4 (T4.4): History (`15-history-list`, `15-history-pc`, `15-history-search`, `15-history-clear`). */
+    fun historyFixture(
+        host: DesktopHost,
+        tab: HistoryScopeTab = HistoryScopeTab.YouTubeMusic,
+        query: String = "",
+        clearOpen: Boolean = false,
+    ): Pair<HostSnapshot, HistoryFixtureData> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        val artCache = HashMap<Int, String>()
+        fun artUrl(seed: Int): String = artCache.getOrPut(seed) { cover(artRepo, seed).first }
+
+        fun song(id: String, title: String, artist: String, album: String, seed: Int, durationMs: Long) = SongItem(
+            id = id,
+            title = title,
+            artist = artist,
+            album = album,
+            durationMs = durationMs,
+            dominantColor = RiffColors.raised,
+            deckMesh = IntArray(36) { 0xFF1E1E28.toInt() },
+            lyrics = emptyList(),
+            artworkUrl = artUrl(seed),
+            scope = Scopes.GUEST,
+        )
+
+        val todayDate = java.time.LocalDate.of(2026, 12, 7)
+
+        data class DaySpec(val label: String, val time: String, val pct: Int, val seed: Int?)
+        val ytDaySpecs = listOf(
+            DaySpec("Today", "2 h 10", 86, 20),
+            DaySpec("Sun 6", "3 h 32", 100, 210),
+            DaySpec("Sat 5", "1 h 48", 72, 44),
+            DaySpec("Fri 4", "54 m", 38, 8),
+            DaySpec("Thu 3", "2 h 04", 82, 213),
+            DaySpec("Wed 2", "1 h 12", 50, 62),
+            DaySpec("Tue 1", "38 m", 28, 25),
+            DaySpec("Mon 30", "1 h 26", 60, 17),
+            DaySpec("Sun 29", "2 h 50", 96, 224),
+            DaySpec("Sat 28", "1 h 05", 46, 33),
+            DaySpec("Fri 27", "24 m", 18, 71),
+            DaySpec("Thu 26", "1 h 40", 68, 12),
+            DaySpec("Wed 25", "46 m", 34, 230),
+            DaySpec("Tue 24", "1 h 18", 56, 8),
+        )
+        val pcDaySpecs = listOf(
+            DaySpec("Today", "22 m", 10, 30),
+            DaySpec("Sun 6", "1 h 05", 50, 12),
+            DaySpec("Sat 5", "", 0, null),
+            DaySpec("Fri 4", "8 m", 5, 8),
+            DaySpec("Thu 3", "40 m", 30, 230),
+            DaySpec("Wed 2", "", 0, null),
+            DaySpec("Tue 1", "15 m", 12, 17),
+            DaySpec("Mon 30", "", 0, null),
+            DaySpec("Sun 29", "34 m", 26, 20),
+            DaySpec("Sat 28", "", 0, null),
+            DaySpec("Fri 27", "1 h 30", 72, 224),
+            DaySpec("Thu 26", "12 m", 9, 62),
+            DaySpec("Wed 25", "", 0, null),
+            DaySpec("Tue 24", "5 m", 4, 44),
+        )
+
+        fun toDays(specs: List<DaySpec>, prefix: String) = specs.mapIndexed { i, d ->
+            HistoryDaySummary(
+                date = todayDate.minusDays(i.toLong()),
+                label = d.label,
+                timeLabel = d.time,
+                barFraction = d.pct / 100f,
+                topSong = d.seed?.let { song("${prefix}_d$i", d.label, "", "", it, 180_000L) },
+            )
+        }
+
+        val ytToday = listOf(
+            HistoryEntryRow("yt_0", song("h_0", "Glass Harbour", "Nova Ferreira", "Coastline", 20, 228_000L), "14:32", 1, HistoryOriginKind.Album, "Album \u00b7 Coastline"),
+            HistoryEntryRow("yt_1", song("h_1", "Lanterns Out", "Nova Ferreira", "Coastline", 20, 213_000L), "14:28", 1, HistoryOriginKind.Album, "Album \u00b7 Coastline"),
+            HistoryEntryRow("yt_2", song("h_2", "Run the Static", "Kito Mae", "", 211, 221_000L), "14:10", 3, HistoryOriginKind.Radio, "Radio \u00b7 Kito Mae"),
+            HistoryEntryRow("yt_3", song("h_3", "Neon on Wet Glass", "Juno Vale", "After Hours, Again", 44, 202_000L), "13:55", 1, HistoryOriginKind.Playlist, "Playlist \u00b7 Late Night Drive"),
+            HistoryEntryRow("yt_4", song("h_4", "Overpass Lights", "Kaito Mendes", "Blue Hour Tapes", 8, 245_000L), "13:51", 1, HistoryOriginKind.Automix, "Automix \u00b7 Late Night Drive"),
+            HistoryEntryRow("yt_5", song("h_5", "Fever Garden", "Rue Akari", "", 212, 185_000L), "11:02", 1, HistoryOriginKind.Search, "Search"),
+        )
+        val ytSunday = listOf(
+            HistoryEntryRow("yt_6", song("h_6", "Lantern Season", "Mina Sol", "", 210, 252_000L), "23:40", 1, HistoryOriginKind.Radio, "Radio \u00b7 Lantern Season"),
+            HistoryEntryRow("yt_7", song("h_7", "Velvet Engine", "Dax Okoro", "", 215, 238_000L), "23:36", 1, HistoryOriginKind.Radio, "Radio \u00b7 Lantern Season"),
+            HistoryEntryRow("yt_8", song("h_8", "Second Sun", "Teo Varga", "", 217, 209_000L), "23:31", 1, HistoryOriginKind.Phone, "Moved from your phone"),
+        )
+        val ytGroups = listOf(
+            HistoryDayGroup(todayDate, "Today", "Monday 7 December \u00b7 38 plays \u00b7 2 h 10 m", "Monday 7 December", ytToday),
+            HistoryDayGroup(todayDate.minusDays(1), "Yesterday", "Sunday 6 December \u00b7 61 plays \u00b7 3 h 32 m", "Sunday 6 December", ytSunday),
+        )
+
+        val pcToday = listOf(
+            HistoryEntryRow("pc_0", song("hp_0", "After the Ferry", "Kaito Mendes", "Blue Hour Tapes", 8, 252_000L), "09:40", 1, HistoryOriginKind.Pc, "D:\\Music \u00b7 Blue Hour Tapes"),
+            HistoryEntryRow("pc_1", song("hp_1", "Breakwater Hymn", "Nova Ferreira", "Coastline", 20, 302_000L), "09:36", 1, HistoryOriginKind.Pc, "D:\\Music \u00b7 Coastline"),
+            HistoryEntryRow("pc_2", song("hp_2", "Copper Mile", "Dax Okoro", "Copper Mile", 230, 380_000L), "09:30", 2, HistoryOriginKind.Pc, "E:\\FLAC Rips \u00b7 Copper Mile"),
+        )
+        val pcSunday = listOf(
+            HistoryEntryRow("pc_3", song("hp_3", "Static Bloom", "Halden", "Static Bloom", 17, 258_000L), "22:18", 1, HistoryOriginKind.Pc, "D:\\Music \u00b7 Static Bloom"),
+            HistoryEntryRow("pc_4", song("hp_4", "Low Tide Letters", "Wren Halloway", "Low Tide Radio", 12, 281_000L), "22:14", 1, HistoryOriginKind.Pc, "D:\\Music \u00b7 Low Tide Radio"),
+        )
+        val pcGroups = listOf(
+            HistoryDayGroup(todayDate, "Today", "Monday 7 December \u00b7 4 plays \u00b7 22 m", "Monday 7 December", pcToday),
+            HistoryDayGroup(todayDate.minusDays(1), "Yesterday", "Sunday 6 December \u00b7 14 plays \u00b7 1 h 05 m", "Sunday 6 December", pcSunday),
+        )
+
+        val searchThu = listOf(
+            HistoryEntryRow("hs_3", song("h_9", "Paper Lanterns", "Mina Sol", "Paper Lanterns", 210, 237_000L), "21:12", 1, HistoryOriginKind.Album, "Album \u00b7 Paper Lanterns"),
+        )
+        val searchGroups = listOf(
+            HistoryDayGroup(todayDate, "Today", "", "Monday 7 December", listOf(ytToday[1])),
+            HistoryDayGroup(todayDate.minusDays(1), "Yesterday", "", "Sunday 6 December", listOf(ytSunday[0], ytSunday[1])),
+            HistoryDayGroup(todayDate.minusDays(4), "Thursday", "", "3 December", searchThu),
+        )
+
+        val hoveredKey = when {
+            query.isNotEmpty() -> "yt_6"
+            tab == HistoryScopeTab.YouTubeMusic && !clearOpen -> "yt_2"
+            else -> null
+        }
+
+        val fixture = HistoryFixtureData(
+            initialTab = tab,
+            initialQuery = query,
+            initialClearOpen = clearOpen,
+            hoveredRowKey = hoveredKey,
+            ytTotalPlays = 2418,
+            pcTotalPlays = 84,
+            ytDays = toDays(ytDaySpecs, "yt"),
+            pcDays = toDays(pcDaySpecs, "pc"),
+            ytGroups = ytGroups,
+            pcGroups = pcGroups,
+            searchGroups = searchGroups,
+            searchHitCount = 4,
+            hasOlder = true,
+        )
+
+        val snapshot = base.copy(
+            currentRoute = WorkspaceRoute.History,
+            navigationEntry = NavEntry(WorkspaceRoute.History, RouteArgs(origin = RailSection.Library), "nav-history"),
+            navigationKeys = setOf("nav-history"),
+            canNavigateBack = true,
+        )
+        return snapshot to fixture
+    }
 }

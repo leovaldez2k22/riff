@@ -115,6 +115,11 @@ internal class LibraryCommands(private val host: HostContext) {
                     mutableState.value = snapshot.copy(encoreSeen = emptySet())
                     persistPlaybackSnapshot()
                 }
+                is DesktopCommand.ClearHistoryRange -> {
+                    encoreMixes.accountChanged();library?.clearHistoryScope(command.scope,command.sinceMs)
+                    mutableState.value = snapshot.copy(encoreSeen = emptySet())
+                    persistPlaybackSnapshot()
+                }
                 is DesktopCommand.ToggleSavedTrack -> {
                     check(command.track.id.isNotBlank()) { "Choose a track first" }
                     val data = checkNotNull(library) { "Library storage is unavailable" }

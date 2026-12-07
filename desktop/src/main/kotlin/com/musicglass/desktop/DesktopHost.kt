@@ -78,6 +78,22 @@ internal class DesktopHost(
             HistorySelectionPage(rows.take(500).map{HistorySelectionRow(it.scope+":"+it.occurrence,data.song(it.track),it.startedMs)},rows.size>500)
         }
     }
+    override suspend fun scopedHistory(scope:String,offset:Long,limit:Int):ScopedHistoryPage {
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+            val data=context.library?:return@withContext ScopedHistoryPage(emptyList(),false,0,emptyMap())
+            val bounded = limit.coerceIn(1, 500)
+            val rows=data.history.recentOccurrences(listOf(scope),offset,bounded+1)
+            val totalPlays=data.history.summary(scope).plays.toInt()
+            val fromDay=java.time.LocalDate.now().minusDays(13).toString()
+            val daily=data.history.dailyTotals(scope,fromDay)
+            ScopedHistoryPage(
+                rows=rows.take(bounded).map{HistorySelectionRow(it.scope+":"+it.occurrence,data.song(it.track),it.startedMs)},
+                hasMore=rows.size>bounded,
+                totalPlays=totalPlays,
+                dailyTotalsMs=daily,
+            )
+        }
+    }
     override suspend fun encoreGenreFacts(names: List<String>): Map<String, List<String>> = context.encoreGenreFacts(names)
     override suspend fun encoreHistory(kind: String, key: String): com.musicglass.data.encore.EncoreHistory? = context.encoreHistory(kind, key)
     override suspend fun encoreArtistPhoto(artist:com.musicglass.data.encore.EncoreItem):String?=context.encoreArtistPhoto(artist)

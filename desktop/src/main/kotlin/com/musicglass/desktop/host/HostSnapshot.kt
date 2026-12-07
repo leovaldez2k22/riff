@@ -190,6 +190,7 @@ internal sealed interface DesktopCommand {
     data object SignOut: Provider
     data class MarkEncoreStorySeen(val period:com.musicglass.data.encore.EncorePeriod): Library
     data object ClearHistory: Library
+    data class ClearHistoryRange(val scope:String,val sinceMs:Long?=null): Library
     data class SetSleepTimer(val plan:SleepPlan): Playback
     data class AccountWrite(val action:AccountWriteAction):Library
     /** [onlySave]: the menu did not know the saved state, so it offered "Save on this PC"; a saved song stays saved. */
