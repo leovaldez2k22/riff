@@ -140,7 +140,7 @@ internal fun SearchPage(
     if (showTypingLanding) {
         SearchLanding(state, dispatch, recents, searchFocus, modifier.fillMaxSize())
     } else {
-        SearchStage(state, dispatch, modifier.fillMaxSize(), recents)
+        SearchStage(state, dispatch, modifier.fillMaxSize(), recents, searchFocus)
     }
 }
 
@@ -1213,445 +1213,1038 @@ internal fun openSearchArtist(name:String,id:String?,dispatch:HostCommandSink) {
 }
 
 /**
- * T6.6: the chips are also the All page's shelves' index. [searchShelfItemIndex] counts the lazy rows the All answer
- * draws, so a chip can `animateScrollToItem` to its shelf's heading exactly as the phone's `searchShelfItemIndex` does.
+ * Redesign v2 §10 / `LOCKED.md` "Search": on `All`, kind pills scroll to their shelf index.
+ * Index 0 is the page header; index 1 is the Best Match + Songs split (when either is present);
+ * shelves follow in locked order (`Artists, Albums, Videos, Playlists, Podcasts`).
  */
-internal fun searchShelfItemIndex(top:Boolean,alsoCalled:Boolean,songs:Boolean,blocks:List<String>,target:String):Int? {
-    var index=1 // the header row
-    if(top)index+=1
-    if(alsoCalled)index+=1
-    if(songs){ if(target=="Songs")return index; index+=2 }
-    val at=blocks.indexOf(target)
-    return if(at<0)null else index+at
+internal fun searchShelfItemIndex(
+    top: Boolean,
+    @Suppress("UNUSED_PARAMETER") alsoCalled: Boolean,
+    songs: Boolean,
+    blocks: List<String>,
+    target: String,
+): Int? {
+    var index = 1
+    if (top || songs) {
+        if (target == "Songs" && songs) return index
+        index += 1
+    }
+    val at = blocks.indexOf(target)
+    return if (at < 0) null else index + at
 }
 
-/** One kind's shelf of the All answer, in the order the chips name them. */
-internal data class SearchShelfBlock(val label:String,val cards:List<ProviderHomeCard>)
-internal fun searchShelfBlocks(cards:List<ProviderHomeCard>,top:ProviderHomeCard?):List<SearchShelfBlock> =
-    listOf("Albums" to setOf(CatalogKind.Album),"Artists" to setOf(CatalogKind.Artist),
-        "Playlists" to setOf(CatalogKind.Playlist),"Podcasts" to setOf(CatalogKind.Podcast,CatalogKind.Episode))
-        .mapNotNull{(label,kinds)->
-            val shelf=cards.filter{it.kind in kinds&&it.key()!=top?.key()}
-            shelf.takeIf{it.isNotEmpty()}?.let{SearchShelfBlock(label,it)}
-        }
+/** One kind's shelf of the All answer, in the locked order (`LOCKED.md` "Search"). */
+internal data class SearchShelfBlock(val label: String, val cards: List<ProviderHomeCard>)
+internal fun searchShelfBlocks(cards: List<ProviderHomeCard>, top: ProviderHomeCard?): List<SearchShelfBlock> =
+    listOf(
+        "Artists" to setOf(CatalogKind.Artist),
+        "Albums" to setOf(CatalogKind.Album),
+        "Videos" to setOf(CatalogKind.Live),
+        "Playlists" to setOf(CatalogKind.Playlist),
+        "Podcasts" to setOf(CatalogKind.Podcast, CatalogKind.Episode),
+    ).mapNotNull { (label, kinds) ->
+        val shelf = cards.filter { it.kind in kinds && it.key() != top?.key() }
+        shelf.takeIf { it.isNotEmpty() }?.let { SearchShelfBlock(label, it) }
+    }
 
 /** What follows a song's own name: "(Live)", "[Remastered]", "（…）", " - 2011 Remaster". */
-private val SEARCH_TITLE_TAIL=Regex("""\s*[(\[（【].*$|\s+[-–—]\s.*$""")
-private val SEARCH_NO_LETTER=Regex("""[^\p{L}\p{N}]+""")
+private val SEARCH_TITLE_TAIL = Regex("""\s*[(\[（【].*$|\s+[-–—]\s.*$""")
+private val SEARCH_NO_LETTER = Regex("""[^\p{L}\p{N}]+""")
 /** T6.6: two results have the same name when this is the same; case, accents and punctuation do not count. */
-internal fun searchNameKey(title:String):String {
-    val bare=title.replace(SEARCH_TITLE_TAIL,"").trim().ifEmpty{title.trim()}
-    return bare.lowercase().replace(SEARCH_NO_LETTER," ").trim()
+internal fun searchNameKey(title: String): String {
+    val bare = title.replace(SEARCH_TITLE_TAIL, "").trim().ifEmpty { title.trim() }
+    return bare.lowercase().replace(SEARCH_NO_LETTER, " ").trim()
 }
 
 /**
  * T6.6: the Best Match's "Also called …" disambiguation. A second result with the same name as the best match (a live
- * version, another artist's song of that name) is called out above the shelves instead of disappearing into Songs.
+ * version, another artist's song of that name) is called out below the shelves instead of disappearing into Songs.
  */
-internal fun alsoCalled(top:ProviderHomeCard?,cards:List<ProviderHomeCard>,limit:Int=3):List<ProviderHomeCard> {
-    if(top==null)return emptyList()
-    val name=searchNameKey(top.title)
-    return cards.filter{it.key()!=top.key()&&searchNameKey(it.title)==name}
-        .distinctBy{it.key()}.take(limit)
+internal fun alsoCalled(top: ProviderHomeCard?, cards: List<ProviderHomeCard>, limit: Int = 3): List<ProviderHomeCard> {
+    if (top == null) return emptyList()
+    val name = searchNameKey(top.title)
+    return cards.filter { it.key() != top.key() && searchNameKey(it.title) == name }
+        .distinctBy { it.key() }.take(limit)
 }
 
-@Composable internal fun SearchStage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier,
-    recents:RecentSearchRepository?=LocalRecentSearches.current) {
-    if(state.mode==SearchMode.Lyrics){LyricsSearchStage(state,dispatch,modifier);return}
-    val query=state.query
-    val cards=state.cards
-    val motion=LocalMotionPolicy.current
-    val scope=rememberCoroutineScope()
-    val songs=remember(cards,state.matches) {
-        val providerSongs=cards.filter{it.kind==CatalogKind.Song&&it.videoId!=null}.map{it.song()}
-        val matches=state.matches.filter{it.scope==Scopes.LOCAL||cards.isEmpty()}
-        (matches+providerSongs).distinctBy{it.scope to it.id}
+@Composable
+internal fun SearchStage(
+    state: SearchScreenState,
+    dispatch: HostCommandSink,
+    modifier: Modifier = Modifier,
+    recents: RecentSearchRepository? = LocalRecentSearches.current,
+    searchFocus: FocusRequester = remember { FocusRequester() },
+    initialFilter: String = "All",
+) {
+    if (state.mode == SearchMode.Lyrics) {
+        LyricsSearchStage(state, dispatch, modifier, searchFocus)
+        return
     }
-    // R4.12: the chips are the kinds the provider actually sent, in the phone's order; Lyrics is Riff's own mode.
-    val filters=remember(cards,songs){
-        buildList {
-            add("All")
-            if(songs.isNotEmpty())add("Songs")
-            listOf(CatalogKind.Live to "Videos",CatalogKind.Album to "Albums",CatalogKind.Artist to "Artists",
-                CatalogKind.Playlist to "Playlists",CatalogKind.Podcast to "Podcasts").forEach{(kind,label)->
-                if(cards.any{it.kind==kind})add(label)
-            }
-            add("Lyrics")
+    val query = state.query
+    val cards = state.cards
+    val motion = LocalMotionPolicy.current
+    val scope = rememberCoroutineScope()
+    val owner = searchRecentScope(LocalDesktopHost.current)
+    val songs = remember(cards, state.matches, state.top) {
+        val providerSongs = cards.filter { it.kind == CatalogKind.Song && it.videoId != null && it.key() != state.top?.key() }.map { it.song(owner) }
+        val matches = state.matches.filter { it.scope == Scopes.LOCAL || cards.isEmpty() }
+        (matches + providerSongs).distinctBy { it.scope to it.id }
+    }
+    var filter by remember(query, initialFilter) { mutableStateOf(initialFilter) }
+    var sort by remember(query) { mutableStateOf(SearchResultSort.Relevance) }
+    val ordered = remember(sort, state.top, cards, songs) { sortSearchResults(sort, state.top, cards, songs) }
+    val blocks = remember(ordered) { searchShelfBlocks(ordered.cards, ordered.top) }
+    val also = remember(ordered) { alsoCalled(ordered.top, ordered.cards) }
+    val hasResults = ordered.top != null || ordered.cards.isNotEmpty() || ordered.songs.isNotEmpty()
+    val listState = rememberLazyListState()
+    var activeTag by remember(query, initialFilter) { mutableStateOf(initialFilter) }
+    val record = rememberRecentRecorder(recents, query)
+
+    val scrollOffset = LocalRedesignScrollOffset.current
+    LaunchedEffect(scrollOffset) {
+        if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
+    }
+    ReportPageScrolled(listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+
+    fun pickFilter(label: String, narrow: Boolean = false) {
+        if (label == "Lyrics in downloads" || label == "Lyrics") {
+            dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))
+            return
         }
-    }
-    var filter by remember(query){mutableStateOf("All")}
-    var sort by remember(query){mutableStateOf(SearchResultSort.Relevance)}
-    val ordered=remember(sort,state.top,cards,songs){sortSearchResults(sort,state.top,cards,songs)}
-    val blocks=remember(ordered){searchShelfBlocks(ordered.cards,ordered.top)}
-    val also=remember(ordered){alsoCalled(ordered.top,ordered.cards)}
-    val hasResults=ordered.top!=null||ordered.cards.isNotEmpty()||songs.isNotEmpty()
-    // Owner, 21 November 2026 (Search markup, change 1): the results use the window's full width, as Home does.
-    val edge=Modifier.padding(end=searchPageEnd)
-    val kinds=filters.filter{it!="Lyrics"}
-    val listState=rememberLazyListState()
-    var activeTag by remember(query) { mutableStateOf("All") }
-    val record=rememberRecentRecorder(recents,query)
-    fun pickFilter(label:String) {
-        if(label=="Lyrics"){dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics));return}
-        // T6.6: in All, a chip is the shelf's index; it scrolls there smoothly instead of narrowing the answer.
-        if(filter=="All"&&label!="All"&&ordered.top!=null) {
-            val target=searchShelfItemIndex(ordered.top!=null,also.isNotEmpty(),songs.isNotEmpty(),blocks.map{it.label},label)
-            if(target!=null){
-                activeTag=label
-                scope.launch{if(motion.reduced)listState.scrollToItem(target) else listState.animateScrollToItem(target)}
+        if (!narrow && filter == "All" && label != "All" && ordered.top != null) {
+            val target = searchShelfItemIndex(ordered.top != null, also.isNotEmpty(), ordered.songs.isNotEmpty(), blocks.map { it.label }, label)
+            if (target != null) {
+                activeTag = label
+                scope.launch {
+                    if (motion.reduced) listState.scrollToItem(target) else listState.animateScrollToItem(target)
+                }
                 return
             }
         }
-        if(filter=="All"&&label=="All"){
-            activeTag="All"
-            scope.launch{if(motion.reduced)listState.scrollToItem(0) else listState.animateScrollToItem(0)}
+        if (filter == "All" && label == "All") {
+            activeTag = "All"
+            scope.launch {
+                if (motion.reduced) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+            }
             return
         }
-        filter=label;activeTag=label
+        filter = label
+        activeTag = label
     }
-    RiffLazyColumn(state=listState,modifier=modifier.fillMaxSize().padding(start=RiffSpace.screenEdge,top=RiffSpace.screenEdge,bottom=RiffSpace.screenEdge),
-        contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),
-        verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
-        item(key="search-header") {
-            Column(Modifier.fillMaxWidth().then(edge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                RiffText("Results for \"$query\"",style=RiffPage.title)
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                    SearchChips(kinds,(if(filter=="All")kinds.indexOf(activeTag) else kinds.indexOf(filter)).coerceAtLeast(0),
-                        lyrics=false,onFilter={pickFilter(kinds[it])},
-                        onLyrics={dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))})
-                    val sortShape=RoundedCornerShape(RiffRadius.pill)
-                    val byTitle=sort==SearchResultSort.Title
-                    Box(Modifier.height(RiffDesktop.iconTarget).clip(sortShape)
-                        .then(if(byTitle)Modifier.background(RiffColors.white)
-                            else Modifier.border(RiffSearch.divider,RiffColors.white.copy(alpha=RiffSearch.outlineAlpha),sortShape))
-                        .riffClickable(focusShape=sortShape,role=Role.Button,label="Sort: ${sort.label}",onClick={
-                            sort=if(byTitle)SearchResultSort.Relevance else SearchResultSort.Title
-                        })
-                        .semantics{selected=byTitle;role=Role.Button}
-                        .testTag("search_sort")
-                        .padding(horizontal=RiffDesktop.compactInset),contentAlignment=Alignment.Center) {
-                        RiffText("Sort: ${sort.label}",style=RiffText.subtitle,color=if(byTitle)RiffColors.ink else RiffColors.white)
-                    }
+
+    RiffLazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = LocalPageBottomClearance.current),
+    ) {
+        item(key = "search-header") {
+            Column(Modifier.fillMaxWidth()) {
+                PageTitleRow(
+                    title = "Search",
+                    account = state.account,
+                    accountName = state.accountName,
+                    avatarKey = state.avatarKey,
+                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                )
+                Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
+                SearchRedesignField(
+                    query = state.query,
+                    onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
+                    onSubmit = { if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it)) },
+                    focus = searchFocus,
+                )
+                Spacer(Modifier.height(RiffRedesignSearch.pillsMarginTop))
+                SearchRedesignPills(
+                    kinds = SEARCH_KIND_PILLS,
+                    selectedKind = if (filter == "All") activeTag else filter,
+                    lyricsSelected = false,
+                    onSelectKind = { pickFilter(it) },
+                    onSelectLyrics = { dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics)) },
+                )
+                state.status?.let { message ->
+                    Spacer(Modifier.height(RiffRedesignShell.shelfHeadBottom))
+                    RiffText(message, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false)
                 }
-                state.status?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted)}
             }
         }
+
         when {
-            filter=="All"&&hasResults -> {
-                ordered.top?.let{top->item(key="search-best") {
-                    Box(Modifier.fillMaxWidth().then(edge)){SearchTopCard(top,dispatch,onRecord=record,
-                        onOpenArtist={name,id->openSearchArtist(name,id,dispatch)})}
-                } }
-                if(also.isNotEmpty())item(key="search-also") {
-                    AlsoCalledBlock(ordered.top,also,dispatch,onArtist={name,id->openSearchArtist(name,id,dispatch)},onRecord=record)
+            filter == "All" && hasResults -> {
+                if (ordered.top != null || ordered.songs.isNotEmpty()) {
+                    item(key = "search-top-split") {
+                        Spacer(Modifier.height(RiffRedesignSearch.resultsTopGap))
+                        SearchResultsTopSplit(
+                            top = ordered.top,
+                            songs = ordered.songs,
+                            playingTrackId = state.playingTrackId,
+                            owner = owner,
+                            dispatch = dispatch,
+                            onRecord = record,
+                            onSeeAllSongs = { pickFilter("Songs", narrow = true) },
+                            onOpenArtist = { name, id -> openSearchArtist(name, id, dispatch) },
+                        )
+                    }
                 }
-                if(songs.isNotEmpty()) {
-                    item(key="search-songs-heading"){RiffText("Songs",style=RiffSearch.sectionHeading,modifier=edge)}
-                    item(key="search-songs"){Box(Modifier.fillMaxWidth().then(edge)){SearchSongColumns(songs,dispatch,record) { name,id->openSearchArtist(name,id,dispatch) }}}
+                blocks.forEach { block ->
+                    item(key = "search-shelf:${block.label}") {
+                        Spacer(Modifier.height(RiffRedesignShell.shelfGap))
+                        SearchResultsShelf(
+                            block = block,
+                            owner = owner,
+                            dispatch = dispatch,
+                            onRecord = record,
+                            onSeeAll = { pickFilter(block.label, narrow = true) },
+                        )
+                    }
                 }
-                blocks.forEach{block->item(key="search-shelf:${block.label}") {
-                    SearchShelfRail(block,dispatch,record,pageEnd=searchPageEnd){name,id->openSearchArtist(name,id,dispatch)}
-                } }
+                if (also.isNotEmpty()) {
+                    item(key = "search-also") {
+                        Spacer(Modifier.height(RiffRedesignShell.shelfGap))
+                        AlsoCalledBlock(
+                            top = ordered.top,
+                            others = also,
+                            dispatch = dispatch,
+                            onArtist = { name, id -> openSearchArtist(name, id, dispatch) },
+                            onRecord = record,
+                        )
+                    }
+                }
             }
-            filter=="All"&&!state.updating -> item(key="search-empty"){Box(edge){EmptySearchResults(dispatch)}}
-            filter=="All" -> Unit
-            filter=="Songs" -> {
-                item(key="search-songs-heading"){RiffText("Songs",style=RiffSearch.sectionHeading,modifier=edge)}
-                item(key="search-songs"){Box(Modifier.fillMaxWidth().then(edge)){
-                    if(songs.isEmpty())EmptySearchResults(dispatch)
-                    else SearchSongColumns(songs,dispatch,record){name,id->openSearchArtist(name,id,dispatch)}
-                }}
+            filter == "All" && !state.updating -> item(key = "search-empty") {
+                Spacer(Modifier.height(RiffRedesignSearch.resultsTopGap))
+                EmptySearchResults(dispatch)
+            }
+            filter == "All" -> Unit
+            filter == "Songs" -> {
+                item(key = "search-songs-filtered") {
+                    Spacer(Modifier.height(RiffRedesignSearch.resultsTopGap))
+                    Column(Modifier.fillMaxWidth()) {
+                        ShelfHeading(
+                            title = "Songs",
+                            trailing = {
+                                SortChip(
+                                    label = "Sort: ${sort.label}",
+                                    onClick = {
+                                        sort = if (sort == SearchResultSort.Title) SearchResultSort.Relevance else SearchResultSort.Title
+                                    },
+                                    modifier = Modifier.testTag("search_sort"),
+                                )
+                            },
+                        )
+                        if (ordered.songs.isEmpty()) {
+                            EmptySearchResults(dispatch)
+                        } else {
+                            ordered.songs.forEach { song ->
+                                SearchResultSongRow(
+                                    song = song,
+                                    playing = state.playingTrackId.isNotBlank() && song.id == state.playingTrackId,
+                                    dispatch = dispatch,
+                                    onRecord = record,
+                                    onArtist = { name, id -> openSearchArtist(name, id, dispatch) },
+                                )
+                            }
+                        }
+                    }
+                }
             }
             else -> {
-                val label=filter
-                val filtered=cards.filter{kindLabel(it.kind)==label}
-                item(key="search-kind-heading"){RiffText(label,style=RiffSearch.sectionHeading,modifier=edge)}
-                item(key="search-kind-grid"){Box(Modifier.fillMaxWidth().then(edge)){
-                    if(filtered.isEmpty())EmptySearchResults(dispatch)
-                    else SearchResultGrid(filtered,dispatch,record){name,id->openSearchArtist(name,id,dispatch)}
-                }}
+                val label = filter
+                val filtered = ordered.cards.filter { kindLabel(it.kind) == label }
+                item(key = "search-kind-filtered") {
+                    Spacer(Modifier.height(RiffRedesignSearch.resultsTopGap))
+                    Column(Modifier.fillMaxWidth()) {
+                        ShelfHeading(
+                            title = label,
+                            trailing = {
+                                SortChip(
+                                    label = "Sort: ${sort.label}",
+                                    onClick = {
+                                        sort = if (sort == SearchResultSort.Title) SearchResultSort.Relevance else SearchResultSort.Title
+                                    },
+                                    modifier = Modifier.testTag("search_sort"),
+                                )
+                            },
+                        )
+                        if (filtered.isEmpty()) {
+                            EmptySearchResults(dispatch)
+                        } else {
+                            SearchResultGrid(filtered, owner, dispatch, record)
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultsTopSplit(
+    top: ProviderHomeCard?,
+    songs: List<SongItem>,
+    playingTrackId: String,
+    owner: String,
+    dispatch: HostCommandSink,
+    onRecord: (ProviderHomeCard) -> Unit,
+    onSeeAllSongs: () -> Unit,
+    onOpenArtist: (String, String?) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = maxWidth < RiffRedesignSearch.splitStackBreakpoint
+        val both = top != null && songs.isNotEmpty()
+        if (stacked || !both) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffRedesignShell.shelfGap)) {
+                if (top != null) {
+                    SearchTopCard(
+                        card = top,
+                        dispatch = dispatch,
+                        owner = owner,
+                        onRecord = onRecord,
+                        onOpenArtist = onOpenArtist,
+                        modifier = Modifier.widthIn(max = RiffRedesignSearch.bestWidth).fillMaxWidth(),
+                    )
+                }
+                if (songs.isNotEmpty()) {
+                    SearchResultsSongsColumn(
+                        songs = songs,
+                        playingTrackId = playingTrackId,
+                        dispatch = dispatch,
+                        onRecord = onRecord,
+                        onSeeAll = onSeeAllSongs,
+                        onOpenArtist = onOpenArtist,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        } else {
+            val cardWidth = minOf(RiffRedesignSearch.bestWidth, maxWidth * RiffRedesignSearch.bestWidthFraction)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.splitGap),
+                verticalAlignment = Alignment.Top,
+            ) {
+                SearchTopCard(
+                    card = top!!,
+                    dispatch = dispatch,
+                    owner = owner,
+                    onRecord = onRecord,
+                    onOpenArtist = onOpenArtist,
+                    modifier = Modifier.width(cardWidth),
+                )
+                SearchResultsSongsColumn(
+                    songs = songs,
+                    playingTrackId = playingTrackId,
+                    dispatch = dispatch,
+                    onRecord = onRecord,
+                    onSeeAll = onSeeAllSongs,
+                    onOpenArtist = onOpenArtist,
+                    modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultsSongsColumn(
+    songs: List<SongItem>,
+    playingTrackId: String,
+    dispatch: HostCommandSink,
+    onRecord: (ProviderHomeCard) -> Unit,
+    onSeeAll: () -> Unit,
+    onOpenArtist: (String, String?) -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier.testTag("results_songs")) {
+        ShelfHeading(
+            title = "Songs",
+            trailing = {
+                SearchSeeAllChevron(sectionLabel = "Songs", onClick = onSeeAll)
+            },
+        )
+        songs.take(RiffRedesignSearch.resultsSongsMax).forEach { song ->
+            SearchResultSongRow(
+                song = song,
+                playing = playingTrackId.isNotBlank() && song.id == playingTrackId,
+                dispatch = dispatch,
+                onRecord = onRecord,
+                onArtist = onOpenArtist,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchResultsShelf(
+    block: SearchShelfBlock,
+    owner: String,
+    dispatch: HostCommandSink,
+    onRecord: (ProviderHomeCard) -> Unit,
+    onSeeAll: () -> Unit,
+) {
+    if (block.label == "Videos") {
+        Column(Modifier.fillMaxWidth()) {
+            ShelfHeading(
+                title = block.label,
+                trailing = { SearchSeeAllChevron(sectionLabel = block.label, onClick = onSeeAll) },
+            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val count = shelfColumnCount(maxWidth, RiffRedesignSearch.resultsVideoWidth, RiffRedesignShell.shelfCoverGap)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignShell.shelfCoverGap),
+                ) {
+                    block.cards.take(count).forEach { card ->
+                        SearchVideoResultCard(card, owner, dispatch, onRecord)
+                    }
+                }
+            }
+        }
+    } else {
+        val tileWidth = if (block.label == "Artists") RiffRedesignSearch.resultsArtistTile else RiffRedesignSearch.resultsAlbumTile
+        CoverShelf(
+            title = block.label,
+            items = block.cards,
+            tileWidth = tileWidth,
+            trailing = { SearchSeeAllChevron(sectionLabel = block.label, onClick = onSeeAll) },
+        ) { card, width ->
+            val round = card.kind == CatalogKind.Artist
+            CoverCard(
+                title = card.title,
+                subtitle = if (round) topResultLine(card) else card.subtitle,
+                width = width,
+                round = round,
+                onClick = { onRecord(card); openSearchCard(card, dispatch, owner) },
+                onPlay = if (card.videoId != null) {
+                    { onRecord(card); dispatch(DesktopCommand.PlayTrack(card.song(owner))) }
+                } else null,
+                modifier = Modifier.testTag("search_tile:${card.title}"),
+            ) {
+                Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 512))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchVideoResultCard(
+    card: ProviderHomeCard,
+    owner: String,
+    dispatch: HostCommandSink,
+    onRecord: (ProviderHomeCard) -> Unit,
+) {
+    val shape = RoundedCornerShape(RiffRedesignShell.coverCorner)
+    Column(
+        Modifier
+            .width(RiffRedesignSearch.resultsVideoWidth)
+            .riffClickable(focusShape = shape, role = Role.Button, label = card.title) {
+                onRecord(card)
+                openSearchCard(card, dispatch, owner)
+            }
+            .testTag("search_tile:${card.title}"),
+    ) {
+        Box(
+            Modifier
+                .width(RiffRedesignSearch.resultsVideoWidth)
+                .height(RiffRedesignSearch.resultsVideoHeight)
+                .clip(shape)
+                .background(RiffPageColour.slot),
+        ) {
+            Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 512))
+        }
+        Spacer(Modifier.height(RiffRedesignShell.coverTitleTop))
+        RiffText(card.title, style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
+        if (card.subtitle.isNotBlank()) {
+            Spacer(Modifier.height(RiffRedesignShell.coverSubTop))
+            RiffText(card.subtitle, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
         }
     }
 }
 
 /** T6.6: a tapped result is kept as a rich recent find; no store means the snapshot's text history is the fallback. */
-@Composable private fun rememberRecentRecorder(recents:RecentSearchRepository?,query:String):(ProviderHomeCard)->Unit {
-    val owner=searchRecentScope(LocalDesktopHost.current)
-    val scope=rememberCoroutineScope()
-    return remember(recents,query,owner){ {card->
-        if(card.videoId==null&&card.browseId==null){Unit}else recents?.let{repo->
-            val record=searchRecentRecord(owner,query,card)
-            scope.launch(Dispatchers.IO){runCatching{repo.record(record)}}
-        }
-        Unit
-    } }
-}
-
-/** "Also called “Levitating”": the same name, other versions or artists, above the shelves. */
-@Composable private fun AlsoCalledBlock(top:ProviderHomeCard?,others:List<ProviderHomeCard>,dispatch:HostCommandSink,
-    onArtist:(String,String?)->Unit,onRecord:(ProviderHomeCard)->Unit) {
-    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        RiffText("Also called \u201C${searchNameKey(top?.title.orEmpty()).ifBlank{top?.title.orEmpty()}}\u201D",
-            style=RiffSearch.sectionHeading,maxLines=2,modifier=Modifier.testTag("search_also_called"))
-        others.forEach{card->
-            Row(Modifier.fillMaxWidth().heightIn(min=RiffSearch.songRow).riffClickable(label=card.title,onClick={
-                onRecord(card);openSearchCard(card,dispatch)
-            }).padding(horizontal=RiffSpace.item),verticalAlignment=Alignment.CenterVertically,
-                horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                Box(Modifier.size(RiffSearch.songArtwork).clip(RoundedCornerShape(RiffRadius.artwork)).background(RiffColors.white.copy(alpha=RiffHome.placeholder))) {
-                    Box(Modifier.matchParentSize().trackArtwork(card.song(),requestPixels=128))
+@Composable private fun rememberRecentRecorder(recents: RecentSearchRepository?, query: String): (ProviderHomeCard) -> Unit {
+    val owner = searchRecentScope(LocalDesktopHost.current)
+    val scope = rememberCoroutineScope()
+    return remember(recents, query, owner) {
+        { card ->
+            if (card.videoId != null || card.browseId != null) {
+                recents?.let { repo ->
+                    val record = searchRecentRecord(owner, query, card)
+                    scope.launch(Dispatchers.IO) { runCatching { repo.record(record) } }
                 }
-                Column(Modifier.weight(1f)) {
-                    RiffText(card.title,style=RiffText.body)
-                    val artist=remember(card.subtitle){playerArtistLabel(card.subtitle)}
-                    if(artist.isNotBlank())SearchArtistLine(searchSongLine(card.subtitle),artist,card.artistId,onArtist,
-                        Modifier.testTag("search_artist:${card.key()}"))
-                    else RiffText(kindLabel(card.kind),style=RiffText.subtitle,color=RiffColors.muted)
-                }
-                RiffText(kindLabel(card.kind),style=RiffText.subtitle,color=RiffColors.muted)
             }
         }
     }
 }
 
-/** T6.6: the Best Match card grows once the answer settles - its cover from 128 dp to the wide 160 dp - as the phone's. */
-@Composable internal fun SearchTopCard(card:ProviderHomeCard,dispatch:HostCommandSink,line:String=topResultLine(card),
-    tag:String="search_top",onRecord:(ProviderHomeCard)->Unit={},onOpenArtist:((String,String?)->Unit)?=null) {
-    val motion=LocalMotionPolicy.current
-    var grown by remember(card.key()){mutableStateOf(motion.reduced)}
-    LaunchedEffect(card.key()){ if(!grown){ delay(BestMatchGrowDelayMs); grown=true } }
-    val art by animateDpAsState(if(grown) RiffSearch.wideArt else SearchBestSmallArt,GlassMotion.timed(GlassMotion.selectionMs,motion),label="best match cover")
-    val action={
+/** "Also called “Levitating”": the same name, other versions or artists, below the shelves. */
+@Composable
+private fun AlsoCalledBlock(
+    top: ProviderHomeCard?,
+    others: List<ProviderHomeCard>,
+    dispatch: HostCommandSink,
+    onArtist: (String, String?) -> Unit,
+    onRecord: (ProviderHomeCard) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        ShelfHeading(
+            title = "Also called \u201C${searchNameKey(top?.title.orEmpty()).ifBlank { top?.title.orEmpty() }}\u201D",
+            modifier = Modifier.testTag("search_also_called"),
+        )
+        others.forEach { card ->
+            val shape = RoundedCornerShape(RiffRedesignShell.songRowCorner)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(RiffRedesignShell.songRowHeight)
+                    .clip(shape)
+                    .riffClickable(focusShape = shape, role = Role.Button, label = card.title) {
+                        onRecord(card)
+                        openSearchCard(card, dispatch)
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.resultsSongGap),
+            ) {
+                Box(
+                    Modifier
+                        .size(RiffRedesignShell.songCoverSize)
+                        .clip(RoundedCornerShape(RiffRedesignShell.songCoverCorner))
+                        .background(RiffPageColour.slot),
+                ) {
+                    Box(Modifier.fillMaxSize().trackArtwork(card.song(), requestPixels = 128))
+                }
+                Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                    RiffText(card.title, style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
+                    val artist = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
+                    if (artist.isNotBlank()) {
+                        SearchArtistLine(
+                            searchSongLine(card.subtitle),
+                            artist,
+                            card.artistId,
+                            onArtist,
+                            Modifier.testTag("search_artist:${card.key()}"),
+                        )
+                    } else {
+                        RiffText(kindLabel(card.kind), style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
+                    }
+                }
+                RiffText(kindLabel(card.kind), style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false)
+            }
+        }
+    }
+}
+
+/**
+ * Redesign v2 Search Best Match card (`02-search.html .best`):
+ * 560 × 470 dp card in the cover's colour + sheen, 260 dp cover, 34/700 title, subtitle,
+ * pink Play pill, Shuffle & More 44 dp round buttons.
+ */
+@Composable
+internal fun SearchTopCard(
+    card: ProviderHomeCard,
+    dispatch: HostCommandSink,
+    line: String = topResultLine(card),
+    tag: String = "search_top",
+    owner: String = Scopes.GUEST,
+    onRecord: (ProviderHomeCard) -> Unit = {},
+    onOpenArtist: ((String, String?) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val accent = LocalAccent.current
+    val host = LocalDesktopHost.current
+    var menuOpen by remember { mutableStateOf(false) }
+    val track = remember(card, owner) { card.song(owner) }
+    val rawColour by rememberArtworkColour(track)
+    val cardTone = remember(rawColour) {
+        if (rawColour == RiffColors.raised) RiffRedesignSearch.bestFallbackColor
+        else pageTone(rawColour)
+    }
+    val shape = RoundedCornerShape(RiffRedesignSearch.bestCorner)
+    val coverShape = if (card.kind == CatalogKind.Artist) CircleShape else RoundedCornerShape(RiffRedesignSearch.bestCoverCorner)
+    val openAction = {
         onRecord(card)
-        if(card.kind==CatalogKind.Artist)openSearchArtist(card.title,card.browseId?:card.artistId,dispatch)
-        else openSearchCard(card,dispatch)
+        if (card.kind == CatalogKind.Artist) openSearchArtist(card.title, card.browseId ?: card.artistId, dispatch)
+        else openSearchCard(card, dispatch, owner)
+    }
+    val playAction = {
+        onRecord(card)
+        if (card.videoId != null) dispatch(DesktopCommand.PlayTrack(track))
+        else card.browseId?.let { dispatch(DesktopCommand.BrowseProvider(it)) }
         Unit
     }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.card))
-        .riffGlass(RiffGlassRole.Card,RoundedCornerShape(RiffRadius.card))
-        .riffClickable(label=card.title,onClick=action).testTag(tag)
-        .padding(RiffSpace.block),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(RiffSpace.section)) {
-        Box(Modifier.size(art)
-            .clip(if(card.kind==CatalogKind.Artist)CircleShape else RoundedCornerShape(RiffRadius.card))) {
-            Box(Modifier.matchParentSize().trackArtwork(card.song(),requestPixels=512))
-            if(card.kind==CatalogKind.Live)RiffLiveBadge(card.title,Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap))
-        }
-        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-            RiffText(card.title,style=RiffText.headline.copy(fontSize=RiffSearch.wideName),maxLines=2)
-            val artist=remember(card.subtitle){playerArtistLabel(card.subtitle)}
-            if(card.kind!=CatalogKind.Artist&&artist.isNotBlank()&&onOpenArtist!=null)
-                SearchArtistLine(line,artist,card.artistId,onOpenArtist,Modifier.testTag("search_best_artist:${card.key()}"))
-            else RiffText(line,style=RiffText.body,color=RiffColors.muted,maxLines=2)
-        }
-        Box(Modifier.size(RiffSearch.widePlay).clip(CircleShape).background(RiffColors.white)
-            .riffClickable(focusShape=CircleShape,role=Role.Button,label="Play ${card.title}",hover=HoverKind.None,
-                onClick={onRecord(card);if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song()))
-                    else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it))}})
-            .semantics{contentDescription="Play ${card.title}"},contentAlignment=Alignment.Center) {
-            RiffIcon(RiffIcons.Play,tint=RiffColors.ink,modifier=Modifier.size(RiffSearch.widePlayGlyph))
+    val subtitleLine = remember(card, line) {
+        val count = card.facts?.count?.takeIf { it.isNotBlank() && !line.contains(it, ignoreCase = true) }
+        if (count != null) "$line \u00b7 $count" else line
+    }
+    Box(
+        modifier = modifier
+            .height(RiffRedesignSearch.bestHeight)
+            .clip(shape)
+            .background(cardTone)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        RiffColors.white.copy(alpha = RiffRedesignSearch.bestSheenTopAlpha),
+                        Color.Black.copy(alpha = RiffRedesignSearch.bestSheenBottomAlpha),
+                    ),
+                ),
+            )
+            .riffClickable(focusShape = shape, role = Role.Button, label = card.title, onClick = openAction)
+            .testTag(tag)
+            .padding(RiffRedesignSearch.bestPad),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .size(RiffRedesignSearch.bestCoverSize)
+                    .shadow(RiffRedesignSearch.bestCoverShadow, coverShape)
+                    .clip(coverShape)
+                    .background(RiffPageColour.slot),
+            ) {
+                Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512))
+                if (card.kind == CatalogKind.Live) {
+                    RiffLiveBadge(card.title, Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap))
+                }
+            }
+            Spacer(Modifier.height(RiffRedesignSearch.bestTitleTop))
+            RiffText(
+                text = card.title,
+                style = RiffRedesignSearch.bestTitleStyle,
+                color = RiffColors.white,
+                tracked = false,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(RiffRedesignSearch.bestSubTop))
+            val artist = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
+            if (card.kind != CatalogKind.Artist && artist.isNotBlank() && onOpenArtist != null) {
+                SearchArtistLine(
+                    text = subtitleLine,
+                    artistName = artist,
+                    artistId = card.artistId,
+                    onArtist = onOpenArtist,
+                    style = RiffRedesignSearch.bestSubStyle,
+                    color = RiffColors.white.copy(alpha = RiffRedesignSearch.bestSubAlpha),
+                    modifier = Modifier.testTag("search_best_artist:${card.key()}"),
+                )
+            } else {
+                RiffText(
+                    text = subtitleLine,
+                    style = RiffRedesignSearch.bestSubStyle,
+                    color = RiffColors.white.copy(alpha = RiffRedesignSearch.bestSubAlpha),
+                    tracked = false,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(RiffRedesignSearch.bestActsTop))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.bestActsGap),
+            ) {
+                val playShape = RoundedCornerShape(RiffRedesignSearch.bestPlayCorner)
+                Row(
+                    Modifier
+                        .height(RiffRedesignSearch.bestPlayHeight)
+                        .clip(playShape)
+                        .background(accent)
+                        .riffClickable(focusShape = playShape, role = Role.Button, label = "Play ${card.title}", onClick = playAction)
+                        .semantics { contentDescription = "Play ${card.title}" }
+                        .padding(start = RiffRedesignSearch.bestPlayStartPad, end = RiffRedesignSearch.bestPlayEndPad),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.bestPlayGap),
+                ) {
+                    RiffIcon(RiffIcons.Play, tint = RiffColors.ink, modifier = Modifier.size(RiffRedesignSearch.bestPlayIcon))
+                    RiffText("Play", style = RiffRedesignSearch.bestPlayStyle, color = RiffColors.ink, tracked = false)
+                }
+                Box(
+                    Modifier
+                        .size(RiffRedesignSearch.bestRoundSize)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = RiffRedesignSearch.bestRoundFillAlpha))
+                        .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Shuffle ${card.title}") {
+                            dispatch(DesktopCommand.ToggleShuffle)
+                            playAction()
+                        }
+                        .semantics { contentDescription = "Shuffle ${card.title}" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RiffIcon(RiffIcons.Shuffle, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignSearch.bestRoundIcon))
+                }
+                Box {
+                    Box(
+                        Modifier
+                            .size(RiffRedesignSearch.bestRoundSize)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = RiffRedesignSearch.bestRoundFillAlpha))
+                            .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${card.title}") {
+                                if (host != null) menuOpen = true
+                            }
+                            .semantics { contentDescription = "More for ${card.title}" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RiffIcon(RiffIcons.More, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignSearch.bestRoundIcon))
+                    }
+                    if (menuOpen && host != null && card.videoId != null) {
+                        val snapshot = host.snapshot
+                        val actions = songActions(
+                            track,
+                            ActionContext(
+                                host::dispatch,
+                                neverPlay = snapshot.neverPlayEntries,
+                                accountToken = snapshot.accountToken,
+                                accountConnected = canLikeOnAccount(track, snapshot),
+                                accountLiked = snapshot.accountLikes[track.accountVideoId()],
+                                saved = if (snapshot.currentTrack.id == track.id && snapshot.currentTrack.scope == track.scope) {
+                                    snapshot.isCurrentTrackSaved
+                                } else null,
+                                downloaded = snapshot.downloads.any {
+                                    it.job.state == com.musicglass.data.DownloadState.Complete && it.song.id == track.id
+                                },
+                            ),
+                        )
+                        if (actions.isNotEmpty()) RiffMenuPopup(actions, expanded = true, onDismiss = { menuOpen = false })
+                    }
+                }
+            }
         }
     }
 }
 
-/** A line whose artist name is its own button; the rest keeps the muted secondary colour. */
-@Composable private fun SearchArtistLine(text:String,artistName:String,artistId:String?,onArtist:(String,String?)->Unit,
-    modifier:Modifier=Modifier) {
-    val at=remember(text,artistName){text.indexOf(artistName)}
-    if(at<0||artistName.isBlank()){RiffText(text,style=RiffText.subtitle,color=RiffColors.muted,maxLines=1,modifier=modifier);return}
-    val before=text.substring(0,at)
-    val after=text.substring(at+artistName.length)
-    Row(modifier,verticalAlignment=Alignment.CenterVertically) {
-        if(before.isNotBlank())RiffText(before,style=RiffText.subtitle,color=RiffColors.muted,maxLines=1)
-        RiffText(artistName,style=RiffText.subtitle,color=RiffColors.white,maxLines=1,
-            modifier=Modifier.riffClickable(role=Role.Button,label="Open $artistName",onClick={onArtist(artistName,artistId)})
-                .semantics{contentDescription="Open $artistName"})
-        if(after.isNotBlank())RiffText(after,style=RiffText.subtitle,color=RiffColors.muted,maxLines=1)
+/** A line whose artist name is its own button; the rest keeps the secondary colour. */
+@Composable
+private fun SearchArtistLine(
+    text: String,
+    artistName: String,
+    artistId: String?,
+    onArtist: (String, String?) -> Unit,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = RiffRedesignShell.rowSubStyle,
+    color: Color = RiffColors.muted,
+) {
+    val at = remember(text, artistName) { text.indexOf(artistName) }
+    if (at < 0 || artistName.isBlank()) {
+        RiffText(text, style = style, color = color, tracked = false, maxLines = 1, modifier = modifier)
+        return
+    }
+    val before = text.substring(0, at)
+    val after = text.substring(at + artistName.length)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (before.isNotEmpty()) RiffText(before, style = style, color = color, tracked = false, maxLines = 1)
+        RiffText(
+            artistName,
+            style = style,
+            color = color,
+            tracked = false,
+            maxLines = 1,
+            modifier = Modifier
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = "Open $artistName",
+                    onClick = { onArtist(artistName, artistId) },
+                )
+                .semantics { contentDescription = "Open $artistName" },
+        )
+        if (after.isNotEmpty()) RiffText(after, style = style, color = color, tracked = false, maxLines = 1)
     }
 }
 
-/** Change 4: songs fill two columns, top to bottom, so six fit where three did. T6.6 keeps the rows compact. */
-@Composable internal fun SearchSongColumns(songs:List<SongItem>,dispatch:HostCommandSink,
-    onRecord:(ProviderHomeCard)->Unit={},onArtist:(String,String?)->Unit={_,_->}) {
-    val perColumn=(songs.size+RiffSearch.SONG_COLUMNS-1)/RiffSearch.SONG_COLUMNS
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSearch.songColumnGap)) {
-        songs.chunked(perColumn.coerceAtLeast(1)).let{columns->columns+List(RiffSearch.SONG_COLUMNS-columns.size){emptyList()}}
-            .forEach{column->
-                Column(Modifier.weight(1f).testTag("song_column"),verticalArrangement=Arrangement.spacedBy(RiffSearch.songsGap)) {
-                    column.forEach{SearchSongRow(it,dispatch,onRecord,onArtist)}
+/** Two-column song list kept for LibraryStage until T4.1 rebuilds Library. */
+@Composable
+internal fun SearchSongColumns(
+    songs: List<SongItem>,
+    dispatch: HostCommandSink,
+    onRecord: (ProviderHomeCard) -> Unit = {},
+    onArtist: (String, String?) -> Unit = { _, _ -> },
+) {
+    val perColumn = (songs.size + RiffSearch.SONG_COLUMNS - 1) / RiffSearch.SONG_COLUMNS
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffSearch.songColumnGap)) {
+        songs.chunked(perColumn.coerceAtLeast(1))
+            .let { cols -> cols + List(RiffSearch.SONG_COLUMNS - cols.size) { emptyList() } }
+            .forEach { column ->
+                Column(Modifier.weight(RiffRedesignShell.fullFraction).testTag("song_column")) {
+                    column.forEach { SearchResultSongRow(it, playing = false, dispatch = dispatch, onRecord = onRecord, onArtist = onArtist) }
                 }
             }
     }
 }
 
 /** The provider's song line starts with its kind ("Song · Artist"); the row already says it is a song. */
-internal fun searchSongLine(line:String):String {
-    val trimmed=line.trim()
-    for(kind in listOf("Song","Video","Episode")) {
-        if(trimmed.startsWith(kind,ignoreCase=true)) {
-            val rest=trimmed.drop(kind.length).trimStart()
-            if(rest.isEmpty())return ""
-            if(rest.first() in "·•-|")return rest.drop(1).trim()
+internal fun searchSongLine(line: String): String {
+    val trimmed = line.trim()
+    for (kind in listOf("Song", "Video", "Episode")) {
+        if (trimmed.startsWith(kind, ignoreCase = true)) {
+            val rest = trimmed.drop(kind.length).trimStart()
+            if (rest.isEmpty()) return ""
+            if (rest.first() in "·•-|") return rest.drop(1).trim()
         }
     }
     return trimmed
 }
 
-/** A results grid for one filter: the shared tiles in as many columns as fit. */
-@Composable private fun SearchResultGrid(cards:List<ProviderHomeCard>,dispatch:HostCommandSink,
-    onRecord:(ProviderHomeCard)->Unit,onArtist:(String,String?)->Unit) {
+/** A results grid for one narrowed filter. */
+@Composable
+private fun SearchResultGrid(
+    cards: List<ProviderHomeCard>,
+    owner: String,
+    dispatch: HostCommandSink,
+    onRecord: (ProviderHomeCard) -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns=adaptiveGridColumns(maxWidth)
-        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-            cards.chunked(columns).forEach{row->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                    row.forEach{card->Box(Modifier.weight(1f)){SearchShelfTile(card,dispatch,onRecord,onArtist)}}
-                    repeat(columns-row.size){Box(Modifier.weight(1f)){}}
+        val tileWidth = if (cards.firstOrNull()?.kind == CatalogKind.Artist) {
+            RiffRedesignSearch.resultsArtistTile
+        } else {
+            RiffRedesignSearch.resultsAlbumTile
+        }
+        val columns = shelfColumnCount(maxWidth, tileWidth, RiffRedesignSearch.resultsGridGap)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffRedesignSearch.resultsGridGap)) {
+            cards.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.resultsGridGap)) {
+                    row.forEach { card ->
+                        val round = card.kind == CatalogKind.Artist
+                        CoverCard(
+                            title = card.title,
+                            subtitle = if (round) topResultLine(card) else card.subtitle,
+                            width = tileWidth,
+                            round = round,
+                            onClick = { onRecord(card); openSearchCard(card, dispatch, owner) },
+                            modifier = Modifier.testTag("search_tile:${card.title}"),
+                        ) {
+                            Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 512))
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/** One kind's rail of the All answer: the same heading and tiles as Home, with "See all" narrowing to that kind. */
-@Composable private fun SearchShelfRail(block:SearchShelfBlock,dispatch:HostCommandSink,onRecord:(ProviderHomeCard)->Unit,
-    pageEnd:androidx.compose.ui.unit.Dp,onArtist:(String,String?)->Unit) {
-    RiffShelf(block.label,height=RiffDesktop.providerTileWidth,endPad=pageEnd,titleStyle=RiffSearch.sectionHeading) {
-        items(block.cards,key={it.key()}){card->SearchShelfTile(card,dispatch,onRecord,onArtist)}
-    }
-}
-
-/** T6.6: a result tile with its artist as a button of its own, so a name always leads to the artist page. */
-@Composable private fun SearchShelfTile(card:ProviderHomeCard,dispatch:HostCommandSink,onRecord:(ProviderHomeCard)->Unit,
-    onArtist:(String,String?)->Unit) {
-    val round=card.kind==CatalogKind.Artist
-    val shape=if(round)CircleShape else RoundedCornerShape(RiffRadius.artwork)
-    Column(Modifier.width(RiffDesktop.providerTileWidth).riffClickable(label=card.title,onClick={onRecord(card);openSearchCard(card,dispatch)})
-        .testTag("search_tile:${card.title}")) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
-            .background(RiffColors.white.copy(alpha=RiffHome.placeholder))
-            .testTag(if(round) "search_tile_round:${card.title}" else "search_tile_square:${card.title}")) {
-            Box(Modifier.matchParentSize().trackArtwork(card.song(),requestPixels=512))
-            if(card.kind==CatalogKind.Live)RiffLiveBadge(card.title,Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap))
-        }
-        RiffText(card.title,style=RiffText.rowTitle.copy(fontSize=RiffHome.tileName),maxLines=2,
-            textAlign=if(round)androidx.compose.ui.text.style.TextAlign.Center else null,
-            modifier=Modifier.fillMaxWidth().padding(top=RiffSpace.tight))
-        val artist=remember(card.subtitle){playerArtistLabel(card.subtitle)}
-        if(!round&&artist.isNotBlank())SearchArtistLine(card.subtitle,artist,card.artistId,onArtist,
-            Modifier.fillMaxWidth().testTag("search_tile_artist:${card.key()}"))
-        else if(!round&&card.subtitle.isNotBlank())RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted,maxLines=1)
-    }
-}
-
-/**
- * R4.12: a table-like song row - artwork that plays on hover, title and artist, the length and a menu - as the Library
- * table shows a song. The menu is the shared song action list, so every entry is a real command. T6.6 tightens the row
- * and makes the artist name its own way to the artist page.
- */
-@Composable private fun SearchSongRow(song:SongItem,dispatch:HostCommandSink,onRecord:(ProviderHomeCard)->Unit,
-    onArtist:(String,String?)->Unit) {
-    val motion=LocalMotionPolicy.current
-    val interaction=remember{MutableInteractionSource()}
+/** Redesign v2 Search song row (`02-search.html .results-songs .song`): 60 high, 48 cover, title + artist, duration, More. */
+@Composable
+private fun SearchResultSongRow(
+    song: SongItem,
+    playing: Boolean,
+    dispatch: HostCommandSink,
+    onRecord: (ProviderHomeCard) -> Unit,
+    onArtist: (String, String?) -> Unit,
+) {
+    val accent = LocalAccent.current
+    val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val playAlpha by animateFloatAsState(if(hovered)1f else 0f,GlassMotion.timed(GlassMotion.selectionMs,motion),
-        label="search play")
-    var menu by remember{mutableStateOf(false)}
-    val host=LocalDesktopHost.current
-    RiffSongContextMenu(song) {
-    Row(Modifier.fillMaxWidth().height(RiffSearchCompactSongRow).hoverable(interaction)
-        .riffClickable(label=song.title,onClick={onRecord(song.homeCardForSearch());dispatch(DesktopCommand.PlayTrack(song))})
-        .padding(horizontal=RiffSpace.item),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        Box(Modifier.size(RiffSearchCompactSongArtwork).clip(RoundedCornerShape(RiffRadius.artwork))
-            .riffClickable(label="Play ${song.title}",hover=HoverKind.None,
-                onClick={onRecord(song.homeCardForSearch());dispatch(DesktopCommand.PlayTrack(song))})) {
-            Box(Modifier.matchParentSize().trackArtwork(song))
-            if(playAlpha>0f)Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=RiffOpacity.selected))
-                .graphicsLayer{alpha=playAlpha},contentAlignment=Alignment.Center) {
-                RiffIcon(RiffIcons.Play,tint=RiffColors.white,modifier=Modifier.size(RiffSearchCompactPlayGlyph))
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            RiffText(song.title,style=RiffText.body)
-            SearchArtistLine(searchSongLine(song.artist),playerArtistLabel(song.artist),song.artistId,onArtist,
-                Modifier.testTag("search_artist:${song.id}"))
-        }
-        RiffText(if(song.durationMs>0)formatDuration(song.durationMs) else "",style=RiffText.subtitle,
-            color=RiffColors.muted,modifier=Modifier.width(RiffSearch.songLengthWidth),textAlign=androidx.compose.ui.text.style.TextAlign.End)
-        Box {
-            Box(Modifier.size(RiffSearch.more).clip(CircleShape)
-                .riffClickable(focusShape=CircleShape,role=Role.Button,label="More for ${song.title}",hover=HoverKind.None,
-                    onClick={if(host!=null)menu=true})
-                .semantics{contentDescription="More for ${song.title}"},contentAlignment=Alignment.Center) {
-                RiffIcon(RiffIcons.More,tint=RiffColors.muted,modifier=Modifier.size(RiffDesktop.largeArtworkRadius))
-            }
-            if(menu&&host!=null){
-                val snapshot=host.snapshot
-                val actions=songActions(song,ActionContext(host::dispatch,neverPlay=snapshot.neverPlayEntries,
-                    accountToken=snapshot.accountToken,accountConnected=canLikeOnAccount(song,snapshot),
-                    accountLiked=snapshot.accountLikes[song.accountVideoId()],
-                    saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)
-                        snapshot.isCurrentTrackSaved else null,
-                    downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id}))
-                if(actions.isNotEmpty())RiffMenuPopup(actions,expanded=true,onDismiss={menu=false})
-            }
-        }
+    var menu by remember { mutableStateOf(false) }
+    val host = LocalDesktopHost.current
+    val shape = RoundedCornerShape(RiffRedesignShell.songRowCorner)
+    val rowBg = when {
+        playing -> RiffColors.white.copy(alpha = RiffRedesignShell.songNowFillAlpha)
+        hovered -> RiffColors.white.copy(alpha = RiffRedesignShell.songHoverFillAlpha)
+        else -> Color.Transparent
     }
+    RiffSongContextMenu(song) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(RiffRedesignShell.songRowHeight)
+                .clip(shape)
+                .background(rowBg)
+                .hoverable(interaction)
+                .riffClickable(focusShape = shape, role = Role.Button, label = song.title) {
+                    onRecord(song.homeCardForSearch())
+                    dispatch(DesktopCommand.PlayTrack(song))
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.resultsSongGap),
+        ) {
+            Box(
+                Modifier
+                    .size(RiffRedesignShell.songCoverSize)
+                    .clip(RoundedCornerShape(RiffRedesignShell.songCoverCorner))
+                    .background(RiffPageColour.slot),
+            ) {
+                Box(Modifier.fillMaxSize().trackArtwork(song, requestPixels = 128))
+                if (playing) PlayingBars(scrim = true)
+            }
+            Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                RiffText(
+                    text = song.title,
+                    style = RiffRedesignShell.rowTitleStyle,
+                    color = if (playing) accent else RiffColors.white,
+                    tracked = false,
+                    maxLines = 1,
+                )
+                SearchArtistLine(
+                    text = searchSongLine(song.artist),
+                    artistName = playerArtistLabel(song.artist),
+                    artistId = song.artistId,
+                    onArtist = onArtist,
+                    modifier = Modifier.testTag("search_artist:${song.id}"),
+                )
+            }
+            if (song.durationMs > 0) {
+                RiffText(
+                    text = formatDuration(song.durationMs),
+                    style = RiffRedesignShell.rowSubStyle,
+                    color = RiffColors.muted,
+                    tracked = false,
+                    modifier = Modifier.padding(end = RiffRedesignSearch.resultsSongTimePadEnd),
+                )
+            }
+            Box {
+                Box(
+                    Modifier
+                        .size(RiffRedesignSearch.resultsSongMoreSize)
+                        .clip(CircleShape)
+                        .riffClickable(
+                            focusShape = CircleShape,
+                            role = Role.Button,
+                            label = "More for ${song.title}",
+                            hover = HoverKind.None,
+                        ) { if (host != null) menu = true }
+                        .semantics { contentDescription = "More for ${song.title}" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RiffIcon(
+                        RiffIcons.More,
+                        tint = RiffColors.muted,
+                        modifier = Modifier.size(RiffRedesignSearch.resultsSongMoreIcon),
+                    )
+                }
+                if (menu && host != null) {
+                    val snapshot = host.snapshot
+                    val actions = songActions(
+                        song,
+                        ActionContext(
+                            host::dispatch,
+                            neverPlay = snapshot.neverPlayEntries,
+                            accountToken = snapshot.accountToken,
+                            accountConnected = canLikeOnAccount(song, snapshot),
+                            accountLiked = snapshot.accountLikes[song.accountVideoId()],
+                            saved = if (snapshot.currentTrack.id == song.id && snapshot.currentTrack.scope == song.scope) {
+                                snapshot.isCurrentTrackSaved
+                            } else null,
+                            downloaded = snapshot.downloads.any {
+                                it.job.state == com.musicglass.data.DownloadState.Complete && it.song.id == song.id
+                            },
+                        ),
+                    )
+                    if (actions.isNotEmpty()) RiffMenuPopup(actions, expanded = true, onDismiss = { menu = false })
+                }
+            }
+        }
     }
 }
 
 /** A library/search song as the card shape the rich recent store keeps (title, artist, art and the artist's id). */
-internal fun SongItem.homeCardForSearch() = ProviderHomeCard(title,artist,artworkUrl,
-    videoId=id.removePrefix("youtube:").takeIf{it.matches(PLAYABLE_ID)&&scope!=Scopes.LOCAL},browseId=null,
-    kind=if(isEpisode)CatalogKind.Episode else if(isLive)CatalogKind.Live else CatalogKind.Song,
-    artistId=artistId,albumId=albumId,album=album,durationMs=durationMs)
+internal fun SongItem.homeCardForSearch() = ProviderHomeCard(
+    title,
+    artist,
+    artworkUrl,
+    videoId = id.removePrefix("youtube:").takeIf { it.matches(PLAYABLE_ID) && scope != Scopes.LOCAL },
+    browseId = null,
+    kind = if (isEpisode) CatalogKind.Episode else if (isLive) CatalogKind.Live else CatalogKind.Song,
+    artistId = artistId,
+    albumId = albumId,
+    album = album,
+    durationMs = durationMs,
+)
 
-@Composable private fun EmptySearchResults(dispatch:HostCommandSink) {
-    // Change 6: the card lines up under the heading rather than floating in the middle.
-    RiffEmptyState(RiffIcons.Search, "No results", "Try a different search or another filter.",
-        "Open Library", { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) }, alignStart = true)
+@Composable
+private fun EmptySearchResults(dispatch: HostCommandSink) {
+    RiffEmptyState(
+        RiffIcons.Search,
+        "No results",
+        "Try a different search or another filter.",
+        "Open Library",
+        { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) },
+        alignStart = true,
+    )
 }
 
 /** The provider's kinds as the chips name them. */
-internal fun kindLabel(kind:CatalogKind):String=when(kind) {
-    CatalogKind.Song->"Songs";CatalogKind.Live->"Videos";CatalogKind.Album->"Albums";CatalogKind.Artist->"Artists"
-    CatalogKind.Playlist->"Playlists";CatalogKind.Podcast,CatalogKind.Episode->"Podcasts"
+internal fun kindLabel(kind: CatalogKind): String = when (kind) {
+    CatalogKind.Song -> "Songs"
+    CatalogKind.Live -> "Videos"
+    CatalogKind.Album -> "Albums"
+    CatalogKind.Artist -> "Artists"
+    CatalogKind.Playlist -> "Playlists"
+    CatalogKind.Podcast, CatalogKind.Episode -> "Podcasts"
 }
 
-@Composable private fun LyricsSearchStage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier) {
-    val tracks=state.lyricHits.map{it.track}
-    RiffTrackSelectionScope(tracks.map(::songSelectionKey),tracks.associateBy(::songSelectionKey),listKey=state.query,dispatch=dispatch){
-        RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),verticalArrangement=Arrangement.spacedBy(RiffSpace.screenEdge)){
-            item {RiffText("Search",style=RiffText.largeTitle);RiffText("Complete downloads · saved lyrics only",color=RiffColors.muted)}
-            item {SearchChips(listOf("All"),-1,lyrics=true,onFilter={dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog))},onLyrics={})}
-            state.status?.let{message->item{RiffText(message,color=RiffColors.muted,maxLines=3)}}
-            items(state.lyricHits,key={songSelectionKey(it.track)}){hit->
+@Composable
+private fun LyricsSearchStage(
+    state: SearchScreenState,
+    dispatch: HostCommandSink,
+    modifier: Modifier,
+    searchFocus: FocusRequester = remember { FocusRequester() },
+) {
+    val tracks = state.lyricHits.map { it.track }
+    RiffTrackSelectionScope(tracks.map(::songSelectionKey), tracks.associateBy(::songSelectionKey), listKey = state.query, dispatch = dispatch) {
+        RiffLazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = LocalPageBottomClearance.current),
+            verticalArrangement = Arrangement.spacedBy(RiffSpace.block),
+        ) {
+            item(key = "lyrics-search-header") {
+                Column(Modifier.fillMaxWidth()) {
+                    PageTitleRow(
+                        title = "Search",
+                        account = state.account,
+                        accountName = state.accountName,
+                        avatarKey = state.avatarKey,
+                        onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                    )
+                    Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
+                    SearchRedesignField(
+                        query = state.query,
+                        onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
+                        onSubmit = { if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it)) },
+                        focus = searchFocus,
+                    )
+                    Spacer(Modifier.height(RiffRedesignSearch.pillsMarginTop))
+                    SearchRedesignPills(
+                        kinds = SEARCH_KIND_PILLS,
+                        selectedKind = "All",
+                        lyricsSelected = true,
+                        onSelectKind = { dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog)) },
+                        onSelectLyrics = {},
+                    )
+                    Spacer(Modifier.height(RiffSpace.item))
+                    RiffText("Complete downloads \u00b7 saved lyrics only", style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false)
+                }
+            }
+            state.status?.let { message ->
+                item(key = "lyrics-search-status") {
+                    RiffText(message, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 3)
+                }
+            }
+            items(state.lyricHits, key = { songSelectionKey(it.track) }) { hit ->
                 Column {
-                    TrackListRow(hit.track,isDownloaded=true){dispatch(DesktopCommand.PlayTrack(hit.track))}
-                    val accent=LocalAccent.current
-                    val text=remember(hit.excerpt,hit.highlight,accent){lyricsSearchExcerpt(hit,accent)}
-                    RiffText(text,color=RiffColors.muted,maxLines=3,modifier=Modifier.padding(horizontal=RiffSpace.block))
+                    TrackListRow(hit.track, isDownloaded = true) { dispatch(DesktopCommand.PlayTrack(hit.track)) }
+                    val accent = LocalAccent.current
+                    val text = remember(hit.excerpt, hit.highlight, accent) { lyricsSearchExcerpt(hit, accent) }
+                    RiffText(text, color = RiffColors.muted, maxLines = 3, modifier = Modifier.padding(horizontal = RiffSpace.block))
                 }
             }
         }
     }
 }
 
-internal fun lyricsSearchExcerpt(hit:LyricsSearchHit,accent:Color=Color(AccentPreset.Rose.ui)):androidx.compose.ui.text.AnnotatedString {
-    val match=hit.highlight
-    var start=((match?.first?:0)-100).coerceAtLeast(0)
-    var end=((match?.last?:0)+160).coerceAtMost(hit.excerpt.length)
-    if(start>0 && hit.excerpt[start].isLowSurrogate())start--
-    if(end<hit.excerpt.length && end>0 && hit.excerpt[end-1].isHighSurrogate())end++
+internal fun lyricsSearchExcerpt(hit: LyricsSearchHit, accent: Color = Color(AccentPreset.Rose.ui)): androidx.compose.ui.text.AnnotatedString {
+    val match = hit.highlight
+    var start = ((match?.first ?: 0) - 100).coerceAtLeast(0)
+    var end = ((match?.last ?: 0) + 160).coerceAtMost(hit.excerpt.length)
+    if (start > 0 && hit.excerpt[start].isLowSurrogate()) start--
+    if (end < hit.excerpt.length && end > 0 && hit.excerpt[end - 1].isHighSurrogate()) end++
     return androidx.compose.ui.text.buildAnnotatedString {
-        if(start>0)append("…")
-        val prefix=length
-        append(hit.excerpt.substring(start,end))
-        if(match!=null && match.first>=start && match.last<end)addStyle(
-            androidx.compose.ui.text.SpanStyle(color=accent,fontWeight=FontWeight.Bold),prefix+match.first-start,prefix+match.last+1-start)
-        if(end<hit.excerpt.length)append("…")
+        if (start > 0) append("…")
+        val prefix = length
+        append(hit.excerpt.substring(start, end))
+        if (match != null && match.first >= start && match.last < end) {
+            addStyle(
+                androidx.compose.ui.text.SpanStyle(color = accent, fontWeight = FontWeight.Bold),
+                prefix + match.first - start,
+                prefix + match.last + 1 - start,
+            )
+        }
+        if (end < hit.excerpt.length) append("…")
     }
 }
 
@@ -1659,28 +2252,12 @@ internal fun lyricsSearchExcerpt(hit:LyricsSearchHit,accent:Color=Color(AccentPr
  * Live audit, 21 November 2026: the top result's line under its name. The provider's own line usually starts with the
  * kind already ("Artist • 206M monthly audience"), which read "Artist · Artist • …"; the kind is added only when missing.
  */
-internal fun topResultLine(card:ProviderHomeCard):String {
-    val kind=card.kind.name
-    val words=card.subtitle.trim()
+internal fun topResultLine(card: ProviderHomeCard): String {
+    val kind = card.kind.name
+    val words = card.subtitle.trim()
     return when {
-        words.isEmpty()->kind
-        words.startsWith(kind,ignoreCase=true)&&words.drop(kind.length).let{it.isEmpty()||!it.first().isLetterOrDigit()}->words
-        else->"$kind · $words"
+        words.isEmpty() -> kind
+        words.startsWith(kind, ignoreCase = true) && words.drop(kind.length).let { it.isEmpty() || !it.first().isLetterOrDigit() } -> words
+        else -> "$kind \u00b7 $words"
     }
 }
-
-/** T6.6's compact song rows: 48 dp with a 36 dp cover, a step down from the 56 dp table row they came from. */
-private val RiffSearchCompactSongRow=Riff050.Search.compactRow
-private val RiffSearchCompactSongArtwork=Riff050.Search.compactArtwork
-private val RiffSearchCompactPlayGlyph=Riff050.Search.compactGlyph
-/** T6.6's Best Match cover starts at 128 dp and grows to the wide 160 dp once the answer settles. */
-private val SearchBestSmallArt=Riff050.Search.bestSmallArt
-/** T6.6's rich recent finds: a 72 dp cover, artists 56 dp round, so the row stays one short line under the artwork. */
-private val RecentFindArt=Riff050.Search.recentArt
-private val RecentFindArtistArt=Riff050.Search.recentArtistArt
-private val RecentFindWidth=Riff050.Search.recentWidth
-private val RecentFindArtistWidth=Riff050.Search.recentArtistWidth
-private val RecentFindRow=Riff050.Search.recentRow
-
-/** How long the Best Match card takes to grow once its answer settles, as the phone's does. */
-private const val BestMatchGrowDelayMs=140L

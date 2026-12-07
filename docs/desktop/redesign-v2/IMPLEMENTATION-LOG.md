@@ -40,8 +40,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T1.8 | Shell check (`01-home-top`) | Done | `6096618a` | 2026-12-07 |
 | T2.1 | Home (`01-home-top`, `01-home-scroll`, `01-home-mood`) | Done | `1cd72d75` | 2026-12-07 |
 | T3.1 | Search, before typing (`02-search-empty`) | Done | `35869117` | 2026-12-07 |
-| T3.2 | Search, typing (`02-search-typing`) | Done | *(this commit)* | 2026-12-07 |
-| T3.3 | Search, results (`02-search-results`) | Not started | — | — |
+| T3.2 | Search, typing (`02-search-typing`) | Done | `90a331ec` | 2026-12-07 |
+| T3.3 | Search, results (`02-search-results`) | Done | *(this commit)* | 2026-12-07 |
 | T3.4 | Charts shelf on Search (`02-search-charts`) | Not started | — | — |
 | T3.5 | Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`) | Not started | — | — |
 | T4.1 | Library (`05-library-*`) | Not started | — | — |
@@ -103,6 +103,10 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | `HomeMarkupTest.albumShelvesFitCleanlyInsideContentWidthAtFixedTileSize` | Asserted horizontal shelf rails extended past the right margin with round paging arrows. | Asserts `Albums for you` fits 7 fixed 232 dp tiles cleanly inside the 1740 dp content width with no overflow. | T2.1 replaced arrow-paged edge-bleeding rails with §7 rule 3 `N across` fixed-tile shelves matching `01-home.html`. |
 | `WaveCHomeSearchLibraryTest.forgottenFavouritesStayMutedUntilThePageReachesThem` | Used a 600 dp tall scene expecting `Mixes for you` (~250 dp) to push `Forgotten favourites` below 49% while still composed. | Uses an 800 dp tall scene so `Forgotten favourites` sits below the taller 410 dp `Mixed for you` fan-card band (`y ≈ 664 dp`, below the looked-at line and composed as `muted`). | T2.1 made `Mixed for you` 410 dp tall fan cards per `01-home.html`; preserves the exact muted-until-reached intent. |
 | `SettingsStoreTest.roundTripKeepsEveryField` | Expected 59 `DesktopSettings` fields. | Added `chartsCountry = "IN"` and updated count to 60. | T3.1/T3.5 added persistent `chartsCountry` to `DesktopSettings`. |
+| `SearchResultsTest` | Asserted `"Results for \"dua\""` heading, dynamic provider-only chip list, two `song_column`s, and `"Lyrics"` pill. | Asserts `"Search"` heading with `"dua"` in `search_query_field`, all 7 locked kind pills + `"Lyrics in downloads"` in order, Songs beside the Best match card (`results_songs` right of `search_top`), and `"Lyrics in downloads"` switching mode. | T3.3 rebuilt Search results to `LOCKED.md` "Search" and `02-search.html` with the same intents. |
+| `SearchSortTest.searchStageOffscreenSortChipTogglesBetweenRelevanceAndTitle` | Expected `search_sort` chip on the `All` view header. | Passes `initialFilter = "Songs"` and asserts toggling `search_sort` between `Sort: Relevance` and `Sort: Title` reorders songs alphabetically (unit test of `sortSearchResults` dropping top result stays unchanged). | T3.3 keeps the locked `All` pills row uncluttered (`02-search-results.png`) and shows `SortChip` on narrowed kind views. |
+| `LyricsSearchUiTest` | Clicked `"Lyrics"` pill to switch to Lyrics search mode. | Clicks `"Lyrics in downloads"` pill. | T3.3 updated the pill wording to the locked `"Lyrics in downloads"` label. |
+| `WaveCHomeSearchLibraryTest.aPillFindsItsShelfHeadingInTheAllPage` | Expected shelf order `Albums, Artists, Playlists` and separate Best match / Songs lazy indices. | Expects locked order `Artists, Albums, Playlists` and index 1 for the combined Best match + Songs split. | T3.3 follows `LOCKED.md` "Search" (`Artists, Albums, Videos, Playlists, Podcasts` below the Best match + Songs split). |
 
 ---
 

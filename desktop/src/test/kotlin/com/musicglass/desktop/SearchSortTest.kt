@@ -55,7 +55,7 @@ class SearchSortTest {
             matches = songs,
         )
         val scene = ImageComposeScene(1280, 800, Density(1f), ui) {
-            RiffTheme(reducedMotion = true) { SearchStage(state, dispatch = {}) }
+            RiffTheme(reducedMotion = true) { SearchStage(state, dispatch = {}, initialFilter = "Songs") }
         }
         try {
             suspend fun settle() { repeat(6) { Snapshot.sendApplyNotifications(); scene.render(System.nanoTime()).close(); delay(10) } }
@@ -66,7 +66,7 @@ class SearchSortTest {
             settle()
             val before = scene.renderedText()
             assertTrue(before.contains("Sort: Relevance"), "Default sort chip must show Relevance; got $before")
-            assertTrue(before.contains("Top Match"), "Relevance sort must show Top Match")
+            assertTrue(before.indexOf("Zulu") < before.indexOf("Aurora"), "Relevance order keeps provider order; got $before")
 
             val chip = assertNotNull(
                 allNodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "search_sort" },
@@ -77,7 +77,7 @@ class SearchSortTest {
 
             val after = scene.renderedText()
             assertTrue(after.contains("Sort: Title"), "Clicking sort chip must toggle to Title; got $after")
-            assertFalse(after.contains("Top Match"), "Title sort must drop the Top Match card")
+            assertTrue(after.indexOf("Aurora") < after.indexOf("Zulu"), "Title sort orders alphabetically; got $after")
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
