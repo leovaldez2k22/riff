@@ -43,7 +43,7 @@ import androidx.compose.ui.semantics.*
 /** A horizontal slider with label and value text. Arrows step, Page Up/Down 10 steps, Home/End go to the ends. */
 @Composable internal fun RiffSlider(label:String,value:Float,range:ClosedFloatingPointRange<Float>,onChange:(Float)->Unit,
     modifier:Modifier=Modifier,step:Float=(range.endInclusive-range.start)/100f,valueText:(Float)->String={"%.0f".format(it)},
-    snap:((Float)->Float)?=null,onChangeFinished:((Float)->Unit)?=null) {
+    snap:((Float)->Float)?=null,onChangeFinished:((Float)->Unit)?=null,showHeader:Boolean=true) {
     val callback by rememberUpdatedState(onChange)
     val finished by rememberUpdatedState(onChangeFinished)
     val snapper by rememberUpdatedState(snap)
@@ -71,16 +71,18 @@ import androidx.compose.ui.semantics.*
             Key.MoveEnd->{set(range.endInclusive,commit=true);true}
             else->false
         }}.focusable()) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-            RiffText(label,style=RiffText.body)
-            val pillShape=RoundedCornerShape(RiffSliderValue.radius)
-            Box(Modifier.riffGlass(RiffGlassRole.Pill,pillShape,tint=RiffSliderValue.fill)
-                .border(RiffDesktop.hairline,RiffSliderValue.rim,pillShape)
-                .padding(horizontal=RiffSliderValue.horizontalInset,vertical=RiffDesktop.detailGap)) {
-                RiffText(valueText(value),style=RiffText.subtitle,color=RiffSliderValue.text)
+        if(showHeader) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                RiffText(label,style=RiffText.body)
+                val pillShape=RoundedCornerShape(RiffSliderValue.radius)
+                Box(Modifier.riffGlass(RiffGlassRole.Pill,pillShape,tint=RiffSliderValue.fill)
+                    .border(RiffDesktop.hairline,RiffSliderValue.rim,pillShape)
+                    .padding(horizontal=RiffSliderValue.horizontalInset,vertical=RiffDesktop.detailGap)) {
+                    RiffText(valueText(value),style=RiffText.subtitle,color=RiffSliderValue.text)
+                }
             }
+            Spacer(Modifier.height(RiffDesktop.detailGap))
         }
-        Spacer(Modifier.height(RiffDesktop.detailGap))
         val fraction=((value-range.start)/span).coerceIn(0f,1f)
         Box(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget)
             // One notch of the wheel is one step, down for less and up for more (R4.4).

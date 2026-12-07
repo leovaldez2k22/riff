@@ -248,6 +248,39 @@ internal object RiffRedesignShell {
     /** IMPLEMENTATION-PLAN §7.5: side-by-side panels stack below 1280 dp. */
     val stackSideBySideBelow = 1280.dp
 
+    /** Shared layout constants for T1.7 building blocks (zero literals outside ui/theme). */
+    val hairline = 1.dp
+    val zero = 0.dp
+    val dividerHorizontalPad = 16.dp
+    val dialogActionsGap = 12.dp
+    val dialogContentGap = 16.dp
+    val settingsTileGap = 14.dp
+    val settingsTileTextGap = 4.dp
+    val settingsBadgeFillAlpha = 0.14f
+    val settingsChevronSize = 20.dp
+    const val playlistAlbumWeight = 0.28f
+    const val playlistAddedWeight = 0.16f
+    const val collectionRightFadeStart = 0.55f
+    const val collectionBottomFadeStart = 0.42f
+    val collectionHeaderGap = 8.dp
+    val collectionActionsTopGap = 22.dp
+    val collectionPlayIconGap = 8.dp
+    val mosaicGap = 2.dp
+    val dayDividerPlayHeight = 32.dp
+    val dayDividerPlayCorner = 16.dp
+    val dayDividerPlayPadX = 12.dp
+    val azLetterHeight = 20.dp
+    const val playingBarCycleMs = 720
+    const val playingBarMinFraction = 0.25f
+    val playingBarRestFractions = listOf(0.55f, 0.95f, 0.70f)
+    val playingBarPhaseOffsets = listOf(0f, 0.33f, 0.66f)
+    const val popOutBorderAlpha = 0.12f
+    const val pillSelectedIconDark = true
+    const val fullFraction = 1f
+    const val halfFraction = 0.5f
+    const val thirdFraction = 1f / 3f
+    val unitRange = 0f..1f
+
     // --- Typography styles (SF Pro Display, mockSp, exact mockup CSS tracking, no phoneTracked()) ---
 
     /** shell.css .title: 44px, 700, -1.2px. */

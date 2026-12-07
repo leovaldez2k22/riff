@@ -205,7 +205,6 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     PageEdgeFades(
                         scrolled = pageScrollHost.scrolled,
                         showBottomFade = showChrome && !hostSnapshot.playerOpen,
-                        modifier = Modifier.zIndex(RiffRedesignShell.pageEdgeFadeZIndex),
                     )
                     }
                 }
