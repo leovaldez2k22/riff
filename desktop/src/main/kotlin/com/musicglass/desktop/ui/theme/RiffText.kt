@@ -71,9 +71,15 @@ internal val LocalPageTitleFocus = staticCompositionLocalOf { PageTitleFocusClai
     maxLines:Int=1,
     overflow:TextOverflow=TextOverflow.Ellipsis,
     textAlign:androidx.compose.ui.text.style.TextAlign?=null,
-    onTextLayout:(TextLayoutResult)->Unit={}
+    onTextLayout:(TextLayoutResult)->Unit={},
+    tracked:Boolean=true,
+    isHeading:Boolean=false,
+    isPageTitle:Boolean=false,
 ) {
-    BasicText(text,modifier=modifier.headingFor(style).pageTitleFocus(style in pageTitleStyles),style=style.phoneTracked().copy(color=color,textAlign=textAlign?:style.textAlign,platformStyle=RiffClearType),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow,onTextLayout=onTextLayout)
+    val resolvedStyle=(if(tracked)style.phoneTracked() else style).copy(color=color,textAlign=textAlign?:style.textAlign,platformStyle=RiffClearType)
+    val sem=modifier.then(if(isHeading||isPageTitle)Modifier.semantics{heading()} else Modifier.headingFor(style))
+        .pageTitleFocus(isPageTitle||style in pageTitleStyles)
+    BasicText(text,modifier=sem,style=resolvedStyle,maxLines=maxLines,softWrap=maxLines>1,overflow=overflow,onTextLayout=onTextLayout)
 }
 
 /** Annotated text uses the same typography and truncation as plain text. */
@@ -84,7 +90,13 @@ internal val LocalPageTitleFocus = staticCompositionLocalOf { PageTitleFocusClai
     modifier:Modifier=Modifier,
     maxLines:Int=1,
     overflow:TextOverflow=TextOverflow.Ellipsis,
-    textAlign:androidx.compose.ui.text.style.TextAlign?=null
+    textAlign:androidx.compose.ui.text.style.TextAlign?=null,
+    tracked:Boolean=true,
+    isHeading:Boolean=false,
+    isPageTitle:Boolean=false,
 ) {
-    BasicText(text,modifier=modifier.headingFor(style),style=style.phoneTracked().copy(color=color,textAlign=textAlign?:style.textAlign,platformStyle=RiffClearType),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow)
+    val resolvedStyle=(if(tracked)style.phoneTracked() else style).copy(color=color,textAlign=textAlign?:style.textAlign,platformStyle=RiffClearType)
+    val sem=modifier.then(if(isHeading||isPageTitle)Modifier.semantics{heading()} else Modifier.headingFor(style))
+        .pageTitleFocus(isPageTitle||style in pageTitleStyles)
+    BasicText(text,modifier=sem,style=resolvedStyle,maxLines=maxLines,softWrap=maxLines>1,overflow=overflow)
 }
