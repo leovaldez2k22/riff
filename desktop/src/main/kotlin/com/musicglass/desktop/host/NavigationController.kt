@@ -15,8 +15,52 @@ internal data class RouteArgs(
     val collectionOffset: Long = 0,
     val playlistOffset: Long = 0,
     val catalogState: CatalogRouteState? = null,
-    val settingsSection: SettingsSection? = null
+    val settingsSection: SettingsSection? = null,
+    val origin: RailSection? = null,
+    val browseId: String? = null,
+    val browseParams: String? = null,
+    val browseTitle: String? = null,
+    val browseKind: String? = null,
+    val shelfTitle: String? = null,
+    val shelfSource: String? = null,
+    val shelfKind: String? = null,
+    val countryCode: String? = null,
+    val historyScope: String? = null,
 )
+
+/** Routes that light no rail tab or Search button (IMPLEMENTATION-PLAN §6). */
+internal val NEUTRAL_RAIL_ROUTES: Set<WorkspaceRoute> = setOf(
+    WorkspaceRoute.Settings,
+    WorkspaceRoute.WifiSync,
+    WorkspaceRoute.Account,
+    WorkspaceRoute.SignIn,
+    WorkspaceRoute.Diagnostics,
+)
+
+/** The rail section a top-level route directly owns, or null for deeper / neutral routes. */
+internal fun topLevelRailSection(route: WorkspaceRoute): RailSection? = when (route) {
+    WorkspaceRoute.Home -> RailSection.Home
+    WorkspaceRoute.Podcasts -> RailSection.Podcasts
+    WorkspaceRoute.Radio -> RailSection.Radio
+    WorkspaceRoute.Library -> RailSection.Library
+    WorkspaceRoute.Search -> RailSection.Search
+    else -> null
+}
+
+/** Fallback rail section when a deeper route is opened without an active section. */
+internal fun defaultOriginFor(route: WorkspaceRoute): RailSection? = when (route) {
+    WorkspaceRoute.Charts, WorkspaceRoute.Browse -> RailSection.Search
+    WorkspaceRoute.Downloads, WorkspaceRoute.ThisPc, WorkspaceRoute.History,
+    WorkspaceRoute.Encore, WorkspaceRoute.ImportPlaylist -> RailSection.Library
+    else -> null
+}
+
+/** Which rail tab (or Search button) should be lit for [entry] (§6: origin, not route). */
+internal fun railSectionFor(entry: NavEntry): RailSection? {
+    if (entry.route in NEUTRAL_RAIL_ROUTES) return null
+    topLevelRailSection(entry.route)?.let { return it }
+    return entry.args.origin ?: defaultOriginFor(entry.route)
+}
 
 internal data class CatalogRouteState(
     val token: AccountToken,
@@ -64,21 +108,35 @@ internal class NavigationController(
 
     private fun entry(route: WorkspaceRoute, args: RouteArgs, move: NavMove = NavMove.Root) = NavEntry(route, args, "nav-${nextKey++}", move)
 
+    private fun normalize(route: WorkspaceRoute, args: RouteArgs, previous: NavEntry?): Pair<WorkspaceRoute, RouteArgs> {
+        // G7: Discover leaves navigation; any bare SetRoute/navigate to Discover opens Search instead.
+        val effectiveRoute = if (route == WorkspaceRoute.Discover && args.catalogRequest == null) WorkspaceRoute.Search else route
+        val effectiveArgs = when {
+            effectiveRoute in NEUTRAL_RAIL_ROUTES -> args.copy(origin = null)
+            topLevelRailSection(effectiveRoute) != null -> args.copy(origin = topLevelRailSection(effectiveRoute))
+            args.origin != null -> args
+            else -> args.copy(origin = previous?.let(::railSectionFor) ?: defaultOriginFor(effectiveRoute))
+        }
+        return effectiveRoute to effectiveArgs
+    }
+
     fun push(route: WorkspaceRoute, args: RouteArgs = RouteArgs()) {
-        if (current.route == route && current.args == args) return
+        val (effectiveRoute, effectiveArgs) = normalize(route, args, current)
+        if (current.route == effectiveRoute && current.args == effectiveArgs) return
         entries.subList(index + 1, entries.size).clear()
         // R4.5: a sidebar destination fades in, a detail slides in from the end.
-        val move = if (route in ROOT_ROUTES && args.settingsSection == null) NavMove.Root else NavMove.Deeper
-        entries.add(entry(route, args, move))
+        val move = if (effectiveRoute in ROOT_ROUTES && effectiveArgs.settingsSection == null) NavMove.Root else NavMove.Deeper
+        entries.add(entry(effectiveRoute, effectiveArgs, move))
         lastMove = move
         if (entries.size > maximumEntries) entries.removeAt(0)
         index = entries.lastIndex
     }
 
     fun reset(route: WorkspaceRoute, args: RouteArgs = RouteArgs()) {
-        if (entries.size == 1 && current.route == route && current.args == args) return
+        val (effectiveRoute, effectiveArgs) = normalize(route, args, null)
+        if (entries.size == 1 && current.route == effectiveRoute && current.args == effectiveArgs) return
         entries.clear()
-        entries.add(entry(route, args))
+        entries.add(entry(effectiveRoute, effectiveArgs))
         index = 0
         lastMove = NavMove.Root
     }

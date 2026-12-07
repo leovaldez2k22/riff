@@ -131,7 +131,7 @@ internal class ShellCommands(private val host: HostContext) {
                     if (snapshot.currentTrack.id.isNotBlank() || snapshot.remoteTargetPeerId != null) {
                         mutableState.value = snapshot.copy(playerOpen = true)
                     }
-                } else navigate(command.route)
+                } else navigate(if (command.route == WorkspaceRoute.Discover) WorkspaceRoute.Search else command.route)
                 is DesktopCommand.SetSettingsSection -> if (snapshot.currentRoute == WorkspaceRoute.Settings) {
                     navigate(WorkspaceRoute.Settings, RouteArgs(settingsSection = command.section))
                 }
@@ -144,6 +144,13 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.OpenSongAlbum -> openSongLink(command.song, album = true)
                 is DesktopCommand.OpenSongArtist -> openSongLink(command.song, album = false)
                 is DesktopCommand.OpenPlaylistDetail -> navigate(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = command.playlistId))
+                is DesktopCommand.OpenCharts -> navigate(WorkspaceRoute.Charts, RouteArgs(countryCode = command.countryCode))
+                DesktopCommand.OpenThisPc -> navigate(WorkspaceRoute.ThisPc)
+                is DesktopCommand.OpenHistory -> navigate(WorkspaceRoute.History, RouteArgs(historyScope = command.scope))
+                is DesktopCommand.OpenBrowse -> navigate(WorkspaceRoute.Browse, RouteArgs(browseId = command.browseId, browseParams = command.params, browseTitle = command.title, browseKind = command.kind))
+                is DesktopCommand.OpenSeeAll -> navigate(WorkspaceRoute.SeeAll, RouteArgs(shelfTitle = command.title, shelfSource = command.source, browseId = command.browseId, browseParams = command.params, shelfKind = command.kind))
+                DesktopCommand.OpenWifiSync -> navigate(WorkspaceRoute.WifiSync)
+                DesktopCommand.OpenVideoPlayer -> navigate(WorkspaceRoute.VideoPlayer)
                 DesktopCommand.OpenFocusedPlayer -> if (snapshot.currentTrack.id.isNotBlank() || snapshot.remoteTargetPeerId != null) {
                     mutableState.value = snapshot.copy(playerOpen = true)
                 }

@@ -6,6 +6,9 @@ import androidx.compose.ui.graphics.Color
 /** A Living Glow palette: the two bands and an optional accent, all low-luminance. */
 internal data class AmbientPalette(val top: Color, val middle: Color, val accent: Color = top)
 
+/** The five rail destinations whose tab or Search button lights for itself and any deeper page opened from it (§6). */
+internal enum class RailSection { Home, Podcasts, Radio, Library, Search }
+
 /** Route for main workspace navigation. */
 internal enum class WorkspaceRoute(val label: String) {
     Home("Home"),
@@ -24,7 +27,14 @@ internal enum class WorkspaceRoute(val label: String) {
     Settings("Settings"),
     Account("Account"),
     SignIn("Sign in"),
-    Encore("Encore")
+    Encore("Encore"),
+    Charts("Charts"),
+    ThisPc("On this PC"),
+    History("History"),
+    Browse("Mood"),
+    SeeAll("See all"),
+    WifiSync("Wi-Fi sync"),
+    VideoPlayer("Video")
 }
 
 /** Stable queue entry identity supporting duplicate tracks and deterministic reorder operations. */

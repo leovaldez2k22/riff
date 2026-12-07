@@ -215,6 +215,13 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 neverPlay=hostSnapshot.neverPlayEntries,scrobbling=hostSnapshot.scrobbling,
                                 wifiSync=hostSnapshot.wifiSync, section=shownEntry.args.settingsSection)
                             WorkspaceRoute.Encore -> EncoreStage(EncoreScreenState(hostSnapshot.initialized,hostSnapshot.historyPrivacy,hostSnapshot.encoreSeen),host,host::dispatch)
+                            WorkspaceRoute.Charts -> RedesignRoutePlaceholder(WorkspaceRoute.Charts.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.ThisPc -> RedesignRoutePlaceholder(WorkspaceRoute.ThisPc.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.History -> RedesignRoutePlaceholder(WorkspaceRoute.History.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.Browse -> RedesignRoutePlaceholder(shownEntry.args.browseTitle?.takeIf { it.isNotBlank() } ?: WorkspaceRoute.Browse.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.SeeAll -> RedesignRoutePlaceholder(shownEntry.args.shelfTitle?.takeIf { it.isNotBlank() } ?: WorkspaceRoute.SeeAll.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.WifiSync -> RedesignRoutePlaceholder(WorkspaceRoute.WifiSync.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.VideoPlayer -> RedesignRoutePlaceholder(WorkspaceRoute.VideoPlayer.label) { host.dispatch(DesktopCommand.NavigateBack) }
                         }
                     }
                     }
@@ -352,7 +359,16 @@ internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCa
 
 /** Owner, 21 November 2026 (markups): pages that use the window's full width instead of the 1280 dp column. */
 internal val FULL_WIDTH_ROUTES = setOf(WorkspaceRoute.Home, WorkspaceRoute.Search, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio,
-    WorkspaceRoute.Library, WorkspaceRoute.Downloads, WorkspaceRoute.Encore, WorkspaceRoute.Settings)
+    WorkspaceRoute.Library, WorkspaceRoute.Downloads, WorkspaceRoute.Encore, WorkspaceRoute.Settings,
+    WorkspaceRoute.Charts, WorkspaceRoute.ThisPc, WorkspaceRoute.History, WorkspaceRoute.Browse,
+    WorkspaceRoute.SeeAll, WorkspaceRoute.WifiSync, WorkspaceRoute.VideoPlayer)
+
+@Composable
+private fun RedesignRoutePlaceholder(title: String, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(start = RiffRedesignShell.edge, end = RiffRedesignShell.edge, top = RiffRedesignShell.topRowMarginTop)) {
+        RiffText(title, style = RiffRedesignShell.pageTitleStyle, tracked = false, isPageTitle = true)
+    }
+}
 
 /** Pages whose artwork runs under the floating dock; they keep their words clear of it with [LocalSidebarClearance]. */
 internal val FULL_BLEED_ROUTES = setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail, WorkspaceRoute.ArtistDetail)

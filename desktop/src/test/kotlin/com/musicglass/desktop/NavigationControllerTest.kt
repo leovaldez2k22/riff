@@ -224,4 +224,57 @@ class NavigationControllerTest {
         assertEquals(3, calls.get(), "a different account generation must reload instead of showing retained provider data")
     }
 
+    @Test
+    fun redesignRoutesCommandsOriginSectionAndDiscoverRedirectWork() {
+        val host = hosts.create()
+        // G7: SetRoute(Discover) redirects to Search.
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Discover))
+        assertEquals(WorkspaceRoute.Search, host.snapshot.currentRoute)
+        assertEquals(RailSection.Search, railSectionFor(host.snapshot.navigationEntry))
+
+        // Deeper page opened from Search keeps Search lit as origin.
+        host.dispatch(DesktopCommand.OpenAlbumDetail("album-from-search"))
+        assertEquals(WorkspaceRoute.AlbumDetail, host.snapshot.currentRoute)
+        assertEquals(RailSection.Search, railSectionFor(host.snapshot.navigationEntry))
+
+        // OpenCharts, OpenBrowse, OpenSeeAll inherit / carry arguments.
+        host.dispatch(DesktopCommand.OpenCharts("IN"))
+        assertEquals(WorkspaceRoute.Charts, host.snapshot.currentRoute)
+        assertEquals("IN", host.snapshot.navigationEntry.args.countryCode)
+        assertEquals(RailSection.Search, railSectionFor(host.snapshot.navigationEntry))
+
+        host.dispatch(DesktopCommand.OpenBrowse("FEmusic_moods_and_genres", params = "chill", title = "Chill", kind = "mood"))
+        assertEquals(WorkspaceRoute.Browse, host.snapshot.currentRoute)
+        assertEquals("Chill", host.snapshot.navigationEntry.args.browseTitle)
+        assertEquals("mood", host.snapshot.navigationEntry.args.browseKind)
+
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home))
+        host.dispatch(DesktopCommand.OpenSeeAll(title = "Albums for you", source = "Home", browseId = "FEmusic_albums", kind = "albums"))
+        assertEquals(WorkspaceRoute.SeeAll, host.snapshot.currentRoute)
+        assertEquals("Home", host.snapshot.navigationEntry.args.shelfSource)
+        assertEquals(RailSection.Home, railSectionFor(host.snapshot.navigationEntry))
+
+        // Library sub-pages keep Library lit.
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))
+        host.dispatch(DesktopCommand.OpenThisPc)
+        assertEquals(WorkspaceRoute.ThisPc, host.snapshot.currentRoute)
+        assertEquals(RailSection.Library, railSectionFor(host.snapshot.navigationEntry))
+
+        host.dispatch(DesktopCommand.OpenHistory("local"))
+        assertEquals(WorkspaceRoute.History, host.snapshot.currentRoute)
+        assertEquals("local", host.snapshot.navigationEntry.args.historyScope)
+        assertEquals(RailSection.Library, railSectionFor(host.snapshot.navigationEntry))
+
+        // Neutral routes (Settings, WifiSync, Account) light no rail tab.
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings))
+        assertNull(railSectionFor(host.snapshot.navigationEntry))
+        host.dispatch(DesktopCommand.OpenWifiSync)
+        assertEquals(WorkspaceRoute.WifiSync, host.snapshot.currentRoute)
+        assertNull(railSectionFor(host.snapshot.navigationEntry))
+
+        // Video player route opens via command.
+        host.dispatch(DesktopCommand.OpenVideoPlayer)
+        assertEquals(WorkspaceRoute.VideoPlayer, host.snapshot.currentRoute)
+    }
+
 }
