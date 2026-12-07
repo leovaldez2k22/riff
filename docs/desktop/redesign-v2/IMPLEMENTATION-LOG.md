@@ -48,8 +48,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T4.2 | On this PC (`14-this-pc-*`) | Done | `9d6f7b56` | 2026-12-08 |
 | T4.3 | Downloads (`13-downloads-*`) | Done | `e02e3be3` | 2026-12-08 |
 | T4.4 | History (`15-history-*`) | Done | `e09e9cc1` | 2026-12-08 |
-| T5.1 | Album (`06-album-*`) | Done | *(this commit)* | 2026-12-08 |
-| T5.2 | Playlist (`07-playlist-*`) | Not started | — | — |
+| T5.1 | Album (`06-album-*`) | Done | `227279b1` | 2026-12-08 |
+| T5.2 | Playlist (`07-playlist-*`) | Done | *(this commit)* | 2026-12-08 |
 | T5.3 | See all (`18-see-all-*`) | Not started | — | — |
 | T5.4 | Mood and genre (`17-mood-*`) | Not started | — | — |
 | T6.1 | Artist (`08-artist-*`) | Not started | — | — |
@@ -92,6 +92,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | Downloads | Live transfer ETA (`"about 30 s on Wi-Fi"`, `"· 8 s"`) and separate downloaded Episodes kind | `DownloadJob` stores `(scope, trackId, state, bytes, total, errorCode, updatedMs)` without transfer throughput/ETA or episode-kind classification; `DownloadsStage` displays real `bytes`/`total` and hides ETA or empty Episode counts cleanly when absent. | Recording rolling transfer rate on `DesktopDownloads` and storing media kind (`episode` vs `song`) on `DownloadJob`. |
 | History | Per-play origin source (`Radio · …`, `Playlist · …`, `Automix · …`, `Search`, `Moved from your phone`) | `history_occurrence` currently records `(scope, occurrence, track_id, started_ms, updated_ms, listened_ms, completed)` without a play-origin column. `HistoryStage` derives `"D:\Folder · Album"` for `On this PC` plays and `"Album · …"` for YouTube Music plays when album metadata exists, and omits the origin column cleanly whenever unknown per §8. | Adding an optional `origin_kind` / `origin_label` column to `history_occurrence` populated by playback commands and Wi-Fi sync hand-offs. |
 | Album | Release date/label footer (`℗ …`) and `Other versions` shelf | Local `DesktopCatalog` albums do not carry copyright/label lines or alternate editions, and YouTube Music browse responses only include them when the album page returns those shelves. `CollectionPage` renders `releaseFooter` and `otherVersions` whenever present and omits them cleanly when empty per §8. | Extracting the strapline/footer and `Other versions` shelf from YouTube Music's album browse response into `CollectionPageModel`. |
+| Playlist | Per-song `Added` relative date column and `Top voted` sort order | Local `DesktopCatalog` playlists and YouTube Music `VL…` browse payloads do not currently store per-entry added timestamps or collaborative vote counts. `CollectionPage` displays the `ADDED` column whenever `addedLabelsByTrackId` is populated and disables `Top voted` (`"Voting not available for this playlist"`) and `Newest first`/`Oldest first` (`"No dates on this playlist"`) whenever vote counts or timestamps are absent per §8. | Recording `added_ms` on `playlist_item` rows and parsing YouTube Music collaborative vote counts when available. |
 
 ---
 

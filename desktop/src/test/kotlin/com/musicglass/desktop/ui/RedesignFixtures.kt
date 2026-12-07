@@ -1335,4 +1335,75 @@ internal object RedesignFixtures {
         )
         return Triple(snapshot, catalog, CollectionGalleryOverride(model, playCounts, hoveredRowIndex))
     }
+
+    /** Track 5 (T5.2): Playlist (`07-playlist-top`, `07-playlist-sort`, `07-playlist-menu`). */
+    fun playlistFixture(host: DesktopHost): Triple<HostSnapshot, DesktopCatalog, CollectionGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        val artCache = HashMap<Int, String>()
+        fun artUrl(seed: Int): String = artCache.getOrPut(seed) { cover(artRepo, seed).first }
+
+        fun song(ytId: String, title: String, artist: String, album: String, seed: Int, durationMs: Long) = SongItem(
+            id = "youtube:$ytId",
+            title = title,
+            artist = artist,
+            album = album,
+            durationMs = durationMs,
+            dominantColor = Color(0xFF1B2140),
+            deckMesh = IntArray(36) { 0xFF1B2140.toInt() },
+            lyrics = emptyList(),
+            artworkUrl = artUrl(seed),
+            scope = Scopes.LOCAL,
+        )
+
+        data class RowSpec(val ytId: String, val title: String, val artist: String, val plays: String, val album: String, val added: String, val durationMs: Long, val seed: Int)
+        val specs = listOf(
+            RowSpec("plTrack0001", "Glass Harbour", "Nova Ferreira", "3.4M plays", "Coastline", "2 days ago", 228_000L, 20),
+            RowSpec("plTrack0002", "Neon on Wet Glass", "Juno Vale", "880K plays", "After Hours, Again", "2 days ago", 202_000L, 44),
+            RowSpec("plTrack0003", "Overpass Lights", "Kaito Mendes", "1.1M plays", "Blue Hour Tapes", "1 week ago", 245_000L, 8),
+            RowSpec("plTrack0004", "Slow Lane", "Orrin Gale", "402K plays", "Velvet Engine", "1 week ago", 237_000L, 62),
+            RowSpec("plTrack0005", "Static Bloom", "Halden", "2.6M plays", "Static Bloom", "3 weeks ago", 258_000L, 17),
+            RowSpec("plTrack0006", "Service Station, 2 a.m.", "Tamsin Rowe", "155K plays", "Little Fires", "3 weeks ago", 189_000L, 33),
+            RowSpec("plTrack0007", "Paper Moons", "The Lantern Club", "3.0M plays", "Paper Moons", "1 month ago", 224_000L, 25),
+            RowSpec("plTrack0008", "Exit 14", "Wren Atlas", "96K plays", "Overgrown", "1 month ago", 171_000L, 71),
+            RowSpec("plTrack0009", "Lanterns Out", "Nova Ferreira", "1.9M plays", "Coastline", "2 months ago", 213_000L, 20),
+            RowSpec("plTrack0010", "Night Bus Home", "Mira Okafor", "730K plays", "Low Tide Radio", "2 months ago", 280_000L, 12),
+            RowSpec("plTrack0011", "Soft Machines", "Ida Brennan", "211K plays", "Soft Machines", "3 months ago", 196_000L, 53),
+        )
+        val tracks = specs.map { s -> song(s.ytId, s.title, s.artist, s.album, s.seed, s.durationMs) }
+        val playCounts = specs.associate { it.ytId to it.plays }
+        val addedLabels = specs.associate { "youtube:${it.ytId}" to it.added }
+        val mosaic = listOf(20, 41, 7, 58).mapIndexed { i, seed -> song("plMosaic00$i", "Mosaic $i", "", "", seed, 180_000L) }
+
+        val model = CollectionPageModel(
+            kind = "playlist",
+            title = "Late Night Drive",
+            subtitle = "You",
+            tracks = tracks,
+            description = "For the long way home: songs that sound like streetlights.",
+            color = Color(0xFF1B2140),
+            count = 48L,
+            ownPlaylist = true,
+            playlistId = "pl_late_night_drive",
+            year = "2025",
+            privacyLabel = "Private",
+            addedLabelsByTrackId = addedLabels,
+            hasVotes = false,
+            mosaicCovers = mosaic,
+            toneOverride = Color(0xFF1B2140),
+            playingTrackIdOverride = "youtube:plTrack0001",
+            summaryLine1Override = "Playlist \u00b7 Private \u00b7 2025",
+            summaryLine2Override = "48 songs \u00b7 3 h 12 min",
+        )
+
+        val playlistItem = PlaylistItem("pl_late_night_drive", "Late Night Drive", model.description, Color(0xFF1B2140), tracks)
+        val catalog = DesktopCatalog(all = tracks, searchResults = tracks, playlists = listOf(playlistItem))
+        val snapshot = base.copy(
+            currentRoute = WorkspaceRoute.PlaylistDetail,
+            navigationEntry = NavEntry(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = playlistItem.id, origin = RailSection.Library), "nav-playlist"),
+            navigationKeys = setOf("nav-playlist"),
+            canNavigateBack = true,
+        )
+        return Triple(snapshot, catalog, CollectionGalleryOverride(model, playCounts))
+    }
 }

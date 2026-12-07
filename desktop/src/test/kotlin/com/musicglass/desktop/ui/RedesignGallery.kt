@@ -356,6 +356,30 @@ internal object RedesignGallery {
                     findByTag(scene, "collection_row_more:4")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
                 },
             )
+
+            // Track 5 (T5.2): Playlist (`07-playlist-top`, `07-playlist-sort`, `07-playlist-menu`).
+            val (plSnap, plCatalog, plOverride) = RedesignFixtures.playlistFixture(host)
+            renderState("07-playlist-top", plSnap, catalog = plCatalog, collectionOverride = plOverride)
+            renderState(
+                "07-playlist-sort",
+                plSnap,
+                includeResponsive = false,
+                catalog = plCatalog,
+                collectionOverride = plOverride,
+                onInteract = { scene ->
+                    findByTag(scene, "collection_sort")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+                },
+            )
+            renderState(
+                "07-playlist-menu",
+                plSnap,
+                includeResponsive = false,
+                catalog = plCatalog,
+                collectionOverride = plOverride,
+                onInteract = { scene ->
+                    findByTag(scene, "collection_cover_more")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+                },
+            )
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }
