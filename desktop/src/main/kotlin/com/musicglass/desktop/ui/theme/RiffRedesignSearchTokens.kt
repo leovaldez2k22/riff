@@ -100,6 +100,11 @@ internal object RiffRedesignSearch {
     val dropQuickCoverCorner = 8.dp
     val dropDividerPadX = 16.dp
     val dropDividerPadY = 8.dp
+    val dropQuickGap = 12.dp
+    val dropShadow = 24.dp
+    const val dropArrowRotation = 180f
+    const val dropMaxQueries = 4
+    const val dropMaxResults = 3
     const val dropBgAlpha = 0.72f
     const val dropRimAlpha = 0.10f
     const val dropSelectedAlpha = 0.08f

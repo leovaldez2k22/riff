@@ -39,8 +39,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T1.7 | Building blocks and `00-kit.png` | Done | `7844ac37` | 2026-12-07 |
 | T1.8 | Shell check (`01-home-top`) | Done | `6096618a` | 2026-12-07 |
 | T2.1 | Home (`01-home-top`, `01-home-scroll`, `01-home-mood`) | Done | `1cd72d75` | 2026-12-07 |
-| T3.1 | Search, before typing (`02-search-empty`) | Done | *(this commit)* | 2026-12-07 |
-| T3.2 | Search, typing (`02-search-typing`) | Not started | — | — |
+| T3.1 | Search, before typing (`02-search-empty`) | Done | `35869117` | 2026-12-07 |
+| T3.2 | Search, typing (`02-search-typing`) | Done | *(this commit)* | 2026-12-07 |
 | T3.3 | Search, results (`02-search-results`) | Not started | — | — |
 | T3.4 | Charts shelf on Search (`02-search-charts`) | Not started | — | — |
 | T3.5 | Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`) | Not started | — | — |
