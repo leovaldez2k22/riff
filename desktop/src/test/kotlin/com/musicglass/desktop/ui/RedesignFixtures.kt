@@ -387,4 +387,36 @@ internal object RedesignFixtures {
             exploreNewReleases = releases,
         )
     }
+
+    /** Search typing fixture snapshot matching `02-search-typing.png`. */
+    fun searchTypingSnapshot(host: DesktopHost): HostSnapshot {
+        val repo = host.artworkRepository
+        val base = searchEmptySnapshot(host)
+        val (songUrl, _) = cover(repo, 20)
+        val (artistUrl, _) = cover(repo, 110)
+        val (albumUrl, _) = cover(repo, 111)
+        val quickResults = listOf(
+            ProviderHomeCard("Glass Harbour", "Song \u00b7 Nova Ferreira", songUrl, videoId = "rd_pick_000", kind = CatalogKind.Song),
+            ProviderHomeCard("Nova Ferreira", "Artist", artistUrl, browseId = "UC_rd_nova", kind = CatalogKind.Artist),
+            ProviderHomeCard("Coastline", "Album \u00b7 Nova Ferreira \u00b7 2025", albumUrl, browseId = "MPREb_rd_coast", kind = CatalogKind.Album),
+        )
+        return base.copy(
+            navigationEntry = NavEntry(WorkspaceRoute.Search, RouteArgs(origin = RailSection.Search), "nav-search-typing"),
+            navigationKeys = setOf("nav-search-typing"),
+            searchQuery = "glass har",
+            searchUpdating = true,
+            searchCards = emptyList(),
+            searchResults = emptyList(),
+            searchTopResult = null,
+            suggestions = SearchSuggestions(
+                queries = listOf(
+                    "glass harbour",
+                    "glass harbour nova ferreira",
+                    "glass harbour live",
+                    "glass harbour lyrics",
+                ),
+                results = quickResults,
+            ),
+        )
+    }
 }

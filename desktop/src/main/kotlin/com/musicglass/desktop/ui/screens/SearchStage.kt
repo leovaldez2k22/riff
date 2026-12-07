@@ -31,9 +31,26 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -116,7 +133,11 @@ internal fun SearchPage(
         }
     }
     ProvidePageGround(PageGroundSpec.DarkGlow)
-    if (state.query.isBlank() && state.mode == SearchMode.Catalog) {
+    val showTypingLanding = state.mode == SearchMode.Catalog && (
+        state.query.isBlank() ||
+            (state.updating && state.cards.isEmpty() && state.matches.isEmpty() && state.top == null && !state.suggestions.isEmpty)
+        )
+    if (showTypingLanding) {
         SearchLanding(state, dispatch, recents, searchFocus, modifier.fillMaxSize())
     } else {
         SearchStage(state, dispatch, modifier.fillMaxSize(), recents)
@@ -393,6 +414,70 @@ private fun SearchLanding(
         }
     }
     var selectedKind by remember { mutableStateOf("All") }
+    var fieldFocused by remember { mutableStateOf(false) }
+    var dropdownDismissed by remember { mutableStateOf(false) }
+    var highlight by remember { mutableIntStateOf(0) }
+    var fieldBounds by remember { mutableStateOf<Rect?>(null) }
+    LaunchedEffect(state.query) {
+        highlight = 0
+        dropdownDismissed = false
+    }
+    val suggestionQueries = remember(state.suggestions.queries) {
+        state.suggestions.queries.take(RiffRedesignSearch.dropMaxQueries)
+    }
+    val quickResults = remember(state.suggestions.results) {
+        state.suggestions.results.take(RiffRedesignSearch.dropMaxResults)
+    }
+    val hasSuggestions = suggestionQueries.isNotEmpty() || quickResults.isNotEmpty()
+    val typingOverlayOpen = state.query.isNotBlank() && !dropdownDismissed && hasSuggestions &&
+        (fieldFocused || (state.updating && state.cards.isEmpty() && state.matches.isEmpty() && state.top == null))
+    val totalDropRows = suggestionQueries.size + quickResults.size
+
+    fun handleSearchKey(event: KeyEvent): Boolean {
+        if (event.type != KeyEventType.KeyDown) return false
+        return when (event.key) {
+            Key.DirectionDown -> {
+                if (typingOverlayOpen && totalDropRows > 0) {
+                    highlight = (highlight + 1).mod(totalDropRows)
+                    true
+                } else false
+            }
+            Key.DirectionUp -> {
+                if (typingOverlayOpen && totalDropRows > 0) {
+                    highlight = (highlight - 1).mod(totalDropRows)
+                    true
+                } else false
+            }
+            Key.Enter, Key.NumPadEnter -> {
+                if (typingOverlayOpen && highlight in 0 until totalDropRows) {
+                    dropdownDismissed = true
+                    if (highlight < suggestionQueries.size) {
+                        val picked = suggestionQueries[highlight]
+                        dispatch(DesktopCommand.SetSearchQuery(picked))
+                        dispatch(DesktopCommand.SubmitSearch(picked))
+                    } else {
+                        val card = quickResults[highlight - suggestionQueries.size]
+                        openSearchCard(card, dispatch, owner)
+                    }
+                    true
+                } else if (state.query.isNotBlank()) {
+                    dropdownDismissed = true
+                    dispatch(DesktopCommand.SubmitSearch(state.query))
+                    true
+                } else false
+            }
+            Key.Escape -> {
+                if (typingOverlayOpen) {
+                    dropdownDismissed = true
+                } else if (state.query.isNotBlank()) {
+                    dispatch(DesktopCommand.SetSearchQuery(""))
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
     val listState = rememberLazyListState()
     val scrollOffset = LocalRedesignScrollOffset.current
     LaunchedEffect(scrollOffset) {
@@ -412,90 +497,366 @@ private fun SearchLanding(
     val hasFinds = finds.isNotEmpty()
     val hasRecent = state.recent.isNotEmpty()
 
-    RiffLazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = LocalPageBottomClearance.current),
-    ) {
-        item(key = "search-landing-header") {
-            Column(Modifier.fillMaxWidth()) {
-                PageTitleRow(
-                    title = "Search",
-                    account = state.account,
-                    accountName = state.accountName,
-                    avatarKey = state.avatarKey,
-                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
-                )
-                Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
+    Box(modifier.fillMaxSize()) {
+        RiffLazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = LocalPageBottomClearance.current),
+        ) {
+            item(key = "search-landing-header") {
+                Column(Modifier.fillMaxWidth()) {
+                    PageTitleRow(
+                        title = "Search",
+                        account = state.account,
+                        accountName = state.accountName,
+                        avatarKey = state.avatarKey,
+                        onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                    )
+                    Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
+                    if (typingOverlayOpen) {
+                        Spacer(Modifier.height(RiffRedesignSearch.fieldHeight))
+                    } else {
+                        SearchRedesignField(
+                            query = state.query,
+                            onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
+                            onSubmit = { if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it)) },
+                            focus = searchFocus,
+                            onFocusChanged = {
+                                fieldFocused = it
+                                if (it) dropdownDismissed = false
+                            },
+                            onKey = ::handleSearchKey,
+                        )
+                    }
+                    Spacer(Modifier.height(RiffRedesignSearch.pillsMarginTop))
+                    SearchRedesignPills(
+                        kinds = SEARCH_KIND_PILLS,
+                        selectedKind = selectedKind,
+                        lyricsSelected = false,
+                        onSelectKind = { selectedKind = it },
+                        onSelectLyrics = { dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics)) },
+                        dimmed = typingOverlayOpen,
+                    )
+                }
+            }
+
+            if (hasFinds || hasRecent) {
+                item(key = "search-landing-recents") {
+                    Spacer(Modifier.height(RiffRedesignShell.shelfGap))
+                    SearchRecentsSplit(
+                        finds = finds,
+                        recentQueries = state.recent,
+                        owner = owner,
+                        dispatch = dispatch,
+                        onRemoveFind = { record ->
+                            finds = finds.filterNot { it.queryKey == record.queryKey }
+                            recents?.let { repo -> scope.launch(Dispatchers.IO) { runCatching { repo.remove(owner, record.queryKey) } } }
+                        },
+                    )
+                }
+            }
+
+            if (moodTiles.isNotEmpty()) {
+                item(key = "search-landing-moods") {
+                    Spacer(Modifier.height(RiffRedesignShell.shelfGap))
+                    SearchMoodsGrid(moodTiles, dispatch)
+                }
+            }
+
+            if (state.newReleases.isNotEmpty()) {
+                item(key = "search-landing-releases") {
+                    Spacer(Modifier.height(RiffRedesignShell.shelfGap))
+                    CoverShelf(
+                        title = "New releases",
+                        items = state.newReleases,
+                        tileWidth = RiffRedesignSearch.newReleaseTile,
+                        trailing = {
+                            SearchSeeAllChevron(
+                                sectionLabel = "New releases",
+                                onClick = {
+                                    dispatch(DesktopCommand.OpenSeeAll("New releases", "search", EXPLORE_NEW_RELEASES_BROWSE_ID, kind = "albums"))
+                                },
+                            )
+                        },
+                    ) { card, tileWidth ->
+                        CoverCard(
+                            title = card.title,
+                            subtitle = card.subtitle,
+                            width = tileWidth,
+                            round = card.kind == CatalogKind.Artist,
+                            onClick = { openSearchCard(card, dispatch, owner) },
+                            onPlay = if (card.videoId != null) {
+                                { dispatch(DesktopCommand.PlayTrack(card.song(owner))) }
+                            } else null,
+                        ) {
+                            Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 512))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (typingOverlayOpen) {
+            // 02-search.html .dim: full-window 45% black scrim under the elevated field and suggestions dropdown.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        val bleedLeft = RiffRedesignShell.contentLeft.toPx()
+                        val bleedRight = RiffRedesignShell.edge.toPx()
+                        drawRect(
+                            color = Color.Black.copy(alpha = RiffRedesignSearch.typingScrimAlpha),
+                            topLeft = Offset(-bleedLeft, RiffOpacity.transparent),
+                            size = Size(size.width + bleedLeft + bleedRight, size.height),
+                        )
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { dropdownDismissed = true },
+                    )
+                    .testTag("search_typing_scrim"),
+            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top = RiffRedesignShell.topRowMarginTop +
+                            RiffRedesignShell.topRowHeight +
+                            RiffRedesignSearch.fieldMarginTop,
+                    ),
+            ) {
                 SearchRedesignField(
                     query = state.query,
                     onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
-                    onSubmit = { if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it)) },
+                    onSubmit = {
+                        dropdownDismissed = true
+                        if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it))
+                    },
                     focus = searchFocus,
-                )
-                Spacer(Modifier.height(RiffRedesignSearch.pillsMarginTop))
-                SearchRedesignPills(
-                    kinds = SEARCH_KIND_PILLS,
-                    selectedKind = selectedKind,
-                    lyricsSelected = false,
-                    onSelectKind = { selectedKind = it },
-                    onSelectLyrics = { dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics)) },
-                )
-            }
-        }
-
-        if (hasFinds || hasRecent) {
-            item(key = "search-landing-recents") {
-                Spacer(Modifier.height(RiffRedesignShell.shelfGap))
-                SearchRecentsSplit(
-                    finds = finds,
-                    recentQueries = state.recent,
-                    owner = owner,
-                    dispatch = dispatch,
-                    onRemoveFind = { record ->
-                        finds = finds.filterNot { it.queryKey == record.queryKey }
-                        recents?.let { repo -> scope.launch(Dispatchers.IO) { runCatching { repo.remove(owner, record.queryKey) } } }
+                    modifier = Modifier.onGloballyPositioned { fieldBounds = it.boundsInWindow() },
+                    onFocusChanged = {
+                        fieldFocused = it
+                        if (it) dropdownDismissed = false
                     },
+                    onKey = ::handleSearchKey,
+                    showFakeCaret = !fieldFocused,
                 )
             }
-        }
-
-        if (moodTiles.isNotEmpty()) {
-            item(key = "search-landing-moods") {
-                Spacer(Modifier.height(RiffRedesignShell.shelfGap))
-                SearchMoodsGrid(moodTiles, dispatch)
-            }
-        }
-
-        if (state.newReleases.isNotEmpty()) {
-            item(key = "search-landing-releases") {
-                Spacer(Modifier.height(RiffRedesignShell.shelfGap))
-                CoverShelf(
-                    title = "New releases",
-                    items = state.newReleases,
-                    tileWidth = RiffRedesignSearch.newReleaseTile,
-                    trailing = {
-                        SearchSeeAllChevron(
-                            sectionLabel = "New releases",
-                            onClick = {
-                                dispatch(DesktopCommand.OpenSeeAll("New releases", "search", EXPLORE_NEW_RELEASES_BROWSE_ID, kind = "albums"))
-                            },
+            val anchor = fieldBounds
+            if (anchor != null) {
+                val density = LocalDensity.current
+                val gapPx = with(density) { RiffRedesignSearch.dropGapBelowField.roundToPx() }
+                val dropWidthDp = with(density) { anchor.width.toDp() }
+                val provider = remember(anchor, gapPx) {
+                    object : PopupPositionProvider {
+                        override fun calculatePosition(
+                            anchorBounds: IntRect,
+                            windowSize: IntSize,
+                            layoutDirection: LayoutDirection,
+                            popupContentSize: IntSize,
+                        ): IntOffset = IntOffset(
+                            x = anchor.left.toInt().coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+                            y = (anchor.bottom.toInt() + gapPx).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
                         )
-                    },
-                ) { card, tileWidth ->
-                    CoverCard(
-                        title = card.title,
-                        subtitle = card.subtitle,
-                        width = tileWidth,
-                        round = card.kind == CatalogKind.Artist,
-                        onClick = { openSearchCard(card, dispatch, owner) },
-                        onPlay = if (card.videoId != null) {
-                            { dispatch(DesktopCommand.PlayTrack(card.song(owner))) }
-                        } else null,
-                    ) {
-                        Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 512))
                     }
                 }
+                Popup(
+                    popupPositionProvider = provider,
+                    onDismissRequest = { dropdownDismissed = true },
+                    properties = PopupProperties(focusable = false),
+                ) {
+                    SearchSuggestionsDropPanel(
+                        query = state.query,
+                        queries = suggestionQueries,
+                        results = quickResults,
+                        selectedIndex = highlight,
+                        owner = owner,
+                        onSelectQuery = { picked ->
+                            dropdownDismissed = true
+                            dispatch(DesktopCommand.SetSearchQuery(picked))
+                            dispatch(DesktopCommand.SubmitSearch(picked))
+                        },
+                        onFillQuery = { picked ->
+                            dispatch(DesktopCommand.SetSearchQuery(picked))
+                        },
+                        onOpenResult = { card ->
+                            dropdownDismissed = true
+                            openSearchCard(card, dispatch, owner)
+                        },
+                        modifier = Modifier.width(dropWidthDp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Redesign v2 Search suggestions dropdown (`02-search.html .drop`):
+ * 960 dp wide grey pop-out glass, 28 corners, suggestion rows (48 high, untyped suffix bold, ↗ arrow to fill),
+ * hairline divider, and up to 3 quick results (64 high, 48 cover, artists round).
+ */
+@Composable
+internal fun SearchSuggestionsDropPanel(
+    query: String,
+    queries: List<String>,
+    results: List<ProviderHomeCard>,
+    selectedIndex: Int,
+    owner: String,
+    onSelectQuery: (String) -> Unit,
+    onFillQuery: (String) -> Unit,
+    onOpenResult: (ProviderHomeCard) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(RiffRedesignSearch.dropCorner)
+    Column(
+        modifier = modifier
+            .widthIn(max = RiffRedesignSearch.fieldMaxWidth)
+            .fillMaxWidth()
+            .riffGlass(
+                role = RiffGlassRole.Popup,
+                shape = shape,
+                tint = RiffRedesignSearch.dropSurface.copy(alpha = RiffRedesignSearch.dropBgAlpha),
+                readPage = true,
+            )
+            .border(
+                RiffRedesignShell.hairline,
+                RiffColors.white.copy(alpha = RiffRedesignSearch.dropRimAlpha),
+                shape,
+            )
+            .padding(vertical = RiffRedesignSearch.dropPadY)
+            .testTag("redesign_search_dropdown"),
+    ) {
+        queries.forEachIndexed { index, text ->
+            val selectedRow = index == selectedIndex
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(RiffRedesignSearch.dropRowHeight)
+                    .background(
+                        if (selectedRow) RiffColors.white.copy(alpha = RiffRedesignSearch.dropSelectedAlpha)
+                        else Color.Transparent,
+                    )
+                    .riffClickable(role = Role.Button, label = text) { onSelectQuery(text) }
+                    .padding(horizontal = RiffRedesignSearch.dropRowPadX),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.dropRowGap),
+            ) {
+                RiffIcon(
+                    icon = RiffIcons.Search,
+                    tint = RiffColors.muted,
+                    modifier = Modifier.size(RiffRedesignSearch.dropRowIcon),
+                )
+                RiffText(
+                    text = styledSuggestionCompletion(text, query),
+                    style = RiffRedesignSearch.dropSuggestionStyle,
+                    tracked = false,
+                    maxLines = 1,
+                    modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+                )
+                Box(
+                    Modifier
+                        .size(RiffRedesignSearch.dropRowIcon)
+                        .clip(CircleShape)
+                        .riffClickable(
+                            focusShape = CircleShape,
+                            role = Role.Button,
+                            label = "Put \"$text\" in the search box",
+                            hover = HoverKind.None,
+                        ) { onFillQuery(text) }
+                        .semantics { contentDescription = "Put \"$text\" in the search box" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RiffIcon(
+                        icon = RiffIcons.PutInSearch,
+                        tint = RiffColors.muted,
+                        modifier = Modifier
+                            .size(RiffRedesignSearch.dropRowIcon)
+                            .graphicsLayer { rotationZ = RiffRedesignSearch.dropArrowRotation },
+                    )
+                }
+            }
+        }
+        if (queries.isNotEmpty() && results.isNotEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = RiffRedesignSearch.dropDividerPadX,
+                        vertical = RiffRedesignSearch.dropDividerPadY,
+                    )
+                    .height(RiffRedesignShell.hairline)
+                    .background(RiffColors.white.copy(alpha = RiffRedesignSearch.dropDividerAlpha)),
+            )
+        }
+        results.forEachIndexed { offset, card ->
+            val rowIndex = queries.size + offset
+            val selectedRow = rowIndex == selectedIndex
+            val round = card.kind == CatalogKind.Artist
+            val coverShape = if (round) CircleShape else RoundedCornerShape(RiffRedesignSearch.dropQuickCoverCorner)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(RiffRedesignSearch.dropQuickRowHeight)
+                    .background(
+                        if (selectedRow) RiffColors.white.copy(alpha = RiffRedesignSearch.dropSelectedAlpha)
+                        else Color.Transparent,
+                    )
+                    .riffClickable(role = Role.Button, label = "Open ${card.title}") { onOpenResult(card) }
+                    .padding(horizontal = RiffRedesignSearch.dropRowPadX),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.dropQuickGap),
+            ) {
+                Box(
+                    Modifier
+                        .size(RiffRedesignSearch.dropQuickCover)
+                        .clip(coverShape)
+                        .background(RiffPageColour.slot),
+                ) {
+                    Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 128))
+                }
+                Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                    RiffText(
+                        text = card.title,
+                        style = RiffRedesignShell.rowTitleStyle,
+                        color = RiffColors.white,
+                        tracked = false,
+                        maxLines = 1,
+                    )
+                    RiffText(
+                        text = topResultLine(card),
+                        style = RiffRedesignShell.rowSubStyle,
+                        color = RiffColors.muted,
+                        tracked = false,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 02-search.html .drop .s span / b: typed prefix in 75% white regular, untyped completion in 100% white SemiBold. */
+internal fun styledSuggestionCompletion(text: String, typed: String): androidx.compose.ui.text.AnnotatedString {
+    val typedColor = RiffColors.white.copy(alpha = RiffRedesignSearch.dropTypedAlpha)
+    return buildAnnotatedString {
+        val start = if (typed.isBlank()) -1 else text.indexOf(typed, ignoreCase = true)
+        if (start < 0) {
+            withStyle(SpanStyle(color = RiffColors.white, fontWeight = FontWeight.SemiBold)) { append(text) }
+            return@buildAnnotatedString
+        }
+        if (start > 0) {
+            withStyle(SpanStyle(color = RiffColors.white, fontWeight = FontWeight.SemiBold)) {
+                append(text.substring(0, start))
+            }
+        }
+        withStyle(SpanStyle(color = typedColor, fontWeight = FontWeight.Normal)) {
+            append(text.substring(start, start + typed.length))
+        }
+        if (start + typed.length < text.length) {
+            withStyle(SpanStyle(color = RiffColors.white, fontWeight = FontWeight.SemiBold)) {
+                append(text.substring(start + typed.length))
             }
         }
     }
