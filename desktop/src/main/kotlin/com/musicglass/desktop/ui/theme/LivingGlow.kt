@@ -121,15 +121,15 @@ private fun Color.scaled(factor: Float) = Color(red * factor, green * factor, bl
  * text and the pink link colour. A combination that already passes is untouched.
  */
 /**
- * R4.5b owner fix (16 November, evening): the glow's drawing alphas. The phone's 0.74 / 0.42 / 0.62 / 0.58 / 0.36 are
- * the floor; the reference is stronger, so the top gradient starts at full and the radials sit near it.
+ * Redesign v2 (shell.css #ground::before): the dark glow's drawing alphas, aligned with the locked mockups
+ * (0.74 / 0.42 / 0.62 / 0.58 / 0.36).
  */
 internal object GlowAlpha {
-    const val top = 1f
-    const val middle = .9f
-    const val accent = 1f
-    const val right = .95f
-    const val veil = .75f
+    const val top = RiffRedesignShell.glowTopAlpha
+    const val middle = RiffRedesignShell.glowMiddleAlpha
+    const val accent = RiffRedesignShell.glowAccentAlpha
+    const val right = RiffRedesignShell.glowRightAlpha
+    const val veil = RiffRedesignShell.glowVeilAlpha
 }
 
 internal fun readableGlow(palette: AmbientPalette, alpha: Float): LivingGlow {

@@ -243,6 +243,7 @@ internal object RiffOpacity {
     const val popupVeil=.50f
     /** R4.4: fully drawn, for a face that clears as a control is pressed. */
     const val opaque=1f
+    const val transparent=0f
     /** R4.5: Back and Forward when there is nowhere to go (M15). */
     const val disabledIcon=.38f
 }

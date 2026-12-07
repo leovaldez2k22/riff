@@ -10,6 +10,82 @@ import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+
+/**
+ * Port of Android `PageColour` (`app/src/main/java/com/musicglass/personal/PageColour.kt`) for cover-driven,
+ * mood-tinted, and fixed-colour pages in the desktop redesign.
+ */
+internal object RiffPageColour {
+    /** Second lines on a coloured page: the faintest text allowed there. */
+    val dim = Color.White.copy(alpha = 0.86f)
+    /** Round buttons and raised rows on the colour. */
+    val button = Color.Black.copy(alpha = 0.20f)
+    /** Under a row that is picked up, over the page colour. */
+    val held = Color.Black.copy(alpha = 0.34f)
+    /** Over a glass bar, whose words stand on whatever passes under it. */
+    val bar = Color.Black.copy(alpha = 0.30f)
+    /** Where a cover is about to be. */
+    val slot = Color.White.copy(alpha = 0.08f)
+    /** Default minimum contrast ratio for second lines over a coloured page. */
+    const val CONTRAST = 4.5
+    /** Artist page: deeper colour so its rows and records stand out. */
+    const val DEEP = 8.4
+    /** Encore: lower half is words on the bare page. */
+    const val ENCORE = 6.0
+    /** Page colour transition duration in ms (RULES.md / PageColour.kt). */
+    const val EASE_MS = 500
+    /** Strongest RGB channel floor for dark covers so buttons still stand out. */
+    const val DARKEST = 0.2f
+    /** 01-home.html mood ground: 30% black fade to the bottom of the window. */
+    const val moodBottomShadeAlpha = 0.30f
+    /** 13-downloads.html fixed deep teal ground. */
+    val downloadsTeal = Color(0xFF0F2A2A)
+    /** 03-podcasts.html fixed dark floor. */
+    val podcastsFloor = Color(0xFF0C0C0F)
+}
+
+/** WCAG 2.1 sRGB contrast ratio (ported from Android `DesignTokens.kt`). */
+internal fun pageContrastRatio(foreground: Color, background: Color): Double {
+    fun channel(value: Float): Double = if (value <= 0.04045f) value / 12.92 else Math.pow((value + 0.055) / 1.055, 2.4)
+    fun luminance(color: Color): Double = 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
+    val a = luminance(foreground)
+    val b = luminance(background)
+    return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+}
+
+/**
+ * [cover]'s colour as a page under white text: darkened only where [RiffPageColour.dim] would not reach [contrast]
+ * (4.5:1 default, 8.4:1 Artist, 6.0:1 Encore). A black cover lifts to [RiffPageColour.DARKEST] so buttons stand out.
+ */
+internal fun pageTone(cover: Color, contrast: Double = RiffPageColour.CONTRAST): Color {
+    val base = cover.readableTone()
+    val maxChannel = maxOf(base.red, base.green, base.blue)
+    var tone = if (maxChannel >= RiffPageColour.DARKEST) {
+        base
+    } else {
+        lerp(base, Color.White, (RiffPageColour.DARKEST - maxChannel) / (1f - maxChannel))
+    }
+    var guard = 0
+    while (pageContrastRatio(RiffPageColour.dim.compositeOver(tone), tone) < contrast && guard < 120) {
+        tone = Color(tone.red * 0.95f, tone.green * 0.95f, tone.blue * 0.95f, 1f)
+        guard++
+    }
+    return tone
+}
+
+/** How much black a ground in [cover]'s own colours needs under white words, with [light] more white on it. */
+internal fun coverShade(cover: Color, light: Float = 0f): Color {
+    var shade = 0.10f
+    while (shade < 0.80f) {
+        val ground = Color.White.copy(alpha = light)
+            .compositeOver(Color.Black.copy(alpha = shade).compositeOver(cover.copy(alpha = 1f)))
+        if (pageContrastRatio(RiffPageColour.dim.compositeOver(ground), ground) >= RiffPageColour.CONTRAST) break
+        shade += 0.04f
+    }
+    return Color.Black.copy(alpha = shade)
+}
 
 /**
  * Recovery R4.8 (M9): the page colour the full player fills itself with. The phone's `readableArtworkTone` was 48 % of
