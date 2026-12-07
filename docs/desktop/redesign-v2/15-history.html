@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Riff for Windows redesign v2: History</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* History: today SelectionHistoryStage.kt (a bare list behind "Back to Encore"). Drawn on the phone's History
+   (LibraryHistoryScreens.kt): opened from Library's round History button (and Encore's up close); "n plays kept on this
+   PC only"; the YouTube Music / On this PC chips and Clear; the search; every play newest first, grouped by day, with
+   its time; Show older plays. What the wide window adds: a strip of the last 14 days (each day's time as a bar under
+   its top cover) that jumps to the day, and per row where the play came from. */
+.back { position: absolute; left: 38px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 6; }
+.back svg { width: 24px; height: 24px; }
+.sub { margin-top: 2px; font-size: 15px; color: var(--muted); display: flex; align-items: center; gap: 8px; font-feature-settings: "tnum"; }
+.sub svg { width: 16px; height: 16px; color: #5DCAA5; }
+.bar2 { display: flex; align-items: center; gap: 6px; margin-top: 22px; }
+.pill { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; background: var(--button); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.pill.on { background: var(--white); color: #000; box-shadow: none; }
+.find { margin-left: auto; width: 440px; height: 44px; border-radius: 22px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 18px; color: rgba(249,248,252,.6); font-size: 15px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22); }
+.find svg { width: 20px; height: 20px; }
+.find.on { color: var(--white); background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.34); }
+.find .caret { width: 2px; height: 20px; background: var(--pink); margin-left: -8px; }
+.find .x { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); }
+.clear { height: 40px; border-radius: 20px; padding: 0 16px; display: flex; align-items: center; font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 6px; }
+
+/* The last 14 days. */
+.days { display: flex; gap: 10px; margin-top: 24px; align-items: flex-end; }
+.day { flex: 1; border-radius: 18px; padding: 10px 10px 12px; text-align: center; position: relative; }
+.day.on { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.day .c { width: 56px; height: 56px; border-radius: 10px; margin: 0 auto; box-shadow: 0 8px 18px rgba(0,0,0,.35); }
+.day .c.none { background: rgba(255,255,255,.05) !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.day .tm { height: 60px; display: flex; align-items: flex-end; justify-content: center; margin-top: 10px; }
+.day .tm i { width: 22px; border-radius: 6px 6px 3px 3px; background: rgba(249,248,252,.28); }
+.day.on .tm i { background: var(--pink); }
+.day b { display: block; margin-top: 8px; font-size: 13px; font-weight: 700; }
+.day em { display: block; font-style: normal; font-size: 12px; color: rgba(249,248,252,.6); font-feature-settings: "tnum"; }
+.day.on b { color: var(--pink); }
+
+.dh { display: flex; align-items: baseline; gap: 12px; margin-top: 28px; height: 40px; border-bottom: 1px solid rgba(255,255,255,.1); }
+.dh h3 { font-size: 22px; font-weight: 700; letter-spacing: -.5px; }
+.dh span { font-size: 14px; color: var(--muted); font-feature-settings: "tnum"; }
+.dh .pa { margin-left: auto; align-self: center; font-size: 14px; font-weight: 600; color: rgba(249,248,252,.75); display: inline-flex; align-items: center; gap: 6px; }
+.dh .pa svg { width: 18px; height: 18px; }
+.hr { height: 60px; display: flex; align-items: center; gap: 16px; padding: 0 12px; border-radius: 12px; position: relative; }
+.hr + .hr::before { content: ""; position: absolute; left: 160px; right: 12px; top: 0; height: 1px; background: rgba(255,255,255,.06); }
+.hr.hover { background: rgba(255,255,255,.06); } .hr.hover::before, .hr.hover + .hr::before { display: none; }
+.hr .tm { width: 64px; font-size: 14px; color: rgba(249,248,252,.6); font-feature-settings: "tnum"; flex: none; }
+.hr .c { width: 44px; height: 44px; border-radius: 6px; flex: none; position: relative; overflow: hidden; }
+.hr .c .pb { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; }
+.hr .c .pb svg { width: 20px; height: 20px; }
+.hr .c.round { border-radius: 50%; }
+.hr .t { width: 480px; min-width: 0; }
+.hr b { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; white-space: nowrap; }
+.hr b small { font-size: 12px; font-weight: 700; color: var(--muted); background: rgba(255,255,255,.08); border-radius: 6px; padding: 2px 6px; }
+.hr em { display: block; font-style: normal; font-size: 12.5px; color: rgba(249,248,252,.64); white-space: nowrap; }
+.hr .from { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: rgba(249,248,252,.66); white-space: nowrap; }
+.hr .from svg { width: 16px; height: 16px; color: rgba(249,248,252,.5); flex: none; }
+.hr .len { width: 60px; text-align: right; font-size: 13.5px; color: rgba(249,248,252,.6); font-feature-settings: "tnum"; }
+.hr .mb { width: 40px; height: 40px; display: grid; place-items: center; color: rgba(249,248,252,.6); }
+.hr .mb svg { width: 22px; height: 22px; }
+mark { background: none; color: inherit; text-decoration: underline; text-decoration-color: var(--pink); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.hits { margin-top: 22px; font-size: 14px; color: var(--muted); }
+.older { margin: 22px auto 0; width: 220px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.26); }
+.note { margin-top: 18px; border-radius: 18px; padding: 14px 18px; background: rgba(255,255,255,.06); font-size: 14px; color: rgba(249,248,252,.78); display: flex; align-items: center; gap: 12px; }
+.note svg { width: 20px; height: 20px; color: #5DCAA5; flex: none; }
+
+/* The phone's frosted Clear dialog. */
+.dimmer { position: absolute; inset: 0; z-index: 7; background: rgba(0,0,0,.45); }
+.dialog { position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%,-55%); width: 520px; border-radius: 32px; padding: 30px 30px 18px; background: rgba(48,50,58,.82); backdrop-filter: blur(32px) saturate(1.6); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 30px 80px rgba(0,0,0,.55); }
+.dialog h2 { font-size: 24px; font-weight: 700; letter-spacing: -.5px; }
+.dialog p { margin-top: 10px; font-size: 15.5px; line-height: 1.55; color: rgba(249,248,252,.78); }
+.dialog .opts { margin-top: 18px; display: flex; flex-direction: column; gap: 4px; }
+.dialog .opts div { height: 44px; border-radius: 14px; display: flex; align-items: center; gap: 12px; padding: 0 12px; font-size: 15px; }
+.dialog .opts div.on { background: rgba(255,255,255,.08); }
+.dialog .opts .rd { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255,255,255,.4); }
+.dialog .opts div.on .rd { box-shadow: inset 0 0 0 5px var(--pink); }
+.dialog .btns { margin-top: 18px; display: flex; justify-content: flex-end; gap: 6px; }
+.dialog .btns div { height: 44px; border-radius: 22px; padding: 0 20px; display: flex; align-items: center; font-size: 15px; font-weight: 700; }
+.dialog .btns .go { color: var(--pink); }
+</style></head>
+<body>
+<div id="ground"></div>
+<div id="page"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "list";
+document.body.classList.add("st-" + state);
+const sv = (p, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I = {
+  back: sv('<path d="m15 5-7 7 7 7"/>', 2.4),
+  vmore: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>',
+  lock: sv('<rect x="5" y="10.5" width="14" height="9.5" rx="2.4"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>'),
+  radio: sv('<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4"/>'),
+  album: sv('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.4"/>'),
+  list: sv('<path d="M4 6h12M4 12h12M4 18h8"/>'),
+  search: sv('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/>'),
+  mix: sv('<path d="M4 8c4 0 6 8 10 8h6M4 16c4 0 6-8 10-8h6"/>'),
+  pc: sv('<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>'),
+  pod: sv('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+  phone: sv('<rect x="7" y="3" width="10" height="18" rx="2.4"/><path d="M11 17.5h2"/>')
+};
+const pc = state === "pc";
+const days = pc
+  ? [["Mon 7","22 m",10,30],["Sun 6","1 h 05",50,12],["Sat 5","",0],["Fri 4","8 m",5,8],["Thu 3","40 m",30,230],["Wed 2","",0],["Tue 1","15 m",12,17],["Mon 30","",0],["Sun 29","34 m",26,20],["Sat 28","",0],["Fri 27","1 h 30",72,224],["Thu 26","12 m",9,62],["Wed 25","",0],["Tue 24","5 m",4,44]]
+  : [["Mon 7","2 h 10",86,20],["Sun 6","3 h 32",100,210],["Sat 5","1 h 48",72,44],["Fri 4","54 m",38,8],["Thu 3","2 h 04",82,213],["Wed 2","1 h 12",50,62],["Tue 1","38 m",28,25],["Mon 30","1 h 26",60,17],["Sun 29","2 h 50",96,224],["Sat 28","1 h 05",46,33],["Fri 27","24 m",18,71],["Thu 26","1 h 40",68,12],["Wed 25","46 m",34,230],["Tue 24","1 h 18",56,8]];
+const strip = `<div class="days">${days.map(([d,t,h,a],i)=>`<div class="day${i===0?" on":""}"><div class="c${a?"":" none"}" ${a?`data-art="${a}"`:""}></div>
+  <div class="tm"><i style="height:${Math.max(h*.6,3)}px;${h?"":"background:rgba(255,255,255,.08)"}"></i></div><b>${i===0?"Today":d}</b><em>${t||"—"}</em></div>`).join("")}</div>`;
+
+// [time, title, artist, art, from-icon, from, len, times]
+const today = [
+  ["14:32","Glass Harbour","Nova Ferreira",20,"album","Album · Coastline","3:48"],
+  ["14:28","Lanterns Out","Nova Ferreira",20,"album","Album · Coastline","3:33"],
+  ["14:10","Run the Static","Kito Mae",211,"radio","Radio · Kito Mae","3:41",3],
+  ["13:55","Neon on Wet Glass","Juno Vale",44,"list","Playlist · Late Night Drive","3:22"],
+  ["13:51","Overpass Lights","Kaito Mendes",8,"mix","Automix · Late Night Drive","4:05"],
+  ["11:02","Fever Garden","Rue Akari",212,"search","Search","3:05"]];
+const sunday = [
+  ["23:40","Lantern Season","Mina Sol",210,"radio","Radio · Lantern Season","4:12"],
+  ["23:36","Velvet Engine","Dax Okoro",215,"radio","Radio · Lantern Season","3:58"],
+  ["23:31","Second Sun","Teo Varga",217,"phone","Moved from your phone","3:29"]];
+const pcToday = [
+  ["09:40","After the Ferry","Kaito Mendes",8,"pc","D:\\Music · Blue Hour Tapes","4:12"],
+  ["09:36","Breakwater Hymn","Nova Ferreira",20,"pc","D:\\Music · Coastline","5:02"],
+  ["09:30","Copper Mile","Dax Okoro",230,"pc","E:\\FLAC Rips · Copper Mile","6:20",2]];
+const hl = (s, q) => q ? s.replace(new RegExp(`(${q})`,"i"), "<mark>$1</mark>") : s;
+const row = ([tm,t,a,art,fi,f,len,x], hov, q) => `<div class="hr${hov?" hover":""}"><span class="tm">${tm}</span><div class="c" data-art="${art}">${hov?`<div class="pb">${ICON.play}</div>`:""}</div>
+  <div class="t"><b><span>${hl(t,q)}</span>${x?`<small>×${x}</small>`:""}</b><em>${hl(a,q)}</em></div><div class="from">${I[fi]}<span>${hl(f,q)}</span></div><span class="len">${len}</span><div class="mb">${I.vmore}</div></div>`;
+const playDay = `<div class="pa">${ICON.play}Play this day</div>`;
+
+const search = state === "search";
+let html = `<div class="top"><div style="flex:1"><div class="title">History</div>
+  <div class="sub">${I.lock}${pc ? "84 plays of songs on this PC, kept on this PC only" : "2,418 plays kept on this PC only · never sent anywhere"}</div></div><div class="avatar">L</div></div>
+  <div class="bar2"><div class="pill${pc?"":" on"}">YouTube Music</div><div class="pill${pc?" on":""}">On this PC</div>
+  <div class="find${search?" on":""}">${I.search}${search?`<span>lantern</span><span class="caret"></span><div class="x">${ICON.close}</div>`:"Search your history"}</div><div class="clear">Clear</div></div>`;
+if (search) {
+  html += `<div class="hits">4 plays match “lantern”</div>
+    <div class="dh"><h3>Today</h3><span>Monday 7 December</span></div>${row(today[1],0,"lantern")}
+    <div class="dh"><h3>Yesterday</h3><span>Sunday 6 December</span></div>${row(sunday[0],1,"lantern")}${row(sunday[1],0,"lantern")}
+    <div class="dh"><h3>Thursday</h3><span>3 December</span></div>${row(["21:12","Paper Lanterns","Mina Sol",210,"album","Album · Paper Lanterns","3:57"],0,"lantern")}`;
+} else if (pc) {
+  html += strip + `<div class="dh"><h3>Today</h3><span>Monday 7 December · 4 plays · 22 m</span>${playDay}</div>${pcToday.map(r=>row(r)).join("")}
+    <div class="dh"><h3>Yesterday</h3><span>Sunday 6 December · 14 plays · 1 h 05 m</span>${playDay}</div>${row(["22:18","Static Bloom","Halden",17,"pc","D:\\Music · Static Bloom","4:18"])}${row(["22:14","Low Tide Letters","Wren Halloway",12,"pc","D:\\Music · Low Tide Radio","4:41"])}`;
+} else {
+  html += strip + `<div class="dh"><h3>Today</h3><span>Monday 7 December · 38 plays · 2 h 10 m</span>${playDay}</div>${today.map((r,i)=>row(r, state==="list"&&i===2)).join("")}
+    <div class="dh"><h3>Yesterday</h3><span>Sunday 6 December · 61 plays · 3 h 32 m</span>${playDay}</div>${sunday.map(r=>row(r)).join("")}
+    <div class="older">Show older plays</div><div style="height:160px"></div>`;
+}
+document.getElementById("page").innerHTML = html;
+document.body.insertAdjacentHTML("beforeend", `<div class="back glass">${I.back}</div>`);
+if (state === "clear") document.body.insertAdjacentHTML("beforeend", `<div class="dimmer"></div><div class="dialog"><h2>Clear YouTube Music history?</h2>
+  <p>This removes the plays Riff kept for this account on this PC. Encore's numbers start again from what is left. Your history on YouTube itself is not touched, and plays of songs on this PC stay.</p>
+  <div class="opts"><div><span class="rd"></span>The last hour</div><div><span class="rd"></span>Today</div><div><span class="rd"></span>The last 7 days</div><div class="on"><span class="rd"></span>All 2,418 plays</div></div>
+  <div class="btns"><div>Cancel</div><div class="go">Clear</div></div></div>`);
+shell("library");
+paint(document);
+</script>
+</body></html>

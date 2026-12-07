@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Riff for Windows: Album page</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* An album, from the phone's ImmersiveCollection.kt (ImmersiveCollectionDetail), CollectionTools.kt and RecordDetails.kt:
+   the cover large, fading into the page in the cover's own colour, title and artist over it, Shuffle / Play / Save,
+   Download all songs, the description with More, a search and a sort, then the numbered songs. */
+:root { --tone: #3a2610; }
+body { background: var(--tone); }
+#tone { position: absolute; inset: 0; background: var(--tone); }
+
+/* The cover stands on the left, the window's full height, and fades into the tone on its right and bottom. */
+.cover { position: fixed; left: 0; top: 0; width: 900px; height: 1080px; z-index: 1; }
+.cover .pic { position: absolute; inset: 0; }
+.cover .shade { position: absolute; inset: 0;
+  background: linear-gradient(to right, transparent 55%, var(--tone) 97%),
+              linear-gradient(to bottom, rgba(0,0,0,.18) 0%, transparent 30%, transparent 46%, var(--tone) 100%); }
+.cover .titles { position: absolute; left: 140px; right: 60px; bottom: 210px; text-align: center; }
+.cover h1 { font-size: 56px; font-weight: 700; letter-spacing: -1.6px; line-height: 1.05; }
+.cover .artist { margin-top: 10px; font-size: 26px; font-weight: 500; color: rgba(249,248,252,.82); }
+.cover .line { margin-top: 10px; font-size: 16px; color: rgba(249,248,252,.76); font-feature-settings: "tnum"; }
+.cover .actions { position: absolute; left: 140px; right: 60px; bottom: 120px; display: flex; justify-content: center; align-items: center; gap: 14px; }
+.round { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.14); display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.round svg { width: 24px; height: 24px; }
+.playbtn { width: 300px; height: 60px; border-radius: 30px; background: var(--white); color: var(--tone); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 22px; font-weight: 700; }
+.playbtn svg { width: 26px; height: 26px; }
+.back { position: absolute; left: 38px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3; }
+.back svg { width: 24px; height: 24px; }
+.cmore { position: absolute; left: 812px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3; }
+.cmore svg { width: 24px; height: 24px; }
+
+/* The songs, on the right. */
+.side { position: absolute; left: 940px; right: 40px; top: 0; z-index: 2; }
+.about { margin-top: 44px; font-size: 16px; line-height: 1.5; color: rgba(249,248,252,.78); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.moreLink { margin-top: 6px; font-size: 15px; font-weight: 600; }
+.dl { margin-top: 22px; height: 44px; border-radius: 22px; display: inline-flex; align-items: center; gap: 8px; padding: 0 20px 0 16px; font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.34); }
+.dl svg { width: 20px; height: 20px; }
+.tools { display: flex; align-items: center; gap: 12px; margin-top: 26px; margin-bottom: 10px; }
+.find { flex: 1; height: 48px; border-radius: 24px; display: flex; align-items: center; gap: 10px; padding: 0 18px; color: rgba(249,248,252,.6); font-size: 15px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22); }
+.find svg { width: 20px; height: 20px; }
+.sort { height: 36px; border-radius: 10px; background: rgba(255,255,255,.14); display: inline-flex; align-items: center; gap: 6px; padding: 0 14px 0 10px; font-size: 13px; font-weight: 600; }
+.sort svg { width: 16px; height: 16px; }
+.tr { height: 58px; display: flex; align-items: center; border-top: 1px solid rgba(255,255,255,.1); padding: 0 4px; border-radius: 0; position: relative; }
+.tr .mk { width: 22px; color: rgba(249,248,252,.7); font-size: 15px; }
+.tr .no { width: 40px; color: rgba(249,248,252,.65); font-size: 18px; font-feature-settings: "tnum"; }
+.tr .t { flex: 1; min-width: 0; }
+.tr b { display: block; font-size: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr em { display: block; font-style: normal; font-size: 13px; color: rgba(249,248,252,.64); font-feature-settings: "tnum"; }
+.tr .len { font-size: 13px; color: rgba(249,248,252,.64); font-feature-settings: "tnum"; margin: 0 8px 0 16px; }
+.tr .mb { width: 40px; height: 40px; display: grid; place-items: center; color: rgba(249,248,252,.6); }
+.tr .mb svg { width: 22px; height: 22px; }
+.tr.now { background: rgba(255,255,255,.08); border-radius: 12px; border-top-color: transparent; }
+.tr.now + .tr { border-top-color: transparent; }
+.tr.now b { color: var(--pink); font-weight: 600; }
+.tr.hover { background: rgba(255,255,255,.05); border-radius: 12px; }
+.tr .eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
+.tr .eq i { width: 3px; border-radius: 2px; background: var(--pink); }
+.foot { margin-top: 18px; font-size: 13px; color: rgba(249,248,252,.6); line-height: 1.6; }
+
+.shelfhead { display: flex; align-items: center; justify-content: space-between; margin-top: 34px; height: 48px; margin-bottom: 8px; }
+.shelfhead h3 { font-size: 24px; font-weight: 700; letter-spacing: -.6px; }
+.shelfhead span { font-size: 15px; font-weight: 600; color: rgba(249,248,252,.7); }
+
+/* The phone's song menu: grey pop-out glass, 28 corners. */
+.menu { position: absolute; z-index: 8; width: 300px; border-radius: 28px; padding: 10px 0; background: rgba(48,50,58,.72); backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 60px rgba(0,0,0,.5); }
+.menu div { height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 22px; font-size: 15px; }
+.menu div svg { width: 20px; height: 20px; color: rgba(249,248,252,.8); }
+.menu hr { border: 0; height: 1px; background: rgba(255,255,255,.1); margin: 6px 0; }
+.dimmer { position: absolute; inset: 0; z-index: 7; background: rgba(0,0,0,.18); }
+.fade-bottom { z-index: 3; }
+</style></head>
+<body>
+<div id="tone"></div>
+<div class="cover"><div class="pic" data-art="20"></div><div class="shade"></div>
+  <div class="titles"><h1>Coastline</h1><div class="artist">Nova Ferreira</div><div class="line">Album · 2025</div><div class="line" style="margin-top:4px">11 songs · 42 min</div></div>
+  <div class="actions" id="actions"></div>
+</div>
+<div class="back glass" id="back"></div>
+<div class="cmore glass" id="cmore"></div>
+<div class="side" id="side"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "top";
+document.body.classList.add("st-" + state);
+const I = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>',
+  vmore: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>',
+  sort: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>',
+  addpl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h12M4 11h12M4 16h7M17 14v6M14 17h6"/></svg>',
+  queue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h16M4 16h9"/><path d="m16 14 4 2.5-4 2.5z" fill="currentColor"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/></svg>',
+  encore: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="12" width="3.4" height="8" rx="1.2"/><rect x="10.3" y="6" width="3.4" height="14" rx="1.2"/><rect x="16.6" y="9" width="3.4" height="11" rx="1.2"/></svg>',
+  artist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg>',
+  radio: ICON.radio
+};
+document.getElementById("back").innerHTML = I.back;
+document.getElementById("cmore").innerHTML = I.vmore;
+document.getElementById("actions").innerHTML = `<div class="round" title="Shuffle album">${ICON.shuffle}</div><div class="playbtn">${ICON.play}Play</div><div class="round" title="Save album">${I.plus}</div>`;
+
+const songs = [["Tidewater","1.2M plays","3:41",0,1],["Glass Harbour","3.4M plays","3:48",1,1],["Salt in the Lamp","604K plays","4:02"],["Breakwater Hymn","412K plays","3:15"],["Northern Ferry","288K plays","4:27"],["Lanterns Out","1.9M plays","3:33",0,1],["Paper Gulls","196K plays","2:58"],["Driftwood Choir","240K plays","4:11"],["Undertow (Interlude)","98K plays","1:24"],["The Long Pier","530K plays","5:06"],["Coastline","2.1M plays","4:39"]];
+const row = ([t,p,l,now,liked], i, extra = "") => `<div class="tr${now?" now":""}${extra}"><span class="mk">${now?"":liked?"★":""}</span><span class="no">${now?`<span class="eq"><i style="height:9px"></i><i style="height:14px"></i><i style="height:6px"></i></span>`:i+1}</span><div class="t"><b>${t}</b><em>${p}</em></div><span class="len">${l}</span><div class="mb">${I.vmore}</div></div>`;
+const side = document.getElementById("side");
+const head0 = `
+  <div class="about">Recorded over one winter in a harbour town's old net loft, Coastline is Nova Ferreira's third album: eleven songs about leaving and the people who keep the lights on for you, built from tape loops, upright piano and a choir of friends.</div>
+  <div class="moreLink">More</div>
+  <div class="dl">${I.down}Download all songs</div>
+  <div class="tools"><div class="find">${ICON.search}Search this album</div><div class="sort">${I.sort}Album order</div></div>`;
+if (state === "scroll") {
+  side.style.top = "-600px";
+  side.innerHTML = head0 + songs.map((s,i) => row(s,i)).join("") + `
+    <div class="foot">14 March 2025<br>11 songs, 42 minutes · ℗ 2025 Harbourlight Records</div>
+    <div class="shelfhead"><h3>More by Nova Ferreira</h3><span>See all</span></div>
+    ${cards([["Low Lights","Album · 2023"],["Ferry Songs","EP · 2022"],["Winter Signal","Single · 2024"],["First Tide","Album · 2021"]], 31, 200, 200)}
+    <div class="shelfhead"><h3>Other versions</h3></div>
+    ${cards([["Coastline (Deluxe)","Album · 2025"],["Coastline (Live at the Loft)","Album · 2025"]], 20, 200, 200)}
+    <div style="height:140px"></div>`;
+} else {
+  side.innerHTML = head0 + songs.map((s,i) => row(s,i, state === "menu" && i === 4 ? " hover" : "")).join("");
+}
+if (state === "menu") {
+  document.body.insertAdjacentHTML("beforeend", `<div class="dimmer"></div><div class="menu" style="left:1560px;top:${(() => 0)()}px" id="menu">
+    <div>${I.down}Download song</div><div>${I.addpl}Add to playlist</div><div>${I.queue}Add to queue</div><div>${I.radio}Start radio</div>
+    <hr><div>${I.artist}Go to artist</div><div>${I.phone}Send to phone</div><div>${I.encore}History in Encore</div></div>`);
+}
+shell("library", { art: 20, title: "Glass Harbour", artist: "Nova Ferreira", album: "Coastline" });
+paint(document);
+if (state === "menu") {
+  const r = document.querySelectorAll(".tr")[4].getBoundingClientRect();
+  const m = document.getElementById("menu"); m.style.top = (r.bottom - 6) + "px";
+  const mb = document.querySelectorAll(".tr")[4].querySelector(".mb").getBoundingClientRect(); m.style.left = (mb.right - 300) + "px";
+}
+</script>
+</body></html>

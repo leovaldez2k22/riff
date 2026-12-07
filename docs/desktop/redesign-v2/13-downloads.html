@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Riff for Windows redesign v2: Downloads</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* Downloads, redrawn (owner 7 Dec: the current layout need not stay). It is a collection of the user's own, so it takes
+   the locked album / playlist page: a picture on the left fading into the page's colour, the titles and the phone's
+   Shuffle / Play under it, the list on the right. What is Downloads' own:
+   - the picture is a 3×3 of downloaded covers in an offline teal, with the drive under the titles (folder, free room);
+   - on the right, a glass "Arriving" card holds whatever is still downloading (ring on the cover, the phone's status
+     words, Pause all) and folds away when nothing is;
+   - YouTube Music's download kinds as pills: Songs, Albums, Playlists, Episodes;
+   - songs as the playlist page lists them, with Size and Downloaded; albums and playlists as covers with how much of
+     them is here. */
+:root { --tone: #0f2a2a; --mint: #5DCAA5; --coral: #F0997B; }
+body { background: var(--tone); }
+#tone { position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 85% 0%, rgba(93,202,165,.12), transparent 70%), var(--tone); }
+.cover { position: fixed; left: 0; top: 0; width: 900px; height: 1080px; z-index: 1; }
+.cover .pic { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3,1fr); grid-template-rows: repeat(3,1fr); }
+.cover .pic div { filter: saturate(.9); }
+.cover .shade { position: absolute; inset: 0;
+  background: linear-gradient(to right, transparent 50%, var(--tone) 97%),
+              linear-gradient(to bottom, rgba(0,0,0,.2) 0%, transparent 26%, rgba(15,42,42,.55) 48%, var(--tone) 78%); }
+.cover .titles { position: absolute; left: 140px; right: 60px; bottom: 250px; text-align: center; }
+.cover .badge { width: 72px; height: 72px; border-radius: 50%; margin: 0 auto 18px; display: grid; place-items: center; background: rgba(93,202,165,.22); color: var(--mint); backdrop-filter: blur(16px); box-shadow: inset 0 0 0 1px rgba(93,202,165,.4); }
+.cover .badge svg { width: 34px; height: 34px; }
+.cover h1 { font-size: 56px; font-weight: 700; letter-spacing: -1.6px; line-height: 1.05; }
+.cover .artist { margin-top: 10px; font-size: 22px; font-weight: 500; color: rgba(249,248,252,.82); }
+.cover .line { margin-top: 8px; font-size: 16px; color: rgba(249,248,252,.76); font-feature-settings: "tnum"; }
+.cover .actions { position: absolute; left: 140px; right: 60px; bottom: 160px; display: flex; justify-content: center; align-items: center; gap: 14px; }
+.round { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.14); display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.round svg { width: 24px; height: 24px; }
+.playbtn { width: 300px; height: 60px; border-radius: 30px; background: var(--white); color: var(--tone); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 22px; font-weight: 700; }
+.playbtn svg { width: 26px; height: 26px; }
+.drive { position: absolute; left: 140px; right: 60px; bottom: 116px; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 14px; color: rgba(249,248,252,.7); font-feature-settings: "tnum"; }
+.drive b { color: var(--white); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.drive svg { width: 16px; height: 16px; }
+.drive .meter { width: 90px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.16); overflow: hidden; }
+.drive .meter i { display: block; width: 28%; height: 100%; background: var(--mint); }
+.drive .ch { color: var(--white); font-weight: 600; text-decoration: underline; text-decoration-color: rgba(255,255,255,.35); text-underline-offset: 3px; }
+.back { position: absolute; left: 38px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3; }
+.back svg, .cmore svg { width: 24px; height: 24px; }
+.cmore { position: absolute; left: 812px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3; }
+.fade-bottom { z-index: 3; }
+
+.side { position: absolute; left: 940px; right: 40px; top: 0; height: 1080px; overflow: hidden; z-index: 2; }
+/* Arriving: what is still on its way. */
+.arr { margin-top: 44px; border-radius: 28px; padding: 18px 18px 10px; background: rgba(255,255,255,.06); backdrop-filter: blur(24px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.arr .ah { display: flex; align-items: center; gap: 12px; padding: 0 6px 8px; }
+.arr .ah h3 { font-size: 20px; font-weight: 700; letter-spacing: -.4px; }
+.arr .ah span { font-size: 14px; color: var(--muted); font-feature-settings: "tnum"; }
+.arr .ah .pa { margin-left: auto; height: 38px; border-radius: 19px; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px 0 12px; font-size: 14px; font-weight: 600; background: rgba(255,255,255,.1); }
+.arr .ah .pa svg { width: 18px; height: 18px; }
+.ar { height: 60px; display: flex; align-items: center; gap: 14px; padding: 0 6px; border-top: 1px solid rgba(255,255,255,.07); }
+.ar .rc { position: relative; width: 48px; height: 48px; flex: none; }
+.ar .rc .c { position: absolute; inset: 5px; border-radius: 50%; }
+.ar .rc svg.ring { position: absolute; inset: 0; transform: rotate(-90deg); }
+.ar .t { flex: 1; min-width: 0; }
+.ar b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ar em { display: block; font-style: normal; font-size: 12.5px; color: rgba(249,248,252,.64); white-space: nowrap; }
+.ar .w { width: 210px; text-align: right; font-size: 13px; font-weight: 600; color: var(--pink); font-feature-settings: "tnum"; }
+.ar .w small { display: block; font-weight: 400; color: rgba(249,248,252,.58); font-size: 12px; }
+.ar .w.p { color: var(--white); } .ar .w.e { color: var(--coral); }
+.ib { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: rgba(249,248,252,.75); flex: none; }
+.ib svg { width: 20px; height: 20px; }
+.ib.e { color: var(--coral); }
+
+.kinds { display: flex; gap: 6px; margin-top: 26px; }
+.pill { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; background: rgba(0,0,0,.2); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.pill small { font-size: 13px; color: var(--muted); }
+.pill.on { background: var(--white); color: #000; box-shadow: none; } .pill.on small { color: rgba(0,0,0,.55); }
+.tools { display: flex; align-items: center; gap: 12px; margin-top: 16px; margin-bottom: 8px; }
+.find { flex: 1; height: 48px; border-radius: 24px; display: flex; align-items: center; gap: 10px; padding: 0 18px; color: rgba(249,248,252,.6); font-size: 15px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22); }
+.find svg { width: 20px; height: 20px; }
+.sort { height: 36px; border-radius: 10px; background: rgba(255,255,255,.14); display: inline-flex; align-items: center; gap: 6px; padding: 0 14px 0 10px; font-size: 13px; font-weight: 600; }
+.sort svg { width: 16px; height: 16px; }
+.cols { display: flex; align-items: center; height: 30px; font-size: 12px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: rgba(249,248,252,.5); padding: 0 4px; gap: 14px; }
+.cols .t { width: 330px; margin-left: 62px; } .cols .al { flex: 1; } .cols .sz { width: 80px; } .cols .dt { width: 100px; } .cols .mb { width: 40px; }
+.pr { height: 64px; display: flex; align-items: center; gap: 14px; border-top: 1px solid rgba(255,255,255,.1); padding: 0 4px; }
+.pr .c { width: 48px; height: 48px; border-radius: 6px; flex: none; position: relative; overflow: hidden; }
+.pr .t { width: 330px; min-width: 0; }
+.pr b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr em { display: flex; align-items: center; gap: 6px; font-style: normal; font-size: 12.5px; color: rgba(249,248,252,.64); white-space: nowrap; }
+.pr .ok { width: 13px; height: 13px; border-radius: 50%; background: var(--mint); display: grid; place-items: center; flex: none; }
+.pr .ok svg { width: 9px; height: 9px; color: #062a1f; }
+.pr .al { flex: 1; min-width: 0; font-size: 13px; color: rgba(249,248,252,.64); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr .sz { width: 80px; font-size: 13px; color: rgba(249,248,252,.64); font-feature-settings: "tnum"; }
+.pr .dt { width: 100px; font-size: 13px; color: rgba(249,248,252,.64); }
+.pr .mb { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: rgba(249,248,252,.6); }
+.pr .mb svg { width: 22px; height: 22px; }
+.pr .mb.on { background: rgba(255,255,255,.12); }
+.pr.now { background: rgba(255,255,255,.08); border-radius: 12px; border-top-color: transparent; }
+.pr.now + .pr { border-top-color: transparent; }
+.pr.now b { color: var(--pink); font-weight: 600; }
+.pr .bars { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding-bottom: 14px; }
+.pr .bars i { width: 3px; border-radius: 2px; background: var(--pink); }
+
+/* Albums and playlists: covers with how much of each is here. */
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 30px 28px; margin-top: 18px; }
+.alb .c { width: 100%; aspect-ratio: 1; border-radius: 12px; position: relative; overflow: hidden; }
+.alb .c .tag { position: absolute; left: 10px; bottom: 12px; height: 26px; border-radius: 13px; padding: 0 10px 0 6px; display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; background: rgba(0,0,0,.55); backdrop-filter: blur(10px); }
+.alb .c .tag .ok { width: 14px; height: 14px; border-radius: 50%; background: var(--mint); display: grid; place-items: center; }
+.alb .c .tag .ok svg { width: 10px; height: 10px; color: #062a1f; }
+.alb .c .tag.part { color: var(--pink); padding-left: 10px; }
+.alb .c .prog { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.2); }
+.alb .c .prog i { display: block; height: 100%; background: var(--pink); }
+.alb b { display: block; margin-top: 10px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alb em { display: block; font-style: normal; font-size: 13px; color: rgba(249,248,252,.64); margin-top: 2px; }
+.sh { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; }
+.sh h3 { font-size: 22px; font-weight: 700; letter-spacing: -.5px; }
+
+/* Nothing downloaded. */
+.emptyside { margin-top: 300px; width: 640px; }
+.emptyside h2 { font-size: 30px; font-weight: 700; letter-spacing: -.8px; }
+.emptyside p { margin-top: 8px; font-size: 17px; line-height: 1.5; color: rgba(249,248,252,.74); }
+.emptyside .go { margin-top: 22px; height: 48px; border-radius: 24px; display: inline-flex; align-items: center; padding: 0 24px; font-size: 16px; font-weight: 700; background: var(--white); color: #000; }
+.emptyside .how { margin-top: 30px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+.emptyside .how div { border-radius: 20px; padding: 16px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); font-size: 13px; line-height: 1.45; color: rgba(249,248,252,.7); }
+.emptyside .how svg { width: 22px; height: 22px; color: var(--mint); display: block; margin-bottom: 10px; }
+.emptyside .how b { display: block; color: var(--white); font-size: 15px; margin-bottom: 3px; }
+.ghost { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3,1fr); grid-template-rows: repeat(3,1fr); }
+.ghost div { background: rgba(255,255,255,.02); }
+
+.menu { position: absolute; z-index: 8; width: 290px; border-radius: 28px; padding: 10px 0; background: rgba(48,50,58,.72); backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 60px rgba(0,0,0,.5); }
+.menu div { height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 22px; font-size: 15px; }
+.menu div svg { width: 20px; height: 20px; color: rgba(249,248,252,.8); }
+.menu div.danger, .menu div.danger svg { color: #FF7A8A; }
+.menu hr { border: 0; height: 1px; background: rgba(255,255,255,.1); margin: 6px 0; }
+.dimmer { position: absolute; inset: 0; z-index: 7; background: rgba(0,0,0,.18); }
+.toast { position: absolute; z-index: 9; left: 1410px; transform: translateX(-50%); bottom: 124px; height: 52px; border-radius: 26px; display: flex; align-items: center; gap: 18px; padding: 0 10px 0 22px; font-size: 15px; background: rgba(48,50,58,.85); backdrop-filter: blur(24px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 16px 40px rgba(0,0,0,.45); }
+.toast .u { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; font-weight: 700; color: var(--pink); background: rgba(255,94,172,.12); }
+</style></head>
+<body>
+<div id="tone"></div>
+<div class="cover" id="cover"></div>
+<div class="back glass" id="back"></div>
+<div class="cmore glass" id="cmore"></div>
+<div class="side" id="side"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "songs";
+document.body.classList.add("st-" + state);
+const sv = (p, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I = {
+  back: sv('<path d="m15 5-7 7 7 7"/>', 2.4),
+  vmore: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>',
+  down: sv('<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>', 2.2),
+  sort: sv('<path d="M4 7h16M7 12h10M10 17h4"/>', 2.2),
+  check: sv('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 2.8),
+  folder: sv('<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/></svg>',
+  retry: sv('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4"/>', 2.2),
+  next: sv('<path d="M4 6h11M4 12h11M4 18h7M16 15l4 3-4 3z"/>'),
+  queue: sv('<path d="M4 6h14M4 12h14M4 18h9M18 15v6M15 18h6"/>'),
+  album: sv('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.4"/>'),
+  artist: sv('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>'),
+  bin: sv('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>'),
+  plist: sv('<path d="M4 6h12M4 12h12M4 18h7M19 13v8M15 17h8"/>'),
+  song: sv('<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>')
+};
+const empty = state === "empty";
+const okb = `<span class="ok">${I.check}</span>`;
+const now = { art: 20, title: "Glass Harbour", artist: "Nova Ferreira", album: "Coastline" };
+
+// The left: the picture, titles, buttons and the drive.
+const covers = [20,44,8,62,17,33,25,71,12];
+document.getElementById("cover").innerHTML = empty
+  ? `<div class="ghost">${covers.map(()=>"<div></div>").join("")}</div><div class="shade"></div>
+     <div class="titles"><div class="badge">${I.down}</div><h1>Downloads</h1><div class="artist">On this PC</div><div class="line">No songs yet</div></div>
+     <div class="drive"><b>${I.folder}D:\\Music\\Riff</b> · <span class="meter"><i style="width:27%"></i></span> 41.2 GB free · <span class="ch">Change</span></div>`
+  : `<div class="pic">${covers.map(a=>`<div data-art="${a}"></div>`).join("")}</div><div class="shade"></div>
+     <div class="titles"><div class="badge">${I.down}</div><h1>Downloads</h1><div class="artist">On this PC</div><div class="line">27 songs · 3 albums · 2 playlists · 1 episode</div><div class="line" style="margin-top:4px">1 h 44 min · 233 MB</div></div>
+     <div class="actions"><div class="round" title="Shuffle downloads">${ICON.shuffle}</div><div class="playbtn">${ICON.play}Play</div><div class="round" title="Change folder">${I.folder}</div></div>
+     <div class="drive"><b>${I.folder}D:\\Music\\Riff</b> · <span class="meter"><i></i></span> 41.2 GB free</div>`;
+document.getElementById("back").innerHTML = I.back;
+document.getElementById("cmore").innerHTML = I.vmore;
+
+// Arriving: a ring around a round cover shows how far each has got.
+const ring = (f, col) => { const r = 22, c = 2*Math.PI*r; return `<svg class="ring" viewBox="0 0 48 48"><circle cx="24" cy="24" r="${r}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="3"/><circle cx="24" cy="24" r="${r}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${c*f} ${c}"/></svg>`; };
+const moving = [
+  ["Lantern Season","Mina Sol",210,.62,"go","Downloading 62%","3.1 of 5.0 MB · 8 s"],
+  ["Undertow","Low Orbit",213,.15,"go","Downloading 15%","0.9 of 6.2 MB · 20 s"],
+  ["Signal Fires","The Quiet Ports",225,.55,"p","Paused","2.4 of 4.4 MB"],
+  ["Copper Rain","Rue Akari",224,.21,"e","Retry needed","The connection dropped"]];
+const arriving = `<div class="arr"><div class="ah"><h3>Arriving</h3><span>4 songs · about 30 s on Wi-Fi</span><div class="pa">${I.pause}Pause all</div></div>
+  ${moving.map(([t,a,art,f,k,w,s])=>`<div class="ar"><div class="rc"><div class="c" data-art="${art}"></div>${ring(f, k==="go"?"#FF5EAC":k==="e"?"#F0997B":"rgba(249,248,252,.5)")}</div>
+  <div class="t"><b>${t}</b><em>${a}</em></div><div class="w${k==="p"?" p":k==="e"?" e":""}">${w}<small>${s}</small></div>
+  <div class="ib${k==="e"?" e":""}">${k==="go"?I.pause:k==="p"?I.down:I.retry}</div><div class="ib">${I.vmore}</div></div>`).join("")}</div>`;
+
+const kinds = on => `<div class="kinds">${[["Songs",27],["Albums",3],["Playlists",2],["Episodes",1]].map(([k,n],i)=>`<div class="pill${i===on?" on":""}">${k}<small>${n}</small></div>`).join("")}</div>`;
+const ready = [
+  ["Glass Harbour","Nova Ferreira","Coastline",20,"8.9 MB","Today",1],
+  ["Neon on Wet Glass","Juno Vale","After Hours, Again",44,"7.7 MB","Today"],
+  ["Overpass Lights","Kaito Mendes","Blue Hour Tapes",8,"9.4 MB","Yesterday"],
+  ["Slow Lane","Orrin Gale","Velvet Engine",62,"9.1 MB","Yesterday"],
+  ["Static Bloom","Halden","Static Bloom",17,"9.9 MB","Thursday"],
+  ["Service Station, 2 a.m.","Tamsin Rowe","Little Fires",33,"7.2 MB","Thursday"],
+  ["Paper Moons","The Lantern Club","Paper Moons",25,"8.6 MB","2 Dec"],
+  ["Exit 14","Wren Atlas","Overgrown",71,"6.6 MB","2 Dec"],
+  ["Lanterns Out","Nova Ferreira","Coastline",20,"8.2 MB","28 Nov"],
+  ["Night Bus Home","Mira Okafor","Low Tide Radio",12,"9.6 MB","28 Nov"]];
+const row = ([t,a,al,art,sz,dt,n], i) => `<div class="pr${n?" now":""}"><div class="c" data-art="${art}">${n?'<div class="bars"><i style="height:9px"></i><i style="height:15px"></i><i style="height:6px"></i></div>':""}</div>
+  <div class="t"><b>${t}</b><em>${okb}${a}</em></div><span class="al">${al}</span><span class="sz">${sz}</span><span class="dt">${dt}</span>
+  <div class="mb${state==="menu"&&i===3?" on":""}"${state==="menu"&&i===3?' id="rm"':""}>${I.vmore}</div></div>`;
+const songs = `<div class="tools"><div class="find">${ICON.search}Search downloads</div><div class="sort">${I.sort}Recently downloaded</div></div>
+  <div class="cols"><span class="t">Title</span><span class="al">Album</span><span class="sz">Size</span><span class="dt">Downloaded</span><span class="mb"></span></div>
+  ${ready.filter(r=>!(state==="undo"&&r[0]==="Slow Lane")).map(row).join("")}<div style="height:160px"></div>`;
+
+const albs = [["Coastline","Nova Ferreira · 12 songs",20,"all"],["Little Fires","Tamsin Rowe · 7 of 10 here",33,.7],["Blue Hour Tapes","Kaito Mendes · 9 songs",8,"all"]];
+const pls = [["Late Night Drive","You · 48 songs",41,"all"],["Rainy Commute","You · 31 of 36 here",58,.86]];
+const card = ([t,s,art,k]) => `<div class="alb"><div class="c" data-art="${art}">${k==="all"?`<div class="tag"><span class="ok">${I.check}</span>All here</div>`:`<div class="tag part">Downloading</div><div class="prog"><i style="width:${k*100}%"></i></div>`}</div><b>${t}</b><em>${s}</em></div>`;
+const collections = `<div class="tools"><div class="find">${ICON.search}Search downloads</div><div class="sort">${I.sort}Recently downloaded</div></div>
+  <div class="grid">${albs.map(card).join("")}</div>`;
+
+const side = document.getElementById("side");
+if (empty) side.innerHTML = `<div class="emptyside"><h2>Nothing downloaded yet</h2><p>Songs you download play here with no connection, and stay in the folder on the left.</p><div class="go">Browse Home</div>
+  <div class="how"><div>${I.song}<b>A song</b>Its menu → Download song</div><div>${I.album}<b>An album or playlist</b>Download all songs, under its cover</div><div>${I.folder}<b>The folder</b>Change it from here; the songs move with it</div></div></div>`;
+else if (state === "albums") side.innerHTML = arriving + kinds(1) + collections;
+else side.innerHTML = arriving + kinds(0) + songs;
+
+if (state === "menu") document.body.insertAdjacentHTML("beforeend", `<div class="dimmer"></div><div class="menu" id="menu">
+  <div>${I.next}Play next</div><div>${I.queue}Add to queue</div><div>${I.plist}Add to playlist</div><hr>
+  <div>${I.album}Go to album</div><div>${I.artist}Go to artist</div><div>${I.folder}Show in folder</div><hr>
+  <div class="danger">${I.bin}Remove download</div></div>`);
+if (state === "undo") document.body.insertAdjacentHTML("beforeend", `<div class="toast">“Slow Lane” removed from downloads<div class="u">Undo</div></div>`);
+shell("library", now);
+paint(document);
+if (state === "menu") { const r = document.getElementById("rm").getBoundingClientRect(), m = document.getElementById("menu");
+  m.style.left = (r.right - m.offsetWidth) + "px"; m.style.top = (r.top - m.offsetHeight - 6) + "px"; }
+</script>
+</body></html>

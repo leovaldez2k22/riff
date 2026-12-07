@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Riff for Windows: Library</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* Library, from the phone's LibraryPage.kt, LibraryShortcuts.kt, LibraryField.kt, DriftField.kt, DriftLayout.kt and LibraryList.kt. */
+.top .hb { width: 48px; height: 48px; border-radius: 50%; background: var(--button); display: grid; place-items: center; margin-left: 10px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.top .hb svg { width: 22px; height: 22px; }
+.top .hb.on { background: rgba(255,255,255,.16); }
+.top .hb.wide { width: auto; border-radius: 24px; padding: 0 18px 0 14px; gap: 6px; display: inline-flex; align-items: center; font-size: 15px; font-weight: 600; }
+.top .avatar { margin-left: 18px; }
+
+.bar2 { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.short { height: 64px; width: 268px; border-radius: 17px; background: rgba(24,26,34,.72); display: flex; align-items: center; gap: 12px; padding: 0 14px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+.short .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+.short .ic svg { width: 22px; height: 22px; }
+.short b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.25px; }
+.short em { display: block; font-style: normal; font-size: 13px; color: var(--muted); font-feature-settings: "tnum"; }
+.pills { display: flex; gap: 8px; margin-top: 18px; }
+.pill { height: 40px; border-radius: 20px; padding: 0 18px; display: inline-flex; align-items: center; font-size: 15px; font-weight: 600; background: var(--button); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.pill.on { background: var(--white); color: #000; box-shadow: none; }
+.pills .n { color: var(--muted); font-weight: 500; margin-left: 6px; }
+.pill.on .n { color: rgba(0,0,0,.5); }
+
+/* The drift field: a honeycomb of covers filled from the middle, bent like a lens. */
+#field { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+#field .fc { position: absolute; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+#field .fc.round { border-radius: 50%; }
+/* Each kind keeps its own shape in the field: albums square, artists round, playlists a stack, songs with a note,
+   podcasts with rounder corners and a microphone, Liked songs and Downloaded as their own tiles. */
+#field .fc.playlist { overflow: visible; }
+#field .fc.playlist::before, #field .fc.playlist::after { content: ""; position: absolute; left: 8%; right: 8%; height: 10%; top: -7%; border-radius: 8px 8px 0 0; background: rgba(255,255,255,.22); z-index: -1; }
+#field .fc.playlist::after { left: 16%; right: 16%; top: -13%; background: rgba(255,255,255,.11); }
+#field .fc.podcast { border-radius: 24%; }
+#field .fc .art { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+#field .fc .kb { position: absolute; left: 7%; bottom: 7%; height: 46px; border-radius: 23px; padding: 0 16px 0 12px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; background: rgba(0,0,0,.55); backdrop-filter: blur(10px); color: #fff; }
+#field .fc .kb svg { width: 28px; height: 28px; }
+#field .fc .kb.solo { width: 46px; padding: 0; justify-content: center; }
+#field .fc .kb.dot { width: 24px; padding: 0; justify-content: center; }
+#field .fc.auto .art { display: grid; place-items: center; color: #fff; }
+#field .fc.auto .art svg { width: 42%; height: 42%; }
+#field .fc.front { box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 24px 60px rgba(0,0,0,.6); }
+.fieldfade { position: absolute; left: 0; right: 0; top: 0; height: 300px; z-index: 2; background: linear-gradient(to bottom, rgba(0,0,0,.92) 0 62%, transparent); pointer-events: none; }
+body:not(.st-list) #page { z-index: 3; }
+.st-list .fieldfade { display: none; }
+.caption { position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); bottom: 104px; height: 64px; border-radius: 32px; display: flex; align-items: center; gap: 14px; padding: 0 8px 0 24px; }
+.caption b { display: block; font-size: 17px; font-weight: 700; letter-spacing: -.3px; white-space: nowrap; }
+.caption em { display: block; font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.caption .go { width: 48px; height: 48px; border-radius: 50%; background: var(--pink); color: #fff; display: grid; place-items: center; margin-left: 10px; }
+.caption .go svg { width: 24px; height: 24px; }
+.caption .op { width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.1); display: grid; place-items: center; }
+.caption .op svg { width: 22px; height: 22px; }
+.hint { position: absolute; z-index: 4; right: 52px; bottom: 120px; font-size: 13px; color: rgba(173,176,191,.8); display: flex; align-items: center; gap: 8px; }
+.hint kbd { font: inherit; font-size: 12px; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,.08); color: var(--white); }
+
+/* The list. */
+.tools { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
+.find { width: 420px; height: 44px; border-radius: 22px; background: rgba(24,26,34,.72); display: flex; align-items: center; gap: 10px; padding: 0 16px; color: var(--muted); font-size: 15px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+.find svg { width: 20px; height: 20px; }
+.order { height: 44px; border-radius: 22px; background: var(--button); display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.order svg { width: 18px; height: 18px; }
+.tools .count { margin-left: auto; color: var(--muted); font-size: 13px; }
+.auto { display: flex; gap: 16px; margin-top: 22px; }
+.ac { width: 420px; height: 128px; border-radius: 14px; display: flex; align-items: center; gap: 18px; padding: 0 20px; position: relative; overflow: hidden; }
+.ac .big { width: 88px; height: 88px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+.ac .big svg { width: 40px; height: 40px; }
+.ac b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.4px; }
+.ac em { display: block; font-style: normal; font-size: 13px; color: rgba(249,248,252,.75); margin-top: 3px; }
+.ac .go { position: absolute; right: 18px; bottom: 18px; width: 44px; height: 44px; border-radius: 50%; background: var(--white); color: #000; display: grid; place-items: center; }
+.ac .go svg { width: 22px; height: 22px; }
+.rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; margin-top: 18px; }
+.row { height: 74px; display: flex; align-items: center; gap: 14px; border-radius: 14px; padding: 0 10px; margin: 0 -10px; }
+.row .c { width: 58px; height: 58px; border-radius: 9px; flex: none; position: relative; overflow: hidden; }
+.row .t { flex: 1; min-width: 0; }
+.row b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row em { display: block; font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.row .rb { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--white); flex: none; }
+.row .rb svg { width: 22px; height: 22px; }
+.row.now { background: rgba(255,255,255,.07); }
+.row.now b { color: var(--pink); }
+.row .pin { display: inline-block; width: 13px; height: 13px; vertical-align: -1px; margin-right: 4px; color: var(--pink); }
+.bars { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding-bottom: 18px; }
+.bars i { width: 4px; border-radius: 2px; background: var(--pink); }
+.letters { position: absolute; right: 8px; top: 330px; z-index: 4; display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: var(--muted); text-align: center; width: 20px; }
+.letters .on { color: var(--pink); }
+</style></head>
+<body>
+<div id="ground"></div>
+<div id="field"></div>
+<div class="fieldfade"></div>
+<div id="page"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "field";
+document.body.classList.add("st-" + state);
+const I = {
+  grid: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><circle cx="12" cy="16" r="3.6"/><circle cx="4" cy="16" r="2"/><circle cx="20" cy="16" r="2"/></svg>',
+  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="4.5" width="5" height="5" rx="1.2" fill="currentColor" stroke="none"/><rect x="3.5" y="14.5" width="5" height="5" rx="1.2" fill="currentColor" stroke="none"/><path d="M12 7h8.5M12 17h8.5"/></svg>',
+  history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4"/><path d="M12 8v4.2l2.8 1.8"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>',
+  device: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="1.6"/><path d="M8.5 20h7M12 16.5V20"/></svg>',
+  encore: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="12" width="3.4" height="8" rx="1.2"/><rect x="10.3" y="6" width="3.4" height="14" rx="1.2"/><rect x="16.6" y="9" width="3.4" height="11" rx="1.2"/></svg>',
+  heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-8-4.8-8-10.6A4.5 4.5 0 0 1 12 7.3a4.5 4.5 0 0 1 8 2.6c0 5.8-8 10.6-8 10.6z"/></svg>',
+  open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+  vmore: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>',
+  sort: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M14 6h6.5M14 12h4.5M14 18h2.5"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 3.5 20.5 9l-2 .7-3.2 3.2.5 4.6-1.4 1.4-3.6-3.6-4.6 4.6-1-1 4.6-4.6L6.2 10.7l1.4-1.4 4.6.5 3.2-3.2z"/></svg>'
+};
+const listMode = state === "list";
+const kind = { artists: "Artists", playlists: "Playlists", list: "Playlists", podcasts: "Podcasts" }[state] || "All";
+const kinds = [["All",""],["Albums",86],["Artists",142],["Playlists",31],["Liked songs",412],["Songs",1288],["Podcasts",9]];
+
+const page = document.getElementById("page");
+page.innerHTML = `
+  <div class="top"><div class="title">Library</div>
+    ${kind === "Playlists" ? `<div class="hb wide">${I.plus}New playlist</div>` : ""}
+    ${kind === "All" || kind === "Artists" ? `<div class="hb wide">${ICON.shuffle}Shuffle all</div>` : ""}
+    <div class="hb${listMode ? "" : " on"}" title="Field">${I.grid}</div>
+    <div class="hb${listMode ? " on" : ""}" title="List">${I.list}</div>
+    <div class="hb" title="History">${I.history}</div>
+    <div class="avatar">L</div></div>
+  <div class="bar2">
+    <div class="short"><div class="ic" style="background:rgba(255,94,172,.18);color:var(--pink)">${I.down}</div><div><b>Downloads</b><em>214 songs · 1.2 GB</em></div></div>
+    <div class="short"><div class="ic" style="background:rgba(92,170,255,.18);color:#7DB8FF">${I.device}</div><div><b>On this PC</b><em>1,032 files in Music</em></div></div>
+    <div class="short"><div class="ic" style="background:rgba(255,190,80,.18);color:#FFC46B">${I.encore}</div><div><b>Encore</b><em>14 h 22 min this week</em></div></div>
+  </div>
+  <div class="pills">${kinds.map(([k,n]) => `<div class="pill${k===kind?" on":""}">${k}${n?`<span class="n">${n}</span>`:""}</div>`).join("")}</div>
+  <div id="below"></div>`;
+
+const albums = [["Coastline","Nova Ferreira"],["Paper Moons","The Lantern Club"],["Low Tide Radio","Mira Okafor"],["Static Bloom","Halden"],["After Hours, Again","Juno Vale"],["Northbound","Sela & the Kites"],["Velvet Engine","Orrin Gale"],["Little Fires","Tamsin Rowe"],["Blue Hour Tapes","Kaito Mendes"],["Glassline","Glassline"],["Soft Machines","Ida Brennan"],["Overgrown","Wren Atlas"]];
+const artists = [["Nova Ferreira","412 plays"],["Mira Okafor","Artist"],["Halden","Artist"],["Juno Vale","Artist"],["Orrin Gale","Artist"],["Tamsin Rowe","Artist"],["Kaito Mendes","Artist"]];
+
+if (!listMode) {
+  // DriftLayout, widened for the window: the lens reaches further across than down.
+  const STEP = 116, ROW = .866, SWELL = 1.55, GONE = 2.4, RX = 860, RY = 352, K = 1.08;
+  const rings = [[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]];
+  const places = [[0,0]]; let ring = 1;
+  while (places.length < 900) { let q = 0, s = -ring; for (const [dq,ds] of rings) for (let i = 0; i < ring; i++) { places.push([STEP*(q+s/2), STEP*s*ROW]); q += dq; s += ds; } ring++; }
+  const cx = 140 + (1920-140-40)/2, cy = 636;
+  const f = document.getElementById("field"); let html = "";
+  const NOTE = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 17.5V6.2l10-2.2v11.3"/><circle cx="6.5" cy="17.5" r="3"/><circle cx="16.5" cy="15.5" r="3"/></svg>';
+  const MIC = ICON.podcasts, STACK = I.list;
+  // All mixes every kind; a kind pill fills the field with that kind alone. Liked songs and Downloaded sit beside the middle.
+  const mix = ["album","song","artist","playlist","album","song","podcast","album","artist","song","playlist","album"];
+  const only = { artists: "artist", playlists: "playlist", podcasts: "podcast" }[state];
+  const near = (x, y) => places.reduce((b, p, j) => Math.hypot(p[0]-x, p[1]-y) < Math.hypot(places[b][0]-x, places[b][1]-y) ? j : b, 0);
+  const special = state === "artists" || state === "podcasts" ? {} : { [near(-232, 0)]: "liked", [near(232, 0)]: "downloaded" };
+  places.forEach(([dx, dy], i) => {
+    const u = dx*SWELL/RX, v = dy*SWELL/RY, z = Math.hypot(u, v);
+    if (z > GONE) return;
+    const t = Math.tanh(z), k = z < 1e-4 ? 1 : t/z;
+    const x = RX*u*k, y = RY*v*k;
+    const side = (SWELL*(1-t*t)*STEP*.9 + 44*Math.exp(-(dx*dx+dy*dy)/2600)) * K;
+    const a = Math.min(1, Math.max(0, (GONE-z)*1.6));
+    if (side < 14) return;
+    const kd = special[i] || only || mix[(i*5) % mix.length];
+    const big = side > 64;
+    let inner = `<div class="art" data-art="${(i*7+3)%97}"></div>`, cls = kd === "artist" ? "round" : kd;
+    if (kd === "liked") { cls = "auto"; inner = `<div class="art" style="background:linear-gradient(135deg,#FF5EAC,#8a2be2)">${I.heart}</div>`; }
+    if (kd === "downloaded") { cls = "auto"; inner = `<div class="art" style="background:linear-gradient(135deg,#5aa9ff,#1d4d8a)">${I.down}</div>`; }
+    if (big && !only) {
+      const badge = { song: [NOTE,"Song"], playlist: [STACK,"Playlist"], podcast: [MIC,"Podcast"] }[kd];
+      if (badge) inner += side > 150 ? `<div class="kb">${badge[0]}${badge[1]}</div>` : `<div class="kb solo">${badge[0]}</div>`;
+    }
+    html += `<div class="fc ${cls}${i===0?" front":""}" style="left:${cx+x-side/2}px;top:${cy+y-side/2}px;width:${side}px;height:${side}px;opacity:${a.toFixed(2)};z-index:${1000-i}">${inner}</div>`;
+  });
+  f.innerHTML = html;
+  const front = { artists: [33, "Nova Ferreira", "Artist · 412 plays · 3 albums saved"], playlists: [20, "Late Night Drive", "Playlist · You · 48 songs"],
+    podcasts: [44, "The Long Signal", "Podcast · Ada Whitlock · 3 new episodes"] }[state] || [20, "Coastline", "Album · Nova Ferreira · 2025 · 11 songs"];
+  f.querySelector(".front .art").dataset.art = front[0];
+  const cap = front.slice(1);
+  document.body.insertAdjacentHTML("beforeend", `<div class="caption glass"><div><b>${cap[0]}</b><em>${cap[1]}</em></div><div class="op">${I.open}</div><div class="go">${ICON.play}</div></div>
+    <div class="hint">Drag, scroll or <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> to wander · <kbd>Enter</kbd> plays</div>`);
+} else {
+  const pl = [["Late Night Drive","Playlist · You · 48 songs",1,true],["Rainy Window","Playlist · You · 32 songs",1],["Gym, Loud","Playlist · You · 61 songs"],["Focus Fog","Playlist · You · 27 songs"],["Sunday Kitchen","Playlist · You · 40 songs"],["Coastline Era","Playlist · You · 19 songs"],["Supermix","Playlist · YouTube Music"],["Discover Mix","Playlist · YouTube Music"],["Night Bus Home","Playlist · Mira Okafor · 54 songs"],["Old Phone Favourites","Playlist · You · 88 songs"],["Slow Burn","Playlist · Tamsin Rowe · 22 songs"],["Road Trip 2025","Playlist · You · 73 songs"]];
+  document.getElementById("below").innerHTML = `
+    <div class="tools"><div class="find">${ICON.search}Search your playlists</div><div class="order">${I.sort}A to Z</div><span class="count">31 playlists</span></div>
+    <div class="auto">
+      <div class="ac" style="background:linear-gradient(120deg,#6b1f4c,#2a0f2a)"><div class="big" style="background:linear-gradient(135deg,#FF5EAC,#8a2be2);color:#fff">${I.heart}</div><div><b>Liked songs</b><em>Auto playlist · 412 songs</em></div><div class="go">${ICON.play}</div></div>
+      <div class="ac" style="background:linear-gradient(120deg,#163a5c,#0c1a2c)"><div class="big" style="background:linear-gradient(135deg,#5aa9ff,#1d4d8a);color:#fff">${I.down}</div><div><b>Downloaded</b><em>Auto playlist · 214 songs</em></div><div class="go">${ICON.play}</div></div>
+      <div class="ac" style="background:linear-gradient(120deg,#3a3016,#1a150a)"><div class="big" style="background:linear-gradient(135deg,#ffc46b,#a0661e);color:#fff">${I.device}</div><div><b>On this PC</b><em>Folders · 6 playlists</em></div><div class="go">${ICON.play}</div></div>
+    </div>
+    <div class="rows">${pl.map(([t,l,pin,now],i) => `<div class="row${now?" now":""}"><div class="c" data-art="${i*5+20}">${now?`<div class="bars"><i style="height:14px"></i><i style="height:22px"></i><i style="height:10px"></i></div>`:""}</div><div class="t"><b>${t}</b><em>${pin?`<span class="pin">${I.pin}</span>`:""}${l}</em></div><div class="rb">${ICON.play}</div><div class="rb">${I.vmore}</div></div>`).join("")}</div>`;
+  document.querySelector(".row.now .c").dataset.art = 20;
+  document.body.insertAdjacentHTML("beforeend", `<div class="letters">${"#ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(c => `<span${c==="L"?' class="on"':""}>${c}</span>`).join("")}</div>`);
+}
+shell("library");
+paint(document);
+</script>
+</body></html>

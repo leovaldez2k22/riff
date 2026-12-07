@@ -1,0 +1,64 @@
+/* The locked shell (LOCKED.md), shared by every section after Home. Home keeps its own copy in 01-home.html. */
+@font-face { font-family: "SF Pro Display"; font-weight: 400; src: url("../../../app/src/main/res/font/sf_pro_display_regular.otf"); }
+@font-face { font-family: "SF Pro Display"; font-weight: 500 600; src: url("../../../app/src/main/res/font/sf_pro_display_medium.otf"); }
+@font-face { font-family: "SF Pro Display"; font-weight: 700 800; src: url("../../../app/src/main/res/font/sf_pro_display_bold.otf"); }
+:root { --ink:#000; --raised:#181A22; --white:#F9F8FC; --muted:#ADB0BF; --pink:#FF5EAC; --button:rgba(0,0,0,.2); --slot:rgba(255,255,255,.08); --edge:40px; --content-left:140px; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+body { font-family: "SF Pro Display", sans-serif; color: var(--white); -webkit-font-smoothing: antialiased; }
+
+#ground { position: absolute; inset: 0; background: #000; }
+#ground::before { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle 389px at 8% 10%, rgba(116,42,105,.62), transparent),
+    radial-gradient(circle 389px at 92% 3%, rgba(18,54,83,.58), transparent),
+    radial-gradient(circle 335px at 55% 22%, rgba(39,16,68,.36), transparent),
+    linear-gradient(to bottom, rgba(39,16,68,.74) 0%, rgba(18,54,83,.42) 18%, transparent 53%); }
+#page { position: absolute; left: var(--content-left); top: 0; width: calc(1920px - var(--content-left) - var(--edge)); }
+.fade-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; background: linear-gradient(to top, rgba(0,0,0,.62), transparent); pointer-events: none; }
+
+.top { display: flex; align-items: center; height: 64px; margin-top: 34px; }
+.title { font-size: 44px; font-weight: 700; letter-spacing: -1.2px; flex: 1; }
+.avatar { width: 48px; height: 48px; border-radius: 50%; background: linear-gradient(135deg,#ff9a6b,#c44f8a); display: grid; place-items: center; font-weight: 700; font-size: 19px; box-shadow: 0 0 0 1px rgba(255,255,255,.14); }
+
+.head { display: flex; align-items: center; justify-content: space-between; height: 48px; margin-bottom: 8px; }
+.head h3 { font-size: 24px; font-weight: 700; letter-spacing: -.6px; }
+.head .more { font-size: 15px; font-weight: 600; color: var(--muted); }
+.playall, .pillbtn { height: 40px; border-radius: 20px; background: var(--button); display: inline-flex; align-items: center; gap: 4px; padding: 0 16px 0 12px; font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.playall svg, .pillbtn svg { width: 22px; height: 22px; }
+.shelf { margin-top: 34px; }
+
+.song { height: 60px; display: flex; align-items: center; gap: 12px; border-radius: 12px; padding: 0 8px; margin: 0 -8px; }
+.song .c { width: 48px; height: 48px; border-radius: 8px; overflow: hidden; flex: none; position: relative; }
+.song .t { min-width: 0; flex: 1; }
+.song b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song em { display: block; font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-feature-settings: "tnum"; }
+.song .time { font-size: 13px; color: var(--muted); font-feature-settings: "tnum"; padding-right: 8px; }
+
+.covers { display: flex; gap: 16px; overflow: hidden; }
+.card { flex: none; }
+.card .c { border-radius: 12px; overflow: hidden; position: relative; }
+.card b { display: block; margin-top: 12px; font-size: 15px; font-weight: 600; letter-spacing: -.25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card em { display: block; font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.card.round .c { border-radius: 50%; }
+.card.round b, .card.round em { text-align: center; }
+
+.glass { background: rgba(38,40,48,.42); backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.10), inset 0 1px 0 rgba(255,255,255,.16), 0 18px 40px rgba(0,0,0,.35); }
+.rail { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); width: 76px; border-radius: 38px; padding: 4px; display: flex; flex-direction: column; gap: 2px; margin-top: -42px; z-index: 5; }
+.tab { height: 68px; border-radius: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: rgba(249,248,252,.78); font-size: 11px; font-weight: 600; }
+.tab svg { width: 24px; height: 24px; }
+.tab.on { background: rgba(255,255,255,.14); color: var(--pink); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+.searchbtn { position: absolute; left: 24px; top: 50%; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; margin-top: 118px; color: var(--white); z-index: 5; }
+.searchbtn svg { width: 26px; height: 26px; }
+.searchbtn.on { color: var(--pink); background: rgba(255,255,255,.2); }
+
+.mini { position: absolute; left: calc(var(--content-left) + (1920px - var(--content-left) - var(--edge)) / 2 - 360px); bottom: 24px; width: 720px; height: 68px; border-radius: 34px; display: flex; align-items: center; padding: 0 12px; gap: 12px; overflow: hidden; z-index: 5; }
+.mini .c { width: 44px; height: 44px; border-radius: 10px; overflow: hidden; flex: none; }
+.mini .t { flex: 1; min-width: 0; }
+.mini b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.25px; }
+.mini em { display: block; font-style: normal; font-size: 13px; color: var(--muted); }
+.mini .ctl { width: 44px; height: 44px; display: grid; place-items: center; }
+.mini .ctl svg { width: 26px; height: 26px; }
+.mini .ctl.big svg { width: 32px; height: 32px; }
+.mini .prog { position: absolute; left: 34px; right: 34px; bottom: 0; height: 2px; background: rgba(255,255,255,.12); }
+.mini .prog i { display: block; width: 38%; height: 100%; background: var(--pink); border-radius: 1px; }

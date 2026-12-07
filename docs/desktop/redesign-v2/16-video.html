@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Riff for Windows redesign v2: Video player</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* The video player. Today the desktop has the Theater (FullScreenPlayer.kt, ported from the phone's FullScreenPlayer):
+   the whole window is the picture, controls fade after three seconds, Space / Left / Right / Escape, a pink timeline
+   with chapter ticks and the storyboard picture above the pointer, and a Theater sheet (Video quality, Playback speed,
+   Captions, Sleep timer). Redrawn as two sizes of one player:
+   - Watch: the video large on the left with its controls under it, title, artist and actions, and a panel on the right
+     (Up next / Lyrics / Related), YouTube Music's Song | Video switch at the top. Opens when a video plays.
+   - Theater: the window is the picture; the same controls over a shade, fading after three seconds (clean), with the
+     lyric as a caption when Captions is on Lyrics; the Theater sheet from the gear. */
+body { background: #000; }
+.scene { position: absolute; overflow: hidden; background: #0b0614; }
+.scene .sky { position: absolute; inset: 0; background: radial-gradient(ellipse 70% 60% at 50% 105%, #ff5eac55, transparent 60%), radial-gradient(ellipse 40% 40% at 18% 10%, #6b5bff66, transparent 70%), radial-gradient(ellipse 40% 40% at 82% 8%, #ff9a6b55, transparent 70%), linear-gradient(#1a0b2e, #2a0d2a 55%, #0b0614); }
+.scene .beam { position: absolute; top: -10%; width: 34%; height: 120%; transform-origin: 50% 0; filter: blur(6px); opacity: .55; }
+.scene .beam.b1 { left: 4%; background: linear-gradient(rgba(140,120,255,.55), transparent 80%); clip-path: polygon(45% 0, 55% 0, 100% 100%, 0 100%); transform: rotate(-14deg); }
+.scene .beam.b2 { right: 4%; background: linear-gradient(rgba(255,160,110,.5), transparent 80%); clip-path: polygon(45% 0, 55% 0, 100% 100%, 0 100%); transform: rotate(16deg); }
+.scene .beam.b3 { left: 33%; background: linear-gradient(rgba(255,94,172,.45), transparent 85%); clip-path: polygon(46% 0, 54% 0, 90% 100%, 10% 100%); }
+.scene .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 26%; background: linear-gradient(transparent, rgba(0,0,0,.75)), repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 2px, transparent 2px 8%); }
+.scene .fig { position: absolute; left: 50%; bottom: 20%; height: 40%; transform: translateX(-50%); filter: blur(1.2px); opacity: .92; }
+.scene .crowd { position: absolute; left: -2%; right: -2%; bottom: -2%; height: 22%; filter: blur(.8px); }
+.scene .haze { position: absolute; inset: 0; background: radial-gradient(ellipse 60% 30% at 50% 70%, rgba(255,255,255,.08), transparent 70%); }
+.scene .bulbs { position: absolute; left: 6%; right: 6%; top: 6%; height: 4px; display: flex; justify-content: space-between; }
+.scene .bulbs i { width: 6px; height: 6px; border-radius: 50%; background: #ffd9a8; box-shadow: 0 0 14px 4px rgba(255,200,140,.6); }
+
+.close { position: absolute; left: 38px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 6; }
+.close svg, .minib svg { width: 24px; height: 24px; }
+.minib { position: absolute; right: 40px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 6; }
+.sw { position: absolute; left: 50%; top: 34px; transform: translateX(-50%); display: flex; padding: 4px; border-radius: 26px; z-index: 6; }
+.sw div { height: 40px; border-radius: 20px; padding: 0 26px; display: flex; align-items: center; font-size: 15px; font-weight: 700; color: rgba(249,248,252,.75); }
+.sw div.on { background: var(--white); color: #000; }
+
+/* Watch */
+.v { left: 40px; top: 104px; width: 1300px; height: 731px; border-radius: 24px; }
+.tl { position: absolute; height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); }
+.tl .buf { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: rgba(255,255,255,.28); }
+.tl .done { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--pink); }
+.tl .knob { position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: var(--white); transform: translate(-50%,-50%); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.tl .tick { position: absolute; top: -2px; width: 3px; height: 8px; border-radius: 2px; background: rgba(0,0,0,.7); }
+.ctl { position: absolute; display: flex; align-items: center; gap: 6px; }
+.ib { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: rgba(249,248,252,.9); flex: none; }
+.ib svg { width: 24px; height: 24px; }
+.ib.big { width: 60px; height: 60px; background: var(--white); color: #000; }
+.ib.big svg { width: 28px; height: 28px; }
+.ib.on { color: var(--pink); }
+.time { font-size: 15px; color: rgba(249,248,252,.75); font-feature-settings: "tnum"; margin: 0 10px; }
+.chap { font-size: 15px; font-weight: 600; color: var(--white); display: inline-flex; align-items: center; gap: 4px; }
+.chap svg { width: 16px; height: 16px; }
+.vol { display: flex; align-items: center; gap: 8px; }
+.vol .bar { width: 110px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); }
+.vol .bar i { display: block; width: 66%; height: 100%; border-radius: 2px; background: var(--white); }
+.qb { height: 32px; border-radius: 10px; padding: 0 10px; display: flex; align-items: center; font-size: 13px; font-weight: 700; background: rgba(255,255,255,.12); margin: 0 4px; }
+.info { position: absolute; left: 40px; width: 1300px; top: 944px; display: flex; align-items: flex-start; gap: 16px; }
+.info h1 { font-size: 30px; font-weight: 700; letter-spacing: -.8px; line-height: 1.1; }
+.info p { margin-top: 6px; font-size: 16px; color: rgba(249,248,252,.72); }
+.info p b { color: var(--white); font-weight: 600; }
+.acts { margin-left: auto; display: flex; gap: 8px; }
+.act { height: 44px; border-radius: 22px; padding: 0 16px 0 12px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.act svg { width: 20px; height: 20px; }
+.act.r { width: 44px; padding: 0; justify-content: center; }
+
+.side { position: absolute; left: 1380px; right: 40px; top: 104px; bottom: 40px; border-radius: 28px; background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); padding: 14px; overflow: hidden; }
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 22px; background: rgba(0,0,0,.25); }
+.tabs div { flex: 1; height: 36px; border-radius: 18px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: rgba(249,248,252,.7); }
+.tabs div.on { background: rgba(255,255,255,.14); color: var(--white); }
+.from { margin: 16px 6px 8px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.from b { color: var(--white); font-weight: 600; }
+.auto { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--white); }
+.auto i { width: 34px; height: 20px; border-radius: 10px; background: var(--pink); position: relative; }
+.auto i::after { content: ""; position: absolute; right: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.qr { height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 6px; border-radius: 12px; }
+.qr.now { background: rgba(255,255,255,.08); }
+.qr .pic { width: 96px; height: 54px; border-radius: 8px; flex: none; position: relative; overflow: hidden; }
+.qr .pic.sq { width: 54px; }
+.qr .pic small { position: absolute; right: 4px; bottom: 4px; font-size: 11px; font-weight: 700; background: rgba(0,0,0,.7); border-radius: 4px; padding: 1px 4px; }
+.qr .t { flex: 1; min-width: 0; }
+.qr b { display: block; font-size: 14.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qr.now b { color: var(--pink); font-weight: 600; }
+.qr em { display: block; font-style: normal; font-size: 12.5px; color: rgba(249,248,252,.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qr .kind { font-size: 11px; font-weight: 700; color: rgba(249,248,252,.55); letter-spacing: .3px; }
+.lyr { margin: 22px 10px 0; display: flex; flex-direction: column; gap: 18px; }
+.lyr div { font-size: 24px; font-weight: 700; letter-spacing: -.4px; line-height: 1.25; color: rgba(249,248,252,.32); }
+.lyr div.cur { color: var(--white); font-size: 28px; }
+.lyr div.past { color: rgba(249,248,252,.5); }
+.lyr small { font-size: 12px; color: var(--muted); }
+
+/* Theater */
+.full { left: 0; top: 0; width: 1920px; height: 1080px; }
+.shadeT { position: absolute; left: 0; right: 0; top: 0; height: 200px; background: linear-gradient(rgba(0,0,0,.6), transparent); z-index: 3; }
+.shadeB { position: absolute; left: 0; right: 0; bottom: 0; height: 300px; background: linear-gradient(transparent, rgba(0,0,0,.82)); z-index: 3; }
+.ttl { position: absolute; left: 104px; top: 30px; z-index: 6; }
+.ttl b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.4px; }
+.ttl em { display: block; font-style: normal; font-size: 15px; color: rgba(249,248,252,.75); margin-top: 2px; }
+.z { z-index: 6; }
+.prev { position: absolute; z-index: 7; width: 256px; text-align: center; }
+.prev .p { width: 256px; height: 144px; border-radius: 14px; overflow: hidden; position: relative; box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 16px 40px rgba(0,0,0,.6); }
+.prev b { display: block; margin-top: 10px; font-size: 15px; font-weight: 700; font-feature-settings: "tnum"; }
+.prev em { display: block; font-style: normal; font-size: 13px; color: rgba(249,248,252,.8); }
+.cap { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 6; padding: 10px 22px; border-radius: 14px; background: rgba(0,0,0,.55); font-size: 30px; font-weight: 700; letter-spacing: -.4px; white-space: nowrap; }
+.cap span { color: rgba(249,248,252,.45); }
+.thinbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; z-index: 6; background: rgba(255,255,255,.15); }
+.thinbar i { display: block; height: 100%; width: 46%; background: var(--pink); }
+.dimmer { position: absolute; inset: 0; z-index: 7; background: rgba(0,0,0,.35); }
+.sheet { position: absolute; right: 40px; bottom: 120px; z-index: 8; width: 440px; border-radius: 28px; padding: 22px 10px 12px; background: rgba(48,50,58,.78); backdrop-filter: blur(30px) saturate(1.6); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 60px rgba(0,0,0,.5); }
+.sheet h3 { font-size: 20px; font-weight: 700; padding: 0 14px 6px; }
+.sheet .lab { font-size: 13px; font-weight: 600; color: var(--muted); padding: 12px 14px 6px; }
+.sheet .row { height: 44px; display: flex; align-items: center; padding: 0 14px; border-radius: 12px; font-size: 15px; }
+.sheet .row small { margin-left: 8px; font-size: 12.5px; color: var(--muted); }
+.sheet .row .ck { margin-left: auto; color: var(--pink); }
+.sheet .row .ck svg { width: 20px; height: 20px; }
+.sheet .row.on { background: rgba(255,255,255,.07); }
+.sheet .chips { display: flex; gap: 6px; padding: 0 14px; flex-wrap: wrap; }
+.sheet .chips div { height: 34px; border-radius: 17px; padding: 0 14px; display: flex; align-items: center; font-size: 14px; font-weight: 600; background: rgba(255,255,255,.1); }
+.sheet .chips div.on { background: var(--white); color: #000; }
+</style></head>
+<body>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "watch";
+document.body.classList.add("st-" + state);
+const sv = (p, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const fill = p => `<svg viewBox="0 0 24 24" fill="currentColor">${p}</svg>`;
+const I = {
+  down: sv('<path d="m6 9 6 6 6-6"/>', 2.4),
+  mini: sv('<rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12" y="11" width="7" height="6" rx="1.2" fill="currentColor" stroke="none"/>'),
+  pause: fill('<rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/>'),
+  prev: fill('<path d="M7 5.5h2v13H7zM19 6.2v11.6a.8.8 0 0 1-1.2.7L10 12.7a.8.8 0 0 1 0-1.4l7.8-5.8a.8.8 0 0 1 1.2.7z"/>'),
+  next: fill('<path d="M15 5.5h2v13h-2zM5 6.2v11.6a.8.8 0 0 0 1.2.7l7.8-5.8a.8.8 0 0 0 0-1.4L6.2 5.5A.8.8 0 0 0 5 6.2z"/>'),
+  vol: sv('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
+  cc: sv('<rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M10 10.5a2 2 0 1 0 0 3M16.5 10.5a2 2 0 1 0 0 3"/>'),
+  gear: sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-1.7-1l-.4-2.5h-4l-.4 2.5a7.5 7.5 0 0 0-1.7 1l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 2l-2 1.5 2 3.4 2.3-.9a7.5 7.5 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 1.7-1l2.3.9 2-3.4z"/>'),
+  theater: sv('<rect x="2.5" y="6" width="19" height="12" rx="2"/>'),
+  exitT: sv('<rect x="5" y="8" width="14" height="8" rx="1.6"/>'),
+  fs: sv('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+  lyr: sv('<path d="M4 6h9M4 11h12M4 16h7M17 14v6M17 14l3-1"/>'),
+  heart: sv('<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>'),
+  plus: sv('<path d="M12 5v14M5 12h14"/>', 2.2),
+  share: sv('<path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>'),
+  dl: sv('<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>'),
+  more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg>',
+  check: sv('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 2.8),
+  chev: sv('<path d="m9 6 6 6-6 6"/>', 2.2)
+};
+const fig = `<svg class="fig" viewBox="0 0 200 400" fill="#0a0410"><ellipse cx="96" cy="58" rx="24" ry="29"/><path d="M84 50c-6-22 18-36 34-20 8 10 6 26 0 34-4-8-4-16-10-20-8 6-16 8-24 6z"/><path d="M62 118c12-22 26-28 36-28s26 4 36 22l12 84c1 8-6 12-12 8l-8-46-4 112 10 120c0 8-20 8-22 0l-12-106-10 106c-2 8-22 8-22 0l8-120-2-112-12 52c-4 6-12 4-12-4z"/><path d="M120 116 140 72l7 4-18 44z"/><ellipse cx="144" cy="66" rx="6" ry="8"/></svg>`;
+const crowd = `<svg class="crowd" viewBox="0 0 1000 120" preserveAspectRatio="none" fill="#050208">${Array.from({length:26},(_,i)=>{const x=i*40+((i*37)%17),y=34+((i*53)%22),r=17+((i*29)%7);return `<circle cx="${x}" cy="${y}" r="${r}"/><path d="M${x-r*1.9} 120Q${x-r*1.6} ${y+r*.9} ${x} ${y+r*.9}T${x+r*1.9} 120z"/>`}).join("")}<path d="M612 40 626 6 634 9 622 44z"/><circle cx="630" cy="6" r="6"/></svg>`;
+const scene = (cls, extra = "") => `<div class="scene ${cls}" style="${extra}"><div class="sky"></div><div class="beam b1"></div><div class="beam b2"></div><div class="beam b3"></div><div class="haze"></div><div class="bulbs">${"<i></i>".repeat(12)}</div>${fig}<div class="floor"></div>${crowd}</div>`;
+// The timeline: 4:21 long, at 2:01; chapters Intro 0:00, Verse 0:24, Chorus 1:02, Verse 1:40, Chorus 2:18, Bridge 3:00, Chorus 3:32.
+const ticks = [24,62,100,138,180,212].map(s => s/261);
+const tl = (x, y, w, pos = .463) => `<div class="tl z" style="left:${x}px;top:${y}px;width:${w}px"><div class="buf" style="width:${pos*100+18}%"></div><div class="done" style="width:${pos*100}%"></div>${ticks.map(t=>`<i class="tick" style="left:${t*100}%"></i>`).join("")}<div class="knob" style="left:${pos*100}%"></div></div>`;
+const left = (x, y) => `<div class="ctl z" style="left:${x}px;top:${y}px"><div class="ib">${I.prev}</div><div class="ib big">${I.pause}</div><div class="ib">${I.next}</div>
+  <span class="time">2:01 / 4:21</span><span class="chap">Verse ${I.chev}</span><div class="vol" style="margin-left:18px"><div class="ib">${I.vol}</div><div class="bar"><i></i></div></div></div>`;
+const right = (x, y, theater) => `<div class="ctl z" style="right:${x}px;top:${y}px"><div class="ib" title="Lyrics">${I.lyr}</div><div class="ib${state==="clean"?" on":""}" title="Captions">${I.cc}</div><span class="qb">1080p</span><div class="ib" title="Theater settings">${I.gear}</div>
+  <div class="ib" title="${theater?"Leave Theater":"Theater"}">${theater?I.exitT:I.theater}</div><div class="ib" title="Full screen">${I.fs}</div></div>`;
+const sw = `<div class="sw glass"><div>Song</div><div class="on">Video</div></div>`;
+
+let h = "";
+if (state === "watch" || state === "lyrics") {
+  h += scene("v") + sw + `<div class="close glass">${I.down}</div><div class="minib glass">${I.mini}</div>`;
+  h += tl(40, 852, 1300) + left(28, 868) + right(40 + 540, 868, false);
+  h += `<div class="info"><div><h1>Run the Static (Official Video)</h1><p><b>Kito Mae</b> · 120M views · 2026 · Night Signals</p></div>
+    <div class="acts"><div class="act">${I.heart}212K</div><div class="act">${I.plus}Save</div><div class="act">${I.dl}Download</div><div class="act r">${I.share}</div><div class="act r">${I.more}</div></div></div>`;
+  const lyrics = state === "lyrics";
+  h += `<div class="side"><div class="tabs"><div class="${lyrics?"":"on"}">Up next</div><div class="${lyrics?"on":""}">Lyrics</div><div>Related</div></div>`;
+  if (lyrics) {
+    h += `<div class="lyr"><div class="past">Switch the dial, the city hums</div><div class="past">Every window a different drum</div><div class="cur">Run the static through my veins</div><div>Hold the signal, hold the rain</div><div>We were never on the air</div><div>Just two voices anywhere</div><div>Run the static</div><small>Lyrics from the song · synced</small></div>`;
+  } else {
+    const q = [["Run the Static (Official Video)","Kito Mae","4:21",211,"VIDEO",1],["Lantern Season","Mina Sol","4:12",210,"SONG"],["Fever Garden (Live at Harbour Hall)","Rue Akari","5:40",212,"VIDEO"],["Undertow","Low Orbit","3:52",213,"SONG"],["Velvet Engine (Official Video)","Dax Okoro","3:58",215,"VIDEO"],["Glass Harbour","Nova Ferreira","3:48",20,"SONG"],["Second Sun","Teo Varga","3:29",217,"SONG"],["Paper Lanterns (Visualiser)","Ines Arca","3:31",214,"VIDEO"],["Apricot","Lune Park","3:16",218,"SONG"],["Moth & Mooring","Isla Varga","4:02",219,"SONG"]];
+    h += `<div class="from"><span>Playing from <b>Kito Mae Radio</b></span><span class="auto">Autoplay<i></i></span></div>` +
+      q.map(([t,a,l,art,k,n])=>`<div class="qr${n?" now":""}"><div class="pic${k==="SONG"?" sq":""}" data-art="${art}">${k==="VIDEO"?`<small>${l}</small>`:""}</div><div class="t"><b>${t}</b><em>${a}${k==="SONG"?" · "+l:""}</em></div><span class="kind">${k}</span></div>`).join("");
+  }
+  h += `</div>`;
+} else {
+  h += scene("full");
+  if (state !== "clean") {
+    h += `<div class="shadeT"></div><div class="shadeB"></div><div class="close glass">${I.down}</div><div class="ttl"><b>Run the Static (Official Video)</b><em>Kito Mae · Night Signals</em></div>` + sw + `<div class="minib glass">${I.mini}</div>`;
+    h += tl(40, 968, 1840) + left(28, 990) + right(40, 990, true);
+  }
+  if (state === "theater") {
+    const px = 40 + 1840 * (140/261);
+    h += `<div class="prev" style="left:${px-128}px;top:780px"><div class="p">${scene("", "position:absolute;inset:0;filter:hue-rotate(40deg) brightness(1.15)")}</div><b>2:20</b><em>Chorus</em></div>`;
+  }
+  if (state === "clean") h += `<div class="cap">Run the static <span>through my veins</span></div><div class="thinbar"><i></i></div>`;
+  if (state === "settings") h += `<div class="dimmer"></div><div class="sheet"><h3>Theater</h3>
+    <div class="lab">Video quality</div>${[["Auto","1080p now"],["1440p"],["1080p",0,1],["720p"],["480p"],["Sound only","no picture, less data"]].map(([q,n,on])=>`<div class="row${on?" on":""}">${q}${n?`<small>${n}</small>`:""}${on?`<span class="ck">${I.check}</span>`:""}</div>`).join("")}
+    <div class="lab">Playback speed</div><div class="chips">${["0.75×","1×","1.25×","1.5×"].map(s=>`<div class="${s==="1×"?"on":""}">${s}</div>`).join("")}</div>
+    <div class="lab">Captions</div><div class="chips">${["Off","Lyrics","English (auto)"].map(s=>`<div class="${s==="Lyrics"?"on":""}">${s}</div>`).join("")}</div>
+    <div class="lab">Sleep timer</div><div class="chips">${["Off","15 min","30 min","End of video"].map(s=>`<div class="${s==="Off"?"on":""}">${s}</div>`).join("")}</div></div>`;
+}
+document.body.innerHTML += h;
+paint(document);
+</script>
+</body></html>

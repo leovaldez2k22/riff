@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Riff for Windows: Playlist page</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* A playlist: the same page as an album (ImmersiveCollectionDetail with playlist = true). From the phone's ImmersiveCollection.kt (ImmersiveCollectionDetail), CollectionTools.kt and RecordDetails.kt:
+   the cover large, fading into the page in the cover's own colour, title and artist over it, Shuffle / Play / Save,
+   Download all songs, the description with More, a search and a sort, then the numbered songs. */
+:root { --tone: #1b2140; }
+body { background: var(--tone); }
+#tone { position: absolute; inset: 0; background: var(--tone); }
+
+/* The cover stands on the left, the window's full height, and fades into the tone on its right and bottom. */
+.cover { position: fixed; left: 0; top: 0; width: 900px; height: 1080px; z-index: 1; }
+.cover .pic { position: absolute; inset: 0; }
+.cover .shade { position: absolute; inset: 0;
+  background: linear-gradient(to right, transparent 55%, var(--tone) 97%),
+              linear-gradient(to bottom, rgba(0,0,0,.18) 0%, transparent 30%, transparent 46%, var(--tone) 100%); }
+.cover .titles { position: absolute; left: 140px; right: 60px; bottom: 210px; text-align: center; }
+.cover h1 { font-size: 56px; font-weight: 700; letter-spacing: -1.6px; line-height: 1.05; }
+.cover .artist { margin-top: 10px; font-size: 26px; font-weight: 500; color: rgba(249,248,252,.82); }
+.cover .line { margin-top: 10px; font-size: 16px; color: rgba(249,248,252,.76); font-feature-settings: "tnum"; }
+.cover .actions { position: absolute; left: 140px; right: 60px; bottom: 120px; display: flex; justify-content: center; align-items: center; gap: 14px; }
+.round { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.14); display: grid; place-items: center; flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.round svg { width: 24px; height: 24px; }
+.playbtn { width: 300px; height: 60px; border-radius: 30px; background: var(--white); color: var(--tone); display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 22px; font-weight: 700; }
+.playbtn svg { width: 26px; height: 26px; }
+.back { position: absolute; left: 38px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3; }
+.back svg { width: 24px; height: 24px; }
+.cmore { position: absolute; left: 812px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 3; }
+.cmore svg { width: 24px; height: 24px; }
+
+/* The songs, on the right. */
+.side { position: absolute; left: 940px; right: 40px; top: 0; z-index: 2; }
+.about { margin-top: 44px; font-size: 16px; line-height: 1.5; color: rgba(249,248,252,.78); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.moreLink { margin-top: 6px; font-size: 15px; font-weight: 600; }
+.dl { margin-top: 22px; height: 44px; border-radius: 22px; display: inline-flex; align-items: center; gap: 8px; padding: 0 20px 0 16px; font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.34); }
+.dl svg { width: 20px; height: 20px; }
+.tools { display: flex; align-items: center; gap: 12px; margin-top: 26px; margin-bottom: 10px; }
+.find { flex: 1; height: 48px; border-radius: 24px; display: flex; align-items: center; gap: 10px; padding: 0 18px; color: rgba(249,248,252,.6); font-size: 15px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22); }
+.find svg { width: 20px; height: 20px; }
+.sort { height: 36px; border-radius: 10px; background: rgba(255,255,255,.14); display: inline-flex; align-items: center; gap: 6px; padding: 0 14px 0 10px; font-size: 13px; font-weight: 600; }
+.sort svg { width: 16px; height: 16px; }
+.tr { height: 58px; display: flex; align-items: center; border-top: 1px solid rgba(255,255,255,.1); padding: 0 4px; border-radius: 0; position: relative; }
+.tr .mk { width: 22px; color: rgba(249,248,252,.7); font-size: 15px; }
+.tr .no { width: 40px; color: rgba(249,248,252,.65); font-size: 18px; font-feature-settings: "tnum"; }
+.tr .t { flex: 1; min-width: 0; }
+.tr b { display: block; font-size: 16px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr em { display: block; font-style: normal; font-size: 13px; color: rgba(249,248,252,.64); font-feature-settings: "tnum"; }
+.tr .len { font-size: 13px; color: rgba(249,248,252,.64); font-feature-settings: "tnum"; margin: 0 8px 0 16px; }
+.tr .mb { width: 40px; height: 40px; display: grid; place-items: center; color: rgba(249,248,252,.6); }
+.tr .mb svg { width: 22px; height: 22px; }
+.tr.now { background: rgba(255,255,255,.08); border-radius: 12px; border-top-color: transparent; }
+.tr.now + .tr { border-top-color: transparent; }
+.tr.now b { color: var(--pink); font-weight: 600; }
+.tr.hover { background: rgba(255,255,255,.05); border-radius: 12px; }
+.tr .eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
+.tr .eq i { width: 3px; border-radius: 2px; background: var(--pink); }
+.foot { margin-top: 18px; font-size: 13px; color: rgba(249,248,252,.6); line-height: 1.6; }
+
+.shelfhead { display: flex; align-items: center; justify-content: space-between; margin-top: 34px; height: 48px; margin-bottom: 8px; }
+.shelfhead h3 { font-size: 24px; font-weight: 700; letter-spacing: -.6px; }
+.shelfhead span { font-size: 15px; font-weight: 600; color: rgba(249,248,252,.7); }
+
+/* The phone's song menu: grey pop-out glass, 28 corners. */
+.menu { position: absolute; z-index: 8; width: 300px; border-radius: 28px; padding: 10px 0; background: rgba(48,50,58,.72); backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 60px rgba(0,0,0,.5); }
+.menu div { height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 22px; font-size: 15px; }
+.menu div svg { width: 20px; height: 20px; color: rgba(249,248,252,.8); }
+.menu hr { border: 0; height: 1px; background: rgba(255,255,255,.1); margin: 6px 0; }
+.dimmer { position: absolute; inset: 0; z-index: 7; background: rgba(0,0,0,.18); }
+.fade-bottom { z-index: 3; }
+
+.mosaic { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.side .cols { display: flex; align-items: center; height: 30px; font-size: 12px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: rgba(249,248,252,.5); padding: 0 4px; gap: 14px; }
+.pr { height: 64px; display: flex; align-items: center; gap: 14px; border-top: 1px solid rgba(255,255,255,.1); padding: 0 4px; }
+.pr .c { width: 48px; height: 48px; border-radius: 6px; flex: none; position: relative; overflow: hidden; }
+.pr .t { width: 380px; min-width: 0; }
+.pr b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr em { display: block; font-style: normal; font-size: 12.5px; color: rgba(249,248,252,.64); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr .al { flex: 1; min-width: 0; font-size: 13px; color: rgba(249,248,252,.64); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr .ad { width: 110px; font-size: 13px; color: rgba(249,248,252,.64); }
+.pr .len { width: 48px; text-align: right; font-size: 13px; color: rgba(249,248,252,.64); font-feature-settings: "tnum"; }
+.pr .mb { width: 40px; height: 40px; display: grid; place-items: center; color: rgba(249,248,252,.6); }
+.pr .mb svg { width: 22px; height: 22px; }
+.pr.now { background: rgba(255,255,255,.08); border-radius: 12px; border-top-color: transparent; }
+.pr.now + .pr { border-top-color: transparent; }
+.pr.now b { color: var(--pink); font-weight: 600; }
+.pr .bars { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding-bottom: 14px; }
+.pr .bars i { width: 3px; border-radius: 2px; background: var(--pink); }
+.cols .t { width: 380px; margin-left: 62px; } .cols .al { flex: 1; } .cols .ad { width: 110px; } .cols .len { width: 48px; text-align: right; } .cols .mb { width: 40px; }
+.menu div.on { color: var(--white); }
+.menu div .ck { margin-left: auto; color: var(--pink); }
+.menu div.off { color: rgba(173,176,191,.7); flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; }
+.menu div.off small { font-size: 12px; color: rgba(173,176,191,.7); }
+.menu div.danger { color: #FF7A8A; } .menu div.danger svg { color: #FF7A8A; }
+</style></head>
+<body>
+<div id="tone"></div>
+<div class="cover"><div class="pic mosaic"><div data-art="20"></div><div data-art="41"></div><div data-art="7"></div><div data-art="58"></div></div><div class="shade"></div>
+  <div class="titles"><h1>Late Night Drive</h1><div class="artist">You</div><div class="line">Playlist · Private · 2025</div><div class="line" style="margin-top:4px">48 songs · 3 h 12 min</div></div>
+  <div class="actions" id="actions"></div>
+</div>
+<div class="back glass" id="back"></div>
+<div class="cmore glass" id="cmore"></div>
+<div class="side" id="side"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "top";
+document.body.classList.add("st-" + state);
+const I = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>',
+  vmore: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>',
+  sort: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>',
+  bin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg>'
+};
+document.getElementById("back").innerHTML = I.back;
+document.getElementById("cmore").innerHTML = I.vmore;
+document.getElementById("actions").innerHTML = `<div class="round" title="Shuffle playlist">${ICON.shuffle}</div><div class="playbtn">${ICON.play}Play</div><div class="round" title="Save playlist">${I.plus}</div>`;
+
+const songs = [["Glass Harbour","Nova Ferreira · 3.4M plays","Coastline","2 days ago","3:48",20,1],["Neon on Wet Glass","Juno Vale · 880K plays","After Hours, Again","2 days ago","3:22",44],["Overpass Lights","Kaito Mendes · 1.1M plays","Blue Hour Tapes","1 week ago","4:05",8],["Slow Lane","Orrin Gale · 402K plays","Velvet Engine","1 week ago","3:57",62],["Static Bloom","Halden · 2.6M plays","Static Bloom","3 weeks ago","4:18",17],["Service Station, 2 a.m.","Tamsin Rowe · 155K plays","Little Fires","3 weeks ago","3:09",33],["Paper Moons","The Lantern Club · 3.0M plays","Paper Moons","1 month ago","3:44",25],["Exit 14","Wren Atlas · 96K plays","Overgrown","1 month ago","2:51",71],["Lanterns Out","Nova Ferreira · 1.9M plays","Coastline","2 months ago","3:33",20],["Night Bus Home","Mira Okafor · 730K plays","Low Tide Radio","2 months ago","4:40",12],["Soft Machines","Ida Brennan · 211K plays","Soft Machines","3 months ago","3:16",53]];
+const sortLabel = state === "sort" ? "Manual ordering" : "Manual ordering";
+document.getElementById("side").innerHTML = `
+  <div class="about">For the long way home: songs that sound like streetlights.</div>
+  <div class="dl">${I.down}Download all songs</div>
+  <div class="tools"><div class="find">${ICON.search}Search this playlist</div><div class="sort" id="sortchip">${I.sort}${sortLabel}</div></div>
+  <div class="cols"><span class="t">Title</span><span class="al">Album</span><span class="ad">Added</span><span class="len">Time</span><span class="mb"></span></div>
+  ${songs.map(([t,l,al,ad,len,art,now]) => `<div class="pr${now?" now":""}"><div class="c" data-art="${art}">${now?'<div class="bars"><i style="height:9px"></i><i style="height:15px"></i><i style="height:6px"></i></div>':""}</div><div class="t"><b>${t}</b><em>${l}</em></div><span class="al">${al}</span><span class="ad">${ad}</span><span class="len">${len}</span><div class="mb">${I.vmore}</div></div>`).join("")}`;
+shell("library", { art: 20, title: "Glass Harbour", artist: "Nova Ferreira", album: "Coastline" });
+paint(document);
+const place = (m, el, alignRight) => { const r = el.getBoundingClientRect(); m.style.top = (r.bottom + 8) + "px"; m.style.left = (alignRight ? r.right - m.offsetWidth : r.left) + "px"; };
+if (state === "sort") {
+  const opts = [["Top voted","off","Voting not available for this playlist"],["Manual ordering","on"],["Newest first"],["Oldest first"],["Title"],["Artist"],["Album"]];
+  document.body.insertAdjacentHTML("beforeend", `<div class="dimmer"></div><div class="menu" id="menu" style="width:320px">${opts.map(([o,k,n]) => k==="off" ? `<div class="off">${o}<small>${n}</small></div>` : `<div class="${k||""}">${o}${k==="on"?`<span class="ck">${I.check}</span>`:""}</div>`).join("")}</div>`);
+  place(document.getElementById("menu"), document.getElementById("sortchip"), true);
+}
+if (state === "menu") {
+  document.body.insertAdjacentHTML("beforeend", `<div class="dimmer"></div><div class="menu" id="menu" style="width:280px"><div>${I.phone}Send to phone</div><hr><div>${I.pen}Rename playlist</div><div class="danger">${I.bin}Delete playlist</div></div>`);
+  place(document.getElementById("menu"), document.getElementById("cmore"), true);
+}
+</script>
+</body></html>

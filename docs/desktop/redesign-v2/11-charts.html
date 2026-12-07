@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Riff for Windows redesign v2: Charts</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* Charts: YouTube Music's Explore → Charts (Top songs, Trending, Top artists, Top music videos, by country), reached
+   from the Charts shelf on Search. The phone has no Explore page; its rules carry over: list rows 60 with a 48 cover,
+   shelf headings 24, round artists, the phone's pills and pop-out glass. */
+.back { position: absolute; left: 38px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 6; }
+.back svg { width: 24px; height: 24px; }
+.sub { margin-top: 2px; font-size: 15px; color: var(--muted); }
+.country { height: 44px; border-radius: 22px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px 0 16px; font-size: 16px; font-weight: 600; background: var(--button); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); margin-left: 18px; }
+.country svg { width: 18px; height: 18px; transform: rotate(90deg); }
+.country.open { background: rgba(255,255,255,.18); }
+.pills { display: flex; gap: 6px; margin-top: 18px; }
+.pill { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; font-size: 15px; font-weight: 600; background: var(--button); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.pill.on { background: var(--white); color: #000; box-shadow: none; }
+
+/* Number one: a card in its cover's colour, as Search's best match. */
+.wrap { display: flex; gap: 40px; }
+.one { width: 470px; height: 498px; border-radius: 24px; padding: 28px; position: relative; overflow: hidden; flex: none; }
+.one .sheen { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(255,255,255,.08), rgba(0,0,0,.3)); }
+.one .no { position: relative; display: flex; align-items: baseline; gap: 10px; }
+.one .no b { font-size: 64px; font-weight: 800; letter-spacing: -3px; line-height: .9; }
+.one .no span { font-size: 14px; font-weight: 600; color: rgba(255,255,255,.8); }
+.one .c { position: relative; width: 240px; height: 240px; border-radius: 14px; box-shadow: 0 16px 36px rgba(0,0,0,.45); margin-top: 16px; }
+.one h2 { position: relative; margin-top: 18px; font-size: 30px; font-weight: 700; letter-spacing: -.8px; }
+.one p { position: relative; margin-top: 2px; font-size: 15px; color: rgba(255,255,255,.84); }
+.one .acts { position: relative; display: flex; gap: 10px; margin-top: 16px; }
+.one .play { height: 44px; border-radius: 22px; padding: 0 22px 0 16px; background: var(--pink); color: #000; display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 700; }
+.one .play svg { width: 22px; height: 22px; }
+.one .round { width: 44px; height: 44px; border-radius: 50%; background: rgba(0,0,0,.22); display: grid; place-items: center; }
+.one .round svg { width: 22px; height: 22px; }
+
+/* A chart row: rank, its move this week, the cover, title and artist, plays. */
+.cols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; min-width: 0; }
+.cr { height: 64px; display: flex; align-items: center; gap: 14px; border-radius: 12px; padding: 0 8px; margin: 0 -8px; }
+.cr .rk { width: 30px; text-align: right; font-size: 20px; font-weight: 700; font-feature-settings: "tnum"; letter-spacing: -.5px; flex: none; }
+.cr .mv { width: 34px; display: flex; justify-content: center; flex: none; }
+.cr .c { width: 48px; height: 48px; border-radius: 8px; flex: none; }
+.cr.artist .c { border-radius: 50%; }
+.cr .t { flex: 1; min-width: 0; }
+.cr b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr em { display: block; font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr .pl { font-size: 13px; color: var(--muted); font-feature-settings: "tnum"; }
+.cr.hover { background: rgba(255,255,255,.07); }
+.cr .pbtn { display: none; }
+.cr.hover .pbtn { display: grid; position: absolute; width: 48px; height: 48px; place-items: center; background: rgba(0,0,0,.45); border-radius: 8px; }
+.cr .cw { position: relative; flex: none; }
+.cr .pbtn svg { width: 24px; height: 24px; }
+.up, .down, .same, .new { font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 2px; font-feature-settings: "tnum"; }
+.up { color: #5DCAA5; } .down { color: #F0997B; } .same { color: rgba(173,176,191,.6); }
+.new { color: #000; background: var(--pink); border-radius: 6px; padding: 2px 5px; font-size: 10px; letter-spacing: .4px; }
+.up svg, .down svg { width: 10px; height: 10px; }
+
+/* Top music videos: 16:9 with the rank on the picture. */
+.vids { display: flex; gap: 16px; overflow: hidden; }
+.vid { width: 330px; flex: none; }
+.vid .pic { position: relative; width: 330px; height: 186px; border-radius: 14px; overflow: hidden; }
+.vid .pic i { position: absolute; left: 10px; bottom: 8px; font-style: normal; font-size: 40px; font-weight: 800; letter-spacing: -2px; text-shadow: 0 2px 12px rgba(0,0,0,.55); }
+.vid .pic small { position: absolute; right: 8px; bottom: 8px; font-size: 12px; font-weight: 600; background: rgba(0,0,0,.6); padding: 2px 6px; border-radius: 6px; }
+.vid b { display: block; margin-top: 10px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vid em { display: block; font-style: normal; font-size: 13px; color: var(--muted); }
+
+/* Top artists: round, the rank large beside each, the phone's 160 tiles. */
+.arts { display: flex; gap: 22px; overflow: hidden; }
+.art { width: 196px; flex: none; position: relative; }
+.art .num { position: absolute; left: 0; top: 70px; font-size: 96px; font-weight: 800; letter-spacing: -6px; color: rgba(249,248,252,.16); line-height: 1; }
+.art .c { margin-left: 36px; width: 160px; height: 160px; border-radius: 50%; position: relative; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+.art b { display: block; margin: 12px 0 0 36px; width: 160px; text-align: center; font-size: 15px; font-weight: 600; }
+.art em { display: flex; justify-content: center; gap: 6px; margin-left: 36px; width: 160px; font-style: normal; font-size: 13px; color: var(--muted); }
+
+/* The country menu: the phone's grey pop-out glass. */
+.menu { position: absolute; z-index: 8; width: 300px; border-radius: 28px; padding: 10px 0; background: rgba(48,50,58,.72); backdrop-filter: blur(28px) saturate(1.6); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 60px rgba(0,0,0,.5); }
+.menu .f { margin: 4px 12px 8px; height: 40px; border-radius: 20px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: rgba(255,255,255,.08); color: rgba(249,248,252,.55); font-size: 14px; }
+.menu .f svg { width: 18px; height: 18px; }
+.menu div.o { height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 22px; font-size: 15px; }
+.menu div.o .tick { margin-left: auto; color: var(--pink); font-weight: 700; }
+.menu div.o.sel { background: rgba(255,255,255,.08); }
+.menu hr { border: 0; height: 1px; background: rgba(255,255,255,.1); margin: 6px 0; }
+.dimmer { position: absolute; inset: 0; z-index: 7; background: rgba(0,0,0,.2); }
+</style></head>
+<body>
+<div id="ground"></div>
+<div id="page"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "top";
+document.body.classList.add("st-" + state);
+const tri = d => `<svg viewBox="0 0 10 10" fill="currentColor"><path d="${d ? "M5 9 1 3h8z" : "M5 1l4 6H1z"}"/></svg>`;
+const move = m => m === "new" ? `<span class="new">NEW</span>` : m === 0 ? `<span class="same">–</span>` : m > 0 ? `<span class="up">${tri(0)}${m}</span>` : `<span class="down">${tri(1)}${-m}</span>`;
+const songs = [
+  ["Run the Static","Kito Mae","48M plays",2],["Fever Garden","Rue Akari","41M plays",0],["Undertow","Low Orbit","38M plays","new"],
+  ["Paper Lanterns","Ines Arca","35M plays",-2],["Velvet Engine","Dax Okoro","31M plays",1],["Glass Harbour","Nova Ferreira","29M plays",4],
+  ["Second Sun","Teo Varga","27M plays",-1],["Apricot","Lune Park","24M plays",0],["Moth & Mooring","Isla Varga","22M plays",7],
+  ["Silver Mouth","Nova Ferreira","21M plays","new"],["Copper Rain","Rue Akari","19M plays",-4],["Signal Fires","The Quiet Ports","18M plays",2],
+  ["Glow Worms","Mina Sol","17M plays",-3],["Overpass","Teo Varga","16M plays",0]];
+const row = ([t,a,p,m], i, art, hov) => `<div class="cr${hov?" hover":""}"><span class="rk">${i}</span><span class="mv">${move(m)}</span>
+  <div class="cw"><div class="c" data-art="${art}"></div><div class="pbtn">${ICON.play}</div></div><div class="t"><b>${t}</b><em>${a}</em></div><span class="pl">${p}</span></div>`;
+const see = `<div class="more">See all</div>`;
+
+let html = `<div class="top"><div><div style="display:flex;align-items:center"><div class="title">Charts</div><div class="country${state==="country"?" open":""}" id="country">India${ICON.chevron}</div></div>
+  <div class="sub">This week · updated Thursday 3 December</div></div><div style="flex:1"></div><div class="avatar">L</div></div>
+  <div class="pills">${["Top songs","Top music videos","Top artists","Trending"].map((k,i)=>`<div class="pill${i==0?" on":""}">${k}</div>`).join("")}</div>`;
+
+const topSongs = `<div class="shelf">${head("Top songs", `<div class="playall">${ICON.play}Play all</div>`)}
+  <div class="wrap"><div class="one" style="background:#4a2350"><div class="sheen"></div>
+      <div class="no"><b>1</b><span>4th week at number one</span></div><div class="c" data-art="210"></div>
+      <h2>Lantern Season</h2><p>Mina Sol · 62M plays</p>
+      <div class="acts"><div class="play">${ICON.play}Play</div><div class="round">${ICON.more}</div></div></div>
+    <div class="cols"><div>${songs.slice(0,7).map((s,i)=>row(s,i+2,211+i,i===2)).join("")}</div><div>${songs.slice(7,14).map((s,i)=>row(s,i+9,218+i)).join("")}</div></div></div></div>`;
+const vids = [["Run the Static (Official Video)","Kito Mae · 120M views","3:41"],["Lantern Season (Live)","Mina Sol · 96M views","4:12"],["Fever Garden","Rue Akari · 81M views","3:05"],["Velvet Engine","Dax Okoro · 64M views","3:58"],["Undertow (Visualiser)","Low Orbit · 52M views","2:49"],["Paper Lanterns","Ines Arca · 47M views","3:30"]];
+const topVideos = `<div class="shelf">${head("Top music videos", see)}<div class="vids">${vids.map((v,i)=>`<div class="vid"><div class="pic" data-art="${240+i}"><i>${i+1}</i><small>${v[2]}</small></div><b>${v[0]}</b><em>${v[1]}</em></div>`).join("")}</div></div>`;
+const artists = [["Mina Sol","12.4M",1],["Kito Mae","9.8M",0],["Rue Akari","8.1M","new"],["Nova Ferreira","7.3M",3],["Dax Okoro","6.9M",-1],["Teo Varga","5.2M",0],["Ines Arca","4.8M",-2],["Low Orbit","4.1M",5]];
+const topArtists = `<div class="shelf">${head("Top artists", see)}<div class="arts">${artists.map((a,i)=>`<div class="art"><div class="num">${i+1}</div><div class="c" data-art="${260+i}"></div><b>${a[0]}</b><em>${a[1]} listeners ${move(a[2])}</em></div>`).join("")}</div></div>`;
+const trending = [["Harbour Lights Out","Kestrel Bay","2.1M plays","new"],["Low Tide Letters","Wren Halloway","1.8M plays",9],["Neon Transit","Corner Café","1.5M plays",12],["Breakwater Hymn","Nova Ferreira","1.2M plays",4],["Ivory Hours","Lune Park","1.1M plays","new"],["Signal Fires","The Quiet Ports","980K plays",6]];
+const trend = `<div class="shelf">${head("Trending", see)}<div class="cols" style="column-gap:40px">${[0,1].map(c=>`<div>${trending.slice(c*3,c*3+3).map((s,i)=>row(s,c*3+i+1,280+c*3+i)).join("")}</div>`).join("")}</div></div>`;
+
+if (state === "scroll") html = `<div style="margin-top:-60px"></div>` + topVideos + topArtists + trend + `<div style="height:140px"></div>`;
+else html += topSongs + topVideos;
+const page = document.getElementById("page"); page.innerHTML = html;
+document.body.insertAdjacentHTML("beforeend", `<div class="back glass"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></div>`);
+if (state === "country") {
+  document.body.insertAdjacentHTML("beforeend", `<div class="dimmer"></div><div class="menu" id="menu"><div class="f">${ICON.search}Find a country</div>
+    <div class="o">Global</div><hr>${["Argentina","Australia","Brazil","Canada","France","Germany","India","Indonesia","Japan","Mexico","United Kingdom","United States"].map(c=>`<div class="o${c==="India"?" sel":""}">${c}${c==="India"?'<span class="tick">✓</span>':""}</div>`).join("")}</div>`);
+}
+shell("search");
+paint(document);
+if (state === "country") {
+  const r = document.getElementById("country").getBoundingClientRect(), m = document.getElementById("menu");
+  m.style.left = r.left + "px"; m.style.top = (r.bottom + 8) + "px";
+}
+</script>
+</body></html>

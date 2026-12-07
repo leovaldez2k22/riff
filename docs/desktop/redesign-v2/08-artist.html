@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Riff for Windows: Artist page</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* An artist, from the phone's ArtistPage.kt, ArtistSongs.kt, RecordShelf.kt and RecordDetails.kt: the picture large,
+   fading into the page in its colour, the name, listeners, Play / Shuffle / Radio; top songs as a chart of their plays;
+   the records as a shelf with the front one's disc out; what there is to watch; fans also like; about. */
+:root { --tone: #24152f; }
+body { background: var(--tone); }
+#tone { position: absolute; inset: 0; background: var(--tone); }
+#scroller { position: absolute; left: 0; right: 0; top: 0; }
+
+.hero { position: relative; height: 450px; overflow: hidden; }
+.hero .pic { position: absolute; inset: 0; }
+.hero .person { position: absolute; left: 50%; bottom: -40px; width: 760px; height: 600px; transform: translateX(-10%); opacity: .9; }
+.hero .shade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.32) 0%, transparent 26%, rgba(36,21,47,.1) 45%, var(--tone) 100%); }
+.hero .who { position: absolute; left: 140px; bottom: 30px; }
+.hero h1 { font-size: 92px; font-weight: 800; letter-spacing: -3px; line-height: 1; text-shadow: 0 2px 18px rgba(0,0,0,.35); }
+.hero .aud { margin-top: 10px; font-size: 17px; font-weight: 600; text-shadow: 0 1px 10px rgba(0,0,0,.4); }
+.hero .acts { display: flex; gap: 12px; margin-top: 22px; align-items: center; }
+.pillA { height: 52px; border-radius: 26px; display: inline-flex; align-items: center; gap: 8px; padding: 0 24px 0 18px; font-size: 17px; font-weight: 700; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+.pillA.light { background: var(--white); color: var(--tone); box-shadow: none; }
+.pillA svg, .roundA svg { width: 24px; height: 24px; }
+.roundA { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.28); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); flex: none; }
+.roundA.light { background: var(--white); color: var(--tone); box-shadow: none; }
+.back { position: absolute; left: 38px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 6; background: rgba(0,0,0,.32); }
+.back svg { width: 24px; height: 24px; }
+
+.cols { display: flex; gap: 60px; padding: 0 40px 0 140px; margin-top: 30px; }
+.colL { width: 860px; flex: none; }
+.colR { flex: 1; min-width: 0; position: relative; }
+.ph { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+.ph h3 { font-size: 26px; font-weight: 700; letter-spacing: -.6px; }
+.ph span { font-size: 15px; font-weight: 600; color: rgba(249,248,252,.7); }
+
+/* Top songs: each on its cover's colours, with a lighter bar as long as its plays beside the most played. */
+.ts { position: relative; height: 72px; border-radius: 16px; margin-bottom: 8px; overflow: hidden; display: flex; align-items: center; background: rgba(255,255,255,.06); }
+.ts .bg { position: absolute; inset: 0; }
+.ts .bar { position: absolute; left: 56px; top: 0; bottom: 0; border-radius: 16px; }
+.ts .c { width: 72px; height: 72px; border-radius: 16px; flex: none; position: relative; overflow: hidden; z-index: 1; }
+.ts .t { flex: 1; min-width: 0; padding: 0 16px; z-index: 1; }
+.ts b { display: block; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts em { display: flex; align-items: center; gap: 6px; font-style: normal; font-size: 13px; color: rgba(249,248,252,.68); }
+.ts .x { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 3px; background: rgba(249,248,252,.75); color: #000; font-size: 10px; font-weight: 800; }
+.ts .n { text-align: right; padding-right: 20px; z-index: 1; }
+.ts .n b { font-size: 18px; font-weight: 700; font-feature-settings: "tnum"; }
+.ts .n small { display: block; font-size: 11px; color: rgba(249,248,252,.66); }
+.ts.now b { color: #fff; }
+.ts .eq { position: absolute; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; gap: 3px; }
+.ts .eq i { width: 4px; border-radius: 2px; background: var(--pink); }
+
+/* Records: the front one's sleeve with its disc out, the others turned away beside it. */
+.chips { display: flex; gap: 8px; margin: 2px 0 0; }
+.chip { height: 36px; border-radius: 18px; padding: 0 16px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; background: rgba(0,0,0,.24); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.chip.on { background: var(--white); color: #000; box-shadow: none; }
+.stage { position: relative; height: 290px; perspective: 1400px; margin-top: 4px; }
+.stage .wash { position: absolute; inset: -40px -40px -10px -40px; filter: blur(60px); opacity: .45; border-radius: 40px; }
+.rec { position: absolute; left: 50%; top: 66px; width: 214px; height: 214px; margin-left: -107px; border-radius: 6px; box-shadow: 0 20px 40px rgba(0,0,0,.45); }
+.rec::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(to right, rgba(255,255,255,.2), transparent 3%, transparent 92%, rgba(0,0,0,.28)); }
+.disc { position: absolute; left: 50%; top: 12px; width: 204px; height: 204px; margin-left: -102px; border-radius: 50%;
+  background: radial-gradient(circle, transparent 0 17%, rgba(0,0,0,0) 17.5%), repeating-radial-gradient(circle, #121214 0 2px, #1c1c20 2px 4px); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.disc .lab { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%; }
+.disc .lab::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #0b0b0d; }
+.disc .shine { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 30deg, transparent 0 10%, rgba(255,255,255,.08) 14%, transparent 20% 60%, rgba(255,255,255,.06) 64%, transparent 70%); }
+.info { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.info .tx { flex: 1; min-width: 0; }
+.info b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.4px; }
+.info em { display: block; font-style: normal; font-size: 13px; color: rgba(249,248,252,.68); margin-top: 3px; font-feature-settings: "tnum"; }
+
+/* A record turned over: its songs. */
+.back2 { position: absolute; left: 50%; top: -150px; width: 560px; margin-left: -280px; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.55); z-index: 30; }
+.back2 .bgc { position: absolute; inset: 0; filter: blur(30px); transform: scale(1.2); }
+.back2 .sh { position: absolute; inset: 0; background: rgba(0,0,0,.56); }
+.back2 .in { position: relative; padding: 12px 0; }
+.back2 .hd { display: flex; align-items: center; padding: 0 12px 6px 20px; }
+.back2 .hd .tx { flex: 1; } .back2 .hd b { font-size: 18px; font-weight: 700; display: block; } .back2 .hd em { font-style: normal; font-size: 13px; color: rgba(249,248,252,.7); }
+.rs { position: relative; height: 40px; display: flex; align-items: center; padding: 0 20px; font-size: 14px; }
+.rs .bar { position: absolute; left: 12px; top: 4px; bottom: 4px; border-radius: 10px; background: rgba(255,255,255,.13); }
+.rs span { position: relative; } .rs .no { width: 26px; color: rgba(249,248,252,.6); font-feature-settings: "tnum"; } .rs .tt { flex: 1; } .rs .ln { color: rgba(249,248,252,.6); font-size: 13px; font-feature-settings: "tnum"; }
+.rs.now .tt { color: var(--pink); font-weight: 600; }
+.all { height: 44px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; }
+
+/* On screen. */
+.screen { display: grid; grid-template-columns: 860px 1fr 1fr; grid-template-rows: auto auto; gap: 16px 20px; }
+.vbig { grid-row: span 2; position: relative; height: 484px; border-radius: 20px; overflow: hidden; }
+.vbig .g { position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 45%, rgba(0,0,0,.84)); }
+.vbig .cap { position: absolute; left: 24px; bottom: 20px; } .vbig .cap b { font-size: 22px; font-weight: 700; display: block; } .vbig .cap em { font-style: normal; font-size: 13px; color: rgba(249,248,252,.7); }
+.vbig .pl { position: absolute; right: 24px; bottom: 22px; width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.9); color: #000; display: grid; place-items: center; } .vbig .pl svg { width: 26px; height: 26px; }
+.vs .v { height: 180px; border-radius: 14px; position: relative; overflow: hidden; }
+.vs .v .len { position: absolute; right: 8px; bottom: 8px; font-size: 12px; font-weight: 600; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.6); }
+.vs b { display: block; font-size: 15px; font-weight: 600; margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vs em { display: block; font-style: normal; font-size: 13px; color: rgba(249,248,252,.66); }
+.fans { display: flex; gap: 24px; }
+.fan { width: 150px; text-align: center; } .fan .c { width: 150px; height: 150px; border-radius: 50%; }
+.fan b { display: block; font-size: 15px; font-weight: 600; margin-top: 12px; } .fan em { display: block; font-style: normal; font-size: 13px; color: rgba(249,248,252,.66); }
+.about p { font-size: 16px; line-height: 1.55; color: rgba(249,248,252,.72); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.about .ft { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; color: rgba(249,248,252,.66); } .about .ft b { color: #fff; font-size: 15px; }
+
+/* The bar that takes the name over once the picture has gone. */
+.sticky { position: absolute; left: 0; right: 0; top: 0; height: 116px; z-index: 5; background: linear-gradient(to bottom, var(--tone) 0%, var(--tone) 78%, transparent); }
+.sticky .nm { position: absolute; left: 110px; top: 40px; font-size: 24px; font-weight: 700; letter-spacing: -.5px; }
+.sticky .roundA { position: absolute; right: 40px; top: 32px; width: 48px; height: 48px; }
+.fade-bottom { z-index: 4; }
+</style></head>
+<body>
+<div id="tone"></div>
+<div id="scroller"></div>
+<div class="back" id="back"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "top";
+document.body.classList.add("st-" + state);
+const I = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
+  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>',
+  close: ICON.close
+};
+document.getElementById("back").innerHTML = I.back;
+const songs = [["Glass Harbour","Coastline","3.4M",1,20,0,1],["Lanterns Out","Coastline",".",.56,20],["Northbound","Low Lights","1.6M",.47,31,1],["Coastline","Coastline","2.1M",.62,20],["Winter Signal","Winter Signal","1.2M",.35,47]];
+songs[1][2] = "1.9M";
+const hsl = seed => { const [a,b] = hues[seed % hues.length]; return [a, b]; };
+const tsRow = ([t,al,n,share,art,x,now]) => { const [a,b] = hsl(art); return `<div class="ts${now?" now":""}">
+  <div class="bg" style="background:linear-gradient(to bottom, hsla(${a} 60% 40% / .42), hsla(${a} 60% 40% / .22))"></div>
+  <div class="bar" style="width:calc((100% - 56px) * ${share});background:linear-gradient(to bottom, hsla(${a} 70% 62% / .55), hsla(${b} 65% 48% / .45))"></div>
+  <div class="c" data-art="${art}">${now?'<div class="eq"><i style="height:10px"></i><i style="height:18px"></i><i style="height:8px"></i></div>':""}</div>
+  <div class="t"><b>${t}</b><em>${x?'<span class="x">E</span>':""}${al}</em></div>
+  <div class="n"><b>${n}</b><small>${share===1?"Most played":"plays"}</small></div></div>`; };
+const records = [[31,"Low Lights"],[47,"Ferry Songs"],[20,"Coastline"],[9,"First Tide"],[58,"Winter Signal"]];
+const stage = turned => `<div class="stage"><div class="wash" data-art="20"></div>
+  ${records.map(([art],i) => { const d = i - 2; if (d === 0 || turned) return ""; const k = Math.max(-1, Math.min(1, d)); const x = k*130 + (d-k)*62; const s = 1 - Math.min(Math.abs(d),3)*.06;
+    return `<div class="rec" data-art="${art}" style="transform:translateX(${x}px) rotateY(${-k*56}deg) scale(${s});z-index:${10-Math.abs(d)};filter:brightness(${1-Math.abs(d)*.25})"></div>`; }).join("")}
+  ${turned ? "" : `<div class="disc" style="z-index:19"><div class="lab" data-art="20"></div><div class="shine"></div></div>`}
+  <div class="rec" data-art="20" style="z-index:20;${turned?"opacity:.0":""}"></div>
+  ${turned ? turnedPanel() : ""}</div>
+  <div class="info"><div class="tx"><b>Coastline</b><em>Album · 2025 · 11 songs · 42 min</em></div><div class="roundA">${turned?I.close:I.list}</div><div class="roundA light">${ICON.play}</div></div>`;
+function turnedPanel() {
+  const rs = [["Tidewater","3:41",.35],["Glass Harbour","3:48",1,1],["Salt in the Lamp","4:02",.18],["Breakwater Hymn","3:15",.12],["Northern Ferry","4:27",.08],["Lanterns Out","3:33",.56],["Paper Gulls","2:58",.06],["Driftwood Choir","4:11",.07]];
+  return `<div class="back2"><div class="bgc" data-art="20"></div><div class="sh"></div><div class="in">
+    <div class="hd"><div class="tx"><b>Songs</b><em>Most played: Glass Harbour</em></div><div class="roundA" style="width:44px;height:44px;background:rgba(255,255,255,.12)">${I.close}</div></div>
+    ${rs.map(([t,l,s,now],i) => `<div class="rs${now?" now":""}"><div class="bar" style="width:calc((100% - 24px) * ${s})"></div><span class="no">${i+1}</span><span class="tt">${t}</span><span class="ln">${l}</span></div>`).join("")}
+    <div class="all">All 11 songs</div></div></div>`;
+}
+const person = `<svg class="person" viewBox="0 0 380 300"><defs><linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1630" stop-opacity=".85"/><stop offset="1" stop-color="#120a18" stop-opacity=".95"/></linearGradient></defs>
+  <ellipse cx="190" cy="96" rx="52" ry="62" fill="url(#p)"/><path d="M60 300c8-80 60-128 130-128s122 48 130 128z" fill="url(#p)"/><path d="M140 70c10-40 90-44 104 4 6 20-4 40-4 40-6-30-30-44-52-44s-40 10-48 40c0 0-6-20 0-40z" fill="#0b060e" opacity=".8"/></svg>`;
+const sc = document.getElementById("scroller");
+const heroHTML = `<div class="hero"><div class="pic" data-art="11" style="filter:saturate(.85)"></div>${person}<div class="shade"></div>
+  <div class="who"><h1>Nova Ferreira</h1><div class="aud">2.4M monthly audience</div>
+  <div class="acts"><div class="pillA light">${ICON.play}Play</div><div class="roundA">${ICON.shuffle}</div><div class="pillA">${ICON.radio}Radio</div></div></div></div>`;
+const firstRow = turned => `<div class="cols"><div class="colL"><div class="ph"><h3>Top songs</h3><span>See all</span></div>${songs.map(tsRow).join("")}</div>
+  <div class="colR"><div class="ph"><h3>Records</h3><span>See all</span></div><div class="chips"><div class="chip on">Albums</div><div class="chip">Singles & EPs</div></div>${stage(turned)}</div></div>`;
+const vids = [["Glass Harbour (Official Video)","12M views","3:52",13],["Lanterns Out (Live at the Loft)","1.1M views","4:10",29],["Northbound (Lyric Video)","860K views","3:30",41],["Making Coastline","402K views","11:24",6]];
+const lower = `<div style="padding:0 40px 0 140px;margin-top:40px">
+  <div class="ph"><h3>On screen</h3><span>See all</span></div><div class="chips" style="margin-bottom:14px"><div class="chip on">Videos</div><div class="chip">Live shows</div></div>
+  <div class="screen"><div class="vbig" data-art="44"><div class="g"></div><div class="cap"><b>Coastline (Official Video)</b><em>24M views</em></div><div class="pl">${ICON.play}</div></div>
+  ${vids.map(([t,v,l,a]) => `<div class="vs"><div class="v" data-art="${a}"><span class="len">${l}</span></div><b>${t}</b><em>${v}</em></div>`).join("")}</div>
+  <div style="display:flex;gap:60px;margin-top:40px"><div style="flex:none;width:860px"><div class="ph"><h3>Fans also like</h3></div><div class="fans">
+  ${[["Mira Okafor",12,"1.1M audience"],["Halden",38,"860K audience"],["Tamsin Rowe",52,"640K audience"],["Kaito Mendes",3,"1.4M audience"],["Wren Atlas",27,"310K audience"]].map(([n,a,s]) => `<div class="fan"><div class="c" data-art="${a}"></div><b>${n}</b><em>${s}</em></div>`).join("")}</div></div>
+  <div class="about" style="flex:1"><div class="ph"><h3>About</h3></div><p>Nova Ferreira writes songs about harbours, night ferries and the people who wait up. Raised between two coastal towns, she recorded her first EP on a cassette four-track in a boathouse and has since made three albums of tape loops, upright piano and borrowed choirs.</p>
+  <div class="ft"><span><b>48M</b> views</span><b>More</b></div></div></div><div style="height:160px"></div></div>`;
+if (state === "scroll") {
+  sc.innerHTML = heroHTML + firstRow(false) + lower;
+  sc.style.top = "-868px";
+  document.body.insertAdjacentHTML("beforeend", `<div class="sticky"><div class="nm">Nova Ferreira</div><div class="roundA light">${ICON.play}</div></div>`);
+} else {
+  sc.innerHTML = heroHTML + firstRow(state === "turned");
+}
+shell("library", { art: 20, title: "Glass Harbour", artist: "Nova Ferreira", album: "Coastline" });
+paint(document);
+</script>
+</body></html>

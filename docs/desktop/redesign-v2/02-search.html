@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Riff for Windows redesign v2: Search</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* The field: the phone's glass search field, at the top of the page (a pointer has no thumb to reach for). */
+.field { position: relative; width: 960px; height: 56px; border-radius: 28px; display: flex; align-items: center; gap: 12px; padding: 0 20px; margin-top: 8px; z-index: 3; }
+.field svg { width: 24px; height: 24px; flex: none; }
+.field .ph { color: rgba(249,248,252,.5); font-size: 17px; }
+.field .q { font-size: 17px; font-weight: 500; }
+.field .caret { display: inline-block; width: 2px; height: 22px; background: var(--pink); vertical-align: -4px; margin-left: 1px; }
+.field .x { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.12); display: grid; place-items: center; }
+.field .x svg { width: 18px; height: 18px; }
+
+/* YouTube Music's kinds, as the phone's pills. "Lyrics" searches this PC's downloads only. */
+.pills { display: flex; gap: 6px; margin-top: 16px; align-items: center; }
+.pill { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; font-size: 15px; font-weight: 600; background: var(--button); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.pill.on { background: var(--white); color: #000; box-shadow: none; }
+.pills .gap { width: 1px; height: 20px; background: rgba(255,255,255,.18); margin: 0 8px; }
+
+.split { display: flex; gap: 48px; }
+.recent-searches .row { height: 52px; display: flex; align-items: center; gap: 14px; color: var(--white); font-size: 16px; border-radius: 12px; padding: 0 8px; margin: 0 -8px; }
+.recent-searches .row svg { width: 22px; height: 22px; color: var(--muted); flex: none; }
+.recent-searches .row span { flex: 1; }
+.recent-searches .row .rm svg { width: 18px; height: 18px; }
+
+/* Moods & genres: tiles in the colour of what is in them, a cover tilted out of the corner (the phone's mood sheet). */
+.moods { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+.mood { position: relative; height: 110px; border-radius: 20px; overflow: hidden; }
+.mood .sheen { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(255,255,255,.1), rgba(0,0,0,.18)); }
+.mood b { position: absolute; left: 18px; bottom: 14px; font-size: 20px; font-weight: 700; letter-spacing: -.4px; }
+.mood .c { position: absolute; right: -6px; top: 10px; width: 74px; height: 74px; border-radius: 10px; transform: rotate(14deg); box-shadow: 0 8px 18px rgba(0,0,0,.35); }
+
+/* Typing: suggestions drop from the field in the phone's pop-out glass. */
+.dim { position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: 2; }
+body.typing .field, body.typing .drop { z-index: 4; }
+.drop { position: absolute; left: 0; top: 176px; width: 960px; border-radius: 28px; padding: 10px 0; z-index: 4;
+  background: rgba(42,44,49,.72); backdrop-filter: blur(22px) saturate(1.5); box-shadow: inset 0 0 0 1px rgba(255,255,255,.10), 0 24px 60px rgba(0,0,0,.5); }
+.drop .s { height: 48px; display: flex; align-items: center; gap: 16px; padding: 0 20px; font-size: 17px; }
+.drop .s svg { width: 22px; height: 22px; color: var(--muted); flex: none; }
+.drop .s span { flex: 1; color: rgba(249,248,252,.75); }
+.drop .s span b { color: var(--white); font-weight: 600; }
+.drop .s.sel { background: rgba(255,255,255,.08); }
+.drop hr { border: 0; height: 1px; background: rgba(255,255,255,.12); margin: 8px 16px; }
+.drop .song { margin: 0; padding: 0 20px; border-radius: 0; height: 64px; }
+.drop .song.artist .c { border-radius: 50%; }
+
+/* Results: the best match grows into a card in its cover's colour; songs beside it. */
+.best { width: 560px; height: 470px; border-radius: 24px; padding: 28px; position: relative; overflow: hidden; flex: none; }
+.best .sheen { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(255,255,255,.08), rgba(0,0,0,.25)); }
+.best .c { position: relative; width: 260px; height: 260px; border-radius: 14px; box-shadow: 0 16px 36px rgba(0,0,0,.45); }
+.best h2 { position: relative; margin-top: 20px; font-size: 34px; font-weight: 700; letter-spacing: -1px; }
+.best p { position: relative; margin-top: 4px; font-size: 15px; color: rgba(255,255,255,.86); }
+.best .acts { position: relative; display: flex; gap: 10px; margin-top: 20px; }
+.best .play { height: 44px; border-radius: 22px; padding: 0 22px 0 16px; background: var(--pink); color: #000; display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 700; }
+.best .play svg { width: 22px; height: 22px; }
+.best .round { width: 44px; height: 44px; border-radius: 50%; background: rgba(0,0,0,.22); display: grid; place-items: center; }
+.best .round svg { width: 22px; height: 22px; }
+.results-songs { flex: 1; min-width: 0; }
+.results-songs .song .more svg { width: 22px; height: 22px; color: var(--muted); }
+.see { display: flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 600; color: var(--muted); }
+.see svg { width: 18px; height: 18px; }
+.hide { display: none !important; }
+/* Charts (drawn 7 December, after the lock): three short lists of YouTube Music's charts for the chosen country. */
+.charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; }
+.charts h4 { font-size: 17px; font-weight: 700; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+.charts h4 small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.cr { height: 64px; display: flex; align-items: center; gap: 14px; }
+.cr .rk { width: 26px; text-align: right; font-size: 20px; font-weight: 700; font-feature-settings: "tnum"; flex: none; }
+.cr .mv { width: 30px; display: flex; justify-content: center; flex: none; }
+.cr .c { width: 48px; height: 48px; border-radius: 8px; flex: none; }
+.cr.artist .c { border-radius: 50%; }
+.cr .t { flex: 1; min-width: 0; }
+.cr b { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cr em { display: block; font-style: normal; font-size: 13px; color: var(--muted); }
+.up, .down, .same, .new { font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; gap: 2px; }
+.up { color: #5DCAA5; } .down { color: #F0997B; } .same { color: rgba(173,176,191,.6); }
+.new { color: #000; background: var(--pink); border-radius: 6px; padding: 2px 5px; font-size: 10px; letter-spacing: .4px; }
+.up svg, .down svg { width: 10px; height: 10px; }
+.cty { height: 34px; border-radius: 17px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px 0 14px; font-size: 14px; font-weight: 600; background: var(--button); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.cty svg { width: 16px; height: 16px; transform: rotate(90deg); }
+</style>
+</head>
+<body>
+<div id="ground"></div>
+<div id="page"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "empty"; document.body.classList.add(state);
+const see = `<div class="see">See all${ICON.chevron}</div>`;
+const kinds = ["All","Songs","Videos","Albums","Artists","Playlists","Podcasts"];
+const pills = `<div class="pills">${kinds.map((k,i)=>`<div class="pill${i==0?" on":""}">${k}</div>`).join("")}<div class="gap"></div><div class="pill">Lyrics in downloads</div></div>`;
+const field = state === "empty"
+  ? `<div class="field glass">${ICON.search}<span class="ph">Songs, artists, albums, podcasts</span></div>`
+  : state === "typing"
+  ? `<div class="field glass">${ICON.search}<span class="q">glass har<span class="caret"></span></span><div class="x">${ICON.close}</div></div>`
+  : `<div class="field glass">${ICON.search}<span class="q">glass harbour</span><div class="x">${ICON.close}</div></div>`;
+
+let html = `<div class="top"><div class="title">Search</div><div class="avatar">L</div></div>${field}${pills}`;
+
+const recentFinds = [["Nova Ferreira","Artist"],["Coastline","Album · Nova Ferreira"],["Run the Static","Song · Kito Mae"],["The Quiet Hours","Artist"],["Late-night lo-fi","Playlist · YouTube Music"],["Soft Machines","Album · Dax Okoro"]];
+const searches = ["kito mae live","paper lanterns acoustic","dax okoro velvet engine","rainy day jazz","ines arca"];
+const moods = [["Chill","#1f5a63"],["Energise","#8a4a12"],["Workout","#7a1f2a"],["Feel good","#7a6a12"],["Focus","#23406e"],["Party","#6a1f6a"],["Romance","#7a2448"],["Sad","#2c3a5a"],["Sleep","#1f2a4a"],["Commute","#2f5a3a"],["Pop","#7a2a6a"],["Hip-hop","#4a3a1a"]];
+const newReleases = [["Undertow","Single · Low Orbit"],["Fever Garden","Album · Rue Akari"],["Second Sun","EP · Teo Varga"],["Glow Worms","Single · Mina Sol"],["Copper","Album · Rue Akari"],["Apricot","Single · Lune Park"],["Silver Mouth","Single · Nova Ferreira"],["Overpass","Album · Teo Varga"]];
+
+function browse() {
+  return `
+  <div class="split shelf">
+    <div style="width:1056px">${head("Recent finds")}${cards(recentFinds, 110, 160, 160, i => [0,3].includes(i) ? "round" : "")}</div>
+    <div class="recent-searches" style="flex:1">${head("Recent searches", '<div class="see">Clear</div>')}
+      ${searches.map(s=>`<div class="row">${ICON.clock}<span>${s}</span><div class="rm">${ICON.close}</div></div>`).join("")}</div>
+  </div>
+  <div class="shelf">${head("Moods & genres", see)}<div class="moods">${moods.map((m,i)=>`<div class="mood" style="background:${m[1]}"><div class="sheen"></div><div class="c" data-art="${120+i}"></div><b>${m[0]}</b></div>`).join("")}</div></div>
+  <div class="shelf">${head("New releases", see)}${cards(newReleases, 140, 203, 203)}</div>`;
+}
+const tri = d => `<svg viewBox="0 0 10 10" fill="currentColor"><path d="${d ? "M5 9 1 3h8z" : "M5 1l4 6H1z"}"/></svg>`;
+const move = m => m === "new" ? `<span class="new">NEW</span>` : m === 0 ? `<span class="same">–</span>` : m > 0 ? `<span class="up">${tri(0)}${m}</span>` : `<span class="down">${tri(1)}${-m}</span>`;
+function chartShelf() {
+  const col = (title, sub, list, off, artist) => `<div><h4>${title}<small>${sub}</small></h4>${list.map(([t,a,m],i)=>`<div class="cr${artist?" artist":""}"><span class="rk">${i+1}</span><span class="mv">${move(m)}</span><div class="c" data-art="${off+i}"></div><div class="t"><b>${t}</b><em>${a}</em></div></div>`).join("")}</div>`;
+  return `<div class="shelf">${head(`Charts`, `<div style="display:flex;align-items:center;gap:16px"><div class="cty">India${ICON.chevron}</div>${see}</div>`)}
+    <div class="charts">
+      ${col("Top songs","this week",[["Lantern Season","Mina Sol",0],["Run the Static","Kito Mae",2],["Fever Garden","Rue Akari",0],["Undertow","Low Orbit","new"],["Paper Lanterns","Ines Arca",-2]],210)}
+      ${col("Trending","rising fastest",[["Harbour Lights Out","Kestrel Bay","new"],["Low Tide Letters","Wren Halloway",9],["Neon Transit","Corner Café",12],["Breakwater Hymn","Nova Ferreira",4],["Ivory Hours","Lune Park","new"]],280)}
+      ${col("Top artists","by listeners",[["Mina Sol","12.4M listeners",1],["Kito Mae","9.8M listeners",0],["Rue Akari","8.1M listeners","new"],["Nova Ferreira","7.3M listeners",3],["Dax Okoro","6.9M listeners",-1]],260,true)}
+    </div></div><div style="height:140px"></div>`;
+}
+
+if (state === "empty") html += browse();
+if (state === "charts") html += browse() + chartShelf();
+if (state === "typing") {
+  html += browse();
+  html += `<div class="drop">
+    ${[["glass har","bour"],["glass har","bour nova ferreira"],["glass har","bour live"],["glass har","bour lyrics"]].map((s,i)=>`<div class="s${i==0?" sel":""}">${ICON.search}<span>${s[0]}<b>${s[1]}</b></span>${ICON.arrow}</div>`).join("")}
+    <hr>
+    <div class="song"><div class="c" data-art="20"></div><div class="t"><b>Glass Harbour</b><em>Song · Nova Ferreira</em></div></div>
+    <div class="song artist"><div class="c" data-art="110"></div><div class="t"><b>Nova Ferreira</b><em>Artist</em></div></div>
+    <div class="song"><div class="c" data-art="111"></div><div class="t"><b>Coastline</b><em>Album · Nova Ferreira · 2025</em></div></div>
+  </div>`;
+}
+if (state === "results") {
+  const songs = [["Glass Harbour (Night Version)","Nova Ferreira · 920K plays","4:12"],["Glass Harbour (Acoustic)","Nova Ferreira · 610K plays","3:32"],["Harbour Lights","The Quiet Hours · 1.9M plays","4:05"],["Glass","Kito Mae · 2.2M plays","2:58"],["Harbour","Low Orbit · 340K plays","5:11"],["Glass Harbour (Live at Halle)","Nova Ferreira · 180K plays","4:26"]];
+  html += `<div class="split shelf" style="margin-top:28px">
+    <div class="best" style="background:#5c3d0f"><div class="sheen"></div><div class="c" data-art="20"></div><h2>Glass Harbour</h2><p>Song · Nova Ferreira · 4.1M plays</p>
+      <div class="acts"><div class="play">${ICON.play}Play</div><div class="round">${ICON.shuffle}</div><div class="round">${ICON.more}</div></div></div>
+    <div class="results-songs">${head("Songs", see)}${songs.map((s,i)=>`<div class="song"><div class="c" data-art="${150+i}"></div><div class="t"><b>${s[0]}</b><em>${s[1]}</em></div><div class="time">${s[2]}</div><div class="more">${ICON.more}</div></div>`).join("")}</div>
+  </div>
+  <div class="shelf">${head("Artists", see)}${cards([["Nova Ferreira","Artist · 2.4M subscribers"],["The Glass Room","Artist · 88K subscribers"],["Harbour","Artist · 41K subscribers"],["Glasshouse","Artist · 320K subscribers"],["Kito Mae","Artist · 1.1M subscribers"],["Low Orbit","Artist · 560K subscribers"],["Harbourside","Artist · 12K subscribers"],["Glassline","Artist · 9K subscribers"]], 160, 180, 180, "round")}</div>`;
+}
+const page = document.getElementById("page"); page.innerHTML = html;
+if (state === "typing") { // the drop and the field sit over the dimmed page
+  const dim = document.createElement("div"); dim.className = "dim"; document.body.insertBefore(dim, page.nextSibling);
+  page.querySelector(".pills").style.opacity = ".35";
+}
+if (state === "charts") page.style.top = "-660px";
+shell("search"); paint(document);
+</script>
+</body>
+</html>

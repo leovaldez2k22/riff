@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Riff for Windows redesign v2: See all</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* See all: what a shelf's "See all" opens (Home, Search, mood pages, album and artist pages). Today the generic
+   catalog list (CatalogBrowserStage.kt), except an artist's records, which open the Drift / Posters wall (T6.3).
+   Redrawn as one page whose layout follows what the shelf holds:
+   - albums and playlists: a grid of covers, seven across, play on hover;
+   - songs: two columns of rows with Play all and Shuffle;
+   - videos: 16:9 pictures, five across, with the length;
+   - an artist's records: kind pills (Albums, Singles & EPs), newest first under year dividers, and the switch to the
+     Posters and Drift views the app already has.
+   The head names the shelf and where it came from; the sort chip and loading more as the page scrolls. */
+.back { position: absolute; left: 38px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 6; }
+.back svg { width: 24px; height: 24px; }
+.from { margin-top: 2px; font-size: 15px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.from b { color: var(--white); font-weight: 600; }
+.hbtn { height: 44px; border-radius: 22px; padding: 0 18px 0 14px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; margin-left: 10px; }
+.hbtn svg { width: 22px; height: 22px; }
+.hbtn.w { background: var(--white); color: #000; }
+.hbtn.g { background: var(--button); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.sort { height: 36px; border-radius: 10px; background: rgba(255,255,255,.14); display: inline-flex; align-items: center; gap: 6px; padding: 0 14px 0 10px; font-size: 13px; font-weight: 600; margin-left: 12px; }
+.sort svg { width: 16px; height: 16px; }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 24px; background: rgba(0,0,0,.25); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); margin-left: 12px; }
+.seg div { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; font-size: 14px; font-weight: 600; color: rgba(249,248,252,.8); }
+.seg div.on { background: var(--white); color: #000; }
+.bar2 { display: flex; align-items: center; gap: 6px; margin-top: 22px; }
+.pill { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; background: var(--button); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.pill small { font-size: 13px; color: var(--muted); }
+.pill.on { background: var(--white); color: #000; box-shadow: none; } .pill.on small { color: rgba(0,0,0,.55); }
+
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 30px 24px; margin-top: 26px; }
+.gi .c { width: 100%; aspect-ratio: 1; border-radius: 14px; position: relative; overflow: hidden; }
+.gi.round .c { border-radius: 50%; }
+.gi.round b, .gi.round em { text-align: center; }
+.gi .c .pp { position: absolute; right: 10px; bottom: 10px; width: 46px; height: 46px; border-radius: 50%; background: var(--white); color: #000; display: grid; place-items: center; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
+.gi .c .pp svg { width: 22px; height: 22px; }
+.gi .c .sh { position: absolute; inset: 0; background: rgba(0,0,0,.18); }
+.gi b { display: block; margin-top: 12px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gi em { display: block; font-style: normal; font-size: 13px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gi em i { font-style: normal; font-size: 11px; font-weight: 700; background: rgba(255,255,255,.12); border-radius: 4px; padding: 1px 5px; margin-right: 4px; color: rgba(249,248,252,.8); }
+.vgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 30px 24px; margin-top: 26px; }
+.vi .c { width: 100%; aspect-ratio: 16/9; border-radius: 14px; position: relative; overflow: hidden; }
+.vi .c small { position: absolute; right: 8px; bottom: 8px; font-size: 12px; font-weight: 700; background: rgba(0,0,0,.72); border-radius: 6px; padding: 2px 6px; }
+.vi .c .pp { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.92); color: #000; display: grid; place-items: center; }
+.vi .c .pp svg { width: 26px; height: 26px; }
+.vi .c .sh { position: absolute; inset: 0; background: rgba(0,0,0,.25); }
+.vi .row { display: flex; gap: 12px; margin-top: 12px; }
+.vi .row .av { width: 36px; height: 36px; border-radius: 50%; flex: none; }
+.vi b { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vi em { display: block; font-style: normal; font-size: 13px; color: var(--muted); margin-top: 3px; }
+
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; margin-top: 18px; }
+.sr { height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 8px; border-radius: 12px; border-top: 1px solid rgba(255,255,255,.07); }
+.sr.hover { background: rgba(255,255,255,.06); border-top-color: transparent; }
+.sr .n { width: 26px; text-align: right; font-size: 15px; color: rgba(249,248,252,.55); font-feature-settings: "tnum"; }
+.sr .c { width: 48px; height: 48px; border-radius: 6px; flex: none; position: relative; overflow: hidden; }
+.sr .c .pb { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; }
+.sr .c .pb svg { width: 20px; height: 20px; }
+.sr .t { flex: 1; min-width: 0; }
+.sr b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr em { display: block; font-style: normal; font-size: 12.5px; color: rgba(249,248,252,.64); white-space: nowrap; }
+.sr .al { width: 220px; font-size: 13px; color: rgba(249,248,252,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr .l { width: 44px; text-align: right; font-size: 13px; color: rgba(249,248,252,.6); font-feature-settings: "tnum"; }
+.sr .mb { width: 36px; height: 36px; display: grid; place-items: center; color: rgba(249,248,252,.6); }
+.sr .mb svg { width: 20px; height: 20px; }
+
+.yr { display: flex; align-items: center; gap: 14px; margin-top: 30px; }
+.yr b { font-size: 22px; font-weight: 800; letter-spacing: -.5px; font-feature-settings: "tnum"; }
+.yr i { flex: 1; height: 1px; background: rgba(255,255,255,.12); }
+.yr span { font-size: 13px; color: var(--muted); }
+.yr + .grid { margin-top: 16px; }
+.more { margin: 30px auto 0; display: flex; align-items: center; gap: 10px; justify-content: center; font-size: 14px; color: var(--muted); }
+.more .spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.18); border-top-color: var(--pink); }
+</style></head>
+<body>
+<div id="ground"></div>
+<div id="page"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "albums";
+document.body.classList.add("st-" + state);
+const sv = (p, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I = { back: sv('<path d="m15 5-7 7 7 7"/>', 2.4), sort: sv('<path d="M4 7h16M7 12h10M10 17h4"/>', 2.2),
+  vmore: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>' };
+const pageHead = (title, from, right) => `<div class="top"><div style="flex:1"><div class="title">${title}</div><div class="from">${from}</div></div>${right}<div class="avatar" style="margin-left:14px">L</div></div>`;
+const sort = l => `<div class="sort">${I.sort}${l}</div>`;
+const gi = ([t, s, art], hov, round) => `<div class="gi${round?" round":""}"><div class="c" data-art="${art}">${hov?`<div class="sh"></div><div class="pp">${ICON.play}</div>`:""}</div><b>${t}</b><em>${s}</em></div>`;
+
+let html = "";
+if (state === "albums") {
+  const list = [["Blue Hour Tapes","Album · Kaito Mendes"],["Coastline","Album · Nova Ferreira"],["After Hours, Again","Album · Juno Vale"],["Little Fires","Album · Tamsin Rowe"],["Low Tide Radio","Album · Mira Okafor"],["Overgrown","Album · Wren Atlas"],["Paper Moons","Single · The Lantern Club"],
+    ["Static Bloom","Album · Halden"],["Velvet Engine","Album · Orrin Gale"],["Harbour Songs","Album · The Quiet Ports"],["Fever Garden","Album · Rue Akari"],["Undertow","EP · Low Orbit"],["Paper Lanterns","Album · Mina Sol"],["Night Signals","Album · Kito Mae"],
+    ["Ivory Hours","Album · Lune Park"],["Copper Mile","Album · Dax Okoro"],["Second Sun","EP · Teo Varga"],["Soft Machines","Album · Ida Brennan"],["Moth & Mooring","Album · Isla Varga"],["Glass Hours","Single · Corner Café"],["Signal Fires","Album · The Quiet Ports"]];
+  html = pageHead("Albums for you", `From <b>Home</b> · 42 albums`, sort("Recommended")) +
+    `<div class="grid">${list.map((x,i)=>gi([x[0],x[1],[8,20,44,33,12,71,25,17,62,225,224,213,210,211,52,230,217,53,219,231,232][i]], i===2)).join("")}</div>
+    <div class="more"><span class="spin"></span>Loading more</div><div style="height:160px"></div>`;
+} else if (state === "songs") {
+  const songs = [["Glass Harbour","Nova Ferreira","Coastline","3:48",20],["Neon on Wet Glass","Juno Vale","After Hours, Again","3:22",44],["Overpass Lights","Kaito Mendes","Blue Hour Tapes","4:05",8],["Slow Lane","Orrin Gale","Velvet Engine","3:57",62],["Static Bloom","Halden","Static Bloom","4:18",17],["Service Station, 2 a.m.","Tamsin Rowe","Little Fires","3:09",33],["Paper Moons","The Lantern Club","Paper Moons","3:44",25],["Exit 14","Wren Atlas","Overgrown","2:51",71],["Lanterns Out","Nova Ferreira","Coastline","3:33",20],["Night Bus Home","Mira Okafor","Low Tide Radio","4:40",12],["Soft Machines","Ida Brennan","Soft Machines","3:16",53],["Run the Static","Kito Mae","Night Signals","3:41",211],["Lantern Season","Mina Sol","Paper Lanterns","4:12",210],["Fever Garden","Rue Akari","Fever Garden","3:05",212],["Undertow","Low Orbit","Undertow","3:52",213],["Velvet Engine","Dax Okoro","Copper Mile","3:58",215],["Second Sun","Teo Varga","Second Sun","3:29",217],["Apricot","Lune Park","Ivory Hours","3:16",218],["Moth & Mooring","Isla Varga","Moth & Mooring","4:02",219],["Signal Fires","The Quiet Ports","Harbour Songs","3:37",225],["Copper Rain","Rue Akari","Fever Garden","3:12",224],["Low Tide Letters","Wren Halloway","Low Tide Radio","4:41",12]];
+  const row = ([t,a,al,l,art], i) => `<div class="sr${i===4?" hover":""}"><span class="n">${i+1}</span><div class="c" data-art="${art}">${i===4?`<div class="pb">${ICON.play}</div>`:""}</div><div class="t"><b>${t}</b><em>${a}</em></div><span class="al">${al}</span><span class="l">${l}</span><div class="mb">${I.vmore}</div></div>`;
+  html = pageHead("Listen again", `From <b>Home</b> · 50 songs · 3 h 12 min`, `<div class="hbtn g">${ICON.shuffle}Shuffle</div><div class="hbtn w">${ICON.play}Play all</div>`) +
+    `<div class="cols2"><div>${songs.slice(0,11).map((s,i)=>row(s,i)).join("")}</div><div>${songs.slice(11,22).map((s,i)=>row(s,i+11)).join("")}</div></div><div style="height:160px"></div>`;
+} else if (state === "videos") {
+  const v = [["Run the Static (Official Video)","Kito Mae · 120M views","3:41"],["Lantern Season (Live at Harbour Hall)","Mina Sol · 96M views","4:12"],["Fever Garden","Rue Akari · 81M views","3:05"],["Velvet Engine (Official Video)","Dax Okoro · 64M views","3:58"],["Undertow (Visualiser)","Low Orbit · 41M views","3:52"],
+    ["Glass Harbour (Lyric Video)","Nova Ferreira · 38M views","3:48"],["Second Sun (Acoustic)","Teo Varga · 22M views","3:29"],["Paper Lanterns (Official Video)","Ines Arca · 19M views","3:31"],["Moth & Mooring (Live)","Isla Varga · 12M views","4:40"],["Apricot (Official Video)","Lune Park · 9.4M views","3:16"],
+    ["Copper Rain (Performance Video)","Rue Akari · 8.8M views","3:12"],["Signal Fires","The Quiet Ports · 6.1M views","3:37"],["Static Bloom (Official Video)","Halden · 5.5M views","4:18"],["Night Bus Home (Live)","Mira Okafor · 4.2M views","4:40"],["Exit 14 (Visualiser)","Wren Atlas · 2.9M views","2:51"]];
+  html = pageHead("Music videos for you", `From <b>Home</b> · 30 videos`, sort("Recommended")) +
+    `<div class="vgrid">${v.map(([t,s,l],i)=>`<div class="vi"><div class="c" data-art="${240+i}">${i===1?`<div class="sh"></div><div class="pp">${ICON.play}</div>`:""}<small>${l}</small></div><div class="row"><div class="av" data-art="${260+i}"></div><div><b>${t}</b><em>${s}</em></div></div></div>`).join("")}</div><div style="height:160px"></div>`;
+} else {
+  const y26 = [["Night Signals","Album · 12 songs",211],["Run the Static","Single",214],["Afterglow Radio","EP · 5 songs",216]];
+  const y25 = [["Static Hearts","Album · 14 songs",222],["Low Battery","Single",226],["Lantern Remixes","EP · 6 songs",228],["Wire & Wool","Single",229],["Late Bloom (Live)","Album · 10 songs",233]];
+  const y23 = [["Harbour Lights","Album · 11 songs",234],["First Static","EP · 4 songs",235]];
+  html = pageHead("Kito Mae", `<b>Albums, singles and EPs</b> · 10 records`, `<div class="seg"><div class="on">Grid</div><div>Posters</div><div>Drift</div></div>${sort("Newest first")}`) +
+    `<div class="bar2">${[["All",10],["Albums",4],["Singles & EPs",6]].map(([k,n],i)=>`<div class="pill${i?"":" on"}">${k}<small>${n}</small></div>`).join("")}</div>
+    <div class="yr"><b>2026</b><i></i><span>3 records</span></div><div class="grid">${y26.map((x,i)=>gi(x,i===0)).join("")}</div>
+    <div class="yr"><b>2025</b><i></i><span>5 records</span></div><div class="grid">${y25.map(x=>gi(x)).join("")}</div>
+    <div class="yr"><b>2023</b><i></i><span>2 records</span></div><div class="grid">${y23.map(x=>gi(x)).join("")}</div><div style="height:160px"></div>`;
+}
+document.getElementById("page").innerHTML = html;
+document.body.insertAdjacentHTML("beforeend", `<div class="back glass">${I.back}</div>`);
+shell(state === "artist" ? "search" : "home");
+paint(document);
+</script>
+</body></html>

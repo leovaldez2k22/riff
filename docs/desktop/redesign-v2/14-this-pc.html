@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Riff for Windows redesign v2: On this PC</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* On this PC: today the Songs tab of Library (LibraryStage.kt: Add music folder, List / Table / Drift, the songs).
+   Redrawn as its own page, opened from Library's On this PC tile, a sibling of Downloads: the music in the folders
+   the user gave Riff. A local library can be thousands of songs, so it keeps the full width for a table:
+   - head: title, totals, the view switch (List / Table / Drift, as today), Add music folder;
+   - the watched folders as cards (Watching / Scanning with a bar / Can't reach), and a dashed card to add one;
+   - kind pills: Songs, Albums, Artists, Playlists on this PC;
+   - the table: cover, title and artist, album, the file's quality (FLAC 24-bit …), year, length, menu; an A–Z rail. */
+.back { position: absolute; left: 38px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 6; }
+.back svg { width: 24px; height: 24px; }
+.sub { margin-top: 2px; font-size: 15px; color: var(--muted); font-feature-settings: "tnum"; }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 24px; background: rgba(0,0,0,.25); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); margin-right: 12px; }
+.seg div { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; font-size: 14px; font-weight: 600; color: rgba(249,248,252,.8); }
+.seg div.on { background: var(--white); color: #000; }
+.addf { height: 44px; border-radius: 22px; display: inline-flex; align-items: center; gap: 8px; padding: 0 20px 0 14px; font-size: 15px; font-weight: 700; background: var(--white); color: #000; margin-right: 14px; }
+.addf svg { width: 20px; height: 20px; }
+.rnd { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--button); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); margin-right: 10px; }
+.rnd svg { width: 22px; height: 22px; }
+
+.folders { display: flex; gap: 14px; margin-top: 24px; }
+.fc { width: 330px; height: 112px; border-radius: 22px; padding: 16px 18px; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); position: relative; overflow: hidden; flex: none; }
+.fc .fi { display: flex; align-items: center; gap: 12px; }
+.fc .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(93,202,165,.16); color: #5DCAA5; flex: none; }
+.fc .ic svg { width: 22px; height: 22px; }
+.fc b { display: block; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc em { display: block; font-style: normal; font-size: 13px; color: rgba(249,248,252,.64); font-feature-settings: "tnum"; }
+.fc .st { position: absolute; left: 18px; bottom: 14px; display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: #5DCAA5; }
+.fc .st i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.fc .st.scan { color: var(--pink); } .fc .st.lost { color: #F0997B; }
+.fc .mb { position: absolute; right: 10px; top: 12px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: rgba(249,248,252,.6); }
+.fc .mb svg { width: 20px; height: 20px; }
+.fc .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.1); }
+.fc .bar i { display: block; height: 100%; width: 64%; background: var(--pink); }
+.fc.lost .ic { background: rgba(240,153,123,.14); color: #F0997B; }
+.fc.add { background: none; box-shadow: none; border: 1.5px dashed rgba(255,255,255,.26); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: rgba(249,248,252,.8); width: 250px; }
+.fc.add svg { width: 26px; height: 26px; }
+.fc.add b { font-size: 15px; } .fc.add em { font-size: 12.5px; }
+
+.bar2 { display: flex; align-items: center; gap: 6px; margin-top: 26px; }
+.pill { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; background: var(--button); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.pill small { font-size: 13px; color: var(--muted); font-feature-settings: "tnum"; }
+.pill.on { background: var(--white); color: #000; box-shadow: none; } .pill.on small { color: rgba(0,0,0,.55); }
+.find { margin-left: auto; width: 400px; height: 44px; border-radius: 22px; display: flex; align-items: center; gap: 10px; padding: 0 18px; color: rgba(249,248,252,.6); font-size: 15px; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22); }
+.find svg { width: 20px; height: 20px; }
+.sort { height: 36px; border-radius: 10px; background: rgba(255,255,255,.14); display: inline-flex; align-items: center; gap: 6px; padding: 0 14px 0 10px; font-size: 13px; font-weight: 600; margin-left: 8px; }
+.sort svg { width: 16px; height: 16px; }
+
+.cols { display: flex; align-items: center; height: 34px; margin-top: 14px; font-size: 12px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: rgba(249,248,252,.5); padding: 0 12px; gap: 16px; border-bottom: 1px solid rgba(255,255,255,.1); margin-right: 44px; }
+.trow { height: 60px; display: flex; align-items: center; gap: 16px; padding: 0 12px; border-radius: 12px; position: relative; margin-right: 44px; }
+.trow + .trow::before { content: ""; position: absolute; left: 76px; right: 12px; top: 0; height: 1px; background: rgba(255,255,255,.07); }
+.trow.hover { background: rgba(255,255,255,.06); }
+.trow.hover::before, .trow.hover + .trow::before, .trow.now + .trow::before, .trow.now::before { display: none; }
+.trow.now { background: rgba(255,255,255,.08); }
+.trow .c { width: 44px; height: 44px; border-radius: 6px; flex: none; position: relative; overflow: hidden; }
+.trow .c .pb { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; }
+.trow .c .pb svg { width: 20px; height: 20px; }
+.trow .bars { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding-bottom: 12px; }
+.trow .bars i { width: 3px; border-radius: 2px; background: var(--pink); }
+.trow .t { width: 470px; min-width: 0; }
+.trow b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow.now b { color: var(--pink); font-weight: 600; }
+.trow em { display: block; font-style: normal; font-size: 12.5px; color: rgba(249,248,252,.64); white-space: nowrap; }
+.trow span { font-size: 13.5px; color: rgba(249,248,252,.66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-feature-settings: "tnum"; }
+.w-t { width: 470px; } .w-al { flex: 1; min-width: 0; } .w-q { width: 170px; } .w-y { width: 70px; } .w-p { width: 70px; text-align: right; } .w-l { width: 60px; text-align: right; } .w-m { width: 40px; }
+.cols .w-t { margin-left: 60px; width: 470px; }
+.q { display: inline-flex; align-items: center; gap: 6px; }
+.q i { font-style: normal; height: 22px; border-radius: 6px; padding: 0 7px; display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; letter-spacing: .3px; background: rgba(255,255,255,.1); color: rgba(249,248,252,.85); }
+.q i.hi { background: rgba(93,202,165,.18); color: #5DCAA5; }
+.trow .mb { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: rgba(249,248,252,.6); flex: none; }
+.trow .mb svg { width: 22px; height: 22px; }
+.trow .mb.on { background: rgba(255,255,255,.12); }
+.az { position: absolute; right: 2px; top: 470px; width: 28px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; color: rgba(249,248,252,.5); }
+.az span.on { color: var(--pink); }
+
+/* Albums */
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 28px 24px; margin-top: 20px; margin-right: 44px; }
+.alb .c { width: 100%; aspect-ratio: 1; border-radius: 12px; position: relative; }
+.alb .c .q { position: absolute; left: 8px; bottom: 8px; }
+.alb .c .q i { background: rgba(0,0,0,.6); backdrop-filter: blur(8px); }
+.alb .c .q i.hi { background: rgba(10,40,32,.8); }
+.alb b { display: block; margin-top: 10px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alb em { display: block; font-style: normal; font-size: 13px; color: rgba(249,248,252,.64); margin-top: 2px; }
+
+/* No folders yet: a drop zone. */
+.drop { margin-top: 40px; height: 520px; border-radius: 32px; border: 2px dashed rgba(255,255,255,.22); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: radial-gradient(ellipse 50% 60% at 50% 45%, rgba(93,202,165,.08), transparent 70%); }
+.drop .ic { width: 96px; height: 96px; border-radius: 28px; display: grid; place-items: center; background: rgba(93,202,165,.16); color: #5DCAA5; }
+.drop .ic svg { width: 48px; height: 48px; }
+.drop h2 { margin-top: 26px; font-size: 32px; font-weight: 700; letter-spacing: -.8px; }
+.drop p { margin-top: 8px; font-size: 17px; line-height: 1.5; color: rgba(249,248,252,.72); max-width: 640px; }
+.drop .acts { margin-top: 24px; display: flex; gap: 12px; }
+.drop .acts .addf { margin: 0; height: 48px; border-radius: 24px; font-size: 16px; padding: 0 24px 0 18px; }
+.drop .acts .ghostb { height: 48px; border-radius: 24px; display: inline-flex; align-items: center; padding: 0 22px; font-size: 16px; font-weight: 600; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.3); }
+.drop small { margin-top: 20px; font-size: 13px; color: rgba(249,248,252,.55); }
+
+.menu { position: absolute; z-index: 8; width: 300px; border-radius: 28px; padding: 10px 0; background: rgba(48,50,58,.72); backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 60px rgba(0,0,0,.5); }
+.menu div { height: 48px; display: flex; align-items: center; gap: 14px; padding: 0 22px; font-size: 15px; }
+.menu div svg { width: 20px; height: 20px; color: rgba(249,248,252,.8); }
+.menu div.danger, .menu div.danger svg { color: #FF7A8A; }
+.menu div small { margin-left: auto; font-size: 12px; color: rgba(249,248,252,.5); }
+.menu hr { border: 0; height: 1px; background: rgba(255,255,255,.1); margin: 6px 0; }
+.dimmer { position: absolute; inset: 0; z-index: 7; background: rgba(0,0,0,.18); }
+</style></head>
+<body>
+<div id="ground"></div>
+<div id="page"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "songs";
+document.body.classList.add("st-" + state);
+const sv = (p, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I = {
+  back: sv('<path d="m15 5-7 7 7 7"/>', 2.4),
+  vmore: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>',
+  folder: sv('<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+  fplus: sv('<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 10.5v5M9.5 13h5"/>'),
+  drive: sv('<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M5 13 7.5 5h9L19 13M16.5 16.5h.01"/>', 2),
+  sort: sv('<path d="M4 7h16M7 12h10M10 17h4"/>', 2.2),
+  next: sv('<path d="M4 6h11M4 12h11M4 18h7M16 15l4 3-4 3z"/>'),
+  queue: sv('<path d="M4 6h14M4 12h14M4 18h9M18 15v6M15 18h6"/>'),
+  plist: sv('<path d="M4 6h12M4 12h12M4 18h7M19 13v8M15 17h8"/>'),
+  album: sv('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.4"/>'),
+  artist: sv('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>'),
+  tag: sv('<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-7.3 7.3a1 1 0 0 1-1.4 0z"/><circle cx="8" cy="8" r="1.4"/>'),
+  info: sv('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>'),
+  hide: sv('<path d="M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c5 0 8.5 4.5 9 6-.3.9-1.3 2.4-2.8 3.7M6.6 7.6C4.6 8.9 3.3 10.8 3 12c.5 1.5 4 6 9 6 1.6 0 3-.4 4.3-1.1"/>')
+};
+const empty = state === "empty";
+const view = state === "albums" ? "Table" : "Table";
+let html = `<div class="top"><div style="flex:1"><div class="title">On this PC</div>
+  <div class="sub">${empty ? "No music folders yet" : "1,284 songs · 96 albums · 212 artists · 38.6 GB in 3 folders"}</div></div>
+  ${empty || state==="albums" ? "" : `<div class="seg">${["List","Table","Drift"].map(v=>`<div class="${v===view?"on":""}">${v}</div>`).join("")}</div>`}
+  ${empty ? "" : `<div class="rnd" title="Shuffle this PC">${ICON.shuffle}</div><div class="addf">${ICON.play}Play</div>`}<div class="avatar">L</div></div>`;
+
+if (empty) {
+  html += `<div class="drop"><div class="ic">${I.folder}</div><h2>Bring your own music</h2>
+    <p>Pick a folder of songs on this PC, or drop one here. Riff keeps watching it, so new songs turn up on their own.</p>
+    <div class="acts"><div class="addf">${I.fplus}Add music folder</div><div class="ghostb">Use my Music folder</div></div>
+    <small>MP3, AAC, FLAC, ALAC, WAV, OGG and Opus</small></div>`;
+} else {
+  html += `<div class="folders">
+    <div class="fc"><div class="fi"><div class="ic">${I.folder}</div><div><b>D:\\Music</b><em>1,102 songs · 31.2 GB</em></div></div><div class="mb">${I.vmore}</div><div class="st"><i></i>Watching</div></div>
+    <div class="fc"><div class="fi"><div class="ic">${I.folder}</div><div><b>E:\\FLAC Rips</b><em>412 of 640 files read</em></div></div><div class="mb">${I.vmore}</div><div class="st scan"><i></i>Scanning · 182 new so far</div><div class="bar"><i></i></div></div>
+    <div class="fc lost"><div class="fi"><div class="ic">${I.drive}</div><div><b>F:\\Old Laptop</b><em>0 songs shown · 3.1 GB</em></div></div><div class="mb">${I.vmore}</div><div class="st lost"><i></i>Can't reach the drive · Plug it in</div></div>
+    <div class="fc add"><span>${I.fplus}</span><b>Add music folder</b><em>or drop one anywhere here</em></div></div>`;
+  const pills = on => `<div class="bar2">${[["Songs","1,284"],["Albums",96],["Artists",212],["Playlists on this PC",4]].map(([k,n],i)=>`<div class="pill${i===on?" on":""}">${k}<small>${n}</small></div>`).join("")}
+    <div class="find">${ICON.search}Search this PC</div><div class="sort">${I.sort}${on===1?"Artist":"Title A–Z"}</div></div>`;
+  if (state === "albums") {
+    const albs = [["Blue Hour Tapes","Kaito Mendes · 2021","FLAC 24/96",8,1],["Coastline","Nova Ferreira · 2024","FLAC 16/44",20,1],["After Hours, Again","Juno Vale · 2019","MP3 320",44],["Little Fires","Tamsin Rowe · 2022","AAC 256",33],["Low Tide Radio","Mira Okafor · 2020","FLAC 16/44",12,1],["Overgrown","Wren Atlas · 2023","ALAC",71,1],["Paper Moons","The Lantern Club · 2018","MP3 320",25],
+      ["Static Bloom","Halden · 2025","FLAC 24/48",17,1],["Velvet Engine","Orrin Gale · 2017","MP3 256",62],["Harbour Songs","The Quiet Ports · 2016","OGG",225],["Fever Garden","Rue Akari · 2024","FLAC 16/44",224,1],["Undertow","Low Orbit · 2025","MP3 320",213],["Paper Lanterns","Mina Sol · 2023","AAC 256",210],["Copper Mile","Dax Okoro · 2015","WAV",230,1]];
+    html += pills(1) + `<div class="grid">${albs.map(([t,s,q,a,h])=>`<div class="alb"><div class="c" data-art="${a}"><span class="q"><i class="${h?"hi":""}">${q}</i></span></div><b>${t}</b><em>${s}</em></div>`).join("")}</div>`;
+  } else {
+    const rows = [
+      ["After the Ferry","Kaito Mendes","Blue Hour Tapes","FLAC 24/96",1,"2021","41","4:12",8],
+      ["Apricot Sky","Lune Park","Ivory Hours","MP3 320",0,"2022","12","3:31",52],
+      ["Breakwater Hymn","Nova Ferreira","Coastline","FLAC 16/44",1,"2024","88","5:02",20],
+      ["Candle Static","Halden","Static Bloom","FLAC 24/48",1,"2025","7","3:47",17],
+      ["Copper Mile","Dax Okoro","Copper Mile","WAV",1,"2015","—","6:20",230],
+      ["Glass Harbour","Nova Ferreira","Coastline","FLAC 16/44",1,"2024","132","3:48",20,"now"],
+      ["Low Tide Letters","Wren Halloway","Low Tide Radio","FLAC 16/44",1,"2020","19","4:41",12],
+      ["Neon on Wet Glass","Juno Vale","After Hours, Again","MP3 320",0,"2019","64","3:22",44],
+      ["Night Bus Home","Mira Okafor","Low Tide Radio","FLAC 16/44",1,"2020","27","4:40",12],
+      ["Overpass Lights","Kaito Mendes","Blue Hour Tapes","FLAC 24/96",1,"2021","53","4:05",8],
+      ["Paper Moons","The Lantern Club","Paper Moons","MP3 320",0,"2018","31","3:44",25]];
+    html += pills(0) + `<div class="cols"><span class="w-t">Title</span><span class="w-al">Album</span><span class="w-q">Quality</span><span class="w-y">Year</span><span class="w-p">Plays</span><span class="w-l">Time</span><span class="w-m"></span></div>
+      ${rows.map(([t,a,al,q,h,y,p,l,art,k],i)=>{ const hov = state==="songs"&&i===3, menu = state==="menu"&&i===7;
+        return `<div class="trow${k?" now":""}${hov||menu?" hover":""}"><div class="c" data-art="${art}">${k?'<div class="bars"><i style="height:9px"></i><i style="height:15px"></i><i style="height:6px"></i></div>':hov?`<div class="pb">${ICON.play}</div>`:""}</div>
+        <div class="t"><b>${t}</b><em>${a}</em></div><span class="w-al">${al}</span><span class="w-q"><span class="q"><i class="${h?"hi":""}">${q}</i></span></span><span class="w-y">${y}</span><span class="w-p">${p}</span><span class="w-l">${l}</span><div class="mb${menu?" on":""}"${menu?' id="rm"':""}>${I.vmore}</div></div>`; }).join("")}
+      <div class="az">${"#ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(c=>`<span class="${c==="G"?"on":""}">${c}</span>`).join("")}</div>`;
+  }
+}
+const page = document.getElementById("page"); page.innerHTML = html;
+document.body.insertAdjacentHTML("beforeend", `<div class="back glass">${I.back}</div>`);
+if (state === "menu") document.body.insertAdjacentHTML("beforeend", `<div class="dimmer"></div><div class="menu" id="menu">
+  <div>${I.next}Play next</div><div>${I.queue}Add to queue</div><div>${I.plist}Add to playlist</div><hr>
+  <div>${I.album}Go to album</div><div>${I.artist}Go to artist</div><hr>
+  <div>${I.folder}Show in Explorer</div><div>${I.tag}Edit song details</div><div>${I.info}File details<small>MP3 · 320 kbps · 7.9 MB</small></div><hr>
+  <div class="danger">${I.hide}Hide from Riff</div></div>`);
+shell("library");
+paint(document);
+if (state === "menu") { const r = document.getElementById("rm").getBoundingClientRect(), m = document.getElementById("menu");
+  m.style.left = (r.right - m.offsetWidth) + "px"; m.style.top = Math.min(r.top - 40, 1080 - 130 - m.offsetHeight) + "px";
+  m.style.left = (r.left - m.offsetWidth - 8) + "px"; }
+</script>
+</body></html>

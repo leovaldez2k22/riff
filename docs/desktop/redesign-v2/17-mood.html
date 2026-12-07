@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Riff for Windows redesign v2: Mood and genre pages</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* A mood or genre page: what a tile of Search's Moods & genres opens (YouTube Music's mood / genre pages). Today it is
+   the generic browse page (CatalogBrowserStage.kt: shelves in a column). Redrawn in the tile's own colour, with the
+   tile's tilted cover grown into a fan of three at the top right, a Play mix button (a radio of the mood), the
+   sub-kinds YouTube sends as pills, then its shelves. A genre adds Artists to know (round) and Through the decades. */
+:root { --tone: #1f5a63; }
+#tone { position: absolute; inset: 0; background: radial-gradient(ellipse 60% 70% at 80% 0%, color-mix(in srgb, var(--tone) 100%, white 12%), transparent 70%), linear-gradient(to bottom, var(--tone) 0%, color-mix(in srgb, var(--tone) 55%, black) 45%, #07080b 85%); }
+.back { position: absolute; left: 38px; top: 34px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; z-index: 6; }
+.back svg { width: 24px; height: 24px; }
+.hero { position: relative; height: 330px; }
+.kind { padding-top: 92px; font-size: 14px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: rgba(249,248,252,.72); }
+.hero h1 { font-size: 96px; font-weight: 800; letter-spacing: -3.5px; line-height: 1; margin-top: 4px; }
+.hero p { margin-top: 12px; font-size: 18px; color: rgba(249,248,252,.82); }
+.hero .acts { display: flex; gap: 12px; margin-top: 22px; align-items: center; }
+.pmix { height: 52px; border-radius: 26px; padding: 0 26px 0 20px; display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; background: var(--white); color: #000; }
+.pmix svg { width: 24px; height: 24px; }
+.rbtn { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.rbtn svg { width: 24px; height: 24px; }
+.fan { position: absolute; right: 30px; top: 40px; width: 560px; height: 300px; }
+.fan .c { position: absolute; width: 230px; height: 230px; border-radius: 18px; box-shadow: 0 24px 50px rgba(0,0,0,.45); }
+.fan .c:nth-child(1) { left: 0; top: 60px; transform: rotate(-10deg); }
+.fan .c:nth-child(2) { left: 165px; top: 14px; transform: rotate(3deg); z-index: 2; }
+.fan .c:nth-child(3) { left: 330px; top: 48px; transform: rotate(14deg); }
+.pills { display: flex; gap: 6px; margin-top: 6px; }
+.pill { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; font-size: 15px; font-weight: 600; background: rgba(0,0,0,.22); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.pill.on { background: var(--white); color: #000; box-shadow: none; }
+.head .more { font-size: 15px; font-weight: 600; color: rgba(249,248,252,.72); }
+.card .c .pp { position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; border-radius: 50%; background: var(--white); color: #000; display: grid; place-items: center; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
+.card .c .pp svg { width: 22px; height: 22px; }
+.card.round .c { border-radius: 50%; }
+.card.round b, .card.round em { text-align: center; }
+.songs { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 32px; }
+.sr { height: 64px; display: flex; align-items: center; gap: 14px; border-radius: 12px; padding: 0 8px; }
+.sr .c { width: 48px; height: 48px; border-radius: 6px; flex: none; }
+.sr .t { flex: 1; min-width: 0; }
+.sr b { display: block; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr em { display: block; font-style: normal; font-size: 12.5px; color: rgba(249,248,252,.64); white-space: nowrap; }
+.sr span { font-size: 13px; color: rgba(249,248,252,.6); font-feature-settings: "tnum"; }
+.sr .mb { width: 36px; height: 36px; display: grid; place-items: center; color: rgba(249,248,252,.6); }
+.sr .mb svg { width: 20px; height: 20px; }
+.decades { display: flex; gap: 16px; }
+.dec { width: 330px; height: 160px; border-radius: 20px; position: relative; overflow: hidden; flex: none; }
+.dec .c { position: absolute; inset: 0; filter: saturate(.8) brightness(.7); }
+.dec b { position: absolute; left: 20px; bottom: 12px; font-size: 64px; font-weight: 800; letter-spacing: -3px; line-height: 1; }
+.dec em { position: absolute; left: 22px; top: 16px; font-style: normal; font-size: 14px; font-weight: 600; color: rgba(249,248,252,.85); }
+</style></head>
+<body>
+<div id="tone"></div>
+<div id="page"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "mood";
+document.body.classList.add("st-" + state);
+const genre = state === "genre";
+if (genre) document.documentElement.style.setProperty("--tone", "#6b4f1c");
+const sv = (p, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I = { back: sv('<path d="m15 5-7 7 7 7"/>', 2.4), radio: sv('<circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>'),
+  vmore: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5.5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18.5" r="1.8"/></svg>' };
+const see = `<span class="more">See all</span>`;
+const cardsHover = (list, off, w, h, hov) => cards(list, off, w, h).replace(/<div class="c" data-art="(\d+)"([^>]*)><\/div>/g, (m, a, rest) => +a === hov ? `<div class="c" data-art="${a}"${rest}><div class="pp">${ICON.play}</div></div>` : m);
+const songRows = list => `<div class="songs">${list.map(([t,a,l,art])=>`<div class="sr"><div class="c" data-art="${art}"></div><div class="t"><b>${t}</b><em>${a}</em></div><span>${l}</span><div class="mb">${I.vmore}</div></div>`).join("")}</div>`;
+
+let html;
+if (genre) {
+  html = `<div class="hero"><div class="kind">Genre</div><h1>Hip-hop</h1><p>The essentials, the new ones and the voices to know</p>
+    <div class="acts"><div class="pmix">${I.radio}Play a Hip-hop mix</div><div class="rbtn">${ICON.shuffle}</div></div>
+    <div class="fan"><div class="c" data-art="301"></div><div class="c" data-art="302"></div><div class="c" data-art="303"></div></div></div>
+    <div class="pills">${["All","Boom bap","Trap","Conscious","Lo-fi beats","UK rap","Desi hip-hop","Drill"].map((p,i)=>`<div class="pill${i?"":" on"}">${p}</div>`).join("")}</div>
+    <div class="shelf">${head("Essential hip-hop", see)}${cardsHover([["Hip-hop Essentials","The ones that built it"],["Boom Bap Forever","Dusty drums, sharp words"],["New Wave Rap","Who is breaking out now"],["Desi Hip-hop Rising","From the gully up"],["Late Night Bars","Slower, darker, closer"],["Workout Rap","Lift to the beat"],["Conscious Rap","Words with weight"]], 310, 230, 230, 311)}</div>
+    <div class="shelf">${head("Through the decades")}<div class="decades">${[["80s","Where it started"],["90s","The golden years"],["00s","Bling and backpacks"],["10s","Streams and SoundCloud"],["20s","Right now"]].map(([d,n],i)=>`<div class="dec"><div class="c" data-art="${330+i}"></div><em>${n}</em><b>${d}</b></div>`).join("")}</div></div>
+    <div class="shelf">${head("Artists to know", see)}${cards([["Kito Mae","Artist · 9.8M"],["Dax Okoro","Artist · 6.9M"],["Low Orbit","Artist · 4.1M"],["Teo Varga","Artist · 5.2M"],["Rue Akari","Artist · 8.1M"],["Corner Café","Artist · 1.5M"],["Wren Atlas","Artist · 960K"],["Isla Varga","Artist · 2.2M"]], 320, 196, 196, "round")}</div><div style="height:160px"></div>`;
+} else if (state === "scroll") {
+  html = `<div style="height:40px"></div>
+    <div class="shelf">${head("Community playlists", see)}${cards([["Rainy Window","by Juno · 41K saves"],["Sunday Slow","by kito.fan · 12K saves"],["Study Haze","by Mira · 88K saves"],["Tea and Static","by orrin · 6K saves"],["Beach at 6 a.m.","by Nova's crew · 23K saves"],["Night Train Lo-fi","by wren · 19K saves"],["Soft Focus","by Ida · 4K saves"]], 160, 230, 230)}</div>
+    <div class="shelf">${head("New in Chill", see)}${cards([["Low Tide Radio","Album · Mira Okafor"],["Blue Hour Tapes","Album · Kaito Mendes"],["Soft Machines","EP · Ida Brennan"],["Overgrown","Album · Wren Atlas"],["Ivory Hours","Single · Lune Park"],["Little Fires","Album · Tamsin Rowe"],["Coastline","Album · Nova Ferreira"],["Paper Moons","Single · The Lantern Club"]], 170, 196, 196)}</div>
+    <div class="shelf">${head("Chill around the world", see)}${cards([["Chill India","Lofi, indie and acoustic"],["Chill Japan","City pop after dark"],["Chill Brazil","Bossa and beyond"],["Chill Korea","K-indie, slowed"],["Chill Africa","Afro soul, unhurried"],["Chill Latin","Suave and slow"],["Chill France","Café and chanson"]], 180, 230, 230)}</div><div style="height:160px"></div>`;
+} else {
+  html = `<div class="hero"><div class="kind">Mood</div><h1>Chill</h1><p>Playlists, songs and new music to slow down to</p>
+    <div class="acts"><div class="pmix">${I.radio}Play a Chill mix</div><div class="rbtn">${ICON.shuffle}</div></div>
+    <div class="fan"><div class="c" data-art="141"></div><div class="c" data-art="120"></div><div class="c" data-art="143"></div></div></div>
+    <div class="pills">${["All","Lo-fi","Acoustic","Jazz","Ambient","Indie","R&B","Classical"].map((p,i)=>`<div class="pill${i?"":" on"}">${p}</div>`).join("")}</div>
+    <div class="shelf">${head("Featured playlists", see)}${cardsHover([["Chill Hits","The calmest songs people love"],["Lo-fi Loft","Beats to think to"],["Acoustic Evening","Guitars, no hurry"],["Coffee Shop Jazz","Warm cups, soft keys"],["Indie Unwind","Quiet bands, big hearts"],["Ambient Rooms","Space to breathe"],["Slow R&B","Late, low and smooth"]], 150, 230, 230, 151)}</div>
+    <div class="shelf">${head("Songs for the mood", `<div class="playall">${ICON.play}Play all</div>`)}${songRows([["Low Tide Letters","Wren Halloway","4:41",12],["Neon on Wet Glass","Juno Vale","3:22",44],["Apricot Sky","Lune Park","3:31",52],["Night Bus Home","Mira Okafor","4:40",12],["Soft Machines","Ida Brennan","3:16",53],["Breakwater Hymn","Nova Ferreira","5:02",20],["Overpass Lights","Kaito Mendes","4:05",8],["Exit 14","Wren Atlas","2:51",71],["Paper Moons","The Lantern Club","3:44",25]])}</div><div style="height:160px"></div>`;
+}
+document.getElementById("page").innerHTML = html;
+document.body.insertAdjacentHTML("beforeend", `<div class="back glass">${I.back}</div>`);
+shell("search");
+paint(document);
+</script>
+</body></html>
