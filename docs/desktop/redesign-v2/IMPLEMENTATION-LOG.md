@@ -8,7 +8,11 @@ Rendered all 77 locked mockup states with headless Edge (`--headless=new --disab
 - 77 / 77 identical dimensions (1920 × 1080)
 - 76 / 77 pixel-for-pixel identical (MAD = 0.0000, max channel diff = 0)
 - 1 / 77 (`10-player-queue.png`) effectively identical (MAD = 0.0000, max channel diff = 3 from backdrop blur rounding)
-- 0 failures, 0 mismatches.
+### T0.2 Baseline gallery and comparison (2026-12-07)
+Built `RedesignGallery`, `RedesignFixtures` (deterministic procedural covers ingested into `ArtworkRepository` with RAM URL aliases), `OffscreenGallery` `"redesign-v2"` dispatch, and `scripts/desktop/redesign/compare.py`.
+Rendered today's Home (`01-home-top.png`, `01-home-top@1280.png`, `01-home-top@800.png`) and ran `compare.py`:
+- `01-home-top`: `edge_mad = 9.7428` (`-side.png`, `-blend.png`, `-edges.png` verified).
+- Expected baseline gaps confirmed: two-row title bar pushing page down ~120 px; wide floating sidebar instead of centred 76 px rail + 76 px round Search button; content left inset ~272 px vs 140 px; Home header chips/greeting/size; single-row Speed dial without 3×3 vertical-paged grid or Mixed for you fan cards beside it; Quick picks 2 columns instead of 4; Satoshi/Inter instead of SF Pro Display; brighter `GlowAlpha` backdrop. Player bar already aligns closely at the bottom.
 
 ---
 
@@ -16,9 +20,9 @@ Rendered all 77 locked mockup states with headless Edge (`--headless=new --disab
 
 | Task | Title | State | Commit | Date |
 |---|---|---|---|---|
-| T0.1 | Branch, log, and mockup render check | Done | *(this commit)* | 2026-12-07 |
-| T0.2 | Redesign gallery, fixtures, and comparison script | In progress | — | — |
-| T0.3 | Codebase inventory (19 sections) | Not started | — | — |
+| T0.1 | Branch, log, and mockup render check | Done | `6cb65838` | 2026-12-07 |
+| T0.2 | Redesign gallery, fixtures, and comparison script | Done | *(this commit)* | 2026-12-07 |
+| T0.3 | Codebase inventory (19 sections) | In progress | — | 2026-12-07 |
 | T1.1 | Font (SF Pro Display) | Not started | — | — |
 | T1.2 | Tokens and helpers (`mockSp`, colours, `RiffRedesignShell`) | Not started | — | — |
 | T1.3 | Routes and navigation (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`, origin, G7) | Not started | — | — |

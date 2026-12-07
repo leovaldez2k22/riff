@@ -35,7 +35,7 @@ internal object OffscreenGallery {
     private val galleryCatalog=DesktopCatalog(FixtureTracks.all,FixtureTracks.all,listOf(PlaylistItem("gallery-playlist","Evening rotation","A local playlist",Color(0xff9b385a),FixtureTracks.all)))
     private val homeSections=listOf(ProviderHomeSection("Listen again",FixtureTracks.all.mapIndexed{index,song->ProviderHomeCard(song.title,song.artist,null,videoId="fixture"+index.toString().padStart(4,'0'))}),ProviderHomeSection("Albums",listOf(ProviderHomeCard("Gallery collection","Riff fixtures",null,browseId="VLgallery",kind=CatalogKind.Playlist)),ProviderMoreEndpoint("VLgallery")))
     private val renderTimes=linkedMapOf<String,Long>()
-    fun renderScreen(name:String,size:IntSize,scale:Float,ready:()->Boolean={true},settled:(ImageComposeScene)->Boolean={true},content:@Composable ()->Unit):File = withOffscreenUi { ui->
+    fun renderScreen(name:String,size:IntSize,scale:Float,ready:()->Boolean={true},settled:(ImageComposeScene)->Boolean={true},exactName:Boolean=false,content:@Composable ()->Unit):File = withOffscreenUi { ui->
         check(java.awt.Window.getWindows().isEmpty())
         val scene=ImageComposeScene((size.width*scale).toInt(),(size.height*scale).toInt(),Density(scale),ui,content=content)
         try {
@@ -48,7 +48,7 @@ internal object OffscreenGallery {
                 if(!ready()||!settled(scene))delay(10)else yield()
             }while(frame<4||!ready()||!settled(scene))
             repeat(2){Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000L).close();yield()}
-            val file=File(output,"$name-${size.width}x${size.height}-$scale.png").apply{parentFile.mkdirs()}
+            val file=File(output,if(exactName)"$name.png" else "$name-${size.width}x${size.height}-$scale.png").apply{parentFile.mkdirs()}
             val start=System.nanoTime();val rendered=scene.render(frame++*16_000_000L)
             renderTimes[file.name]=System.nanoTime()-start
             rendered.use {image->image.encodeToData()!!.use {file.writeBytes(it.bytes)}}
@@ -58,8 +58,18 @@ internal object OffscreenGallery {
     }
     @JvmStatic fun main(args:Array<String>) {
         output=File(args.first());output.mkdirs()
-        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay","playlist-import","scrobbling","autoeq","account","signed-in-feeds","account-library","account-writes","encore-mixes","m4a-export","blend","dj-order","output-routes","pitch","visualizer","sing","all-silence","phase4","phase4-selection","phase4-shell","phase4-player","phase4-mini","phase4-home","phase4-search","phase4-encore","mockup-revamp","review","feature28")))
+        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay","playlist-import","scrobbling","autoeq","account","signed-in-feeds","account-library","account-writes","encore-mixes","m4a-export","blend","dj-order","output-routes","pitch","visualizer","sing","all-silence","phase4","phase4-selection","phase4-shell","phase4-player","phase4-mini","phase4-home","phase4-search","phase4-encore","mockup-revamp","redesign-v2","review","feature28")))
         if(args.getOrNull(1)=="all-silence"){finish(AllSilenceGallery.render());return}
+        if(args.getOrNull(1)=="redesign-v2"){
+            val target=if(output.name=="current")File(output.parentFile,"redesign-v2").apply{mkdirs()} else output
+            output=target
+            val fixtures=DesktopHostTestFixture();fixtures.before()
+            try {
+                RedesignGallery.output=target
+                finish(RedesignGallery.render(fixtures.create(enableDataLayer=true)))
+            }finally{fixtures.after()}
+            return
+        }
         if(args.getOrNull(1)=="review"){
             val fixtures=DesktopHostTestFixture();fixtures.before()
             try {
@@ -437,11 +447,11 @@ internal object OffscreenGallery {
         check(java.awt.Window.getWindows().isEmpty());println("GALLERY_PASS ${files.size} PNGs, zero windows")
     }
     @Composable internal fun Shell(host:DesktopHost,snapshot:HostSnapshot,size:IntSize,loadedMs:State<Long?>?=null,position:State<Long>?=null,
-        glow:LivingGlow?=null) {
+        glow:LivingGlow?=null,catalog:DesktopCatalog=galleryCatalog,shellBackground:ShellBackground=ShellBackground.Glow) {
         CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
-            LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
+            LocalDesktopCatalog provides catalog,LocalMotionPolicy provides MotionPolicy(true,1f),
             LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
-            RiffShellSurface({snapshot.currentTrack},snapshot.glassQuality,glow?.let{remember{mutableStateOf(it)}}) {
+            RiffShellSurface({snapshot.currentTrack},snapshot.glassQuality,glow?.let{remember{mutableStateOf(it)}},shellBackground) {
                 Box(Modifier.fillMaxSize()) {
                     RiffPlayerHost(snapshot, position?:remember{mutableStateOf(42000L)}, host::dispatch) {
                     Column(Modifier.fillMaxSize()) {
