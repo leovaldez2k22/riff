@@ -3,12 +3,16 @@
 Audits a release image: a test image (-PriffAcceptanceImage=true) fails, by design (PLAN.md Task 3.8)."""
 from pathlib import Path
 import zipfile,struct,json,hashlib,re
-root=Path.cwd();image=root/'desktop/build/compose/binaries/main/app/Riff';app=image/'app'
+root=Path.cwd()
+release_image=root/'desktop/build/compose/binaries/main-release/app/Riff'
+image=release_image if release_image.is_dir() else root/'desktop/build/compose/binaries/main/app/Riff'
+app=image/'app'
 for exe in ('Riff.exe','RiffAudioWorker.exe'):assert (image/exe).is_file()
 assert not (image/'RiffAcceptance.exe').exists() and not (app/'RiffAcceptance.cfg').exists(),'Test image: the acceptance launcher is present'
 harness=re.compile(r'(Acceptance|Soak|CatalogProbe|VerificationProbe|ValidationMain)(\$.*)?\.class$')
 for cfg in ('Riff.cfg','RiffAudioWorker.cfg'):
  text=(app/cfg).read_text();assert '-Driff.native.dir=$APPDIR/native' in text
+ assert '-Djna.boot.library.path=$APPDIR/native' in text
  assert not '.toolchain' in text
 worker=(app/'RiffAudioWorker.cfg').read_text();assert 'app.mainclass=com.musicglass.desktop.AudioWorkerMain' in worker
 for jar in app.glob('*.jar'):
@@ -46,8 +50,8 @@ protocol=re.search(r'BUILD_ID = "(riff-audio/[0-9.]+)"',(root/'desktop/src/main/
 report={'workerProtocol':protocol,'native':{}}
 for path in (app/'native').glob('*.dll'):
  report['native'][path.name]={'bytes':path.stat().st_size,'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'imports':imports(path)}
-# Task 11.3: every native library the image ships, Riff's own three included.
-required={'riff_audio.dll','riff_windows.dll','riff_webview.dll','WebView2Loader.dll',
+# Task 11.3 + T10.3 (BOOT-09): every native library the image ships, Riff's own three plus pre-extracted jnidispatch.dll.
+required={'riff_audio.dll','riff_windows.dll','riff_webview.dll','WebView2Loader.dll','jnidispatch.dll',
           'avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll'}
 assert set(report['native'])==required,f"native set changed: {sorted(set(report['native'])^required)}"
 # Runtime needs on a machine with no developer tools: each import is a DLL shipped beside it or one every Windows 10
