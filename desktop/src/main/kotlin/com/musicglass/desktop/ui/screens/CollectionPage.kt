@@ -1,19 +1,18 @@
 package com.musicglass.desktop
 
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -22,370 +21,1553 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.musicglass.data.TrackSort
+import java.util.Locale
 
 /** What both the album and playlist pages need; each stage builds one. */
 internal data class CollectionPageModel(
-    val kind: String, val title: String, val subtitle: String, val tracks: List<SongItem>,
-    val description: String, val color: Color, val count: Long, val ownPlaylist: Boolean,
-    val playlistId: String? = null, val keys: List<String> = emptyList(),
-    val artwork:SongItem?=null,val onLoadMore:(()->Unit)?=null,
+    val kind: String,
+    val title: String,
+    val subtitle: String,
+    val tracks: List<SongItem>,
+    val description: String,
+    val color: Color,
+    val count: Long,
+    val ownPlaylist: Boolean,
+    val playlistId: String? = null,
+    val keys: List<String> = emptyList(),
+    val artwork: SongItem? = null,
+    val onLoadMore: (() -> Unit)? = null,
     /** Q18-093: the count the provider header states, for "so far" and "unavailable". */
-    val headerSongCount:Int?=null,
-    /** Change 6: the artist's other albums, shown under a short list. */
-    val moreTitle:String="",val more:List<LibraryTile> = emptyList(),val onOpenMore:(LibraryTile)->Unit={},
-    val remoteBrowseId:String?=null,val remoteEditable:Boolean=false,
+    val headerSongCount: Int? = null,
+    /** Change 6: the artist's other albums, shown under the track list. */
+    val moreTitle: String = "",
+    val more: List<LibraryTile> = emptyList(),
+    val onOpenMore: (LibraryTile) -> Unit = {},
+    val remoteBrowseId: String? = null,
+    val remoteEditable: Boolean = false,
     /** Android CollectionTruncation's label: the list stops short of the whole collection, and says why. */
-    val notice:String?=null,
+    val notice: String? = null,
     /** Each track's YouTube Music playlist entry (setVideoId), by index; what "Remove from playlist" sends. */
-    val remoteEntries:List<String?> = emptyList(),
+    val remoteEntries: List<String?> = emptyList(),
+    /** Redesign v2 optional rich metadata (omitted cleanly when absent per §8). */
+    val year: String? = null,
+    val privacyLabel: String? = null,
+    val releaseFooter: String? = null,
+    val otherVersions: List<LibraryTile> = emptyList(),
+    val onOpenOtherVersion: (LibraryTile) -> Unit = {},
+    val onSeeAllMore: (() -> Unit)? = null,
+    val addedLabelsByTrackId: Map<String, String> = emptyMap(),
+    val likedTrackIds: Set<String> = emptySet(),
+    val hasVotes: Boolean = false,
+    val mosaicCovers: List<SongItem> = emptyList(),
+    val toneOverride: Color? = null,
+    val playingTrackIdOverride: String? = null,
+    val showDescriptionMoreLink: Boolean = false,
+    val summaryLine1Override: String? = null,
+    val summaryLine2Override: String? = null,
 )
 
-/**
- * Recovery R4.15 (vision 2.6, G30-G32): the colour page. A 9:7 split with the cover at full page height, a sideways
- * fade into the artwork's readable colour, everything over the cover's bottom, and the song list on that colour. The
- * cover stays put; only the list scrolls. A narrow page stacks like the phone.
- */
+/** Optional deterministic fixture override for offscreen gallery rendering (null in production). */
+internal data class CollectionGalleryOverride(
+    val model: CollectionPageModel,
+    val playCounts: Map<String, String> = emptyMap(),
+    val hoveredRowIndex: Int? = null,
+)
+
+internal val LocalCollectionGalleryOverride = staticCompositionLocalOf<CollectionGalleryOverride?> { null }
+
+private enum class CollectionSortOption(val albumLabel: String, val playlistLabel: String) {
+    TopVoted("Top voted", "Top voted"),
+    Manual("Album order", "Manual ordering"),
+    Newest("Newest first", "Newest first"),
+    Oldest("Oldest first", "Oldest first"),
+    Title("Title", "Title"),
+    Artist("Artist", "Artist"),
+    Album("Album", "Album"),
+}
+
 private data class CollectionHeaderSlice(
     val saved: Boolean,
     val accountToken: AccountToken?,
     val albumSavedOnAccount: Boolean,
+    val currentTrackId: String,
+    val currentTrackScope: String,
 )
 
+/**
+ * Redesign v2 Album & Playlist split-cover page (`06-album.html`, `07-playlist.html`, `LOCKED.md` "Album" & "Playlist"):
+ * - Left (900 dp on 1920, sticky while right scrolls; collapses to stacked below 1100 dp): full-height cover (or 2x2
+ *   mosaic on own playlists) fading into cover tone right & bottom, glass More at top-right, centred title (56),
+ *   artist/owner (26), type/year & count/duration lines, Shuffle (56) / Play (300x60 white pill) / Save (56).
+ * - Right (starts at 940 dp, ends 40 dp from edge): description (3 lines + More), Download all songs pill, Search field
+ *   & Sort chip, numbered Album rows (58 dp with liked star / pink eq / play counts) or Playlist table (64 dp with 48 covers /
+ *   Album / Added / Time), release footer, and More by artist / Other versions shelves.
+ */
 @Composable
-internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSink,
-    onPlay: (SongItem) -> Unit, onPlayCollection: (List<SongItem>, Int) -> Unit,
-    onBack: () -> Unit = {}, modifier: Modifier = Modifier, initialSearch: String = "",
+internal fun CollectionPage(
+    model: CollectionPageModel,
+    dispatch: HostCommandSink,
+    onPlay: (SongItem) -> Unit,
+    onPlayCollection: (List<SongItem>, Int) -> Unit,
+    onBack: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    initialSearch: String = "",
     /** T6.4: public YouTube play counts, filled asynchronously; empty by default so every old caller is unchanged. */
     playCounts: Map<String, String> = emptyMap(),
-    playCountEnricher: PlayCountEnricher? = null) {
-    val motion = LocalMotionPolicy.current
-    val counts: Map<String, String> = playCountEnricher?.counts ?: playCounts
-    val showPlays = playCountEnricher != null || playCounts.isNotEmpty()
-    // The enricher's own scope owns the requests, so a page change or recomposition never aborts one mid-flight.
-    LaunchedEffect(model.tracks, playCountEnricher) {
-        playCountEnricher?.enqueue(model.tracks.map { it.playCountCard() }, dataSaver = false)
+    playCountEnricher: PlayCountEnricher? = null,
+) {
+    val galleryOverride = LocalCollectionGalleryOverride.current
+    val effectiveModel = galleryOverride?.model ?: model
+    val effectivePlayCounts = galleryOverride?.playCounts ?: playCounts
+    val counts: Map<String, String> = playCountEnricher?.counts ?: effectivePlayCounts
+    val showPlays = playCountEnricher != null || effectivePlayCounts.isNotEmpty()
+
+    LaunchedEffect(effectiveModel.tracks, playCountEnricher) {
+        playCountEnricher?.enqueue(effectiveModel.tracks.map { it.playCountCard() }, dataSaver = false)
     }
-    val cover=model.artwork?:model.tracks.firstOrNull()?:EmptyDesktopTrack.copy(dominantColor=model.color)
-    val tone by rememberArtworkTone(cover)
-    val firstTrackId = model.tracks.firstOrNull()?.id
-    val remoteId = model.remoteBrowseId
-    val headerSlice = collectHostSlice(firstTrackId to remoteId, CollectionHeaderSlice(false, null, false)) { snapshot ->
+
+    val cover = effectiveModel.artwork ?: effectiveModel.tracks.firstOrNull() ?: EmptyDesktopTrack.copy(dominantColor = effectiveModel.color)
+    val extractedTone by rememberArtworkTone(cover)
+    val tone = effectiveModel.toneOverride ?: extractedTone
+
+    val firstTrackId = effectiveModel.tracks.firstOrNull()?.id
+    val remoteId = effectiveModel.remoteBrowseId
+    val headerSlice = collectHostSlice(
+        firstTrackId to remoteId,
+        CollectionHeaderSlice(false, null, false, "", ""),
+    ) { snapshot ->
         CollectionHeaderSlice(
             saved = firstTrackId != null && snapshot.currentTrack.id == firstTrackId && snapshot.isCurrentTrackSaved,
             accountToken = snapshot.accountToken?.takeIf { snapshot.accountState is AccountState.SignedIn },
-            albumSavedOnAccount = remoteId != null && (snapshot.savedAccountAlbums[remoteId]
-                ?: (snapshot.accountLibrary.pages[AccountLibraryKind.Albums] as? com.musicglass.data.PageState.Ready)
-                    ?.items.orEmpty().any { it.browseId == remoteId }),
+            albumSavedOnAccount = remoteId != null && (
+                snapshot.savedAccountAlbums[remoteId]
+                    ?: (snapshot.accountLibrary.pages[AccountLibraryKind.Albums] as? com.musicglass.data.PageState.Ready)
+                        ?.items.orEmpty().any { it.browseId == remoteId }
+                ),
+            currentTrackId = snapshot.currentTrack.id,
+            currentTrackScope = snapshot.currentTrack.scope,
         )
     }
-    var search by remember(model.kind, model.title) { mutableStateOf(initialSearch) }
-    var sorting by remember { mutableStateOf(false) }
-    var more by remember { mutableStateOf(false) }
-    // Audit S8 (owner, 20 November): each menu opens at the button that asked for it.
-    var moreButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var sortButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+
+    val isAlbum = effectiveModel.kind == "album"
+    var search by remember(effectiveModel.kind, effectiveModel.title, initialSearch) { mutableStateOf(initialSearch) }
+    var sortOption by remember(effectiveModel.kind, effectiveModel.title) { mutableStateOf(CollectionSortOption.Manual) }
+    var sortOpen by remember { mutableStateOf(false) }
+    var sortAnchor by remember { mutableStateOf<Rect?>(null) }
+    var moreOpen by remember { mutableStateOf(false) }
+    var moreAnchor by remember { mutableStateOf<Rect?>(null) }
+    var songMenuTarget by remember { mutableStateOf<Triple<SongItem, Int, Pair<Rect, Rect>>?>(null) }
+    var confirmRemove by remember { mutableStateOf<Pair<SongItem, AccountWriteAction.RemoveFromRemotePlaylist>?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var showDescription by remember { mutableStateOf(false) }
-    var sort by remember { mutableStateOf(TrackSort.DATE_ADDED) }
-    var descending by remember { mutableStateOf(false) }
-    val filtered = remember(model.tracks, search, sort, descending) {
-        val query = search.trim()
-        val matching = if (query.isBlank()) model.tracks.withIndex().toList() else model.tracks.withIndex().filter {
-            it.value.title.contains(query, true) || it.value.artist.contains(query, true)
-        }
-        val ordered = when (sort) {
-            TrackSort.TITLE -> matching.sortedBy { it.value.title.lowercase() }
-            TrackSort.ARTIST -> matching.sortedBy { it.value.artist.lowercase() }
-            TrackSort.ALBUM -> matching.sortedBy { it.value.album.lowercase() }
-            TrackSort.DURATION -> matching.sortedBy { it.value.durationMs }
-            TrackSort.DATE_ADDED -> matching
-        }
-        if (descending) ordered.reversed() else ordered
-    }
-    // Q18-093/Q18-095: "Album · 100 songs · 5 h 42 min", "so far" while pages load, unlisted songs once all are in.
-    // It used formatDuration, a song's m:ss, so a 5 h 42 min playlist read "342:00".
-    val details = (if (model.kind == "album") "Album" else "Playlist") + " \u00b7 " +
-        (collectionSummary(model.headerSongCount, model.tracks.map { it.durationMs }, model.onLoadMore == null, model.count) ?: counted(model.count, "song"))
-    val saved = headerSlice.saved
+
     val accountToken = headerSlice.accountToken
     val albumSavedOnAccount = headerSlice.albumSavedOnAccount
-    val canEditRemotePlaylist = model.kind == "playlist" && model.remoteEditable && remoteId != null && accountToken != null
-    val actions = buildList {
-        if (model.ownPlaylist || canEditRemotePlaylist) {
-            add(MenuAction("rename", "Rename", RiffIcons.Refresh) { renaming = true })
-            add(MenuAction("delete", "Delete playlist", RiffIcons.Close) { deleting = true })
+    val isSpecialNonEditable = remoteId in setOf("VLLM", "VLSE") || effectiveModel.playlistId in setOf("VLLM", "VLSE")
+    val canEditRemotePlaylist = !isAlbum && !isSpecialNonEditable && effectiveModel.remoteEditable && remoteId != null && accountToken != null
+    val canEditPlaylist = !isAlbum && !isSpecialNonEditable && (effectiveModel.ownPlaylist || canEditRemotePlaylist)
+    val partial = effectiveModel.tracks.size.toLong() < effectiveModel.count || effectiveModel.onLoadMore != null
+    val hasAddedDates = effectiveModel.addedLabelsByTrackId.isNotEmpty()
+
+    val filtered = remember(effectiveModel.tracks, search, sortOption) {
+        val q = search.trim()
+        val matching = if (q.isBlank()) effectiveModel.tracks.withIndex().toList()
+        else effectiveModel.tracks.withIndex().filter {
+            it.value.title.contains(q, ignoreCase = true) ||
+                it.value.artist.contains(q, ignoreCase = true) ||
+                it.value.album.contains(q, ignoreCase = true)
         }
-        if (model.kind == "album" && remoteId != null && accountToken != null) {
-            add(MenuAction("save-album", if (albumSavedOnAccount) "Remove album from library" else "Save album to library", RiffIcons.Library) {
-                dispatch(DesktopCommand.AccountWrite(AccountWriteAction.SetAlbumSaved(remoteId, !albumSavedOnAccount, accountToken)))
-            })
+        when (sortOption) {
+            CollectionSortOption.Title -> matching.sortedBy { it.value.title.lowercase(Locale.ROOT) }
+            CollectionSortOption.Artist -> matching.sortedBy { it.value.artist.lowercase(Locale.ROOT) }
+            CollectionSortOption.Album -> matching.sortedBy { it.value.album.lowercase(Locale.ROOT) }
+            CollectionSortOption.Oldest -> matching.reversed()
+            else -> matching
         }
-        add(MenuAction("shuffle", "Shuffle", RiffIcons.Shuffle) { onPlayCollection(model.tracks.shuffled(), 0) })
-        add(MenuAction("back", "Back", RiffIcons.Back, run = onBack))
     }
+
+    val line1 = remember(effectiveModel, isAlbum) {
+        effectiveModel.summaryLine1Override ?: buildList {
+            add(if (isAlbum) "Album" else "Playlist")
+            if (!isAlbum && !effectiveModel.privacyLabel.isNullOrBlank()) add(effectiveModel.privacyLabel)
+            if (!effectiveModel.year.isNullOrBlank()) add(effectiveModel.year)
+        }.joinToString(" \u00b7 ")
+    }
+    val line2 = remember(effectiveModel) {
+        effectiveModel.summaryLine2Override ?: (
+            collectionSummary(
+                effectiveModel.headerSongCount,
+                effectiveModel.tracks.map { it.durationMs },
+                effectiveModel.onLoadMore == null,
+                effectiveModel.count,
+            ) ?: counted(effectiveModel.count, "song")
+            )
+    }
+
+    val mosaicSongs = remember(effectiveModel, isAlbum) {
+        when {
+            effectiveModel.mosaicCovers.size >= 4 -> effectiveModel.mosaicCovers.take(4)
+            !isAlbum && effectiveModel.ownPlaylist && effectiveModel.artwork == null && effectiveModel.tracks.size >= 4 -> {
+                val distinct = effectiveModel.tracks.distinctBy { it.artworkKey ?: it.artworkUrl ?: it.album.ifBlank { it.id } }
+                List(4) { i -> distinct[i % distinct.size] }
+            }
+            else -> emptyList()
+        }
+    }
+
+    val listState = rememberLazyListState()
+    val redesignScroll = LocalRedesignScrollOffset.current
+    LaunchedEffect(redesignScroll, effectiveModel.title) {
+        if (redesignScroll > 0) {
+            listState.scrollBy(redesignScroll.toFloat())
+        }
+    }
+
+    val handleSave: () -> Unit = {
+        if (isAlbum && remoteId != null && accountToken != null) {
+            dispatch(DesktopCommand.AccountWrite(AccountWriteAction.SetAlbumSaved(remoteId, !albumSavedOnAccount, accountToken)))
+        } else if (effectiveModel.tracks.isNotEmpty()) {
+            saving = true
+        }
+    }
+
+    val sidebarClearance = LocalSidebarClearance.current
 
     ShareToneWithTopBar(tone)
-    // The page's colour and its cover, recorded for the glass buttons and search field over them.
-    val surfaces = rememberSurfaceBackdrops(2)
-    CompositionLocalProvider(LocalPageTint provides tone, LocalSurfaceBackdrops provides surfaces) {
-        BoxWithConstraints(modifier.fillMaxSize()) {
-            // Owner, 20 November 2026: the colour and the cover run under the floating glass dock with no fade; the
-            // words, buttons and list keep [lead] clear of it.
-            Box(Modifier.matchParentSize().background(tone).kyantBackdropSource(surfaces.parts[0]))
-            val lead = LocalSidebarClearance.current
-            val pageWidth = (maxWidth - lead).coerceAtLeast(RiffCollection.one)
-            val pageHeight = maxHeight
-            val stacked = pageWidth / pageHeight.coerceAtLeast(RiffCollection.one) < RiffCollection.stackAspect
-            if (stacked) Column(Modifier.fillMaxSize()) {
-                // Overnight audit (21 November 2026): the cover's share is a minimum; when the title block is taller (a
-                // short window, a large scale) the cover grows with it, so the block neither slides under the title bar
-                // nor loses its last line (the description's descenders were cut at 800 x 600).
-                Box(Modifier.fillMaxWidth().heightIn(min = minOf(pageWidth, pageHeight * RiffCollection.stackedCover)).testTag("collection_cover")) {
-                    Box(Modifier.matchParentSize().kyantBackdropSource(surfaces.parts[1])) { CollectionCover(model, tone, square = false) }
-                    CollectionOverTitle(model, details, saved, actions, { more = true }, { showDescription = true },
-                        onPlayCollection, dispatch, Modifier.align(Alignment.BottomStart).padding(top = LocalPageTopInset.current),
-                        overBar = false, onMoreBounds = { moreButton = it }, lead = lead)
+    CompositionLocalProvider(LocalPageTint provides tone) {
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxSize()
+                .background(tone)
+                .testTag("collection_stage"),
+        ) {
+            val stacked = maxWidth < RiffRedesignCollection.stackBreakpoint
+            val compactWidth = maxWidth < RiffRedesignCollection.wideBreakpoint
+            val coverWidth = when {
+                !compactWidth -> RiffRedesignCollection.coverWidth
+                else -> maxWidth * RiffRedesignCollection.mediumCoverFraction
+            }
+            val leftInset = if (!compactWidth) RiffRedesignCollection.leftContentStart else maxOf(sidebarClearance, RiffRedesignShell.edge)
+
+            if (!stacked) {
+                // Sticky full-height left cover pane (900 dp on 1920).
+                CollectionCoverPane(
+                    model = effectiveModel,
+                    cover = cover,
+                    mosaicSongs = mosaicSongs,
+                    tone = tone,
+                    line1 = line1,
+                    line2 = line2,
+                    isAlbum = isAlbum,
+                    saved = albumSavedOnAccount,
+                    leftInset = leftInset,
+                    compactWidth = compactWidth,
+                    onOpenArtist = {
+                        val first = effectiveModel.tracks.firstOrNull()
+                        if (first != null) dispatch(DesktopCommand.OpenSongArtist(first))
+                    },
+                    onShuffle = {
+                        if (effectiveModel.tracks.isNotEmpty()) onPlayCollection(effectiveModel.tracks.shuffled(), 0)
+                    },
+                    onPlay = {
+                        if (effectiveModel.tracks.isNotEmpty()) onPlayCollection(effectiveModel.tracks, 0)
+                    },
+                    onSave = handleSave,
+                    onMore = { anchor ->
+                        moreAnchor = anchor
+                        moreOpen = true
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .width(coverWidth)
+                        .fillMaxHeight()
+                        .testTag("collection_cover"),
+                )
+
+                // Right scrollable pane (starts at 940 dp on 1920, ends 40 dp from right edge).
+                val sideStart = coverWidth + RiffRedesignCollection.sideGap
+                val sideWidth = (maxWidth - sideStart - RiffRedesignShell.edge).coerceAtLeast(RiffRedesignCollection.compactTableBreakpoint)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(start = sideStart, end = RiffRedesignShell.edge)
+                        .testTag("collection_list"),
+                ) {
+                    CollectionSideList(
+                        listState = listState,
+                        model = effectiveModel,
+                        isAlbum = isAlbum,
+                        rows = filtered,
+                        counts = counts,
+                        showPlays = showPlays,
+                        hasAddedDates = hasAddedDates,
+                        search = search,
+                        sortLabel = if (isAlbum) sortOption.albumLabel else sortOption.playlistLabel,
+                        activeTrackId = effectiveModel.playingTrackIdOverride ?: headerSlice.currentTrackId,
+                        activeTrackScope = if (effectiveModel.playingTrackIdOverride != null) null else headerSlice.currentTrackScope,
+                        hoveredRowIndex = galleryOverride?.hoveredRowIndex,
+                        compact = sideWidth < RiffRedesignCollection.compactTableBreakpoint,
+                        onSearchChange = { search = it },
+                        onOpenSort = { anchor ->
+                            sortAnchor = anchor
+                            sortOpen = true
+                        },
+                        onOpenDescription = { showDescription = true },
+                        onDownloadAll = { effectiveModel.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } },
+                        onPlayAt = { position ->
+                            playFromRow(filtered.map { it.value }, position)?.let { (tracks, start) ->
+                                onPlayCollection(tracks, start)
+                            }
+                        },
+                        onOpenSongMenu = { song, originalIdx, rowRect, btnRect ->
+                            songMenuTarget = Triple(song, originalIdx, rowRect to btnRect)
+                        },
+                        dispatch = dispatch,
+                    )
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().padding(start = lead).testTag("collection_list")) {
-                    CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlayCollection, dispatch, Modifier.fillMaxSize(), top = RiffSpace.item, onSortBounds = { sortButton = it },
-                        counts = counts, showPlays = showPlays)
-                }
-            } else Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(lead + pageWidth * RiffCollection.coverShare).fillMaxHeight().testTag("collection_cover")) {
-                    Box(Modifier.matchParentSize().kyantBackdropSource(surfaces.parts[1])) { CollectionCover(model, tone) }
-                    CollectionOverTitle(model, details, saved, actions, { more = true }, { showDescription = true },
-                        onPlayCollection, dispatch, Modifier.matchParentSize(), onMoreBounds = { moreButton = it }, lead = lead)
-                }
-                Box(Modifier.weight(1f).fillMaxHeight().testTag("collection_list")) {
-                    CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlayCollection, dispatch, Modifier.fillMaxSize(), top = LocalPageTopInset.current + RiffCollection.listTop,
-                        onSortBounds = { sortButton = it }, counts = counts, showPlays = showPlays)
+            } else {
+                // Stacked layout for narrow windows (< 1100 dp): hero over scrollable list.
+                RiffLazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().testTag("collection_list"),
+                    contentPadding = PaddingValues(bottom = RiffRedesignCollection.listBottomClearance),
+                ) {
+                    item(key = "stacked-cover") {
+                        CollectionCoverPane(
+                            model = effectiveModel,
+                            cover = cover,
+                            mosaicSongs = mosaicSongs,
+                            tone = tone,
+                            line1 = line1,
+                            line2 = line2,
+                            isAlbum = isAlbum,
+                            saved = albumSavedOnAccount,
+                            leftInset = maxOf(sidebarClearance, RiffRedesignShell.edge),
+                            compactWidth = true,
+                            stacked = true,
+                            onOpenArtist = {
+                                effectiveModel.tracks.firstOrNull()?.let { dispatch(DesktopCommand.OpenSongArtist(it)) }
+                            },
+                            onShuffle = {
+                                if (effectiveModel.tracks.isNotEmpty()) onPlayCollection(effectiveModel.tracks.shuffled(), 0)
+                            },
+                            onPlay = {
+                                if (effectiveModel.tracks.isNotEmpty()) onPlayCollection(effectiveModel.tracks, 0)
+                            },
+                            onSave = handleSave,
+                            onMore = { anchor ->
+                                moreAnchor = anchor
+                                moreOpen = true
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(RiffRedesignCollection.stackedCoverHeight)
+                                .testTag("collection_cover"),
+                        )
+                    }
+                    item(key = "stacked-head") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = maxOf(sidebarClearance, RiffRedesignShell.edge),
+                                    end = RiffRedesignShell.edge,
+                                    top = RiffRedesignCollection.stackedSidePadTop,
+                                ),
+                        ) {
+                            CollectionSideHeaderControls(
+                                model = effectiveModel,
+                                isAlbum = isAlbum,
+                                search = search,
+                                sortLabel = if (isAlbum) sortOption.albumLabel else sortOption.playlistLabel,
+                                filteredCount = filtered.size,
+                                topPad = RiffDesktop.zero,
+                                onSearchChange = { search = it },
+                                onOpenSort = { anchor ->
+                                    sortAnchor = anchor
+                                    sortOpen = true
+                                },
+                                onOpenDescription = { showDescription = true },
+                                onDownloadAll = { effectiveModel.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } },
+                            )
+                        }
+                    }
+                    itemsIndexed(
+                        filtered,
+                        key = { _, it -> effectiveModel.keys.getOrNull(it.index) ?: "${it.value.scope}:${it.value.id}:${it.index}" },
+                    ) { pos, row ->
+                        Box(Modifier.padding(start = maxOf(sidebarClearance, RiffRedesignShell.edge), end = RiffRedesignShell.edge)) {
+                            val song = row.value
+                            val playing = song.id == (effectiveModel.playingTrackIdOverride ?: headerSlice.currentTrackId)
+                            val prevPlaying = pos > 0 && filtered[pos - 1].value.id == (effectiveModel.playingTrackIdOverride ?: headerSlice.currentTrackId)
+                            if (isAlbum) {
+                                CollectionAlbumRow(
+                                    index = row.index,
+                                    song = song,
+                                    model = effectiveModel,
+                                    playCount = if (showPlays) collectionPlayCountLabel(counts, song) else null,
+                                    showPlays = showPlays,
+                                    isNow = playing,
+                                    showTopDivider = !playing && !prevPlaying,
+                                    forceHovered = galleryOverride?.hoveredRowIndex == pos,
+                                    onPlay = {
+                                        playFromRow(filtered.map { it.value }, pos)?.let { (tracks, start) ->
+                                            onPlayCollection(tracks, start)
+                                        }
+                                    },
+                                    onOpenMenu = { rRect, bRect -> songMenuTarget = Triple(song, row.index, rRect to bRect) },
+                                )
+                            } else {
+                                CollectionPlaylistRow(
+                                    index = row.index,
+                                    song = song,
+                                    model = effectiveModel,
+                                    playCount = if (showPlays) collectionPlayCountLabel(counts, song) else null,
+                                    addedLabel = effectiveModel.addedLabelsByTrackId[song.id].orEmpty(),
+                                    showAdded = false,
+                                    compact = true,
+                                    isNow = playing,
+                                    showTopDivider = !playing && !prevPlaying,
+                                    onPlay = {
+                                        playFromRow(filtered.map { it.value }, pos)?.let { (tracks, start) ->
+                                            onPlayCollection(tracks, start)
+                                        }
+                                    },
+                                    onOpenMenu = { rRect, bRect -> songMenuTarget = Triple(song, row.index, rRect to bRect) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
-            RiffMenuPopup(actions, buttonAnchor = moreButton, expanded = more, onDismiss = { more = false })
-            if (sorting) RiffMenuPopup(TrackSort.entries.map { value ->
-                MenuAction(value.name, if(value==TrackSort.DATE_ADDED)"Original order"else value.name.lowercase().replace('_', ' ')) {
-                    if (sort == value) descending = !descending else { sort = value; descending = false }
-                    sorting = false
-                }
-            }, buttonAnchor = sortButton, onDismiss = { sorting = false })
-            if (showDescription) RiffGlassPopup(true, { showDescription = false }, anchor = null, veil = true,
-                paneTitle = "Description") {
-                RiffGlassMenuTitle(model.title)
-                Box(Modifier.fillMaxWidth().padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item)) {
-                    RiffText(model.description, style = RiffText.body, color = RiffColors.white, maxLines = 12)
-                }
-                RiffGlassMenuRow("Close") { showDescription = false }
+
+            // Song context menu (06-album-menu.png).
+            val openSongMenu = songMenuTarget
+            if (openSongMenu != null) {
+                val (song, origIdx, anchors) = openSongMenu
+                val (rowRect, btnRect) = anchors
+                val host = LocalDesktopHost.current
+                val removeRemote = if (canEditRemotePlaylist) {
+                    removeFromRemotePlaylistAction(song, effectiveModel, origIdx, host?.snapshot) { ask ->
+                        confirmRemove = song to ask
+                    }.firstOrNull()
+                } else null
+                val showRemoveLocal = !isAlbum && effectiveModel.ownPlaylist && !isSpecialNonEditable && effectiveModel.playlistId != null
+                CollectionMenuDimmer(onDismiss = { songMenuTarget = null })
+                CollectionSongMenuPopup(
+                    song = song,
+                    rowRect = rowRect,
+                    btnRect = btnRect,
+                    showRemove = removeRemote != null || showRemoveLocal,
+                    onDismiss = { songMenuTarget = null },
+                    onDownload = {
+                        songMenuTarget = null
+                        dispatch(DesktopCommand.DownloadTrack(song))
+                    },
+                    onAddToPlaylist = {
+                        songMenuTarget = null
+                        dispatch(DesktopCommand.ToggleSavedTrack(song))
+                    },
+                    onAddToQueue = {
+                        songMenuTarget = null
+                        dispatch(DesktopCommand.AddTrackToQueue(song))
+                    },
+                    onStartRadio = {
+                        songMenuTarget = null
+                        dispatch(DesktopCommand.BrowseProvider(radioVideoId = song.accountVideoId() ?: song.id))
+                    },
+                    onGoToArtist = {
+                        songMenuTarget = null
+                        dispatch(DesktopCommand.OpenSongArtist(song))
+                    },
+                    onSendToPhone = {
+                        songMenuTarget = null
+                        dispatch(DesktopCommand.SetRoute(WorkspaceRoute.WifiSync))
+                    },
+                    onHistoryInEncore = {
+                        songMenuTarget = null
+                        dispatch(DesktopCommand.OpenHistory())
+                    },
+                    onRemoveFromPlaylist = {
+                        songMenuTarget = null
+                        if (removeRemote != null) {
+                            removeRemote.run()
+                        } else if (showRemoveLocal && effectiveModel.playlistId != null) {
+                            val entryId = effectiveModel.keys.getOrNull(origIdx) ?: song.id
+                            dispatch(DesktopCommand.RemovePlaylistEntry(effectiveModel.playlistId, entryId))
+                        }
+                    },
+                )
             }
-            if (renaming) NameDialog("Rename playlist", model.title, { renaming = false }) { newName ->
-                if (canEditRemotePlaylist && remoteId != null && accountToken != null) {
-                    dispatch(DesktopCommand.AccountWrite(AccountWriteAction.RenameRemotePlaylist(remoteId, newName, accountToken)))
-                } else {
-                    model.playlistId?.let { dispatch(DesktopCommand.RenamePlaylist(it, newName)) }
-                }
-                renaming = false
+
+            // Sort menu popup (07-playlist-sort.png).
+            if (sortOpen) {
+                CollectionMenuDimmer(onDismiss = { sortOpen = false })
+                CollectionSortMenuPopup(
+                    isAlbum = isAlbum,
+                    selected = sortOption,
+                    hasVotes = effectiveModel.hasVotes,
+                    hasDates = hasAddedDates,
+                    anchor = sortAnchor,
+                    onSelect = { opt ->
+                        sortOption = opt
+                        sortOpen = false
+                    },
+                    onDismiss = { sortOpen = false },
+                )
             }
-            if (deleting) DeletePlaylistDialog(model.title, { deleting = false }) {
-                deleting = false
-                if (canEditRemotePlaylist && remoteId != null && accountToken != null) {
-                    dispatch(DesktopCommand.AccountWrite(AccountWriteAction.DeleteRemotePlaylist(remoteId, accountToken)))
-                    dispatch(DesktopCommand.NavigateBack)
-                } else {
-                    model.playlistId?.let { dispatch(DesktopCommand.DeletePlaylist(it)); dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) }
+
+            // Collection top-right More menu (07-playlist-menu.png).
+            if (moreOpen) {
+                CollectionMenuDimmer(onDismiss = { moreOpen = false })
+                CollectionMoreMenuPopup(
+                    isAlbum = isAlbum,
+                    canEditPlaylist = canEditPlaylist,
+                    canSaveAlbum = isAlbum && remoteId != null && accountToken != null,
+                    albumSaved = albumSavedOnAccount,
+                    anchor = moreAnchor,
+                    onDismiss = { moreOpen = false },
+                    onSendToPhone = {
+                        moreOpen = false
+                        dispatch(DesktopCommand.SetRoute(WorkspaceRoute.WifiSync))
+                    },
+                    onSaveAlbum = {
+                        moreOpen = false
+                        if (remoteId != null && accountToken != null) {
+                            dispatch(DesktopCommand.AccountWrite(AccountWriteAction.SetAlbumSaved(remoteId, !albumSavedOnAccount, accountToken)))
+                        }
+                    },
+                    onRename = {
+                        moreOpen = false
+                        renaming = true
+                    },
+                    onDelete = {
+                        moreOpen = false
+                        deleting = true
+                    },
+                )
+            }
+
+            // Full description popup.
+            if (showDescription) {
+                RiffGlassPopup(true, { showDescription = false }, anchor = null, veil = true, paneTitle = "Description") {
+                    RiffGlassMenuTitle(effectiveModel.title)
+                    Box(Modifier.fillMaxWidth().padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item)) {
+                        RiffText(effectiveModel.description, style = RiffText.body, color = RiffColors.white, maxLines = 12)
+                    }
+                    RiffGlassMenuRow("Close") { showDescription = false }
                 }
+            }
+
+            // Save playlist on this PC dialog (preserves CollectionSaveHostTest).
+            if (saving) {
+                NameDialog(
+                    if (partial) "Save ${effectiveModel.tracks.size} loaded songs on this PC" else "Save as a playlist on this PC",
+                    effectiveModel.title,
+                    { saving = false },
+                ) { name ->
+                    dispatch(DesktopCommand.CreatePlaylistFromTracks(name, effectiveModel.tracks, accountToken))
+                    saving = false
+                }
+            }
+
+            // Rename playlist dialog.
+            if (renaming) {
+                NameDialog("Rename playlist", effectiveModel.title, { renaming = false }) { newName ->
+                    if (canEditRemotePlaylist && remoteId != null && accountToken != null) {
+                        dispatch(DesktopCommand.AccountWrite(AccountWriteAction.RenameRemotePlaylist(remoteId, newName, accountToken)))
+                    } else {
+                        effectiveModel.playlistId?.let { dispatch(DesktopCommand.RenamePlaylist(it, newName)) }
+                    }
+                    renaming = false
+                }
+            }
+
+            // Delete playlist confirmation.
+            if (deleting) {
+                DeletePlaylistDialog(effectiveModel.title, { deleting = false }) {
+                    deleting = false
+                    if (canEditRemotePlaylist && remoteId != null && accountToken != null) {
+                        dispatch(DesktopCommand.AccountWrite(AccountWriteAction.DeleteRemotePlaylist(remoteId, accountToken)))
+                        dispatch(DesktopCommand.NavigateBack)
+                    } else {
+                        effectiveModel.playlistId?.let {
+                            dispatch(DesktopCommand.DeletePlaylist(it))
+                            dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))
+                        }
+                    }
+                }
+            }
+
+            // Remote playlist row removal confirmation (preserves RemovePlaylistSongTest).
+            confirmRemove?.let { (song, ask) ->
+                RiffGlassDialog(
+                    "Remove from playlist?",
+                    song.title,
+                    "Remove",
+                    style = DialogStyle.Destructive,
+                    onConfirm = {
+                        dispatch(DesktopCommand.AccountWrite(ask))
+                        confirmRemove = null
+                    },
+                    onDismiss = { confirmRemove = null },
+                )
             }
         }
     }
-    // The rename dialog's callback needs the new name; defined here to keep the model immutable.
 }
 
 @Composable
-private fun BoxScope.CollectionCover(model: CollectionPageModel, tone: Color, square: Boolean = true) {
-    val track = model.artwork?:model.tracks.firstOrNull()
-    // Owner review, 19 November: the cover fills its whole side, cropped to fit, with no empty bands above or below.
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
-            if (track != null) Box(Modifier.matchParentSize().trackArtwork(track, requestPixels = 2048))
-            else Box(Modifier.matchParentSize().background(tone))
-            // The darkening under the title first, then the sideways fade on top of it, so the cover's right edge is
-            // exactly the list's colour all the way down (no seam where the two meet).
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                RiffCollection.overGradientStart to Color.Transparent,
-                1f to Color.Black.copy(alpha = RiffOpacity.photoScrim))))
-            if (square) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(RiffCollection.sideFade)
-                .background(Brush.horizontalGradient(0f to Color.Transparent, 1f to tone)))
-            // Stacked, the band fades down into the list's colour instead, as on the phone.
-            else Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(RiffCollection.sideFade)
-                .background(Brush.verticalGradient(0f to Color.Transparent, 1f to tone)))
+private fun CollectionCoverPane(
+    model: CollectionPageModel,
+    cover: SongItem,
+    mosaicSongs: List<SongItem>,
+    tone: Color,
+    line1: String,
+    line2: String,
+    isAlbum: Boolean,
+    saved: Boolean,
+    leftInset: androidx.compose.ui.unit.Dp,
+    compactWidth: Boolean,
+    onOpenArtist: () -> Unit,
+    onShuffle: () -> Unit,
+    onPlay: () -> Unit,
+    onSave: () -> Unit,
+    onMore: (Rect) -> Unit,
+    modifier: Modifier = Modifier,
+    stacked: Boolean = false,
+) {
+    var moreAnchor by remember { mutableStateOf(Rect.Zero) }
+    val roundShape = CircleShape
+    val playShape = RoundedCornerShape(RiffRedesignCollection.playCorner)
+    val artistText = model.subtitle.ifBlank { if (!isAlbum && model.ownPlaylist) "You" else "" }
+
+    Box(modifier = modifier) {
+        // Cover picture (full-bleed cover or 2x2 mosaic on own playlists).
+        if (mosaicSongs.size >= 4) {
+            Column(Modifier.fillMaxSize()) {
+                for (r in 0 until 2) {
+                    Row(Modifier.fillMaxWidth().weight(RiffRedesignShell.fullFraction)) {
+                        for (c in 0 until 2) {
+                            Box(
+                                Modifier
+                                    .fillMaxHeight()
+                                    .weight(RiffRedesignShell.fullFraction)
+                                    .trackArtwork(mosaicSongs[r * 2 + c], requestPixels = 512),
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            Box(Modifier.fillMaxSize().trackArtwork(cover, requestPixels = 2048))
         }
-    }
-}
 
-@Composable
-private fun CollectionOverTitle(model: CollectionPageModel, details: String, saved: Boolean,
-    actions: List<MenuAction>, onMore: () -> Unit, onDescription: () -> Unit,
-    onPlayCollection: (List<SongItem>, Int) -> Unit, dispatch: HostCommandSink, modifier: Modifier,
-    /** True when the title block reaches the page's bottom, under the player bar; stacked, the list is below it. */
-    overBar: Boolean = true, onMoreBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    /** The floating dock's clearance: the words start this far further in, while the cover runs under the dock. */
-    lead: androidx.compose.ui.unit.Dp = RiffDesktop.zero) {
-    var saving by remember{mutableStateOf(false)}
-    val accountToken=collectHostSlice<AccountToken?>(null){it.accountToken}
-    val partial=model.tracks.size.toLong()<model.count||model.onLoadMore!=null
-    if(saving)NameDialog(if(partial)"Save ${model.tracks.size} loaded songs on this PC"else"Save as a playlist on this PC",model.title,{saving=false}) { name->
-        dispatch(DesktopCommand.CreatePlaylistFromTracks(name,model.tracks,accountToken));saving=false
-    }
-    // Owner review, 19 November: everything sits above the player bar, which overlays the page.
-    Column(modifier.fillMaxWidth().padding(start = lead + RiffCollection.overPad, end = RiffCollection.overPad,
-            top = RiffCollection.overPad, bottom = if (overBar) RiffPlayerBar.footprint + RiffCollection.overPad else RiffCollection.overPad),
-        verticalArrangement = Arrangement.spacedBy(RiffCollection.detailGap, Alignment.Bottom)) {
-        RiffText(model.title, style = RiffPage.collectionTitle, maxLines = 2, modifier = Modifier.riseIn(0))
-        if (model.kind == "album") RiffText(model.subtitle, style = RiffText.body.copy(fontSize = RiffCollection.artistSize),
-            color = RiffColors.white, modifier = Modifier.riseIn(0))
-        RiffText(details, style = RiffText.body.copy(fontSize = RiffCollection.detailSize), color = RiffColors.muted,
-            modifier = Modifier.riseIn(1))
-        // Owner, 21 November 2026 (collection markup, change 3): the description is one quiet line under the details;
-        // a click opens all of it, so no separate More link floats beside it.
-        if (model.description.isNotBlank()) RiffText(model.description, style = RiffText.body, color = RiffColors.muted,
-            maxLines = 1, modifier = Modifier.riseIn(1).widthIn(max = RiffCollection.controlsWidth)
-                .riffClickable(label = "Description", onClick = onDescription).testTag("collection_description"))
-        // Change 2: one row on both pages - the big white Play first, then round Shuffle, Download, Save and More.
-        Row(Modifier.riseIn(2).padding(top = RiffCollection.detailGap).widthIn(max = RiffCollection.controlsWidth),
+        // Two-layer shade fading into tone on right & bottom (06-album.html .cover .shade).
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.00f to Color.Black.copy(alpha = RiffRedesignCollection.shadeTopBlackAlpha),
+                            0.30f to Color.Transparent,
+                            0.46f to Color.Transparent,
+                            1.00f to tone,
+                        ),
+                    )
+                    if (!stacked) {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0.55f to Color.Transparent,
+                                0.97f to tone,
+                                1.00f to tone,
+                            ),
+                        )
+                    }
+                },
+        )
+
+        // Top-right round glass More button (.cmore: left 812 = end 40 on 900 cover, top 34, 48x48).
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = RiffRedesignCollection.cmoreTop, end = RiffRedesignCollection.cmoreEnd)
+                .size(RiffRedesignCollection.cmoreSize)
+                .onGloballyPositioned { moreAnchor = it.boundsInWindow() }
+                .riffGlass(
+                    role = RiffGlassRole.Chip,
+                    shape = CircleShape,
+                    tint = RiffColors.white.copy(alpha = RiffRedesignCollection.roundBgAlpha),
+                    readPage = false,
+                )
+                .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignCollection.menuRimAlpha), CircleShape)
+                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More") {
+                    onMore(moreAnchor)
+                }
+                .testTag("collection_cover_more"),
+            contentAlignment = Alignment.Center,
+        ) {
+            RiffIcon(RiffIcons.More, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignCollection.cmoreIcon))
+        }
+
+        // Centered title block (.titles: left 140, right 60, bottom 210).
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(
+                    start = leftInset,
+                    end = RiffRedesignCollection.leftContentEnd,
+                    bottom = if (stacked) RiffRedesignCollection.stackedTitlesBottom else RiffRedesignCollection.titlesBottom,
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            RiffText(
+                text = model.title,
+                style = RiffRedesignCollection.coverTitleStyle,
+                color = RiffColors.white,
+                tracked = false,
+                isPageTitle = true,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                modifier = Modifier.pageTitleFocus(),
+            )
+            if (artistText.isNotBlank()) {
+                Spacer(Modifier.height(RiffRedesignCollection.artistTop))
+                Box(
+                    Modifier.then(
+                        if (isAlbum) Modifier.clickable(role = Role.Button, onClickLabel = "Open $artistText", onClick = onOpenArtist)
+                        else Modifier,
+                    ),
+                ) {
+                    RiffText(
+                        text = artistText,
+                        style = RiffRedesignCollection.coverArtistStyle,
+                        color = RiffColors.white.copy(alpha = RiffRedesignCollection.artistAlpha),
+                        tracked = false,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.height(RiffRedesignCollection.lineTop))
+            RiffText(
+                text = line1,
+                style = RiffRedesignCollection.coverLineStyle,
+                color = RiffColors.white.copy(alpha = RiffRedesignCollection.lineAlpha),
+                tracked = false,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+            if (line2.isNotBlank()) {
+                Spacer(Modifier.height(RiffRedesignCollection.line2Top))
+                RiffText(
+                    text = line2,
+                    style = RiffRedesignCollection.coverLineStyle,
+                    color = RiffColors.white.copy(alpha = RiffRedesignCollection.lineAlpha),
+                    tracked = false,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        // Actions row (.actions: bottom 120, Shuffle 56 + Play 300x60 + Save 56).
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(
+                    start = leftInset,
+                    end = RiffRedesignCollection.leftContentEnd,
+                    bottom = if (stacked) RiffRedesignCollection.stackedActionsBottom else RiffRedesignCollection.actionsBottom,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.actionsGap, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RiffCollection.buttonGap)) {
-            PlayPill(model, onPlayCollection, Modifier.weight(1f))
-            CollectionPill("Shuffle", RiffIcons.Shuffle) { onPlayCollection(model.tracks.shuffled(), 0) }
-            if (model.tracks.isNotEmpty()) CollectionPill("Download all songs", RiffIcons.Download) {
-                model.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } }
-            // Your own playlist is already saved here, so it has no Save.
-            if (!model.ownPlaylist) CollectionPill(if(partial)"Save loaded songs"else"Save", RiffIcons.Add,
-                enabled=model.tracks.isNotEmpty()) {saving=true}
-            CollectionPill("More", RiffIcons.More, onBounds = onMoreBounds, onClick = onMore)
+        ) {
+            Box(
+                Modifier
+                    .size(RiffRedesignCollection.roundSize)
+                    .clip(roundShape)
+                    .background(RiffColors.white.copy(alpha = RiffRedesignCollection.roundBgAlpha))
+                    .border(
+                        RiffRedesignShell.hairline,
+                        RiffColors.white.copy(alpha = RiffRedesignCollection.roundRimAlpha),
+                        roundShape,
+                    )
+                    .riffClickable(focusShape = roundShape, role = Role.Button, label = "Shuffle", onClick = onShuffle)
+                    .testTag("collection_shuffle"),
+                contentAlignment = Alignment.Center,
+            ) {
+                RiffIcon(RiffIcons.Shuffle, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignCollection.roundIcon))
+            }
+
+            Row(
+                Modifier
+                    .width(if (stacked || compactWidth) RiffRedesignCollection.playMediumWidth else RiffRedesignCollection.playWidth)
+                    .height(RiffRedesignCollection.playHeight)
+                    .clip(playShape)
+                    .background(RiffColors.white)
+                    .riffClickable(
+                        focusShape = playShape,
+                        role = Role.Button,
+                        label = "Play",
+                        enabled = model.tracks.isNotEmpty(),
+                        onClick = onPlay,
+                    )
+                    .testTag("collection_play"),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.playGap, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RiffIcon(RiffIcons.Play, tint = tone, modifier = Modifier.size(RiffRedesignCollection.playIcon))
+                RiffText("Play", style = RiffRedesignCollection.playLabelStyle, color = tone, tracked = false)
+            }
+
+            val saveLabel = if (isAlbum) (if (saved) "Remove album from library" else "Save album") else "Save"
+            Box(
+                Modifier
+                    .size(RiffRedesignCollection.roundSize)
+                    .clip(roundShape)
+                    .background(RiffColors.white.copy(alpha = RiffRedesignCollection.roundBgAlpha))
+                    .border(
+                        RiffRedesignShell.hairline,
+                        RiffColors.white.copy(alpha = RiffRedesignCollection.roundRimAlpha),
+                        roundShape,
+                    )
+                    .riffClickable(
+                        focusShape = roundShape,
+                        role = Role.Button,
+                        label = saveLabel,
+                        enabled = model.tracks.isNotEmpty(),
+                        onClick = onSave,
+                    )
+                    .testTag("collection_save"),
+                contentAlignment = Alignment.Center,
+            ) {
+                RiffIcon(
+                    icon = if (saved) RiffIcons.Check else RiffIcons.Add,
+                    tint = RiffColors.white,
+                    modifier = Modifier.size(RiffRedesignCollection.roundIcon),
+                )
+            }
         }
     }
 }
 
-/** The phone's Play: the biggest button, white, its icon and word in the page's colour. */
 @Composable
-private fun PlayPill(model: CollectionPageModel, onPlayCollection: (List<SongItem>, Int) -> Unit, modifier: Modifier = Modifier) {
-    val tint = LocalPageTint.current
-    Box(modifier.height(RiffCollection.playHeight).clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white)
-        .riffClickable(focusShape=RoundedCornerShape(RiffRadius.pill),role = Role.Button, label = "Play", enabled = model.tracks.isNotEmpty(),
-            onClick = { onPlayCollection(model.tracks, 0) })
-        .semantics { contentDescription = "Play" }, contentAlignment = Alignment.Center) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RiffIcon(RiffIcons.Play, tint = tint, modifier = Modifier.size(RiffCollection.playGlyph))
-            Spacer(Modifier.width(RiffSpace.item))
-            RiffText("Play", style = RiffText.body.copy(fontSize = RiffCollection.playText,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = tint)
+private fun CollectionSideList(
+    listState: LazyListState,
+    model: CollectionPageModel,
+    isAlbum: Boolean,
+    rows: List<IndexedValue<SongItem>>,
+    counts: Map<String, String>,
+    showPlays: Boolean,
+    hasAddedDates: Boolean,
+    search: String,
+    sortLabel: String,
+    activeTrackId: String,
+    activeTrackScope: String?,
+    hoveredRowIndex: Int?,
+    compact: Boolean,
+    onSearchChange: (String) -> Unit,
+    onOpenSort: (Rect) -> Unit,
+    onOpenDescription: () -> Unit,
+    onDownloadAll: () -> Unit,
+    onPlayAt: (Int) -> Unit,
+    onOpenSongMenu: (SongItem, Int, Rect, Rect) -> Unit,
+    dispatch: HostCommandSink,
+) {
+    RiffLazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = RiffRedesignCollection.listBottomClearance),
+    ) {
+        item(key = "side-header") {
+            CollectionSideHeaderControls(
+                model = model,
+                isAlbum = isAlbum,
+                search = search,
+                sortLabel = sortLabel,
+                filteredCount = rows.size,
+                topPad = RiffRedesignCollection.sideTop,
+                onSearchChange = onSearchChange,
+                onOpenSort = onOpenSort,
+                onOpenDescription = onOpenDescription,
+                onDownloadAll = onDownloadAll,
+            )
+        }
+
+        if (!isAlbum) {
+            item(key = "playlist-cols") {
+                CollectionPlaylistColumns(showAdded = hasAddedDates && !compact, compact = compact)
+            }
+        }
+
+        itemsIndexed(
+            rows,
+            key = { _, it -> model.keys.getOrNull(it.index) ?: "${it.value.scope}:${it.value.id}:${it.index}" },
+            contentType = { _, _ -> if (isAlbum) "album-row" else "playlist-row" },
+        ) { pos, row ->
+            val song = row.value
+            val isNow = song.id == activeTrackId && (activeTrackScope == null || song.scope == activeTrackScope)
+            val prevIsNow = pos > 0 && rows[pos - 1].value.id == activeTrackId &&
+                (activeTrackScope == null || rows[pos - 1].value.scope == activeTrackScope)
+            if (isAlbum) {
+                CollectionAlbumRow(
+                    index = row.index,
+                    song = song,
+                    model = model,
+                    playCount = if (showPlays) collectionPlayCountLabel(counts, song) else null,
+                    showPlays = showPlays,
+                    isNow = isNow,
+                    showTopDivider = !isNow && !prevIsNow,
+                    forceHovered = hoveredRowIndex == pos,
+                    onPlay = { onPlayAt(pos) },
+                    onOpenMenu = { rowRect, btnRect -> onOpenSongMenu(song, row.index, rowRect, btnRect) },
+                )
+            } else {
+                CollectionPlaylistRow(
+                    index = row.index,
+                    song = song,
+                    model = model,
+                    playCount = if (showPlays) collectionPlayCountLabel(counts, song) else null,
+                    addedLabel = model.addedLabelsByTrackId[song.id].orEmpty(),
+                    showAdded = hasAddedDates && !compact,
+                    compact = compact,
+                    isNow = isNow,
+                    showTopDivider = !isNow && !prevIsNow,
+                    onPlay = { onPlayAt(pos) },
+                    onOpenMenu = { rowRect, btnRect -> onOpenSongMenu(song, row.index, rowRect, btnRect) },
+                )
+            }
+        }
+
+        model.notice?.let { notice ->
+            item(key = "collection-notice") {
+                Spacer(Modifier.height(RiffRedesignCollection.footTop))
+                RiffText(notice, style = RiffRedesignCollection.footStyle, color = RiffColors.muted, tracked = false, maxLines = 3)
+            }
+        }
+        model.onLoadMore?.let { load ->
+            item(key = "collection-load-more") {
+                Spacer(Modifier.height(RiffRedesignCollection.footTop))
+                RiffButton("Load more", load)
+            }
+        }
+
+        if (isAlbum && !model.releaseFooter.isNullOrBlank() && search.isBlank()) {
+            item(key = "release-footer") {
+                Spacer(Modifier.height(RiffRedesignCollection.footTop))
+                RiffText(
+                    text = model.releaseFooter,
+                    style = RiffRedesignCollection.footStyle,
+                    color = RiffColors.white.copy(alpha = RiffRedesignCollection.footAlpha),
+                    tracked = false,
+                    maxLines = 4,
+                    modifier = Modifier.testTag("collection_release_footer"),
+                )
+            }
+        }
+
+        if (model.more.isNotEmpty() && search.isBlank()) {
+            item(key = "more-by") {
+                CollectionBottomShelf(
+                    title = model.moreTitle.ifBlank { "More by ${model.subtitle}" },
+                    tiles = model.more,
+                    onSeeAll = model.onSeeAllMore,
+                    onOpenTile = model.onOpenMore,
+                    modifier = Modifier.testTag("more_by"),
+                )
+            }
+        }
+
+        if (model.otherVersions.isNotEmpty() && search.isBlank()) {
+            item(key = "other-versions") {
+                CollectionBottomShelf(
+                    title = "Other versions",
+                    tiles = model.otherVersions,
+                    onSeeAll = null,
+                    onOpenTile = model.onOpenOtherVersion,
+                    modifier = Modifier.testTag("other_versions"),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun CollectionPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,enabled:Boolean=true,
-    /** Audit F13: the hero buttons are 52 dp; Sort beside the search field is 32, round in both. */
-    size: androidx.compose.ui.unit.Dp = RiffCollection.roundButton,
-    onBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null, onClick: () -> Unit) {
-    Box(Modifier.size(size).then(if (onBounds != null) Modifier.onGloballyPositioned { onBounds(it.boundsInWindow()) } else Modifier)
-        .clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
-        .riffClickable(focusShape=CircleShape,role = Role.Button, label = label, enabled=enabled, hover = HoverKind.None, onClick = onClick)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffSearch.playGlyph))
-    }
-}
-
-@Composable
-private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<SongItem>>, search: String,
-    onSearch: (String) -> Unit, sort: TrackSort, onSort: () -> Unit, onPlayCollection: (List<SongItem>, Int) -> Unit,
-    dispatch: HostCommandSink, modifier: Modifier, top: androidx.compose.ui.unit.Dp = RiffCollection.listTop,
-    onSortBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    counts: Map<String, String> = emptyMap(), showPlays: Boolean = false) {
-    var searching by remember { mutableStateOf(search.isNotEmpty()) }
+private fun CollectionSideHeaderControls(
+    model: CollectionPageModel,
+    isAlbum: Boolean,
+    search: String,
+    sortLabel: String,
+    filteredCount: Int,
+    topPad: androidx.compose.ui.unit.Dp,
+    onSearchChange: (String) -> Unit,
+    onOpenSort: (Rect) -> Unit,
+    onOpenDescription: () -> Unit,
+    onDownloadAll: () -> Unit,
+) {
+    val accent = LocalAccent.current
     val selection = LocalRowSelection.current
     val picked = selection?.selected?.size ?: 0
-    Column(modifier.fillMaxSize().padding(top = top)) {
-        // Owner, 21 November 2026 (collection markup, change 4): a thin column header carries Search and Sort as icons,
-        // instead of an always-open search field and a second "12 songs" line.
-        Row(Modifier.fillMaxWidth().height(RiffCollection.headerRow).padding(horizontal = RiffCollection.overPad)
-            .testTag("collection_header"), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            Box(Modifier.size(RiffCollection.mark))
-            RiffText("#", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.width(RiffCollection.artwork),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            RiffText("Title", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.weight(1f))
-            if (model.kind == "playlist") RiffText("Album", style = RiffText.subtitle, color = RiffColors.muted,
-                modifier = Modifier.weight(RiffCollection.albumWeight))
-            if (showPlays) RiffText("Plays", style = RiffText.subtitle, color = RiffColors.muted,
-                modifier = Modifier.width(RiffDesktop.tableDurationWidth),
-                textAlign = androidx.compose.ui.text.style.TextAlign.End)
-            RiffText("Time", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.width(RiffCollection.lengthWidth),
-                textAlign = androidx.compose.ui.text.style.TextAlign.End)
-            Row(Modifier.width(RiffCollection.more * 2 + RiffSpace.item), horizontalArrangement = Arrangement.End) {
-                HeaderIcon(if (model.kind == "album") "Search this album" else "Search this playlist", RiffIcons.Search) {
-                    searching = !searching; if (!searching) onSearch("") }
-                Box(Modifier.onGloballyPositioned { onSortBounds(it.boundsInWindow()) }) { HeaderIcon("Sort", RiffIcons.Sort, onClick = onSort) }
+    val dlShape = RoundedCornerShape(RiffRedesignCollection.dlCorner)
+    val findShape = RoundedCornerShape(RiffRedesignCollection.findCorner)
+    val sortShape = RoundedCornerShape(RiffRedesignCollection.sortCorner)
+    var sortAnchor by remember { mutableStateOf(Rect.Zero) }
+    var descriptionOverflows by remember(model.description) { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxWidth().padding(top = topPad)) {
+        if (model.description.isNotBlank()) {
+            RiffText(
+                text = model.description,
+                style = RiffRedesignCollection.aboutStyle,
+                color = RiffColors.white.copy(alpha = RiffRedesignCollection.aboutAlpha),
+                tracked = false,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClickLabel = "Read full description", onClick = onOpenDescription)
+                    .testTag("collection_description"),
+            )
+            if (isAlbum && (model.showDescriptionMoreLink || model.description.length > 140 || descriptionOverflows)) {
+                Spacer(Modifier.height(RiffRedesignCollection.moreLinkTop))
+                Box(
+                    Modifier
+                        .clickable(role = Role.Button, onClickLabel = "More", onClick = onOpenDescription)
+                        .testTag("collection_description_more"),
+                ) {
+                    RiffText("More", style = RiffRedesignCollection.moreLinkStyle, color = RiffColors.white, tracked = false)
+                }
+            }
+            Spacer(Modifier.height(RiffRedesignCollection.dlTop))
+        }
+
+        // Download all songs outlined pill (.dl).
+        if (model.tracks.isNotEmpty()) {
+            Row(
+                Modifier
+                    .height(RiffRedesignCollection.dlHeight)
+                    .clip(dlShape)
+                    .border(
+                        RiffRedesignCollection.dlStroke,
+                        RiffColors.white.copy(alpha = RiffRedesignCollection.dlRimAlpha),
+                        dlShape,
+                    )
+                    .riffClickable(focusShape = dlShape, role = Role.Button, label = "Download all songs", onClick = onDownloadAll)
+                    .padding(start = RiffRedesignCollection.dlStartPad, end = RiffRedesignCollection.dlEndPad)
+                    .testTag("collection_download_all"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.dlGap),
+            ) {
+                RiffIcon(RiffIcons.Download, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignCollection.dlIcon))
+                RiffText("Download all songs", style = RiffRedesignCollection.dlStyle, color = RiffColors.white, tracked = false)
+            }
+            Spacer(Modifier.height(RiffRedesignCollection.toolsTop))
+        }
+
+        // Search field + Sort chip (.tools).
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = RiffRedesignCollection.toolsBottom)
+                .testTag("collection_tools"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.toolsGap),
+        ) {
+            val placeholder = if (isAlbum) "Search this album" else "Search this playlist"
+            Row(
+                Modifier
+                    .weight(RiffRedesignShell.fullFraction)
+                    .height(RiffRedesignCollection.findHeight)
+                    .clip(findShape)
+                    .border(
+                        RiffRedesignCollection.findStroke,
+                        RiffColors.white.copy(alpha = RiffRedesignCollection.findRimAlpha),
+                        findShape,
+                    )
+                    .padding(horizontal = RiffRedesignCollection.findPadX),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.findGap),
+            ) {
+                RiffIcon(
+                    RiffIcons.Search,
+                    tint = RiffColors.white.copy(alpha = RiffRedesignCollection.findPlaceholderAlpha),
+                    modifier = Modifier.size(RiffRedesignCollection.findIcon),
+                )
+                Box(Modifier.weight(RiffRedesignShell.fullFraction), contentAlignment = Alignment.CenterStart) {
+                    if (search.isEmpty()) {
+                        RiffText(
+                            text = placeholder,
+                            style = RiffRedesignCollection.findStyle,
+                            color = RiffColors.white.copy(alpha = RiffRedesignCollection.findPlaceholderAlpha),
+                            tracked = false,
+                            maxLines = 1,
+                        )
+                    }
+                    BasicTextField(
+                        value = search,
+                        onValueChange = onSearchChange,
+                        singleLine = true,
+                        textStyle = RiffRedesignCollection.findStyle.copy(color = RiffColors.white),
+                        cursorBrush = SolidColor(accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("collection_search_field")
+                            .semantics { contentDescription = "Search field" },
+                    )
+                }
+            }
+
+            Row(
+                Modifier
+                    .height(RiffRedesignCollection.sortHeight)
+                    .onGloballyPositioned { sortAnchor = it.boundsInWindow() }
+                    .clip(sortShape)
+                    .background(RiffColors.white.copy(alpha = RiffRedesignCollection.sortBgAlpha))
+                    .riffClickable(focusShape = sortShape, role = Role.Button, label = "Sort: $sortLabel") {
+                        onOpenSort(sortAnchor)
+                    }
+                    .padding(start = RiffRedesignCollection.sortStartPad, end = RiffRedesignCollection.sortEndPad)
+                    .testTag("collection_sort"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.sortGap),
+            ) {
+                RiffIcon(RiffIcons.Sort, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignCollection.sortIcon))
+                RiffText(sortLabel, style = RiffRedesignCollection.sortStyle, color = RiffColors.white, tracked = false)
             }
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = RiffCollection.overPad).height(RiffCollection.one)
-            .background(RiffColors.white.copy(alpha = RiffSearch.dividerAlpha)))
-        if (searching || search.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = RiffCollection.overPad,
-            end = RiffCollection.overPad, top = RiffSpace.item).height(RiffDesktop.iconTarget),
-            verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.widthIn(max = RiffCollection.searchWidth).weight(1f).height(RiffDesktop.iconTarget)
-                .clip(RoundedCornerShape(RiffRadius.pill)).riffGlass(RiffGlassRole.Field, RoundedCornerShape(RiffRadius.pill))
-                .padding(horizontal = RiffDesktop.rowInset), contentAlignment = Alignment.CenterStart) {
-                if (search.isEmpty()) RiffText(if (model.kind == "album") "Search this album" else "Search this playlist",
-                    style = RiffText.subtitle, color = RiffColors.muted)
-                BasicTextField(search, onSearch, singleLine = true, textStyle = RiffText.subtitle.copy(color = RiffColors.white),
-                    cursorBrush = SolidColor(LocalAccent.current), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    modifier = Modifier.fillMaxWidth().semantics {
-                        contentDescription = if (model.kind == "album") "Search field" else "Search field" })
+
+        if (picked > 0 || search.isNotBlank()) {
+            RiffText(
+                text = if (picked > 0) "$picked of ${counted(model.tracks.size, "song")} selected" else "$filteredCount of ${counted(model.tracks.size, "song")}",
+                style = RiffRedesignCollection.rowMetaStyle,
+                color = RiffColors.muted,
+                tracked = false,
+                modifier = Modifier.padding(bottom = RiffRedesignCollection.toolsBottom),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollectionAlbumRow(
+    index: Int,
+    song: SongItem,
+    model: CollectionPageModel,
+    playCount: String?,
+    showPlays: Boolean,
+    isNow: Boolean,
+    showTopDivider: Boolean,
+    forceHovered: Boolean,
+    onPlay: () -> Unit,
+    onOpenMenu: (Rect, Rect) -> Unit,
+) {
+    val accent = LocalAccent.current
+    val interaction = remember { MutableInteractionSource() }
+    val hoveredState by interaction.collectIsHoveredAsState()
+    val hovered = hoveredState || forceHovered
+    val likedFromHost = collectHostSlice(song.id to song.scope, false) { snapshot ->
+        snapshot.accountLikes[song.accountVideoId()] == true ||
+            (snapshot.currentTrack.id == song.id && snapshot.isCurrentTrackSaved)
+    }
+    val liked = likedFromHost || song.id in model.likedTrackIds
+    var rowRect by remember { mutableStateOf(Rect.Zero) }
+    var btnRect by remember { mutableStateOf(Rect.Zero) }
+
+    val rowShape = RoundedCornerShape(RiffRedesignCollection.rowCorner)
+    val rowBg = when {
+        isNow -> RiffColors.white.copy(alpha = RiffRedesignCollection.rowNowBgAlpha)
+        hovered -> RiffColors.white.copy(alpha = RiffRedesignCollection.rowHoverBgAlpha)
+        else -> Color.Transparent
+    }
+
+    val singleAlbumArtist = remember(model.tracks) {
+        model.tracks.map { it.artist.trim() }.filter { it.isNotEmpty() }.distinct().singleOrNull()
+    }
+    val subLine = when {
+        !playCount.isNullOrBlank() -> playCount
+        song.artist.isNotBlank() && !(singleAlbumArtist != null && song.artist.trim().equals(singleAlbumArtist, ignoreCase = true)) -> song.artist
+        else -> ""
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(RiffRedesignCollection.albumRowHeight)
+            .onGloballyPositioned { rowRect = it.boundsInWindow() }
+            .drawBehind {
+                if (showTopDivider && !hovered) {
+                    drawLine(
+                        color = RiffColors.white.copy(alpha = RiffRedesignCollection.rowDividerAlpha),
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, 0f),
+                        strokeWidth = RiffRedesignShell.hairline.toPx(),
+                    )
+                }
+            }
+            .clip(rowShape)
+            .background(rowBg)
+            .hoverable(interaction)
+            .riffSelectableSong(model.keys.getOrNull(index) ?: songSelectionKey(song)) {
+                if (song.available) onPlay()
+            }
+            .padding(horizontal = RiffRedesignCollection.rowPadX)
+            .testTag("collection_row:$index"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // .mk (22dp): liked star icon (when not playing).
+        Box(Modifier.width(RiffRedesignCollection.albumMarkWidth), contentAlignment = Alignment.CenterStart) {
+            if (!isNow && liked) {
+                RiffIcon(
+                    icon = RiffIcons.StarFilled,
+                    tint = RiffColors.white.copy(alpha = RiffRedesignCollection.albumMarkAlpha),
+                    modifier = Modifier.size(RiffRedesignCollection.albumMarkIcon),
+                    label = "Liked",
+                )
             }
         }
-        // The count returns only when it says something the details do not: a search's matches or a selection.
-        if (picked > 0 || search.isNotBlank()) RiffText(if (picked > 0) "$picked of ${counted(model.tracks.size, "song")} selected"
-            else "${rows.size} of ${counted(model.tracks.size, "song")}",
-            style = RiffText.subtitle, color = RiffColors.muted,
-            modifier = Modifier.padding(start = RiffCollection.overPad, end = RiffCollection.overPad, top = RiffSpace.item))
-        Spacer(Modifier.height(RiffSpace.tight))
-        RiffLazyColumn(Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = RiffPlayerBar.footprint + RiffSpace.item)) {
-            // UI-17: [model.keys] carries each track's full-list occurrence, so the filtered, sorted list still has one
-            // unique key per row and hover and menu state follow the song.
-            itemsIndexed(rows, key = { _, it -> model.keys.getOrNull(it.index)?:"${it.value.scope}:${it.value.id}:${it.index}" },
-                contentType = { _, _ -> "collection-row" }) { position, row ->
-                // The rows as shown (sorted, searched) play from this one on, as the phone's list does.
-                CollectionRow(row.value, model, index = row.index,
-                    playCount = if (showPlays) collectionPlayCountLabel(counts, row.value) else null,
-                    showPlays = showPlays,
-                    onPlay = { playFromRow(rows.map { it.value }, position)?.let { (tracks, start) -> onPlayCollection(tracks, start) } },
-                    dispatch = dispatch)
+
+        // .no (40dp): pink 3-bar eq when playing, track number otherwise.
+        Box(Modifier.width(RiffRedesignCollection.albumNoWidth), contentAlignment = Alignment.CenterStart) {
+            if (isNow) {
+                CollectionEqBars(accent)
+            } else {
+                RiffText(
+                    text = "${index + 1}",
+                    style = RiffRedesignCollection.albumNoStyle,
+                    color = RiffColors.white.copy(alpha = RiffRedesignCollection.albumNoAlpha),
+                    tracked = false,
+                )
             }
-            model.notice?.let{notice->item(key="collection-notice"){RiffText(notice,color=RiffColors.muted,modifier=Modifier.padding(RiffCollection.overPad))}}
-            model.onLoadMore?.let{load->item(key="collection-load-more"){RiffButton("Load more",load,modifier=Modifier.padding(RiffCollection.overPad))}}
-            // Change 6: under the songs, the artist's other albums, so a short album does not leave the side empty.
-            if (model.more.isNotEmpty() && search.isBlank()) item(key = "more-by") {
-                Column(Modifier.fillMaxWidth().padding(start = RiffCollection.overPad, end = RiffCollection.overPad,
-                    top = RiffSpace.section).testTag("more_by"), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-                    RiffText(model.moreTitle, style = RiffText.sectionHeading.copy(fontSize = RiffHome.shelfTitle))
-                    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-                        model.more.forEach { tile -> Box(Modifier.width(RiffCollection.moreTile)) { LibraryTileCard(tile) { model.onOpenMore(tile) } } }
+        }
+
+        Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
+            RiffText(
+                text = song.title,
+                style = if (isNow) RiffRedesignCollection.albumTitleNowStyle else RiffRedesignCollection.albumTitleStyle,
+                color = if (isNow) accent else RiffColors.white,
+                tracked = false,
+                maxLines = 1,
+            )
+            if (subLine.isNotBlank() || showPlays) {
+                RiffText(
+                    text = subLine,
+                    style = RiffRedesignCollection.rowMetaStyle,
+                    color = RiffColors.white.copy(alpha = RiffRedesignCollection.rowMetaAlpha),
+                    tracked = false,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("collection_plays:${song.id}"),
+                )
+            }
+        }
+
+        RiffText(
+            text = formatDuration(song.durationMs),
+            style = RiffRedesignCollection.rowMetaStyle,
+            color = RiffColors.white.copy(alpha = RiffRedesignCollection.rowMetaAlpha),
+            tracked = false,
+            modifier = Modifier.padding(start = RiffRedesignCollection.albumLenStart, end = RiffRedesignCollection.albumLenEnd),
+        )
+
+        Box(
+            Modifier
+                .size(RiffRedesignCollection.moreSize)
+                .onGloballyPositioned { btnRect = it.boundsInWindow() }
+                .clip(CircleShape)
+                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${song.title}") {
+                    onOpenMenu(rowRect, btnRect)
+                }
+                .testTag("collection_row_more:$index"),
+            contentAlignment = Alignment.Center,
+        ) {
+            RiffIcon(
+                RiffIcons.More,
+                tint = RiffColors.white.copy(alpha = RiffRedesignCollection.rowMoreAlpha),
+                modifier = Modifier.size(RiffRedesignCollection.moreIcon),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollectionEqBars(color: Color) {
+    val barShape = RoundedCornerShape(RiffRedesignCollection.eqBarCorner)
+    Row(
+        Modifier.height(RiffRedesignCollection.eqHeight),
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.eqBarGap),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Box(Modifier.width(RiffRedesignCollection.eqBarWidth).height(RiffRedesignCollection.eqBar1).clip(barShape).background(color))
+        Box(Modifier.width(RiffRedesignCollection.eqBarWidth).height(RiffRedesignCollection.eqBar2).clip(barShape).background(color))
+        Box(Modifier.width(RiffRedesignCollection.eqBarWidth).height(RiffRedesignCollection.eqBar3).clip(barShape).background(color))
+    }
+}
+
+@Composable
+private fun CollectionPlaylistColumns(showAdded: Boolean, compact: Boolean) {
+    val headerColor = RiffColors.white.copy(alpha = RiffRedesignCollection.colsTextAlpha)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(RiffRedesignCollection.playlistColsHeight)
+            .padding(horizontal = RiffRedesignCollection.rowPadX)
+            .testTag("collection_header"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.playlistRowGap),
+    ) {
+        Box(
+            if (compact) Modifier.padding(start = RiffRedesignCollection.playlistColTitleStart).weight(1.4f)
+            else Modifier.padding(start = RiffRedesignCollection.playlistColTitleStart).width(RiffRedesignCollection.playlistColTitleWidth),
+        ) {
+            RiffText("TITLE", style = RiffRedesignCollection.colsHeaderStyle, color = headerColor, tracked = false)
+        }
+        if (!compact) {
+            Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                RiffText("ALBUM", style = RiffRedesignCollection.colsHeaderStyle, color = headerColor, tracked = false)
+            }
+        }
+        if (showAdded) {
+            Box(Modifier.width(RiffRedesignCollection.playlistColAddedWidth)) {
+                RiffText("ADDED", style = RiffRedesignCollection.colsHeaderStyle, color = headerColor, tracked = false)
+            }
+        }
+        Box(Modifier.width(RiffRedesignCollection.playlistColLenWidth), contentAlignment = Alignment.CenterEnd) {
+            RiffText("TIME", style = RiffRedesignCollection.colsHeaderStyle, color = headerColor, tracked = false)
+        }
+        Spacer(Modifier.width(RiffRedesignCollection.moreSize))
+    }
+}
+
+@Composable
+private fun CollectionPlaylistRow(
+    index: Int,
+    song: SongItem,
+    model: CollectionPageModel,
+    playCount: String?,
+    addedLabel: String,
+    showAdded: Boolean,
+    compact: Boolean,
+    isNow: Boolean,
+    showTopDivider: Boolean,
+    onPlay: () -> Unit,
+    onOpenMenu: (Rect, Rect) -> Unit,
+) {
+    val accent = LocalAccent.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    var rowRect by remember { mutableStateOf(Rect.Zero) }
+    var btnRect by remember { mutableStateOf(Rect.Zero) }
+
+    val rowShape = RoundedCornerShape(RiffRedesignCollection.rowCorner)
+    val coverShape = RoundedCornerShape(RiffRedesignCollection.playlistCoverCorner)
+    val cellColor = RiffColors.white.copy(alpha = RiffRedesignCollection.rowMetaAlpha)
+    val rowBg = when {
+        isNow -> RiffColors.white.copy(alpha = RiffRedesignCollection.rowNowBgAlpha)
+        hovered -> RiffColors.white.copy(alpha = RiffRedesignCollection.rowHoverBgAlpha)
+        else -> Color.Transparent
+    }
+    val subLine = listOfNotNull(song.artist.takeIf { it.isNotBlank() }, playCount?.takeIf { it.isNotBlank() })
+        .joinToString(" \u00b7 ")
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(RiffRedesignCollection.playlistRowHeight)
+            .onGloballyPositioned { rowRect = it.boundsInWindow() }
+            .drawBehind {
+                if (showTopDivider && !hovered) {
+                    drawLine(
+                        color = RiffColors.white.copy(alpha = RiffRedesignCollection.rowDividerAlpha),
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, 0f),
+                        strokeWidth = RiffRedesignShell.hairline.toPx(),
+                    )
+                }
+            }
+            .clip(rowShape)
+            .background(rowBg)
+            .hoverable(interaction)
+            .riffSelectableSong(model.keys.getOrNull(index) ?: songSelectionKey(song)) {
+                if (song.available) onPlay()
+            }
+            .padding(horizontal = RiffRedesignCollection.rowPadX)
+            .testTag("collection_row:$index"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.playlistRowGap),
+    ) {
+        Box(
+            Modifier
+                .size(RiffRedesignCollection.playlistCoverSize)
+                .clip(coverShape)
+                .background(RiffPageColour.slot),
+        ) {
+            Box(Modifier.fillMaxSize().trackArtwork(song, requestPixels = 96))
+            if (isNow) {
+                PlayingBars()
+            } else if (hovered) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = RiffRedesignCollection.hoverScrimAlpha)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RiffIcon(RiffIcons.Play, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignCollection.hoverPlayIcon))
+                }
+            }
+        }
+
+        Column(if (compact) Modifier.weight(1.4f) else Modifier.width(RiffRedesignCollection.playlistColTitleWidth)) {
+            RiffText(
+                text = song.title,
+                style = if (isNow) RiffRedesignCollection.playlistTitleNowStyle else RiffRedesignCollection.playlistTitleStyle,
+                color = if (isNow) accent else RiffColors.white,
+                tracked = false,
+                maxLines = 1,
+            )
+            if (subLine.isNotBlank()) {
+                RiffText(
+                    text = subLine,
+                    style = RiffRedesignCollection.playlistArtistStyle,
+                    color = cellColor,
+                    tracked = false,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("collection_plays:${song.id}"),
+                )
+            }
+        }
+
+        if (!compact) {
+            Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                RiffText(song.album, style = RiffRedesignCollection.rowMetaStyle, color = cellColor, tracked = false, maxLines = 1)
+            }
+        }
+
+        if (showAdded) {
+            Box(Modifier.width(RiffRedesignCollection.playlistColAddedWidth)) {
+                RiffText(addedLabel, style = RiffRedesignCollection.rowMetaStyle, color = cellColor, tracked = false, maxLines = 1)
+            }
+        }
+
+        Box(Modifier.width(RiffRedesignCollection.playlistColLenWidth), contentAlignment = Alignment.CenterEnd) {
+            RiffText(formatDuration(song.durationMs), style = RiffRedesignCollection.rowMetaStyle, color = cellColor, tracked = false, maxLines = 1)
+        }
+
+        Box(
+            Modifier
+                .size(RiffRedesignCollection.moreSize)
+                .onGloballyPositioned { btnRect = it.boundsInWindow() }
+                .clip(CircleShape)
+                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${song.title}") {
+                    onOpenMenu(rowRect, btnRect)
+                }
+                .testTag("collection_row_more:$index"),
+            contentAlignment = Alignment.Center,
+        ) {
+            RiffIcon(
+                RiffIcons.More,
+                tint = RiffColors.white.copy(alpha = RiffRedesignCollection.rowMoreAlpha),
+                modifier = Modifier.size(RiffRedesignCollection.moreIcon),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollectionBottomShelf(
+    title: String,
+    tiles: List<LibraryTile>,
+    onSeeAll: (() -> Unit)?,
+    onOpenTile: (LibraryTile) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cardShape = RoundedCornerShape(RiffRedesignCollection.shelfCardCorner)
+    Column(modifier.fillMaxWidth().padding(top = RiffRedesignCollection.shelfHeadTop)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(RiffRedesignCollection.shelfHeadHeight),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            RiffText(title, style = RiffRedesignCollection.shelfHeadingStyle, color = RiffColors.white, tracked = false)
+            if (onSeeAll != null) {
+                Box(
+                    Modifier
+                        .clickable(role = Role.Button, onClickLabel = "See all $title", onClick = onSeeAll)
+                        .testTag("collection_shelf_see_all"),
+                ) {
+                    RiffText(
+                        "See all",
+                        style = RiffRedesignCollection.seeAllStyle,
+                        color = RiffColors.white.copy(alpha = RiffRedesignCollection.seeAllAlpha),
+                        tracked = false,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(RiffRedesignCollection.shelfHeadBottom))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.shelfCardGap),
+        ) {
+            tiles.forEach { tile ->
+                Column(
+                    Modifier
+                        .width(RiffRedesignCollection.shelfCardSize)
+                        .riffClickable(focusShape = cardShape, role = Role.Button, label = tile.title) { onOpenTile(tile) },
+                ) {
+                    Box(
+                        Modifier
+                            .size(RiffRedesignCollection.shelfCardSize)
+                            .clip(cardShape)
+                            .background(RiffPageColour.slot),
+                    ) {
+                        tile.artwork?.let { art ->
+                            Box(Modifier.fillMaxSize().trackArtwork(art, requestPixels = 360))
+                        }
+                    }
+                    Spacer(Modifier.height(RiffRedesignCollection.shelfCardTitleTop))
+                    RiffText(tile.title, style = RiffRedesignCollection.cardTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
+                    if (tile.detail.isNotBlank()) {
+                        Spacer(Modifier.height(RiffRedesignCollection.shelfCardSubTop))
+                        RiffText(
+                            tile.detail,
+                            style = RiffRedesignCollection.cardSubStyle,
+                            color = RiffColors.white.copy(alpha = RiffRedesignCollection.rowMetaAlpha),
+                            tracked = false,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
@@ -393,95 +1575,187 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
     }
 }
 
-/** A small round icon in the list's header. */
 @Composable
-private fun HeaderIcon(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Box(Modifier.size(RiffCollection.more).clip(CircleShape)
-        .riffClickable(focusShape = CircleShape, role = Role.Button, label = label, onClick = onClick)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        RiffIcon(icon, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.playGlyph))
+private fun CollectionMenuDimmer(onDismiss: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = RiffRedesignCollection.menuDimmerAlpha))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            )
+            .testTag("collection_menu_dimmer"),
+    )
+}
+
+@Composable
+private fun CollectionSongMenuPopup(
+    song: SongItem,
+    rowRect: Rect,
+    btnRect: Rect,
+    showRemove: Boolean,
+    onDismiss: () -> Unit,
+    onDownload: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onStartRadio: () -> Unit,
+    onGoToArtist: () -> Unit,
+    onSendToPhone: () -> Unit,
+    onHistoryInEncore: () -> Unit,
+    onRemoveFromPlaylist: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val overlapY = with(density) { RiffRedesignCollection.menuOverlapAboveRowBottom.roundToPx() }
+    val rightInset = with(density) { RiffRedesignCollection.songMenuRightInset.roundToPx() }
+    val provider = remember(rowRect, btnRect, overlapY, rightInset) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val x = (btnRect.right.toInt() - rightInset - popupContentSize.width)
+                    .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                val below = rowRect.bottom.toInt() - overlapY
+                val y = if (below + popupContentSize.height <= windowSize.height - 100) below
+                else (rowRect.top.toInt() - popupContentSize.height + overlapY)
+                    .coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
+                return IntOffset(x, y)
+            }
+        }
+    }
+    val shape = RoundedCornerShape(RiffRedesignCollection.menuCorner)
+    Popup(
+        popupPositionProvider = provider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Column(
+            Modifier
+                .width(RiffRedesignCollection.songMenuWidth)
+                .riffGlass(
+                    role = RiffGlassRole.Popup,
+                    shape = shape,
+                    tint = RiffRedesignCollection.menuSurface.copy(alpha = RiffRedesignCollection.menuBgAlpha),
+                    readPage = true,
+                )
+                .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignCollection.menuRimAlpha), shape)
+                .padding(vertical = RiffRedesignCollection.menuPadY)
+                .testTag("collection_song_menu"),
+        ) {
+            CollectionMenuRow(RiffIcons.Download, "Download song", onClick = onDownload)
+            CollectionMenuRow(RiffIcons.Library, "Add to playlist", onClick = onAddToPlaylist)
+            CollectionMenuRow(RiffIcons.Queue, "Add to queue", onClick = onAddToQueue)
+            CollectionMenuRow(RiffIcons.Radio, "Start radio", onClick = onStartRadio)
+            CollectionMenuDivider()
+            CollectionMenuRow(RiffIcons.Account, "Go to artist", onClick = onGoToArtist)
+            CollectionMenuRow(RiffIcons.Phone, "Send to phone", onClick = onSendToPhone)
+            CollectionMenuRow(RiffIcons.EncoreBars, "History in Encore", onClick = onHistoryInEncore)
+            if (showRemove) {
+                CollectionMenuDivider()
+                CollectionMenuRow(RiffIcons.Trash, "Remove from playlist", danger = true, onClick = onRemoveFromPlaylist)
+            }
+        }
     }
 }
 
 @Composable
-private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int, playCount: String?,
-    showPlays: Boolean, onPlay: (SongItem) -> Unit, dispatch: HostCommandSink) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val rowSlice = collectHostSlice(song.id to song.scope, false to false) { snapshot ->
-        val playing = snapshot.currentTrack.id == song.id && snapshot.currentTrack.scope == song.scope
-        val liked = snapshot.accountLikes[song.accountVideoId()] == true ||
-            (snapshot.currentTrack.id == song.id && snapshot.isCurrentTrackSaved)
-        playing to liked
+private fun CollectionSortMenuPopup(
+    isAlbum: Boolean,
+    selected: CollectionSortOption,
+    hasVotes: Boolean,
+    hasDates: Boolean,
+    anchor: Rect?,
+    onSelect: (CollectionSortOption) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val accent = LocalAccent.current
+    val density = LocalDensity.current
+    val gapY = with(density) { RiffRedesignCollection.menuGapBelowAnchor.roundToPx() }
+    val provider = remember(anchor, gapY) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val a = anchor
+                val x = if (a != null) (a.right.toInt() - popupContentSize.width).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                else ((windowSize.width - popupContentSize.width) / 2).coerceAtLeast(0)
+                val y = if (a != null) (a.bottom.toInt() + gapY).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
+                else ((windowSize.height - popupContentSize.height) / 2).coerceAtLeast(0)
+                return IntOffset(x, y)
+            }
+        }
     }
-    val playing = rowSlice.first
-    val liked = rowSlice.second
-    var menu by remember { mutableStateOf(false) }
-    var menuButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    val host = LocalDesktopHost.current
-    var confirmRemove by remember { mutableStateOf<AccountWriteAction.RemoveFromRemotePlaylist?>(null) }
-    val removeExtra = if (model.kind == "playlist" && model.remoteEditable && model.remoteBrowseId != null) {
-        removeFromRemotePlaylistAction(song, model, index, host?.snapshot) { confirmRemove = it }
-    } else emptyList()
-    // Android asks first: "Remove from playlist?" with the song's name.
-    confirmRemove?.let { ask -> RiffGlassDialog("Remove from playlist?", song.title, "Remove", style = DialogStyle.Destructive,
-        onConfirm = { dispatch(DesktopCommand.AccountWrite(ask)); confirmRemove = null }, onDismiss = { confirmRemove = null }) }
-    RiffSongContextMenu(song, extraActions = removeExtra) {
-        Row(Modifier.fillMaxWidth().height(RiffCollection.row).then(if(index in 0 until 12)Modifier.riseIn(4+index) else Modifier).hoverable(interaction)
-            .riffSelectableSong(model.keys.getOrNull(index) ?: songSelectionKey(song)) {
-                if (song.available) onPlay(song)
-            }
-            .padding(horizontal = RiffCollection.overPad), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            Box(Modifier.size(RiffCollection.mark), contentAlignment = Alignment.Center) {
-                // Change 5: the song that is playing is marked and its name turns pink.
-                if (playing) RiffIcon(RiffIcons.Volume, tint = LocalAccent.current, modifier = Modifier.size(RiffCollection.mark),
-                    label = "Playing")
-                else if (liked) RiffIcon(RiffIcons.likeFilled, tint = LocalAccent.current,
-                    modifier = Modifier.size(RiffSearch.playGlyph), label = "Liked")
-            }
-            if (model.kind == "album") Box(Modifier.size(RiffCollection.artwork), contentAlignment = Alignment.Center) {
-                RiffText("${index + 1}", style = RiffText.body, color = RiffColors.muted)
-            } else Box(Modifier.size(RiffCollection.artwork).clip(RoundedCornerShape(RiffRadius.artwork))
-                .trackArtwork(song, requestPixels = 96))
-            val singleAlbumArtist = remember(model.kind, model.tracks) {
-                if (model.kind != "album") null
-                else model.tracks.map { it.artist.trim() }.filter { it.isNotEmpty() }.distinct().singleOrNull()
-            }
-            val showArtist = song.artist.isNotBlank() &&
-                !(model.kind == "album" && singleAlbumArtist != null && song.artist.trim().equals(singleAlbumArtist, ignoreCase = true))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                RiffText(song.title, style = RiffText.body, color = if (playing) LocalAccent.current else RiffColors.white)
-                if (showArtist) RiffText(song.artist, style = RiffText.subtitle, color = RiffColors.muted)
-            }
-            // A playlist mixes albums, so it shows which one each song is from.
-            if (model.kind == "playlist") RiffText(song.album, style = RiffText.subtitle, color = RiffColors.muted,
-                modifier = Modifier.weight(RiffCollection.albumWeight))
-            if (showPlays) {
-                // T6.4: the row reserves its play-count column from the first frame, so the list never shifts when the
-                // asynchronously fetched label arrives.
-                RiffText(playCount.orEmpty(), style = RiffText.subtitle, color = RiffColors.muted,
-                    modifier = Modifier.width(RiffDesktop.tableDurationWidth).testTag("collection_plays:${song.id}"),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.End)
-            }
-            RiffText(formatDuration(song.durationMs), style = RiffText.subtitle, color = RiffColors.muted,
-                modifier = Modifier.width(RiffCollection.lengthWidth),
-                textAlign = androidx.compose.ui.text.style.TextAlign.End)
-            Box {
-                Box(Modifier.size(RiffCollection.more).onGloballyPositioned { menuButton = it.boundsInWindow() }.clip(CircleShape)
-                    .riffClickable(focusShape=CircleShape,role = Role.Button, label = "More for ${song.title}", hover = HoverKind.None) { menu = true }
-                    .semantics { contentDescription = "More for ${song.title}" }, contentAlignment = Alignment.Center) {
-                    RiffIcon(RiffIcons.More, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.playGlyph))
+    val shape = RoundedCornerShape(RiffRedesignCollection.menuCorner)
+    val options = if (isAlbum) {
+        listOf(CollectionSortOption.Manual, CollectionSortOption.Title, CollectionSortOption.Artist)
+    } else {
+        CollectionSortOption.entries
+    }
+    Popup(
+        popupPositionProvider = provider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Column(
+            Modifier
+                .width(RiffRedesignCollection.sortMenuWidth)
+                .riffGlass(
+                    role = RiffGlassRole.Popup,
+                    shape = shape,
+                    tint = RiffRedesignCollection.menuSurface.copy(alpha = RiffRedesignCollection.menuBgAlpha),
+                    readPage = true,
+                )
+                .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignCollection.menuRimAlpha), shape)
+                .padding(vertical = RiffRedesignCollection.menuPadY)
+                .testTag("collection_sort_menu"),
+        ) {
+            options.forEach { opt ->
+                val label = if (isAlbum) opt.albumLabel else opt.playlistLabel
+                val disabledReason = when {
+                    opt == CollectionSortOption.TopVoted && !hasVotes -> "Voting not available for this playlist"
+                    (opt == CollectionSortOption.Newest || opt == CollectionSortOption.Oldest) && !hasDates -> "No dates on this playlist"
+                    else -> null
                 }
-                if (menu) {
-                    val snapshot = host?.snapshot
-                    val actions = host?.let {
-                        songActions(song, ActionContext(it::dispatch, neverPlay = snapshot?.neverPlayEntries.orEmpty(),
-                            accountToken = snapshot?.accountToken, accountConnected = snapshot?.let { state -> canLikeOnAccount(song, state) } ?: false,
-                            accountLiked = snapshot?.accountLikes?.get(song.accountVideoId()),
-                            saved = snapshot?.let { state -> state.currentTrack.id == song.id && state.isCurrentTrackSaved }))
-                    }.orEmpty() + removeFromRemotePlaylistAction(song, model, index, snapshot) { confirmRemove = it }
-                    if (actions.isNotEmpty()) RiffMenuPopup(actions, buttonAnchor = menuButton, expanded = true, onDismiss = { menu = false })
+                val isSelected = opt == selected && disabledReason == null
+                if (disabledReason != null) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(RiffRedesignCollection.menuRowHeight)
+                            .padding(horizontal = RiffRedesignCollection.menuRowPadX),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        RiffText(label, style = RiffRedesignCollection.menuItemStyle, color = RiffRedesignCollection.menuDisabledColor, tracked = false, maxLines = 1)
+                        RiffText(disabledReason, style = RiffRedesignCollection.menuSubStyle, color = RiffRedesignCollection.menuDisabledColor, tracked = false, maxLines = 1)
+                    }
+                } else {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(RiffRedesignCollection.menuRowHeight)
+                            .riffClickable(role = Role.RadioButton, label = label) { onSelect(opt) }
+                            .padding(horizontal = RiffRedesignCollection.menuRowPadX),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RiffText(
+                            label,
+                            style = RiffRedesignCollection.menuItemStyle,
+                            color = RiffColors.white,
+                            tracked = false,
+                            maxLines = 1,
+                            modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+                        )
+                        if (isSelected) {
+                            RiffIcon(RiffIcons.Check, tint = accent, modifier = Modifier.size(RiffRedesignCollection.menuIcon))
+                        }
+                    }
                 }
             }
         }
@@ -489,21 +1763,137 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
 }
 
 @Composable
+private fun CollectionMoreMenuPopup(
+    isAlbum: Boolean,
+    canEditPlaylist: Boolean,
+    canSaveAlbum: Boolean,
+    albumSaved: Boolean,
+    anchor: Rect?,
+    onDismiss: () -> Unit,
+    onSendToPhone: () -> Unit,
+    onSaveAlbum: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val gapY = with(density) { RiffRedesignCollection.menuGapBelowAnchor.roundToPx() }
+    val provider = remember(anchor, gapY) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val a = anchor
+                val x = if (a != null) (a.right.toInt() - popupContentSize.width).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                else ((windowSize.width - popupContentSize.width) / 2).coerceAtLeast(0)
+                val y = if (a != null) (a.bottom.toInt() + gapY).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
+                else ((windowSize.height - popupContentSize.height) / 2).coerceAtLeast(0)
+                return IntOffset(x, y)
+            }
+        }
+    }
+    val shape = RoundedCornerShape(RiffRedesignCollection.menuCorner)
+    Popup(
+        popupPositionProvider = provider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Column(
+            Modifier
+                .width(RiffRedesignCollection.collectionMenuWidth)
+                .riffGlass(
+                    role = RiffGlassRole.Popup,
+                    shape = shape,
+                    tint = RiffRedesignCollection.menuSurface.copy(alpha = RiffRedesignCollection.menuBgAlpha),
+                    readPage = true,
+                )
+                .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignCollection.menuRimAlpha), shape)
+                .padding(vertical = RiffRedesignCollection.menuPadY)
+                .testTag("collection_more_menu"),
+        ) {
+            CollectionMenuRow(RiffIcons.Phone, "Send to phone", onClick = onSendToPhone)
+            if (isAlbum && canSaveAlbum) {
+                CollectionMenuDivider()
+                CollectionMenuRow(
+                    RiffIcons.Library,
+                    if (albumSaved) "Remove album from library" else "Save album to library",
+                    onClick = onSaveAlbum,
+                )
+            }
+            if (!isAlbum && canEditPlaylist) {
+                CollectionMenuDivider()
+                CollectionMenuRow(RiffIcons.Edit, "Rename playlist", onClick = onRename)
+                CollectionMenuRow(RiffIcons.Trash, "Delete playlist", danger = true, onClick = onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollectionMenuRow(
+    icon: ImageVector,
+    label: String,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val textColor = if (danger) RiffRedesignColors.danger else RiffColors.white
+    val iconColor = if (danger) RiffRedesignColors.danger else RiffColors.white.copy(alpha = RiffRedesignCollection.menuIconAlpha)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(RiffRedesignCollection.menuRowHeight)
+            .riffClickable(role = Role.Button, label = label, onClick = onClick)
+            .padding(horizontal = RiffRedesignCollection.menuRowPadX),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignCollection.menuRowGap),
+    ) {
+        RiffIcon(icon, tint = iconColor, modifier = Modifier.size(RiffRedesignCollection.menuIcon))
+        RiffText(label, style = RiffRedesignCollection.menuItemStyle, color = textColor, tracked = false, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CollectionMenuDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = RiffRedesignCollection.menuDividerPadY)
+            .height(RiffRedesignShell.hairline)
+            .background(RiffColors.white.copy(alpha = RiffRedesignCollection.menuDividerAlpha)),
+    )
+}
+
+@Composable
 private fun DeletePlaylistDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    RiffGlassDialog("Delete \"$title\"?", "The playlist leaves this PC; the songs stay in your library.",
-        "Delete", style = DialogStyle.Destructive, onConfirm = onConfirm, onDismiss = onDismiss)
+    RiffGlassDialog(
+        "Delete \"$title\"?",
+        "The playlist leaves this PC; the songs stay in your library.",
+        "Delete",
+        style = DialogStyle.Destructive,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }
 
 /** Android ImmersiveCollection's "Remove from playlist": only on an editable YouTube Music playlist, signed in, for a row with its entry id. */
-internal fun removeFromRemotePlaylistAction(song: SongItem, model: CollectionPageModel, index: Int, snapshot: HostSnapshot?,
-    ask: (AccountWriteAction.RemoveFromRemotePlaylist) -> Unit): List<MenuAction> {
+internal fun removeFromRemotePlaylistAction(
+    song: SongItem,
+    model: CollectionPageModel,
+    index: Int,
+    snapshot: HostSnapshot?,
+    ask: (AccountWriteAction.RemoveFromRemotePlaylist) -> Unit,
+): List<MenuAction> {
     val playlist = model.remoteBrowseId?.takeIf { model.kind == "playlist" && model.remoteEditable } ?: return emptyList()
     val token = snapshot?.accountToken?.takeIf { snapshot.accountState is AccountState.SignedIn } ?: return emptyList()
     val entry = model.remoteEntries.getOrNull(index) ?: return emptyList()
     val videoId = song.accountVideoId() ?: return emptyList()
-    return listOf(MenuAction("remove-remote", "Remove from playlist", RiffIcons.Close) {
-        ask(AccountWriteAction.RemoveFromRemotePlaylist(playlist, entry, videoId, token))
-    })
+    return listOf(
+        MenuAction("remove-remote", "Remove from playlist", RiffIcons.Close) {
+            ask(AccountWriteAction.RemoveFromRemotePlaylist(playlist, entry, videoId, token))
+        },
+    )
 }
 
 /**
@@ -525,6 +1915,12 @@ internal fun collectionPlayCountLabel(counts: Map<String, String>, song: SongIte
 
 /** The card `PlayCountEnricher` reads for a row: only the anonymous YouTube identity and its album. */
 private fun SongItem.playCountCard(): ProviderHomeCard = ProviderHomeCard(
-    title = title, subtitle = artist, artworkUrl = artworkUrl, videoId = collectionPlayCountKey(this),
-    kind = CatalogKind.Song, albumId = albumId, album = album, durationMs = durationMs,
+    title = title,
+    subtitle = artist,
+    artworkUrl = artworkUrl,
+    videoId = collectionPlayCountKey(this),
+    kind = CatalogKind.Song,
+    albumId = albumId,
+    album = album,
+    durationMs = durationMs,
 )
