@@ -6,50 +6,47 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.yield
-import org.junit.Test
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.yield
 
 /**
- * Recovery R1.8, kept for R4.6: changing the destination keeps the sidebar's scroll offset. The list state is one per
- * sidebar, not one per route, so the playlists stay where the user left them.
+ * T1.4 (redesign v2): playlists left the sidebar for Library (G6), so the rail has no scroll list;
+ * changing destinations keeps the rail and Search button fixed at the exact same coordinates.
  */
 class SidebarScrollTest {
-    @Test fun navigatingKeepsTheSidebarScrollOffset() = withOffscreenUi { ui ->
+    @Test fun navigatingKeepsTheRailFixedInPlace() = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
-        val route = mutableStateOf(WorkspaceRoute.Home)
-        val playlists = (1..60).map { SidebarPlaylist("pl-$it", "Playlist $it", false, "Playlist \u00b7 3 songs") }
-        val scene = ImageComposeScene(280, 480, Density(1f), ui) {
+        val section = mutableStateOf<RailSection?>(RailSection.Home)
+        val scene = ImageComposeScene(1280, 800, Density(1f), ui) {
             RiffTheme(true) {
                 Box(Modifier.fillMaxSize()) {
-                    NavigationSidebar(route.value, isCompactRail = false, onNavigate = { route.value = it },
-                        playlists = playlists)
+                    RiffRailAndSearch(activeSection = section.value, onNavigate = {}, readsPage = false)
                 }
             }
         }
         try {
             var frame = 0L
-            suspend fun settle() { repeat(30) { Snapshot.sendApplyNotifications(); yield(); scene.render(++frame * 16_666_667).close() } }
-            fun visiblePlaylistNumbers(): List<Int> = scene.renderedText()
-                .mapNotNull { line -> Regex("Playlist (\\d+)").find(line)?.groupValues?.get(1)?.toIntOrNull() }
-            settle()
-            repeat(8) {
-                scene.sendPointerEvent(PointerEventType.Scroll, Offset(140f, 300f), scrollDelta = Offset(0f, 400f))
-                settle()
+            suspend fun settle() { repeat(8) { Snapshot.sendApplyNotifications(); yield(); scene.render(++frame * 16_666_667L).close() } }
+            fun bounds(tag: String): androidx.compose.ui.geometry.Rect {
+                fun walk(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::walk)
+                return scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
+                    .first { it.config.getOrNull(SemanticsProperties.TestTag) == tag }.boundsInRoot
             }
-            val before = visiblePlaylistNumbers()
-            assertTrue(before.isNotEmpty() && before.min() > 1, "the list scrolled past the first playlist: $before")
-            route.value = WorkspaceRoute.Library
             settle()
-            // The lazy list also keeps a few rows composed beyond the viewport, and which ones it keeps can change when
-            // the page changes; the scroll is kept when the last row on screen is the same and the top did not jump back.
-            val after = visiblePlaylistNumbers()
-            assertEquals(before.max(), after.max(), "a destination change keeps the sidebar's scroll: $before -> $after")
-            assertTrue(after.min() > 1, "the list did not jump back to the top: $after")
+            val railBefore = bounds("riff_rail")
+            val searchBefore = bounds("rail_search")
+            for (next in listOf(RailSection.Podcasts, RailSection.Radio, RailSection.Library, RailSection.Search, null, RailSection.Home)) {
+                section.value = next
+                settle()
+                assertEquals(railBefore, bounds("riff_rail"), "rail stayed fixed on $next")
+                assertEquals(searchBefore, bounds("rail_search"), "search button stayed fixed on $next")
+            }
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }

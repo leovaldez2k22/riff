@@ -3,35 +3,29 @@ package com.musicglass.desktop
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerButtons
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.yield
-import org.junit.Test
+import kotlin.math.abs
+import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.yield
 
-/** Owner, 20 November 2026: the sidebar as a floating liquid-glass dock (concept B) with its own collapse button. */
+/** T1.4 (redesign v2): verifies RiffRail and RiffSearchButton geometry at 1920x1080 and compact height < 640 dp. */
 class SidebarDockTest {
-    @Test fun theButtonCollapsesToTheRailAndReturnsToTheLastWideWidth() {
-        assertEquals(WorkspaceLayoutCalculator.RAIL_WIDTH.dp, dockToggleWidth(collapsed = false, lastWide = 260.dp))
-        assertEquals(260.dp, dockToggleWidth(collapsed = true, lastWide = 260.dp), "back to the width the owner dragged")
-        assertEquals(WorkspaceLayoutCalculator.SIDEBAR_DEFAULT_WIDTH.dp, dockToggleWidth(collapsed = true, lastWide = 72.dp),
-            "a rail since launch opens at the default width")
-        // The widths the button asks for land on the right side of the calculator's own rail rule.
-        assertTrue(WorkspaceLayoutCalculator.calculate(1440.dp, 900.dp, InspectorTab.entries.first(), dockToggleWidth(false, 260.dp)).isCompactRail)
-        assertFalse(WorkspaceLayoutCalculator.calculate(1440.dp, 900.dp, InspectorTab.entries.first(), dockToggleWidth(true, 72.dp)).isCompactRail)
+    private fun nodes(scene: ImageComposeScene): List<SemanticsNode> {
+        fun walk(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
+        return scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
     }
+
+    private fun tagged(scene: ImageComposeScene, tag: String): SemanticsNode =
+        nodes(scene).first { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
 
     @Test fun onlyCoverPagesRunUnderTheDock() {
         assertEquals(setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail, WorkspaceRoute.ArtistDetail), FULL_BLEED_ROUTES)
@@ -51,45 +45,50 @@ class SidebarDockTest {
         assertTrue(spec.lensScale > 0f, "the rim bends at Full")
     }
 
-    private fun nodes(scene: ImageComposeScene): List<SemanticsNode> {
-        fun walk(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
-        return scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
-    }
-    private fun named(scene: ImageComposeScene, name: String) = nodes(scene).firstOrNull {
-        it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { line -> line == name }
-    }
-
-    @Test fun theDockShowsTheRightButtonForEachStateAndNoneOnANarrowWindow() = withOffscreenUi { ui ->
-        for ((compact, label) in listOf(false to "Collapse sidebar", true to "Expand sidebar")) {
-            var toggled = 0
-            val offer = mutableStateOf(true)
-            val scene = ImageComposeScene(if (compact) 120 else 320, 800, Density(1f), ui) {
-                RiffTheme(true) {
-                    CompositionLocalProvider(LocalNavArgs provides RouteArgs()) {
-                        Box(Modifier.fillMaxSize()) {
-                            NavigationSidebar(WorkspaceRoute.Home, isCompactRail = compact, onNavigate = {},
-                                narrowProgress = if (compact) 1f else 0f,
-                                onToggleCollapse = if (offer.value) ({ toggled++ }) else null)
-                        }
-                    }
+    @Test fun railAndSearchButtonMatchShellCssGeometryAt1920x1080() = withOffscreenUi { ui ->
+        val scene = ImageComposeScene(1920, 1080, Density(1f), ui) {
+            RiffTheme(true) {
+                Box(Modifier.fillMaxSize()) {
+                    RiffRailAndSearch(activeSection = RailSection.Home, onNavigate = {}, readsPage = false)
                 }
             }
-            try {
-                var frame = 0L
-                suspend fun settle() = repeat(8) { Snapshot.sendApplyNotifications(); yield(); scene.render(++frame * 16_666_667).close() }
-                settle()
-                assertTrue(nodes(scene).any { it.config.getOrNull(SemanticsProperties.TestTag) == "sidebar_dock" })
-                val button = named(scene, label) ?: error("no $label button")
-                val at = button.boundsInRoot.center
-                scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true))
-                scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons())
-                settle()
-                assertEquals(1, toggled, label)
-                offer.value = false
-                settle()
-                assertEquals(null, named(scene, label), "a narrow window is always the rail, so it offers no button")
-            } finally { scene.close() }
+        }
+        try {
+            repeat(6) { Snapshot.sendApplyNotifications(); yield(); scene.render(it * 16_666_667L).close() }
+            val rail = tagged(scene, "riff_rail").boundsInRoot
+            val search = tagged(scene, "rail_search").boundsInRoot
+            // shell.css: .rail left 24, width 76, height 286, top = (1080 - 286)/2 - 42 = 355.
+            assertTrue(abs(rail.left - 24f) <= 1f, "rail left: $rail")
+            assertTrue(abs(rail.width - 76f) <= 1f, "rail width: $rail")
+            assertTrue(abs(rail.top - 355f) <= 1f, "rail top: $rail")
+            assertTrue(abs(rail.height - 286f) <= 1f, "rail height: $rail")
+            // shell.css: .searchbtn left 24, size 76x76, top = 540 + 118 = 658.
+            assertTrue(abs(search.left - 24f) <= 1f, "search left: $search")
+            assertTrue(abs(search.width - 76f) <= 1f, "search width: $search")
+            assertTrue(abs(search.height - 76f) <= 1f, "search height: $search")
+            assertTrue(abs(search.top - 658f) <= 1f, "search top: $search")
+        } finally {
+            scene.close()
         }
         assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
+    @Test fun searchButtonMovesEightDpBelowRailWhenWindowUnder640High() = withOffscreenUi { ui ->
+        val scene = ImageComposeScene(800, 600, Density(1f), ui) {
+            RiffTheme(true) {
+                Box(Modifier.fillMaxSize()) {
+                    RiffRailAndSearch(activeSection = RailSection.Home, onNavigate = {}, readsPage = false)
+                }
+            }
+        }
+        try {
+            repeat(6) { Snapshot.sendApplyNotifications(); yield(); scene.render(it * 16_666_667L).close() }
+            val rail = tagged(scene, "riff_rail").boundsInRoot
+            val search = tagged(scene, "rail_search").boundsInRoot
+            val gap = search.top - rail.bottom
+            assertTrue(abs(gap - 8f) <= 1f, "Expected 8 dp gap under 640 height, got $gap ($rail vs $search)")
+        } finally {
+            scene.close()
+        }
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.*
 import androidx.compose.foundation.window.WindowDraggableArea
 import java.awt.Dimension
@@ -52,66 +53,32 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
     val libraryPages=remember(host,hostSnapshot.initialized){host.libraryPages}
     val collectionPages=remember(host,hostSnapshot.initialized){host.collectionPages}
     val catalog=LocalDesktopCatalog.current
-    var sidebarPreview by remember {mutableStateOf<androidx.compose.ui.unit.Dp?>(null)}
-    var inspectorPreview by remember {mutableStateOf<androidx.compose.ui.unit.Dp?>(null)}
-    val resizedConstraints=if(sidebarPreview!=null||inspectorPreview!=null)WorkspaceLayoutCalculator.calculate(
-        constraints.windowWidth,constraints.windowHeight,hostSnapshot.inspectorTab,
-        sidebarPreview?.let{WorkspaceLayoutCalculator.sidebarPreview(it,constraints.isCompactRail)}?:hostSnapshot.sidebarWidthDp.dp,
-        inspectorPreview?:hostSnapshot.inspectorWidthDp.dp) else constraints
     val navigationStateHolder = rememberNavigationStateHolder(hostSnapshot.navigationKeys)
-    // Recovery R4.6: the local playlists, then the account's Ready playlist page. No request is made here; the account
-    // rows appear once the account library has loaded. Every playlist is listed (the list is lazy), with the two facts
-    // the rows show: what it is and how many songs it holds, or the owner YouTube Music gives.
-    // Owner, 22 November 2026: "my playlists aren't showing in the sidebar": the account library loaded only when the
-    // Library page opened. A signed-in account now reads it (the saved copy first) once the window opens.
     val signedIn=hostSnapshot.accountState is AccountState.SignedIn
     LaunchedEffect(signedIn){if(signedIn)host.dispatch(DesktopCommand.LoadAccountLibrary)}
-    val accountPlaylistPage=hostSnapshot.accountLibrary.pages[AccountLibraryKind.Playlists]
-    val openPlaylistId=hostSnapshot.navigationEntry.args.playlistId
-        .takeIf{hostSnapshot.currentRoute==WorkspaceRoute.PlaylistDetail}
-    val sidebarPlaylists=remember(hostSnapshot.libraryPlaylists,accountPlaylistPage,hostSnapshot.queueSourcePlaylistId,
-        openPlaylistId){
-        fun songs(count:Long)=counted(count, "song")
-        buildList {
-            hostSnapshot.libraryPlaylists.forEach{p->
-                add(SidebarPlaylist(p.id,p.name,p.scope!=com.musicglass.data.Scopes.LOCAL,
-                    "Playlist \u00b7 ${songs(p.trackCount)}",p.dominantColor,
-                    artwork=p.tracks.firstOrNull()?.let{t->t.artworkKey?:t.artworkUrl},
-                    playing=p.id==hostSnapshot.queueSourcePlaylistId,open=p.id==openPlaylistId))
-            }
-            (accountPlaylistPage as? com.musicglass.data.PageState.Ready)?.items.orEmpty().forEach{card->
-                card.browseId?.let{id->add(SidebarPlaylist(id,card.title,true,card.subtitle,RiffColors.raised,artwork=card.artworkUrl,
-                    playing=id==hostSnapshot.queueSourcePlaylistId))}
-            }
-        }.distinctBy{it.id}
-    }
-    // R4.6 (M11): the width animates between the wide panel and the 72 dp rail, and the labels fade with it.
-    val motionPolicy=LocalMotionPolicy.current
-    val narrow=resizedConstraints.isCompactRail
-    val wideSidebar=resizedConstraints.sidebarWidth
-    // Audit S4: one animated fraction drives the width, the labels and the switch to the centred rail. The last wide
-    // width is kept while collapsing, since the compact layout already reports the rail's width.
-    val lastWide=remember{mutableStateOf(wideSidebar)}
-    SideEffect{if(!narrow)lastWide.value=wideSidebar}
-    val narrowProgress by androidx.compose.animation.core.animateFloatAsState(if(narrow)1f else 0f,
-        GlassMotion.timed(GlassMotion.selectionMs,motionPolicy),label="sidebar collapse")
-    val sidebarWidth=sidebarWidthAt(if(narrow)lastWide.value else wideSidebar,narrowProgress)
+    val windowNarrow=WorkspaceLayoutCalculator.narrowWindow(constraints.windowWidth)
     // Main Workspace View vs Mini-Player Mode
     if (hostSnapshot.windowMode == WindowMode.Main) {
-        // R4.7: the player bar floats over the page inside this box, clear of the sidebar.
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-        // Workspace Middle Area (Sidebar + Divider + Stage + Divider + Inspector)
-        // Owner, 20 November 2026 (concept B): the sidebar floats as a glass card over the stage, which now runs the full
-        // width. Pages stay clear of the card; album and playlist covers run under it.
         val dockInset=RiffSidebar.dockInset
-        val clearance=dockInset+sidebarWidth+dockInset
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                // R4.5: everything starts below the title bar's buttons; the bar's gradient floats over the page. Owner,
-                // 20 November 2026: album, playlist and artist pages start at the window's top edge instead, so their
-                // colour and cover run under the arrows with no band; each child below keeps the bar's height itself.
-        ) {
+        val clearance=if(windowNarrow)RiffRedesignShell.narrowContentLeft else RiffRedesignShell.contentLeft
+        val activeRailSection=railSectionFor(hostSnapshot.navigationEntry)
+        val showChrome=hostSnapshot.currentRoute!=WorkspaceRoute.VideoPlayer
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // T1.4: The floating glass rail and Search button sit first in focus order (Tab starts at Home)
+            // and paint above the scrolling stage via zIndex so Kyant glass bends the live page behind them.
+            if (showChrome) {
+                RiffRailAndSearch(
+                    activeSection = activeRailSection,
+                    onNavigate = { route ->
+                        if (hostSnapshot.blend.phase != BlendPhase.Idle) host.dispatch(DesktopCommand.Blend(BlendAction.Close))
+                        if (hostSnapshot.playerOpen) host.dispatch(DesktopCommand.CloseFocusedPlayer)
+                        host.dispatch(DesktopCommand.SetRoute(route))
+                    },
+                    modifier = Modifier.zIndex(RiffRedesignShell.railZIndex),
+                    readsPage = true,
+                )
+            }
             // Center Main Stage
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -144,7 +111,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     // Owner, 21 November 2026 (Home markup, change 1): Home's shelves use the whole width instead of a
                     // centred 1280 dp column, so a 1920 px window shows seven tiles, not five and a half.
                     StagePageFrame(runsUnderDock(shownEntry.route,hostSnapshot.catalogRequest,hostSnapshot.catalogPage),clearance,
-                        if(shownEntry.route in FULL_WIDTH_ROUTES)androidx.compose.ui.unit.Dp.Unspecified else resizedConstraints.mainContentMaxWidth,
+                        if(shownEntry.route in FULL_WIDTH_ROUTES)androidx.compose.ui.unit.Dp.Unspecified else constraints.mainContentMaxWidth,
                         top=if(bannerShown)RiffDesktop.zero else RiffDesktop.titleBarHeight) {
                         when (shownEntry.route) {
                             WorkspaceRoute.Home -> {
@@ -234,62 +201,6 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     BlendStage(hostSnapshot.blend,host::dispatch)
                 }
             }
-
-            // The floating dock, over the stage.
-            val windowNarrow=WorkspaceLayoutCalculator.narrowWindow(constraints.windowWidth)
-            CompositionLocalProvider(LocalNavArgs provides hostSnapshot.navigationEntry.args) {
-                NavigationSidebar(currentRoute = hostSnapshot.currentRoute, isCompactRail = narrow,
-                    onNavigate = { route ->
-                        if(hostSnapshot.blend.phase!=BlendPhase.Idle)host.dispatch(DesktopCommand.Blend(BlendAction.Close))
-                        host.dispatch(DesktopCommand.SetRoute(route))
-                    },
-                    modifier = Modifier.padding(start = dockInset, top = RiffDesktop.titleBarHeight + dockInset, bottom = RiffPlayerBar.footprint + dockInset)
-                        .width(sidebarWidth), account = hostSnapshot.accountState,
-                    accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
-                        ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
-                    avatarKey = remember(hostSnapshot.accountState) {
-                        val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
-                            ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                        url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
-                    },
-                    accountColor = LocalAccent.current, playlists = sidebarPlaylists,
-                    onAccount = { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
-                    onOpenPlaylist = { id ->
-                        val playlist = sidebarPlaylists.firstOrNull { it.id == id }
-                        if (playlist?.account == true) host.dispatch(DesktopCommand.BrowseProvider(id,
-                            accountScope = hostSnapshot.accountToken?.scope ?: "guest"))
-                        else host.dispatch(DesktopCommand.OpenPlaylistDetail(id))
-                    },
-                    onPlayPlaylist = { host.dispatch(DesktopCommand.PlayPlaylist(it)) },
-                    narrowProgress = narrowProgress, sort = SidebarSort.of(hostSnapshot.sidebarPlaylistSort),
-                    onSort = { host.dispatch(DesktopCommand.SetSidebarPlaylistSort(it.key)) },
-                    onCreatePlaylist = { host.dispatch(DesktopCommand.CreatePlaylist(it)) },
-                    onToggleCollapse = if (windowNarrow) null else ({
-                        host.dispatch(DesktopCommand.SetSidebarWidth(dockToggleWidth(narrow, lastWide.value).value))
-                    }),
-                    readsPage = true)
-
-            }
-
-            // Audit F5: the divider stays whenever the window is wide enough, so a rail collapsed by hand can be reopened.
-            // It sits on the dock's right edge, the full height of the card.
-            if (!windowNarrow) {
-                val collapsed = constraints.isCompactRail
-                WorkspaceDivider(
-                    label = "Sidebar",
-                    currentWidth = resizedConstraints.sidebarWidth,
-                    minWidth = WorkspaceLayoutCalculator.RAIL_WIDTH.dp,
-                    maxWidth = WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH.dp,
-                    defaultWidth = WorkspaceLayoutCalculator.SIDEBAR_DEFAULT_WIDTH.dp,
-                    isLeftAnchor = true,
-                    onWidthChange = { host.dispatch(DesktopCommand.SetSidebarWidth(
-                        WorkspaceLayoutCalculator.sidebarCommit(it, collapsed).value)) },onPreviewWidthChange={sidebarPreview=it},
-                    modifier = Modifier.offset(x = dockInset + sidebarWidth - RiffDesktop.smallRadius / 2)
-                        .padding(top = RiffDesktop.titleBarHeight + dockInset + RiffSidebar.dockCorner, bottom = RiffPlayerBar.footprint + dockInset + RiffSidebar.dockCorner)
-                )
-            }
-
-            // R4.9: no inspector column; the queue and the lyrics live in the full player.
             }
 
         val remoteOutput = hostSnapshot.remotePhoneOutput()
@@ -298,11 +209,12 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         val replay = output.replay
         val connected = hostSnapshot.wifiSync.connectedPhoneIds
         val linkedPlayback = remoteOutput != null || connected.any { hostSnapshot.wifiSync.nowPlayingFor(it)?.playing == true }
+        if (showChrome) {
         RemotePhoneBanner(hostSnapshot, host::dispatch,
-            Modifier.align(Alignment.BottomEnd).padding(end = dockInset, bottom = RiffPlayerBar.float + RiffPlayerBar.height + RiffSpace.tight))
+            Modifier.align(Alignment.BottomEnd).zIndex(RiffRedesignShell.playerBarZIndex).padding(end = dockInset, bottom = RiffPlayerBar.float + RiffPlayerBar.height + RiffSpace.tight))
         // Owner, 19 November 2026 (Home picture): the bar runs the full width of the window, sidebar included; since
         // 20 November it floats as a liquid-glass card, the sidebar card's gap from the window's edges.
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+        Row(Modifier.align(Alignment.BottomStart).zIndex(RiffRedesignShell.playerBarZIndex).fillMaxWidth()
             .padding(start = dockInset, end = dockInset, bottom = RiffPlayerBar.float),
             verticalAlignment = Alignment.Bottom) {
             PlayerBar(
@@ -325,6 +237,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 seekLyric = { ms -> val s = host.state.value; seekLyricLine((s.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == s.currentTrack.id }, ms) },
                 loadedMs = if (remoteOutput == null) loadedMs else remember { mutableStateOf<Long?>(null) },
                 playbackFailure = hostSnapshot.playbackFailure.takeIf { remoteOutput == null })
+        }
         }
         }
     } else {
