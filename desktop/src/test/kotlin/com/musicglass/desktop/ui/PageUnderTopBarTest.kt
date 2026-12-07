@@ -28,15 +28,15 @@ class PageUnderTopBarTest {
         return top to inset
     }
 
-    @Test fun aFullBleedPageStartsAtTheWindowTopAndKeepsItsWordsBelowTheBar() {
+    @Test fun aFullBleedPageStartsAtTheWindowTopAndKeepsItsWordsClearOfTheStrip() {
         val (top, inset) = place(fullBleed = true)
-        assertEquals(0f, top, "the page's colour and cover run under the arrows")
-        assertEquals(RiffDesktop.titleBarHeight, inset, "its words and lists start below the bar")
+        assertEquals(0f, top, "the page's colour and cover start at the window's top")
+        assertEquals(RiffDesktop.captionRowHeight, inset, "its words and lists know the 32 dp strip height")
     }
 
-    @Test fun everyOtherPageStillStartsBelowTheBar() {
+    @Test fun regularPagesAlsoStartAtTheWindowTopUnderTheTransparentStrip() {
         val (top, inset) = place(fullBleed = false)
-        assertEquals(RiffDesktop.titleBarHeight.value, top)
+        assertEquals(0f, top, "G2: pages start at y = 0 and place their own title at y = 34")
         assertEquals(0.dp, inset)
     }
 }
