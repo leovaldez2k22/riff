@@ -2,7 +2,7 @@
 
 ## Release Metadata
 - **Package Name**: Riff (D11; installed as `Riff.exe`, Start menu group "Riff", per-user)
-- **Version**: 0.40.0 (D19, the same as the phone; the generated runtime identity matches the native package)
+- **Version**: 0.50.0 (D19, the same as the phone; the generated runtime identity matches the native package)
 - **Target OS**: Windows 10 (22H2, build 19045) or 11, x64 (owner, 25 November 2026)
 - **Generated**: November 2026
 - **Architecture**: Modular Compose Multiplatform JVM with isolated Audio Worker runtime
@@ -349,3 +349,37 @@ the model — and the image never carried YAMNet's Apache-2.0 notice, which was 
 - No runtime library, host, download or provider field changed. "Sounds like this" and Calm sleep keep working from
   `SongEmbeddingStore` entries; nothing generates YAMNet embeddings until `AUDIO-16` gives the model a production
   caller with its licence file and NOTICE entry.
+
+---
+## Riff Desktop 0.50.0 Final Release Inventory (Generated 7 December 2026)
+- **Version**: `0.50.0` (D19, matching Android `0.50.0`)
+- **Distribution**: `desktop/build/compose/binaries/main-release/app/Riff` (ProGuard `7.8.0` shrunk, `obfuscate=false`, `optimize=false`, `joinOutputJars=true`)
+- **Packaged Image Size**: `219,231,260` bytes (`209.08 MiB`) across `189` files
+- **Windows MSI Installer**: `Riff-0.50.0.msi` — `175,505,608` bytes (`167.38 MiB`), SHA-256 `b7808482d5c5c888132218a60e36be5259d305a76580b6e85ee4511a89c2c8a8`
+- **Worker IPC Protocol**: `riff-audio/2.26`
+
+### Packaged Application JAR
+| File | Bytes | SHA-256 |
+| :--- | ---: | :--- |
+| `app/desktop.jar` | `125,105,373` | `c7f411ca0f0aeaa0c9b37b5eb0437f9b95f71126a9bc1117761c0382bcb1a7bc` |
+
+### Packaged Native DLLs (`app/native/`, 9 libraries)
+| Library | Bytes | SHA-256 | Origin / License |
+| :--- | ---: | :--- | :--- |
+| `avcodec-62.dll` | `1,783,808` | `655291a70bfc02f8ad6aff28506f5f792a164165be1708ef635f15fd5ac9a40a` | Audio-only FFmpeg 8.1 (`760d10603e`), LGPL-3.0-or-later |
+| `avformat-62.dll` | `1,002,496` | `87d085764f93169e0cb1414fcd74a01e81777942b3bd85673a51858b6ec518e4` | Audio-only FFmpeg 8.1 (`760d10603e`), LGPL-3.0-or-later |
+| `avutil-60.dll` | `1,050,112` | `604b75ff4989f93ccff40549c75dcb5b146fb77fc30ed7100083bb1a23d7109d` | Audio-only FFmpeg 8.1 (`760d10603e`), LGPL-3.0-or-later |
+| `jnidispatch.dll` | `273,408` | `5a7ff949f6d93d86491eb5b26b1cfc60051168a60622650224b89995ac420023` | JNA 5.19.1 pre-extracted (`BOOT-09`), Apache-2.0 / LGPL-2.1 |
+| `riff_audio.dll` | `1,001,984` | `0b6c521d3b9c17a30db0564929ed570a99586ecfd7a4557e910ac5827410a639` | Riff native audio bridge + SoundTouch 2.4.1, GPL-3.0 / LGPL-2.1+ |
+| `riff_webview.dll` | `470,016` | `d3e24932acc7159f7604729646b9b5194c9bdb0cdef87d5b8137c033c3895679` | Riff WebView2 sign-in bridge (15 s watchdog), GPL-3.0 |
+| `riff_windows.dll` | `499,712` | `7fae09d4f643152dbe3ca2f0ad2cceefb9b8b36b511fb5cc8b6b73a32f64d939` | Riff Windows SMTC + Media Foundation video reader (`G1=A1`), GPL-3.0 / MIT C++/WinRT |
+| `swresample-6.dll` | `296,960` | `b887ef363222841221d8bbf935c6c1a150255260dd99270f95b3319235dc463f` | Audio-only FFmpeg 8.1 (`760d10603e`), LGPL-3.0-or-later |
+| `WebView2Loader.dll` | `160,320` | `8427b1fc58ec707813e5c0a51eb5d69397bb333250a7b891be4d3b123f1e0f1c` | Microsoft.Web.WebView2 1.0.3650.58, BSD-3-Clause |
+
+### Bundled Models & Typography Inside `app/desktop.jar`
+| Asset | SHA-256 | Policy / License |
+| :--- | :--- | :--- |
+| `sing/spleeter-2stems.onnx` | `6fab07d704beb79a562f4f2244583400a688d34606e3108a8d6ff05a1640e4ce` | Kept bundled (`G5b=(i)`, D13), MIT |
+| `automix/beat-this-small0-int8.onnx` | `0e8b1cf3608dba5459826e940df4f15982a06e420e7a4d2b0a1a04acc587e32c` | Automix beat tracker, MIT |
+| `fonts/satoshi_variable.ttf` | `02ad131926aa46d282b6af73ad2bcaecb0ec6ef3b830a2f08dcabef44f1140ff` | Satoshi variable font (`G2=A`, `0.88x`), ITF FFL 2.0 (Inter fallback omitted) |
+| `models/yamnet-int8.onnx` | *Omitted* | Removed per `G5a=(i)` (`NEW-01`, -4.75 MiB) |

@@ -118,6 +118,14 @@ Desktop sign-in includes the signed x64 WebView2Loader.dll and native SDK header
 
 Riff Desktop uses ZXing core 3.5.3, copyright its contributors, under the Apache License, Version 2.0. The license is reproduced in licenses/ZXING-APACHE-2.0.txt and packaged under META-INF/licenses. ZXing reads and draws Blend QR codes locally; no camera library is bundled.
 
+## Riff Desktop 0.50.0 native & packaging updates (7 December 2026)
+
+- Riff Desktop's audio worker dynamically links a reproducible audio-only LGPLv3 build of FFmpeg 8.1 (`760d10603ecd7ea1e47a5787b2c7d47d5bc257f2`, `avutil-60.dll`, `swresample-6.dll`, `avcodec-62.dll`, `avformat-62.dll`; built via `scripts/desktop/build-ffmpeg-audio-only.sh` with Zig 0.15.2 and NASM, retaining corresponding LGPLv3 source archive `ffmpeg-760d10603e-source.tar.gz` and `licenses/FFMPEG-LGPL-3.0.txt`).
+- Video decoding for Animated covers, Podcasts Watch and Radio Watch uses Windows Media Foundation (`IMFSourceReader`, built into Windows 10 22H2+ via `mfplat.dll` / `mfreadwrite.dll`) inside `riff_windows.dll`; no third-party video codec DLLs are bundled.
+- Riff Desktop omits the unused YAMNet ONNX model (`yamnet-int8.onnx`) while keeping Spleeter 2-stems (`spleeter-2stems.onnx`, MIT) and Beat This! (`beat-this-small0-int8.onnx`, MIT) bundled.
+- Packaged ICU4J 78.3 retains Unicode License v3 (`META-INF/licenses/ICU4J-78.3-LICENSE.txt`) and the transliteration/word-break tables required for `Any-Latin; Latin-ASCII` while omitting unused collation, time-zone, currency and unit data tables.
+
+
 Desktop's all-silence shortening rules are adapted from AndroidX Media3 1.11.1
 (SilenceSkippingAudioProcessor), The Android Open Source Project, under Apache License 2.0.
 See licenses/MEDIA3-APACHE-2.0.txt. Media3 itself is not linked into the desktop player.

@@ -1,5 +1,7 @@
 package com.musicglass.desktop
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -8,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import java.awt.Point
@@ -60,6 +63,11 @@ internal fun trayPanelPosition(point:Point,work:Rectangle,width:Int,height:Int)=
 /** Also rendered by the headless gallery: live song, transport controls, actions, and sleep choices. */
 @Composable internal fun RiffTrayContent(state:HostSnapshot,dispatch:HostCommandSink,onOpen:()->Unit,onQuit:()->Unit,onMini:()->Unit={dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact))}) {
     var sleep by remember{mutableStateOf(false)}
+    // T11.2: the two-tone output shape and the queue's next song, read from the snapshot the tray already has.
+    val outputKind = activeOutputKind(state)
+    val upNext = upNextEntries(state,2)
+    val pins = state.speedDialPins.take(3)
+    val owner = state.accountToken?.scope ?: com.musicglass.data.Scopes.GUEST
     Column(Modifier.fillMaxSize().clip(RoundedCornerShape(RiffMenu.corner))
         .riffGlass(RiffGlassRole.Popup).riffVerticalScroll(rememberScrollState()).padding(vertical=RiffSpace.item),
         verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
@@ -73,6 +81,30 @@ internal fun trayPanelPosition(point:Point,work:Rectangle,width:Int,height:Int)=
                 Column(Modifier.weight(1f)) {
                     RiffText(state.currentTrack.title.ifBlank{"Nothing playing"},style=RiffText.rowTitle)
                     RiffText(state.currentTrack.artist,color=RiffColors.muted,style=RiffText.subtitle)
+                    // T11.2: one compact Up Next line, no extra row when the queue has nothing after this song.
+                    upNext.firstOrNull()?.let{entry->
+                        RiffText("Up next \u00b7 ${entry.song.title}",color=RiffColors.muted,style=RiffText.subtitle,
+                            modifier=Modifier.testTag("tray_up_next"))
+                    }
+                }
+                OutputDeviceGlyph(outputKind,Modifier.size(RiffSpace.icon).testTag("tray_output"),
+                    tint=RiffColors.muted)
+            }
+            // T11.2: quick Speed Dial jumps, only when the listener has pinned any; plain tinted pills, no new blur layer.
+            if(pins.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=RiffSpace.block)
+                    .testTag("tray_speed_dial"),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    RiffText("Speed dial",color=RiffColors.muted,style=RiffText.subtitle)
+                    pins.forEach{card->
+                        Box(Modifier.height(TrayChip).clip(RoundedCornerShape(RiffRadius.pill))
+                            .background(RiffColors.white.copy(alpha=RiffOpacity.selected))
+                            .riffClickable(label="Play ${card.title} from Speed dial",hover=HoverKind.Row){
+                                playSpeedDialCard(card,owner,dispatch)
+                            }.padding(horizontal=RiffSpace.item),contentAlignment=Alignment.Center) {
+                            RiffText(card.title,style=RiffText.subtitle)
+                        }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
@@ -97,3 +129,5 @@ internal fun trayPanelPosition(point:Point,work:Rectangle,width:Int,height:Int)=
         }
     }
 }
+
+private val TrayChip = 40.dp

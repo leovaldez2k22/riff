@@ -14,6 +14,12 @@ Draft release notes: `docs/release-notes-0.50.0.md`. Built as 0.46.0 and renamed
 - Fixed: live stations failed on about half of the starts (YouTube's `tcl` player build). Opening Radio loads about 2 MB instead of 11.
 - Verification and logs: `docs/implementation-plan-0.46.0-2026-12-04.md`, `docs/review-fixes-plan-0.46.0-2026-12-05.md`, `docs/animated-artwork-plan.md`, and `reports/overnight-0.50.0-report.md`.
 
+### Riff for Windows 0.50.0 (unreleased)
+
+- Parity with phone 0.50.0 (without Wrapped/Toybox): 0.88× Satoshi typography, two-tone output icons backed by WASAPI `PKEY_AudioEndpoint_FormFactor`, Living player background (SkSL shader + post-EQ bass pulse), cookie-free Animated covers (Apple Music / TIDAL) + Windows Media Foundation `IMFSourceReader` video reader in `riff_windows.dll`, redesigned Queue, Artist page, **See all** (Drift & Posters), Album/Playlist play counts & track length, Home (Dark glow + cover-tile Moods), Search (rich recent finds & pill index), Library (Drift field alongside 50k-row Table), Radio Building & Radio Room (live-edge playback + **Go live**), Podcasts Film Stage & Episode Player (storyboard seek + `episode_progress` checkpoints & portable backup), Theater full-screen video player, Encore 14-body physics Heap (0% CPU at rest) & 24-hour Clock, frosted dormant Home update pop-up, and refreshed Mini Player & Tray.
+- Stability, performance and size: Audio Worker IPC protocol `2.26` wiring Night mode, Vocal clarity and Spatial audio into the Float32 worker thread; eager lease resolution, non-blocking Bluetooth/default route switching, Sing SHA-256 verification cache, zero-busy-wait idle decks, `ACCOUNT_SESSION_REQUIRED` bounded recovery, SQLite v19 composite indexes, audio-only FFmpeg 8.1 DLLs (`3.94 MiB` vs `109.9 MiB`), pre-extracted `jnidispatch.dll`, stripped unused `icudata`, CDS class-data-sharing archive, and ProGuard `7.8.0` shrunk release packaging (`~207 MiB` packaged image vs `321.9 MiB` in 0.45.0).
+- Master plan and verification log: `docs/desktop/master-implementation-plan-0.50.0-2026-12-06.md`.
+
 ## 0.45.0 (code 38) — published 1 December 2026
 
 Release notes: `docs/release-notes-0.45.0.md`. Android 11 or later and Windows 10 22H2 or later, the same certificate as 0.40.0. Riff and Riff+ install over 0.40.0; Riff for Windows installs over 0.40.0.
