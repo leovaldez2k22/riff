@@ -9,16 +9,19 @@ import org.jetbrains.skia.*
 class RenderingContractTest {
     @Test fun bundledFontRemainsIdentical() {
         fun hash(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).toList()
-        val satoshi = File("../local-fonts/Satoshi-Variable.ttf")
-        if (satoshi.isFile) {
-            assertEquals(hash(satoshi.readBytes()),
-                hash(javaClass.getResourceAsStream("/fonts/satoshi_variable.ttf")!!.use { it.readBytes() }))
-            assertNull(javaClass.getResourceAsStream("/fonts/inter_variable.ttf"),
-                "BOOT-10: unreachable Inter fallback must not be bundled when Satoshi is present")
-        } else {
-            assertEquals(hash(File("../app/src/main/res/font/inter_variable.ttf").readBytes()),
-                hash(javaClass.getResourceAsStream("/fonts/inter_variable.ttf")!!.use { it.readBytes() }))
+        for (name in listOf("sf_pro_display_regular.otf", "sf_pro_display_medium.otf", "sf_pro_display_bold.otf")) {
+            val source = File("../app/src/main/res/font/$name")
+            assertTrue(source.isFile, "Expected Android SF Pro Display font at $source")
+            assertEquals(
+                hash(source.readBytes()),
+                hash(checkNotNull(javaClass.getResourceAsStream("/fonts/$name")) { "Missing bundled /fonts/$name" }.use { it.readBytes() }),
+                "Bundled /fonts/$name must match $source",
+            )
         }
+        assertNull(javaClass.getResourceAsStream("/fonts/satoshi_variable.ttf"),
+            "T1.1: Satoshi must not be bundled now that SF Pro Display is the desktop font")
+        assertNull(javaClass.getResourceAsStream("/fonts/inter_variable.ttf"),
+            "T1.1: Inter must not be bundled now that SF Pro Display is the desktop font")
     }
     @Test fun artworkBitmapPreservesOpaquePixels() {
         val pixels = intArrayOf(0xff123456.toInt(), 0xffabcdef.toInt(), 0xff000000.toInt(), 0xffffffff.toInt())

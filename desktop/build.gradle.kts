@@ -74,17 +74,14 @@ val acceptanceJar = tasks.register<Jar>("acceptanceJar") {
 // launcher (createDistributable below); a release image never has either.
 if (acceptanceImage) dependencies { runtimeOnly(files(acceptanceJar)) }
 
-// Owner, 21 November 2026: Satoshi's licence (ITF FFL) lets the app ship it but not the public repository hold it, so it
-// is read from the git-ignored local-fonts folder. Without it the app keeps Inter, and the build says so.
-val localSatoshi = rootProject.file("local-fonts/Satoshi-Variable.ttf")
-val copyRiffFont = tasks.register<Sync>("copyRiffFont") { // Sync, so a removed local font does not linger in the build
-    // BOOT-10 (0.50.0 Phase 2.1): Inter is only the fallback. When the owner's Satoshi is present it is the one font
-    // packaged, so the unreachable 879 KB inter_variable.ttf no longer ships beside it.
-    if (localSatoshi.isFile) from(localSatoshi) { rename { "satoshi_variable.ttf" } }
-    else from(rootProject.file("app/src/main/res/font/inter_variable.ttf"))
+// Redesign v2 (T1.1): bundle SF Pro Display (Regular, Medium, Bold) from app/src/main/res/font/, replacing Satoshi/Inter.
+val copyRiffFont = tasks.register<Sync>("copyRiffFont") { // Sync, so removed fonts do not linger in the build
+    from(
+        rootProject.file("app/src/main/res/font/sf_pro_display_regular.otf"),
+        rootProject.file("app/src/main/res/font/sf_pro_display_medium.otf"),
+        rootProject.file("app/src/main/res/font/sf_pro_display_bold.otf"),
+    )
     into(layout.buildDirectory.dir("generated/riffResources/fonts"))
-    val missing = !localSatoshi.isFile
-    doFirst { if (missing) logger.warn("Riff: local-fonts/Satoshi-Variable.ttf is missing, so this desktop build uses Inter.") }
 }
 sourceSets.main { resources.srcDir(layout.buildDirectory.dir("generated/riffResources")) }
 val copyFontLicense = tasks.register<Copy>("copyFontLicense") {
