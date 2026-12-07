@@ -98,6 +98,7 @@ internal object RedesignGallery {
                 historyFixture: HistoryFixtureData? = null,
                 collectionOverride: CollectionGalleryOverride? = null,
                 seeAllOverride: SeeAllScreenState? = null,
+                browseOverride: BrowseScreenState? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -111,6 +112,7 @@ internal object RedesignGallery {
                             LocalHistoryFixture provides historyFixture,
                             LocalCollectionGalleryOverride provides collectionOverride,
                             LocalSeeAllGalleryOverride provides seeAllOverride,
+                            LocalBrowseGalleryOverride provides browseOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -145,6 +147,7 @@ internal object RedesignGallery {
                                     LocalHistoryFixture provides historyFixture,
                                     LocalCollectionGalleryOverride provides collectionOverride,
                                     LocalSeeAllGalleryOverride provides seeAllOverride,
+                                    LocalBrowseGalleryOverride provides browseOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -393,6 +396,13 @@ internal object RedesignGallery {
             renderState("18-see-all-songs", saSongSnap, seeAllOverride = saSongState)
             renderState("18-see-all-videos", saVidSnap, includeResponsive = false, seeAllOverride = saVidState)
             renderState("18-see-all-artist", saArtSnap, includeResponsive = false, seeAllOverride = saArtState)
+
+            // Track 5 (T5.4): Mood and genre (`17-mood-mood`, `17-mood-scroll`, `17-mood-genre`).
+            val (moodSnap, moodState) = RedesignFixtures.browseMoodFixture(host)
+            val (genreSnap, genreState) = RedesignFixtures.browseGenreFixture(host)
+            renderState("17-mood-mood", moodSnap, browseOverride = moodState)
+            renderState("17-mood-scroll", moodSnap, scrollOffsetPx = 982, includeResponsive = false, browseOverride = moodState)
+            renderState("17-mood-genre", genreSnap, browseOverride = genreState)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

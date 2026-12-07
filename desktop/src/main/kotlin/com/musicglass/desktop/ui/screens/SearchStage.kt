@@ -1108,7 +1108,7 @@ private fun SearchMoodTile(
                 ),
             )
             .riffClickable(focusShape = shape, role = Role.Button, label = tile.title) {
-                dispatch(DesktopCommand.OpenBrowse(tile.browseId, tile.params, tile.title, tile.kind))
+                dispatch(DesktopCommand.OpenBrowse(tile.browseId, tile.params, tile.title, tile.kind, tile.colorArgb))
             }
             .testTag("mood:${tile.title}"),
     ) {

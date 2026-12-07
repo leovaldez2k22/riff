@@ -147,7 +147,7 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.OpenCharts -> navigate(WorkspaceRoute.Charts, RouteArgs(countryCode = command.countryCode))
                 DesktopCommand.OpenThisPc -> navigate(WorkspaceRoute.ThisPc)
                 is DesktopCommand.OpenHistory -> navigate(WorkspaceRoute.History, RouteArgs(historyScope = command.scope))
-                is DesktopCommand.OpenBrowse -> navigate(WorkspaceRoute.Browse, RouteArgs(browseId = command.browseId, browseParams = command.params, browseTitle = command.title, browseKind = command.kind))
+                is DesktopCommand.OpenBrowse -> navigate(WorkspaceRoute.Browse, RouteArgs(browseId = command.browseId, browseParams = command.params, browseTitle = command.title, browseKind = command.kind, toneArgb = command.toneArgb))
                 is DesktopCommand.OpenSeeAll -> navigate(WorkspaceRoute.SeeAll, RouteArgs(shelfTitle = command.title, shelfSource = command.source, browseId = command.browseId, browseParams = command.params, shelfKind = command.kind))
                 DesktopCommand.OpenWifiSync -> navigate(WorkspaceRoute.WifiSync)
                 DesktopCommand.OpenVideoPlayer -> navigate(WorkspaceRoute.VideoPlayer)

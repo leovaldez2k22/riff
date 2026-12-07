@@ -21,6 +21,7 @@ internal data class RouteArgs(
     val browseParams: String? = null,
     val browseTitle: String? = null,
     val browseKind: String? = null,
+    val toneArgb: Long? = null,
     val shelfTitle: String? = null,
     val shelfSource: String? = null,
     val shelfKind: String? = null,
