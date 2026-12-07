@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Riff for Windows redesign v2: Radio</title>
+<link rel="stylesheet" href="shell.css">
+<style>
+/* Dusk (RadioSky.Dusk): wall #2A2136, sky #241F52 → #8D3F68 → #E88A5C. */
+:root { --wall: #2A2136; }
+#ground { background: var(--wall); }
+#ground::before { display: none; }
+#page { left: 0; width: 1920px; }
+body.st-scroll #page { transform: translateY(-640px); }
+
+.sky { position: relative; height: 330px; background: linear-gradient(to bottom, #241F52 0%, #8D3F68 62%, #E88A5C 100%); overflow: hidden; }
+.sky .stars { position: absolute; inset: 0 0 40% 0; background-image: radial-gradient(1.2px 1.2px at 12% 20%, #fff, transparent), radial-gradient(1px 1px at 34% 12%, #fff, transparent), radial-gradient(1.4px 1.4px at 56% 28%, #fff, transparent), radial-gradient(1px 1px at 71% 9%, #fff, transparent), radial-gradient(1px 1px at 88% 24%, #fff, transparent), radial-gradient(1.2px 1.2px at 46% 6%, #fff, transparent); opacity: .3; }
+.sun { position: absolute; right: 180px; top: 70px; width: 64px; height: 64px; border-radius: 50%; background: #FFD9A0; box-shadow: 0 0 0 40px rgba(255,217,160,.12), 0 0 90px 50px rgba(255,217,160,.25); }
+.sky .words { position: absolute; left: 140px; top: 34px; }
+.sky h1 { font-size: 44px; font-weight: 700; letter-spacing: -1.2px; }
+.sky p { font-size: 16px; color: rgba(255,255,255,.92); margin-top: 2px; }
+.sky .avatar { position: absolute; right: 40px; top: 42px; }
+.roofs { position: absolute; left: 0; right: 0; bottom: -1px; height: 132px; }
+.lamp { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #FF4D5E; box-shadow: 0 0 14px #FF4D5E; }
+
+/* One chip per floor; the floor at the top of the page is the one that is on. */
+.chips { position: absolute; left: 140px; top: 122px; display: flex; gap: 8px; z-index: 2; }
+.chip { height: 36px; border-radius: 18px; padding: 0 16px; display: flex; align-items: center; font-size: 15px; font-weight: 600; background: rgba(0,0,0,.25); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); backdrop-filter: blur(10px); }
+.chip.on { background: var(--white); color: #000; box-shadow: none; }
+
+/* The wall: fine rows of brick, darker at both sides. */
+.building { position: relative; padding: 0 40px 0 140px;
+  background: linear-gradient(to right, rgba(0,0,0,.35), transparent 12%, transparent 88%, rgba(0,0,0,.35)),
+    repeating-linear-gradient(to bottom, rgba(255,255,255,.025) 0 1px, transparent 1px 16px), var(--wall); }
+.floor { padding: 26px 0 8px; border-top: 7px solid rgba(0,0,0,.28); box-shadow: 0 -1px 0 rgba(255,255,255,.06); }
+.floor:first-child { border-top: 0; box-shadow: none; }
+.fhead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+.fhead h3 { font-size: 24px; font-weight: 700; letter-spacing: -.5px; }
+.fhead span { font-size: 14px; color: rgba(255,255,255,.7); }
+.windows { display: grid; grid-template-columns: repeat(8, 1fr); gap: 22px 24px; grid-auto-flow: dense; }
+.win { position: relative; }
+.win.big { grid-column: span 2; grid-row: span 2; }
+.win.big.right { grid-column: 7 / span 2; }
+.glass2 { position: relative; aspect-ratio: 16 / 9; border-radius: 6px 6px 2px 2px; overflow: hidden; border: 3px solid #120e18;
+  box-shadow: 0 0 26px 6px rgba(255,190,120,.16), 0 0 0 1px rgba(255,255,255,.05); }
+.glass2 .pic { position: absolute; inset: 0; }
+.glass2::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #120e18; } /* the window's bar */
+.glass2 .live { position: absolute; left: 8px; top: 8px; z-index: 1; font-size: 11px; font-weight: 700; background: #E0245E; padding: 2px 6px; border-radius: 4px; letter-spacing: .3px; }
+.sill { height: 5px; margin: 0 -4px; background: #3a3046; border-radius: 1px; box-shadow: 0 2px 0 rgba(0,0,0,.4); }
+.win b { display: block; margin-top: 10px; font-size: 13px; font-weight: 600; line-height: 16px; max-height: 32px; overflow: hidden; }
+.win em { display: block; font-style: normal; font-size: 12px; color: rgba(255,255,255,.65); margin-top: 2px; }
+.win.big b { font-size: 17px; line-height: 21px; }
+.win.big em { font-size: 13px; }
+.win.on .glass2 { border-color: var(--pink); box-shadow: 0 0 30px 8px rgba(255,94,172,.3); }
+.win.dark .glass2 { box-shadow: none; background: #17121d; }
+.win.dark .glass2 .pic { background: repeating-linear-gradient(to right, #3b2a3a 0 10px, #33232f 10px 20px) !important; opacity: .9; }
+.win.dark b, .win.dark em { opacity: .55; }
+.shop { margin: 34px 0 0; height: 132px; position: relative; }
+.awning { height: 24px; background: repeating-linear-gradient(to right, #c2453f 0 40px, #f1e6d6 40px 80px); border-radius: 4px 4px 0 0; }
+.shopfront { height: 108px; background: linear-gradient(to bottom, #FFE3B0, #F2B765); display: flex; align-items: center; gap: 14px; padding: 0 28px; color: #3a220c; font-size: 24px; font-weight: 700; }
+.shopfront svg { width: 26px; height: 26px; }
+.shopfront .ch { margin-left: auto; }
+
+/* A station's room: its live picture fills the page and drifts; the controls stand at the bottom middle. */
+.room { position: fixed; inset: 0; overflow: hidden; }
+.room .pic { position: absolute; left: -6%; top: 0; width: 112%; height: 100%; }
+.room .shade { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.45) 0, transparent 190px, transparent 45%, rgba(0,0,0,.85) 100%); }
+.room .tl { position: absolute; left: 140px; top: 34px; display: flex; gap: 10px; }
+.room .tr { position: absolute; right: 40px; top: 34px; }
+.rb { width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,.17); display: grid; place-items: center; backdrop-filter: blur(16px); }
+.rb.dk { background: rgba(0,0,0,.45); width: 48px; height: 48px; }
+.rb svg { width: 26px; height: 26px; }
+.rb.play { width: 78px; height: 78px; background: var(--white); color: #000; }
+.rb.play svg { width: 38px; height: 38px; }
+.rb.mine { color: var(--pink); }
+.ctrl { position: absolute; left: 50%; bottom: 48px; width: 640px; margin-left: -250px; }
+.ctrl .now { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: rgba(255,255,255,.9); }
+.ctrl .now i { width: 8px; height: 8px; border-radius: 50%; background: #E0245E; box-shadow: 0 0 8px #E0245E; }
+.ctrl h2 { font-size: 40px; font-weight: 700; letter-spacing: -1.2px; margin-top: 8px; line-height: 1.1; text-shadow: 0 0 8px rgba(0,0,0,.9); }
+.ctrl .ch { font-size: 17px; color: rgba(255,255,255,.9); margin-top: 6px; }
+.ctrl .row { display: flex; align-items: center; justify-content: space-between; margin-top: 26px; }
+.lw { margin: 22px auto 0; width: 300px; height: 52px; border-radius: 26px; padding: 4px; display: flex; background: rgba(255,255,255,.12); backdrop-filter: blur(20px) saturate(1.6); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+.lw div { flex: 1; border-radius: 22px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; font-weight: 600; }
+.lw div svg { width: 22px; height: 22px; }
+.lw .on { background: rgba(255,255,255,.22); color: var(--pink); box-shadow: inset 0 1px 0 rgba(255,255,255,.25); }
+/* The phone's output and volume under the pill (AudioOutputControls): the room is the player, so they live here. */
+.out { display: flex; align-items: center; gap: 16px; margin-top: 22px; }
+.out .dev { height: 44px; border-radius: 22px; padding: 0 18px 0 14px; display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); backdrop-filter: blur(16px); flex: none; }
+.out .dev svg { width: 22px; height: 22px; }
+.out .vol { flex: 1; display: flex; align-items: center; gap: 12px; }
+.out .vol svg { width: 22px; height: 22px; flex: none; }
+.out .track { position: relative; flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.25); }
+.out .track i { position: absolute; left: 0; top: 0; bottom: 0; width: 64%; border-radius: 3px; background: var(--white); }
+.out .track b { position: absolute; left: 64%; top: 50%; width: 40px; height: 24px; margin: -12px 0 0 -20px; border-radius: 12px; background: rgba(255,255,255,.9); box-shadow: 0 4px 10px rgba(0,0,0,.35); }
+.slab { position: absolute; left: 0; right: 0; height: 52px; background: linear-gradient(var(--wall), #1c1624); display: flex; align-items: center; padding-left: 140px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.6); }
+</style>
+</head>
+<body>
+<div id="ground"></div>
+<div id="page"></div>
+<div class="fade-bottom"></div>
+<script src="bar.js"></script>
+<script src="shell.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "building"; document.body.classList.add("st-" + state);
+const I = {
+  laptop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2.5 19h19"/></svg>',
+  vlow: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 9.5h3.5L13 6v12l-4.5-3.5H5z"/></svg>',
+  vhigh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>',
+  heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></svg>',
+  full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  headphones: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="1.5" fill="currentColor"/><rect x="16" y="14" width="4.5" height="6.5" rx="1.5" fill="currentColor"/></svg>',
+  watch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="m10.5 9 4 2.5-4 2.5z" fill="currentColor"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>'
+};
+const floors = ["Your rooms","Lofi & chill","Jazz & café","Classical & piano","Ambient & sleep","Nature & soundscapes","World & lounge","Indian music","Electronic & house","Synthwave","News & talk"];
+// [name, channel · listeners]
+const stations = {
+  "Your rooms": [["Rainy café beats","Corner Café Radio · 3.1K"],["Midnight piano","Ivory Hours · 1.2K"],["Tokyo night drive","Neon Transit · 8.4K"],["Forest at dawn","Quiet Earth · 640"]],
+  "Lofi & chill": [["beats to study and unwind","Lantern Lofi · 21K"],["sleepy rain lofi","Corner Café Radio · 6.2K"],["chillhop on the balcony","Balcony Beats · 4.9K"],["lofi for late trains","Neon Transit · 3.8K"],["cozy winter lofi","Snowglobe FM · 2.6K"],["jazzy lofi mornings","Lantern Lofi · 2.1K"],["lofi for coding","Static Room · 1.9K"],["synth lofi sunsets","Balcony Beats · 1.4K"],["anime lofi","Paper Crane · 1.1K"],["lofi hip-hop 24/7","Static Room · 980"],["", "Rooftop Radio", "dark"],["", "Quiet Desk", "dark"]],
+  "Jazz & café": [["Smooth jazz café","Corner Café Radio · 9.3K"],["Bossa nova terrace","Rio Hour · 3.4K"],["Late-night jazz bar","Blue Lamp · 2.8K"],["Coffee shop jazz","Corner Café Radio · 2.2K"],["Jazz piano trio","Ivory Hours · 1.7K"],["Swing kitchen","Old Records · 900"],["Saxophone after dark","Blue Lamp · 760"],["Café Paris","Rue Radio · 640"],["Jazz for reading","Paper Crane · 520"],["", "Velvet Cellar", "dark"]]
+};
+function windowHtml(s, i, big, right, seed, on) {
+  const dark = s[2] === "dark";
+  return `<div class="win${big?" big":""}${right?" right":""}${dark?" dark":""}${on?" on":""}"><div class="glass2"><div class="pic" data-art="${seed}"></div>${dark?"":'<div class="live">LIVE</div>'}</div><div class="sill"></div><b>${dark?s[1]:s[0]}</b><em>${dark?"Not on air":s[1]}</em></div>`;
+}
+function floorHtml(name, idx, seed) {
+  const list = stations[name] || [];
+  const on = list.filter(s => s[2] !== "dark").length;
+  const yours = idx === 0;
+  return `<div class="floor"><div class="fhead"><h3>${name}</h3><span>${on} on air</span></div><div class="windows">${list.map((s,i)=>windowHtml(s, i, !yours && i===0, !yours && i===0 && idx%2===0, seed+i, name==="Lofi & chill" && i===1)).join("")}</div></div>`;
+}
+let html = "";
+if (state !== "room") {
+  html += `<div class="sky"><div class="stars"></div><div class="sun"></div><div class="words"><h1>Radio</h1><p>38 stations on air</p></div><div class="avatar">L</div>
+    <div class="chips">${floors.slice(0,9).map((f,i)=>`<div class="chip${i==0?" on":""}">${f}</div>`).join("")}</div>
+    <svg class="roofs" viewBox="0 0 1920 132" preserveAspectRatio="none"><path fill="#2A2136" d="M0 70h110V52h150v18h230l25-14h-45V28l125-15 125 15v28h-45l25 14h495V4h12v66h200V46h230v24h100V58h70v12h155v62H0z"/></svg>
+    <div class="lamp" style="left:1175px;top:202px"></div></div>
+  <div class="building">${["Your rooms","Lofi & chill","Jazz & café"].map((f,i)=>floorHtml(f, i, 300+i*20)).join("")}
+    <div class="shop"><div class="awning"></div><div class="shopfront">${I.search}Find more live stations<span class="ch">${ICON.chevron}</span></div></div>
+    <div style="height:160px"></div></div>`;
+} else {
+  html += `<div class="room"><div class="pic" data-art="321"></div><div class="shade"></div>
+
+    <div class="tl"><div class="rb dk">${I.down}</div></div><div class="tr"><div class="rb dk">${ICON.more}</div></div>
+    <div class="ctrl"><div class="now"><i></i>6.2K tuned in · Lofi & chill</div><h2>sleepy rain lofi</h2><div class="ch">Corner Café Radio</div>
+      <div class="row"><div class="rb mine">${I.heart}</div><div class="rb">${I.up}</div><div class="rb play">${I.pause}</div><div class="rb">${I.down}</div><div class="rb">${I.full}</div></div>
+      <div class="lw"><div class="on">${I.headphones}Listen</div><div>${I.watch}Watch</div></div>
+      <div class="out"><div class="dev">${I.laptop}Speakers (this PC)</div><div class="vol">${I.vlow}<div class="track"><i></i><b></b></div>${I.vhigh}</div></div></div></div>`;
+}
+document.getElementById("page").innerHTML = html;
+shell("radio", { art: 321, title: "sleepy rain lofi", artist: "Corner Café Radio", album: "Live" }, { bar: state !== "room" });
+paint(document);
+if (state !== "room") { // a station is live: no length on the bar
+  const t = document.querySelector(".pbar .time"); t.innerHTML = '<span style="color:#FF5EAC;font-weight:700">● LIVE</span>';
+  document.querySelector(".pbar .seek i").style.width = "100%";
+}
+</script>
+</body>
+</html>
