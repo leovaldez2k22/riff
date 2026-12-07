@@ -604,7 +604,7 @@ Executing the audit and `0.50.0` parity separately would cause **four costly rew
   - **Action:** Stage from the final Track 8 + Track 9 + Track 10 artifacts via `.\gradlew.bat -PriffDesktop=true --offline :desktop:stageSoakRuntime` and run the 8-hour `PhaseThreeSoak` (`28800` s, `--queue-edits --blends`) with zero other load on the machine.
   - **Pass Criteria:** 0 crashes, 0 deadlocks, 0 `WORKER_LOST`, flat native memory (<500 MB private, zero ONNX arena leak), 0 orphan `scratch-*`/`.lease` files on clean shutdown.
 
-- [ ] **T11.5 — Full Headless Release Verification Gate**
+- [x] **T11.5 — Full Headless Release Verification Gate**
   - **Commands (all must exit 0):**
     1. `.\gradlew.bat -PriffDesktop=true --offline :desktop:test :desktop-data:test :riff-sync:test :desktop:verifyProviderJvm`
     2. `.\gradlew.bat -PriffDesktop=true --offline :desktop:largeLibraryTimingTest :desktop:lyricsSearchTimingTest :desktop:preparedNextTimingTest :desktop-data:libraryTableLoadAcceptance :desktop-data:encoreLoadAcceptance`

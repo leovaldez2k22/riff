@@ -354,14 +354,14 @@ the model — and the image never carried YAMNet's Apache-2.0 notice, which was 
 ## Riff Desktop 0.50.0 Final Release Inventory (Generated 7 December 2026)
 - **Version**: `0.50.0` (D19, matching Android `0.50.0`)
 - **Distribution**: `desktop/build/compose/binaries/main-release/app/Riff` (ProGuard `7.8.0` shrunk, `obfuscate=false`, `optimize=false`, `joinOutputJars=true`)
-- **Packaged Image Size**: `219,231,260` bytes (`209.08 MiB`) across `189` files
-- **Windows MSI Installer**: `Riff-0.50.0.msi` — `175,505,608` bytes (`167.38 MiB`), SHA-256 `b7808482d5c5c888132218a60e36be5259d305a76580b6e85ee4511a89c2c8a8`
+- **Packaged Image Size**: `219,252,189` bytes (`209.10 MiB`) across `189` files
+- **Windows MSI Installer**: `Riff-0.50.0.msi` — `175,526,088` bytes (`167.39 MiB`), SHA-256 `4b78787363d0baf74177d1e7626661b2370b224fa567287deb85826b033ddf04`
 - **Worker IPC Protocol**: `riff-audio/2.26`
 
 ### Packaged Application JAR
 | File | Bytes | SHA-256 |
 | :--- | ---: | :--- |
-| `app/desktop.jar` | `125,105,373` | `c7f411ca0f0aeaa0c9b37b5eb0437f9b95f71126a9bc1117761c0382bcb1a7bc` |
+| `app/desktop.jar` | `125,126,302` | `cdee676445966771a41a065157cb89d24c64c9d9fc80a35073566c43a3678b8a` |
 
 ### Packaged Native DLLs (`app/native/`, 9 libraries)
 | Library | Bytes | SHA-256 | Origin / License |
