@@ -128,12 +128,6 @@
       "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-11T18:08:04+05:30. Date-derived, not a claim of semantic parity. 0.40.0 audited at 200d1108 (Phase 13/14)."
     },
     {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/MoodPhotoPolicy.kt",
-      "android": "app/src/main/java/com/musicglass/personal/MoodPhotoPolicy.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity. 0.40.0 audited at 200d1108 (Phase 13/14)."
-    },
-    {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
       "android": "app/src/main/java/com/musicglass/personal/PlayerBackdrop.kt",
       "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
