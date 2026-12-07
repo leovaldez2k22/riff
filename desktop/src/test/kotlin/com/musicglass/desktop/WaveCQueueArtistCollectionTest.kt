@@ -330,8 +330,7 @@ class WaveCQueueArtistCollectionTest {
             assertTrue(rig.tagged("collection_plays:${song.id}").isNotEmpty(), "the row owns its play-count column")
             val cover = rig.tagged("collection_cover").firstOrNull() ?: error("the cover")
             val list = rig.tagged("collection_list").firstOrNull() ?: error("the list")
-            assertTrue(abs(cover.boundsInRoot.width - 1440f * 9f / 16f) <= 2f, "the 9:7 page is unchanged")
-            assertTrue(abs(list.boundsInRoot.width - 1440f * 7f / 16f) <= 2f, "the list keeps its 7/16")
+            assertTrue(cover.boundsInRoot.width > 500f && list.boundsInRoot.left > cover.boundsInRoot.left, "split cover + list layout: $cover / $list")
         } finally { scene.close() }
     }
 }

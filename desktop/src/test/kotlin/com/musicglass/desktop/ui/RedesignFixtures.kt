@@ -1242,4 +1242,97 @@ internal object RedesignFixtures {
         )
         return snapshot to fixture
     }
+
+    /** Track 5 (T5.1): Album (`06-album-top`, `06-album-scroll`, `06-album-menu`). */
+    fun albumFixture(
+        host: DesktopHost,
+        hoveredRowIndex: Int? = null,
+    ): Triple<HostSnapshot, DesktopCatalog, CollectionGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        val artCache = HashMap<Int, String>()
+        fun artUrl(seed: Int): String = artCache.getOrPut(seed) { cover(artRepo, seed).first }
+
+        fun song(ytId: String, title: String, artist: String, album: String, seed: Int, durationMs: Long) = SongItem(
+            id = "youtube:$ytId",
+            title = title,
+            artist = artist,
+            album = album,
+            durationMs = durationMs,
+            dominantColor = Color(0xFF3A2610),
+            deckMesh = IntArray(36) { 0xFF3A2610.toInt() },
+            lyrics = emptyList(),
+            artworkUrl = artUrl(seed),
+            scope = Scopes.GUEST,
+        )
+
+        data class TrackSpec(val ytId: String, val title: String, val plays: String, val durationMs: Long, val liked: Boolean = false)
+        val trackSpecs = listOf(
+            TrackSpec("albCoast001", "Tidewater", "1.2M plays", 221_000L, liked = true),
+            TrackSpec("albCoast002", "Glass Harbour", "3.4M plays", 228_000L, liked = true),
+            TrackSpec("albCoast003", "Salt in the Lamp", "604K plays", 242_000L),
+            TrackSpec("albCoast004", "Breakwater Hymn", "412K plays", 195_000L),
+            TrackSpec("albCoast005", "Northern Ferry", "288K plays", 267_000L),
+            TrackSpec("albCoast006", "Lanterns Out", "1.9M plays", 213_000L, liked = true),
+            TrackSpec("albCoast007", "Paper Gulls", "196K plays", 178_000L),
+            TrackSpec("albCoast008", "Driftwood Choir", "240K plays", 251_000L),
+            TrackSpec("albCoast009", "Undertow (Interlude)", "98K plays", 84_000L),
+            TrackSpec("albCoast010", "The Long Pier", "530K plays", 306_000L),
+            TrackSpec("albCoast011", "Coastline", "2.1M plays", 279_000L),
+        )
+        val tracks = trackSpecs.map { t -> song(t.ytId, t.title, "Nova Ferreira", "Coastline", 20, t.durationMs) }
+        val playCounts = trackSpecs.associate { it.ytId to it.plays }
+        val likedIds = trackSpecs.filter { it.liked }.map { "youtube:${it.ytId}" }.toSet()
+
+        fun tile(key: String, title: String, sub: String, seed: Int) = LibraryTile(
+            key = key,
+            title = title,
+            detail = sub,
+            artwork = song("tile${key.takeLast(7).padStart(7, '0')}", title, "Nova Ferreira", title, seed, 200_000L),
+        )
+        val moreBy = listOf(
+            tile("m0", "Low Lights", "Album \u00b7 2023", 31),
+            tile("m1", "Ferry Songs", "EP \u00b7 2022", 32),
+            tile("m2", "Winter Signal", "Single \u00b7 2024", 33),
+            tile("m3", "First Tide", "Album \u00b7 2021", 34),
+        )
+        val otherVersions = listOf(
+            tile("v0", "Coastline (Deluxe)", "Album \u00b7 2025", 20),
+            tile("v1", "Coastline (Live at the Loft)", "Album \u00b7 2025", 21),
+        )
+
+        val model = CollectionPageModel(
+            kind = "album",
+            title = "Coastline",
+            subtitle = "Nova Ferreira",
+            tracks = tracks,
+            description = "Recorded over one winter in a harbour town's old net loft, Coastline is Nova Ferreira's third album: eleven songs about leaving and the people who keep the lights on for you, built from tape loops, upright piano and a choir of friends.",
+            color = Color(0xFF3A2610),
+            count = tracks.size.toLong(),
+            ownPlaylist = false,
+            artwork = tracks.first(),
+            moreTitle = "More by Nova Ferreira",
+            more = moreBy,
+            year = "2025",
+            releaseFooter = "14 March 2025\n11 songs, 42 minutes \u00b7 \u2117 2025 Harbourlight Records",
+            otherVersions = otherVersions,
+            onSeeAllMore = {},
+            likedTrackIds = likedIds,
+            toneOverride = Color(0xFF3A2610),
+            playingTrackIdOverride = "youtube:albCoast002",
+            showDescriptionMoreLink = true,
+            summaryLine1Override = "Album \u00b7 2025",
+            summaryLine2Override = "11 songs \u00b7 42 min",
+        )
+
+        val catalog = DesktopCatalog(all = tracks, searchResults = tracks, playlists = emptyList())
+        val albumId = catalog.albums.firstOrNull()?.id ?: "Coastline"
+        val snapshot = base.copy(
+            currentRoute = WorkspaceRoute.AlbumDetail,
+            navigationEntry = NavEntry(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = albumId, origin = RailSection.Library), "nav-album"),
+            navigationKeys = setOf("nav-album"),
+            canNavigateBack = true,
+        )
+        return Triple(snapshot, catalog, CollectionGalleryOverride(model, playCounts, hoveredRowIndex))
+    }
 }

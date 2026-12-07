@@ -96,6 +96,7 @@ internal object RedesignGallery {
                 catalog: DesktopCatalog? = null,
                 downloadsExtra: DownloadsExtraState? = null,
                 historyFixture: HistoryFixtureData? = null,
+                collectionOverride: CollectionGalleryOverride? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -107,6 +108,7 @@ internal object RedesignGallery {
                             LocalRecentSearches provides recentsRepo,
                             LocalDownloadsExtra provides downloadsExtra,
                             LocalHistoryFixture provides historyFixture,
+                            LocalCollectionGalleryOverride provides collectionOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -139,6 +141,7 @@ internal object RedesignGallery {
                                     LocalRecentSearches provides recentsRepo,
                                     LocalDownloadsExtra provides downloadsExtra,
                                     LocalHistoryFixture provides historyFixture,
+                                    LocalCollectionGalleryOverride provides collectionOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -330,6 +333,29 @@ internal object RedesignGallery {
             renderState("15-history-pc", histPcSnap, includeResponsive = false, historyFixture = histPcFix)
             renderState("15-history-search", histSearchSnap, includeResponsive = false, historyFixture = histSearchFix)
             renderState("15-history-clear", histClearSnap, includeResponsive = false, historyFixture = histClearFix)
+
+            // Track 5 (T5.1): Album (`06-album-top`, `06-album-scroll`, `06-album-menu`).
+            val (albSnap, albCatalog, albOverride) = RedesignFixtures.albumFixture(host)
+            val (albMenuSnap, albMenuCatalog, albMenuOverride) = RedesignFixtures.albumFixture(host, hoveredRowIndex = 4)
+            renderState("06-album-top", albSnap, catalog = albCatalog, collectionOverride = albOverride)
+            renderState(
+                "06-album-scroll",
+                albSnap,
+                scrollOffsetPx = 600,
+                includeResponsive = false,
+                catalog = albCatalog,
+                collectionOverride = albOverride,
+            )
+            renderState(
+                "06-album-menu",
+                albMenuSnap,
+                includeResponsive = false,
+                catalog = albMenuCatalog,
+                collectionOverride = albMenuOverride,
+                onInteract = { scene ->
+                    findByTag(scene, "collection_row_more:4")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+                },
+            )
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

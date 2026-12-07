@@ -455,6 +455,8 @@ internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.ThisPc,
     WorkspaceRoute.Downloads,
     WorkspaceRoute.History,
+    WorkspaceRoute.AlbumDetail,
+    WorkspaceRoute.PlaylistDetail,
 )
 
 /** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */
