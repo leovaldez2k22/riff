@@ -42,8 +42,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T3.1 | Search, before typing (`02-search-empty`) | Done | `35869117` | 2026-12-07 |
 | T3.2 | Search, typing (`02-search-typing`) | Done | `90a331ec` | 2026-12-07 |
 | T3.3 | Search, results (`02-search-results`) | Done | `fe28e4f1` | 2026-12-07 |
-| T3.4 | Charts shelf on Search (`02-search-charts`) | Done | *(this commit)* | 2026-12-07 |
-| T3.5 | Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`) | Not started | — | — |
+| T3.4 | Charts shelf on Search (`02-search-charts`) | Done | `ca5b7848` | 2026-12-07 |
+| T3.5 | Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`) | Done | *(this commit)* | 2026-12-08 |
 | T4.1 | Library (`05-library-*`) | Not started | — | — |
 | T4.2 | On this PC (`14-this-pc-*`) | Not started | — | — |
 | T4.3 | Downloads (`13-downloads-*`) | Not started | — | — |
@@ -74,7 +74,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 
 | Render | Element | Difference | Reason |
 |---|---|---|---|
-| — | — | — | — |
+| `11-charts-top`, `11-charts-country` | `India` country pill & anchored country menu X position (~10 px left) | Subtitle `"This week · updated Thursday 3 December"` is ~10 px narrower in SF Pro Display (Skia) than Segoe UI (Edge mockup), shifting the subtitle-aligned pill and menu anchor left by 10 px; all vertical coordinates and box sizes match to 0–1 px. | Genuine SF Pro Display vs Segoe UI glyph-width difference; layout tracks the subtitle cleanly without hardcoded widths. |
+| `11-charts-top`, `11-charts-country` | `#1` hero card cover tint (warm umber vs plum `#4a2350`) | Real `rememberArtworkColour` + `pageTone` extraction from the #1 cover artwork (`LOCKED.md`: "a card in its cover's colour") rather than a hardcoded plum override. | Faithful to the real app's dynamic cover colour rule. |
 
 ---
 

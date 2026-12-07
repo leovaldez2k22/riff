@@ -610,4 +610,19 @@ internal object RedesignFixtures {
             suggestions = SearchSuggestions(),
         )
     }
+
+    /** Charts page fixture snapshot matching `11-charts-top.png`, `11-charts-scroll.png`, and `11-charts-country.png`. */
+    fun chartsSnapshot(host: DesktopHost): HostSnapshot {
+        val base = searchEmptySnapshot(host)
+        return base.copy(
+            currentRoute = WorkspaceRoute.Charts,
+            navigationEntry = NavEntry(
+                WorkspaceRoute.Charts,
+                RouteArgs(origin = RailSection.Search, countryCode = "IN"),
+                "nav-charts",
+            ),
+            navigationKeys = setOf("nav-charts"),
+            canNavigateBack = true,
+        )
+    }
 }
