@@ -154,7 +154,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                     hostSnapshot.homeFeedScope, hostSnapshot.encoreMixes, homeMixOwner,
                                     hostSnapshot.initialized, hostSnapshot.homeOffline, homeAccountName,
                                     hostSnapshot.accountState, homeAvatarKey, hostSnapshot.homePicksRefill,
-                                    hostSnapshot.homeMixesRefill,
+                                    hostSnapshot.homeMixesRefill, hostSnapshot.currentTrack.id,
                                 ) {
                                     HomeScreenState(
                                         filteredHomeFeed, hostSnapshot.homeMoods, hostSnapshot.homeMood,
@@ -164,6 +164,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                         accountName = homeAccountName, account = hostSnapshot.accountState,
                                         avatarKey = homeAvatarKey, picksRefill = hostSnapshot.homePicksRefill,
                                         mixesRefill = hostSnapshot.homeMixesRefill,
+                                        playingTrackId = hostSnapshot.currentTrack.id,
                                     )
                                 }
                                 HomeStage(homeState, host::dispatch, host.moodPhotos)

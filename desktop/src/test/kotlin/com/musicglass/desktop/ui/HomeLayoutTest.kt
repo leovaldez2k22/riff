@@ -90,100 +90,72 @@ class HomeLayoutTest {
         pins: List<ProviderHomeCard> = emptyList(), mood: HomeMood? = null) =
         HomeScreenState(PageState.Ready(shelves), moods, mood, pins, filters, emptyList())
 
-    // Owner's Home picture (19 November): no big greeting; the account's picture and name sit above Speed dial.
-    @Test fun theAccountsNameSitsAboveSpeedDialInsteadOfAGreeting() {
-        val pins=listOf(ProviderHomeCard("Pin 1","Artist",null,videoId="pin-1"))
-        withHome(home(pins=pins).copy(accountName="Alex")) { r->
+    @Test fun homeDrawsTitleGreetingMoodsAndNoLegacyEyebrow() {
+        val pins = listOf(ProviderHomeCard("Pin 1", "Artist", null, videoId = "pin-1"))
+        withHome(home(pins = pins).copy(accountName = "Alex")) { r ->
             r.settle()
-            assertTrue("ALEX" in r.scene.renderedText(),"the name above the heading: ${r.scene.renderedText()}")
-            assertFalse(r.scene.renderedText().any{it.startsWith("Hello")},"no greeting title")
-        }
-        withHome(home(pins=pins)) { r->
-            r.settle()
-            assertFalse(r.scene.renderedText().any{it.startsWith("Hello")||it.contains("guest",ignoreCase=true)})
+            assertTrue("Home" in r.scene.renderedText())
             assertTrue("Speed dial" in r.scene.renderedText())
+            assertFalse("ALEX" in r.scene.renderedText(), "no all-caps eyebrow above Speed dial")
+            assertTrue(r.tagged("home_greeting") != null, "greeting row is drawn")
+            assertTrue(r.tagged("home_moods") != null, "Moods button is drawn beside greeting")
         }
     }
 
-    // Owner, 21 November 2026 (Home markup, change 3): Speed dial is no longer a chip; its More pill opens the grid.
-    @Test fun speedDialMoreHidesOtherShelvesAndAllRestoresThemWithoutFetching() = withHome(
-        // Owner, 22 November 2026: Quick picks leaves out what speed dial shows; the mix is not a song, so it stays.
-        home(shelves=listOf(ProviderHomeSection("Quick picks",listOf(song,otherSong,
-            ProviderHomeCard("Supermix", "Mix", null, browseId = "VLRDTMAK5uy_mix", kind = CatalogKind.Playlist)))))) { r->
+    @Test fun moodButtonOpensSheetPicksMoodAndClearsMoodWithoutLosingFeed() = withHome(
+        home(shelves = listOf(ProviderHomeSection("Quick picks", listOf(song, otherSong)))),
+    ) { r ->
         r.settle()
-        assertTrue("Quick picks" in r.scene.renderedText())
-        r.click(r.described("More Speed dial") ?: error("More pill: ${r.scene.renderedText()}"))
-        r.settle(50)
-        assertFalse("Quick picks" in r.scene.renderedText())
-        assertTrue("Cinnamon Girl" in r.scene.renderedText())
-        assertFalse(r.calls.any{it.startsWith("mood:")},"local speed dial doesn't refetch an already unfiltered Home")
-        r.click(r.textNodes("All").first())
-        r.settle(50)
-        assertTrue("Quick picks" in r.scene.renderedText())
+        r.click(r.tagged("home_moods") ?: error("Moods button"))
+        r.settle()
+        assertTrue("What mood?" in r.scene.renderedText())
+        r.click(r.tagged("home_mood:Chill") ?: error("Chill mood tile"))
+        r.settle()
+        assertTrue("mood:Chill" in r.calls, "picking Chill dispatches SelectHomeMood: ${r.calls}")
     }
 
-    @Test fun providerCategoriesStayAvailableWithMoodPhotographsOff() = withHome(home(filters=false)) { r->
+    @Test fun activeMoodReplacesGreetingTurnsMoodButtonToLeaveAndHidesSpeedDial() = withHome(
+        home(
+            shelves = listOf(ProviderHomeSection("Chill hits", listOf(song, otherSong))),
+            pins = listOf(ProviderHomeCard("Pin 1", "Artist", null, videoId = "pin-1")),
+            mood = moods.first(),
+        ),
+    ) { r ->
+        r.settle()
+        assertTrue("Chill" in r.scene.renderedText(), "mood title replaces greeting")
+        assertFalse("Speed dial" in r.scene.renderedText(), "Speed dial hides while a mood is active")
+        r.click(r.described("Leave Chill") ?: error("Leave Chill mood pill"))
+        r.settle()
+        assertTrue("mood:All" in r.calls, "clicking active Moods pill clears mood: ${r.calls}")
+    }
+
+    @Test fun providerCategoriesStayAvailableInMoodsSheetWithMoodPhotographsOff() = withHome(home(filters = false)) { r ->
+        r.settle()
+        r.click(r.tagged("home_moods") ?: error("Moods button"))
         r.settle()
         assertTrue(r.textNodes("Chill").isNotEmpty())
-        assertTrue(r.textNodes("Speed dial").isEmpty(),"Speed dial is a shelf, not a chip")
+        assertTrue(r.textNodes("Energy").isNotEmpty())
+        assertTrue(r.textNodes("Feel good").isNotEmpty())
     }
 
-    @Test fun theChipsAreAllPlusTheProvidersMoodsInOrder() = withHome(home()) { r ->
-        r.settle()
-        val all = r.textNodes("All").firstOrNull() ?: error("All chip: ${r.scene.renderedText()}")
-        val positions = listOf("All" to all) + moods.map { mood ->
-            mood.title to (r.textNodes(mood.title).firstOrNull() ?: error("missing ${mood.title}"))
-        }
-        assertEquals(listOf("All", "Chill", "Energy", "Feel good"), positions.map { it.first })
-        positions.zipWithNext().forEach { (a, b) ->
-            assertTrue(a.second.boundsInRoot.left < b.second.boundsInRoot.left,
-                "${a.first} comes before ${b.first}: ${a.second.boundsInRoot} / ${b.second.boundsInRoot}")
-            assertTrue(abs(a.second.boundsInRoot.top - b.second.boundsInRoot.top) <= 1f,
-                "${a.first} and ${b.first} share the single chip row")
-        }
-        // No fixed list: a provider with no categories leaves "All" alone.
-        assertTrue(r.described("All") != null || r.textNodes("All").isNotEmpty())
-    }
-
-    @Test fun pickingAChipAsksForThatMoodAndAllReturnsToTheFeed() = withHome(home(mood = moods[1])) { r ->
-        r.settle()
-        r.click(r.textNodes("Chill").firstOrNull() ?: error("Chill chip"))
-        r.settle()
-        assertTrue("mood:Chill" in r.calls, "picking Chill: ${r.calls}")
-        r.click(r.textNodes("All").firstOrNull() ?: error("All chip"))
-        r.settle()
-        assertTrue("mood:All" in r.calls, "All clears the mood: ${r.calls}")
-    }
-
-    @Test fun theSpeedDialIsAShelfLikeTheOthersAndMoreOpensTheWholeGrid() = withHome(
-        home(pins = (1..10).map { ProviderHomeCard("Pin $it", "Artist", null, videoId = "pin-$it") }),
-        width = 1000) { r ->
+    @Test fun speedDialIsAThreeByThreeGridOf128DpTilesWithVerticalPageDots() = withHome(
+        home(pins = (1..12).map { ProviderHomeCard("Pin $it", "Artist", null, videoId = "pin-$it") }),
+        width = 1400,
+    ) { r ->
         r.settle()
         fun visible(): List<SemanticsNode> = r.nodes().filter {
             it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("tile:Pin ") == true
         }
-        val tiles = visible()
-        assertTrue(tiles.isNotEmpty(), "the speed dial's tiles are composed: ${r.scene.renderedText()}")
-        val rowTop = tiles.first().boundsInRoot.top
-        tiles.forEach { tile ->
-            assertTrue(abs(tile.boundsInRoot.top - rowTop) <= 1f, "one row: ${tile.boundsInRoot}")
-        }
-        // A tile at the row's edge is clipped by the viewport, so the widest visible tile carries the size check.
-        assertTrue(tiles.maxOf { it.boundsInRoot.width } in 156f..161f,
-            "160 dp tiles (owner, 22 November 2026): ${tiles.map { it.boundsInRoot }}")
-        val firstBefore = tiles.minOf { it.boundsInRoot.left }
-        val lastBefore = tiles.maxOf { it.config.getOrNull(SemanticsProperties.TestTag).orEmpty() }
-        assertTrue(r.described("Next page of Speed dial") != null, "the round arrows sit in the heading row")
-        r.click(r.described("Next page of Speed dial")!!)
+        val page1 = visible()
+        assertEquals(9, page1.size, "one 3x3 page shows 9 tiles")
+        assertTrue(page1.all { it.boundsInRoot.width in 127f..129f && it.boundsInRoot.height in 127f..129f },
+            "every speed-dial tile is 128x128 dp: ${page1.map { it.boundsInRoot }}")
+        assertTrue(r.tagged("speed_dot_column") != null, "vertical page dots sit beside the 3x3 grid")
+        r.click(r.described("Speed dial page 2") ?: error("page 2 dot"))
         r.settle()
-        val after = visible().map { it.config.getOrNull(SemanticsProperties.TestTag).orEmpty() }
-        assertTrue(after.any { it > lastBefore }, "paging brought later tiles in: $lastBefore -> $after")
-        assertTrue(visible().minOf { it.boundsInRoot.left } <= firstBefore, "the row moved")
-        assertTrue(r.tagged("speed_dot_row") == null, "no page dots any more")
-        r.click(r.described("More Speed dial")!!)
-        r.settle(50)
-        assertTrue(r.tagged("speed_dial_grid") != null, "More opens every speed-dial choice")
-        assertEquals(10, visible().size, "all ten at once")
+        val page2 = visible()
+        assertEquals(3, page2.size, "second page shows tiles 10..12")
+        assertTrue(page2.any { it.config.getOrNull(SemanticsProperties.TestTag) == "tile:Pin 10" })
     }
 
     @Test fun aTileDrawsItsNameAndArtistBelowTheArtworkAndEllipsisesTheName() = withHome(
@@ -195,7 +167,7 @@ class HomeLayoutTest {
         val artwork = r.tagged("tile_artwork:A very long song title that must be cut with an ellipsis because it will not fit")
             ?: error("the artwork exists")
         val name = r.textNodes("A very long song title that must be cut with an ellipsis because it will not fit")
-            .firstOrNull() ?: error("the name is drawn")
+            .lastOrNull() ?: error("the name is drawn")
         assertTrue(name.boundsInRoot.top >= artwork.boundsInRoot.bottom - 1f,
             "the name sits below the artwork: name ${name.boundsInRoot}, artwork ${artwork.boundsInRoot}")
         val artist = r.textNodes(song.subtitle).firstOrNull() ?: error("the artist is drawn")

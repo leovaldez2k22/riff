@@ -103,7 +103,7 @@ internal fun AccountButton(
     )
 }
 
-/** The account's round picture, or its initial on [color] when there is none. Shared by page title rows. */
+/** The account's round picture, or its initial on the warm avatar gradient when there is none. Shared by page title rows. */
 @Composable
 internal fun AccountPicture(
     account: AccountState,
@@ -112,10 +112,19 @@ internal fun AccountPicture(
     picture: androidx.compose.ui.graphics.ImageBitmap?,
     modifier: Modifier,
 ) {
-    Box(modifier.clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+    val bgModifier = if (account == AccountState.SignedOut) {
+        Modifier.background(color)
+    } else {
+        Modifier.background(
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(RiffRedesignColors.avatarStart, RiffRedesignColors.avatarEnd),
+            ),
+        )
+    }
+    Box(modifier.clip(CircleShape).then(bgModifier), contentAlignment = Alignment.Center) {
         if (account == AccountState.SignedOut) RiffIcon(RiffIcons.Account, tint = RiffColors.white)
         else if (picture != null) Image(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else RiffText(label.take(1).uppercase(), style = RiffText.subtitle, color = RiffColors.white)
+        else RiffText(label.take(1).uppercase(), style = RiffRedesignShell.avatarStyle, color = RiffColors.white, tracked = false)
     }
 }
 

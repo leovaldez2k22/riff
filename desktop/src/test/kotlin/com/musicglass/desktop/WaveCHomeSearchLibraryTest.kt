@@ -216,8 +216,8 @@ class WaveCHomeSearchLibraryTest {
             assertEquals("shown", shelf.config.getOrNull(SemanticsProperties.StateDescription))
         } finally { forgottenFirst.close() }
 
-        // A taller Mixes shelf above it pushes Forgotten favourites below the looked-at line of a shorter window.
-        val below = ImageComposeScene(1200, 600, Density(1f), ui) {
+        // A taller Mixes fan-card band (410 dp) above it pushes Forgotten favourites (~664 dp) below the 49 % line (392 dp) of an 800 dp window.
+        val below = ImageComposeScene(1200, 800, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
                     LocalArtworkRepository provides null) {

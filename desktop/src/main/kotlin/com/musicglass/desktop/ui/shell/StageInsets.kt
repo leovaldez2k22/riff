@@ -38,3 +38,9 @@ internal fun ProvideStageInsets(top: Dp, bottom: Dp, content: @Composable () -> 
  * under the floating player bar. The stage sets it for pages; [RiffLazyColumn] uses it once and clears it inside.
  */
 internal val LocalPageBottomClearance = compositionLocalOf { Dp(0f) }
+
+/** Initial pixel scroll offset for deterministic scroll-state renders (0 in normal app use). */
+internal val LocalRedesignScrollOffset = compositionLocalOf { 0 }
+
+/** Optional fixed hour (0..23) for deterministic Home greeting renders; null uses LocalTime.now().hour. */
+internal val LocalHomeGreetingHour = compositionLocalOf<Int?> { null }

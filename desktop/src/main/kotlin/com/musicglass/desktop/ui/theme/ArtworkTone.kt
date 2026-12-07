@@ -105,18 +105,22 @@ internal fun rememberArtworkTone(track: SongItem): State<Color> {
 /** The player's colour for the surfaces above it (the chip faces and the Play pill's text read it). */
 internal val LocalPageTint = androidx.compose.runtime.compositionLocalOf { RiffColors.ink }
 
-/** Returns the actual cover colour once cached, retaining the track's known colour during acquisition/failure. */
+/** Returns the actual cover colour once cached, reading synchronously from RAM cache when available. */
 @Composable internal fun rememberArtworkColour(track:SongItem):State<Color> {
     val repository=LocalArtworkRepository.current
-    return produceState(track.dominantColor,track.artworkKey,track.artworkUrl,track.dominantColor,repository) {
-        value=track.dominantColor
+    val initial=androidx.compose.runtime.remember(track.artworkKey,track.artworkUrl,track.dominantColor,repository) {
+        val key=track.artworkKey?:track.artworkUrl?.let{repository?.cachedKeyForUrl(it)?:repository?.knownKey(it)}
+        key?.let{repository?.metadata(it)?.dominant}?.let{Color(it or 0xFF000000.toInt())}?:track.dominantColor
+    }
+    return produceState(initial,track.artworkKey,track.artworkUrl,track.dominantColor,repository) {
+        value=initial
         if(repository!=null&&(track.artworkKey!=null||track.artworkUrl!=null))try {
             val colour=withContext(Dispatchers.IO) {
                 val key=repository.obtain(track.record()).artworkKey
-                key?.let{repository.metadata(it)?.dominant}?.let{Color(it)}
+                key?.let{repository.metadata(it)?.dominant}?.let{Color(it or 0xFF000000.toInt())}
             }
             colour?.let{value=it}
-        }catch(cancel:CancellationException){throw cancel}catch(_:Exception){value=track.dominantColor}
+        }catch(cancel:CancellationException){throw cancel}catch(_:Exception){value=initial}
     }
 }
 
