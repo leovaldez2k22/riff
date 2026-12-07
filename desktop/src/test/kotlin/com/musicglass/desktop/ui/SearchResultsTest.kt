@@ -96,14 +96,17 @@ class SearchResultsTest {
         assertEquals(listOf("play:Local fixture"), r.calls)
     }
 
-    @Test fun theHeaderUsesTheQuerysWording() = withResults { r ->
+    @Test fun theHeaderShowsSearchTitleAndTheQueryInTheField() = withResults { r ->
         r.settle()
-        assertTrue(r.text("Results for \"dua\"").isNotEmpty(), "the header: ${r.scene.renderedText()}")
+        assertTrue(r.text("Search").isNotEmpty(), "the header title: ${r.scene.renderedText()}")
+        val field = r.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "search_query_field" }
+            ?: error("missing search_query_field")
+        assertEquals("dua", field.config.getOrNull(SemanticsProperties.EditableText)?.text, "the query in the field")
     }
 
-    @Test fun theChipsComeFromTheProvidersKindsInOrder() = withResults { r ->
+    @Test fun thePillsShowAllLockedKindsInOrder() = withResults { r ->
         r.settle()
-        val order = listOf("All", "Songs", "Albums", "Artists", "Playlists")
+        val order = listOf("All", "Songs", "Videos", "Albums", "Artists", "Playlists", "Podcasts", "Lyrics in downloads")
         val positions = order.map { label ->
             label to (r.text(label).firstOrNull() ?: error("missing $label: ${r.scene.renderedText()}"))
         }
@@ -111,10 +114,8 @@ class SearchResultsTest {
             assertTrue(a.second.boundsInRoot.left < b.second.boundsInRoot.left,
                 "${a.first} before ${b.first}: ${a.second.boundsInRoot} / ${b.second.boundsInRoot}")
             assertTrue(abs(a.second.boundsInRoot.top - b.second.boundsInRoot.top) <= 1f,
-                "${a.first} and ${b.first} share the one chip row")
+                "${a.first} and ${b.first} share the one pill row")
         }
-        assertTrue(r.text("Videos").isEmpty(), "no Videos chip when the provider sent none")
-        assertTrue(r.text("Podcasts").isEmpty(), "no Podcasts chip when the provider sent none")
     }
 
     @Test fun allShowsTheTopCardSongsAndTheShelves() = withResults { r ->
@@ -122,10 +123,8 @@ class SearchResultsTest {
         assertTrue(r.text("Levitating").isNotEmpty(), "the top card's name")
         assertTrue(r.text("Songs").isNotEmpty(), "the Songs heading")
         assertTrue(r.text("Don't Start Now").isNotEmpty(), "a song row")
-        listOf("Albums", "Artists", "Playlists").forEach { shelf ->
-            assertTrue(r.text(shelf).isNotEmpty(), "the $shelf shelf: ${r.scene.renderedText()}")
-        }
-        // The top card's round Play dispatches the song.
+        assertTrue(r.text("Artists").isNotEmpty(), "the Artists shelf under the top split: ${r.scene.renderedText()}")
+        // The top card's Play button dispatches the song.
         val play = r.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
             .any { d -> d == "Play Levitating" } } ?: error("the top card's Play")
         r.click(play)
@@ -135,26 +134,27 @@ class SearchResultsTest {
 
     @Test fun aSingleFilterShowsOnlyThatKind() = withResults { r ->
         r.settle()
-        val albums = r.text("Albums").firstOrNull() ?: error("the Albums chip")
+        val albums = r.text("Albums").firstOrNull() ?: error("the Albums pill")
         r.click(albums)
         r.settle(24)
         assertTrue(r.text("Future Nostalgia").isNotEmpty(), "the album tile: ${r.scene.renderedText()}")
-        assertTrue(r.text("Levitating").isEmpty(), "the song rows are gone")
-        assertTrue(r.text("Don't Start Now").isEmpty(), "the other song is gone")
+        assertTrue(r.text("Levitating").isEmpty(), "the top card scrolled out of view")
     }
 
-    /** Owner, 21 November 2026 (Search markup): the songs' kind prefix goes, songs sit in two columns, and Lyrics is set apart. */
-    @Test fun songLinesDropTheKindAndSongsFillTwoColumns() = withResults { r ->
+    /** Redesign v2 (T3.3): song lines drop the kind prefix, Songs sit beside Best match, and Lyrics in downloads switches mode. */
+    @Test fun songLinesDropTheKindAndLyricsInDownloadsSwitchesMode() = withResults { r ->
         r.settle()
         assertEquals("Dua Lipa", searchSongLine("Song · Dua Lipa"))
         assertEquals("Ivy Hale", searchSongLine("Video • Ivy Hale"))
         assertEquals("Songbird Choir", searchSongLine("Songbird Choir"))
-        val columns = r.nodes().filter { it.config.getOrNull(SemanticsProperties.TestTag) == "song_column" }
-        assertEquals(2, columns.size, "two song columns")
-        val lyrics = r.text("Lyrics").single()
-        val playlists = r.text("Playlists").first { it.boundsInRoot.top < lyrics.boundsInRoot.bottom }
-        assertTrue(lyrics.boundsInRoot.left > playlists.boundsInRoot.right, "Lyrics follows the kinds")
+        val topNode = r.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == "search_top" }
+        val songsNode = r.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == "results_songs" }
+        assertTrue(songsNode.boundsInRoot.left > topNode.boundsInRoot.right,
+            "Songs sit beside the Best match card: ${topNode.boundsInRoot} vs ${songsNode.boundsInRoot}")
+        val lyrics = r.text("Lyrics in downloads").single()
+        val podcasts = r.text("Podcasts").first { it.boundsInRoot.top < lyrics.boundsInRoot.bottom }
+        assertTrue(lyrics.boundsInRoot.left > podcasts.boundsInRoot.right, "Lyrics in downloads follows the kinds")
         r.click(lyrics); r.settle()
-        assertTrue("SetSearchMode" in r.calls, "Lyrics switches the mode: ${r.calls}")
+        assertTrue("SetSearchMode" in r.calls, "Lyrics in downloads switches the mode: ${r.calls}")
     }
 }

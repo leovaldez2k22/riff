@@ -419,4 +419,70 @@ internal object RedesignFixtures {
             ),
         )
     }
+
+    /** Search results fixture snapshot matching `02-search-results.png`. */
+    fun searchResultsSnapshot(host: DesktopHost): HostSnapshot {
+        val repo = host.artworkRepository
+        val base = searchEmptySnapshot(host)
+        val (topUrl, _) = cover(repo, 20)
+        val top = ProviderHomeCard(
+            title = "Glass Harbour",
+            subtitle = "Song \u00b7 Nova Ferreira",
+            artworkUrl = topUrl,
+            videoId = "rd_res_top0",
+            kind = CatalogKind.Song,
+            artistId = "UC_rd_nova",
+            durationMs = 228_000L,
+            facts = CardFacts(count = "4.1M plays"),
+        )
+        val songSpecs = listOf(
+            Triple("Glass Harbour (Night Version)", "Nova Ferreira \u00b7 920K plays", 252_000L),
+            Triple("Glass Harbour (Acoustic)", "Nova Ferreira \u00b7 610K plays", 212_000L),
+            Triple("Harbour Lights", "The Quiet Hours \u00b7 1.9M plays", 245_000L),
+            Triple("Glass", "Kito Mae \u00b7 2.2M plays", 178_000L),
+            Triple("Harbour", "Low Orbit \u00b7 340K plays", 311_000L),
+            Triple("Glass Harbour (Live at Halle)", "Nova Ferreira \u00b7 180K plays", 266_000L),
+        )
+        val songCards = songSpecs.mapIndexed { index, (title, sub, dur) ->
+            val (url, _) = cover(repo, 150 + index)
+            ProviderHomeCard(
+                title = title,
+                subtitle = sub,
+                artworkUrl = url,
+                videoId = "rd_res_s%03d".format(index),
+                kind = CatalogKind.Song,
+                durationMs = dur,
+            )
+        }
+        val artistSpecs = listOf(
+            "Nova Ferreira" to "Artist \u00b7 2.4M subscribers",
+            "The Glass Room" to "Artist \u00b7 88K subscribers",
+            "Harbour" to "Artist \u00b7 41K subscribers",
+            "Glasshouse" to "Artist \u00b7 320K subscribers",
+            "Kito Mae" to "Artist \u00b7 1.1M subscribers",
+            "Low Orbit" to "Artist \u00b7 560K subscribers",
+            "Harbourside" to "Artist \u00b7 12K subscribers",
+            "Glassline" to "Artist \u00b7 9K subscribers",
+        )
+        val artistCards = artistSpecs.mapIndexed { index, (name, sub) ->
+            val (url, _) = cover(repo, 160 + index)
+            ProviderHomeCard(
+                title = name,
+                subtitle = sub,
+                artworkUrl = url,
+                browseId = "UC_rd_res_%03d".format(index),
+                kind = CatalogKind.Artist,
+            )
+        }
+        return base.copy(
+            navigationEntry = NavEntry(WorkspaceRoute.Search, RouteArgs(origin = RailSection.Search), "nav-search-results"),
+            navigationKeys = setOf("nav-search-results"),
+            searchQuery = "glass harbour",
+            searchUpdating = false,
+            searchTopResult = top,
+            searchCards = listOf(top) + songCards + artistCards,
+            searchResults = songCards.map { it.song() },
+            suggestions = SearchSuggestions(),
+        )
+    }
 }

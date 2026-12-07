@@ -131,10 +131,11 @@ internal object RedesignGallery {
             renderState("01-home-scroll", homeTop, scrollOffsetPx = 770, includeResponsive = false)
             renderState("01-home-mood", RedesignFixtures.homeMoodSnapshot(host))
 
-            // Track 3 (T3.1–T3.2): Search landing and typing states.
+            // Track 3 (T3.1–T3.3): Search landing, typing, and results states.
             val searchEmpty = RedesignFixtures.searchEmptySnapshot(host)
             renderState("02-search-empty", searchEmpty)
             renderState("02-search-typing", RedesignFixtures.searchTypingSnapshot(host), includeResponsive = false)
+            renderState("02-search-results", RedesignFixtures.searchResultsSnapshot(host))
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

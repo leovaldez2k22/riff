@@ -27,7 +27,7 @@ class LyricsSearchUiTest {
             val annotated=lyricsSearchExcerpt(state.lyricHits.single());assertEquals(1,annotated.spanStyles.size)
             click(state.lyricHits.single().track.title);click(state.lyricHits.single().track.title);frames();assertEquals(DesktopCommand.PlayTrack(state.lyricHits.single().track),actions.last())
             click("All");frames();assertEquals(DesktopCommand.SetSearchMode(SearchMode.Catalog),actions.last())
-            click("Lyrics");frames();assertEquals(DesktopCommand.SetSearchMode(SearchMode.Lyrics),actions.last())
+            click("Lyrics in downloads");frames();assertEquals(DesktopCommand.SetSearchMode(SearchMode.Lyrics),actions.last())
         }finally{scene.close()}
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }

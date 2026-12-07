@@ -267,12 +267,12 @@ class WaveCHomeSearchLibraryTest {
     } }
 
     @Test fun aPillFindsItsShelfHeadingInTheAllPage() {
-        val blocks = listOf("Albums", "Artists", "Playlists")
-        assertEquals(2, searchShelfItemIndex(top = true, alsoCalled = false, songs = true, blocks = blocks, target = "Songs"))
-        assertEquals(4, searchShelfItemIndex(top = true, alsoCalled = false, songs = true, blocks = blocks, target = "Albums"))
-        assertEquals(5, searchShelfItemIndex(top = true, alsoCalled = false, songs = true, blocks = blocks, target = "Artists"))
-        assertEquals(6, searchShelfItemIndex(top = true, alsoCalled = false, songs = true, blocks = blocks, target = "Playlists"))
-        assertEquals(5, searchShelfItemIndex(top = true, alsoCalled = true, songs = true, blocks = blocks, target = "Albums"))
+        val blocks = listOf("Artists", "Albums", "Playlists")
+        assertEquals(1, searchShelfItemIndex(top = true, alsoCalled = false, songs = true, blocks = blocks, target = "Songs"))
+        assertEquals(2, searchShelfItemIndex(top = true, alsoCalled = false, songs = true, blocks = blocks, target = "Artists"))
+        assertEquals(3, searchShelfItemIndex(top = true, alsoCalled = false, songs = true, blocks = blocks, target = "Albums"))
+        assertEquals(4, searchShelfItemIndex(top = true, alsoCalled = false, songs = true, blocks = blocks, target = "Playlists"))
+        assertEquals(3, searchShelfItemIndex(top = true, alsoCalled = true, songs = true, blocks = blocks, target = "Albums"))
         assertEquals(3, searchShelfItemIndex(top = false, alsoCalled = false, songs = true, blocks = blocks, target = "Albums"))
         assertNull(searchShelfItemIndex(top = true, alsoCalled = false, songs = true, blocks = blocks, target = "Videos"),
             "a kind with no All shelf falls back to narrowing the page")
@@ -281,7 +281,7 @@ class WaveCHomeSearchLibraryTest {
             ProviderHomeCard("Night Visions", "Imagine Dragons", null, browseId = "MPREb_nv", kind = CatalogKind.Album),
             ProviderHomeCard("Imagine Dragons", "Artist", null, browseId = "UC_art", kind = CatalogKind.Artist),
             ProviderHomeCard("Smoke", "Imagine Dragons", null, browseId = "VL_smoke", kind = CatalogKind.Playlist))
-        assertEquals(listOf("Albums", "Artists", "Playlists"), searchShelfBlocks(cards, top = null).map { it.label })
+        assertEquals(listOf("Artists", "Albums", "Playlists"), searchShelfBlocks(cards, top = null).map { it.label })
     }
 
     @Test fun theBestMatchCallsOutSameNameVersions() {

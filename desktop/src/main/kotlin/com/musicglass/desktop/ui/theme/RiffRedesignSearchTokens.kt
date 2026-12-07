@@ -143,6 +143,12 @@ internal object RiffRedesignSearch {
     val resultsVideoWidth = 330.dp
     val resultsVideoHeight = 186.dp
     const val resultsSongsMax = 6
+    const val bestWidthFraction = 0.46f
+    val resultsSongMoreSize = 22.dp
+    val resultsSongMoreIcon = 22.dp
+    val resultsSongTimePadEnd = 8.dp
+    val resultsSongGap = 12.dp
+    val resultsGridGap = 16.dp
 
     /** 02-search.html .charts: 3 cols, gap 40, row 64, rank 26, move 30, cover 48 (corner 8 / round), cty pill 34. */
     const val chartsColumns = 3
