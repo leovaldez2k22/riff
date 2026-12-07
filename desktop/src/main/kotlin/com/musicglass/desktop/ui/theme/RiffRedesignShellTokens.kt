@@ -26,12 +26,14 @@ internal object RiffRedesignShell {
     val railPadding = 4.dp
     val railTabGap = 2.dp
     val railLift = 42.dp
-
-    /** shell.css .tab: height 68, corners 34, icon 24 over 11px label with 4px gap, 78% white at rest. */
     val railTabHeight = 68.dp
     val railTabCorner = 34.dp
     val railTabIcon = 24.dp
     val railTabIconGap = 4.dp
+    /** Total fixed rail height for 4 tabs: 4 + 4*68 + 3*2 + 4 = 286 dp. */
+    val railHeight = railPadding * 2 + railTabHeight * 4 + railTabGap * 3
+    const val railZIndex = 5f
+    const val playerBarZIndex = 6f
     const val railTabInactiveAlpha = 0.78f
     /** shell.css .tab.on: active lens white 14% fill with 1px top highlight white 18%. */
     const val railTabActiveFillAlpha = 0.14f

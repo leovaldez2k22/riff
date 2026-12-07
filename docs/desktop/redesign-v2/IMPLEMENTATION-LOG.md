@@ -25,8 +25,8 @@ Rendered today's Home (`01-home-top.png`, `01-home-top@1280.png`, `01-home-top@8
 | T0.3 | Codebase inventory (19 sections) | Done | `a76c9a58` | 2026-12-07 |
 | T1.1 | Font (SF Pro Display) | Done | `f3b4b6d2` | 2026-12-07 |
 | T1.2 | Tokens and helpers (`mockSp`, colours, `RiffRedesignShell`) | Done | `381ae2c1` | 2026-12-07 |
-| T1.3 | Routes and navigation (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`, origin, G7) | Done | *(this commit)* | 2026-12-07 |
-| T1.4 | The rail and the Search button | In progress | — | 2026-12-07 |
+| T1.3 | Routes and navigation (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`, origin, G7) | Done | `13ec6836` | 2026-12-07 |
+| T1.4 | The rail and the Search button | Done | *(this commit)* | 2026-12-07 |
 | T1.5 | The title bar (G2) | Not started | — | — |
 | T1.6 | Page frame, grounds, and fades | Not started | — | — |
 | T1.7 | Building blocks and `00-kit.png` | Not started | — | — |
@@ -85,6 +85,9 @@ Rendered today's Home (`01-home-top.png`, `01-home-top@1280.png`, `01-home-top@8
 |---|---|---|---|
 | `RenderingContractTest.bundledFontRemainsIdentical` | Hashed `Satoshi-Variable.ttf` or `inter_variable.ttf` against bundled copy. | Hashes all three `sf_pro_display_{regular,medium,bold}.otf` files from `app/src/main/res/font/` against bundled `/fonts/` copies and asserts neither `satoshi_variable.ttf` nor `inter_variable.ttf` is bundled. | T1.1 switched desktop typography to SF Pro Display per §5.2. |
 | `WaveBSharedGroundworkTest.bothTypographyAccessorsShareOneSfProDisplayFamily` | Asserted `assertEquals(RiffUsesSatoshi, InterDisplayFamily === InterFamily)`. | Asserts both `InterDisplayFamily` and `InterFamily` resolve to the single `SfProDisplayFamily` instance (`===`). | T1.1 removed `RiffUsesSatoshi` / Inter fallback; keeps BOOT-10 single-family intent. |
+| `SidebarTest` | Tested wide `NavigationSidebar` rail collapse, playlist list, Import/Blend buttons, and 5-tab top-level list. | Tests `RiffRailAndSearch`: 4 destinations (`Home`, `Podcasts`, `Radio`, `Library`), independent `Search` round glass button, tab selection & active semantics, origin-backed highlighting for inner routes, and neutral highlight on Settings/Encore. | T1.4 replaced `NavigationSidebar` with the floating glass `RiffRail` + `RiffSearchButton` (G6 removed sidebar playlists; G8 moved New playlist/Import/Blend into Library; Search moved to round button; Settings moved to page avatar; collapse/divider retired). |
+| `SidebarDockTest` | Tested `NavigationSidebar` dock width and collapsed rail geometry. | Asserts exact 1920 × 1080 floating bounds (`RiffRail`: 76×288 dp at x=24, y=346; `RiffSearchButton`: 76×76 dp at x=24, y=658, 24 dp gap) and compact 8 dp gap when viewport height < 640 dp. | T1.4 replaced the docked sidebar with the vertically centred floating rail + Search button (`shell.css`). |
+| `SidebarScrollTest` | Tested `NavigationSidebar` scroll behaviour with many playlists. | Asserts `RiffRailAndSearch` stays fixed in place across destination changes without scrolling or clipping. | T1.4 removed the playlist list from the sidebar (G6) and fixed the 4-destination rail height at 288 dp. |
 
 ---
 
