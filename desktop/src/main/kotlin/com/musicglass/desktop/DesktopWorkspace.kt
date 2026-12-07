@@ -505,6 +505,7 @@ internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.History,
     WorkspaceRoute.AlbumDetail,
     WorkspaceRoute.PlaylistDetail,
+    WorkspaceRoute.ArtistDetail,
     WorkspaceRoute.SeeAll,
     WorkspaceRoute.Browse,
 )

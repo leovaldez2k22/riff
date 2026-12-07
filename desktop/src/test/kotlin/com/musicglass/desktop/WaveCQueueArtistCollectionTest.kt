@@ -190,7 +190,7 @@ class WaveCQueueArtistCollectionTest {
             val rig = Rig(scene); rig.settle(30)
             assertTrue(rig.text("Most played").isNotEmpty(), "the first song carries the badge")
             assertTrue(rig.tagged("artist_song_0").isNotEmpty())
-            assertTrue(rig.tagged("artist_song_9").isNotEmpty())
+            assertTrue(rig.tagged("artist_song_4").isNotEmpty())
             assertTrue(rig.scene.renderedText().contains("Song 0"))
         } finally { scene.close() }
     }

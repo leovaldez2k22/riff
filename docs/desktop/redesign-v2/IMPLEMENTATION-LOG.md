@@ -51,8 +51,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T5.1 | Album (`06-album-*`) | Done | `227279b1` | 2026-12-08 |
 | T5.2 | Playlist (`07-playlist-*`) | Done | `2b534cf7` | 2026-12-08 |
 | T5.3 | See all (`18-see-all-*`) | Done | `ef0181c9` | 2026-12-08 |
-| T5.4 | Mood and genre (`17-mood-*`) | Done | *(this commit)* | 2026-12-08 |
-| T6.1 | Artist (`08-artist-*`) | Not started | — | — |
+| T5.4 | Mood and genre (`17-mood-*`) | Done | `577cb285` | 2026-12-08 |
+| T6.1 | Artist (`08-artist-*`) | Done | *(this commit)* | 2026-12-08 |
 | T7.1 | Podcasts (`03-podcasts-*`) | Not started | — | — |
 | T7.2 | Radio (`04-radio-*`) | Not started | — | — |
 | T8.1 | Full player: player & menu (`10-player-player`, `10-player-menu`) | Not started | — | — |
@@ -126,6 +126,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | `SidebarDockTest.onlyCoverPagesRunUnderTheDock` | Expected `FULL_BLEED_ROUTES` to contain `AlbumDetail`, `PlaylistDetail`, `ArtistDetail`, `VideoPlayer`. | Includes `WorkspaceRoute.Downloads` in `FULL_BLEED_ROUTES`. | T4.3 rebuilt Downloads as a full-bleed split cover page (`13-downloads.html`) whose 3×3 mosaic runs edge-to-edge under the floating rail. |
 | `DownloadsPageTest` | Tested November 2026 Downloads layout: single-column header line `"4 songs · … · /tmp/downloads"`, `All / Ready offline / Downloading N` chips, search behind an icon, and `"No downloads yet"`. | Tests locked Redesign v2 Downloads (`13-downloads.html`): left teal cover pane with folder & Shuffle/Play/Change folder, collapsible `Arriving` glass card above ready songs with `Pause all` and per-row status/actions, `Songs / Albums / Playlists / Episodes` kind pills, visible `"Search downloads"` filtering, Ready offline mint tick, Song menu `Remove download`, Undo toast, and `"Nothing downloaded yet"` empty state. | T4.3 replaced the November 2026 Downloads layout per owner lock ("disregard earlier prompt, dont have to keep the current layout", `LOCKED.md` "Downloads") while preserving every functional intent. |
 | `CollectionPageTest`, `WaveCQueueArtistCollectionTest` | Asserted November 2026 9:7 cover/list split (`1440 * 9/16`), one-line description above Play on cover, icon-hidden search field, and `"Rename"` in More menu. | Tests locked Redesign v2 Album/Playlist (`06-album.html`, `07-playlist.html`): 900 dp sticky left cover split at 1920 (proportional at 1440, stacked below 1100), over-cover title/details/Shuffle-Play-Save, right-side description + Download all songs + always-visible search field + Sort chip, `"Rename playlist"` / `"Delete playlist"` on editable playlists only, album track numbers, and play counts (`collection_plays:<id>`). | T5.1/T5.2 rebuilt `CollectionPage` to `LOCKED.md` "Album" and "Playlist" while preserving every functional intent (`CollectionSaveHostTest`, `RemovePlaylistSongTest`, `SelectionUiTest`). |
+| `ArtistPageTest`, `WaveCQueueArtistCollectionTest.topSongsShowTheMostPlayedBadgeAndOnlyTheFirstFiveBars` | Asserted November 2026 half-height hero (`400 dp` at 800 high), `"ARTIST"` eyebrow with round portrait, 2-column 10-song Top songs (`artist_song_9`), and separate `Albums` row below Top songs. | Asserts locked Redesign v2 Artist (`08-artist.html`, `LOCKED.md` "Artist page"): 450 dp full-width hero with name & audience, `Play / Shuffle / Radio` button order, 5 cover-coloured play-bar Top songs (`artist_song_0`..`artist_song_4`) with `"Most played"` badge beside the interactive 3D vinyl Records shelf (`record_card:<title>`, Albums/Singles & EPs toggle, flip-over song panel), and round `Fans also like` tiles. | T6.1 rebuilt `ArtistPage` to `LOCKED.md` "Artist page" while preserving every functional intent. |
 
 ---
 
