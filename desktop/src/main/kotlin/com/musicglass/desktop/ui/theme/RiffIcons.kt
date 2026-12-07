@@ -70,6 +70,8 @@ internal object RiffIcons {
     /** The Songs table's sort direction markers (Material rounded arrow_drop_up/down). */
     val ArrowUp:ImageVector by lazy { icon("ArrowUp","M7 14l5-5 5 5z") }
     val ArrowDown:ImageVector by lazy { icon("ArrowDown","M7 10l5 5 5-5z") }
+    val TriangleUp:ImageVector by lazy { icon("TriangleUp","M5 1l4 6H1z",10f) }
+    val TriangleDown:ImageVector by lazy { icon("TriangleDown","M5 9 1 3h8z",10f) }
     /** Recovery R3.8: the lyrics panel's tools (timing, romanisation, translation, sharing). */
     val Timer:ImageVector by lazy { icon("Timer","M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z") }
     val Romanize:ImageVector by lazy { icon("Romanize","M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z") }

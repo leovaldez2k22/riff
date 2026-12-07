@@ -41,8 +41,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T2.1 | Home (`01-home-top`, `01-home-scroll`, `01-home-mood`) | Done | `1cd72d75` | 2026-12-07 |
 | T3.1 | Search, before typing (`02-search-empty`) | Done | `35869117` | 2026-12-07 |
 | T3.2 | Search, typing (`02-search-typing`) | Done | `90a331ec` | 2026-12-07 |
-| T3.3 | Search, results (`02-search-results`) | Done | *(this commit)* | 2026-12-07 |
-| T3.4 | Charts shelf on Search (`02-search-charts`) | Not started | — | — |
+| T3.3 | Search, results (`02-search-results`) | Done | `fe28e4f1` | 2026-12-07 |
+| T3.4 | Charts shelf on Search (`02-search-charts`) | Done | *(this commit)* | 2026-12-07 |
 | T3.5 | Charts page (`11-charts-top`, `11-charts-scroll`, `11-charts-country`) | Not started | — | — |
 | T4.1 | Library (`05-library-*`) | Not started | — | — |
 | T4.2 | On this PC (`14-this-pc-*`) | Not started | — | — |
@@ -83,6 +83,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | Page | Element | Why | What would make it possible |
 |---|---|---|---|
 | Search (before typing) | Tilted album cover on live `Moods & genres` tiles | YouTube Music's `FEmusic_moods_and_genres` `musicNavigationButtonRenderer` sends only a category name, browse endpoint, and `leftStripeColor`, with no cover URL. The tilted cover renders whenever an artwork URL is supplied and is hidden cleanly when none exists (no fake art). | A second per-tile browse lookup or a provider endpoint returning mood thumbnails. |
+| Search Charts shelf & Charts page | Week-on-week rank move, `"4th week at number one"`, and `"updated Thursday 3 December"` | YouTube Music's `FEmusic_charts` public browse response omits rank-delta counts, consecutive-weeks-at-#1 counters, and update-date stamps on most responses. Per §8, the movement column, #1 streak label, and updated subtitle are shown only when the provider actually returns them and hidden otherwise. | A provider endpoint returning rank history / chart metadata, or local week-over-week snapshots of `FEmusic_charts`. |
 
 ---
 

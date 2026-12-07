@@ -376,6 +376,7 @@ internal object RedesignFixtures {
                 kind = CatalogKind.Album,
             )
         }
+        val charts = chartsFixtureData(repo)
         return base.copy(
             currentRoute = WorkspaceRoute.Search,
             navigationEntry = NavEntry(WorkspaceRoute.Search, RouteArgs(origin = RailSection.Search), "nav-search-empty"),
@@ -385,6 +386,130 @@ internal object RedesignFixtures {
             recentSearches = mapOf(owner to recentQueries),
             exploreMoods = moods,
             exploreNewReleases = releases,
+            chartsCountry = "IN",
+            chartsData = charts,
+        )
+    }
+
+    /** Full Charts fixture matching both `02-search-charts.png` and `11-charts-{top,scroll,country}.png`. */
+    fun chartsFixtureData(repo: ArtworkRepository?): ChartsData {
+        data class SongSpec(val title: String, val artist: String, val plays: String, val move: ChartMove, val seed: Int, val note: String? = null)
+        val topSongSpecs = listOf(
+            SongSpec("Lantern Season", "Mina Sol", "62M plays", ChartMove.Same, 210, "4th week at number one"),
+            SongSpec("Run the Static", "Kito Mae", "48M plays", ChartMove.Up(2), 211),
+            SongSpec("Fever Garden", "Rue Akari", "41M plays", ChartMove.Same, 212),
+            SongSpec("Undertow", "Low Orbit", "38M plays", ChartMove.New, 213),
+            SongSpec("Paper Lanterns", "Ines Arca", "35M plays", ChartMove.Down(2), 214),
+            SongSpec("Velvet Engine", "Dax Okoro", "31M plays", ChartMove.Up(1), 215),
+            SongSpec("Glass Harbour", "Nova Ferreira", "29M plays", ChartMove.Up(4), 216),
+            SongSpec("Second Sun", "Teo Varga", "27M plays", ChartMove.Down(1), 217),
+            SongSpec("Apricot", "Lune Park", "24M plays", ChartMove.Same, 218),
+            SongSpec("Moth & Mooring", "Isla Varga", "22M plays", ChartMove.Up(7), 219),
+            SongSpec("Silver Mouth", "Nova Ferreira", "21M plays", ChartMove.New, 220),
+            SongSpec("Copper Rain", "Rue Akari", "19M plays", ChartMove.Down(4), 221),
+            SongSpec("Signal Fires", "The Quiet Ports", "18M plays", ChartMove.Up(2), 222),
+            SongSpec("Glow Worms", "Mina Sol", "17M plays", ChartMove.Down(3), 223),
+            SongSpec("Overpass", "Teo Varga", "16M plays", ChartMove.Same, 224),
+        )
+        val topSongs = topSongSpecs.mapIndexed { idx, spec ->
+            val (url, _) = cover(repo, spec.seed)
+            ChartEntry(
+                rank = idx + 1,
+                card = ProviderHomeCard(
+                    title = spec.title,
+                    subtitle = spec.artist,
+                    artworkUrl = url,
+                    videoId = "rd_cht_s%03d".format(idx),
+                    kind = CatalogKind.Song,
+                    facts = CardFacts(count = spec.plays),
+                ),
+                move = spec.move,
+                statText = spec.plays,
+                numberOneLine = spec.note,
+            )
+        }
+        val videoSpecs = listOf(
+            Triple("Run the Static (Official Video)", "Kito Mae \u00b7 120M views", 221_000L),
+            Triple("Lantern Season (Live)", "Mina Sol \u00b7 96M views", 252_000L),
+            Triple("Fever Garden", "Rue Akari \u00b7 81M views", 185_000L),
+            Triple("Velvet Engine", "Dax Okoro \u00b7 64M views", 238_000L),
+            Triple("Undertow (Visualiser)", "Low Orbit \u00b7 52M views", 169_000L),
+            Triple("Paper Lanterns", "Ines Arca \u00b7 47M views", 210_000L),
+        )
+        val topVideos = videoSpecs.mapIndexed { idx, (title, sub, dur) ->
+            val (url, _) = cover(repo, 240 + idx)
+            ChartEntry(
+                rank = idx + 1,
+                card = ProviderHomeCard(
+                    title = title,
+                    subtitle = sub,
+                    artworkUrl = url,
+                    videoId = "rd_cht_v%03d".format(idx),
+                    kind = CatalogKind.Live,
+                    musicVideo = true,
+                    durationMs = dur,
+                ),
+            )
+        }
+        val artistSpecs = listOf(
+            Triple("Mina Sol", "12.4M listeners", ChartMove.Up(1)),
+            Triple("Kito Mae", "9.8M listeners", ChartMove.Same),
+            Triple("Rue Akari", "8.1M listeners", ChartMove.New),
+            Triple("Nova Ferreira", "7.3M listeners", ChartMove.Up(3)),
+            Triple("Dax Okoro", "6.9M listeners", ChartMove.Down(1)),
+            Triple("Teo Varga", "5.2M listeners", ChartMove.Same),
+            Triple("Ines Arca", "4.8M listeners", ChartMove.Down(2)),
+            Triple("Low Orbit", "4.1M listeners", ChartMove.Up(5)),
+        )
+        val topArtists = artistSpecs.mapIndexed { idx, (name, sub, move) ->
+            val (url, _) = cover(repo, 260 + idx)
+            ChartEntry(
+                rank = idx + 1,
+                card = ProviderHomeCard(
+                    title = name,
+                    subtitle = sub,
+                    artworkUrl = url,
+                    browseId = "UC_rd_cht_%03d".format(idx),
+                    kind = CatalogKind.Artist,
+                ),
+                move = move,
+                statText = sub,
+            )
+        }
+        val trendSpecs = listOf(
+            SongSpec("Harbour Lights Out", "Kestrel Bay", "2.1M plays", ChartMove.New, 280),
+            SongSpec("Low Tide Letters", "Wren Halloway", "1.8M plays", ChartMove.Up(9), 281),
+            SongSpec("Neon Transit", "Corner Caf\u00e9", "1.5M plays", ChartMove.Up(12), 282),
+            SongSpec("Breakwater Hymn", "Nova Ferreira", "1.2M plays", ChartMove.Up(4), 283),
+            SongSpec("Ivory Hours", "Lune Park", "1.1M plays", ChartMove.New, 284),
+            SongSpec("Signal Fires", "The Quiet Ports", "980K plays", ChartMove.Up(6), 285),
+        )
+        val trending = trendSpecs.mapIndexed { idx, spec ->
+            val (url, _) = cover(repo, spec.seed)
+            ChartEntry(
+                rank = idx + 1,
+                card = ProviderHomeCard(
+                    title = spec.title,
+                    subtitle = spec.artist,
+                    artworkUrl = url,
+                    videoId = "rd_cht_t%03d".format(idx),
+                    kind = CatalogKind.Song,
+                    facts = CardFacts(count = spec.plays),
+                ),
+                move = spec.move,
+                statText = spec.plays,
+            )
+        }
+        return ChartsData(
+            countryCode = "IN",
+            countryName = "India",
+            updatedSubtitle = "This week \u00b7 updated Thursday 3 December",
+            topSongs = topSongs,
+            topVideos = topVideos,
+            topArtists = topArtists,
+            trending = trending,
+            countries = DEFAULT_CHART_COUNTRIES,
+            loading = false,
         )
     }
 

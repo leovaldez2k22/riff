@@ -594,6 +594,17 @@ private fun SearchLanding(
                     }
                 }
             }
+
+            if (!state.charts.isEmpty) {
+                item(key = "search-landing-charts") {
+                    Spacer(Modifier.height(RiffRedesignShell.shelfGap))
+                    SearchChartsShelf(
+                        charts = state.charts,
+                        owner = owner,
+                        dispatch = dispatch,
+                    )
+                }
+            }
         }
 
         if (typingOverlayOpen) {
@@ -1129,6 +1140,222 @@ private fun SearchMoodTile(
                     end = RiffRedesignSearch.moodTitleEndPad,
                 ),
         )
+    }
+}
+
+/**
+ * Redesign v2 T3.4: Charts shelf on Search (`02-search-charts.png`):
+ * Heading with country pill + See all ›, then 3 columns side by side (Top songs, Trending, Top artists round).
+ * Movement column is shown ONLY when the provider supplies movement (§8).
+ */
+@Composable
+private fun SearchChartsShelf(
+    charts: ChartsData,
+    owner: String,
+    dispatch: HostCommandSink,
+) {
+    val countryShape = RoundedCornerShape(RiffRedesignSearch.chartsCountryCorner)
+    Column(Modifier.fillMaxWidth().testTag("search_charts_shelf")) {
+        ShelfHeading(
+            title = "Charts",
+            trailing = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.chartsCountryGap),
+                ) {
+                    Row(
+                        Modifier
+                            .height(RiffRedesignSearch.chartsCountryHeight)
+                            .clip(countryShape)
+                            .background(RiffPageColour.button)
+                            .border(
+                                RiffRedesignShell.hairline,
+                                RiffColors.white.copy(alpha = RiffRedesignSearch.chartsCountryRimAlpha),
+                                countryShape,
+                            )
+                            .riffClickable(
+                                focusShape = countryShape,
+                                role = Role.Button,
+                                label = "Charts country: ${charts.countryName}",
+                            ) {
+                                dispatch(DesktopCommand.OpenCharts(charts.countryCode))
+                            }
+                            .padding(
+                                start = RiffRedesignSearch.chartsCountryStartPad,
+                                end = RiffRedesignSearch.chartsCountryEndPad,
+                            )
+                            .testTag("search_charts_country"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.chartsCountryIconGap),
+                    ) {
+                        RiffText(
+                            text = charts.countryName,
+                            style = RiffRedesignSearch.chartsCountryStyle,
+                            color = RiffColors.white,
+                            tracked = false,
+                        )
+                        RiffIcon(
+                            icon = RiffIcons.ChevronDown,
+                            tint = RiffColors.white,
+                            modifier = Modifier.size(RiffRedesignSearch.chartsCountryIcon),
+                        )
+                    }
+                    SearchSeeAllChevron(
+                        sectionLabel = "Charts",
+                        onClick = { dispatch(DesktopCommand.OpenCharts(charts.countryCode)) },
+                    )
+                }
+            },
+        )
+        val columns = buildList {
+            if (charts.topSongs.isNotEmpty()) add(Triple("Top songs", "this week", charts.topSongs.take(RiffRedesignSearch.chartsShelfRows)) to false)
+            if (charts.trending.isNotEmpty()) add(Triple("Trending", "rising fastest", charts.trending.take(RiffRedesignSearch.chartsShelfRows)) to false)
+            if (charts.topArtists.isNotEmpty()) add(Triple("Top artists", "by listeners", charts.topArtists.take(RiffRedesignSearch.chartsShelfRows)) to true)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stacked = maxWidth < RiffRedesignSearch.splitStackBreakpoint
+            if (stacked) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffRedesignShell.shelfGap)) {
+                    columns.forEach { (triple, artist) ->
+                        SearchChartColumn(triple.first, triple.second, triple.third, artist, owner, dispatch, Modifier.fillMaxWidth())
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.chartsColumnGap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    columns.forEach { (triple, artist) ->
+                        SearchChartColumn(
+                            title = triple.first,
+                            subtitle = triple.second,
+                            entries = triple.third,
+                            roundCover = artist,
+                            owner = owner,
+                            dispatch = dispatch,
+                            modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchChartColumn(
+    title: String,
+    subtitle: String,
+    entries: List<ChartEntry>,
+    roundCover: Boolean,
+    owner: String,
+    dispatch: HostCommandSink,
+    modifier: Modifier,
+) {
+    val showMovement = remember(entries) { entries.any { it.move != null } }
+    Column(modifier) {
+        Row(
+            Modifier.padding(bottom = RiffRedesignSearch.chartsHeadingBottom),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.chartsHeadingGap),
+        ) {
+            RiffText(title, style = RiffRedesignSearch.chartsColTitleStyle, color = RiffColors.white, tracked = false)
+            RiffText(subtitle, style = RiffRedesignSearch.chartsColSubStyle, color = RiffColors.muted, tracked = false)
+        }
+        entries.forEach { entry ->
+            val coverShape = if (roundCover) CircleShape else RoundedCornerShape(RiffRedesignSearch.chartsCoverCorner)
+            val rowShape = RoundedCornerShape(RiffRedesignShell.songRowCorner)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(RiffRedesignSearch.chartsRowHeight)
+                    .clip(rowShape)
+                    .riffClickable(focusShape = rowShape, role = Role.Button, label = entry.card.title) {
+                        openSearchCard(entry.card, dispatch, owner)
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.chartsRowGap),
+            ) {
+                RiffText(
+                    text = entry.rank.toString(),
+                    style = RiffRedesignSearch.chartsRankStyle,
+                    color = RiffColors.white,
+                    tracked = false,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    modifier = Modifier.width(RiffRedesignSearch.chartsRankWidth),
+                )
+                if (showMovement) {
+                    Box(Modifier.width(RiffRedesignSearch.chartsMoveWidth), contentAlignment = Alignment.Center) {
+                        entry.move?.let { ChartMoveIndicator(it) }
+                    }
+                }
+                Box(
+                    Modifier
+                        .size(RiffRedesignSearch.chartsCoverSize)
+                        .clip(coverShape)
+                        .background(RiffPageColour.slot),
+                ) {
+                    Box(Modifier.fillMaxSize().trackArtwork(entry.card.song(owner), requestPixels = 128))
+                }
+                Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                    RiffText(entry.card.title, style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
+                    val line = entry.card.subtitle.ifBlank { entry.statText.orEmpty() }
+                    if (line.isNotBlank()) {
+                        RiffText(line, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Shared week-on-week rank change badge used by Search Charts shelf (T3.4) and Charts page (T3.5). */
+@Composable
+internal fun ChartMoveIndicator(move: ChartMove, modifier: Modifier = Modifier) {
+    val accent = LocalAccent.current
+    when (move) {
+        is ChartMove.Up -> Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.chartsMoveGap),
+        ) {
+            RiffIcon(
+                icon = RiffIcons.TriangleUp,
+                tint = RiffRedesignColors.mint,
+                modifier = Modifier.size(RiffRedesignSearch.chartsMoveTriSize),
+            )
+            RiffText(move.places.toString(), style = RiffRedesignSearch.chartsMoveStyle, color = RiffRedesignColors.mint, tracked = false)
+        }
+        is ChartMove.Down -> Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignSearch.chartsMoveGap),
+        ) {
+            RiffIcon(
+                icon = RiffIcons.TriangleDown,
+                tint = RiffRedesignColors.coral,
+                modifier = Modifier.size(RiffRedesignSearch.chartsMoveTriSize),
+            )
+            RiffText(move.places.toString(), style = RiffRedesignSearch.chartsMoveStyle, color = RiffRedesignColors.coral, tracked = false)
+        }
+        ChartMove.Same -> RiffText(
+            text = "\u2013",
+            style = RiffRedesignSearch.chartsMoveStyle,
+            color = RiffColors.muted.copy(alpha = RiffRedesignSearch.chartsSameAlpha),
+            tracked = false,
+            modifier = modifier,
+        )
+        ChartMove.New -> Box(
+            modifier = modifier
+                .wrapContentWidth(unbounded = true)
+                .clip(RoundedCornerShape(RiffRedesignSearch.chartsNewCorner))
+                .background(accent)
+                .padding(horizontal = RiffRedesignSearch.chartsNewPadX, vertical = RiffRedesignSearch.chartsNewPadY),
+            contentAlignment = Alignment.Center,
+        ) {
+            RiffText("NEW", style = RiffRedesignSearch.chartsNewStyle, color = RiffColors.ink, tracked = false, maxLines = 1)
+        }
     }
 }
 
