@@ -433,7 +433,6 @@ Each track ends with `python scripts/quality/verify.py --lane desktop`.
 - In `desktop/build.gradle.kts`, `copyRiffFont` copies the three `sf_pro_display_*.otf` files from `app/src/main/res/font/` into `generated/riffResources/fonts`. It no longer copies Satoshi or Inter.
 - `RiffTypography.kt` registers the one family (`InterDisplayFamily` and `InterFamily` both resolve to it; you may rename them, updating every reader).
 - Update `RenderingContractTest.bundledFontRemainsIdentical` to hash the three SF Pro files against their bundled copies, and to assert that Satoshi and Inter are not bundled.
-- Keep `copyFontLicense` accurate. Before this task, check whether the repository has an SF Pro licence file the Android build ships; if it does, ship the same one; if not, write that as a question for the owner in the log and go on.
 
 **T1.2 Tokens and helpers.** Add `mockSp`, the colours in section 5.3, and `RiffRedesignShell`. Read every number from `shell.css`.
 
