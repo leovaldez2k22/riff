@@ -23,9 +23,9 @@ Rendered today's Home (`01-home-top.png`, `01-home-top@1280.png`, `01-home-top@8
 | T0.1 | Branch, log, and mockup render check | Done | `6cb65838` | 2026-12-07 |
 | T0.2 | Redesign gallery, fixtures, and comparison script | Done | `b105f0f7` | 2026-12-07 |
 | T0.3 | Codebase inventory (19 sections) | Done | `a76c9a58` | 2026-12-07 |
-| T1.1 | Font (SF Pro Display) | Done | *(this commit)* | 2026-12-07 |
-| T1.2 | Tokens and helpers (`mockSp`, colours, `RiffRedesignShell`) | In progress | — | 2026-12-07 |
-| T1.3 | Routes and navigation (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`, origin, G7) | Not started | — | — |
+| T1.1 | Font (SF Pro Display) | Done | `f3b4b6d2` | 2026-12-07 |
+| T1.2 | Tokens and helpers (`mockSp`, colours, `RiffRedesignShell`) | Done | *(this commit)* | 2026-12-07 |
+| T1.3 | Routes and navigation (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`, origin, G7) | In progress | — | 2026-12-07 |
 | T1.4 | The rail and the Search button | Not started | — | — |
 | T1.5 | The title bar (G2) | Not started | — | — |
 | T1.6 | Page frame, grounds, and fades | Not started | — | — |

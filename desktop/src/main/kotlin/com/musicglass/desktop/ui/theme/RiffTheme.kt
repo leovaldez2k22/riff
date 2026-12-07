@@ -5,9 +5,64 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+
+/** A mockup font size (CSS px at 1920 × 1080) as the sp that draws it at that size under [RiffDesktop.textScale]. */
+internal fun mockSp(px: Float) = (px / RiffDesktop.textScale).sp
+
+/** Integer overload for [mockSp]. */
+internal fun mockSp(px: Int) = (px / RiffDesktop.textScale).sp
+
+/** CSS letter-spacing in px on [fontSizePx] text, converted to em. */
+internal fun mockEm(trackingPx: Float, fontSizePx: Float) = (trackingPx / fontSizePx).em
+
+/** Redesign v2 named colours (IMPLEMENTATION-PLAN §5.3, RULES.md §1, and locked mockups). */
+internal object RiffRedesignColors {
+    /** 13-downloads.html / 09-settings.html --mint: positive movement, offline/local badges, privacy lock. */
+    val mint = Color(0xFF5DCAA5)
+    /** 13-downloads.html / 09-settings.html --coral: downward movement, failed download, unreachable drive. */
+    val coral = Color(0xFFF0997B)
+    /** 12-encore.html: warmer green for "more than the week before". */
+    val warmGreen = Color(0xFF8FF0B4)
+    /** 09-settings.html --lav: Moods tile and lavender accent. */
+    val lavender = Color(0xFFAFA9EC)
+    /** 09-settings.html --sky: Settings section tile accent. */
+    val sky = Color(0xFF85B7EB)
+    /** 09-settings.html --stone: Settings section tile accent. */
+    val stone = Color(0xFFD3D1C7)
+    /** 07-playlist.html / 13-downloads.html / 14-this-pc.html .danger: destructive menu action. */
+    val danger = Color(0xFFFF7A8A)
+    /** 13-downloads.html --tone: Downloads offline teal ground. */
+    val offlineTeal = Color(0xFF0F2A2A)
+    /** 03-podcasts.html: Podcasts dark ground. */
+    val podcastGround = Color(0xFF0C0C0F)
+    /** 17-mood.html: Chill mood ground. */
+    val chillMoodGround = Color(0xFF1F5A63)
+    /** 17-mood.html: Hip-hop genre ground. */
+    val hipHopGenreGround = Color(0xFF6B4F1C)
+    /** 01-home.html body.mood #ground: three-stop mood home gradient. */
+    val moodHomeTop = Color(0xFF17505A)
+    val moodHomeMid = Color(0xFF123F47)
+    val moodHomeBottom = Color(0xFF0D2D33)
+    /** 06-album.html / 07-playlist.html .menu: grey pop-out glass base (#30323A at 72 %). */
+    val popupGlass = Color(0xFF30323A)
+    /** shell.css .glass: floating rail / search / pill glass base (#262830 at 42 %). */
+    val railGlass = Color(0xFF262830)
+    /** shell.css .avatar: default avatar gradient stops. */
+    val avatarStart = Color(0xFFFF9A6B)
+    val avatarEnd = Color(0xFFC44F8A)
+    /** 13-downloads.html .ok svg: dark check mark on mint badge. */
+    val onMint = Color(0xFF062A1F)
+    /** shell.css :root --button / PageColour.button: black at 20 %. */
+    val pageButton = Color.Black.copy(alpha = 0.20f)
+    /** shell.css :root --slot: white at 8 %. */
+    val emptySlot = Color.White.copy(alpha = 0.08f)
+    /** 06-album.html / 07-playlist.html / 13-downloads.html: default dark tone fallback. */
+    val defaultCollectionTone = Color(0xFF232530)
+}
 
 /** Android RiffApp.kt semantic colors; source parity is checked by ThemeContractTest. */
 internal object RiffColors {
