@@ -32,6 +32,7 @@ class SettingsStoreTest {
         showStatsForNerds=false,
         livingBackdrop=false, animatedCovers=false, animatedCoversWifiOnly=true,
         videoQuality="720p",
+        chartsCountry="IN",
     )
 
     @Test fun olderSettingsMissingTheFieldsUseTheNewDefaults() {
@@ -55,7 +56,7 @@ class SettingsStoreTest {
     @Test fun roundTripKeepsEveryField() {
         val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
         fields.forEach { it.isAccessible = true }
-        assertEquals(59, fields.size, "a new setting needs a value here")
+        assertEquals(60, fields.size, "a new setting needs a value here")
         assertTrue(fields.none { it.get(DesktopSettings()) == it.get(changed) }, "the test value must change every field")
         assertEquals(changed, DesktopSettings.fromJson(changed.toJson()))
         val directory = folder.newFolder()

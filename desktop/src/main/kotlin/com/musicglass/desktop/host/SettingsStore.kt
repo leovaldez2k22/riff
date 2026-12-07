@@ -98,6 +98,8 @@ internal data class DesktopSettings(
     val animatedCoversWifiOnly:Boolean=false,
     /** T7.3: the video quality cap (Auto, 1080p … 144p); 1080p as on the phone. */
     val videoQuality:String=DEFAULT_VIDEO_QUALITY_KEY,
+    /** Redesign v2 T3.5: chosen country ISO code for YouTube Music Charts (default Global / ZZ). */
+    val chartsCountry:String=DEFAULT_CHARTS_COUNTRY,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("savedSoundMoods",encodeSoundMoods(savedSoundMoods));put("chosenSoundMood",chosenSoundMood);put("showStatsForNerds",showStatsForNerds)
@@ -110,6 +112,7 @@ internal data class DesktopSettings(
         put("searchSuggestions", searchSuggestionsEnabled); put("lyricsRomanMode", lyricsRomanMode.name)
         put("livingBackdrop", livingBackdrop); put("animatedCovers", animatedCovers); put("animatedCoversWifiOnly", animatedCoversWifiOnly)
         put("videoQuality", videoQuality)
+        put("chartsCountry", chartsCountry)
     }
 
     companion object {
@@ -177,6 +180,7 @@ internal data class DesktopSettings(
                 animatedCovers = field("animatedCovers") { it.booleanOrNull } ?: d.animatedCovers,
                 animatedCoversWifiOnly = field("animatedCoversWifiOnly") { it.booleanOrNull } ?: d.animatedCoversWifiOnly,
                 videoQuality = field("videoQuality") { it.contentOrNull }?.let(::checkedVideoQuality) ?: d.videoQuality,
+                chartsCountry = field("chartsCountry") { it.contentOrNull }?.let(::checkedChartsCountry) ?: d.chartsCountry,
             )
         }
 
@@ -197,6 +201,7 @@ internal data class DesktopSettings(
             livingBackdrop = snapshot.livingBackdrop, animatedCovers = snapshot.animatedCovers,
             animatedCoversWifiOnly = snapshot.animatedCoversWifiOnly,
             videoQuality = snapshot.videoQuality,
+            chartsCountry = snapshot.chartsCountry,
         )
     }
 }
@@ -218,6 +223,7 @@ internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
     livingBackdrop = settings.livingBackdrop, animatedCovers = settings.animatedCovers,
     animatedCoversWifiOnly = settings.animatedCoversWifiOnly,
     videoQuality = settings.videoQuality,
+    chartsCountry = settings.chartsCountry,
 )
 
 /** What [SettingsStore.load] found on disk. */

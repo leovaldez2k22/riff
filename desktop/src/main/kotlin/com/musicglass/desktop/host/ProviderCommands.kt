@@ -65,6 +65,8 @@ internal class ProviderCommands(private val host: HostContext) {
                 }
                 is DesktopCommand.SetSearchQuery -> search(command.query)
                 is DesktopCommand.BrowseProvider -> browse(command)
+                DesktopCommand.LoadExplore -> loadExplore()
+                is DesktopCommand.LoadCharts -> loadCharts(command.countryCode)
                 DesktopCommand.SignIn,DesktopCommand.SignOut -> navigate(WorkspaceRoute.Account)
                 is DesktopCommand.BeginMusicSignIn -> {navigate(WorkspaceRoute.SignIn);accountRuntime.begin(command.owner)}
                 DesktopCommand.FinishMusicSignIn -> accountRuntime.finish()
@@ -343,6 +345,66 @@ internal class ProviderCommands(private val host: HostContext) {
         val saved = CatalogRouteState(token, title, page, snapshot.catalogRequest,snapshot.catalogArtwork,snapshot.catalogSubtitle,snapshot.catalogSections)
         navigation.updateArgs { it.copy(catalogState = saved) }
         mutableState.value = snapshot.copy(catalogTitle = title, catalogPage = page, navigationEntry = navigation.current)
+    }
+
+    private var exploreJob: kotlinx.coroutines.Job? = null
+    private var chartsJob: kotlinx.coroutines.Job? = null
+
+    /** Redesign v2 T3.1: loads Explore Moods & genres and New releases from YouTube Music's browse endpoints. */
+    private fun HostContext.loadExplore() {
+        if (exploreJob?.isActive == true) return
+        val token = accounts.token.value
+        exploreJob = scope.launch(Dispatchers.IO) {
+            val moodsDeferred = launch {
+                runCatching {
+                    val page = publicCatalogProvider.value.catalog(EXPLORE_MOODS_BROWSE_ID)
+                    val parsed = page.raw?.let { parseExploreMoods(Json.parseToJsonElement(it)) }.orEmpty()
+                    if (parsed.isNotEmpty() && accounts.isCurrent(token)) {
+                        enqueue { if (accounts.isCurrent(token)) mutableState.value = snapshot.copy(exploreMoods = parsed) }
+                    }
+                }
+            }
+            val releasesDeferred = launch {
+                runCatching {
+                    val page = publicCatalogProvider.value.catalog(EXPLORE_NEW_RELEASES_BROWSE_ID)
+                    val releases = (page.sections.flatMap { it.cards } + page.cards).distinctBy { it.key() }
+                    if (releases.isNotEmpty() && accounts.isCurrent(token)) {
+                        enqueue { if (accounts.isCurrent(token)) mutableState.value = snapshot.copy(exploreNewReleases = releases) }
+                    }
+                }
+            }
+            moodsDeferred.join()
+            releasesDeferred.join()
+        }
+        if (snapshot.chartsData.isEmpty) loadCharts(snapshot.chartsCountry)
+    }
+
+    /** Redesign v2 T3.4–T3.5: loads YouTube Music Explore Charts for [requestedCountry] (or the saved country). */
+    private fun HostContext.loadCharts(requestedCountry: String?) {
+        val code = checkedChartsCountry(requestedCountry ?: snapshot.chartsCountry)
+        chartsJob?.cancel()
+        val token = accounts.token.value
+        val knownParams = snapshot.chartsData.countries.firstOrNull { it.code.equals(code, ignoreCase = true) }?.params
+        mutableState.value = snapshot.copy(
+            chartsData = snapshot.chartsData.copy(
+                countryCode = code,
+                countryName = chartCountryName(code, snapshot.chartsData.countries),
+                loading = true,
+            ),
+        )
+        chartsJob = scope.launch(Dispatchers.IO) {
+            val loaded = runCatching {
+                val page = publicCatalogProvider.value.catalog(EXPLORE_CHARTS_BROWSE_ID, params = knownParams)
+                page.raw?.let { parseChartsPage(Json.parseToJsonElement(it), code) }
+            }.getOrNull()
+            enqueue {
+                if (accounts.isCurrent(token) && snapshot.chartsData.countryCode == code) {
+                    mutableState.value = snapshot.copy(
+                        chartsData = loaded ?: snapshot.chartsData.copy(loading = false),
+                    )
+                }
+            }
+        }
     }
 
 }

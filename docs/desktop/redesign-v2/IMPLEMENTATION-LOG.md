@@ -38,8 +38,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T1.6 | Page frame, grounds, and fades | Done | `c995a4a1` | 2026-12-07 |
 | T1.7 | Building blocks and `00-kit.png` | Done | `7844ac37` | 2026-12-07 |
 | T1.8 | Shell check (`01-home-top`) | Done | `6096618a` | 2026-12-07 |
-| T2.1 | Home (`01-home-top`, `01-home-scroll`, `01-home-mood`) | Done | *(this commit)* | 2026-12-07 |
-| T3.1 | Search, before typing (`02-search-empty`) | Not started | — | — |
+| T2.1 | Home (`01-home-top`, `01-home-scroll`, `01-home-mood`) | Done | `1cd72d75` | 2026-12-07 |
+| T3.1 | Search, before typing (`02-search-empty`) | Done | *(this commit)* | 2026-12-07 |
 | T3.2 | Search, typing (`02-search-typing`) | Not started | — | — |
 | T3.3 | Search, results (`02-search-results`) | Not started | — | — |
 | T3.4 | Charts shelf on Search (`02-search-charts`) | Not started | — | — |
@@ -82,7 +82,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 
 | Page | Element | Why | What would make it possible |
 |---|---|---|---|
-| — | — | — | — |
+| Search (before typing) | Tilted album cover on live `Moods & genres` tiles | YouTube Music's `FEmusic_moods_and_genres` `musicNavigationButtonRenderer` sends only a category name, browse endpoint, and `leftStripeColor`, with no cover URL. The tilted cover renders whenever an artwork URL is supplied and is hidden cleanly when none exists (no fake art). | A second per-tile browse lookup or a provider endpoint returning mood thumbnails. |
 
 ---
 
@@ -102,6 +102,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | `HomeLayoutTest` | Tested November 2026 Home layout: all-caps `"ALEX"` eyebrow, horizontal chip row (`All / Chill / ...`), single-row 160 dp Speed dial with `More` pill and Next/Prev arrows, no page dots. | Tests locked redesign v2 Home: `PageTitleRow` + greeting + Moods button (opening `HomeMoodsSheet` and clearing via `"Leave <Mood>"`), 3×3 128 dp Speed dial with vertical page dots, cover card labels below artwork, round artist tiles, hover play button. | T2.1 rebuilt Home to `LOCKED.md` "Home" and `01-home.html` with the same functional intents. |
 | `HomeMarkupTest.albumShelvesFitCleanlyInsideContentWidthAtFixedTileSize` | Asserted horizontal shelf rails extended past the right margin with round paging arrows. | Asserts `Albums for you` fits 7 fixed 232 dp tiles cleanly inside the 1740 dp content width with no overflow. | T2.1 replaced arrow-paged edge-bleeding rails with §7 rule 3 `N across` fixed-tile shelves matching `01-home.html`. |
 | `WaveCHomeSearchLibraryTest.forgottenFavouritesStayMutedUntilThePageReachesThem` | Used a 600 dp tall scene expecting `Mixes for you` (~250 dp) to push `Forgotten favourites` below 49% while still composed. | Uses an 800 dp tall scene so `Forgotten favourites` sits below the taller 410 dp `Mixed for you` fan-card band (`y ≈ 664 dp`, below the looked-at line and composed as `muted`). | T2.1 made `Mixed for you` 410 dp tall fan cards per `01-home.html`; preserves the exact muted-until-reached intent. |
+| `SettingsStoreTest.roundTripKeepsEveryField` | Expected 59 `DesktopSettings` fields. | Added `chartsCountry = "IN"` and updated count to 60. | T3.1/T3.5 added persistent `chartsCountry` to `DesktopSettings`. |
 
 ---
 

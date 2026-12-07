@@ -52,6 +52,10 @@ internal sealed interface DesktopCommand {
     data class RemoveRadioRoom(val handle:String):DesktopCommand
     /** T7.3: the video quality cap; a visible picture flushes its buffered frames at once. */
     data class SetVideoQuality(val quality:String):DesktopCommand
+    /** Redesign v2 Track 3: Explore moods & genres, new releases, and Charts country persistence. */
+    data object LoadExplore : Provider
+    data class LoadCharts(val countryCode: String? = null) : Provider
+    data class SetChartsCountry(val countryCode: String) : DesktopCommand
     data class SetRoute(val route: WorkspaceRoute) : Shell
     data class SetRemoteTarget(val peerId: String?) : Shell
     data class OpenRemotePlayer(val peerId: String, val panel: PlayerPanel = PlayerPanel.Controls) : Shell
@@ -281,6 +285,12 @@ internal data class HostSnapshot(
     val animatedCoversWifiOnly: Boolean = false,
     /** T7.3: the video quality cap shown in Settings → Downloads & data; 1080p as on the phone. */
     val videoQuality: String = "1080p",
+    /** Redesign v2 Track 3: chosen Charts country ISO code (persisted in SettingsStore). */
+    val chartsCountry: String = DEFAULT_CHARTS_COUNTRY,
+    /** Redesign v2 Track 3: YouTube Music Explore moods & genres, new releases, and Charts sections. */
+    val exploreMoods: List<ExploreMoodTile> = emptyList(),
+    val exploreNewReleases: List<ProviderHomeCard> = emptyList(),
+    val chartsData: ChartsData = ChartsData(),
     /** T7.1: the Radio Building's `Your rooms`, for the signed-in account and local scope. */
     val radioRooms: List<RadioRoomRecord> = emptyList(),
     /** T7.2: episode resume checkpoints, the last heard first (see `EpisodeProgressRepository`). */

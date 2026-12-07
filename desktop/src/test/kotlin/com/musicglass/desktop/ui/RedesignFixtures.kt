@@ -2,6 +2,8 @@ package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.Color
 import com.musicglass.data.PageState
+import com.musicglass.data.RecentSearchRepository
+import com.musicglass.data.Scopes
 import java.awt.GradientPaint
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -289,6 +291,100 @@ internal object RedesignFixtures {
                     ProviderHomeSection("Slow mornings", slowMornings),
                 ),
             ),
+        )
+    }
+
+    /** Populates [repository] with the 6 recent finds shown in `02-search-empty.png` in exact order. */
+    fun seedSearchRecentFinds(host: DesktopHost, repository: RecentSearchRepository, scope: String = Scopes.GUEST) {
+        val repo = host.artworkRepository
+        val finds = listOf(
+            Triple("Nova Ferreira", "Artist", CatalogKind.Artist) to (110 to "UC_rd_nova"),
+            Triple("Coastline", "Album \u00b7 Nova Ferreira", CatalogKind.Album) to (111 to "MPREb_rd_coast"),
+            Triple("Run the Static", "Song \u00b7 Kito Mae", CatalogKind.Song) to (112 to "rd_find_002"),
+            Triple("The Quiet Hours", "Artist", CatalogKind.Artist) to (113 to "UC_rd_quiet"),
+            Triple("Late-night lo-fi", "Playlist \u00b7 YouTube Music", CatalogKind.Playlist) to (114 to "VL_rd_lofi"),
+            Triple("Soft Machines", "Album \u00b7 Dax Okoro", CatalogKind.Album) to (115 to "MPREb_rd_soft"),
+        )
+        finds.forEachIndexed { index, (meta, artAndId) ->
+            val (title, sub, kind) = meta
+            val (seed, id) = artAndId
+            val (url, _) = cover(repo, seed)
+            val card = ProviderHomeCard(
+                title = title,
+                subtitle = sub,
+                artworkUrl = url,
+                videoId = if (kind == CatalogKind.Song) id else null,
+                browseId = if (kind != CatalogKind.Song) id else null,
+                kind = kind,
+            )
+            repository.record(searchRecentRecord(scope, title.lowercase(), card, now = 10_000L - index))
+        }
+    }
+
+    /** Search landing fixture snapshot matching `02-search-empty.png`. */
+    fun searchEmptySnapshot(host: DesktopHost): HostSnapshot {
+        val repo = host.artworkRepository
+        val base = homeSnapshot(host)
+        val owner = host.accounts.token.value.scope
+        val recentQueries = listOf(
+            "kito mae live",
+            "paper lanterns acoustic",
+            "dax okoro velvet engine",
+            "rainy day jazz",
+            "ines arca",
+        )
+        val moods = listOf(
+            "Chill" to 0xFF1F5A63L,
+            "Energise" to 0xFF8A4A12L,
+            "Workout" to 0xFF7A1F2AL,
+            "Feel good" to 0xFF7A6A12L,
+            "Focus" to 0xFF23406EL,
+            "Party" to 0xFF6A1F6AL,
+            "Romance" to 0xFF7A2448L,
+            "Sad" to 0xFF2C3A5AL,
+            "Sleep" to 0xFF1F2A4AL,
+            "Commute" to 0xFF2F5A3AL,
+            "Pop" to 0xFF7A2A6AL,
+            "Hip-hop" to 0xFF4A3A1AL,
+        ).mapIndexed { index, (title, argb) ->
+            val (url, _) = cover(repo, 120 + index)
+            ExploreMoodTile(
+                title = title,
+                browseId = "FEmusic_moods_and_genres_category",
+                params = "rd_mood_$index",
+                colorArgb = argb,
+                artworkUrl = url,
+                kind = if (index >= 10) "genre" else "mood",
+            )
+        }
+        val releases = listOf(
+            "Undertow" to "Single \u00b7 Low Orbit",
+            "Fever Garden" to "Album \u00b7 Rue Akari",
+            "Second Sun" to "EP \u00b7 Teo Varga",
+            "Glow Worms" to "Single \u00b7 Mina Sol",
+            "Copper" to "Album \u00b7 Rue Akari",
+            "Apricot" to "Single \u00b7 Lune Park",
+            "Silver Mouth" to "Single \u00b7 Nova Ferreira",
+            "Overpass" to "Album \u00b7 Teo Varga",
+        ).mapIndexed { index, (title, sub) ->
+            val (url, _) = cover(repo, 140 + index)
+            ProviderHomeCard(
+                title = title,
+                subtitle = sub,
+                artworkUrl = url,
+                browseId = "MPREb_rel_%03d".format(index),
+                kind = CatalogKind.Album,
+            )
+        }
+        return base.copy(
+            currentRoute = WorkspaceRoute.Search,
+            navigationEntry = NavEntry(WorkspaceRoute.Search, RouteArgs(origin = RailSection.Search), "nav-search-empty"),
+            navigationKeys = setOf("nav-search-empty"),
+            searchQuery = "",
+            searchMode = SearchMode.Catalog,
+            recentSearches = mapOf(owner to recentQueries),
+            exploreMoods = moods,
+            exploreNewReleases = releases,
         )
     }
 }

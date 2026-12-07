@@ -24,8 +24,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.io.File
+import java.nio.file.Files
 import java.time.Duration
 import java.time.LocalDateTime
+import com.musicglass.data.RecentSearchRepository
+import com.musicglass.data.SqliteLibraryRepository
 
 /**
  * Offscreen gallery for the `redesign-v2` build (`-PriffGallerySection=redesign-v2`).
@@ -50,9 +53,14 @@ internal object RedesignGallery {
         val previousOutput = OffscreenGallery.output
         OffscreenGallery.output = output
         output.mkdirs()
-        val only = System.getProperty("riff.gallery.only")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+        val only = (System.getProperty("riff.gallery.only") ?: System.getenv("RIFF_GALLERY_ONLY"))
+            ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
         val files = mutableListOf<File>()
+        val recentsDir = Files.createTempDirectory("riff-redesign-recents").toFile()
+        val recentsStore = SqliteLibraryRepository(recentsDir)
+        val recentsRepo = RecentSearchRepository(recentsStore)
         try {
+            RedesignFixtures.seedSearchRecentFinds(host, recentsRepo, host.accounts.token.value.scope)
             val glow = fixedGlow
             fun include(name: String): Boolean = only == null || name in only
             fun renderState(
@@ -68,6 +76,7 @@ internal object RedesignGallery {
                         CompositionLocalProvider(
                             LocalRedesignScrollOffset provides scrollOffsetPx,
                             LocalHomeGreetingHour provides 21,
+                            LocalRecentSearches provides recentsRepo,
                         ) {
                             OffscreenGallery.Shell(
                                 host = host,
@@ -86,6 +95,7 @@ internal object RedesignGallery {
                                 CompositionLocalProvider(
                                     LocalRedesignScrollOffset provides scrollOffsetPx,
                                     LocalHomeGreetingHour provides 21,
+                                    LocalRecentSearches provides recentsRepo,
                                 ) {
                                     OffscreenGallery.Shell(
                                         host = host,
@@ -120,7 +130,13 @@ internal object RedesignGallery {
             renderState("01-home-top", homeTop)
             renderState("01-home-scroll", homeTop, scrollOffsetPx = 770, includeResponsive = false)
             renderState("01-home-mood", RedesignFixtures.homeMoodSnapshot(host))
+
+            // Track 3 (T3.1): Search landing (`02-search-empty`).
+            val searchEmpty = RedesignFixtures.searchEmptySnapshot(host)
+            renderState("02-search-empty", searchEmpty)
         } finally {
+            runCatching { recentsStore.close() }
+            runCatching { recentsDir.deleteRecursively() }
             OffscreenGallery.output = previousOutput
         }
         return files
