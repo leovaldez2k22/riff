@@ -28,8 +28,8 @@ Rendered today's Home (`01-home-top.png`, `01-home-top@1280.png`, `01-home-top@8
 | T1.3 | Routes and navigation (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`, origin, G7) | Done | `13ec6836` | 2026-12-07 |
 | T1.4 | The rail and the Search button | Done | `7b814554` | 2026-12-07 |
 | T1.5 | The title bar (G2) | Done | `3eed28c9` | 2026-12-07 |
-| T1.6 | Page frame, grounds, and fades | Done | *(this commit)* | 2026-12-07 |
-| T1.7 | Building blocks and `00-kit.png` | Not started | — | — |
+| T1.6 | Page frame, grounds, and fades | Done | `c995a4a1` | 2026-12-07 |
+| T1.7 | Building blocks and `00-kit.png` | Done | *(this commit)* | 2026-12-07 |
 | T1.8 | Shell check (`01-home-top`) | Not started | — | — |
 | T2.1 | Home (`01-home-top`, `01-home-scroll`, `01-home-mood`) | Not started | — | — |
 | T3.1 | Search, before typing (`02-search-empty`) | Not started | — | — |

@@ -1,9 +1,28 @@
 package com.musicglass.desktop
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import java.io.File
 import java.time.Duration
 import java.time.LocalDateTime
@@ -70,11 +89,222 @@ internal object RedesignGallery {
                 }
             }
 
-            // Track 0 baseline: today's Home against 01-home-top.png.
+            // T1.7: test-only kit sheet showing every §10 building block and variant at 1920 × 1080.
+            if (include("00-kit")) {
+                files += OffscreenGallery.renderScreen("00-kit", sizeFull, 1f, settled = settled(10), exactName = true) {
+                    RiffTheme(true) {
+                        CompositionLocalProvider(
+                            LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
+                            LocalMotionPolicy provides MotionPolicy(true, 1f),
+                        ) {
+                            KitSheetPreview()
+                        }
+                    }
+                }
+            }
+
+            // Track 0 / T1.8: Home state against 01-home-top.png.
             renderState("01-home-top", RedesignFixtures.homeSnapshot(host))
         } finally {
             OffscreenGallery.output = previousOutput
         }
         return files
+    }
+
+    @Composable
+    private fun KitSheetPreview() {
+        val sampleCover: @Composable (Color, Color) -> Unit = { a, b ->
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(a, b))))
+        }
+        PageGround(PageGroundSpec.DarkGlow, Modifier.fillMaxSize(), drawDarkGlow = true) {
+            BackButton(onClick = {})
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = RiffRedesignShell.contentLeft, end = RiffRedesignShell.edge),
+            ) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    PageTitleRow(
+                        title = "Kit sheet",
+                        account = AccountState.SignedIn(AccountProfile("Nova")),
+                        accountName = "Nova",
+                    ) {
+                        RoundPillButton(label = "Play all", icon = RiffIcons.Play, onClick = {})
+                        RoundPillButton(label = "Play", icon = RiffIcons.Play, variant = RoundPillVariant.White, onClick = {})
+                        RoundPillButton(label = "Listen", icon = RiffIcons.Play, variant = RoundPillVariant.Pink, onClick = {})
+                        RoundIconButton(icon = RiffIcons.Shuffle, label = "Shuffle", onClick = {})
+                        SortChip(label = "Recently added", onClick = {})
+                    }
+
+                    KindPills(
+                        options = listOf(
+                            KindPillOption("all", "All", 42),
+                            KindPillOption("songs", "Songs", 18),
+                            KindPillOption("albums", "Albums", 12),
+                            KindPillOption("artists", "Artists", 7),
+                            KindPillOption("playlists", "Playlists", 5),
+                        ),
+                        selectedId = "all",
+                        onSelect = {},
+                        trailing = {
+                            RoundPillButton(label = "Lyrics in downloads", icon = RiffIcons.Lyrics, onClick = {})
+                        },
+                    )
+
+                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        // Left column: Song rows, Cover cards, Dividers
+                        Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ShelfHeading(title = "Songs & variants", seeAllLabel = "See all", onSeeAll = {})
+                            SongRow(
+                                title = "Harbour Lights",
+                                subtitle = "Kito Mae · Playing",
+                                duration = "3:42",
+                                playing = true,
+                                cover = { sampleCover(Color(0xFF742A69), Color(0xFF123653)) },
+                                onClick = {},
+                                onMenu = {},
+                            )
+                            SongRow(
+                                title = "Paper Lanterns",
+                                subtitle = "Odessa Vale",
+                                variant = SongRowVariant.AlbumTrack,
+                                trackNumber = 2,
+                                duration = "4:15",
+                                onClick = {},
+                                onMenu = {},
+                            )
+                            SongRow(
+                                title = "Night Ferry",
+                                subtitle = "Glass Harbour",
+                                variant = SongRowVariant.Playlist,
+                                albumColumn = "Lantern Season",
+                                addedColumn = "2 days ago",
+                                duration = "5:08",
+                                cover = { sampleCover(Color(0xFF1E5552), Color(0xFF10204C)) },
+                                onClick = {},
+                                onMenu = {},
+                            )
+                            SongRow(
+                                title = "Local Tape (FLAC)",
+                                subtitle = "On this PC",
+                                variant = SongRowVariant.Compact,
+                                duration = "2:54",
+                                cover = { sampleCover(Color(0xFF653E17), Color(0xFF280D25)) },
+                                onClick = {},
+                                onMenu = {},
+                            )
+                            DayDivider(dayLabel = "Today", meta = "8 plays", onPlayDay = {})
+                            YearDivider(year = "2026")
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                CoverCard(
+                                    title = "Lantern Season",
+                                    subtitle = "Album · 2026",
+                                    width = 160.dp,
+                                    onClick = {},
+                                    onPlay = {},
+                                    forcedHover = true,
+                                ) { sampleCover(Color(0xFF823432), Color(0xFF280D25)) }
+                                CoverCard(
+                                    title = "Odessa Vale",
+                                    subtitle = "Artist",
+                                    width = 160.dp,
+                                    round = true,
+                                    onClick = {},
+                                ) { sampleCover(Color(0xFF395669), Color(0xFF1B1931)) }
+                                Box(Modifier.width(240.dp).height(210.dp)) {
+                                    CollectionPicture(
+                                        pageColor = RiffPageColour.downloadsTeal,
+                                        gridColumns = 2,
+                                        tiles = listOf(
+                                            { sampleCover(Color(0xFF742A69), Color(0xFF271044)) },
+                                            { sampleCover(Color(0xFF185B59), Color(0xFF092F43)) },
+                                            { sampleCover(Color(0xFF823721), Color(0xFF280814)) },
+                                            { sampleCover(Color(0xFF322D72), Color(0xFF101E69)) },
+                                        ),
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Middle column: Settings tiles, GlassCard, CollectionHeader
+                        Column(Modifier.weight(0.95f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            GlassCard {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    SwitchTile(
+                                        title = "Automix",
+                                        help = "Smooth transitions between tracks.",
+                                        checked = true,
+                                        onCheckedChange = {},
+                                        icon = RiffIcons.GraphicEq,
+                                        highlightWhenOn = true,
+                                    )
+                                    LinkTile(
+                                        title = "Output device",
+                                        help = "Windows audio endpoint.",
+                                        value = "Speakers",
+                                        onClick = {},
+                                        icon = RiffIcons.Headphones,
+                                    )
+                                    SliderTile(
+                                        title = "Crossfade",
+                                        valueLabel = "4 s",
+                                        fraction = 0.4f,
+                                        onFractionChange = {},
+                                        icon = RiffIcons.Timer,
+                                    )
+                                }
+                            }
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(pageTone(Color(0xFF541969)))
+                                    .padding(16.dp),
+                            ) {
+                                CollectionHeader(
+                                    title = "Lantern Season",
+                                    artist = "Glass Harbour",
+                                    metaLines = listOf("Album · 2026 · 12 songs · 44 min"),
+                                    pageColor = pageTone(Color(0xFF541969)),
+                                    onPlay = {},
+                                    onShuffle = {},
+                                    onTrailing = {},
+                                )
+                            }
+                            UndoToast(message = "Removed from downloads", undoLabel = "Undo", onUndo = {}, onDismiss = {})
+                        }
+
+                        // Right column: PopOutMenu, FrostedDialog, AzRail
+                        Column(Modifier.width(540.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            PopOutMenuPanel(
+                                entries = listOf(
+                                    PopOutMenuEntry.Action("Play next", icon = RiffIcons.Queue),
+                                    PopOutMenuEntry.Action("Recently added", selected = true),
+                                    PopOutMenuEntry.Action("Quality", icon = RiffIcons.Settings, value = "Auto", hasSubmenu = true),
+                                    PopOutMenuEntry.Action("By date added", subtitle = "No dates on this playlist", enabled = false),
+                                    PopOutMenuEntry.Divider,
+                                    PopOutMenuEntry.Action("Remove download", icon = RiffIcons.Close, destructive = true),
+                                ),
+                            )
+                            FrostedDialogPanel(
+                                title = "Clear listening history?",
+                                body = "Remove plays saved on this PC. Your YouTube Music history stays untouched.",
+                                confirmLabel = "Clear",
+                                onConfirm = {},
+                                onDismiss = {},
+                                destructive = true,
+                            )
+                        }
+                    }
+                }
+            }
+            AzRail(
+                activeLetter = "G",
+                availableLetters = setOf("#", "A", "B", "G", "K", "L", "M", "O", "P", "S"),
+                onSelect = {},
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+            PageEdgeFades(scrolled = false, showBottomFade = true)
+        }
     }
 }

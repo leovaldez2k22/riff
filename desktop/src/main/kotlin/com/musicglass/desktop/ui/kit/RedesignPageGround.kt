@@ -173,36 +173,34 @@ internal fun PageEdgeFades(
         animationSpec = GlassMotion.timed(GlassMotion.pressMs, motion),
         label = "page top fade",
     )
-    Box(modifier.fillMaxSize()) {
-        if (topAlpha > RiffRedesignShell.alphaMinVisible) {
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(RiffRedesignShell.fadeTopHeight)
-                    .drawBehind {
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = topAlpha), Color.Transparent),
-                            ),
-                        )
-                    },
-            )
-        }
-        if (showBottomFade) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(RiffRedesignShell.fadeBottomHeight)
-                    .drawBehind {
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = RiffRedesignShell.fadeBottomAlpha)),
-                            ),
-                        )
-                    },
-            )
-        }
-    }
+    Box(
+        modifier
+            .fillMaxSize()
+            .drawBehind {
+                if (topAlpha > RiffRedesignShell.alphaMinVisible) {
+                    val topH = RiffRedesignShell.fadeTopHeight.toPx().coerceAtMost(size.height)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = topAlpha), Color.Transparent),
+                            startY = RiffOpacity.transparent,
+                            endY = topH,
+                        ),
+                        size = androidx.compose.ui.geometry.Size(size.width, topH),
+                    )
+                }
+                if (showBottomFade) {
+                    val bottomH = RiffRedesignShell.fadeBottomHeight.toPx().coerceAtMost(size.height)
+                    val startY = (size.height - bottomH).coerceAtLeast(RiffOpacity.transparent)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = RiffRedesignShell.fadeBottomAlpha)),
+                            startY = startY,
+                            endY = size.height,
+                        ),
+                        topLeft = androidx.compose.ui.geometry.Offset(RiffOpacity.transparent, startY),
+                        size = androidx.compose.ui.geometry.Size(size.width, bottomH),
+                    )
+                }
+            },
+    )
 }
