@@ -789,4 +789,196 @@ internal object RedesignFixtures {
         )
         return snapshot to catalog
     }
+
+    /**
+     * On this PC fixtures matching `14-this-pc-songs.png`, `14-this-pc-albums.png`, `14-this-pc-menu.png`, and `14-this-pc-empty.png`.
+     */
+    fun thisPcFixture(host: DesktopHost): Pair<HostSnapshot, DesktopCatalog> {
+        val repo = host.artworkRepository
+        val base = homeSnapshot(host)
+        val artCache = HashMap<Int, String>()
+        fun artUrl(seed: Int): String = artCache.getOrPut(seed) { cover(repo, seed).first }
+
+        data class RowSpec(
+            val title: String, val artist: String, val album: String, val quality: String,
+            val lossless: Boolean, val year: Int, val plays: Int, val durationMs: Long,
+            val seed: Int, val fileDetails: String? = null,
+        )
+        val leadSongs = listOf(
+            RowSpec("After the Ferry", "Kaito Mendes", "Blue Hour Tapes", "FLAC 24/96", true, 2021, 41, 252_000L, 8),
+            RowSpec("Apricot Sky", "Lune Park", "Ivory Hours", "MP3 320", false, 2022, 12, 211_000L, 52),
+            RowSpec("Breakwater Hymn", "Nova Ferreira", "Coastline", "FLAC 16/44", true, 2024, 88, 302_000L, 20),
+            RowSpec("Candle Static", "Halden", "Static Bloom", "FLAC 24/48", true, 2025, 7, 227_000L, 17),
+            RowSpec("Copper Mile", "Dax Okoro", "Copper Mile", "WAV", true, 2015, 0, 380_000L, 230),
+            RowSpec("Glass Harbour", "Nova Ferreira", "Coastline", "FLAC 16/44", true, 2024, 132, 228_000L, 20),
+            RowSpec("Low Tide Letters", "Wren Halloway", "Low Tide Radio", "FLAC 16/44", true, 2020, 19, 281_000L, 12),
+            RowSpec("Neon on Wet Glass", "Juno Vale", "After Hours, Again", "MP3 320", false, 2019, 64, 202_000L, 44, "MP3 \u00b7 320 kbps \u00b7 7.9 MB"),
+            RowSpec("Night Bus Home", "Mira Okafor", "Low Tide Radio", "FLAC 16/44", true, 2020, 27, 280_000L, 12),
+            RowSpec("Overpass Lights", "Kaito Mendes", "Blue Hour Tapes", "FLAC 24/96", true, 2021, 53, 245_000L, 8),
+            RowSpec("Paper Moons", "The Lantern Club", "Paper Moons", "MP3 320", false, 2018, 31, 224_000L, 25),
+        )
+
+        data class AlbumSpec(val title: String, val artist: String, val year: Int, val quality: String, val lossless: Boolean, val seed: Int)
+        val leadAlbums = listOf(
+            AlbumSpec("Blue Hour Tapes", "Kaito Mendes", 2021, "FLAC 24/96", true, 8),
+            AlbumSpec("Coastline", "Nova Ferreira", 2024, "FLAC 16/44", true, 20),
+            AlbumSpec("After Hours, Again", "Juno Vale", 2019, "MP3 320", false, 44),
+            AlbumSpec("Little Fires", "Tamsin Rowe", 2022, "AAC 256", false, 33),
+            AlbumSpec("Low Tide Radio", "Mira Okafor", 2020, "FLAC 16/44", true, 12),
+            AlbumSpec("Overgrown", "Wren Atlas", 2023, "ALAC", true, 71),
+            AlbumSpec("Paper Moons", "The Lantern Club", 2018, "MP3 320", false, 25),
+            AlbumSpec("Static Bloom", "Halden", 2025, "FLAC 24/48", true, 17),
+            AlbumSpec("Velvet Engine", "Orrin Gale", 2017, "MP3 256", false, 62),
+            AlbumSpec("Harbour Songs", "The Quiet Ports", 2016, "OGG", false, 225),
+            AlbumSpec("Fever Garden", "Rue Akari", 2024, "FLAC 16/44", true, 224),
+            AlbumSpec("Undertow", "Low Orbit", 2025, "MP3 320", false, 213),
+            AlbumSpec("Paper Lanterns", "Mina Sol", 2023, "AAC 256", false, 210),
+            AlbumSpec("Copper Mile", "Dax Okoro", 2015, "WAV", true, 230),
+        )
+
+        val metaMap = LinkedHashMap<String, LocalTrackMetadata>()
+        val songs = ArrayList<SongItem>(1284)
+        var playingId = "pc_0005"
+        leadSongs.forEachIndexed { idx, r ->
+            val id = "pc_%04d".format(idx)
+            if (r.title == "Glass Harbour") playingId = id
+            val url = artUrl(r.seed)
+            songs += SongItem(
+                id = id,
+                title = r.title,
+                artist = r.artist,
+                album = r.album,
+                durationMs = r.durationMs,
+                dominantColor = RiffColors.raised,
+                deckMesh = IntArray(36) { 0xFF1E1E28.toInt() },
+                lyrics = emptyList(),
+                artworkUrl = url,
+            )
+            metaMap[id] = LocalTrackMetadata(
+                qualityLabel = r.quality,
+                lossless = r.lossless,
+                year = r.year,
+                playCount = r.plays,
+                fileDetails = r.fileDetails,
+            )
+        }
+        // Fill remaining songs so DesktopCatalog naturally derives exact 1,284 songs, 96 albums, and 212 artists.
+        val seenAlbumKeys = songs.map { it.album to it.artist }.toMutableSet()
+        val seenArtists = songs.map { it.artist }.toMutableSet()
+        var nextIdx = songs.size
+        // First ensure every lead album appears in the catalog with its exact cover, year, and quality.
+        for (a in leadAlbums) {
+            if ((a.title to a.artist) !in seenAlbumKeys) {
+                val id = "pc_%04d".format(nextIdx++)
+                songs += SongItem(
+                    id = id,
+                    title = "${a.title} (Intro)",
+                    artist = a.artist,
+                    album = a.title,
+                    durationMs = 232_000L,
+                    dominantColor = RiffColors.raised,
+                    deckMesh = IntArray(36) { 0xFF1E1E28.toInt() },
+                    lyrics = emptyList(),
+                    artworkUrl = artUrl(a.seed),
+                )
+                metaMap[id] = LocalTrackMetadata(a.quality, a.lossless, a.year, 14)
+                seenAlbumKeys += (a.title to a.artist)
+                seenArtists += a.artist
+            }
+        }
+        // Add extra albums up to exact 96 distinct (album, artist) pairs.
+        var extraAlb = 1
+        while (seenAlbumKeys.size < 96) {
+            val id = "pc_%04d".format(nextIdx++)
+            val albTitle = "Archive Volume %02d".format(extraAlb)
+            val artName = "Studio Artist %03d".format(extraAlb)
+            songs += SongItem(
+                id = id,
+                title = "Track %04d".format(nextIdx),
+                artist = artName,
+                album = albTitle,
+                durationMs = 210_000L,
+                dominantColor = RiffColors.raised,
+                deckMesh = IntArray(36) { 0xFF1E1E28.toInt() },
+                lyrics = emptyList(),
+                artworkUrl = artUrl(10 + (extraAlb % 40)),
+            )
+            metaMap[id] = LocalTrackMetadata("FLAC 16/44", true, 2023, 3)
+            seenAlbumKeys += (albTitle to artName)
+            seenArtists += artName
+            extraAlb++
+        }
+        // Add single tracks (blank album) to reach exact 212 distinct artists without adding albums.
+        var extraArt = 1
+        while (seenArtists.size < 212) {
+            val id = "pc_%04d".format(nextIdx++)
+            val artName = "Independent Artist %03d".format(extraArt++)
+            songs += SongItem(
+                id = id,
+                title = "Single %04d".format(nextIdx),
+                artist = artName,
+                album = "",
+                durationMs = 198_000L,
+                dominantColor = RiffColors.raised,
+                deckMesh = IntArray(36) { 0xFF1E1E28.toInt() },
+                lyrics = emptyList(),
+                artworkUrl = artUrl(20 + (extraArt % 40)),
+            )
+            metaMap[id] = LocalTrackMetadata("MP3 320", false, 2022, 2)
+            seenArtists += artName
+        }
+        // Pad remaining songs under existing album/artist to exact 1,284 songs.
+        val padAlbum = leadAlbums.first()
+        while (songs.size < 1284) {
+            val id = "pc_%04d".format(nextIdx++)
+            songs += SongItem(
+                id = id,
+                title = "Session %04d".format(nextIdx),
+                artist = padAlbum.artist,
+                album = padAlbum.title,
+                durationMs = 205_000L,
+                dominantColor = RiffColors.raised,
+                deckMesh = IntArray(36) { 0xFF1E1E28.toInt() },
+                lyrics = emptyList(),
+                artworkUrl = artUrl(padAlbum.seed),
+            )
+            metaMap[id] = LocalTrackMetadata("FLAC 24/96", true, 2021, 1)
+        }
+
+        val localPlaylists = List(4) { idx ->
+            PlaylistItem("pl_pc_$idx", "Local Mix ${idx + 1}", "Playlist on this PC", RiffColors.raised, songs.drop(idx * 5).take(5))
+        }
+        val catalog = DesktopCatalog(all = songs, playlists = localPlaylists)
+
+        val gb = 1024L * 1024L * 1024L
+        val folders = listOf(
+            WatchedFolderInfo("f1", "D:\\Music", songCount = 1102, sizeBytes = (31.2 * gb).toLong(), state = WatchedFolderState.Watching),
+            WatchedFolderInfo("f2", "E:\\FLAC Rips", songCount = 182, sizeBytes = (4.3 * gb).toLong(), state = WatchedFolderState.Scanning, scannedFiles = 412, totalFiles = 640, newFound = 182),
+            WatchedFolderInfo("f3", "F:\\Old Laptop", songCount = 0, sizeBytes = (3.1 * gb).toLong(), state = WatchedFolderState.Unavailable),
+        )
+
+        val snapshot = base.copy(
+            currentRoute = WorkspaceRoute.ThisPc,
+            navigationEntry = NavEntry(WorkspaceRoute.ThisPc, RouteArgs(origin = RailSection.Library), "nav-this-pc"),
+            navigationKeys = setOf("nav-this-pc"),
+            canNavigateBack = true,
+            currentTrack = base.currentTrack.copy(id = playingId),
+            watchedFolders = folders,
+            localTrackMetadata = metaMap,
+        )
+        return snapshot to catalog
+    }
+
+    fun thisPcEmptyFixture(host: DesktopHost): Pair<HostSnapshot, DesktopCatalog> {
+        val base = homeSnapshot(host)
+        val snapshot = base.copy(
+            currentRoute = WorkspaceRoute.ThisPc,
+            navigationEntry = NavEntry(WorkspaceRoute.ThisPc, RouteArgs(origin = RailSection.Library), "nav-this-pc-empty"),
+            navigationKeys = setOf("nav-this-pc-empty"),
+            canNavigateBack = true,
+            watchedFolders = emptyList(),
+            localTrackMetadata = emptyMap(),
+        )
+        return snapshot to DesktopCatalog(emptyList(), emptyList(), emptyList())
+    }
 }

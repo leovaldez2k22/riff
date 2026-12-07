@@ -76,8 +76,9 @@ internal fun dragPreviewOrigin(pointer:Offset,preview:androidx.compose.ui.unit.I
     return IntOffset(axis(pointer.x,preview.width,shell.width),axis(pointer.y,preview.height,shell.height))
 }
 
-/** OS drops route playlist files into the same preview as the explicit picker; no file URL is opened. */
+/** OS drops route folders to local library watching and playlist files into import preview; no file URL is opened. */
 internal fun desktopDroppedFile(file:java.io.File,blendOpen:Boolean=false):DesktopCommand = when {
+    file.isDirectory->DesktopCommand.RegisterLibraryRoot(file)
     blendOpen||file.extension.lowercase() in setOf("png","jpg","jpeg","bmp","gif","webp")->DesktopCommand.Blend(BlendAction.Read(BlendImage.FileImage(file)))
     file.extension.lowercase() in setOf("csv","m3u","m3u8","json")->DesktopCommand.PlaylistImport(PlaylistImportAction.Read(file))
     else->DesktopCommand.AddFileToQueue(file)

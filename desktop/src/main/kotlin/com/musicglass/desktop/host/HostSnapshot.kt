@@ -234,6 +234,30 @@ internal sealed interface DesktopCommand {
     sealed interface Shell : DesktopCommand
 }
 
+/** Redesign v2 Track 4 (T4.2): watched local folder card state for On this PC. */
+internal enum class WatchedFolderState { Watching, Scanning, Unavailable }
+
+internal data class WatchedFolderInfo(
+    val id: String,
+    val path: String,
+    val songCount: Int = 0,
+    val sizeBytes: Long = 0L,
+    val state: WatchedFolderState = WatchedFolderState.Watching,
+    val scannedFiles: Int = 0,
+    val totalFiles: Int = 0,
+    val newFound: Int = 0,
+)
+
+/** Real file-level metadata for a local track on On this PC (codec/bit-depth/sample-rate, year, play count, file size). */
+internal data class LocalTrackMetadata(
+    val qualityLabel: String? = null,
+    val lossless: Boolean = false,
+    val year: Int? = null,
+    val playCount: Int? = null,
+    val fileDetails: String? = null,
+    val sourcePath: String? = null,
+)
+
 /** Complete snapshot of desktop application state. */
 internal data class HostSnapshot(
     val neverPlayEntries:List<NeverPlayEntry> = emptyList(),
@@ -428,6 +452,8 @@ internal data class HostSnapshot(
     /** Redesign v2 Track 4: saved podcast shows in Library and primary watched local folder basename. */
     val savedPodcasts: List<ProviderHomeCard> = emptyList(),
     val primaryLibraryFolderName: String? = null,
+    val watchedFolders: List<WatchedFolderInfo> = emptyList(),
+    val localTrackMetadata: Map<String, LocalTrackMetadata> = emptyMap(),
     val homeFeedScope:String="guest",
     /** R3.18: the last Home failure was a network failure, so the error row offers Downloads. */
     val homeOffline:Boolean=false,

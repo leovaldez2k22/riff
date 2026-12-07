@@ -167,6 +167,8 @@ class KeyboardAndMotionAuditTest {
                 "Focused node on $route ('${name(focused)}') must be a heading",
             )
         }
+        // Let the final AnimatedContent exit transition finish (> GlassMotion.screenMs) before disposing the scene.
+        ws.settle(30)
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 

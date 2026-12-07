@@ -94,6 +94,25 @@ internal object RiffIcons {
     val MusicNote:ImageVector by lazy {
         icon("MusicNote","M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z")
     }
+    /** Redesign v2 14-this-pc.html icons: FolderPlus, Drive, AlbumDisc, Tag, EyeOff, PlayNext. */
+    val FolderPlus:ImageVector by lazy {
+        icon("FolderPlus","M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z")
+    }
+    val Drive:ImageVector by lazy {
+        icon("Drive","M19.35 12.04L17.4 6.2C17.13 5.48 16.45 5 15.69 5H8.31c-.76 0-1.44.48-1.71 1.2L4.65 12.04C4.24 12.4 4 12.92 4 13.5V18c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-4.5c0-.58-.24-1.1-.65-1.46zM8.31 7h7.38l1.33 4H6.98l1.33-4zM18 18H6v-4h12v4zm-3-3h2v2h-2v-2z")
+    }
+    val AlbumDisc:ImageVector by lazy {
+        icon("AlbumDisc","M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z")
+    }
+    val Tag:ImageVector by lazy {
+        icon("Tag","M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z")
+    }
+    val EyeOff:ImageVector by lazy {
+        icon("EyeOff","M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z")
+    }
+    val PlayNext:ImageVector by lazy {
+        icon("PlayNext","M4 6h11v2H4V6zm0 5h11v2H4v-2zm0 5h7v2H4v-2zm11-1l5 3.5-5 3.5V15z")
+    }
     /** Recovery R3.8: the lyrics panel's tools (timing, romanisation, translation, sharing). */
     val Timer:ImageVector by lazy { icon("Timer","M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z") }
     val Romanize:ImageVector by lazy { icon("Romanize","M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z") }
