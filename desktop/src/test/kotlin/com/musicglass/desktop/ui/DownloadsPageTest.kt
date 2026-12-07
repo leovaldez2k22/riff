@@ -8,6 +8,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -20,20 +21,25 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Recovery R4.17 (vision 2.8) and the owner's Downloads markup (21 November 2026): the header line with the folder, the
- * soft chips and pending count, search behind its icon, each status's words and action, the Downloading and Ready
- * offline groups, the Ready offline tick, removal from the song menu with Undo, and the empty card. Offscreen.
+ * Redesign v2 Downloads (`13-downloads.html`, `LOCKED.md` "Downloads"): split teal cover pane with folder & drive info,
+ * collapsible Arriving glass card with status words & Pause all, YouTube Music download kind pills (Songs/Albums/
+ * Playlists/Episodes), Search downloads & Sort chip, Songs table with Ready offline tick, Song menu with Remove download,
+ * Undo toast, and Empty state with Browse Home & hints. Offscreen.
  */
 class DownloadsPageTest {
     private val tracks = FixtureTracks.all
     private fun item(index: Int, state: DownloadState, bytes: Long = 1_000_000L, total: Long = -1L) =
-        DesktopDownloadItem(DownloadJob("local", tracks[index].id, state, bytes, total),
-            tracks[index].copy(id = "dl-${state.name}-$index"))
+        DesktopDownloadItem(
+            DownloadJob("local", tracks[index].id, state, bytes, total),
+            tracks[index].copy(id = "dl-${state.name}-$index"),
+        )
+
     private val rows = listOf(
         item(0, DownloadState.Complete, 2_000_000L),
         item(1, DownloadState.Paused, 500_000L),
         item(2, DownloadState.Failed, 0L),
-        item(3, DownloadState.Transferring, 500_000L, 1_000_000L))
+        item(3, DownloadState.Transferring, 500_000L, 1_000_000L),
+    )
 
     private class Rig(val scene: ImageComposeScene, val calls: MutableList<DesktopCommand>) {
         private var frame = 0L
@@ -52,22 +58,41 @@ class DownloadsPageTest {
             it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.toString() == label }
         }
         fun click(node: SemanticsNode) {
-            scene.sendPointerEvent(PointerEventType.Press, node.boundsInRoot.center,
-                buttons = PointerButtons(isPrimaryPressed = true))
-            scene.sendPointerEvent(PointerEventType.Release, node.boundsInRoot.center, buttons = PointerButtons())
+            val action = node.config.getOrNull(SemanticsActions.OnClick)?.action
+            if (action != null) {
+                action.invoke()
+            } else {
+                scene.sendPointerEvent(PointerEventType.Press, node.boundsInRoot.center, buttons = PointerButtons(isPrimaryPressed = true))
+                scene.sendPointerEvent(PointerEventType.Release, node.boundsInRoot.center, buttons = PointerButtons())
+            }
         }
     }
 
-    private fun withPage(rows: List<DesktopDownloadItem> = this.rows, pending: Pair<String, String>? = null,
-        chip: String = "All", search: String = "", block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
+    private fun withPage(
+        rows: List<DesktopDownloadItem> = this.rows,
+        pending: Pair<String, String>? = null,
+        chip: String = "Songs",
+        search: String = "",
+        block: suspend (Rig) -> Unit,
+    ) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val calls = mutableListOf<DesktopCommand>()
-        val scene = ImageComposeScene(1200, 800, Density(1f), ui) {
+        val scene = ImageComposeScene(1440, 900, Density(1f), ui) {
             RiffTheme(true) {
-                CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null,
-                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
-                    DownloadsStage(rows, pending, "/tmp/downloads", { command -> calls += command },
-                        Modifier.fillMaxSize(), initialChip = chip, initialSearch = search)
+                CompositionLocalProvider(
+                    LocalDesktopHost provides null,
+                    LocalArtworkRepository provides null,
+                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
+                ) {
+                    DownloadsStage(
+                        rows = rows,
+                        pending = pending,
+                        folder = "/tmp/downloads",
+                        dispatch = { command -> calls += command },
+                        modifier = Modifier.fillMaxSize(),
+                        initialChip = chip,
+                        initialSearch = search,
+                    )
                 }
             }
         }
@@ -75,20 +100,21 @@ class DownloadsPageTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    @Test fun theHeaderLineCountsSongsSizeAndFolder() = withPage { r ->
+    @Test fun theLeftPaneShowsFolderSummaryAndChangeFolder() = withPage { r ->
         r.settle()
-        val bytes = rows.sumOf { it.job.bytes }
-        assertTrue(r.text("4 songs · ${downloadSizeText(bytes)} · /tmp/downloads") != null,
-            "the header line: ${r.scene.renderedText()}")
-        assertTrue(r.described("Change folder") != null, "the folder pill")
+        assertTrue(r.text("Downloads") != null && r.text("On this PC") != null, "left pane titles: ${r.scene.renderedText()}")
+        assertTrue(r.text("/tmp/downloads") != null, "drive folder shown: ${r.scene.renderedText()}")
+        assertTrue(r.described("Change folder") != null, "Change folder button")
+        assertTrue(r.described("Shuffle downloads") != null && r.described("Play downloads") != null, "Shuffle & Play buttons")
         assertEquals("1.9 MB", downloadSizeText(2_000_000))
         assertEquals("976 KB", downloadSizeText(1_000_000))
     }
 
-    @Test fun theChipsCarryThePendingCount() = withPage { r ->
+    @Test fun theKindPillsShowDownloadsCategories() = withPage { r ->
         r.settle()
-        assertTrue(r.text("All") != null && r.text("Ready offline") != null, "the chips")
-        assertTrue(r.text("Downloading 3") != null, "three pending downloads: ${r.scene.renderedText()}")
+        listOf("Songs", "Albums", "Playlists", "Episodes").forEach { kind ->
+            assertTrue(r.tagged("downloads_pill:$kind").isNotEmpty(), "kind pill $kind missing")
+        }
     }
 
     @Test fun eachStatusUsesThePhonesWordsAndItsAction() = withPage { r ->
@@ -103,7 +129,7 @@ class DownloadsPageTest {
 
     @Test fun removeDownloadIsInTheSongMenu() = withPage { r ->
         r.settle()
-        val more = r.described("More for ${tracks[0].title}") ?: error("the song menu")
+        val more = r.tagged("downloads_row_more:0").firstOrNull() ?: error("the song menu button")
         r.click(more)
         r.settle()
         val remove = r.text("Remove download") ?: error("Remove download in the menu: ${r.scene.renderedText()}")
@@ -112,57 +138,58 @@ class DownloadsPageTest {
         assertTrue(r.calls.any { it == DesktopCommand.RemoveDownload("local", tracks[0].id) }, "Remove dispatches: ${r.calls}")
     }
 
-    @Test fun downloadingComesBeforeReadyOffline() = withPage { r ->
+    @Test fun arrivingCardComesBeforeReadySongsWithPauseAll() = withPage { r ->
         r.settle()
-        val moving = r.tagged("downloads_group:Downloading").firstOrNull() ?: error("the Downloading group")
-        val ready = r.tagged("downloads_group:Ready offline").firstOrNull() ?: error("the Ready offline group")
-        assertTrue(moving.boundsInRoot.top < ready.boundsInRoot.top, "Downloading first")
-        assertTrue(r.described("Pause all") != null && r.described("Play all") != null, "each group's action")
+        val arriving = r.tagged("downloads_arriving").firstOrNull() ?: error("Arriving card missing")
+        val row = r.tagged("download_row").firstOrNull() ?: error("Ready song row missing")
+        assertTrue(arriving.boundsInRoot.top < row.boundsInRoot.top, "Arriving card sits above Ready songs")
+        assertTrue(r.described("Pause all") != null, "Pause all pill")
     }
 
     @Test fun aClickPlaysTheSong() = withPage { r ->
         r.settle()
-        val row = r.described("Play ${tracks[0].title}") ?: error("the cover's play")
+        val row = r.described("Play ${tracks[0].title}") ?: error("the song play target")
         r.click(row)
         r.settle()
-        assertTrue(r.calls.any { it is DesktopCommand.PlayCollection }, "a ready song plays from the group: ${r.calls}")
+        assertTrue(r.calls.any { it is DesktopCommand.PlayCollection }, "a ready song plays from the list: ${r.calls}")
     }
 
     @Test fun readyOfflineHasItsTick() = withPage { r ->
         r.settle()
-        assertTrue(r.described("Ready offline") != null, "the tick's label")
+        assertTrue(r.described("Ready offline") != null, "the mint tick's label")
     }
 
-    @Test fun searchHidesBehindItsIcon() = withPage { r ->
+    @Test fun searchFieldIsAlwaysVisibleAndFiltersSongs() = withPage(
+        rows = listOf(
+            item(0, DownloadState.Complete, 2_000_000L),
+            item(1, DownloadState.Complete, 1_500_000L),
+        ),
+        search = "Cinnamon",
+    ) { r ->
         r.settle()
-        assertTrue(r.described("Search downloaded songs") == null, "no field until asked")
-        r.click(r.described("Search downloads") ?: error("the search icon"))
-        r.settle()
-        assertTrue(r.described("Search downloaded songs") != null, "the field opens")
-    }
-
-    @Test fun searchFiltersTheTable() = withPage(search = "Cinnamon") { r ->
-        r.settle()
+        assertTrue(r.described("Search downloads") != null, "Search downloads field")
         assertTrue(r.text("Cinnamon Girl") != null, "the match stays: ${r.scene.renderedText()}")
-        assertTrue(r.text(tracks[1].title) == null, "another download is filtered")
+        assertTrue(r.text(tracks[1].title) == null, "non-matching song filtered")
+        assertEquals(1, r.tagged("download_row").size, "only the matching ready song row renders")
     }
 
-    @Test fun pendingChipFiltersTheTable() = withPage(chip = "Pending") { r ->
+    @Test fun albumsPillShowsDownloadedAlbumsWithStatusTags() = withPage(chip = "Albums") { r ->
         r.settle()
-        assertTrue(r.tagged("downloads_group:Ready offline").isEmpty(), "the complete download is hidden")
-        assertTrue(r.text(tracks[0].title) == null, "its song too")
-        assertTrue(r.text("Paused") != null && r.text("Retry needed") != null, "the pending ones stay")
+        assertTrue(r.tagged("download_row").isEmpty(), "Albums pill replaces Songs table")
+        assertTrue(r.text("All here") != null || r.text("Downloading") != null, "album status badge: ${r.scene.renderedText()}")
     }
 
-    @Test fun anEmptyPageHasTheCardAndNoTableHeader() = withPage(rows = emptyList()) { r ->
+    @Test fun anEmptyPageHasTheEmptyCopyBrowseHomeAndNoTableHeader() = withPage(rows = emptyList()) { r ->
         r.settle()
-        assertTrue(r.text("No downloads yet") != null && r.text("Browse Home") != null, "the empty card: ${r.scene.renderedText()}")
-        assertTrue(r.text("Title") == null && r.text("Status") == null, "no table header")
+        assertTrue(r.text("Nothing downloaded yet") != null && r.text("Browse Home") != null, "empty state: ${r.scene.renderedText()}")
+        assertTrue(r.text("No songs yet") != null, "left pane empty summary")
+        assertTrue(r.tagged("downloads_table_header").isEmpty(), "no table header when empty")
     }
 
-    @Test fun removalOffersUndo() = withPage(pending = "local" to tracks[0].id) { r ->
+    @Test fun removalOffersUndoToast() = withPage(pending = "local" to tracks[0].id) { r ->
         r.settle()
-        val undo = r.text("Undo") ?: error("the Undo link: ${r.scene.renderedText()}")
+        assertTrue(r.tagged("downloads_undo_toast").isNotEmpty(), "Undo toast shown")
+        val undo = r.tagged("downloads_undo_button").firstOrNull() ?: error("Undo button missing")
         r.click(undo)
         r.settle()
         assertTrue(r.calls.any { it == DesktopCommand.UndoDownloadRemoval }, "Undo dispatches: ${r.calls}")
@@ -171,12 +198,14 @@ class DownloadsPageTest {
     @Test fun searchMissShowsFilterEmptyStateWithClearActionAndNoDuplicateRowPlayTarget() = withPage(search = "NoSuchTrackXYZ") { r ->
         r.settle()
         assertTrue(r.text("No matching downloads") != null, "filter miss should show matching empty state: ${r.scene.renderedText()}")
-        assertTrue(r.text("No downloads yet") == null, "filter miss must not say No downloads yet")
-        val clear = r.text("Clear filters") ?: error("Clear filters button missing: ${r.scene.renderedText()}")
+        assertTrue(r.text("Nothing downloaded yet") == null, "filter miss must not say Nothing downloaded yet")
+        val clear = r.described("Clear filters") ?: error("Clear filters button missing")
         r.click(clear)
         r.settle()
         assertTrue(r.text(tracks[0].title) != null, "clearing filters restores downloads")
-        val playTargets = r.tagged("download_row").count { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.contains("Play ${tracks[0].title}") == true }
+        val playTargets = r.tagged("download_row").count {
+            it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Play ${tracks[0].title}") == true
+        }
         assertTrue(playTargets == 1, "each download row should expose a single clickable play target")
     }
 }

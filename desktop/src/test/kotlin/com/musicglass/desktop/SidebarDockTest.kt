@@ -33,6 +33,7 @@ class SidebarDockTest {
                 WorkspaceRoute.AlbumDetail,
                 WorkspaceRoute.PlaylistDetail,
                 WorkspaceRoute.ArtistDetail,
+                WorkspaceRoute.Downloads,
                 WorkspaceRoute.VideoPlayer,
             ),
             FULL_BLEED_ROUTES,

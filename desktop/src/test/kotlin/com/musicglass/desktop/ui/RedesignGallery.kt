@@ -94,6 +94,7 @@ internal object RedesignGallery {
                 scrollOffsetPx: Int = 0,
                 includeResponsive: Boolean = true,
                 catalog: DesktopCatalog? = null,
+                downloadsExtra: DownloadsExtraState? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -103,6 +104,7 @@ internal object RedesignGallery {
                             LocalRedesignScrollOffset provides scrollOffsetPx,
                             LocalHomeGreetingHour provides 21,
                             LocalRecentSearches provides recentsRepo,
+                            LocalDownloadsExtra provides downloadsExtra,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -133,6 +135,7 @@ internal object RedesignGallery {
                                     LocalRedesignScrollOffset provides scrollOffsetPx,
                                     LocalHomeGreetingHour provides 21,
                                     LocalRecentSearches provides recentsRepo,
+                                    LocalDownloadsExtra provides downloadsExtra,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -288,6 +291,32 @@ internal object RedesignGallery {
                 },
             )
             renderState("14-this-pc-empty", pcEmptySnap, catalog = pcEmptyCatalog)
+
+            // Track 4 (T4.3): Downloads (`13-downloads-songs`, `albums`, `menu`, `undo`, `empty`).
+            val (dlSnap, dlExtra) = RedesignFixtures.downloadsFixture(host)
+            val (dlUndoSnap, dlUndoExtra) = RedesignFixtures.downloadsFixture(host, undoSlowLane = true)
+            val (dlEmptySnap, dlEmptyExtra) = RedesignFixtures.downloadsEmptyFixture(host)
+            renderState("13-downloads-songs", dlSnap, downloadsExtra = dlExtra)
+            renderState(
+                "13-downloads-albums",
+                dlSnap,
+                includeResponsive = false,
+                downloadsExtra = dlExtra,
+                onInteract = { scene ->
+                    findByTag(scene, "downloads_pill:Albums")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+                },
+            )
+            renderState(
+                "13-downloads-menu",
+                dlSnap,
+                includeResponsive = false,
+                downloadsExtra = dlExtra,
+                onInteract = { scene ->
+                    findByTag(scene, "downloads_row_more:3")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+                },
+            )
+            renderState("13-downloads-undo", dlUndoSnap, includeResponsive = false, downloadsExtra = dlUndoExtra)
+            renderState("13-downloads-empty", dlEmptySnap, downloadsExtra = dlEmptyExtra)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

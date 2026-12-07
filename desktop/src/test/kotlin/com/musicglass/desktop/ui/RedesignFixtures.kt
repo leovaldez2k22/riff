@@ -1,6 +1,8 @@
 package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.Color
+import com.musicglass.data.DownloadJob
+import com.musicglass.data.DownloadState
 import com.musicglass.data.PageState
 import com.musicglass.data.RecentSearchRepository
 import com.musicglass.data.Scopes
@@ -980,5 +982,121 @@ internal object RedesignFixtures {
             localTrackMetadata = emptyMap(),
         )
         return snapshot to DesktopCatalog(emptyList(), emptyList(), emptyList())
+    }
+
+    /** Track 4 (T4.3): Downloads (`13-downloads-songs`, `albums`, `menu`, `undo`, `empty`). */
+    fun downloadsFixture(host: DesktopHost, undoSlowLane: Boolean = false): Pair<HostSnapshot, DownloadsExtraState> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        val artCache = HashMap<Int, String>()
+        fun artUrl(seed: Int): String = artCache.getOrPut(seed) { cover(artRepo, seed).first }
+
+        val mb = 1_048_576L
+        fun song(id: String, title: String, artist: String, album: String, seed: Int, durationMs: Long = 228_000L) = SongItem(
+            id = id,
+            title = title,
+            artist = artist,
+            album = album,
+            durationMs = durationMs,
+            dominantColor = RiffColors.raised,
+            deckMesh = IntArray(36) { 0xFF0F2A2A.toInt() },
+            lyrics = emptyList(),
+            artworkUrl = artUrl(seed),
+            scope = Scopes.GUEST,
+        )
+
+        val movingSpecs = listOf(
+            Triple(song("dl_m0", "Lantern Season", "Mina Sol", "", 210), DownloadJob(Scopes.GUEST, "dl_m0", DownloadState.Transferring, 3_100_000L, 5_000_000L, updatedMs = 1_765_000_000_000L), "3.1 of 5.0 MB \u00b7 8 s"),
+            Triple(song("dl_m1", "Undertow", "Low Orbit", "", 213), DownloadJob(Scopes.GUEST, "dl_m1", DownloadState.Transferring, 930_000L, 6_200_000L, updatedMs = 1_765_000_000_000L), "0.9 of 6.2 MB \u00b7 20 s"),
+            Triple(song("dl_m2", "Signal Fires", "The Quiet Ports", "", 225), DownloadJob(Scopes.GUEST, "dl_m2", DownloadState.Paused, 2_420_000L, 4_400_000L, updatedMs = 1_765_000_000_000L), "2.4 of 4.4 MB"),
+            Triple(song("dl_m3", "Copper Rain", "Rue Akari", "", 224), DownloadJob(Scopes.GUEST, "dl_m3", DownloadState.Failed, 1_050_000L, 5_000_000L, errorCode = "The connection dropped", updatedMs = 1_765_000_000_000L), "The connection dropped"),
+        )
+
+        data class ReadySpec(val id: String, val title: String, val artist: String, val album: String, val seed: Int, val sizeMb: Double, val dateLabel: String)
+        val readySpecs = listOf(
+            ReadySpec("dl_r0", "Glass Harbour", "Nova Ferreira", "Coastline", 20, 8.9, "Today"),
+            ReadySpec("dl_r1", "Neon on Wet Glass", "Juno Vale", "After Hours, Again", 44, 7.7, "Today"),
+            ReadySpec("dl_r2", "Overpass Lights", "Kaito Mendes", "Blue Hour Tapes", 8, 9.4, "Yesterday"),
+            ReadySpec("dl_r3", "Slow Lane", "Orrin Gale", "Velvet Engine", 62, 9.1, "Yesterday"),
+            ReadySpec("dl_r4", "Static Bloom", "Halden", "Static Bloom", 17, 9.9, "Thursday"),
+            ReadySpec("dl_r5", "Service Station, 2 a.m.", "Tamsin Rowe", "Little Fires", 33, 7.2, "Thursday"),
+            ReadySpec("dl_r6", "Paper Moons", "The Lantern Club", "Paper Moons", 25, 8.6, "2 Dec"),
+            ReadySpec("dl_r7", "Exit 14", "Wren Atlas", "Overgrown", 71, 6.6, "2 Dec"),
+            ReadySpec("dl_r8", "Lanterns Out", "Nova Ferreira", "Coastline", 20, 8.2, "28 Nov"),
+            ReadySpec("dl_r9", "Night Bus Home", "Mira Okafor", "Low Tide Radio", 12, 9.6, "28 Nov"),
+        )
+
+        val rows = buildList {
+            movingSpecs.forEach { (s, j, _) -> add(DesktopDownloadItem(j, s)) }
+            readySpecs.forEachIndexed { i, r ->
+                val s = song(r.id, r.title, r.artist, r.album, r.seed)
+                val bytes = (r.sizeMb * mb).toLong()
+                val job = DownloadJob(Scopes.GUEST, r.id, DownloadState.Complete, bytes, bytes, updatedMs = 1_765_000_000_000L - i * 3_600_000L)
+                add(DesktopDownloadItem(job, s))
+            }
+        }
+
+        val coverGridSeeds = listOf(20, 44, 8, 62, 17, 33, 25, 71, 12)
+        val coverGridSongs = coverGridSeeds.mapIndexed { idx, seed ->
+            song("dl_grid_$idx", "Cover $idx", "", "", seed)
+        }
+
+        val collections = listOf(
+            DownloadedCollectionCard("alb_coastline", DownloadsKind.Albums, "Coastline", "Nova Ferreira \u00b7 12 songs", song("alb_c0", "Coastline", "Nova Ferreira", "Coastline", 20), progressFraction = null),
+            DownloadedCollectionCard("alb_little", DownloadsKind.Albums, "Little Fires", "Tamsin Rowe \u00b7 7 of 10 here", song("alb_c1", "Little Fires", "Tamsin Rowe", "Little Fires", 33), progressFraction = 0.70f),
+            DownloadedCollectionCard("alb_blue", DownloadsKind.Albums, "Blue Hour Tapes", "Kaito Mendes \u00b7 9 songs", song("alb_c2", "Blue Hour Tapes", "Kaito Mendes", "Blue Hour Tapes", 8), progressFraction = null),
+            DownloadedCollectionCard("pl_late", DownloadsKind.Playlists, "Late Night Drive", "You \u00b7 48 songs", song("pl_c0", "Late Night Drive", "You", "", 41), progressFraction = null),
+            DownloadedCollectionCard("pl_rainy", DownloadsKind.Playlists, "Rainy Commute", "You \u00b7 31 of 36 here", song("pl_c1", "Rainy Commute", "You", "", 58), progressFraction = 0.86f),
+        )
+
+        val extra = DownloadsExtraState(
+            playingTrackId = "dl_r0",
+            arrivingSummary = "4 songs \u00b7 about 30 s on Wi-Fi",
+            arrivingDetailsByTrackId = movingSpecs.associate { (s, _, detail) -> s.id to detail },
+            downloadedDateByTrackId = readySpecs.associate { it.id to it.dateLabel },
+            collections = collections,
+            kindCounts = mapOf(
+                DownloadsKind.Songs to 27,
+                DownloadsKind.Albums to 3,
+                DownloadsKind.Playlists to 2,
+                DownloadsKind.Episodes to 1,
+            ),
+            summaryLine1 = "27 songs \u00b7 3 albums \u00b7 2 playlists \u00b7 1 episode",
+            summaryLine2 = "1 h 44 min \u00b7 233 MB",
+            coverGridSongs = coverGridSongs,
+            driveFreeText = "41.2 GB free",
+            driveUsedFraction = 0.28f,
+            undoRemovedTitle = if (undoSlowLane) "Slow Lane" else null,
+        )
+
+        val snapshot = base.copy(
+            currentRoute = WorkspaceRoute.Downloads,
+            navigationEntry = NavEntry(WorkspaceRoute.Downloads, RouteArgs(origin = RailSection.Library), "nav-downloads"),
+            navigationKeys = setOf("nav-downloads"),
+            canNavigateBack = true,
+            currentTrack = base.currentTrack.copy(id = "dl_r0"),
+            downloads = rows,
+            pendingDownloadRemoval = if (undoSlowLane) (Scopes.GUEST to "dl_r3") else null,
+            downloadFolder = "D:\\Music\\Riff",
+        )
+        return snapshot to extra
+    }
+
+    fun downloadsEmptyFixture(host: DesktopHost): Pair<HostSnapshot, DownloadsExtraState> {
+        val base = homeSnapshot(host)
+        val extra = DownloadsExtraState(
+            driveFreeText = "41.2 GB free",
+            driveUsedFraction = 0.27f,
+        )
+        val snapshot = base.copy(
+            currentRoute = WorkspaceRoute.Downloads,
+            navigationEntry = NavEntry(WorkspaceRoute.Downloads, RouteArgs(origin = RailSection.Library), "nav-downloads-empty"),
+            navigationKeys = setOf("nav-downloads-empty"),
+            canNavigateBack = true,
+            downloads = emptyList(),
+            pendingDownloadRemoval = null,
+            downloadFolder = "D:\\Music\\Riff",
+        )
+        return snapshot to extra
     }
 }
