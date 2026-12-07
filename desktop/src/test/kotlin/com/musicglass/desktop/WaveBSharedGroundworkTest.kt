@@ -52,13 +52,10 @@ class WaveBSharedGroundworkTest {
         assertEquals(11.sp.scaled(), RiffTurntable.labelTextSize)
     }
 
-    @Test fun bothTypographyAccessorsShareOneSatoshiFamily() {
-        // BOOT-10: one lazy family, not two registrations of the same six descriptors. With Inter (an absent local
-        // Satoshi) the two optical sizes are intentionally different families, so the claim is exact for Satoshi.
-        assertEquals(RiffUsesSatoshi, InterDisplayFamily === InterFamily)
-        assertNotNull(InterDisplayFamily)
-        assertNotNull(InterFamily)
-        Unit
+    @Test fun bothTypographyAccessorsShareOneSfProDisplayFamily() {
+        // BOOT-10 / T1.1: one lazy SF Pro Display family shared by both typography accessors.
+        assertTrue(SfProDisplayFamily === InterDisplayFamily)
+        assertTrue(SfProDisplayFamily === InterFamily)
     }
 
     // --- T4.2: the two-tone output icons' classification and JSON compatibility ---

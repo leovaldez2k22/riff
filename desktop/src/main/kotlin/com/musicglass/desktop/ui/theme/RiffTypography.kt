@@ -1,43 +1,30 @@
-@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 package com.musicglass.desktop
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 
-private fun interFamily(opticalSize: Float) = FontFamily(listOf(300, 400, 500, 600, 700, 800).map { weight ->
-    Font("fonts/inter_variable.ttf", FontWeight(weight), variationSettings = FontVariation.Settings(
-        FontVariation.weight(weight), FontVariation.Setting("opsz", opticalSize)))
-})
-
 /**
- * Owner, 21 November 2026: the app's type is Satoshi when the build found it (it stays out of git under its licence, see
- * desktop/build.gradle.kts), Inter otherwise. The Inter names stay so every style keeps working either way.
+ * Redesign v2 (T1.1): SF Pro Display everywhere, matching the locked mockups' `@font-face` mapping
+ * (400 Regular, 500/600 Medium, 700/800 Bold; no synthesized bold). One lazy family shared by all readers.
  */
-private object RiffFontProbe
-internal val RiffUsesSatoshi: Boolean by lazy { RiffFontProbe::class.java.classLoader?.getResource("fonts/satoshi_variable.ttf") != null }
-
-/**
- * Satoshi's bold reads lighter than Inter's, so bold and heavier are drawn one step heavier; 300 to 600 are as named.
- *
- * BOOT-10 (0.50.0 Phase 2.1): one family, registered once. The display and body accessors used to call this twice, which
- * registered twelve `Font(...)` descriptors instead of six.
- */
-private val satoshiFamily: FontFamily? by lazy {
-    if (!RiffUsesSatoshi) null
-    else FontFamily(listOf(300, 400, 500, 600, 700, 800).map { weight ->
-        Font("fonts/satoshi_variable.ttf", FontWeight(weight), variationSettings = FontVariation.Settings(
-            FontVariation.weight(if (weight >= 700) weight + 100 else weight)))
-    })
+internal val SfProDisplayFamily: FontFamily by lazy {
+    FontFamily(
+        Font("fonts/sf_pro_display_regular.otf", FontWeight.Light),
+        Font("fonts/sf_pro_display_regular.otf", FontWeight.Normal),
+        Font("fonts/sf_pro_display_medium.otf", FontWeight.Medium),
+        Font("fonts/sf_pro_display_medium.otf", FontWeight.SemiBold),
+        Font("fonts/sf_pro_display_bold.otf", FontWeight.Bold),
+        Font("fonts/sf_pro_display_bold.otf", FontWeight.ExtraBold),
+        Font("fonts/sf_pro_display_bold.otf", FontWeight.Black),
+    )
 }
 
-/** Inter's two optical sizes stay two families; Satoshi is one family for both, so the accessors share an instance. */
-internal val InterDisplayFamily by lazy { satoshiFamily ?: interFamily(32f) }
+/** Legacy family aliases kept pointing at [SfProDisplayFamily] so generated tokens and existing callers share one instance. */
+internal val InterDisplayFamily: FontFamily get() = SfProDisplayFamily
 internal val White = RiffColors.white
-internal val InterFamily by lazy { satoshiFamily ?: interFamily(14f) }
+internal val InterFamily: FontFamily get() = SfProDisplayFamily
 // Allowed RiffColors.pink: Rose preset constant alias retained for theme/test compatibility.
 internal val Pink = RiffColors.pink
 internal val Ink = RiffColors.ink
