@@ -13,6 +13,13 @@ Built `RedesignGallery`, `RedesignFixtures` (deterministic procedural covers ing
 Rendered today's Home (`01-home-top.png`, `01-home-top@1280.png`, `01-home-top@800.png`) and ran `compare.py`:
 - `01-home-top`: `edge_mad = 9.7428` (`-side.png`, `-blend.png`, `-edges.png` verified).
 - Expected baseline gaps confirmed: two-row title bar pushing page down ~120 px; wide floating sidebar instead of centred 76 px rail + 76 px round Search button; content left inset ~272 px vs 140 px; Home header chips/greeting/size; single-row Speed dial without 3×3 vertical-paged grid or Mixed for you fan cards beside it; Quick picks 2 columns instead of 4; Satoshi/Inter instead of SF Pro Display; brighter `GlowAlpha` backdrop. Player bar already aligns closely at the bottom.
+### T1.8 Track 1 shell check (2026-12-07)
+Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and inspected `-side.png`, `-blend.png`, `-edges.png`:
+- Floating glass `RiffRail` (`24, 346, 76×288`) and `RiffSearchButton` (`24, 658, 76×76`) align within 0–1 px of `01-home-top.png` (overlapping white edges).
+- Transparent 32 dp title strip (`TitleBar`, G2) sits cleanly at top-right (`3 × 46 = 138 dp`), with pages starting at y = 0.
+- Dark glow ground (`ambientPalettes[0]` `#271044 / #123653 / #742A69` with `0.74 / 0.42 / 0.62 / 0.58 / 0.36` alphas and 53% vertical stop) matches `shell.css #ground::before`.
+- Unchanged `PlayerBar` aligns at bottom; responsive `@1280` and `@800` (with 8 dp compact rail-to-Search gap below 640 dp height) show zero overlap or clipping.
+- Remaining interior differences in `01-home-top` (`edge_mad = 9.6017`) are the legacy `HomeStage`, replaced next in T2.1.
 
 ---
 
@@ -29,8 +36,8 @@ Rendered today's Home (`01-home-top.png`, `01-home-top@1280.png`, `01-home-top@8
 | T1.4 | The rail and the Search button | Done | `7b814554` | 2026-12-07 |
 | T1.5 | The title bar (G2) | Done | `3eed28c9` | 2026-12-07 |
 | T1.6 | Page frame, grounds, and fades | Done | `c995a4a1` | 2026-12-07 |
-| T1.7 | Building blocks and `00-kit.png` | Done | *(this commit)* | 2026-12-07 |
-| T1.8 | Shell check (`01-home-top`) | Not started | — | — |
+| T1.7 | Building blocks and `00-kit.png` | Done | `7844ac37` | 2026-12-07 |
+| T1.8 | Shell check (`01-home-top`) | Done | *(this commit)* | 2026-12-07 |
 | T2.1 | Home (`01-home-top`, `01-home-scroll`, `01-home-mood`) | Not started | — | — |
 | T3.1 | Search, before typing (`02-search-empty`) | Not started | — | — |
 | T3.2 | Search, typing (`02-search-typing`) | Not started | — | — |
