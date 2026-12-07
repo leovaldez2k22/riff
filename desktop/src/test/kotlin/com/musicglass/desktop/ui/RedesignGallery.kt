@@ -59,31 +59,42 @@ internal object RedesignGallery {
                 name: String,
                 snapshot: HostSnapshot,
                 positionMs: Long = 78_000L,
+                scrollOffsetPx: Int = 0,
                 includeResponsive: Boolean = true,
             ) {
                 if (!include(name)) return
                 files += OffscreenGallery.renderScreen(name, sizeFull, 1f, settled = settled(), exactName = true) {
                     RiffTheme(true) {
-                        OffscreenGallery.Shell(
-                            host = host,
-                            snapshot = snapshot,
-                            size = sizeFull,
-                            position = remember { mutableStateOf(positionMs) },
-                            glow = glow,
-                        )
+                        CompositionLocalProvider(
+                            LocalRedesignScrollOffset provides scrollOffsetPx,
+                            LocalHomeGreetingHour provides 21,
+                        ) {
+                            OffscreenGallery.Shell(
+                                host = host,
+                                snapshot = snapshot,
+                                size = sizeFull,
+                                position = remember { mutableStateOf(positionMs) },
+                                glow = glow,
+                            )
+                        }
                     }
                 }
                 if (includeResponsive) {
                     for ((suffix, size) in listOf("@1280" to sizeMedium, "@800" to sizeSmall)) {
                         files += OffscreenGallery.renderScreen("$name$suffix", size, 1f, settled = settled(), exactName = true) {
                             RiffTheme(true) {
-                                OffscreenGallery.Shell(
-                                    host = host,
-                                    snapshot = snapshot,
-                                    size = size,
-                                    position = remember { mutableStateOf(positionMs) },
-                                    glow = glow,
-                                )
+                                CompositionLocalProvider(
+                                    LocalRedesignScrollOffset provides scrollOffsetPx,
+                                    LocalHomeGreetingHour provides 21,
+                                ) {
+                                    OffscreenGallery.Shell(
+                                        host = host,
+                                        snapshot = snapshot,
+                                        size = size,
+                                        position = remember { mutableStateOf(positionMs) },
+                                        glow = glow,
+                                    )
+                                }
                             }
                         }
                     }
@@ -104,8 +115,11 @@ internal object RedesignGallery {
                 }
             }
 
-            // Track 0 / T1.8: Home state against 01-home-top.png.
-            renderState("01-home-top", RedesignFixtures.homeSnapshot(host))
+            // Track 2 (T2.1): Home states (top, scroll 770 px, mood).
+            val homeTop = RedesignFixtures.homeSnapshot(host)
+            renderState("01-home-top", homeTop)
+            renderState("01-home-scroll", homeTop, scrollOffsetPx = 770, includeResponsive = false)
+            renderState("01-home-mood", RedesignFixtures.homeMoodSnapshot(host))
         } finally {
             OffscreenGallery.output = previousOutput
         }

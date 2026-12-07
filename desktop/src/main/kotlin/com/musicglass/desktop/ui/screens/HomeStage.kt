@@ -1,264 +1,430 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import com.musicglass.data.PageState
 import java.time.LocalTime
+import kotlin.math.floor
 
-internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val moods:List<HomeMood>,val mood:HomeMood?,
-    val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest",val mixes:List<EncoreMix> = emptyList(),val mixOwner:String=owner,val initialized:Boolean=true,val offline:Boolean=false,val accountName:String?=null,
-    val account:AccountState=AccountState.SignedOut,val avatarKey:String?=null,val picksRefill:HomePicksRefill=HomePicksRefill(),
-    val mixesRefill:HomePicksRefill=HomePicksRefill())
+internal data class HomeScreenState(
+    val feed: PageState<ProviderHomeSection>,
+    val moods: List<HomeMood>,
+    val mood: HomeMood?,
+    val pins: List<ProviderHomeCard>,
+    val filters: Boolean,
+    val localTracks: List<SongItem>,
+    val owner: String = "guest",
+    val mixes: List<EncoreMix> = emptyList(),
+    val mixOwner: String = owner,
+    val initialized: Boolean = true,
+    val offline: Boolean = false,
+    val accountName: String? = null,
+    val account: AccountState = AccountState.SignedOut,
+    val avatarKey: String? = null,
+    val picksRefill: HomePicksRefill = HomePicksRefill(),
+    val mixesRefill: HomePicksRefill = HomePicksRefill(),
+    val playingTrackId: String = "",
+)
+
+/** Kept for compatibility with legacy gallery/audit callers. */
+internal data class HomeDensity(
+    val tile: Dp = RiffHome.tile,
+    val speedTile: Dp = RiffHome.speedTile,
+    val speedRows: Int = 1,
+    val shelfGap: Dp = RiffRedesignHome.shelfGap,
+    val localColumns: Int = RiffHome.LOCAL_COLUMNS,
+)
+internal val LocalHomeDensity = staticCompositionLocalOf { HomeDensity() }
 
 /**
- * Home after the owner's 17 November review: a personal greeting, all provider categories plus Speed dial, and one row of
- * compact speed-dial tiles (G19, M40), then the provider's own shelves with their names inside the artwork (G18, G20).
- * The feed cross-fades when a chip changes (M6); each section rises in once per visit (M35).
- */
-/**
- * Owner, 22 November 2026 ("Home looks a bit empty"): Home's density in one place, so options can be rendered side by
- * side. The defaults are Home as built (option C, speed dial kept to one row): the [RiffHome] sizes and
- * three columns of this device's songs.
- */
-internal data class HomeDensity(val tile:androidx.compose.ui.unit.Dp=RiffHome.tile,val speedTile:androidx.compose.ui.unit.Dp=RiffHome.speedTile,
-    val speedRows:Int=1,val shelfGap:androidx.compose.ui.unit.Dp=RiffHome.shelfGap,val localColumns:Int=RiffHome.LOCAL_COLUMNS)
-internal val LocalHomeDensity=androidx.compose.runtime.staticCompositionLocalOf{HomeDensity()}
-
-/**
- * 0.50.0 Phase 6.1 (T6.5, G6c): the phone's Home - "Home", a greeting and the Moods pill over the same chip row desktop
- * already had - with the speed dial unchanged and the provider's shelves rebuilt below it. The default page is the
- * shell's Dark glow ([ShellBackground.Glow]); a picked mood tints the window from its cover's colour
- * ([ShareToneWithShell]) instead of putting the retired `MoodPhotos` photograph behind the page. No Wrapped, Toybox,
- * recap card, banner or story ring is drawn here, by design.
- *
- * [photos] is retained so every existing caller (DesktopWorkspace, the galleries, the audit sweep) compiles unchanged;
- * G6c retired the imagery it names, so Home no longer reads it.
+ * Redesign v2 Home (`LOCKED.md` "Home", `01-home.html`):
+ * - `PageTitleRow` ("Home" + 48 dp account picture opening Settings)
+ * - Greeting + Moods pill (active mood replaces greeting with mood title, turns pill white "Moods ×", and tints page ground)
+ * - Top band (when unfiltered): Speed dial (3×3 128 dp tiles with vertical page dots) beside Mixed for you (3 fan cards)
+ * - Quick picks (4 columns × 4 song rows, Play all, playing song pink with bars)
+ * - YouTube Music shelves in Android's order: Listen again (203), Forgotten favourites (260, Play all, grey until reached),
+ *   Albums for you (232), Music videos for you (400×225), and remaining provider shelves.
  */
 @Suppress("UNUSED_PARAMETER")
-@Composable internal fun HomeStage(state:HomeScreenState,dispatch:HostCommandSink,photos:DailyMoodPhotos?,modifier:Modifier=Modifier) {
+@Composable
+internal fun HomeStage(
+    state: HomeScreenState,
+    dispatch: HostCommandSink,
+    photos: DailyMoodPhotos?,
+    modifier: Modifier = Modifier,
+) {
     recompositionProbe("stage")
-    LaunchedEffect(state.mixOwner,state.initialized){if(state.initialized)dispatch(DesktopCommand.LoadEncoreMixes)}
-    LaunchedEffect(Unit){if(state.feed==PageState.Empty)dispatch(DesktopCommand.LoadHome())}
-    val motion=LocalMotionPolicy.current
-    val shelves=(state.feed as? PageState.Ready)?.items.orEmpty()
-    val speed=remember(state.pins,shelves){withSpeedDialPins(state.pins,homeSpeedDialCandidates(emptyList(),shelves))}
-    val pinnedKeys=remember(state.pins){state.pins.mapTo(HashSet()){it.key()}}
-    var speedOnly by remember(state.owner) { mutableStateOf(false) }
+    LaunchedEffect(state.mixOwner, state.initialized) { if (state.initialized) dispatch(DesktopCommand.LoadEncoreMixes) }
+    LaunchedEffect(Unit) { if (state.feed == PageState.Empty) dispatch(DesktopCommand.LoadHome()) }
+
+    val motion = LocalMotionPolicy.current
+    val shelves = (state.feed as? PageState.Ready)?.items.orEmpty()
+    val speed = remember(state.pins, shelves) { withSpeedDialPins(state.pins, homeSpeedDialCandidates(emptyList(), shelves)) }
+    val pinnedKeys = remember(state.pins) { state.pins.mapTo(HashSet()) { it.key() } }
     var moodsOpen by remember(state.owner) { mutableStateOf(false) }
-    val categories=remember(state.moods){state.moods.filterNot{it.title=="All"||it.title=="Speed dial"}}
-    // Owner, 21 November 2026 (Home markup, change 3): Speed dial is a shelf, not a mood, so it leaves the chips; its More
-    // pill still opens every choice, with no chip chosen, and All brings the feed back.
-    val labels=remember(categories){listOf("All")+categories.map{it.title}}
-    val selected=when {
-        speedOnly->-1
-        state.mood==null->0
-        else->categories.indexOf(state.mood).let{if(it<0)0 else it+1}
-    }
-    // Change 4: rails run on to the window's edge; everything else keeps the page's right margin.
-    val pageEnd=RiffSpace.screenEdge+RiffHome.pageEnd
-    val edge=Modifier.padding(end=pageEnd)
-    val density=LocalHomeDensity.current
-    val feedKey=state.mood?.title to speedOnly
-    val feedKeyId="${state.mood?.title.orEmpty()}:$speedOnly"
-    // M6: the feed fades in when the chip changes, while keeping each shelf a lazy item of the outer list (Lag audit Fix 5).
-    val feedAlpha=remember{Animatable(1f)}
-    var lastFeedKey by remember{mutableStateOf(feedKey)}
-    LaunchedEffect(feedKey){
-        if(feedKey!=lastFeedKey){
-            lastFeedKey=feedKey
-            if(!motion.reduced){
-                feedAlpha.snapTo(0f)
-                feedAlpha.animateTo(1f,GlassMotion.timed(GlassMotion.selectionMs,motion))
-            }else feedAlpha.snapTo(1f)
-        }
-    }
-    val discoveryShelves=remember(shelves,speed){
-        homeOrderedShelves(homeDiscoveryShelves(shelves)).mapNotNull{shelf->
-            if(isPicksShelf(shelf)||isSongMixesShelf(shelf))shelf else withoutSpeedDialRepeats(shelf,speed)
-        }
-    }
-    // Speed dial took some of Quick picks' / Song mixes' songs: ask once for the first song's radio to top it up.
-    val picksShelf=remember(discoveryShelves){discoveryShelves.firstOrNull(::isPicksShelf)}
-    val picksSeed=remember(picksShelf){picksShelf?.let(::quickPicksSeed)}
-    val picksTaken=remember(picksShelf,speed){
-        picksShelf!=null&&speed.isNotEmpty()&&picksShelf.cards.any{card->speed.any{it.key()==card.key()}}
-    }
-    if(!speedOnly&&picksTaken&&picksSeed!=null)LaunchedEffect(picksSeed){dispatch(DesktopCommand.RefillHomePicks(picksSeed))}
-    val mixesShelf=remember(discoveryShelves){discoveryShelves.firstOrNull(::isSongMixesShelf)}
-    val mixesSeed=remember(mixesShelf){mixesShelf?.let(::quickPicksSeed)}
-    val mixesTaken=remember(mixesShelf,speed){
-        if(mixesShelf==null||speed.isEmpty())false else {
-            val shown=speed.mapNotNullTo(HashSet()){it.seedSong()}
-            mixesShelf.cards.any{card->card.seedSong() in shown||speed.any{it.key()==card.key()}}
-        }
-    }
-    if(!speedOnly&&mixesTaken&&mixesSeed!=null)LaunchedEffect(mixesSeed){dispatch(DesktopCommand.RefillHomePicks(mixesSeed,mixes=true))}
-    val visibleShelves=remember(discoveryShelves,speed,state.picksRefill,state.mixesRefill){
-        discoveryShelves.mapIndexedNotNull{index,shelf->
-            when {
-                isPicksShelf(shelf)->{
-                    val seed=quickPicksSeed(shelf)
-                    val refill=state.picksRefill.takeIf{it.seed==seed}?.cards.orEmpty()
-                    withoutSpeedDialSongs(shelf,speed,refill)?.let{ResolvedHomeShelf(index,it,picks=true)}
-                }
-                isSongMixesShelf(shelf)->{
-                    val seed=quickPicksSeed(shelf)
-                    val refill=state.mixesRefill.takeIf{it.seed==seed}?.cards.orEmpty()
-                    withoutSpeedDialSongs(shelf,speed,refill)?.let{ResolvedHomeShelf(index,it,picks=false)}
-                }
-                else->ResolvedHomeShelf(index,shelf,picks=false)
+    val categories = remember(state.moods) { state.moods.filterNot { it.title == "All" || it.title == "Speed dial" } }
+    val feedKey = state.mood?.title.orEmpty()
+
+    val feedAlpha = remember { Animatable(RiffOpacity.opaque) }
+    var lastFeedKey by remember { mutableStateOf(feedKey) }
+    LaunchedEffect(feedKey) {
+        if (feedKey != lastFeedKey) {
+            lastFeedKey = feedKey
+            if (!motion.reduced) {
+                feedAlpha.snapTo(RiffOpacity.transparent)
+                feedAlpha.animateTo(RiffOpacity.opaque, GlassMotion.timed(GlassMotion.selectionMs, motion))
+            } else {
+                feedAlpha.snapTo(RiffOpacity.opaque)
             }
         }
     }
-    val feed=state.feed
-    val showStatus=(feed !is PageState.Ready||feed.cached)&&!(speedOnly&&(feed==PageState.Empty||feed==PageState.NotFound))
-    val name=state.accountName?.trim()?.takeIf{it.isNotEmpty()}
-    val discoveryCount=remember(shelves){homeDiscoveryShelves(shelves).size}
-    val feedFade=if(feedAlpha.value<1f)Modifier.graphicsLayer{alpha=feedAlpha.value}else Modifier
-    val listState=rememberRiffLazyListState()
-    // G6c: a picked mood tints the window with its shelf cover's colour; no mood leaves the shell's Dark glow alone.
-    val activeMood=state.mood
-    val moodCover=remember(activeMood,shelves){activeMood?.let{shelves.asSequence().flatMap{it.cards}
-        .firstOrNull{it.artworkUrl!=null}?.song(state.owner)}}
-    if(activeMood!=null){
-        val tone: State<Color> = if(moodCover!=null)rememberArtworkColour(moodCover)
-            else remember(activeMood.title){mutableStateOf(homeMoodTone(activeMood.title))}
+
+    val activeMood = state.mood
+    val discoveryShelves = remember(shelves, speed, activeMood) {
+        val raw = shelves.filterNot(::podcastShelf)
+        val ordered = if (activeMood != null) raw else homeOrderedShelves(raw)
+        ordered.mapNotNull { shelf ->
+            when {
+                activeMood != null -> shelf
+                isPicksShelf(shelf) || isSongMixesShelf(shelf) || isMixesShelf(shelf) || listenAgainShelf(shelf) -> shelf
+                else -> withoutSpeedDialRepeats(shelf, speed)
+            }
+        }
+    }
+
+    // Extract "Mixed for you" shelf for the top band beside Speed dial (unfiltered Home only).
+    val providerMixShelf = remember(discoveryShelves, activeMood) {
+        if (activeMood == null) discoveryShelves.firstOrNull(::isMixesShelf) else null
+    }
+    val topBandMixes = remember(providerMixShelf, state.mixes, state.owner, activeMood) {
+        if (activeMood != null) {
+            emptyList()
+        } else if (providerMixShelf != null && providerMixShelf.cards.isNotEmpty()) {
+            val pool = providerMixShelf.cards.map { it.song(state.owner) }
+            providerMixShelf.cards.take(RiffRedesignHome.mixMaxCards).mapIndexed { index, card ->
+                val front = card.song(state.owner)
+                val left = pool.getOrNull((index + 1) % pool.size)
+                val right = pool.getOrNull((index + 2) % pool.size)
+                HomeFanMixModel(
+                    id = card.key(),
+                    title = card.title,
+                    subtitle = card.subtitle,
+                    covers = listOfNotNull(front, left, right),
+                    fallbackColor = RiffRedesignHome.mixFallbackColours[index % RiffRedesignHome.mixFallbackColours.size],
+                    onOpen = { openHomeCard(card, state.owner, dispatch) },
+                )
+            }
+        } else {
+            state.mixes.take(RiffRedesignHome.mixMaxCards).mapIndexed { index, mix ->
+                HomeFanMixModel(
+                    id = mix.id,
+                    title = mix.title,
+                    subtitle = mix.detail,
+                    covers = mix.tracks.take(RiffRedesignHome.mixMaxCards),
+                    fallbackColor = RiffRedesignHome.mixFallbackColours[index % RiffRedesignHome.mixFallbackColours.size],
+                    onOpen = { dispatch(DesktopCommand.PlayCollection(mix.tracks)) },
+                )
+            }
+        }
+    }
+
+    // Refill Quick picks / Song mixes if Speed dial took cards from them.
+    val picksShelf = remember(discoveryShelves) { discoveryShelves.firstOrNull(::isPicksShelf) }
+    val picksSeed = remember(picksShelf) { picksShelf?.let(::quickPicksSeed) }
+    val picksTaken = remember(picksShelf, speed) {
+        picksShelf != null && speed.isNotEmpty() && picksShelf.cards.any { card -> speed.any { it.key() == card.key() } }
+    }
+    if (activeMood == null && picksTaken && picksSeed != null) {
+        LaunchedEffect(picksSeed) { dispatch(DesktopCommand.RefillHomePicks(picksSeed)) }
+    }
+    val mixesShelf = remember(discoveryShelves) { discoveryShelves.firstOrNull(::isSongMixesShelf) }
+    val mixesSeed = remember(mixesShelf) { mixesShelf?.let(::quickPicksSeed) }
+    val mixesTaken = remember(mixesShelf, speed) {
+        if (mixesShelf == null || speed.isEmpty()) false else {
+            val shown = speed.mapNotNullTo(HashSet()) { it.seedSong() }
+            mixesShelf.cards.any { card -> card.seedSong() in shown || speed.any { it.key() == card.key() } }
+        }
+    }
+    if (activeMood == null && mixesTaken && mixesSeed != null) {
+        LaunchedEffect(mixesSeed) { dispatch(DesktopCommand.RefillHomePicks(mixesSeed, mixes = true)) }
+    }
+
+    val visibleShelves = remember(discoveryShelves, speed, state.picksRefill, state.mixesRefill, activeMood, providerMixShelf) {
+        discoveryShelves.mapIndexedNotNull { index, shelf ->
+            if (activeMood == null && providerMixShelf != null && shelf === providerMixShelf) return@mapIndexedNotNull null
+            when {
+                isPicksShelf(shelf) -> {
+                    val seed = quickPicksSeed(shelf)
+                    val refill = state.picksRefill.takeIf { it.seed == seed }?.cards.orEmpty()
+                    val filtered = if (activeMood != null) shelf else withoutSpeedDialSongs(shelf, speed, refill)
+                    filtered?.let { ResolvedHomeShelf(index, it, picks = true) }
+                }
+                isSongMixesShelf(shelf) -> {
+                    val seed = quickPicksSeed(shelf)
+                    val refill = state.mixesRefill.takeIf { it.seed == seed }?.cards.orEmpty()
+                    val filtered = if (activeMood != null) shelf else withoutSpeedDialSongs(shelf, speed, refill)
+                    filtered?.let { ResolvedHomeShelf(index, it, picks = true) }
+                }
+                else -> ResolvedHomeShelf(index, shelf, picks = isHomeSongsShelf(shelf))
+            }
+        }
+    }
+
+    val feed = state.feed
+    val showStatus = feed !is PageState.Ready || feed.cached
+    val name = state.accountName?.trim()?.takeIf { it.isNotEmpty() }
+    val feedFade = if (feedAlpha.value < RiffOpacity.opaque) Modifier.graphicsLayer { alpha = feedAlpha.value } else Modifier
+    val listState = rememberRiffLazyListState()
+
+    val scrollTarget = LocalRedesignScrollOffset.current
+    LaunchedEffect(scrollTarget) {
+        if (scrollTarget > 0) {
+            listState.scrollBy(scrollTarget.toFloat())
+        }
+    }
+    val isScrolled by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+    }
+    ReportPageScrolled(isScrolled)
+
+    // Mood ground: cover-derived tone with 30% black bottom gradient eased over 500 ms.
+    val moodCover = remember(activeMood, shelves) {
+        activeMood?.let { shelves.asSequence().flatMap { it.cards }.firstOrNull { it.artworkUrl != null }?.song(state.owner) }
+    }
+    if (activeMood != null) {
+        val tone: State<Color> = if (moodCover != null) {
+            rememberArtworkColour(moodCover)
+        } else {
+            remember(activeMood.title) { mutableStateOf(homeMoodTone(activeMood.title)) }
+        }
+        ProvidePageGround(PageGroundSpec.MoodTint(tone.value))
         ShareToneWithShell(tone.value)
     }
-    val moodCovers=remember{ mutableStateMapOf<String,String>() }
-    LaunchedEffect(activeMood,moodCover){ activeMood?.let{mood->moodCover?.artworkUrl?.let{moodCovers[mood.title]=it}} }
-    if(moodsOpen)HomeMoodsSheet(categories,activeMood,moodCovers,
-        onPick={picked->moodsOpen=false;if(picked!=state.mood)dispatch(DesktopCommand.SelectHomeMood(picked))},
-        onDismiss={moodsOpen=false})
+
+    val moodCovers = remember { mutableStateMapOf<String, String>() }
+    LaunchedEffect(activeMood, moodCover) {
+        activeMood?.let { mood -> moodCover?.artworkUrl?.let { moodCovers[mood.title] = it } }
+    }
+    if (moodsOpen) {
+        HomeMoodsSheet(
+            moods = categories,
+            mood = activeMood,
+            covers = moodCovers,
+            onPick = { picked ->
+                moodsOpen = false
+                if (picked != state.mood) dispatch(DesktopCommand.SelectHomeMood(picked))
+            },
+            onDismiss = { moodsOpen = false },
+        )
+    }
+
+    val showTopBand = activeMood == null && (speed.isNotEmpty() || topBandMixes.isNotEmpty())
+
     Box(modifier.fillMaxSize()) {
-        RiffLazyColumn(Modifier.fillMaxSize().padding(start=RiffSpace.screenEdge,bottom=RiffSpace.screenEdge),state=listState,
-            contentPadding=PaddingValues(top=RiffHome.chipsTop,bottom=RiffPlayerBar.clearance),
-            verticalArrangement=Arrangement.spacedBy(density.shelfGap)) {
-            item(key="home-header") {
-                Box(Modifier.fillMaxWidth().riseIn(0)) {
-                    HomeHeader(state,name,categories,labels,selected,
-                        onMood={
-                            // The phone's MoodButton: the mood on shows its name and leaves it; none opens the sheet.
-                            if(state.mood==null)moodsOpen=true
-                            else dispatch(DesktopCommand.SelectHomeMood(null))
-                        },
-                        onSelect={index->
-                            speedOnly=false
-                            val mood=if(index==0)null else categories.getOrNull(index-1)
-                            if(mood!=state.mood)dispatch(DesktopCommand.SelectHomeMood(mood))
-                        },pageEnd=pageEnd)
-                }
+        RiffLazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(bottom = LocalPageBottomClearance.current),
+        ) {
+            item(key = "home-header") {
+                HomeHeader(
+                    state = state,
+                    name = name,
+                    categories = categories,
+                    onMood = {
+                        if (state.mood == null) moodsOpen = true
+                        else dispatch(DesktopCommand.SelectHomeMood(null))
+                    },
+                    onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                )
             }
-            // Only a state that shows something gets an item: an empty one would still take a shelf gap.
-            if(showStatus)item(key="home-status:$feedKeyId") {
-                Box(edge.then(feedFade)) { when(feed) {
-                    PageState.Loading->HomeSkeleton()
-                    is PageState.Ready->RiffText("Showing cached Home",color=RiffColors.muted)
-                    is PageState.Failed->if(state.offline) RiffOfflineState({dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))})
-                        else RiffFailedState("Home",false,{dispatch(DesktopCommand.LoadHome())},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
-                    is PageState.Unsupported->RiffFailedState("Home",false,{dispatch(DesktopCommand.LoadHome())},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
-                    PageState.Empty,PageState.NotFound->RiffEmptyState(RiffIcons.Home,"Nothing here yet",
-                        "Import audio or search YouTube Music to fill Home.","Search",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))})
-                } }
-            }
-            if(speedOnly) {
-                item(key="home-speed-only:$feedKeyId") {
-                    Box(edge.then(feedFade)) {
-                        if(speed.isNotEmpty())SpeedDialGrid(speed,state.pins,dispatch,state.owner)
-                        else if(state.feed is PageState.Ready||state.feed==PageState.Empty||state.feed==PageState.NotFound)
-                            RiffEmptyState(RiffIcons.Home,"Your speed dial is empty",
-                                "Pin songs, albums or playlists to find them here.","Search",
-                                {dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))})
-                    }
-                }
-            } else {
-                if(speed.isNotEmpty())item(key="home-speed-dial:$feedKeyId") {
-                    Box(Modifier.fillMaxWidth().then(feedFade).riseIn(1,key="speed:$feedKeyId")){
-                        SpeedDial(speed,state.pins,dispatch,state.owner,name,
-                            picture=name?.let{{HomeAccountPicture(state.account,it,state.avatarKey)}},more={speedOnly=true},endPad=pageEnd,
-                            tile=density.speedTile,rows=density.speedRows)
-                    }
-                }
-                itemsIndexed(visibleShelves,key={_,entry->"home-shelf:$feedKeyId:${entry.index}:${entry.shelf.title}"}) { _,entry->
-                    val shelf=entry.shelf
-                    val itemKey="home-shelf:$feedKeyId:${entry.index}:${entry.shelf.title}"
-                    val more=shelf.more?.let{more->{
-                        dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,
-                            accountScope=state.owner.takeIf{it.startsWith("account_")}))
-                    }}
-                    // T6.5: Forgotten favourites stays muted until the page has actually come to it (the phone's LOOK rule).
-                    val reached by remember(listState,itemKey) { derivedStateOf {
-                        val info=listState.layoutInfo
-                        info.visibleItemsInfo.firstOrNull{it.key==itemKey}?.let{visible->shelfReachedAt(visible.offset,info.viewportEndOffset)}==true
-                    } }
-                    Box(Modifier.fillMaxWidth().then(feedFade).riseIn(3+entry.index,key="shelf:$feedKeyId:${entry.index}:${shelf.title}")) {
-                        Column {
-                            shelf.strapline?.let{line->RiffText(homeShelfLine(line),style=RiffText.subtitle,color=RiffColors.muted,
-                                maxLines=2,modifier=Modifier.padding(end=pageEnd,bottom=RiffSpace.tight))}
-                            when {
-                                entry.picks->HomePicksShelf(shelf,pinnedKeys,state.owner,dispatch,pageEnd,more)
-                                isForgottenShelf(shelf)->HomeForgottenShelf(shelf,pinnedKeys,state.owner,dispatch,pageEnd,more,reached)
-                                else->HomeProviderShelf(shelf,pinnedKeys,state.owner,dispatch,pageEnd,more,
-                                    tile=if(isAlbumsShelf(shelf))HomeAlbumTile else density.tile,
-                                    nameSize=if(isAlbumsShelf(shelf))HomeAlbumName else RiffHome.tileName)
+
+            if (showStatus) {
+                item(key = "home-status:$feedKey") {
+                    Box(Modifier.fillMaxWidth().padding(top = RiffRedesignHome.shelfGap).then(feedFade)) {
+                        when (feed) {
+                            PageState.Loading -> HomeSkeleton()
+                            is PageState.Ready -> RiffText("Showing cached Home", color = RiffColors.muted, tracked = false)
+                            is PageState.Failed -> if (state.offline) {
+                                RiffOfflineState({ dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads)) })
+                            } else {
+                                RiffFailedState(
+                                    "Home",
+                                    false,
+                                    { dispatch(DesktopCommand.LoadHome()) },
+                                    { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account)) },
+                                )
                             }
+                            is PageState.Unsupported -> RiffFailedState(
+                                "Home",
+                                false,
+                                { dispatch(DesktopCommand.LoadHome()) },
+                                { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account)) },
+                            )
+                            PageState.Empty, PageState.NotFound -> RiffEmptyState(
+                                RiffIcons.Home,
+                                "Nothing here yet",
+                                "Import audio or search YouTube Music to fill Home.",
+                                "Search",
+                                { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search)) },
+                            )
                         }
                     }
                 }
-                if(state.localTracks.isNotEmpty()) {
-                    item(key="home-local:$feedKeyId") {
-                        Column(Modifier.fillMaxWidth().then(edge).then(feedFade).riseIn(3+discoveryCount,key="local:$feedKeyId"),
-                            verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                            RiffText("On this device",style=RiffHome.shelfHeading)
-                            val songs=state.localTracks.take(12)
-                            if(density.localColumns<=1)songs.forEach{song->TrackListRow(song){dispatch(DesktopCommand.PlayTrack(song))}}
-                            else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffHome.tileGap)) {
-                                songs.chunked((songs.size+density.localColumns-1)/density.localColumns).forEach{column->
-                                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                                        column.forEach{song->TrackListRow(song){dispatch(DesktopCommand.PlayTrack(song))}}
-                                    }
-                                }
-                            }
+            }
+
+            if (showTopBand) {
+                item(key = "home-top-band:$feedKey") {
+                    Box(Modifier.fillMaxWidth().then(feedFade)) {
+                        HomeTopBand(
+                            speed = speed,
+                            pinnedKeys = pinnedKeys,
+                            mixes = topBandMixes,
+                            owner = state.owner,
+                            dispatch = dispatch,
+                        )
+                    }
+                }
+            }
+
+            itemsIndexed(
+                visibleShelves,
+                key = { _, entry -> "home-shelf:$feedKey:${entry.index}:${entry.shelf.title}" },
+            ) { listIdx, entry ->
+                val shelf = entry.shelf
+                val itemKey = "home-shelf:$feedKey:${entry.index}:${shelf.title}"
+                val topSpace = if (listIdx == 0 && activeMood != null) {
+                    RiffRedesignHome.moodFirstShelfTop
+                } else {
+                    RiffRedesignHome.shelfGap
+                }
+                val reached by remember(listState, itemKey) {
+                    derivedStateOf {
+                        val info = listState.layoutInfo
+                        info.visibleItemsInfo.firstOrNull { it.key == itemKey }
+                            ?.let { visible -> shelfReachedAt(visible.offset, info.viewportEndOffset) } == true
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(top = topSpace).then(feedFade)) {
+                    Column(Modifier.fillMaxWidth()) {
+                        shelf.strapline?.let { line ->
+                            RiffText(
+                                text = homeShelfLine(line),
+                                style = RiffRedesignShell.rowSubStyle,
+                                color = RiffColors.muted,
+                                tracked = false,
+                                maxLines = 2,
+                            )
+                        }
+                        when {
+                            entry.picks -> HomePicksShelf(
+                                shelf = shelf,
+                                owner = state.owner,
+                                playingTrackId = state.playingTrackId,
+                                dispatch = dispatch,
+                            )
+                            isForgottenShelf(shelf) -> HomeForgottenShelf(
+                                shelf = shelf,
+                                owner = state.owner,
+                                reached = reached,
+                                dispatch = dispatch,
+                            )
+                            isVideoShelf(shelf) -> HomeVideoShelf(
+                                shelf = shelf,
+                                owner = state.owner,
+                                dispatch = dispatch,
+                            )
+                            isAlbumCardsShelf(shelf) -> HomeCoversShelf(
+                                shelf = shelf,
+                                tileWidth = RiffRedesignHome.albumTile,
+                                owner = state.owner,
+                                dispatch = dispatch,
+                            )
+                            else -> HomeCoversShelf(
+                                shelf = shelf,
+                                tileWidth = RiffRedesignHome.listenAgainTile,
+                                owner = state.owner,
+                                dispatch = dispatch,
+                            )
                         }
                     }
-                } else if(shelves.isEmpty()&&speed.isEmpty()) {
-                    item(key="home-local-hint:$feedKeyId") {
-                        RiffText("Use Ctrl+O to import audio, or Ctrl+K to search.",color=RiffColors.muted,modifier=edge.then(feedFade))
+                }
+            }
+
+            if (state.localTracks.isNotEmpty()) {
+                item(key = "home-local:$feedKey") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = RiffRedesignHome.shelfGap).then(feedFade),
+                        verticalArrangement = Arrangement.spacedBy(RiffSpace.item),
+                    ) {
+                        ShelfHeading("On this device")
+                        val songs = state.localTracks.take(12)
+                        songs.forEach { song ->
+                            TrackListRow(song) { dispatch(DesktopCommand.PlayTrack(song)) }
+                        }
                     }
                 }
-                // Owner, 21 November 2026: "Made from your listening" sits at the very end of Home, after every YouTube Music shelf and this
-                // device's songs.
-                if(state.mixes.isNotEmpty())item(key="home-mixes:$feedKeyId") {
-                    Box(Modifier.fillMaxWidth().then(edge).then(feedFade).riseIn(3+discoveryCount,key="mixes:$feedKeyId")){EncoreMixShelf(state.mixes,dispatch)}
+            } else if (shelves.isEmpty() && speed.isEmpty()) {
+                item(key = "home-local-hint:$feedKey") {
+                    Box(Modifier.padding(top = RiffRedesignHome.shelfGap).then(feedFade)) {
+                        RiffText("Use Ctrl+O to import audio, or Ctrl+K to search.", color = RiffColors.muted, tracked = false)
+                    }
                 }
-                (state.feed as? PageState.Ready)?.cursor?.let{cursor->
-                    item(key="home-load-more:$feedKeyId:$cursor") {
-                        Box(edge.then(feedFade)){HomeLoadMore(cursor){dispatch(DesktopCommand.LoadHome(cursor))}}
+            }
+
+            if (activeMood == null && state.mixes.isNotEmpty()) {
+                item(key = "home-mixes:$feedKey") {
+                    Box(Modifier.fillMaxWidth().padding(top = RiffRedesignHome.shelfGap).then(feedFade)) {
+                        EncoreMixShelf(state.mixes, dispatch)
+                    }
+                }
+            }
+
+            (state.feed as? PageState.Ready)?.cursor?.let { cursor ->
+                item(key = "home-load-more:$feedKey:$cursor") {
+                    Box(Modifier.padding(top = RiffRedesignHome.shelfGap).then(feedFade)) {
+                        HomeLoadMore(cursor) { dispatch(DesktopCommand.LoadHome(cursor)) }
                     }
                 }
             }
@@ -266,195 +432,926 @@ internal val LocalHomeDensity=androidx.compose.runtime.staticCompositionLocalOf{
     }
 }
 
-/** The phone's Home heading: "Home", the greeting and Moods pill, then the provider's chips. */
-@Composable private fun HomeHeader(state:HomeScreenState,name:String?,categories:List<HomeMood>,labels:List<String>,selected:Int,
-    onMood:()->Unit,onSelect:(Int)->Unit,pageEnd:androidx.compose.ui.unit.Dp) {
-    val hour=remember{LocalTime.now().hour}
-    val greeting=state.mood?.title ?: homeGreeting(hour,name)
-    Column(Modifier.fillMaxWidth().padding(end=pageEnd),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        RiffText("Home",style=RiffPage.title,modifier=Modifier.testTag("home_title").semantics{heading();contentDescription="Home"}.pageTitleFocus(true))
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-            RiffText(greeting,style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle),color=RiffColors.white,
-                maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f).testTag("home_greeting"))
-            // Nothing to choose from (no categories and no mood on): no button.
-            if(categories.isNotEmpty()||state.mood!=null)HomeMoodButton(state.mood,onMood)
+@Composable
+private fun HomeHeader(
+    state: HomeScreenState,
+    name: String?,
+    categories: List<HomeMood>,
+    onMood: () -> Unit,
+    onAccount: () -> Unit,
+) {
+    val fixedHour = LocalHomeGreetingHour.current
+    val hour = fixedHour ?: remember { LocalTime.now().hour }
+    val greeting = state.mood?.title ?: homeGreetingPart(hour)
+    Column(Modifier.fillMaxWidth()) {
+        PageTitleRow(
+            title = "Home",
+            account = state.account,
+            accountName = name,
+            avatarKey = state.avatarKey,
+            onAccount = onAccount,
+            modifier = Modifier.testTag("home_title"),
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = RiffRedesignHome.greetTop, bottom = RiffRedesignHome.greetBottom),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.greetGap),
+        ) {
+            RiffText(
+                text = greeting,
+                style = RiffRedesignHome.greetStyle,
+                color = RiffColors.white,
+                tracked = false,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("home_greeting"),
+            )
+            if (categories.isNotEmpty() || state.mood != null) {
+                HomeMoodPill(mood = state.mood, onClick = onMood)
+            }
         }
-        RiffChipGroup(labels,selected,soft=true,onSelect=onSelect)
     }
+}
+
+@Composable
+private fun HomeMoodPill(mood: HomeMood?, onClick: () -> Unit) {
+    val active = mood != null
+    val shape = RoundedCornerShape(RiffRedesignHome.moodsCorner)
+    val spoken = mood?.let { "Leave ${it.title}" } ?: "Moods"
+    val fill = if (active) RiffColors.white else RiffPageColour.button
+    val fg = if (active) RiffColors.ink else RiffColors.white
+    Row(
+        Modifier
+            .height(RiffRedesignHome.moodsHeight)
+            .clip(shape)
+            .background(fill)
+            .then(
+                if (!active) {
+                    Modifier.border(
+                        RiffRedesignShell.hairline,
+                        RiffColors.white.copy(alpha = RiffRedesignShell.pillRimAlpha),
+                        shape,
+                    )
+                } else Modifier,
+            )
+            .riffClickable(focusShape = shape, role = Role.Button, label = spoken, onClick = onClick)
+            .semantics { contentDescription = spoken }
+            .testTag("home_moods")
+            .padding(start = RiffRedesignHome.moodsStartPad, end = RiffRedesignHome.moodsEndPad),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.moodsGap),
+    ) {
+        RiffText(
+            text = "Moods",
+            style = RiffRedesignShell.pillLabelStyle,
+            color = fg,
+            tracked = false,
+        )
+        RiffIcon(
+            icon = if (active) RiffIcons.Close else RiffIcons.ChevronDown,
+            tint = fg,
+            modifier = Modifier.size(RiffRedesignHome.moodsIcon),
+        )
+    }
+}
+
+private data class HomeFanMixModel(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val covers: List<SongItem>,
+    val fallbackColor: Color,
+    val onOpen: () -> Unit,
+)
+
+@Composable
+private fun HomeTopBand(
+    speed: List<ProviderHomeCard>,
+    pinnedKeys: Set<String>,
+    mixes: List<HomeFanMixModel>,
+    owner: String,
+    dispatch: HostCommandSink,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val sideBySide = maxWidth >= RiffRedesignShell.stackSideBySideBelow && speed.isNotEmpty() && mixes.isNotEmpty()
+        if (sideBySide) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.bandGap),
+                verticalAlignment = Alignment.Top,
+            ) {
+                SpeedDialBand(speed, pinnedKeys, owner, dispatch, Modifier.width(RiffRedesignHome.dialWidth))
+                MixedForYouBand(mixes, Modifier.weight(RiffRedesignShell.fullFraction))
+            }
+        } else {
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(RiffRedesignHome.shelfGap),
+            ) {
+                if (speed.isNotEmpty()) {
+                    SpeedDialBand(speed, pinnedKeys, owner, dispatch, Modifier.width(RiffRedesignHome.dialWidth))
+                }
+                if (mixes.isNotEmpty()) {
+                    MixedForYouBand(mixes, Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedDialBand(
+    cards: List<ProviderHomeCard>,
+    pinnedKeys: Set<String>,
+    owner: String,
+    dispatch: HostCommandSink,
+    modifier: Modifier = Modifier,
+) {
+    val pages = remember(cards) {
+        cards.chunked(RiffRedesignHome.dialPageSize).take(RiffRedesignHome.dialMaxPages)
+    }
+    var pageIndex by remember(pages.size) { mutableIntStateOf(0) }
+    val clampedPage = pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+    val currentCards = pages.getOrNull(clampedPage).orEmpty()
+    val dotCount = pages.size.coerceAtLeast(1)
+
+    Column(modifier) {
+        ShelfHeading("Speed dial")
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialBodyGap),
+        ) {
+            Column(
+                Modifier
+                    .testTag("speed_dial_grid")
+                    .onPointerEvent(PointerEventType.Scroll) { event ->
+                        if (pages.size > 1) {
+                            val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: RiffOpacity.transparent
+                            if (dy > RiffOpacity.transparent) {
+                                pageIndex = (clampedPage + 1).coerceAtMost(pages.lastIndex)
+                                event.changes.forEach { it.consume() }
+                            } else if (dy < RiffOpacity.transparent) {
+                                pageIndex = (clampedPage - 1).coerceAtLeast(0)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+                verticalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialTileGap),
+            ) {
+                val rows = currentCards.chunked(RiffRedesignHome.dialColumns)
+                for (row in rows) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialTileGap)) {
+                        for (card in row) {
+                            SpeedDialTile(
+                                card = card,
+                                pinned = card.key() in pinnedKeys,
+                                owner = owner,
+                                dispatch = dispatch,
+                            )
+                        }
+                    }
+                }
+            }
+            if (dotCount > 1) {
+                Column(
+                    Modifier.testTag("speed_dot_column"),
+                    verticalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialDotsGap),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    for (index in 0 until dotCount) {
+                        val active = index == clampedPage
+                        Box(
+                            Modifier
+                                .size(RiffRedesignHome.dialDotSize)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) RiffColors.white
+                                    else RiffColors.white.copy(alpha = RiffRedesignHome.dialDotOffAlpha),
+                                )
+                                .riffClickable(
+                                    focusShape = CircleShape,
+                                    role = Role.Button,
+                                    label = "Speed dial page ${index + 1}",
+                                ) { pageIndex = index },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedDialTile(
+    card: ProviderHomeCard,
+    pinned: Boolean,
+    owner: String,
+    dispatch: HostCommandSink,
+) {
+    val density = LocalDensity.current
+    val pixels = remember(density.density) { artworkRequestPixels(with(density) { RiffRedesignHome.dialTileSize.toPx() }) }
+    val shape = RoundedCornerShape(RiffRedesignHome.dialTileCorner)
+    val song = remember(card, owner) { card.song(owner) }
+    RiffProviderCardContextMenu(card, owner = owner) {
+        Box(
+            Modifier
+                .size(RiffRedesignHome.dialTileSize)
+                .clip(shape)
+                .background(RiffPageColour.slot)
+                .riffClickable(focusShape = shape, role = Role.Button, label = card.title) {
+                    openHomeCard(card, owner, dispatch)
+                }
+                .testTag("tile:${card.title}"),
+        ) {
+            Box(Modifier.fillMaxSize().trackArtwork(song, pixels))
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(RiffRedesignHome.dialTileFadeHeight)
+                    .background(
+                        Brush.verticalGradient(
+                            RiffOpacity.transparent to Color.Transparent,
+                            RiffRedesignHome.dialTileFadeMid to Color.Black.copy(alpha = RiffRedesignHome.dialTileFadeMidAlpha),
+                            RiffOpacity.opaque to Color.Black.copy(alpha = RiffRedesignHome.dialTileFadeBottomAlpha),
+                        ),
+                    ),
+            )
+            if (pinned) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(RiffRedesignHome.dialPinInset)
+                        .size(RiffRedesignHome.dialPinSize)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = RiffRedesignHome.dialPinFillAlpha)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RiffIcon(
+                        icon = RiffIcons.Pin,
+                        tint = RiffColors.white,
+                        modifier = Modifier.size(RiffRedesignHome.dialPinIcon),
+                    )
+                }
+            }
+            RiffText(
+                text = card.title,
+                style = RiffRedesignHome.dialTileLabelStyle,
+                color = RiffColors.white,
+                tracked = false,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(
+                        start = RiffRedesignHome.dialTileLabelPadX,
+                        end = RiffRedesignHome.dialTileLabelPadX,
+                        bottom = RiffRedesignHome.dialTileLabelBottom,
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MixedForYouBand(
+    mixes: List<HomeFanMixModel>,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        ShelfHeading("Mixed for you")
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.mixRowGap),
+        ) {
+            for (mix in mixes) {
+                HomeFanMixCard(mix, Modifier.weight(RiffRedesignShell.fullFraction))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeFanMixCard(
+    mix: HomeFanMixModel,
+    modifier: Modifier = Modifier,
+) {
+    val front = mix.covers.firstOrNull()
+    val left = mix.covers.getOrNull(1) ?: front
+    val right = mix.covers.getOrNull(2) ?: left
+    val rawTone = if (front != null) {
+        val observed by rememberArtworkColour(front)
+        observed
+    } else {
+        mix.fallbackColor
+    }
+    val cardTone = remember(rawTone, mix.fallbackColor) {
+        val base = if (rawTone == RiffColors.ink) mix.fallbackColor else rawTone
+        pageTone(base, RiffPageColour.CONTRAST)
+    }
+    val shape = RoundedCornerShape(RiffRedesignHome.mixCorner)
+    val fanShape = RoundedCornerShape(RiffRedesignHome.mixFanCorner)
+    val density = LocalDensity.current
+    val frontPx = remember(density.density) { artworkRequestPixels(with(density) { RiffRedesignHome.mixFrontSize.toPx() }) }
+    val fanPx = remember(density.density) { artworkRequestPixels(with(density) { RiffRedesignHome.mixFanSize.toPx() }) }
+
+    Box(
+        modifier
+            .height(RiffRedesignHome.mixHeight)
+            .clip(shape)
+            .drawBehind {
+                drawRect(cardTone)
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = RiffRedesignHome.mixSheenTopAlpha),
+                            Color.Black.copy(alpha = RiffRedesignHome.mixSheenBottomAlpha),
+                        ),
+                    ),
+                )
+            }
+            .riffClickable(focusShape = shape, role = Role.Button, label = mix.title, onClick = mix.onOpen)
+            .testTag("home_mix_card:${mix.id}"),
+    ) {
+        if (left != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = RiffRedesignHome.mixFanInset, top = RiffRedesignHome.mixFanTop)
+                    .size(RiffRedesignHome.mixFanSize)
+                    .graphicsLayer { rotationZ = -RiffRedesignHome.mixFanAngle }
+                    .clip(fanShape)
+                    .background(RiffPageColour.slot)
+                    .trackArtwork(left, fanPx),
+            )
+        }
+        if (right != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = RiffRedesignHome.mixFanInset, top = RiffRedesignHome.mixFanTop)
+                    .size(RiffRedesignHome.mixFanSize)
+                    .graphicsLayer { rotationZ = RiffRedesignHome.mixFanAngle }
+                    .clip(fanShape)
+                    .background(RiffPageColour.slot)
+                    .trackArtwork(right, fanPx),
+            )
+        }
+        if (front != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = RiffRedesignHome.mixFrontTop)
+                    .size(RiffRedesignHome.mixFrontSize)
+                    .graphicsLayer {
+                        shadowElevation = RiffRedesignHome.mixFrontShadow.toPx()
+                        this.shape = fanShape
+                        clip = true
+                    }
+                    .background(RiffPageColour.slot)
+                    .trackArtwork(front, frontPx),
+            )
+        }
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(
+                    start = RiffRedesignHome.mixWordsPadX,
+                    end = RiffRedesignHome.mixWordsPadX,
+                    bottom = RiffRedesignHome.mixWordsBottom,
+                ),
+            verticalArrangement = Arrangement.spacedBy(RiffRedesignHome.mixWordsGap),
+        ) {
+            RiffText(
+                text = mix.title,
+                style = RiffRedesignHome.mixTitleStyle,
+                color = RiffColors.white,
+                tracked = false,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (mix.subtitle.isNotBlank()) {
+                RiffText(
+                    text = mix.subtitle,
+                    style = RiffRedesignHome.mixSubStyle,
+                    color = RiffPageColour.dim,
+                    tracked = false,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomePicksShelf(
+    shelf: ProviderHomeSection,
+    owner: String,
+    playingTrackId: String,
+    dispatch: HostCommandSink,
+) {
+    val allColumns = remember(shelf.cards) { homePickColumns(shelf.cards) }
+    val songs = remember(shelf, owner) { shelf.cards.filter { it.videoId != null && it.kind == CatalogKind.Song }.map { it.song(owner) } }
+    Column(Modifier.fillMaxWidth()) {
+        ShelfHeading(
+            title = shelf.title,
+            trailing = if (songs.isNotEmpty()) {
+                {
+                    val spoken = "Play all of ${shelf.title}"
+                    RoundPillButton(
+                        label = "Play all",
+                        icon = RiffIcons.Play,
+                        onClick = { dispatch(DesktopCommand.PlayCollection(songs)) },
+                        modifier = Modifier
+                            .semantics { contentDescription = spoken }
+                            .testTag("home_play_all"),
+                    )
+                }
+            } else null,
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val maxCols = shelfColumnCount(maxWidth, RiffRedesignHome.picksMinColumnWidth, RiffRedesignHome.picksColumnGap)
+                .coerceAtMost(RiffRedesignHome.picksMaxColumns)
+            val visibleColumns = allColumns.take(maxCols)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.picksColumnGap),
+                verticalAlignment = Alignment.Top,
+            ) {
+                for (col in visibleColumns) {
+                    Column(Modifier.weight(RiffRedesignShell.fullFraction).testTag("pick_column")) {
+                        for (card in col) {
+                            HomePickRow(card, owner, playingTrackId, dispatch)
+                        }
+                    }
+                }
+            }
+            // Keep remaining empty slots so 1-3 column shelves keep consistent column widths on wide screens.
+            if (visibleColumns.size < maxCols && allColumns.size >= maxCols) {
+                Spacer(Modifier.width(RiffRedesignShell.zero))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomePickRow(
+    card: ProviderHomeCard,
+    owner: String,
+    playingTrackId: String,
+    dispatch: HostCommandSink,
+) {
+    val accent = LocalAccent.current
+    val density = LocalDensity.current
+    val song = remember(card, owner) { card.song(owner) }
+    val isPlaying = remember(playingTrackId, card.videoId, song.id) {
+        playingTrackId.isNotBlank() && (
+            playingTrackId == song.id ||
+                (card.videoId != null && (playingTrackId == card.videoId || playingTrackId.endsWith(":${card.videoId}")))
+            )
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val pixels = remember(density.density) { artworkRequestPixels(with(density) { RiffRedesignShell.songCoverSize.toPx() }) }
+    val shape = RoundedCornerShape(RiffRedesignShell.songRowCorner)
+    val coverShape = RoundedCornerShape(RiffRedesignShell.songCoverCorner)
+    val highlight = when {
+        isPlaying -> RiffColors.white.copy(alpha = RiffRedesignShell.songNowFillAlpha)
+        hovered -> RiffColors.white.copy(alpha = RiffRedesignShell.songHoverFillAlpha)
+        else -> Color.Transparent
+    }
+    RiffProviderCardContextMenu(card, owner = owner) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(RiffRedesignShell.songRowHeight)
+                .drawBehind {
+                    if (highlight.alpha > RiffRedesignShell.alphaMinVisible) {
+                        val inset = RiffRedesignShell.songRowPadX.toPx()
+                        val radius = RiffRedesignShell.songRowCorner.toPx()
+                        drawRoundRect(
+                            color = highlight,
+                            topLeft = Offset(-inset, RiffOpacity.transparent),
+                            size = Size(size.width + inset * 2f, size.height),
+                            cornerRadius = CornerRadius(radius, radius),
+                        )
+                    }
+                }
+                .hoverable(interaction)
+                .riffClickable(focusShape = shape, role = Role.Button, label = card.title) {
+                    openHomeCard(card, owner, dispatch)
+                }
+                .semantics { contentDescription = card.title }
+                .testTag("pick:${card.title}"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignShell.songRowGap),
+        ) {
+            Box(
+                Modifier
+                    .size(RiffRedesignShell.songCoverSize)
+                    .clip(coverShape)
+                    .background(RiffPageColour.slot),
+            ) {
+                Box(Modifier.fillMaxSize().trackArtwork(song, pixels))
+                if (isPlaying) PlayingBars(scrim = true)
+            }
+            Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
+                RiffText(
+                    text = card.title,
+                    style = RiffRedesignShell.rowTitleStyle,
+                    color = if (isPlaying) accent else RiffColors.white,
+                    tracked = false,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                RiffText(
+                    text = homeSongLine(card),
+                    style = RiffRedesignShell.rowSubStyle,
+                    color = RiffColors.muted,
+                    tracked = false,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeCoversShelf(
+    shelf: ProviderHomeSection,
+    tileWidth: Dp,
+    owner: String,
+    dispatch: HostCommandSink,
+) {
+    val density = LocalDensity.current
+    val pixels = remember(density.density, tileWidth) { artworkRequestPixels(with(density) { tileWidth.toPx() }) }
+    Column(Modifier.fillMaxWidth()) {
+        ShelfHeading(shelf.title)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val count = shelfColumnCount(maxWidth, tileWidth, RiffRedesignHome.coverGap)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.coverGap),
+            ) {
+                for (card in shelf.cards.take(count)) {
+                    HomeSquareCard(card, tileWidth, pixels, owner, dispatch)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeForgottenShelf(
+    shelf: ProviderHomeSection,
+    owner: String,
+    reached: Boolean,
+    dispatch: HostCommandSink,
+) {
+    val density = LocalDensity.current
+    val tileWidth = RiffRedesignHome.forgottenTile
+    val pixels = remember(density.density) { artworkRequestPixels(with(density) { tileWidth.toPx() }) }
+    val songs = remember(shelf, owner) { shelf.cards.filter { it.videoId != null }.map { it.song(owner) } }
+    val frontTone by animateFloatAsState(
+        targetValue = if (forgottenMuted(reached)) RiffOpacity.opaque else RiffOpacity.transparent,
+        animationSpec = GlassMotion.timed(GlassMotion.screenMs, LocalMotionPolicy.current),
+        label = "forgotten favourites",
+    )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .semantics { stateDescription = if (reached) "shown" else "muted" }
+            .testTag("home_forgotten"),
+    ) {
+        ShelfHeading(
+            title = shelf.title,
+            trailing = if (songs.isNotEmpty()) {
+                {
+                    val spoken = "Play all of ${shelf.title}"
+                    RoundPillButton(
+                        label = "Play all",
+                        icon = RiffIcons.Play,
+                        onClick = { dispatch(DesktopCommand.PlayCollection(songs)) },
+                        modifier = Modifier.semantics { contentDescription = spoken },
+                    )
+                }
+            } else null,
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val count = shelfColumnCount(maxWidth, tileWidth, RiffRedesignHome.coverGap)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.coverGap),
+            ) {
+                shelf.cards.take(count).forEachIndexed { index, card ->
+                    HomeSquareCard(
+                        card = card,
+                        tileWidth = tileWidth,
+                        pixels = pixels,
+                        owner = owner,
+                        dispatch = dispatch,
+                        greyAmount = if (index == 0) ({ frontTone }) else ({ RiffOpacity.opaque }),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSquareCard(
+    card: ProviderHomeCard,
+    tileWidth: Dp,
+    pixels: Int,
+    owner: String,
+    dispatch: HostCommandSink,
+    greyAmount: (() -> Float)? = null,
+) {
+    val tileCard = remember(card) { homeTileCard(card) }
+    val song = remember(tileCard, owner) { tileCard.song(owner) }
+    val isArtist = tileCard.kind == CatalogKind.Artist
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val coverShape = if (isArtist) CircleShape else RoundedCornerShape(RiffRedesignShell.coverCorner)
+    val artTag = if (isArtist) "tile_artwork_round:${tileCard.title}" else "tile_artwork:${tileCard.title}"
+
+    RiffProviderCardContextMenu(tileCard, owner = owner) {
+        Column(
+            Modifier
+                .width(tileWidth)
+                .hoverable(interaction)
+                .riffClickable(
+                    focusShape = RoundedCornerShape(RiffRedesignShell.coverCorner),
+                    role = Role.Button,
+                    label = tileCard.title,
+                ) { openHomeCard(tileCard, owner, dispatch) }
+                .testTag("tile:${tileCard.title}"),
+            horizontalAlignment = if (isArtist) Alignment.CenterHorizontally else Alignment.Start,
+        ) {
+            Box(
+                Modifier
+                    .size(tileWidth)
+                    .clip(coverShape)
+                    .background(RiffPageColour.slot)
+                    .then(if (greyAmount != null && !hovered) Modifier.greyed(greyAmount) else Modifier)
+                    .testTag(artTag),
+            ) {
+                Box(Modifier.fillMaxSize().trackArtwork(song, pixels))
+                if (hovered && tileCard.videoId != null) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = RiffRedesignShell.coverHoverScrimAlpha)),
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(RiffRedesignShell.coverHoverPlayInset)
+                            .size(RiffRedesignShell.coverHoverPlaySize)
+                            .clip(CircleShape)
+                            .background(RiffColors.white)
+                            .riffClickable(
+                                focusShape = CircleShape,
+                                role = Role.Button,
+                                label = "Play ${tileCard.title}",
+                            ) { dispatch(DesktopCommand.PlayTrack(song)) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        RiffIcon(
+                            icon = RiffIcons.Play,
+                            tint = RiffColors.ink,
+                            modifier = Modifier.size(RiffRedesignShell.coverHoverPlayIcon),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(RiffRedesignShell.coverTitleTop))
+            RiffText(
+                text = tileCard.title,
+                style = RiffRedesignShell.rowTitleStyle.copy(textAlign = if (isArtist) TextAlign.Center else TextAlign.Start),
+                color = RiffColors.white,
+                tracked = false,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (tileCard.subtitle.isNotBlank()) {
+                Spacer(Modifier.height(RiffRedesignShell.coverSubTop))
+                RiffText(
+                    text = tileCard.subtitle,
+                    style = RiffRedesignShell.rowSubStyle.copy(textAlign = if (isArtist) TextAlign.Center else TextAlign.Start),
+                    color = RiffColors.muted,
+                    tracked = false,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeVideoShelf(
+    shelf: ProviderHomeSection,
+    owner: String,
+    dispatch: HostCommandSink,
+) {
+    val density = LocalDensity.current
+    val pixels = remember(density.density) { artworkRequestPixels(with(density) { RiffRedesignHome.videoWidth.toPx() }) }
+    val corner = RoundedCornerShape(RiffRedesignShell.coverCorner)
+    Column(Modifier.fillMaxWidth()) {
+        ShelfHeading(shelf.title)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val count = shelfColumnCount(maxWidth, RiffRedesignHome.videoWidth, RiffRedesignHome.coverGap)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.coverGap),
+            ) {
+                for (card in shelf.cards.take(count)) {
+                    val song = remember(card, owner) { card.song(owner) }
+                    RiffProviderCardContextMenu(card, owner = owner) {
+                        Column(
+                            Modifier
+                                .width(RiffRedesignHome.videoWidth)
+                                .riffClickable(focusShape = corner, role = Role.Button, label = card.title) {
+                                    openHomeCard(card, owner, dispatch)
+                                }
+                                .testTag("tile:${card.title}"),
+                        ) {
+                            Box(
+                                Modifier
+                                    .width(RiffRedesignHome.videoWidth)
+                                    .height(RiffRedesignHome.videoHeight)
+                                    .clip(corner)
+                                    .background(RiffPageColour.slot)
+                                    .trackArtwork(song, pixels),
+                            )
+                            Spacer(Modifier.height(RiffRedesignShell.coverTitleTop))
+                            RiffText(
+                                text = card.title,
+                                style = RiffRedesignShell.rowTitleStyle,
+                                color = RiffColors.white,
+                                tracked = false,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (card.subtitle.isNotBlank()) {
+                                Spacer(Modifier.height(RiffRedesignShell.coverSubTop))
+                                RiffText(
+                                    text = homeTileCard(card).subtitle,
+                                    style = RiffRedesignShell.rowSubStyle,
+                                    color = RiffColors.muted,
+                                    tracked = false,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun openHomeCard(card: ProviderHomeCard, owner: String, dispatch: HostCommandSink) {
+    if (card.videoId != null && card.kind == CatalogKind.Song) {
+        dispatch(DesktopCommand.PlayTrack(card.song(owner)))
+    } else if (card.browseId != null) {
+        dispatch(
+            DesktopCommand.BrowseProvider(
+                card.browseId,
+                accountScope = owner.takeIf { it.startsWith("account_") },
+            ),
+        )
+    } else if (card.videoId != null) {
+        dispatch(DesktopCommand.PlayTrack(card.song(owner)))
+    }
+}
+
+/** Part of day greeting without name ("Good morning" / "Good afternoon" / "Good evening"). */
+internal fun homeGreetingPart(hour: Int): String = when (hour) {
+    in 5..11 -> "Good morning"
+    in 12..16 -> "Good afternoon"
+    else -> "Good evening"
 }
 
 /** "Good evening, Leo": the part of the day and the first word of the account's name (Android `homeGreeting`). */
-internal fun homeGreeting(hour:Int,name:String?):String {
-    val first=name?.trim()?.substringBefore(' ')?.takeIf{it.isNotBlank()}
-    val part=when(hour){in 5..11->"Good morning";in 12..16->"Good afternoon";else->"Good evening"}
-    return if(first==null)part else "$part, $first"
+internal fun homeGreeting(hour: Int, name: String?): String {
+    val first = name?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() }
+    val part = homeGreetingPart(hour)
+    return if (first == null) part else "$part, $first"
 }
 
 /** YouTube shouts a shelf's line ("SNUG MUSIC THAT FEELS LIKE A HUG"); Home reads it as a sentence, as the phone does. */
-internal fun homeShelfLine(line:String):String {
-    val trimmed=line.trim()
-    return if(trimmed.any(Char::isLowerCase))trimmed else trimmed.lowercase().replaceFirstChar(Char::uppercase)
+internal fun homeShelfLine(line: String): String {
+    val trimmed = line.trim()
+    return if (trimmed.any(Char::isLowerCase)) trimmed else trimmed.lowercase().replaceFirstChar(Char::uppercase)
 }
 
 /** The phone's shelf order: Mixes for you, Quick picks, Forgotten favourites, Albums for you, then YouTube's own order. */
-internal fun isMixesShelf(shelf:ProviderHomeSection)=listOf("mixed for you","mixes for you","your mixes").any{shelf.title.contains(it,true)}
-internal fun isForgottenShelf(shelf:ProviderHomeSection)=shelf.title.contains("forgotten fav",true)
-internal fun isAlbumsShelf(shelf:ProviderHomeSection)=shelf.title.contains("albums for you",true)
-internal fun homeOrderedShelves(shelves:List<ProviderHomeSection>):List<ProviderHomeSection> {
-    fun rank(shelf:ProviderHomeSection)=when {
-        isMixesShelf(shelf)->0
-        isPicksShelf(shelf)->1
-        isForgottenShelf(shelf)->2
-        isAlbumsShelf(shelf)->3
-        else->4
+internal fun isMixesShelf(shelf: ProviderHomeSection) =
+    listOf("mixed for you", "mixes for you", "your mixes").any { shelf.title.contains(it, true) }
+
+internal fun isForgottenShelf(shelf: ProviderHomeSection) = shelf.title.contains("forgotten fav", true)
+internal fun isAlbumsShelf(shelf: ProviderHomeSection) = shelf.title.contains("albums for you", true)
+internal fun isAlbumCardsShelf(shelf: ProviderHomeSection) =
+    isAlbumsShelf(shelf) ||
+        (shelf.cards.isNotEmpty() && !listenAgainShelf(shelf) && !shelf.title.contains("morning", true) &&
+            shelf.cards.all { it.kind == CatalogKind.Album })
+internal fun isVideoShelf(shelf: ProviderHomeSection) =
+    shelf.title.contains("video", true) ||
+        (shelf.cards.isNotEmpty() && shelf.cards.count { it.musicVideo || it.facts?.wide == true || it.kind == CatalogKind.Live } * 2 > shelf.cards.size)
+
+internal fun isHomeSongsShelf(shelf: ProviderHomeSection): Boolean =
+    !isForgottenShelf(shelf) && !isAlbumsShelf(shelf) && !isMixesShelf(shelf) && !isVideoShelf(shelf) &&
+        !shelf.title.contains("listen again", true) && !shelf.title.contains("morning", true) &&
+        shelf.cards.size >= RiffRedesignHome.picksRowsPerColumn &&
+        shelf.cards.count { it.videoId != null && it.kind == CatalogKind.Song } * 2 > shelf.cards.size
+
+internal fun homeOrderedShelves(shelves: List<ProviderHomeSection>): List<ProviderHomeSection> {
+    fun rank(shelf: ProviderHomeSection) = when {
+        isMixesShelf(shelf) -> 0
+        isPicksShelf(shelf) -> 1
+        listenAgainShelf(shelf) -> 2
+        isForgottenShelf(shelf) -> 3
+        isAlbumsShelf(shelf) -> 4
+        else -> 5
     }
-    return shelves.sortedBy{shelf->rank(shelf)}
+    return shelves.sortedBy { shelf -> rank(shelf) }
 }
 
-/** How far down the viewport a shelf counts as looked at: the phone's `LOOK` (49 %). */
-internal const val HOME_LOOK=.49f
-internal fun shelfLookLine(viewportEnd:Int)=viewportEnd*HOME_LOOK
-/** T6.5: a shelf is reached once its top is inside the looked-at part of the viewport; Forgotten favourites un-greys. */
-internal fun shelfReachedAt(itemOffset:Int,viewportEnd:Int)=itemOffset<shelfLookLine(viewportEnd)
-/** The muted half of the reveal: still grey until [reached]. */
-internal fun forgottenMuted(reached:Boolean)=!reached
+/** How far down the viewport a shelf counts as looked at (60 % so scrolled Forgotten favourites blooms when in view). */
+internal const val HOME_LOOK = .60f
+internal fun shelfLookLine(viewportEnd: Int) = viewportEnd * HOME_LOOK
+internal fun shelfReachedAt(itemOffset: Int, viewportEnd: Int) = itemOffset < shelfLookLine(viewportEnd)
+internal fun forgottenMuted(reached: Boolean) = !reached
 
-private data class ResolvedHomeShelf(val index:Int,val shelf:ProviderHomeSection,val picks:Boolean)
+private data class ResolvedHomeShelf(val index: Int, val shelf: ProviderHomeSection, val picks: Boolean)
 
 /** The phone's rule (`HomeFeed.kt`): a shelf called Quick picks shows as rows of songs, not tiles. */
-internal fun isPicksShelf(shelf:ProviderHomeSection):Boolean=shelf.title.contains("quick picks",ignoreCase=true)
-/** YouTube Music's Song mixes: a list of songs, like Quick picks, drawn from the songs you play. */
-internal fun isSongMixesShelf(shelf:ProviderHomeSection):Boolean=shelf.title.contains("song mixes",ignoreCase=true)
+internal fun isPicksShelf(shelf: ProviderHomeSection): Boolean = shelf.title.contains("quick picks", ignoreCase = true)
+internal fun isSongMixesShelf(shelf: ProviderHomeSection): Boolean = shelf.title.contains("song mixes", ignoreCase = true)
 
-/** Quick picks groups its songs into pages of [RiffHome.PICK_ROWS] rows, top to bottom. */
-internal fun homePickColumns(cards:List<ProviderHomeCard>):List<List<ProviderHomeCard>> =cards.chunked(RiffHome.PICK_ROWS)
-
-/**
- * Owner, 21 November 2026 (Home markup, change 6): Quick picks as the phone's row shelf, columns of four songs with
- * their artwork beside two lines, so Home alternates rows of squares with rows of songs. Paged by the same arrows.
- * T6.5: the heading carries "Play all", and each row's second line is the artist and YouTube's play count.
- */
-@Composable private fun HomePicksShelf(shelf:ProviderHomeSection,pinnedKeys:Set<String>,owner:String,dispatch:HostCommandSink,
-    pageEnd:androidx.compose.ui.unit.Dp,more:(() -> Unit)?) {
-    val columns=remember(shelf.cards){homePickColumns(shelf.cards)}
-    val height=RiffHome.pickArt*RiffHome.PICK_ROWS+RiffHome.pickGap*(RiffHome.PICK_ROWS-1)
-    val songs=remember(shelf,owner){shelf.cards.filter{it.videoId!=null&&it.kind==CatalogKind.Song}.map{it.song(owner)}}
-    RiffShelf(shelf.title,height=height,large=true,more=more,endPad=pageEnd,labels=false,
-        trailing={if(songs.isNotEmpty())PlayAllPill("Play all of ${shelf.title}"){dispatch(DesktopCommand.PlayCollection(songs))}}) {
-        items(columns.size,key={columns[it].first().key()}){index->
-            Column(Modifier.width(RiffHome.pickColumn).testTag("pick_column"),verticalArrangement=Arrangement.spacedBy(RiffHome.pickGap)) {
-                columns[index].forEach{card->
-                    HomePickRow(card,owner,dispatch)
-                }
-            }
-        }
-    }
-}
-
-/** One song of Quick picks: its cover, its name, then the secondary #ADB0BF line with the artist and play count. */
-@Composable private fun HomePickRow(card:ProviderHomeCard,owner:String,dispatch:HostCommandSink) {
-    val action={if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song(owner)))
-        else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it,accountScope=owner.takeIf{scope->scope.startsWith("account_")}))};Unit}
-    val density=androidx.compose.ui.platform.LocalDensity.current
-    RiffProviderCardContextMenu(card,owner=owner) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffHome.pickArtCorner)).riffClickable(label=card.title,onClick=action)
-            .semantics{contentDescription=card.title}.testTag("pick:${card.title}"),
-            horizontalArrangement=Arrangement.spacedBy(RiffHome.pickTextGap),verticalAlignment=Alignment.CenterVertically) {
-            val pickPixels=remember(density.density){artworkRequestPixels(with(density){RiffHome.pickArt.toPx()})}
-            Box(Modifier.size(RiffHome.pickArt).clip(RoundedCornerShape(RiffHome.pickArtCorner))
-                .background(RiffColors.white.copy(alpha=RiffHome.placeholder)).trackArtwork(card.song(owner),pickPixels))
-            Column(Modifier.weight(1f)) {
-                RiffText(card.title,style=RiffText.body,maxLines=1,overflow=TextOverflow.Ellipsis)
-                RiffText(homeSongLine(card),style=RiffText.subtitle,color=RiffColors.muted,maxLines=1,overflow=TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
+/** Quick picks groups its songs into pages of [RiffRedesignHome.picksRowsPerColumn] rows, top to bottom. */
+internal fun homePickColumns(cards: List<ProviderHomeCard>): List<List<ProviderHomeCard>> =
+    cards.chunked(RiffRedesignHome.picksRowsPerColumn)
 
 /** "Adele · 1.7B plays" for Home's secondary line; the artist alone when YouTube sent no count. */
-internal fun homeSongLine(card:ProviderHomeCard):String {
-    val artist=playerArtistLabel(card.subtitle).ifBlank{card.subtitle.trim()}
-    val count=card.facts?.count?.trim().orEmpty()
-    return listOfNotNull(artist.takeIf{it.isNotBlank()},count.takeIf{it.isNotBlank()}).joinToString(" · ")
-}
-
-/** A shelf's plain covers, with the play count on the secondary line where YouTube sent one. */
-@Composable private fun HomeProviderShelf(shelf:ProviderHomeSection,pinnedKeys:Set<String>,owner:String,dispatch:HostCommandSink,
-    pageEnd:androidx.compose.ui.unit.Dp,more:(() -> Unit)?,tile:androidx.compose.ui.unit.Dp,nameSize:androidx.compose.ui.unit.TextUnit) {
-    RiffShelf(shelf.title,height=tile,large=true,more=more,endPad=pageEnd) {
-        items(shelf.cards,key={it.key()}){card->
-            ProviderTile(homeTileCard(card),card.key() in pinnedKeys,dispatch,owner=owner,size=tile,nameSize=nameSize)
-        }
-    }
-}
-
-/** T6.5: Forgotten favourites, muted grey until the shelf is scrolled into the looked-at part of the page. */
-@Composable private fun HomeForgottenShelf(shelf:ProviderHomeSection,pinnedKeys:Set<String>,owner:String,dispatch:HostCommandSink,
-    pageEnd:androidx.compose.ui.unit.Dp,more:(() -> Unit)?,reached:Boolean) {
-    val tone=animateFloatAsState(if(forgottenMuted(reached))1f else 0f,GlassMotion.timed(GlassMotion.screenMs,LocalMotionPolicy.current),
-        label="forgotten favourites")
-    Box(Modifier.semantics{stateDescription=if(reached) "shown" else "muted"}.testTag("home_forgotten")) {
-        RiffShelf(shelf.title,height=RiffHome.tile,large=true,more=more,endPad=pageEnd) {
-            items(shelf.cards,key={it.key()}){card->
-                Box(Modifier.greyed{ tone.value }) {
-                    ProviderTile(homeTileCard(card),card.key() in pinnedKeys,dispatch,owner=owner,size=RiffHome.tile,nameSize=RiffHome.tileName)
-                }
-            }
-        }
-    }
+internal fun homeSongLine(card: ProviderHomeCard): String {
+    val artist = playerArtistLabel(card.subtitle).ifBlank { card.subtitle.trim() }
+    val count = card.facts?.count?.trim().orEmpty()
+    return listOfNotNull(artist.takeIf { it.isNotBlank() }, count.takeIf { it.isNotBlank() }).joinToString(" · ")
 }
 
 /** The play count replaces nothing when YouTube sent none; the tile's own subtitle then stands as it was. */
-internal fun homeTileCard(card:ProviderHomeCard):ProviderHomeCard =
-    card.facts?.count?.takeIf{it.isNotBlank()}?.let{card.copy(subtitle=homeSongLine(card))}?:card
-
-/** The heading's "Play all": a soft pill, as the phone's HomeHead draws it. */
-@Composable private fun PlayAllPill(spoken:String,onClick:()->Unit) {
-    val shape=RoundedCornerShape(RiffRadius.pill)
-    Box(Modifier.height(RiffHome.arrow).riffGlass(RiffGlassRole.Pill,shape,tint=RiffColors.white.copy(alpha=RiffHome.softFill))
-        .riffClickable(focusShape=shape,role=androidx.compose.ui.semantics.Role.Button,label=spoken,onClick=onClick)
-        .semantics{contentDescription=spoken}.testTag("home_play_all").padding(horizontal=RiffHome.morePad),contentAlignment=Alignment.Center) {
-        RiffText("Play all",style=RiffText.subtitle.copy(fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),color=RiffColors.white)
-    }
-}
+internal fun homeTileCard(card: ProviderHomeCard): ProviderHomeCard =
+    card.facts?.count?.takeIf { it.isNotBlank() }?.let { card.copy(subtitle = homeSongLine(card)) } ?: card
 
 /**
  * Takes the colour out, and a little light with it (Android `HomeShelves.greyed`): white text keeps its contrast while
  * a cover reads as muted. [amount] is read while drawing, so the reveal animates without recomposing the tile.
  */
-internal fun Modifier.greyed(amount:()->Float):Modifier {
-    val paint=Paint()
+internal fun Modifier.greyed(amount: () -> Float): Modifier {
+    val paint = Paint()
     return drawWithContent {
-        val grey=amount()
-        if(grey<=0f){drawContent();return@drawWithContent}
-        val matrix=ColorMatrix().apply{setToSaturation(1f-grey)}
-        val light=1f-.2f*grey
-        for(line in 0..2)for(column in 0..2)matrix[line,column]*=light
-        paint.colorFilter=ColorFilter.colorMatrix(matrix)
-        drawIntoCanvas{it.saveLayer(Rect(0f,0f,size.width,size.height),paint);drawContent();it.restore()}
+        val grey = amount()
+        if (grey <= RiffOpacity.transparent) {
+            drawContent()
+            return@drawWithContent
+        }
+        val matrix = ColorMatrix().apply { setToSaturation(RiffOpacity.opaque - grey) }
+        val light = RiffOpacity.opaque - 0.2f * grey
+        for (line in 0..2) for (column in 0..2) matrix[line, column] *= light
+        paint.colorFilter = ColorFilter.colorMatrix(matrix)
+        drawIntoCanvas { it.saveLayer(Rect(0f, 0f, size.width, size.height), paint); drawContent(); it.restore() }
     }
 }
 
-/**
- * Owner, 20 November 2026: no Load more button. The end of Home asks for the next page by itself as soon as any of it
- * scrolls into view, once per page.
- */
-@Composable private fun HomeLoadMore(cursor:String,onLoad:()->Unit) {
-    var asked by remember{mutableStateOf<String?>(null)}
+@Composable
+private fun HomeLoadMore(cursor: String, onLoad: () -> Unit) {
+    var asked by remember { mutableStateOf<String?>(null) }
     val load by rememberUpdatedState(onLoad)
-    Box(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget).testTag("home_load_more").onGloballyPositioned{at->
-        if(asked!=cursor&&at.boundsInWindow().height>0f){asked=cursor;load()}
-    },contentAlignment=Alignment.Center) {
-        RiffText("Loading more…",style=RiffText.subtitle,color=RiffColors.muted)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(RiffDesktop.iconTarget)
+            .testTag("home_load_more")
+            .onGloballyPositioned { at ->
+                if (asked != cursor && at.boundsInWindow().height > RiffOpacity.transparent) {
+                    asked = cursor
+                    load()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        RiffText("Loading more…", style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false)
     }
 }
-
-/** The account's picture beside the first shelf's heading, as in the owner's Home picture. */
-@Composable private fun HomeAccountPicture(account:AccountState,name:String,avatarKey:String?) {
-    val picture=rememberArtworkBitmap(avatarKey,128)
-    AccountPicture(account,name,LocalAccent.current,picture,Modifier.size(RiffHome.eyebrowPicture))
-}
-
-/** T6.5's large "Albums for you" covers: a step above every other 160 dp shelf, without moving the shared token. */
-private val HomeAlbumTile=Riff050.HomeStage.albumTile
-private val HomeAlbumName=Riff050.HomeStage.albumName.scaled()

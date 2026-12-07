@@ -114,38 +114,42 @@ internal object RedesignFixtures {
         )
     }
 
-    /** Shell + Home fixture snapshot matching `01-home-top.png`. */
+    /** Shell + Home fixture snapshot matching `01-home-top.png` and `01-home-scroll.png`. */
     fun homeSnapshot(host: DesktopHost): HostSnapshot {
         val repo = host.artworkRepository
-        val nowPlaying = song(repo, "rd-now-1", "Glass Harbour", "Nova Ferreira", "Coastline", 228_000L, seed = 20)
+        val nowPlaying = song(repo, "youtube:rd_pick_000", "Glass Harbour", "Nova Ferreira", "Coastline", 228_000L, seed = 20)
         val dialNames = listOf(
             "Night Drive", "Velvet Room", "Paper Moons", "Low Tide", "Static Bloom",
             "Neon Psalms", "Coastline", "Afterglow Club", "Soft Machines",
+            "Lantern", "Glass Harbour", "Midnight Run", "Orchard", "Cinder",
+            "Halflight", "Northbound", "Tidal", "Mirrorball",
+            "Rainlight", "Harbour Fog", "Saltwater", "Amber Line", "Daybreak",
+            "Signal West", "Quiet Pier", "Driftwood", "Blue Hour",
         )
-        val pins = dialNames.mapIndexed { i, title ->
+        val dialCards = dialNames.mapIndexed { i, title ->
             val (url, _) = cover(repo, i)
             ProviderHomeCard(title, "Mix", url, videoId = "rd_dial_%03d".format(i))
         }
         val quickPicks = listOf(
-            "Glass Harbour" to "Nova Ferreira \u00b7 4.1M plays",
-            "Paper Lanterns" to "The Quiet Hours \u00b7 812K plays",
-            "Run the Static" to "Kito Mae \u00b7 2.3M plays",
-            "Cold Water Gospel" to "Ines Arca \u00b7 310K plays",
-            "Halfway Home" to "Low Orbit \u00b7 1.2M plays",
-            "Saint Avenue" to "Maru & the Lights \u00b7 96K plays",
-            "Velvet Engine" to "Dax Okoro \u00b7 5.7M plays",
-            "Small Hours" to "Lune Park \u00b7 440K plays",
-            "Overpass" to "Teo Varga \u00b7 2.0M plays",
-            "Sugar Static" to "Mina Sol \u00b7 7.4M plays",
-            "Northern Line" to "The Quiet Hours \u00b7 1.1M plays",
-            "Honey, Slowly" to "Ines Arca \u00b7 650K plays",
-            "Last Light Bus" to "Kito Mae \u00b7 3.3M plays",
-            "Fever Garden" to "Rue Akari \u00b7 210K plays",
-            "Weather Song" to "Low Orbit \u00b7 980K plays",
-            "Silver Mouth" to "Nova Ferreira \u00b7 1.6M plays",
-        ).mapIndexed { i, (t, s) ->
+            Triple("Glass Harbour", "Nova Ferreira", "4.1M plays"),
+            Triple("Paper Lanterns", "The Quiet Hours", "812K plays"),
+            Triple("Run the Static", "Kito Mae", "2.3M plays"),
+            Triple("Cold Water Gospel", "Ines Arca", "310K plays"),
+            Triple("Halfway Home", "Low Orbit", "1.2M plays"),
+            Triple("Saint Avenue", "Maru & the Lights", "96K plays"),
+            Triple("Velvet Engine", "Dax Okoro", "5.7M plays"),
+            Triple("Small Hours", "Lune Park", "440K plays"),
+            Triple("Overpass", "Teo Varga", "2.0M plays"),
+            Triple("Sugar Static", "Mina Sol", "7.4M plays"),
+            Triple("Northern Line", "The Quiet Hours", "1.1M plays"),
+            Triple("Honey, Slowly", "Ines Arca", "650K plays"),
+            Triple("Last Light Bus", "Kito Mae", "3.3M plays"),
+            Triple("Fever Garden", "Rue Akari", "210K plays"),
+            Triple("Weather Song", "Low Orbit", "980K plays"),
+            Triple("Silver Mouth", "Nova Ferreira", "1.6M plays"),
+        ).mapIndexed { i, (t, artist, count) ->
             val (url, _) = cover(repo, i + 20)
-            ProviderHomeCard(t, s, url, videoId = "rd_pick_%03d".format(i))
+            ProviderHomeCard(t, artist, url, videoId = "rd_pick_%03d".format(i), facts = CardFacts(count = count))
         }
         val listenAgain = listOf(
             "Tidal" to "Mina Sol", "Northbound" to "Teo Varga", "Halflight" to "Album \u00b7 Lune Park",
@@ -153,7 +157,7 @@ internal object RedesignFixtures {
             "Lantern" to "The Quiet Hours", "Static Bloom" to "Kito Mae",
         ).mapIndexed { i, (t, s) ->
             val (url, _) = cover(repo, i + 40)
-            ProviderHomeCard(t, s, url, videoId = "rd_again_%03d".format(i))
+            ProviderHomeCard(t, s, url, browseId = "MPREb_again_%03d".format(i), kind = CatalogKind.Album)
         }
         val forgotten = listOf(
             "Rooftop Weather" to "Maru & the Lights", "Apricot" to "Lune Park", "Second Sun" to "Teo Varga",
@@ -170,6 +174,15 @@ internal object RedesignFixtures {
         ).mapIndexed { i, (t, s) ->
             val (url, _) = cover(repo, i + 60)
             ProviderHomeCard(t, s, url, browseId = "MPREb_rd_%03d".format(i), kind = CatalogKind.Album)
+        }
+        val videos = listOf(
+            "Glass Harbour (Official Video)" to "Nova Ferreira \u00b7 12M views",
+            "Run the Static (Live at Halle)" to "Kito Mae \u00b7 3.1M views",
+            "Velvet Engine" to "Dax Okoro \u00b7 22M views",
+            "Small Hours (Visualizer)" to "Lune Park \u00b7 880K views",
+        ).mapIndexed { i, (t, s) ->
+            val (url, _) = cover(repo, i + 70)
+            ProviderHomeCard(t, s, url, videoId = "rd_vid_%03d".format(i), musicVideo = true)
         }
         val mixes = listOf(
             Triple("My Supermix", "Nova Ferreira, Kito Mae and more", 30),
@@ -191,6 +204,7 @@ internal object RedesignFixtures {
             ProviderHomeSection("Listen again", listenAgain),
             ProviderHomeSection("Forgotten favourites", forgotten),
             ProviderHomeSection("Albums for you", albums),
+            ProviderHomeSection("Music videos for you", videos),
         )
         val moods = listOf("Chill", "Focus", "Energize", "Workout", "Commute").map { title ->
             HomeMood(title, "FEmusic_home", "mood_${title.lowercase()}")
@@ -216,9 +230,65 @@ internal object RedesignFixtures {
             homeFeed = PageState.Ready(sections),
             homeMoods = moods,
             homeMood = null,
-            speedDialPins = pins.take(9),
+            speedDialPins = dialCards,
             encoreMixes = mixes,
             libraryTracks = emptyList(),
+        )
+    }
+
+    /** Home mood fixture snapshot matching `01-home-mood.png`. */
+    fun homeMoodSnapshot(host: DesktopHost): HostSnapshot {
+        val repo = host.artworkRepository
+        val base = homeSnapshot(host)
+        val chillMood = base.homeMoods.first { it.title == "Chill" }
+        val chillSongs = listOf(
+            Triple("Halfway Home", "Low Orbit", "1.2M plays"),
+            Triple("Saint Avenue", "Maru & the Lights", "96K plays"),
+            Triple("Velvet Engine", "Dax Okoro", "5.7M plays"),
+            Triple("Small Hours", "Lune Park", "440K plays"),
+            Triple("Overpass", "Teo Varga", "2.0M plays"),
+            Triple("Sugar Static", "Mina Sol", "7.4M plays"),
+            Triple("Northern Line", "The Quiet Hours", "1.1M plays"),
+            Triple("Honey, Slowly", "Ines Arca", "650K plays"),
+            Triple("Last Light Bus", "Kito Mae", "3.3M plays"),
+            Triple("Fever Garden", "Rue Akari", "210K plays"),
+            Triple("Weather Song", "Low Orbit", "980K plays"),
+            Triple("Silver Mouth", "Nova Ferreira", "1.6M plays"),
+            Triple("Glass Harbour", "Nova Ferreira", "4.1M plays"),
+            Triple("Paper Lanterns", "The Quiet Hours", "812K plays"),
+            Triple("Run the Static", "Kito Mae", "2.3M plays"),
+            Triple("Cold Water Gospel", "Ines Arca", "310K plays"),
+        ).mapIndexed { i, (t, artist, count) ->
+            // Seed 83 (teal hue 160-210) on the first card drives the Chill mood ground (#17505A family).
+            val (url, _) = cover(repo, if (i == 0) 83 else i + 80)
+            ProviderHomeCard(t, artist, url, videoId = "rd_chill_%03d".format(i), facts = CardFacts(count = count))
+        }
+        val lofi = listOf(
+            "Soft Machines" to "Album \u00b7 Dax Okoro", "Paper Moons" to "EP \u00b7 Ines Arca",
+            "Coastline" to "Album \u00b7 Nova Ferreira", "Neon Psalms" to "Album \u00b7 Kito Mae",
+            "After the Rain" to "Album \u00b7 The Quiet Hours", "Low Tide" to "Single \u00b7 Mina Sol",
+            "Night Drive" to "Album \u00b7 Teo Varga",
+        ).mapIndexed { i, (t, s) ->
+            val (url, _) = cover(repo, i + 90)
+            ProviderHomeCard(t, s, url, browseId = "MPREb_lofi_%03d".format(i), kind = CatalogKind.Album)
+        }
+        val slowMornings = listOf(
+            "Tidal" to "Mina Sol", "Northbound" to "Teo Varga", "Halflight" to "Album \u00b7 Lune Park",
+            "Orchard" to "Ines Arca", "Cinder" to "Rue Akari", "Mirrorball" to "Dax Okoro",
+            "Lantern" to "The Quiet Hours", "Static Bloom" to "Kito Mae",
+        ).mapIndexed { i, (t, s) ->
+            val (url, _) = cover(repo, i + 100)
+            ProviderHomeCard(t, s, url, browseId = "MPREb_morn_%03d".format(i), kind = CatalogKind.Album)
+        }
+        return base.copy(
+            homeMood = chillMood,
+            homeFeed = PageState.Ready(
+                listOf(
+                    ProviderHomeSection("Chill hits", chillSongs),
+                    ProviderHomeSection("Late-night lo-fi", lofi),
+                    ProviderHomeSection("Slow mornings", slowMornings),
+                ),
+            ),
         )
     }
 }

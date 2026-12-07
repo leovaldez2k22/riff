@@ -78,15 +78,13 @@ class HomeMarkupTest {
         assertTrue(all.none { tag(it) == "pick_column" })
     }
 
-    @Test fun railsRunToTheWindowsEdgeWhileHeadingsKeepTheMargin() = withHome(listOf(ProviderHomeSection("Albums for you", albums))) { scene ->
+    @Test fun albumShelvesFitCleanlyInsideContentWidthAtFixedTileSize() = withHome(listOf(ProviderHomeSection("Albums for you", albums)), width = 1740) { scene ->
         val tiles = nodes(scene).filter { tag(it).startsWith("tile:Album ") }
-        val right = tiles.maxOf { it.boundsInRoot.right }
-        assertTrue(right + RiffHome.tileGap.value >= WIDTH - 1f, "tiles run on to the window's edge (at most a gap short): $right of $WIDTH")
+        assertEquals(7, tiles.size, "7 album tiles (232 dp + 16 dp gap) fit across 1740 dp")
+        assertTrue(tiles.all { it.boundsInRoot.width in 231f..233f }, "fixed 232 dp album tiles")
+        assertTrue(tiles.maxOf { it.boundsInRoot.right } <= 1740f + 1f, "tiles never overflow content width")
         val heading = nodes(scene).first { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t -> t.text == "Albums for you" } }
-        val next = nodes(scene).first { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d == "Next page of Albums for you" } }
-        assertTrue(next.boundsInRoot.right <= WIDTH - (RiffSpace.screenEdge + RiffHome.pageEnd).value + 1f,
-            "the arrows keep the page margin: ${next.boundsInRoot}")
-        assertTrue(heading.boundsInRoot.left < 100f)
+        assertTrue(heading.boundsInRoot.left <= 1f)
     }
 
     @Test fun theBarsFilmDarkensWithoutReachingTheVeilThatHidTheGlass() {

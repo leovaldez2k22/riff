@@ -78,6 +78,8 @@ internal object RiffIcons {
     /** Recovery R3.9: the shelf paging arrows (Material rounded chevron_left/right). */
     val ChevronLeft:ImageVector by lazy { icon("ChevronLeft","M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z") }
     val ChevronRight:ImageVector by lazy { icon("ChevronRight","M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z") }
+    val ChevronDown:ImageVector by lazy { icon("ChevronDown","M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z") }
+    val Pin:ImageVector by lazy { icon("Pin","M15 3l6 6-2 1-3 3 .5 5-1.5 1.5-4-4-5 5-1-1 5-5-4-4L7.5 9l5 .5 3-3z") }
     /** Recovery R3.10: the title bar's history buttons (Material rounded arrow_back/forward). */
     /** Audit T2: Back's rounded arrow mirrored across x = 12, so the pair are one shape. */
     val Forward:ImageVector by lazy { icon("Forward","M5 11H16.17l-4.88-4.88c-.39-.39-.39-1.03 0-1.42.39-.39 1.02-.39 1.41 0l6.59 6.59c.39.39.39 1.02 0 1.41l-6.59 6.59c-.39.39-1.02.39-1.41 0-.39-.39-.39-1.02 0-1.41L16.17 13H5c-.55 0-1-.45-1-1s.45-1 1-1z") }
