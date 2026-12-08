@@ -442,6 +442,12 @@ internal object RedesignGallery {
             val (fpMenuSnap, fpMenuOverride) = RedesignFixtures.fullPlayerFixture(host, menuOpen = true, toolsSubmenuOpen = true)
             renderState("10-player-player", fpSnap, positionMs = 105_000L, playerOverride = fpOverride)
             renderState("10-player-menu", fpMenuSnap, positionMs = 105_000L, includeResponsive = false, playerOverride = fpMenuOverride)
+
+            // Track 8 (T8.2): Full player lyrics & queue (`10-player-lyrics`, `10-player-queue`).
+            val (fpLyricsSnap, fpLyricsOverride) = RedesignFixtures.fullPlayerLyricsFixture(host)
+            val (fpQueueSnap, fpQueueOverride) = RedesignFixtures.fullPlayerQueueFixture(host)
+            renderState("10-player-lyrics", fpLyricsSnap, positionMs = 105_000L, playerOverride = fpLyricsOverride)
+            renderState("10-player-queue", fpQueueSnap, positionMs = 105_000L, playerOverride = fpQueueOverride)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

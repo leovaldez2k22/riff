@@ -2224,4 +2224,54 @@ internal object RedesignFixtures {
         )
         return snap to override
     }
+
+    /** Track 8 (T8.2): Full player Lyrics (`10-player-lyrics`). */
+    fun fullPlayerLyricsFixture(host: DesktopHost): Pair<HostSnapshot, FullPlayerGalleryOverride> {
+        val (snap, baseOverride) = fullPlayerFixture(host)
+        val override = baseOverride.copy(
+            lyricsSourceLabel = "Automatic",
+            lyricsTimingLabel = "+0.2 s",
+            lyricsLines = listOf(
+                GalleryLyricLine(GalleryLyricKind.Past, text = "Salt on the windows, the harbour asleep"),
+                GalleryLyricLine(GalleryLyricKind.D1, text = "The bells on the breakwater rang out of time"),
+                GalleryLyricLine(
+                    GalleryLyricKind.Now,
+                    sung = "Every light on the water is ",
+                    word = "calling",
+                    rest = " your name",
+                ),
+                GalleryLyricLine(GalleryLyricKind.D1, text = "And the glass in the harbour holds it all the same"),
+                GalleryLyricLine(GalleryLyricKind.Dots),
+                GalleryLyricLine(GalleryLyricKind.D2, text = "Hold the lantern higher, I can see the shore"),
+                GalleryLyricLine(GalleryLyricKind.D3, text = "Nothing's ever broken that was glass before"),
+                GalleryLyricLine(GalleryLyricKind.D3, text = "Hold the lantern higher, bring the evening in"),
+            ),
+        )
+        return snap.copy(playerPanel = PlayerPanel.Lyrics) to override
+    }
+
+    /** Track 8 (T8.2): Full player Queue (`10-player-queue`). */
+    fun fullPlayerQueueFixture(host: DesktopHost): Pair<HostSnapshot, FullPlayerGalleryOverride> {
+        val (snap, baseOverride) = fullPlayerFixture(host)
+        val artRepo = host.artworkRepository
+        val urls = listOf(32, 33, 34, 35, 36, 40, 41, 42).associateWith { seed -> cover(artRepo, seed).first }
+        val override = baseOverride.copy(
+            queueSubtitle = "From Coastline \u00b7 5 songs, 18 min",
+            queueRepeatOn = true,
+            queueItems = listOf(
+                GalleryQueueRow("Salt in the Lamp", "Nova Ferreira", "9:47 pm", "in 2 min", urls[32]),
+                GalleryQueueRow("Breakwater Hymn", "Nova Ferreira", "9:51 pm", "in 6 min", urls[33]),
+                GalleryQueueRow("Northern Ferry", "Nova Ferreira", "9:54 pm", "in 9 min", urls[34], hovered = true),
+                GalleryQueueRow("Lanterns Out", "Nova Ferreira", "9:59 pm", "in 14 min", urls[35]),
+                GalleryQueueRow("Paper Gulls", "Nova Ferreira", "10:02 pm", "in 17 min", urls[36]),
+            ),
+            autoplaySubtitle = "Songs like this, after the album",
+            autoplayItems = listOf(
+                GalleryQueueRow("Low Tide Letters", "Wren Halloway", "10:05 pm", null, urls[40]),
+                GalleryQueueRow("Signal Fires", "The Quiet Ports", "10:09 pm", null, urls[41]),
+                GalleryQueueRow("Moth & Mooring", "Isla Varga", "10:13 pm", null, urls[42]),
+            ),
+        )
+        return snap.copy(playerPanel = PlayerPanel.Queue, repeatMode = RepeatMode.All) to override
+    }
 }
