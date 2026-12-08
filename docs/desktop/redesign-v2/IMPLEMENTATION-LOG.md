@@ -75,8 +75,8 @@ Ran both required verification lanes cleanly with `JAVA_TOOL_OPTIONS` unset and 
 | T11.1 | Video player (`16-video-*`) | Done | `ebfcde56` | 2026-12-08 |
 | T12.1 | Clean-up unused code & shrink lint budgets | Done | `553d51cb` | 2026-12-08 |
 | T12.2 | Full redesign-v2 gallery & comparison close-out | Done | `319c8c78` | 2026-12-08 |
-| T12.3 | Verification lanes (`--lane desktop`, `--lane pr`) | Done | — | 2026-12-08 |
-| T12.4 | Hand-over summary | Not started | — | — |
+| T12.3 | Verification lanes (`--lane desktop`, `--lane pr`) | Done | `f2f0a39e` | 2026-12-08 |
+| T12.4 | Hand-over summary | Done | — | 2026-12-08 |
 | T13 | Owner screen check (waits for owner to lift screen hold) | Not started | — | — |
 
 ---
@@ -203,4 +203,83 @@ Verified against disk on 7 December 2026 (`$D` = `desktop/src/main/kotlin/com/mu
 
 ## 6. Questions for the owner
 
-*(None yet.)*
+*(None open. All standing decisions G1–G8 were settled upfront using defaults; Track 13 live screen walkthrough awaits the owner lifting the screen hold.)*
+
+---
+
+## 8. Hand-over summary (T12.4)
+
+### What was built (Tracks 0–12)
+- **Branch & verification harness (Track 0):** Local branch `desktop/redesign-v2-impl` cut from `desktop/0.50.0` (`b20018ec`); verified all 77 locked mockup renders (76/77 pixel-identical, 1/77 within blur rounding); built offscreen `RedesignGallery` (`-PriffGallerySection=redesign-v2`), deterministic `RedesignFixtures`, and `scripts/desktop/redesign/compare.py`.
+- **Shell, typography & design kit (Track 1):** Switched desktop font to SF Pro Display (`sf_pro_display_{regular,medium,bold}.otf`); added `mockSp`, `RiffRedesignShell` tokens, and `RiffText(tracked = false)`; added 7 new routes (`Charts`, `ThisPc`, `History`, `Browse`, `SeeAll`, `WifiSync`, `VideoPlayer`) with origin-backed rail lighting and G7 `Discover` → `Search` redirect; replaced the sidebar with the floating glass `RiffRail` (`24, 346, 76×288`) + `RiffSearchButton` (`24, 658, 76×76`) (G6); replaced `TitleBar` with a single transparent 32 dp window-controls strip (G2); aligned `PageGround`, dark glow palette, and non-allocating edge fades; built all §10 building blocks and `00-kit.png`.
+- **Home & Search / Charts (Tracks 2–3):** Rebuilt Home (`01-home-top`, `scroll`, `mood`) with greeting, Moods sheet, 3×3 vertical-paged Speed dial, Mixed for you fan cards, 4-column Quick picks, and `N across` fixed-tile shelves; rebuilt Search (`02-search-empty`, `typing`, `results`, `charts`) with landing search bar, Moods & genres, New releases, live Charts shelf, typing dropdown, Best match + Songs split, 7 kind pills + `Lyrics in downloads`; built Charts (`11-charts-top`, `scroll`, `country`) with #1 cover-tinted hero, ranked songs, country switcher, and Artists/Albums/Videos shelves.
+- **Library, On this PC, Downloads & History (Track 4):** Rebuilt Library (`05-library-*`) with widened Drift honeycomb field, Field/List toggle + A–Z rail, shortcuts (`Downloads`, `On this PC`, `Encore`), History head action, and G8 `+ New playlist` pop-out (`New playlist`, `Import a playlist`, `Blend with a friend`); built `On this PC` (`14-this-pc-*`) with watched folder cards, Songs/Albums/Artists/Playlists views, row menu, and empty state; rebuilt Downloads (`13-downloads-*`) as a full-bleed teal mosaic split page with collapsible `Arriving` glass card, kind pills, search, song menu, undo toast, and empty state; built History (`15-history-*`) with listening-by-day strip, day-grouped list, source/search filters, and frosted clear dialog.
+- **Album, Playlist, See all, Mood & genre, Artist (Tracks 5–6):** Rebuilt Album (`06-album-*`) and Playlist (`07-playlist-*`) on the sticky 900 dp cover split with in-cover Shuffle/Play/Save, right-side description, Download all songs, always-visible search, Sort chip, and locked row menus; built `See all` (`18-see-all-*`) for Albums, Songs, Videos, and Artist discography; built `Mood and genre` (`17-mood-*`) with coloured mood/genre grounds and shelves; rebuilt Artist (`08-artist-*`) with 450 dp full-width hero, Play/Shuffle/Radio order, 5 play-bar Top songs beside the interactive 3D vinyl Records shelf (Albums / Singles & EPs + flip-over tracks), and `Fans also like`.
+- **Podcasts & Radio (Track 7):** Rebuilt Podcasts (`03-podcasts-*`) with horizontal film-strip episode stage, timeline ruler, category chips, shelves, and Show page; rebuilt Radio (`04-radio-*`) as a full-bleed multi-floor building with 2×2 promoted hero windows, roof silhouette, floor listings, and full-window drifting live room.
+- **Full player & Wi-Fi sync in the player (Track 8):** Rebuilt the full player (`10-player-*`) on the half-and-half split with turntable/cover art, swept lyric line, slim glass transport strip, More menu + left-opening `Playback tools` submenu, full Lyrics panel, Queue panel (`Up next`, `Played`, `Shuffle again`, `Repeat`), remote phone playback (`10-player-phone`, `phone-queue`), device output sheet (`10-player-devices`), handoff menu (`10-player-handoff`), and phone lyrics projection (`10-player-phone-lyrics`).
+- **Settings & Wi-Fi sync (Track 9):** Rebuilt Settings (`09-settings-*`) as a two-column layout (600 dp phone opening page with Quick 4-up, live search, Moods card, 8 colour tiles, and build line beside a continuous 3-column right bento with Volume booster dial, Equalizer bands, Blend wave, and Diagnostics under About per G8); built `Wi-Fi sync` (`19-wifi-sync-*`) with paired PC–phone bridge card, paired-phone switcher, Pair another phone / Connection cards, 5 sync rows, QR pairing dialog, PlayerBar device sheet, and remote-control `RedesignRemotePlayerBar`.
+- **Encore & Video player (Tracks 10–11):** Rebuilt Encore (`12-encore-*`) at ~1.3× phone scale with full-bleed cover-toned ground, interactive cover heap + Up close modal, biggest day & 24-hour clock dial, `"Only you did this"` fact cards, Top albums & Every day calendar, `"You used to love these"`, Coins + next-coin progress, and `"Now play it back"` fan; built Video player (`16-video-*`) with Watch and Theater modes, 3 s auto-hide, keyboard shortcuts, synced lyrics / clean caption pill, and Theater settings sheet under G3 and G4.
+- **Clean-up, 77-state verification & lanes (Track 12):** Removed unused `RedesignRoutePlaceholder`; verified all 3 lint baselines (`design-lint-budget.json`, `glass-lint-baseline.txt`, `motion-lint-baseline.txt`) remain at zero; ran `:desktop:auditWalk` (349/349 presses across 25 screens, `threw=0`, `WALK-WINDOWS 0`); rendered all 77/77 locked states (140 PNGs with `@1280`/`@800` variants, zero windows) and verified 0–2 px box alignment across the full set with zero §13 placeholder strings in `desktop/src/main/kotlin`; passed both `verify.py --lane desktop` and `verify.py --lane pr` (`PASS_LOCAL`) and stopped Gradle daemons.
+
+### Accepted differences
+All 5 accepted differences are documented in **§2 Accepted differences** above:
+1. `11-charts-top`, `11-charts-country` — `India` country pill & menu anchor ~10 px left due to SF Pro Display vs Segoe UI subtitle width.
+2. `11-charts-top`, `11-charts-country` — `#1` hero card uses real dynamic cover-colour extraction (`pageTone`) rather than hardcoded plum.
+3. `05-library-playlists`, `05-library-podcasts` — Drift honeycomb renders actual playlist/podcast counts without duplicating tiles.
+4. `05-library-field`, `05-library-list` — `On this PC` shortcut reads real stored local track count (`1,288`) rather than a separate hardcoded number.
+5. `16-video-settings` — `1440p` omitted from Video quality list per Owner Decision G4 (`Auto`, `1080p`, `720p`, `480p`, `Sound only`).
+
+### Data gaps
+All 14 real-data gaps (hidden cleanly without faking values) are documented in **§3 Data gaps** above: Search mood tile covers, Charts rank-delta / #1-streak / updated-date metadata, Library saved Podcasts (`FEmusic_library_podcasts`), On this PC per-file probed codec/bitrate/size/year/play-count metadata, Downloads live ETA & Episode kind, History per-play origin column, Album copyright footer & Other versions, Playlist per-entry added dates & collaborative votes, See all (Videos) channel avatars, Mood & genre sub-kind pills & decade shelves, Podcasts storyboard sprite frames, Settings Windows `At sign-in` startup registration, Wi-Fi sync live Windows WLAN SSID & per-category sync toggles, Encore coin strike dates / new-this-week flag / album first-played day, and Video player G3 Song/Video pairing / live storyboards / chapters / views & likes / Related tab / auto-captions.
+
+### Changed tests
+All 25 test updates preserving original functional intents under the locked layouts are documented in **§4 Changed tests** above. Zero tests or lints were weakened, skipped, or deleted; new focused tests were added for building blocks, shell tokens, Charts, On this PC, History, See all, Mood & genre, Wi-Fi sync, and Video player.
+
+### Questions for the owner
+None blocking. All G1–G8 decisions used their approved defaults.
+
+### Commits on `desktop/redesign-v2-impl` (in order, after `b20018ec`)
+1. `6cb65838` — `desktop(redesign): T0.1 branch, implementation log, and mockup render check`
+2. `b105f0f7` — `desktop(redesign): T0.2 redesign gallery, fixtures, and comparison script`
+3. `a76c9a58` — `desktop(redesign): T0.3 codebase inventory and plan corrections`
+4. `f3b4b6d2` — `desktop(redesign): T1.1 switch desktop font to SF Pro Display`
+5. `381ae2c1` — `desktop(redesign): T1.2 add mockSp, redesign colors, and RiffRedesignShell tokens`
+6. `13ec6836` — `desktop(redesign): T1.3 add redesign routes, origin tracking, and Discover redirect`
+7. `7b814554` — `desktop(redesign): T1.4 replace sidebar with floating glass RiffRail and RiffSearchButton`
+8. `3eed28c9` — `desktop(redesign): T1.5 single-row transparent 32dp title bar (G2)`
+9. `c995a4a1` — `desktop(redesign): T1.6 page frame, PageGround, dark glow alignment, and edge fades`
+10. `7844ac37` — `desktop(redesign): T1.7 section 10 building blocks, bounds tests, and 00-kit sheet`
+11. `6096618a` — `desktop(redesign): T1.8 shell verification and dark glow alignment`
+12. `1cd72d75` — `desktop(redesign): T2.1 Home page (top, scroll, mood)`
+13. `35869117` — `desktop(redesign): T3.1 Search before typing (02-search-empty)`
+14. `90a331ec` — `desktop(redesign): T3.2 Search typing dropdown (02-search-typing)`
+15. `fe28e4f1` — `desktop(redesign): T3.3 Search results (02-search-results)`
+16. `ca5b7848` — `desktop(redesign): T3.4 Charts shelf on Search (02-search-charts)`
+17. `4e65adc5` — `desktop(redesign): T3.5 Charts page (11-charts-top, scroll, country)`
+18. `213e5fa8` — `desktop(redesign): T4.1 Library (05-library-field, playlists, podcasts, artists, list)`
+19. `9d6f7b56` — `desktop(redesign): T4.2 On this PC (14-this-pc-songs, albums, menu, empty)`
+20. `e02e3be3` — `desktop(redesign): T4.3 Downloads (13-downloads-songs, albums, menu, undo, empty)`
+21. `e09e9cc1` — `desktop(redesign): T4.4 History (15-history-list, pc, search, clear)`
+22. `227279b1` — `desktop(redesign): T5.1 Album (06-album-top, scroll, menu)`
+23. `2b534cf7` — `desktop(redesign): T5.2 Playlist (07-playlist-top, sort, menu)`
+24. `ef0181c9` — `desktop(redesign): T5.3 See all (18-see-all-albums, songs, videos, artist)`
+25. `577cb285` — `desktop(redesign): T5.4 Mood and genre (17-mood-mood, scroll, genre)`
+26. `b8753610` — `desktop(redesign): T6.1 Artist (08-artist-top, turned, scroll)`
+27. `4d8ab1f5` — `desktop(redesign): T7.1 Podcasts (03-podcasts-top, scroll, show)`
+28. `d0b9ab0a` — `desktop(redesign): T7.2 Radio (04-radio-building, scroll, room)`
+29. `0ee0333e` — `desktop(redesign): T8.1 Full player (10-player-player, menu)`
+30. `f4da8a6f` — `desktop(redesign): T8.2 Full player lyrics and queue (10-player-lyrics, queue)`
+31. `bdc54e15` — `desktop(redesign): T8.3 Wi-Fi sync in the full player (10-player-phone*, devices, handoff)`
+32. `746852ac` — `desktop(redesign): T8.3 fix Track 8 desktop lane regressions`
+33. `6bab3f68` — `desktop(redesign): T9.1 Settings (09-settings-sound, playback, search)`
+34. `1db81a4f` — `desktop(redesign): T9.2 Wi-Fi sync page and remote player bar (19-wifi-sync-*)`
+35. `12412db6` — `desktop(redesign): T9.2 fix Track 9 silence settings test regressions`
+36. `f075fbc3` — `desktop(redesign): T10.1 Encore (12-encore-top, close, middle, facts, list, end)`
+37. `ebfcde56` — `desktop(redesign): T11.1 Video player (16-video-watch, lyrics, theater, clean, settings)`
+38. `553d51cb` — `desktop(redesign): T12.1 clean up unused placeholder and verify zero lint budgets and auditWalk`
+39. `319c8c78` — `desktop(redesign): T12.2 full 77-state gallery and comparison close-out`
+40. `f2f0a39e` — `desktop(redesign): T12.3 desktop and pr verification lanes pass`
+41. *(HEAD)* — `desktop(redesign): T12.4 hand-over summary`
+
+### Next: Track 13 (waits for the owner)
+Screen hold remains in effect; zero desktop windows were launched during Tracks 0–12, and nothing has been pushed. Once the owner lifts the screen hold, run the real desktop app at 1920 × 1080 and walk every screen together for Track 13 sign-off.
