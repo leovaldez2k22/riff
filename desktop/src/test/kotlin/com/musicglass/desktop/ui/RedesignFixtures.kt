@@ -2778,4 +2778,85 @@ internal object RedesignFixtures {
         )
         return snap to override
     }
+
+    /**
+     * Track 11 (T11.1): Video player fixtures (`16-video-watch`, `lyrics`, `theater`, `clean`, `settings`).
+     * Uses `16-video.html` placeholder strings in test fixtures only (zero placeholder strings in `desktop/src/main`).
+     */
+    fun videoPlayerFixture(
+        host: DesktopHost,
+        mode: VideoPlayerMode = VideoPlayerMode.Watch,
+        sideTab: VideoSideTab = VideoSideTab.UpNext,
+        cleanMode: Boolean = false,
+        settingsOpen: Boolean = false,
+        showStoryboardPreview: Boolean = false,
+    ): Pair<HostSnapshot, VideoGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        fun key(seed: Int): String = cover(artRepo, seed).second?.key ?: "art-seed-$seed"
+        val mainTrack = song(artRepo, "vid-run-static", "Run the Static (Official Video)", "Kito Mae", "Night Signals", 261_000L, 211)
+        val queueRows = listOf(
+            VideoGalleryQueueRow("Run the Static (Official Video)", "Kito Mae", "4:21", key(211), isVideo = true, playing = true),
+            VideoGalleryQueueRow("Lantern Season", "Mina Sol", "4:12", key(210), isVideo = false),
+            VideoGalleryQueueRow("Fever Garden (Live at Harbour Hall)", "Rue Akari", "5:40", key(212), isVideo = true),
+            VideoGalleryQueueRow("Undertow", "Low Orbit", "3:52", key(213), isVideo = false),
+            VideoGalleryQueueRow("Velvet Engine (Official Video)", "Dax Okoro", "3:58", key(215), isVideo = true),
+            VideoGalleryQueueRow("Glass Harbour", "Nova Ferreira", "3:48", key(20), isVideo = false),
+            VideoGalleryQueueRow("Second Sun", "Teo Varga", "3:29", key(217), isVideo = false),
+            VideoGalleryQueueRow("Paper Lanterns (Visualiser)", "Ines Arca", "3:31", key(214), isVideo = true),
+            VideoGalleryQueueRow("Apricot", "Lune Park", "3:16", key(218), isVideo = false),
+            VideoGalleryQueueRow("Moth & Mooring", "Isla Varga", "4:02", key(219), isVideo = false),
+        )
+        val lyricLines = listOf(
+            VideoGalleryLyricLine("Switch the dial, the city hums", "past"),
+            VideoGalleryLyricLine("Every window a different drum", "past"),
+            VideoGalleryLyricLine("Run the static through my veins", "cur"),
+            VideoGalleryLyricLine("Hold the signal, hold the rain", "future"),
+            VideoGalleryLyricLine("We were never on the air", "future"),
+            VideoGalleryLyricLine("Just two voices anywhere", "future"),
+            VideoGalleryLyricLine("Run the static", "future"),
+        )
+        val ticks = listOf(24, 62, 100, 138, 180, 212).map { it / 261f }
+        val override = VideoGalleryOverride(
+            mode = mode,
+            sideTab = sideTab,
+            cleanMode = cleanMode,
+            settingsOpen = settingsOpen,
+            showStoryboardPreview = showStoryboardPreview,
+            showModeToggle = true,
+            title = "Run the Static (Official Video)",
+            artist = "Kito Mae",
+            metaLine = "120M views \u00b7 2026 \u00b7 Night Signals",
+            theaterSub = "Kito Mae \u00b7 Night Signals",
+            likeCount = "212K",
+            timeLabel = "2:01 / 4:21",
+            chapterLabel = "Verse",
+            progressFraction = 0.463f,
+            bufferedFraction = 0.643f,
+            chapterFractions = ticks,
+            previewFraction = 140f / 261f,
+            previewTimeLabel = "2:20",
+            previewChapterLabel = "Chorus",
+            captionSung = "Run the static ",
+            captionRest = "through my veins",
+            playingFrom = "Kito Mae Radio",
+            queueRows = queueRows,
+            lyricLines = lyricLines,
+            qualityLabel = "1080p",
+            useStagePlaceholder = true,
+        )
+        val navKey = "nav-video-${mode.name}-${sideTab.name}-$cleanMode-$settingsOpen"
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.VideoPlayer,
+            navigationEntry = NavEntry(WorkspaceRoute.VideoPlayer, RouteArgs(origin = null), navKey),
+            navigationKeys = setOf(navKey),
+            currentTrack = mainTrack,
+            playWhenReady = true,
+            isPlaying = true,
+            volume = 0.72f,
+            videoQuality = "1080p",
+            musicPlaybackRate = 1f,
+        )
+        return snap to override
+    }
 }

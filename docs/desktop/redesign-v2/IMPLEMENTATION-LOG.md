@@ -60,8 +60,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T8.3 | Wi-Fi sync in the player (`10-player-phone*`, `-devices`, `-handoff`) | Done | `bdc54e15` | 2026-12-08 |
 | T9.1 | Settings (`09-settings-*`) | Done | `6bab3f68` | 2026-12-08 |
 | T9.2 | Wi-Fi sync page & remote player bar (`19-wifi-sync-*`) | Done | `1db81a4f` | 2026-12-08 |
-| T10.1 | Encore (`12-encore-*`) | Done | — | 2026-12-08 |
-| T11.1 | Video player (`16-video-*`) | Not started | — | — |
+| T10.1 | Encore (`12-encore-*`) | Done | `f075fbc3` | 2026-12-08 |
+| T11.1 | Video player (`16-video-*`) | Done | — | 2026-12-08 |
 | T12.1 | Clean-up unused code & shrink lint budgets | Not started | — | — |
 | T12.2 | Full redesign-v2 gallery & comparison close-out | Not started | — | — |
 | T12.3 | Verification lanes (`--lane desktop`, `--lane pr`) | Not started | — | — |
@@ -78,6 +78,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | `11-charts-top`, `11-charts-country` | `#1` hero card cover tint (warm umber vs plum `#4a2350`) | Real `rememberArtworkColour` + `pageTone` extraction from the #1 cover artwork (`LOCKED.md`: "a card in its cover's colour") rather than a hardcoded plum override. | Faithful to the real app's dynamic cover colour rule. |
 | `05-library-playlists`, `05-library-podcasts` | Outer honeycomb tile count (31 playlists / 9 podcasts vs tiled 900 slots) | Real `LibraryDriftField` renders only the actual playlists (31) or podcasts (9) without duplicating tiles to fill outer rings; every rendered tile overlaps its locked honeycomb slot at 0 px. | §8: never duplicate or fake items to pad a view. |
 | `05-library-field`, `05-library-list` | `On this PC` shortcut count (`1,288 files in Music` vs `1,032 files in Music`) | Shortcut reads the real local catalog track count (1,288) rather than a separate hardcoded number. | §8: single real count derived from stored local songs. |
+| `16-video-settings` | Omitted `1440p` quality row (sheet is 42 px shorter at the top; every row from `1080p` down to `Sleep timer` aligns to 0–1 px) | Quality list shows real `VideoQuality` options only (`Auto` `"1080p now"`, `1080p`, `720p`, `480p`, `Sound only` `"no picture, less data"`), omitting `1440p`. | Owner decision G4 (`IMPLEMENTATION-PLAN.md` §2). |
 
 ---
 
@@ -99,6 +100,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | Settings | `At sign-in` Quick switch (Windows launch at sign-in) | Windows startup registration (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` or Startup folder) is not implemented in `DesktopSettings` / `SettingsStore`. `SettingsRedesign` shows the `At sign-in` Quick switch honestly OFF/disabled without faking an OS write. | Adding an explicit Windows startup preference and safe registry/shortcut helper in `DesktopHost`. |
 | Wi-Fi sync | Live Wi-Fi SSID name (`"Home-5G"`) and independent per-category sync toggles (`Liked songs`, `History`, `Encore`, `Downloads list`, `What's playing`) | `DesktopWifiSyncController` enumerates local IPv4 addresses and advertises mDNS without querying Windows WLAN SSIDs, and its `SyncSession` syncs all five categories together under the phone's `syncEnabled` flag. `WifiSyncRedesignPage` displays `"Local Wi-Fi"` / `"Same Wi-Fi"` when no SSID is known and binds the switches cleanly to the real phone sync state. | Reading the active Windows WLAN SSID via Win32 `WlanQueryInterface` (or `netsh`) and adding per-scope sync filters in `riff-sync`. |
 | Encore | Per-coin exact strike date (`"reached 2 December"`), `"new this week"` album badge, and per-album first-played day in Up close | `EncoreCoin` stores `(kind, mark, reached, value)` without the crossing timestamp, and `EncoreItem` stores `(kind, key, title, subtitle, artwork, plays, listenedMs)` without a first-heard-in-period flag. `EncoreRedesignPage` renders `"reached"` for struck coins, hides the `"new this week"` badge unless flagged, and displays real plays/time/period metadata without inventing dates. | Storing first-seen timestamps in `EncoreRepository` and recording coin crossing dates in `EncoreSummary`. |
+| Video player | `Song \| Video` switching for regular music, live storyboard thumbnails, YouTube chapter markers, views/like counts, `Related` tab items, and `English (auto)` captions | Per G3, regular music items do not yet expose paired music-video streams, so the top `Song \| Video` glass pill is hidden on live playback (`showModeToggle = false`). `SongItem` / `HostSnapshot` do not carry storyboard sprite sheets, video chapter lists, YouTube view/like counts, related-video lists, or timed caption tracks; `VideoPlayerRedesignPage` shows live synced lyrics and real queue items and hides unpopulated chapter/view/storyboard elements cleanly. | Adding paired video-id resolution, YouTube storyboard/chapter extraction, related-video browse endpoint, and WebVTT/TTML caption parsing. |
 
 ---
 

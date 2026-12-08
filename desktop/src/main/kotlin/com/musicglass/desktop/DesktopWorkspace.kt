@@ -440,7 +440,11 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                     dispatch = host::dispatch,
                                 )
                             }
-                            WorkspaceRoute.VideoPlayer -> RedesignRoutePlaceholder(WorkspaceRoute.VideoPlayer.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.VideoPlayer -> VideoPlayerRedesignPage(
+                                snapshot = hostSnapshot,
+                                position = playbackPosition,
+                                dispatch = host::dispatch,
+                            )
                         }
                     }
                     }
