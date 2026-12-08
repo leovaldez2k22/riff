@@ -241,7 +241,25 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 extra = DownloadsExtraState(playingTrackId = hostSnapshot.currentTrack.id),
                             )
                             WorkspaceRoute.Diagnostics -> DiagnosticsStage(hostSnapshot.diagnostics,hostSnapshot.diagnosticsStatus,host::dispatch,wifiSync=hostSnapshot.wifiSync)
-                            WorkspaceRoute.Podcasts -> PodcastsStage(hostSnapshot.podcastFeed,host::dispatch,genre=hostSnapshot.podcastGenre,personalized=hostSnapshot.podcastFeedScope!="guest",owner=hostSnapshot.podcastFeedScope)
+                            WorkspaceRoute.Podcasts -> {
+                                val podAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
+                                val podAvatarKey = remember(hostSnapshot.accountState) {
+                                    val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                                        ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                }
+                                PodcastsStage(
+                                    feed = hostSnapshot.podcastFeed,
+                                    dispatch = host::dispatch,
+                                    genre = hostSnapshot.podcastGenre,
+                                    personalized = hostSnapshot.podcastFeedScope != "guest",
+                                    owner = hostSnapshot.podcastFeedScope,
+                                    account = hostSnapshot.accountState,
+                                    accountName = podAccountName,
+                                    avatarKey = podAvatarKey,
+                                )
+                            }
                             WorkspaceRoute.Radio -> RadioStage(hostSnapshot.radioFeed,hostSnapshot.radioCategory,host::dispatch)
                             WorkspaceRoute.AlbumDetail -> { val album=collectionScreenState(hostSnapshot,catalog,"album",shownEntry.args.albumId.orEmpty())
                                 AlbumDetailStage(album,host::dispatch,moreBy=remember(catalog,album.subtitle,album.id){moreByArtist(catalog,album.subtitle,album.id,album.title)}) }

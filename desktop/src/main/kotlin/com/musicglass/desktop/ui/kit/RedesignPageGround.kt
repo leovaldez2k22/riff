@@ -50,12 +50,21 @@ internal sealed interface PageGroundSpec {
     data class MoodWash(
         val color: Color,
     ) : PageGroundSpec
+    data class PodcastGround(
+        val top: Color,
+        val mid: Color,
+        val midStop: Float = RiffRedesignPodcasts.stageMidStop,
+        val floorStop: Float = RiffRedesignPodcasts.stageFloorStop,
+    ) : PageGroundSpec
 }
 
 internal data class ResolvedPageGround(
     val color: Color?,
     val bottomShadeAlpha: Float,
     val moodWash: Boolean = false,
+    val podcastMid: Color? = null,
+    val podcastMidStop: Float = RiffRedesignPodcasts.stageMidStop,
+    val podcastFloorStop: Float = RiffRedesignPodcasts.stageFloorStop,
 )
 
 /** Pure resolution of a [PageGroundSpec] into its target base tone (null for [PageGroundSpec.DarkGlow]) and bottom shade alpha. */
@@ -68,6 +77,13 @@ internal fun resolvePageGround(spec: PageGroundSpec): ResolvedPageGround = when 
         RiffPageColour.moodBottomShadeAlpha,
     )
     is PageGroundSpec.MoodWash -> ResolvedPageGround(spec.color, RiffOpacity.transparent, moodWash = true)
+    is PageGroundSpec.PodcastGround -> ResolvedPageGround(
+        color = spec.top,
+        bottomShadeAlpha = RiffOpacity.transparent,
+        podcastMid = spec.mid,
+        podcastMidStop = spec.midStop,
+        podcastFloorStop = spec.floorStop,
+    )
 }
 
 /** Shell-level holder allowing framed pages to paint a full-window ground behind the rail and margins. */
@@ -130,7 +146,17 @@ internal fun PageGround(
                         glowBrushes.draw(this)
                     }
                     if (baseColor.alpha > RiffRedesignShell.alphaMinVisible) {
-                        if (resolved.moodWash) {
+                        if (resolved.podcastMid != null) {
+                            drawRect(RiffRedesignPodcasts.groundFloor)
+                            drawRect(
+                                Brush.verticalGradient(
+                                    RiffOpacity.transparent to baseColor,
+                                    resolved.podcastMidStop to resolved.podcastMid,
+                                    resolved.podcastFloorStop to RiffRedesignPodcasts.groundFloor,
+                                    RiffOpacity.opaque to RiffRedesignPodcasts.groundFloor,
+                                ),
+                            )
+                        } else if (resolved.moodWash) {
                             val midColor = lerp(Color.Black, baseColor, RiffRedesignBrowse.groundMidMix)
                             drawRect(
                                 Brush.verticalGradient(

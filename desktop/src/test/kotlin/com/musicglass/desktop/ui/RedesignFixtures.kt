@@ -1933,4 +1933,122 @@ internal object RedesignFixtures {
         )
         return snap to override
     }
+
+    /** Track 7 (T7.1): Podcasts fixtures (`03-podcasts-top`, `03-podcasts-scroll`, `03-podcasts-show`). */
+    fun podcastFixture(host: DesktopHost): Pair<HostSnapshot, PodcastGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        fun art(seed: Int): String = cover(artRepo, seed).first
+
+        val frontArt = cover(artRepo, 200)
+        if (artRepo != null) {
+            runBlocking {
+                frontArt.second?.key?.let { artRepo.bitmap(it, 1024) }
+            }
+        }
+        val barTrack = song(artRepo, "pod-bar-0", "What the satellites heard", "The Long Signal", "Episode 214", 4_320_000L, 200)
+        val stageEpisodes = listOf(
+            Episode("pod-ep-0", "What the satellites heard", "The Long Signal", showId = "show-long-signal", picture = frontArt.first, seconds = 4320, age = "2 days ago"),
+            Episode("pod-ep-2", "Why do cats knock things over?", "Small Theories", showId = "show-small-theories", picture = art(202), seconds = 2160, age = "3 days ago"),
+            Episode("pod-ep-3", "A river with no name", "Field Notes", showId = "show-field-notes", picture = art(203), seconds = 3480, age = "today"),
+            Episode("pod-ep-4", "The missing ledger, part 2", "Paper Trail", showId = "show-paper-trail", picture = art(204), seconds = 5460, age = "4 days ago"),
+            Episode("pod-ep-1", "The baker who never slept", "Night Shift Stories", showId = "show-night-shift", picture = art(201), seconds = 2880, age = "yesterday"),
+        )
+        val carryOn = listOf(
+            PodcastEpisodeRowData("co-0", "What the satellites heard", "The Long Signal \u00b7 47 min left", frontArt.first, 0.34f, episode = stageEpisodes[0]),
+            PodcastEpisodeRowData("co-1", "The salt road", "Slow History \u00b7 12 min left", art(251), 0.82f),
+            PodcastEpisodeRowData("co-2", "Code reviews at 3 a.m.", "Static & Code \u00b7 31 min left", art(252), 0.45f),
+        )
+        val rulerFits = listOf(
+            PodcastEpisodeRowData("rf-0", "The baker who never slept", "Night Shift Stories \u00b7 48 min \u2192 44 min left", art(201), 0.08f, episode = stageEpisodes[4]),
+            PodcastEpisodeRowData("rf-1", "Why do cats knock things over?", "Small Theories \u00b7 36 min", art(202), 0f, episode = stageEpisodes[1]),
+            PodcastEpisodeRowData("rf-2", "The last lighthouse keeper", "Slow History \u00b7 41 min", art(253), 0f),
+        )
+        val flowShows = listOf(
+            PodcastShowTile("sh-0", "Night Shift Stories", "Stories \u00b7 88 episodes", art(270)),
+            PodcastShowTile("sh-1", "Small Theories", "Science \u00b7 112 episodes", art(271)),
+            PodcastShowTile("sh-2", "Field Notes", "Places \u00b7 64 episodes", art(272)),
+            PodcastShowTile("sh-3", "Paper Trail", "History \u00b7 95 episodes", art(273)),
+            PodcastShowTile("sh-4", "The Long Signal", "Space and radio \u00b7 214 episodes", art(210)),
+            PodcastShowTile("sh-5", "Static & Code", "Tech \u00b7 140 episodes", art(275)),
+            PodcastShowTile("sh-6", "Open Kitchen", "Food \u00b7 72 episodes", art(276)),
+            PodcastShowTile("sh-7", "Deep Field", "Astronomy \u00b7 51 episodes", art(277)),
+            PodcastShowTile("sh-8", "Slow History", "History \u00b7 128 episodes", art(278)),
+        )
+        val techEpisodes = listOf(
+            PodcastWideEpisode("tw-0", "Why every app is slow on Mondays", "Static & Code", "52 min", 0f, art(280)),
+            PodcastWideEpisode("tw-1", "Keyboards, a love story", "Static & Code", "41 min", 0.60f, art(281)),
+            PodcastWideEpisode("tw-2", "Chips, tariffs and the next laptop", "The Margin", "1 h 4 min", 0f, art(282)),
+            PodcastWideEpisode("tw-3", "Building a radio telescope at home", "Deep Field", "1 h 18 min", 0f, art(283)),
+        )
+        val override = PodcastGalleryOverride(
+            stageEpisodes = stageEpisodes,
+            stageShowIconUrl = art(210),
+            stageHeardFraction = 0.34f,
+            stageMetaOverride = "1 h 12 min \u00b7 2 days ago",
+            filmFrameUrls = (0 until 18).map { art(230 + it) },
+            filmChapterFractions = listOf(0.18f, 0.31f, 0.50f, 0.66f, 0.83f),
+            momentTimeText = "24:31",
+            momentRestText = "Chapter 3 \u00b7 The night the dish went quiet \u00b7 47 min left",
+            carryOn = carryOn,
+            rulerMinutes = 45,
+            rulerEpisodeLengthsMin = listOf(12, 18, 22, 26, 31, 36, 38, 41, 44, 48, 52, 58, 63, 72, 77, 85, 91, 104, 112),
+            rulerFits = rulerFits,
+            flowShows = flowShows,
+            flowCenterIndex = 4,
+            topicTitle = "Tech",
+            topicEpisodes = techEpisodes,
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.Podcasts,
+            navigationEntry = NavEntry(WorkspaceRoute.Podcasts, RouteArgs(origin = RailSection.Podcasts), "nav-podcasts"),
+            navigationKeys = setOf("nav-podcasts"),
+            currentTrack = barTrack,
+        )
+        return snap to override
+    }
+
+    fun podcastShowFixture(host: DesktopHost): Pair<HostSnapshot, PodcastGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        fun art(seed: Int): String = cover(artRepo, seed).first
+
+        val newestArt = cover(artRepo, 203)
+        if (artRepo != null) {
+            runBlocking {
+                newestArt.second?.key?.let { artRepo.bitmap(it, 1024) }
+            }
+        }
+        val barTrack = song(artRepo, "pod-bar-show", "A river with no name", "Field Notes", "Ines Arca", 3_480_000L, 203)
+        val newestEp = Episode("show-ep-0", "A river with no name", "Field Notes", showId = "show-field-notes", picture = newestArt.first, seconds = 3480, age = "today")
+        val showPage = PodcastShowViewState(
+            title = "Field Notes",
+            byline = "Ines Arca \u00b7 Places and the people who keep them",
+            about = "Every week, one place on a map that most of us will never see, told by someone who lives there. Recorded on location, with the sound of the place left in.",
+            coverUrl = art(290),
+            newestTitle = "A river with no name",
+            newestMeta = "Newest \u00b7 58 min \u00b7 today",
+            newestArtUrl = newestArt.first,
+            newestHeardFraction = 0.22f,
+            newestEpisode = newestEp,
+            episodes = listOf(
+                PodcastEpisodeRowData("se-0", "The ferryman's notebook", "52 min \u00b7 1 week ago", art(291), 0f, 0.72f),
+                PodcastEpisodeRowData("se-1", "Salt, wind and a broken compass", "1 h 4 min \u00b7 2 weeks ago", art(292), 1f, 0.86f),
+                PodcastEpisodeRowData("se-2", "Winter on the island", "44 min \u00b7 3 weeks ago", art(293), 0.40f, 0.60f),
+                PodcastEpisodeRowData("se-3", "The last map of the delta", "1 h 22 min \u00b7 4 weeks ago", art(294), 0f, 1.0f),
+                PodcastEpisodeRowData("se-4", "Listening to glaciers", "38 min \u00b7 5 weeks ago", art(295), 1f, 0.46f),
+            ),
+        )
+        val override = PodcastGalleryOverride(
+            stageEpisodes = listOf(newestEp),
+            showPage = showPage,
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.Podcasts,
+            navigationEntry = NavEntry(WorkspaceRoute.Podcasts, RouteArgs(origin = RailSection.Podcasts), "nav-podcasts-show"),
+            navigationKeys = setOf("nav-podcasts-show"),
+            currentTrack = barTrack,
+        )
+        return snap to override
+    }
 }

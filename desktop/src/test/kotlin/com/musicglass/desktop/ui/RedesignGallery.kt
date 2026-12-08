@@ -100,6 +100,7 @@ internal object RedesignGallery {
                 seeAllOverride: SeeAllScreenState? = null,
                 browseOverride: BrowseScreenState? = null,
                 artistOverride: ArtistGalleryOverride? = null,
+                podcastOverride: PodcastGalleryOverride? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -115,6 +116,7 @@ internal object RedesignGallery {
                             LocalSeeAllGalleryOverride provides seeAllOverride,
                             LocalBrowseGalleryOverride provides browseOverride,
                             LocalArtistGalleryOverride provides artistOverride,
+                            LocalPodcastGalleryOverride provides podcastOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -151,6 +153,7 @@ internal object RedesignGallery {
                                     LocalSeeAllGalleryOverride provides seeAllOverride,
                                     LocalBrowseGalleryOverride provides browseOverride,
                                     LocalArtistGalleryOverride provides artistOverride,
+                                    LocalPodcastGalleryOverride provides podcastOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -413,6 +416,13 @@ internal object RedesignGallery {
             renderState("08-artist-top", artTopSnap, artistOverride = artTopOverride)
             renderState("08-artist-turned", artTurnedSnap, includeResponsive = false, artistOverride = artTurnedOverride)
             renderState("08-artist-scroll", artTopSnap, scrollOffsetPx = 860, includeResponsive = false, artistOverride = artTopOverride)
+
+            // Track 7 (T7.1): Podcasts (`03-podcasts-top`, `03-podcasts-scroll`, `03-podcasts-show`).
+            val (podSnap, podOverride) = RedesignFixtures.podcastFixture(host)
+            val (podShowSnap, podShowOverride) = RedesignFixtures.podcastShowFixture(host)
+            renderState("03-podcasts-top", podSnap, podcastOverride = podOverride)
+            renderState("03-podcasts-scroll", podSnap, scrollOffsetPx = 860, includeResponsive = false, podcastOverride = podOverride)
+            renderState("03-podcasts-show", podShowSnap, podcastOverride = podShowOverride)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }
