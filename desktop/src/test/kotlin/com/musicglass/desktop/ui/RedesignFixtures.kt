@@ -2483,4 +2483,121 @@ internal object RedesignFixtures {
         )
         return snap to override
     }
+
+    /**
+     * Track 9 (T9.2): Wi-Fi sync fixtures (`19-wifi-sync-page`, `pair`, `sheet`, `remote`).
+     */
+    fun wifiSyncFixture(
+        host: DesktopHost,
+        pairOpen: Boolean = false,
+        sheetOpen: Boolean = false,
+        remoteControl: Boolean = false,
+    ): Pair<HostSnapshot, WifiSyncGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        val barArt = cover(artRepo, 18)
+        val pcArt = cover(artRepo, 211)
+        val phoneArt = cover(artRepo, 210)
+        val barTrack = SongItem(
+            id = "yt:glass-harbour-wifi",
+            title = "Glass Harbour",
+            artist = "Nova Ferreira",
+            album = "Coastline",
+            durationMs = 228_000L,
+            dominantColor = RiffColors.raised,
+            deckMesh = EmptyDesktopTrack.deckMesh,
+            lyrics = emptyList(),
+            scope = "guest",
+            artworkKey = barArt.second?.key,
+            available = true,
+            artworkUrl = barArt.first,
+        )
+        val nowMs = System.currentTimeMillis()
+        val phonePeerId = "mira-phone"
+        val phoneNow = com.musicglass.sync.NowPlaying(
+            songId = "LanternSe01",
+            title = "Lantern Season",
+            artist = "Nova Ferreira",
+            artworkUrl = phoneArt.first,
+            durationMs = 245_000L,
+            positionMs = 93_000L,
+            playing = true,
+            volume = 0.40f,
+            sentAt = nowMs,
+        )
+
+        val wifiSync = com.musicglass.desktop.sync.WifiSyncUiState(
+            enabled = true,
+            firewallNoticeSeen = true,
+            deviceName = "Riff PC",
+            running = true,
+            boundAddresses = listOf("192.168.1.24"),
+            connectAddresses = listOf("192.168.1.24"),
+            boundPort = 47120,
+            announceState = com.musicglass.desktop.sync.AnnounceState.Active("Riff PC", 47120),
+            pairingCode = if (pairOpen) "48291736" else null,
+            pairingExpiresAtMs = if (pairOpen) nowMs + 228_000L else null,
+            pendingOneTapPair = if (pairOpen) {
+                com.musicglass.desktop.sync.PendingOneTapPair(
+                    requestId = "pair-req-1",
+                    phoneId = "arjun-phone",
+                    phoneName = "Arjun's phone",
+                    code = "48291736",
+                    expiresAtMs = nowMs + 228_000L,
+                )
+            } else null,
+            pairedPhones = listOf(
+                com.musicglass.desktop.sync.PairedPhoneRecord(
+                    id = phonePeerId,
+                    name = "Mira's phone",
+                    pairedAt = nowMs - 86_400_000L,
+                    connectedAt = nowMs - 600_000L,
+                    syncedAt = nowMs - 120_000L,
+                    syncEnabled = true,
+                ),
+            ),
+            connectedPhoneIds = setOf(phonePeerId),
+            phoneNowPlaying = phoneNow,
+            phoneNowPlayingPeerId = phonePeerId,
+            playingByPhone = mapOf(phonePeerId to phoneNow),
+            playingReceivedAtNanos = mapOf(phonePeerId to System.nanoTime()),
+        )
+
+        val sheetOutputs = if (sheetOpen) {
+            listOf(
+                GalleryDeviceOutput("Speakers (Realtek)", "This PC", "speaker", selected = true),
+                GalleryDeviceOutput("Soundcore Q30", "Bluetooth", "headphones", selected = false),
+                GalleryDeviceOutput("Living room TV", "Cast", "cast", selected = false),
+            )
+        } else null
+
+        val override = WifiSyncGalleryOverride(
+            networkName = "Home-5G",
+            pcArtworkKey = pcArt.second?.key,
+            phoneArtworkKey = phoneArt.second?.key,
+            syncedAgoLabel = "2 min ago",
+            historyPlaysCount = 2418,
+            pairDialogOpen = pairOpen,
+            pairCode = if (pairOpen) "48291736" else null,
+            pairRemainingMs = if (pairOpen) 228_000L else null,
+            pendingPairPhoneName = if (pairOpen) "Arjun's phone" else null,
+            deviceSheetOpen = sheetOpen,
+            deviceSheetPhoneName = if (sheetOpen) "Mira's phone" else null,
+            deviceSheetOutputs = sheetOutputs,
+            qrPayloadOverride = "riff-sync://192.168.1.24:47120?name=Riff%20PC",
+        )
+
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.WifiSync,
+            navigationEntry = NavEntry(WorkspaceRoute.WifiSync, RouteArgs(origin = null), "nav-wifi-sync-${pairOpen}-${sheetOpen}-${remoteControl}"),
+            navigationKeys = setOf("nav-wifi-sync-${pairOpen}-${sheetOpen}-${remoteControl}"),
+            currentTrack = barTrack,
+            playWhenReady = true,
+            isPlaying = true,
+            resumeOutput = true,
+            wifiSync = wifiSync,
+            remoteTargetPeerId = if (remoteControl) phonePeerId else null,
+        )
+        return snap to override
+    }
 }

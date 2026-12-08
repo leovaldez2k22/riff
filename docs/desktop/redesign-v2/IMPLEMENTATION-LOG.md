@@ -58,8 +58,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T8.1 | Full player: player & menu (`10-player-player`, `10-player-menu`) | Done | `0ee0333e` | 2026-12-08 |
 | T8.2 | Full player: lyrics & queue (`10-player-lyrics`, `10-player-queue`) | Done | `f4da8a6f` | 2026-12-08 |
 | T8.3 | Wi-Fi sync in the player (`10-player-phone*`, `-devices`, `-handoff`) | Done | `bdc54e15` | 2026-12-08 |
-| T9.1 | Settings (`09-settings-*`) | Done | — | 2026-12-08 |
-| T9.2 | Wi-Fi sync page & remote player bar (`19-wifi-sync-*`) | Not started | — | — |
+| T9.1 | Settings (`09-settings-*`) | Done | `6bab3f68` | 2026-12-08 |
+| T9.2 | Wi-Fi sync page & remote player bar (`19-wifi-sync-*`) | Done | — | 2026-12-08 |
 | T10.1 | Encore (`12-encore-*`) | Not started | — | — |
 | T11.1 | Video player (`16-video-*`) | Not started | — | — |
 | T12.1 | Clean-up unused code & shrink lint budgets | Not started | — | — |
@@ -97,6 +97,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | Mood and genre | Sub-kind pills row and `Through the decades` wide tiles on live `FEmusic_moods_and_genres_category` responses | `parseDesktopCatalogPage` currently parses `musicCarouselShelfRenderer` sections without extracting sub-category filter chips or dedicated decade-banner shelves. `BrowseStage` renders `subKinds` and `BrowseShelf.Decades` whenever provided and omits them cleanly when absent per §8. | Parsing sub-mood chip clouds and decade shelves in `DesktopCatalogParser.kt` into `DesktopCatalogPage`. |
 | Podcasts | Distinct per-timestamp video frames along the live film strip | YouTube Music podcast feed items provide a single episode thumbnail without storyboard frame sheets. `PodcastsStage` tiles the episode's own artwork across the film strip on live feeds and renders distinct frames whenever supplied; chapters come from real episode description timestamps via `chapters(about, lengthMs)` and are omitted when none exist. | Fetching storyboard sprite sheets for video podcast episodes when available. |
 | Settings | `At sign-in` Quick switch (Windows launch at sign-in) | Windows startup registration (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` or Startup folder) is not implemented in `DesktopSettings` / `SettingsStore`. `SettingsRedesign` shows the `At sign-in` Quick switch honestly OFF/disabled without faking an OS write. | Adding an explicit Windows startup preference and safe registry/shortcut helper in `DesktopHost`. |
+| Wi-Fi sync | Live Wi-Fi SSID name (`"Home-5G"`) and independent per-category sync toggles (`Liked songs`, `History`, `Encore`, `Downloads list`, `What's playing`) | `DesktopWifiSyncController` enumerates local IPv4 addresses and advertises mDNS without querying Windows WLAN SSIDs, and its `SyncSession` syncs all five categories together under the phone's `syncEnabled` flag. `WifiSyncRedesignPage` displays `"Local Wi-Fi"` / `"Same Wi-Fi"` when no SSID is known and binds the switches cleanly to the real phone sync state. | Reading the active Windows WLAN SSID via Win32 `WlanQueryInterface` (or `netsh`) and adding per-scope sync filters in `riff-sync`. |
 
 ---
 

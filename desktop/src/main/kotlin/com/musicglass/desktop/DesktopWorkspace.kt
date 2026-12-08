@@ -410,7 +410,26 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                     dispatch = host::dispatch,
                                 )
                             }
-                            WorkspaceRoute.WifiSync -> RedesignRoutePlaceholder(WorkspaceRoute.WifiSync.label) { host.dispatch(DesktopCommand.NavigateBack) }
+                            WorkspaceRoute.WifiSync -> {
+                                val syncAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
+                                val syncAvatarKey = remember(hostSnapshot.accountState) {
+                                    val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                                        ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                }
+                                WifiSyncRedesignPage(
+                                    state = hostSnapshot.wifiSync,
+                                    resumeOutput = hostSnapshot.resumeOutput,
+                                    pauseOnMute = hostSnapshot.pauseOnMute,
+                                    currentPcTrack = hostSnapshot.currentTrack,
+                                    historyPlayCount = hostSnapshot.encore?.plays?.toInt() ?: 0,
+                                    account = hostSnapshot.accountState,
+                                    accountName = syncAccountName,
+                                    avatarKey = syncAvatarKey,
+                                    dispatch = host::dispatch,
+                                )
+                            }
                             WorkspaceRoute.VideoPlayer -> RedesignRoutePlaceholder(WorkspaceRoute.VideoPlayer.label) { host.dispatch(DesktopCommand.NavigateBack) }
                         }
                     }
@@ -432,6 +451,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
             }
             }
 
+        var barDeviceSheetOpen by remember { mutableStateOf(false) }
         val remoteOutput = hostSnapshot.remotePhoneOutput()
         val output = fullPlayerState(hostSnapshot, null)
         val outputPosition = rememberRemotePhonePosition(remoteOutput, hostSnapshot.remoteSeek, playbackPosition)
@@ -439,8 +459,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         val connected = hostSnapshot.wifiSync.connectedPhoneIds
         val linkedPlayback = remoteOutput != null || connected.any { hostSnapshot.wifiSync.nowPlayingFor(it)?.playing == true }
         if (showPlayerBar) {
-        RemotePhoneBanner(hostSnapshot, host::dispatch,
-            Modifier.align(Alignment.BottomEnd).zIndex(RiffRedesignShell.playerBarZIndex).padding(end = dockInset, bottom = RiffPlayerBar.float + RiffPlayerBar.height + RiffSpace.tight))
+        if (hostSnapshot.currentRoute != WorkspaceRoute.WifiSync) {
+            RemotePhoneBanner(hostSnapshot, host::dispatch,
+                Modifier.align(Alignment.BottomEnd).zIndex(RiffRedesignShell.playerBarZIndex).padding(end = dockInset, bottom = RiffPlayerBar.float + RiffPlayerBar.height + RiffSpace.tight))
+        }
         // Owner, 19 November 2026 (Home picture): the bar runs the full width of the window, sidebar included; since
         // 20 November it floats as a liquid-glass card, the sidebar card's gap from the window's edges.
         Row(Modifier.align(Alignment.BottomStart).zIndex(RiffRedesignShell.playerBarZIndex).fillMaxWidth()
@@ -451,6 +473,15 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 isBuffering = output.buffering, position = outputPosition, volume = output.volume,
                 isShuffle = output.shuffle, repeatMode = output.repeatMode, isSing = output.sing,
                 remoteName = output.remoteName, linkedPlayback = linkedPlayback, deviceDispatch = host::dispatch,
+                onOpenDeviceSheet = { barDeviceSheetOpen = !barDeviceSheetOpen },
+                onPlayHereInstead = {
+                    val peer = remoteOutput?.peerId
+                    if (peer != null) {
+                        host.dispatch(DesktopCommand.WifiSync(com.musicglass.desktop.sync.WifiSyncAction.SendRemote(peer, com.musicglass.sync.RemoteCommand.RequestHandoff)))
+                    } else {
+                        host.dispatch(DesktopCommand.SetRemoteTarget(null))
+                    }
+                },
                 onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) },
                 onNext = { host.dispatch(DesktopCommand.NextTrack) },
                 onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) },
@@ -467,6 +498,12 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 loadedMs = if (remoteOutput == null) loadedMs else remember { mutableStateOf<Long?>(null) },
                 playbackFailure = hostSnapshot.playbackFailure.takeIf { remoteOutput == null })
         }
+        }
+        if (hostSnapshot.currentRoute == WorkspaceRoute.WifiSync && !hostSnapshot.playerOpen) {
+            WifiSyncPairDialogOverlay(hostSnapshot.wifiSync, host::dispatch)
+        }
+        if (!hostSnapshot.playerOpen) {
+            BarRedesignDeviceSheetOverlay(barDeviceSheetOpen, hostSnapshot, host::dispatch) { barDeviceSheetOpen = false }
         }
         }
     } else {
@@ -548,6 +585,7 @@ internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.ArtistDetail,
     WorkspaceRoute.SeeAll,
     WorkspaceRoute.Browse,
+    WorkspaceRoute.WifiSync,
 )
 
 /** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */
