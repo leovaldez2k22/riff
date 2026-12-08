@@ -1390,15 +1390,17 @@ internal fun RiffPlayerHost(
                 SingOverlay(snapshot.sing) { dispatch(DesktopCommand.Sing(it, snapshot.accountToken, snapshot.sing.key)) }
                 M4aExportOverlay(snapshot.m4aExport, dispatch)
                 AccountWriteOverlay(snapshot.accountWrite, dispatch)
-                snapshot.wifiSync.pendingOneTapPair?.let { request ->
-                    RiffGlassDialog(
-                        title = "Connect ${request.phoneName}?",
-                        body = "Verify code ${request.code} matches your phone to pair and sync.",
-                        confirm = "Allow",
-                        dismiss = "Decline",
-                        onConfirm = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.RespondOneTapPair(request.requestId, true))) },
-                        onDismiss = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.RespondOneTapPair(request.requestId, false))) },
-                    )
+                if (snapshot.currentRoute != WorkspaceRoute.WifiSync || snapshot.playerOpen) {
+                    snapshot.wifiSync.pendingOneTapPair?.let { request ->
+                        RiffGlassDialog(
+                            title = "Connect ${request.phoneName}?",
+                            body = "Verify code ${request.code} matches your phone to pair and sync.",
+                            confirm = "Allow",
+                            dismiss = "Decline",
+                            onConfirm = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.RespondOneTapPair(request.requestId, true))) },
+                            onDismiss = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.RespondOneTapPair(request.requestId, false))) },
+                        )
+                    }
                 }
             }
         }

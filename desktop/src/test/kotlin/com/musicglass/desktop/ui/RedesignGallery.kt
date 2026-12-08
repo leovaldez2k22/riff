@@ -104,6 +104,7 @@ internal object RedesignGallery {
                 radioOverride: RadioGalleryOverride? = null,
                 playerOverride: FullPlayerGalleryOverride? = null,
                 settingsOverride: SettingsGalleryOverride? = null,
+                wifiSyncOverride: WifiSyncGalleryOverride? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -123,6 +124,7 @@ internal object RedesignGallery {
                             LocalRadioGalleryOverride provides radioOverride,
                             LocalFullPlayerGalleryOverride provides playerOverride,
                             LocalSettingsGalleryOverride provides settingsOverride,
+                            LocalWifiSyncGalleryOverride provides wifiSyncOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -163,6 +165,7 @@ internal object RedesignGallery {
                                     LocalRadioGalleryOverride provides radioOverride,
                                     LocalFullPlayerGalleryOverride provides playerOverride,
                                     LocalSettingsGalleryOverride provides settingsOverride,
+                                    LocalWifiSyncGalleryOverride provides wifiSyncOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -471,6 +474,16 @@ internal object RedesignGallery {
             renderState("09-settings-sound", setSoundSnap, settingsOverride = setSoundOverride)
             renderState("09-settings-playback", setPlaybackSnap, includeResponsive = false, settingsOverride = setPlaybackOverride)
             renderState("09-settings-search", setSearchSnap, includeResponsive = false, settingsOverride = setSearchOverride)
+
+            // Track 9 (T9.2): Wi-Fi sync (`19-wifi-sync-page`, `pair`, `sheet`, `remote`).
+            val (wsPageSnap, wsPageOverride) = RedesignFixtures.wifiSyncFixture(host)
+            val (wsPairSnap, wsPairOverride) = RedesignFixtures.wifiSyncFixture(host, pairOpen = true)
+            val (wsSheetSnap, wsSheetOverride) = RedesignFixtures.wifiSyncFixture(host, sheetOpen = true)
+            val (wsRemoteSnap, wsRemoteOverride) = RedesignFixtures.wifiSyncFixture(host, remoteControl = true)
+            renderState("19-wifi-sync-page", wsPageSnap, wifiSyncOverride = wsPageOverride)
+            renderState("19-wifi-sync-pair", wsPairSnap, includeResponsive = false, wifiSyncOverride = wsPairOverride)
+            renderState("19-wifi-sync-sheet", wsSheetSnap, includeResponsive = false, wifiSyncOverride = wsSheetOverride)
+            renderState("19-wifi-sync-remote", wsRemoteSnap, positionMs = 93_000L, includeResponsive = false, wifiSyncOverride = wsRemoteOverride)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

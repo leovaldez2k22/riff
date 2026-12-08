@@ -63,8 +63,29 @@ internal fun PlayerBar(
     modifier: Modifier = Modifier, replay: ReplayPeakState? = null, onReplayJump: (() -> Unit)? = null,
     seekLyric: ((Long) -> String?)? = null, loadedMs: State<Long?>? = null, playbackFailure: String? = null,
     remoteName: String? = null, linkedPlayback: Boolean = false, deviceDispatch: HostCommandSink? = null,
+    onOpenDeviceSheet: (() -> Unit)? = null, onPlayHereInstead: (() -> Unit)? = null,
 ) {
     recompositionProbe("dock")
+    if (remoteName != null) {
+        RedesignRemotePlayerBar(
+            currentTrack = currentTrack,
+            isPlaying = isPlaying,
+            position = position,
+            volume = volume,
+            remoteName = remoteName,
+            onTogglePlay = onTogglePlay,
+            onNext = onNext,
+            onPrevious = onPrevious,
+            onSeek = onSeek,
+            onVolumeChange = onVolumeChange,
+            onOpenFocusedPlayer = onOpenFocusedPlayer,
+            onPlayHereInstead = onPlayHereInstead ?: {
+                if (deviceDispatch != null) deviceDispatch(DesktopCommand.SetRemoteTarget(null))
+            },
+            modifier = modifier,
+        )
+        return
+    }
     val motion = LocalMotionPolicy.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val status = dockStatus(playbackFailure, isBuffering, isPlaying)
@@ -212,7 +233,7 @@ internal fun PlayerBar(
                     Box(Modifier.onGloballyPositioned { deviceAnchor = it.boundsInWindow() }) {
                         BarIcon(if (remoteName == null) RiffIcons.Computer else RiffIcons.Phone, "Devices and output", {
                             deviceDispatch(DesktopCommand.RefreshOutputDevices)
-                            devicesOpen = !devicesOpen
+                            if (onOpenDeviceSheet != null) onOpenDeviceSheet() else devicesOpen = !devicesOpen
                         })
                         if (linkedPlayback) Box(Modifier.align(Alignment.TopEnd).padding(RiffSpace.tight)
                             .size(RiffImmersive.activeDot).clip(CircleShape).background(LocalAccent.current))

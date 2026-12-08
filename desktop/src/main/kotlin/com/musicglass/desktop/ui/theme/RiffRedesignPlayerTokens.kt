@@ -257,7 +257,7 @@ internal object RiffRedesignPlayer {
     val sheetLabTop = 4.dp
     val sheetLabBottom = 8.dp
     val sheetDividerPadX = 4.dp
-    val sheetDividerPadY = 10.dp
+    val sheetDividerPadY = 8.dp
     val sheetSurface = Color(0xFF30323A).copy(alpha = 0.84f)
     const val sheetDimmerAlpha = 0.30f
     val sheetSwpHeight = 44.dp

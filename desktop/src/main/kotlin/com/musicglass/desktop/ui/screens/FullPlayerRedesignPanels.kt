@@ -1718,103 +1718,89 @@ internal fun FullPlayerRedesignDeviceSheetOverlay(
         }
         val sheetShape = RoundedCornerShape(RiffRedesignPlayer.sheetCorner)
 
-        Column(
-            Modifier
-                .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
-                .width(RiffRedesignPlayer.sheetWidth)
-                .onGloballyPositioned { sheetHeightPx = it.size.height }
-                .shadow(RiffRedesignPlayer.sheetShadow, sheetShape)
-                .clip(sheetShape)
-                .background(RiffRedesignPlayer.sheetSurface, sheetShape)
-                .border(RiffRedesignShell.hairline, RiffRedesignPlayer.menuRim, sheetShape)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-                .padding(RiffRedesignPlayer.sheetPad)
-                .testTag("player_device_sheet"),
-        ) {
-            if (phoneName != null) {
-                RiffText(
-                    text = "Control",
-                    style = RiffRedesignPlayer.sheetLabStyle,
-                    color = RiffColors.muted,
-                    tracked = false,
-                    modifier = Modifier.padding(
-                        start = RiffRedesignPlayer.sheetLabPadX,
-                        end = RiffRedesignPlayer.sheetLabPadX,
-                        top = RiffRedesignPlayer.sheetLabTop,
-                        bottom = RiffRedesignPlayer.sheetLabBottom,
-                    ),
-                )
-                val swpOuter = RoundedCornerShape(RiffRedesignPlayer.sheetSwpOuterCorner)
-                val swpInner = RoundedCornerShape(RiffRedesignPlayer.sheetSwpInnerCorner)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(swpOuter)
-                        .background(Color.Black.copy(alpha = RiffRedesignPlayer.sheetSwpBgAlpha), swpOuter)
-                        .padding(RiffRedesignPlayer.sheetSwpPad)
-                        .testTag("device-bridge-switcher"),
-                ) {
-                    RedesignDeviceSwpTab(
-                        label = "This PC",
-                        icon = RiffIcons.Computer,
-                        selected = !selectedPhoneTab,
-                        shape = swpInner,
-                        modifier = Modifier.weight(RiffRedesignShell.fullFraction),
-                    ) {
-                        selectedPhoneTab = false
-                        dispatch(DesktopCommand.SetRemoteTarget(null))
-                    }
-                    RedesignDeviceSwpTab(
-                        label = phoneName,
-                        icon = RiffIcons.Phone,
-                        selected = selectedPhoneTab,
-                        shape = swpInner,
-                        modifier = Modifier.weight(RiffRedesignShell.fullFraction),
-                    ) {
-                        selectedPhoneTab = true
-                        primaryPhone?.let { phone ->
-                            if (slice?.wifiSync?.nowPlayingFor(phone.id)?.phoneTrack() != null) {
-                                dispatch(DesktopCommand.SetRemoteTarget(phone.id))
-                            }
+        RedesignDeviceSheetCard(
+            phoneName = phoneName,
+            selectedPhoneTab = selectedPhoneTab,
+            onSelectPhoneTab = { wantPhone ->
+                selectedPhoneTab = wantPhone
+                if (!wantPhone) {
+                    dispatch(DesktopCommand.SetRemoteTarget(null))
+                } else {
+                    primaryPhone?.let { phone ->
+                        if (slice?.wifiSync?.nowPlayingFor(phone.id)?.phoneTrack() != null) {
+                            dispatch(DesktopCommand.SetRemoteTarget(phone.id))
                         }
                     }
                 }
+            },
+            pcCanMove = slice?.currentTrack?.takeIf { it.id.isNotBlank() }?.toSyncSong() != null || gallery != null,
+            phoneCanPull = primaryPhone?.let { slice?.wifiSync?.nowPlayingFor(it.id) != null } == true,
+            onMoveToPhone = {
+                onDismiss()
+                primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(it.id))) }
+            },
+            onPullToPc = {
+                onDismiss()
+                primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(it.id, RemoteCommand.RequestHandoff))) }
+            },
+            projectLyricsAsSwitch = false,
+            projectLyricsOn = false,
+            onProjectLyrics = {
+                onDismiss()
+                primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.ProjectLyricsToPhone(it.id))) }
+            },
+            fixtureOutputs = gallery?.deviceSheetOutputs,
+            outputDevices = slice?.outputDevices,
+            chosenOutputId = slice?.outputDeviceId,
+            onSelectOutput = { id ->
+                onDismiss()
+                dispatch(DesktopCommand.SetOutputDevice(id))
+            },
+            onDismiss = onDismiss,
+            modifier = Modifier
+                .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+                .onGloballyPositioned { sheetHeightPx = it.size.height },
+        )
+    }
+}
 
-                val pcCanMove = slice?.currentTrack?.takeIf { it.id.isNotBlank() }?.toSyncSong() != null || gallery != null
-                val phoneCanPull = primaryPhone?.let { slice?.wifiSync?.nowPlayingFor(it.id) != null } == true
-                if (!selectedPhoneTab && pcCanMove) {
-                    RedesignHandoffSlider(
-                        label = "Slide to move the music to $phoneName",
-                        onTrigger = {
-                            onDismiss()
-                            primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(it.id))) }
-                        },
-                    )
-                } else if (selectedPhoneTab && phoneCanPull) {
-                    RedesignHandoffSlider(
-                        label = "Slide to pull the music to This PC",
-                        onTrigger = {
-                            onDismiss()
-                            dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(primaryPhone.id, RemoteCommand.RequestHandoff)))
-                        },
-                    )
-                }
-
-                RedesignSheetDivider()
-                RedesignDeviceOutputRow(
-                    label = "Project lyrics",
-                    detail = phoneName,
-                    icon = RiffIcons.SpeakerNotes,
-                    selected = false,
-                ) {
-                    onDismiss()
-                    primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.ProjectLyricsToPhone(it.id))) }
-                }
-                RedesignSheetDivider()
-            }
-
+/**
+ * Shared locked Redesign v2 460 dp Device & Output Sheet card (`10-player-devices.png` & `19-wifi-sync-sheet.png`).
+ */
+@Composable
+internal fun RedesignDeviceSheetCard(
+    phoneName: String?,
+    selectedPhoneTab: Boolean,
+    onSelectPhoneTab: (Boolean) -> Unit,
+    pcCanMove: Boolean,
+    phoneCanPull: Boolean,
+    onMoveToPhone: () -> Unit,
+    onPullToPc: () -> Unit,
+    projectLyricsAsSwitch: Boolean,
+    projectLyricsOn: Boolean,
+    onProjectLyrics: () -> Unit,
+    fixtureOutputs: List<GalleryDeviceOutput>?,
+    outputDevices: OutputDeviceState?,
+    chosenOutputId: String?,
+    onSelectOutput: (String?) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sheetShape = RoundedCornerShape(RiffRedesignPlayer.sheetCorner)
+    Column(
+        modifier
+            .width(RiffRedesignPlayer.sheetWidth)
+            .shadow(RiffRedesignPlayer.sheetShadow, sheetShape)
+            .clip(sheetShape)
+            .background(RiffRedesignPlayer.sheetSurface, sheetShape)
+            .border(RiffRedesignShell.hairline, RiffRedesignPlayer.menuRim, sheetShape)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+            .padding(RiffRedesignPlayer.sheetPad)
+            .testTag("player_device_sheet"),
+    ) {
+        if (phoneName != null) {
             RiffText(
-                text = "Play on",
+                text = "Control",
                 style = RiffRedesignPlayer.sheetLabStyle,
                 color = RiffColors.muted,
                 tracked = false,
@@ -1825,60 +1811,151 @@ internal fun FullPlayerRedesignDeviceSheetOverlay(
                     bottom = RiffRedesignPlayer.sheetLabBottom,
                 ),
             )
-
-            val fixtureOutputs = gallery?.deviceSheetOutputs
-            if (fixtureOutputs != null) {
-                fixtureOutputs.forEach { out ->
-                    val icon = when (out.iconKind) {
-                        "headphones" -> RiffIcons.Headphones
-                        "cast" -> RiffIcons.Cast
-                        else -> RiffIcons.Volume
-                    }
-                    RedesignDeviceOutputRow(
-                        label = out.name,
-                        detail = out.detail,
-                        icon = icon,
-                        selected = out.selected,
-                        onClick = onDismiss,
-                    )
-                }
-            } else {
-                val devices = slice?.outputDevices
-                val chosenId = slice?.outputDeviceId
-                val endpoints = devices?.endpoints.orEmpty()
-                if (endpoints.isEmpty()) {
-                    RedesignDeviceOutputRow(
-                        label = "This PC (Windows default)",
-                        detail = "This PC",
-                        icon = RiffIcons.Computer,
-                        selected = chosenId == null,
-                    ) {
-                        onDismiss()
-                        dispatch(DesktopCommand.SetOutputDevice(null))
-                    }
-                } else {
-                    RedesignDeviceOutputRow(
-                        label = "This PC (Windows default)",
-                        detail = "This PC",
-                        icon = RiffIcons.Computer,
-                        selected = chosenId == null,
-                    ) {
-                        onDismiss()
-                        dispatch(DesktopCommand.SetOutputDevice(null))
-                    }
-                    endpoints.forEach { ep ->
-                        RedesignDeviceOutputRow(
-                            label = ep.name,
-                            detail = if (ep.isDefault) "Default" else "This PC",
-                            icon = RiffIcons.Volume,
-                            selected = ep.id == chosenId,
-                        ) {
-                            onDismiss()
-                            dispatch(DesktopCommand.SetOutputDevice(ep.id))
-                        }
-                    }
-                }
+            val swpOuter = RoundedCornerShape(RiffRedesignPlayer.sheetSwpOuterCorner)
+            val swpInner = RoundedCornerShape(RiffRedesignPlayer.sheetSwpInnerCorner)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(swpOuter)
+                    .background(Color.Black.copy(alpha = RiffRedesignPlayer.sheetSwpBgAlpha), swpOuter)
+                    .padding(RiffRedesignPlayer.sheetSwpPad)
+                    .testTag("device-bridge-switcher"),
+            ) {
+                RedesignDeviceSwpTab(
+                    label = "This PC",
+                    icon = RiffIcons.Computer,
+                    selected = !selectedPhoneTab,
+                    shape = swpInner,
+                    modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+                ) { onSelectPhoneTab(false) }
+                RedesignDeviceSwpTab(
+                    label = phoneName,
+                    icon = RiffIcons.Phone,
+                    selected = selectedPhoneTab,
+                    shape = swpInner,
+                    modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+                ) { onSelectPhoneTab(true) }
             }
+
+            if (!selectedPhoneTab && pcCanMove) {
+                RedesignHandoffSlider(
+                    label = "Slide to move the music to $phoneName",
+                    onTrigger = onMoveToPhone,
+                )
+            } else if (selectedPhoneTab && phoneCanPull) {
+                RedesignHandoffSlider(
+                    label = "Slide to pull the music to This PC",
+                    onTrigger = onPullToPc,
+                )
+            }
+
+            RedesignSheetDivider()
+            if (projectLyricsAsSwitch) {
+                RedesignDeviceSwitchRow(
+                    label = "Project lyrics to $phoneName",
+                    icon = RiffIcons.SpeakerNotes,
+                    checked = projectLyricsOn,
+                    onClick = onProjectLyrics,
+                )
+            } else {
+                RedesignDeviceOutputRow(
+                    label = "Project lyrics",
+                    detail = phoneName,
+                    icon = RiffIcons.SpeakerNotes,
+                    selected = false,
+                    onClick = onProjectLyrics,
+                )
+            }
+            RedesignSheetDivider()
+        }
+
+        RiffText(
+            text = "Play on",
+            style = RiffRedesignPlayer.sheetLabStyle,
+            color = RiffColors.muted,
+            tracked = false,
+            modifier = Modifier.padding(
+                start = RiffRedesignPlayer.sheetLabPadX,
+                end = RiffRedesignPlayer.sheetLabPadX,
+                bottom = RiffRedesignPlayer.sheetLabBottom,
+            ),
+        )
+
+        if (fixtureOutputs != null) {
+            fixtureOutputs.forEach { out ->
+                val icon = when (out.iconKind) {
+                    "headphones" -> RiffIcons.Headphones
+                    "cast" -> RiffIcons.Cast
+                    else -> RiffIcons.Volume
+                }
+                RedesignDeviceOutputRow(
+                    label = out.name,
+                    detail = out.detail,
+                    icon = icon,
+                    selected = out.selected,
+                    onClick = onDismiss,
+                )
+            }
+        } else {
+            val endpoints = outputDevices?.endpoints.orEmpty()
+            RedesignDeviceOutputRow(
+                label = "This PC (Windows default)",
+                detail = "This PC",
+                icon = RiffIcons.Computer,
+                selected = chosenOutputId == null,
+            ) { onSelectOutput(null) }
+            endpoints.forEach { ep ->
+                RedesignDeviceOutputRow(
+                    label = ep.name,
+                    detail = if (ep.isDefault) "Default" else "This PC",
+                    icon = RiffIcons.Volume,
+                    selected = ep.id == chosenOutputId,
+                ) { onSelectOutput(ep.id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RedesignDeviceSwitchRow(
+    label: String,
+    icon: ImageVector,
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = LocalAccent.current
+    val shape = RoundedCornerShape(RiffRedesignPlayer.sheetRowCorner)
+    val trackShape = RoundedCornerShape(RiffRedesignWifiSync.compactSwitchCorner)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(RiffRedesignPlayer.sheetRowHeight)
+            .clip(shape)
+            .riffClickable(focusShape = shape, role = Role.Switch, label = label, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = RiffRedesignPlayer.sheetRowPadX),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.sheetRowGap),
+    ) {
+        RiffIcon(icon, tint = RiffColors.white.copy(alpha = RiffRedesignPlayer.menuIconAlpha), modifier = Modifier.size(RiffRedesignPlayer.sheetRowIcon))
+        RiffText(
+            text = label,
+            style = RiffRedesignPlayer.menuRowStyle,
+            color = RiffColors.white,
+            tracked = false,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+        )
+        Box(
+            Modifier
+                .size(RiffRedesignWifiSync.compactSwitchWidth, RiffRedesignWifiSync.compactSwitchHeight)
+                .clip(trackShape)
+                .background(if (checked) accent else RiffColors.white.copy(alpha = RiffRedesignWifiSync.switchOffAlpha), trackShape)
+                .padding(RiffRedesignWifiSync.switchInset),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            Box(Modifier.size(RiffRedesignWifiSync.compactSwitchThumb).clip(CircleShape).background(RiffColors.white, CircleShape))
         }
     }
 }

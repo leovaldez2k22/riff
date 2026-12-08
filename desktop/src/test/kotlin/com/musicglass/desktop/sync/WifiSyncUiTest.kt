@@ -166,4 +166,67 @@ class WifiSyncUiTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun wifiSyncRedesignPageAndPairDialogDispatchRealCommands() = withOffscreenUi { ui ->
+        val commands = mutableListOf<DesktopCommand>()
+        val now = 1_700_000_000_000L
+        val state = WifiSyncUiState(
+            enabled = true,
+            firewallNoticeSeen = true,
+            deviceName = "Desk PC",
+            running = true,
+            boundAddresses = listOf("192.168.1.24"),
+            connectAddresses = listOf("192.168.1.24"),
+            boundPort = 47120,
+            announceState = AnnounceState.Active("Desk PC", 47120),
+            pairedPhones = listOf(
+                PairedPhoneRecord(
+                    id = "phone-1",
+                    name = "Studio Phone",
+                    pairedAt = now - 600_000L,
+                    connectedAt = now - 120_000L,
+                    syncedAt = now - 120_000L,
+                ),
+            ),
+            connectedPhoneIds = setOf("phone-1"),
+        )
+        val scene = ImageComposeScene(1600, 1000, Density(1f), ui) {
+            RiffTheme(true) {
+                WifiSyncRedesignPage(
+                    state = state,
+                    resumeOutput = true,
+                    pauseOnMute = false,
+                    currentPcTrack = EmptyDesktopTrack,
+                    historyPlayCount = 42,
+                    account = AccountState.SignedOut,
+                    accountName = null,
+                    avatarKey = null,
+                    dispatch = commands::add,
+                    nowProvider = { now },
+                )
+            }
+        }
+        try {
+            repeat(4) { Snapshot.sendApplyNotifications(); scene.render(it * 16_000_000L).close() }
+            val text = scene.renderedText().joinToString("\n")
+            assertTrue(text.contains("Wi-Fi sync"), text)
+            assertTrue(text.contains("What stays in step"), text)
+            assertTrue(text.contains("When the phone plays here"), text)
+            assertTrue(text.contains("Studio Phone"), text)
+
+            val pairBtn = scene.semanticsOwners.firstNotNullOf { findByTag(it.rootSemanticsNode, "wifi_sync_pair_button") }
+            scene.sendPointerEvent(PointerEventType.Press, pairBtn.boundsInRoot.center, buttons = PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, pairBtn.boundsInRoot.center, buttons = PointerButtons())
+            repeat(2) { Snapshot.sendApplyNotifications(); scene.render((4 + it) * 16_000_000L).close() }
+            assertTrue(DesktopCommand.WifiSync(WifiSyncAction.OpenPairing) in commands, "$commands")
+
+            val diag = scene.semanticsOwners.firstNotNullOf { findByTag(it.rootSemanticsNode, "wifi_sync_diagnostics") }
+            scene.sendPointerEvent(PointerEventType.Press, diag.boundsInRoot.center, buttons = PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, diag.boundsInRoot.center, buttons = PointerButtons())
+            repeat(2) { Snapshot.sendApplyNotifications(); scene.render((6 + it) * 16_000_000L).close() }
+            assertTrue(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics) in commands, "$commands")
+        } finally {
+            scene.close()
+        }
+    }
 }
