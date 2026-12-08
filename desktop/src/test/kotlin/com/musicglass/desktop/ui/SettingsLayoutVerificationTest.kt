@@ -69,21 +69,21 @@ class SettingsLayoutVerificationTest {
     }
 
     @Test fun settingsHomeTileRowsHaveEqualHeightsWideAndCompact() {
-        // Wide 4x2 at 100%
-        renderAndSave("Settings-Home-100-wide", 1440, 960, 1f, null) { scene ->
+        // Wide two-column at 100% (4x2 section grid on left + continuous bento on right)
+        renderAndSave("Settings-Home-100-wide", 1440, 1000, 1f, null) { scene ->
             val tiles = SettingsTile.entries.map { tile ->
                 nodes(scene).first { it.config.getOrNull(SemanticsProperties.TestTag) == "settings_tile:${tile.label}" }
             }
-            val row0 = tiles.take(4)
-            val row1 = tiles.drop(4)
-            row0.forEach { assertTrue(abs(it.boundsInRoot.height - row0.first().boundsInRoot.height) <= 1f, "row 0 equal height") }
-            row1.forEach { assertTrue(abs(it.boundsInRoot.height - row1.first().boundsInRoot.height) <= 1f, "row 1 equal height") }
-            row0.forEach { assertTrue(abs(it.boundsInRoot.top - row0.first().boundsInRoot.top) <= 1f, "row 0 aligned top") }
-            row1.forEach { assertTrue(abs(it.boundsInRoot.top - row1.first().boundsInRoot.top) <= 1f, "row 1 aligned top") }
-            assertTrue(row0.all { it.boundsInRoot.bottom < row1.first().boundsInRoot.top }, "row 0 does not overlap row 1")
+            for (r in 0 until 4) {
+                val left = tiles[r * 2].boundsInRoot
+                val right = tiles[r * 2 + 1].boundsInRoot
+                assertTrue(abs(left.height - right.height) <= 1f, "wide row $r equal height: $left vs $right")
+                assertTrue(abs(left.top - right.top) <= 1f, "wide row $r aligned top")
+                assertTrue(left.right < right.left, "wide row $r no horizontal overlap")
+            }
         }
         // Compact 2x4 at 100%
-        renderAndSave("Settings-Home-100-compact", 860, 960, 1f, null) { scene ->
+        renderAndSave("Settings-Home-100-compact", 860, 1000, 1f, null) { scene ->
             val tiles = SettingsTile.entries.map { tile ->
                 nodes(scene).first { it.config.getOrNull(SemanticsProperties.TestTag) == "settings_tile:${tile.label}" }
             }
@@ -96,7 +96,7 @@ class SettingsLayoutVerificationTest {
             }
         }
         // 150% scale
-        renderAndSave("Settings-Home-150", 1440, 960, 1.5f, null) { scene ->
+        renderAndSave("Settings-Home-150", 1440, 1000, 1.5f, null) { scene ->
             val tiles = SettingsTile.entries.map { tile ->
                 nodes(scene).first { it.config.getOrNull(SemanticsProperties.TestTag) == "settings_tile:${tile.label}" }
             }
