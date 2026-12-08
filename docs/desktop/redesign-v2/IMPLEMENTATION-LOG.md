@@ -26,6 +26,11 @@ Rendered the complete `redesign-v2` gallery (`-PriffGallerySection=redesign-v2`,
 - 77 / 77 locked states compared (`edge_mad` range `2.5030` on `16-video-clean` to `13.1731` on `04-radio-scroll`, where brick-wall lines and artwork thumbnails contribute fine pixel edges while every UI box aligns within 0–2 px).
 - Zero §13 placeholder strings (`Nova Ferreira`, `Glass Harbour`, `Mira`, `Kito Mae`, `Home-5G`, `Lantern Season`, `Odessa Vale`, `Arjun`) anywhere under `desktop/src/main/kotlin`.
 - All three lint budgets/baselines (`design-lint-budget.json`, `glass-lint-baseline.txt`, `motion-lint-baseline.txt`) remain at zero (`{}` / empty); `:desktop:auditWalk` completed 349 / 349 interactive control presses across 25 redesigned screens with `threw=0` and `WALK-WINDOWS 0`.
+### T12.3 Verification lanes & daemon stop (2026-12-08)
+Ran both required verification lanes cleanly with `JAVA_TOOL_OPTIONS` unset and stopped the Gradle daemon afterwards:
+- `python scripts/quality/verify.py --lane desktop`: **`# desktop lane: PASS_LOCAL`** (`compile: PASS`, `unit: PASS`, `provider-jvm: PASS`, exit code `0`).
+- `python scripts/quality/verify.py --lane pr`: **`# pr lane: PASS_LOCAL`** (`script-tests: PASS`, `static: PASS`, `build: PASS`, `artifactIdentity: PASS`, `jvm: PASS`, `lint: PASS`, `release-content: PASS`, `apk: PASS`, `solver-seam: PASS`, exit code `0`).
+- `.\gradlew.bat --stop`: `1 Daemon stopped`.
 
 ---
 
@@ -69,8 +74,8 @@ Rendered the complete `redesign-v2` gallery (`-PriffGallerySection=redesign-v2`,
 | T10.1 | Encore (`12-encore-*`) | Done | `f075fbc3` | 2026-12-08 |
 | T11.1 | Video player (`16-video-*`) | Done | `ebfcde56` | 2026-12-08 |
 | T12.1 | Clean-up unused code & shrink lint budgets | Done | `553d51cb` | 2026-12-08 |
-| T12.2 | Full redesign-v2 gallery & comparison close-out | Done | — | 2026-12-08 |
-| T12.3 | Verification lanes (`--lane desktop`, `--lane pr`) | Not started | — | — |
+| T12.2 | Full redesign-v2 gallery & comparison close-out | Done | `319c8c78` | 2026-12-08 |
+| T12.3 | Verification lanes (`--lane desktop`, `--lane pr`) | Done | — | 2026-12-08 |
 | T12.4 | Hand-over summary | Not started | — | — |
 | T13 | Owner screen check (waits for owner to lift screen hold) | Not started | — | — |
 
