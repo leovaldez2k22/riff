@@ -2051,4 +2051,119 @@ internal object RedesignFixtures {
         )
         return snap to override
     }
+
+    /** Track 7 (T7.2): Radio building & room fixtures (`04-radio-building`, `04-radio-scroll`, `04-radio-room`). */
+    fun radioBuildingFixture(host: DesktopHost): Pair<HostSnapshot, RadioGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        fun art(seed: Int): String = cover(artRepo, seed).first
+
+        val barTrack = song(artRepo, "radio-bar", "sleepy rain lofi", "Corner Caf\u00e9 Radio", "Live", 0L, 321).copy(isLive = true)
+
+        fun floorEntries(floorName: String, seedBase: Int, specs: List<Triple<String, String, Boolean>>): RadioBuildingFloorData {
+            val entries = specs.mapIndexed { i, (title, sub, dark) ->
+                if (dark) {
+                    RadioWindowEntry("dark-$floorName-$i", sub, "Not on air", dark = true)
+                } else {
+                    val id = "radio-$floorName-$i"
+                    val ch = sub.substringBefore(" \u00b7 ")
+                    RadioWindowEntry(
+                        id = id,
+                        title = title,
+                        subtitle = sub,
+                        artworkUrl = art(seedBase + i),
+                        dark = false,
+                        station = RadioStation(id, title, ch, ch, floorName),
+                    )
+                }
+            }
+            return RadioBuildingFloorData(floorName, entries.count { !it.dark }, entries)
+        }
+
+        val yourRooms = floorEntries(
+            YOUR_ROOMS,
+            300,
+            listOf(
+                Triple("Rainy caf\u00e9 beats", "Corner Caf\u00e9 Radio \u00b7 3.1K", false),
+                Triple("Midnight piano", "Ivory Hours \u00b7 1.2K", false),
+                Triple("Tokyo night drive", "Neon Transit \u00b7 8.4K", false),
+                Triple("Forest at dawn", "Quiet Earth \u00b7 640", false),
+            ),
+        )
+        val lofi = floorEntries(
+            LOFI,
+            320,
+            listOf(
+                Triple("beats to study and unwind", "Lantern Lofi \u00b7 21K", false),
+                Triple("sleepy rain lofi", "Corner Caf\u00e9 Radio \u00b7 6.2K", false),
+                Triple("chillhop on the balcony", "Balcony Beats \u00b7 4.9K", false),
+                Triple("lofi for late trains", "Neon Transit \u00b7 3.8K", false),
+                Triple("cozy winter lofi", "Snowglobe FM \u00b7 2.6K", false),
+                Triple("jazzy lofi mornings", "Lantern Lofi \u00b7 2.1K", false),
+                Triple("lofi for coding", "Static Room \u00b7 1.9K", false),
+                Triple("synth lofi sunsets", "Balcony Beats \u00b7 1.4K", false),
+                Triple("anime lofi", "Paper Crane \u00b7 1.1K", false),
+                Triple("lofi hip-hop 24/7", "Static Room \u00b7 980", false),
+                Triple("", "Rooftop Radio", true),
+                Triple("", "Quiet Desk", true),
+            ),
+        )
+        val jazz = floorEntries(
+            JAZZ,
+            340,
+            listOf(
+                Triple("Smooth jazz caf\u00e9", "Corner Caf\u00e9 Radio \u00b7 9.3K", false),
+                Triple("Bossa nova terrace", "Rio Hour \u00b7 3.4K", false),
+                Triple("Late-night jazz bar", "Blue Lamp \u00b7 2.8K", false),
+                Triple("Coffee shop jazz", "Corner Caf\u00e9 Radio \u00b7 2.2K", false),
+                Triple("Jazz piano trio", "Ivory Hours \u00b7 1.7K", false),
+                Triple("Swing kitchen", "Old Records \u00b7 900", false),
+                Triple("Saxophone after dark", "Blue Lamp \u00b7 760", false),
+                Triple("Caf\u00e9 Paris", "Rue Radio \u00b7 640", false),
+                Triple("Jazz for reading", "Paper Crane \u00b7 520", false),
+                Triple("", "Velvet Cellar", true),
+            ),
+        )
+
+        val override = RadioGalleryOverride(
+            sky = RadioSky.Dusk,
+            totalOnAir = 38,
+            pillNames = radioBuildingFloors.take(9),
+            floors = listOf(yourRooms, lofi, jazz),
+            playingStationId = "radio-$LOFI-1",
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.Radio,
+            navigationEntry = NavEntry(WorkspaceRoute.Radio, RouteArgs(origin = RailSection.Radio), "nav-radio"),
+            navigationKeys = setOf("nav-radio"),
+            currentTrack = barTrack,
+        )
+        return snap to override
+    }
+
+    fun radioRoomFixture(host: DesktopHost): Pair<HostSnapshot, RadioGalleryOverride> {
+        val (snap, baseOverride) = radioBuildingFixture(host)
+        val artRepo = host.artworkRepository
+        val roomArt = cover(artRepo, 321)
+        if (artRepo != null) {
+            runBlocking {
+                roomArt.second?.key?.let { artRepo.bitmap(it, 1024) }
+            }
+        }
+        val station = RadioStation("radio-$LOFI-1", "sleepy rain lofi", "Corner Caf\u00e9 Radio", "CornerCafeRadio", LOFI, 6200L)
+        val roomOverride = baseOverride.copy(
+            room = RadioRoomViewState(
+                station = station,
+                artworkUrl = roomArt.first,
+                listenersLabel = "6.2K tuned in",
+                floorName = LOFI,
+                kept = true,
+                playing = true,
+                mode = PlaybackMode.Listen,
+                outputName = "Speakers (this PC)",
+                volumeOverride = 0.64f,
+            ),
+        )
+        return snap to roomOverride
+    }
 }

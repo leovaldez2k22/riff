@@ -63,6 +63,11 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         val clearance=if(windowNarrow)RiffRedesignShell.narrowContentLeft else RiffRedesignShell.contentLeft
         val activeRailSection=railSectionFor(hostSnapshot.navigationEntry)
         val showChrome=hostSnapshot.currentRoute!=WorkspaceRoute.VideoPlayer
+        var radioRoomOpen by remember { mutableStateOf(false) }
+        if (hostSnapshot.currentRoute != WorkspaceRoute.Radio && radioRoomOpen) {
+            radioRoomOpen = false
+        }
+        val showPlayerBar = showChrome && !radioRoomOpen
         Box(Modifier.weight(1f).fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxSize()) {
             // T1.4: The floating glass rail and Search button sit first in focus order (Tab starts at Home)
@@ -260,7 +265,24 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                     avatarKey = podAvatarKey,
                                 )
                             }
-                            WorkspaceRoute.Radio -> RadioStage(hostSnapshot.radioFeed,hostSnapshot.radioCategory,host::dispatch)
+                            WorkspaceRoute.Radio -> {
+                                val radioAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
+                                val radioAvatarKey = remember(hostSnapshot.accountState) {
+                                    val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                                        ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                }
+                                RadioStage(
+                                    feed = hostSnapshot.radioFeed,
+                                    category = hostSnapshot.radioCategory,
+                                    dispatch = host::dispatch,
+                                    account = hostSnapshot.accountState,
+                                    accountName = radioAccountName,
+                                    avatarKey = radioAvatarKey,
+                                    onRoomOpenChanged = { radioRoomOpen = it },
+                                )
+                            }
                             WorkspaceRoute.AlbumDetail -> { val album=collectionScreenState(hostSnapshot,catalog,"album",shownEntry.args.albumId.orEmpty())
                                 AlbumDetailStage(album,host::dispatch,moreBy=remember(catalog,album.subtitle,album.id){moreByArtist(catalog,album.subtitle,album.id,album.title)}) }
                             WorkspaceRoute.ArtistDetail -> ArtistDetailStage(collectionScreenState(hostSnapshot,catalog,"artist",shownEntry.args.artistId.orEmpty()),catalog.albums.filter{it.id in catalog.artists.firstOrNull{artist->artist.id==shownEntry.args.artistId}?.albums.orEmpty()},collectionPages,host::dispatch)
@@ -398,7 +420,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     }
                     PageEdgeFades(
                         scrolled = pageScrollHost.scrolled,
-                        showBottomFade = showChrome && !hostSnapshot.playerOpen,
+                        showBottomFade = showPlayerBar && !hostSnapshot.playerOpen,
                     )
                     }
                 }
@@ -416,7 +438,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         val replay = output.replay
         val connected = hostSnapshot.wifiSync.connectedPhoneIds
         val linkedPlayback = remoteOutput != null || connected.any { hostSnapshot.wifiSync.nowPlayingFor(it)?.playing == true }
-        if (showChrome) {
+        if (showPlayerBar) {
         RemotePhoneBanner(hostSnapshot, host::dispatch,
             Modifier.align(Alignment.BottomEnd).zIndex(RiffRedesignShell.playerBarZIndex).padding(end = dockInset, bottom = RiffPlayerBar.float + RiffPlayerBar.height + RiffSpace.tight))
         // Owner, 19 November 2026 (Home picture): the bar runs the full width of the window, sidebar included; since
@@ -534,6 +556,7 @@ internal val FULL_BLEED_ROUTES = setOf(
     WorkspaceRoute.PlaylistDetail,
     WorkspaceRoute.ArtistDetail,
     WorkspaceRoute.Downloads,
+    WorkspaceRoute.Radio,
     WorkspaceRoute.VideoPlayer,
 )
 
