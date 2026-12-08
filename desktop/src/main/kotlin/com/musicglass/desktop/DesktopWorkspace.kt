@@ -64,8 +64,12 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         val activeRailSection=railSectionFor(hostSnapshot.navigationEntry)
         val showChrome=hostSnapshot.currentRoute!=WorkspaceRoute.VideoPlayer
         var radioRoomOpen by remember { mutableStateOf(false) }
+        var encoreCloseup by remember { mutableStateOf<EncoreCloseupRequest?>(null) }
         if (hostSnapshot.currentRoute != WorkspaceRoute.Radio && radioRoomOpen) {
             radioRoomOpen = false
+        }
+        if (hostSnapshot.currentRoute != WorkspaceRoute.Encore && encoreCloseup != null) {
+            encoreCloseup = null
         }
         val showPlayerBar = showChrome && !radioRoomOpen
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -296,7 +300,13 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 outputDevices=hostSnapshot.outputDevices,transfer=hostSnapshot.dataTransfer,
                                 neverPlay=hostSnapshot.neverPlayEntries,scrobbling=hostSnapshot.scrobbling,
                                 wifiSync=hostSnapshot.wifiSync, section=shownEntry.args.settingsSection)
-                            WorkspaceRoute.Encore -> EncoreStage(EncoreScreenState(hostSnapshot.initialized,hostSnapshot.historyPrivacy,hostSnapshot.encoreSeen),host,host::dispatch)
+                            WorkspaceRoute.Encore -> EncoreStage(
+                                EncoreScreenState(hostSnapshot.initialized, hostSnapshot.historyPrivacy, hostSnapshot.encoreSeen),
+                                host,
+                                host::dispatch,
+                                onOpenCloseup = { encoreCloseup = it },
+                                externalCloseupOpen = encoreCloseup != null,
+                            )
                             WorkspaceRoute.Charts -> {
                                 val chartsAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
@@ -502,6 +512,30 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         if (hostSnapshot.currentRoute == WorkspaceRoute.WifiSync && !hostSnapshot.playerOpen) {
             WifiSyncPairDialogOverlay(hostSnapshot.wifiSync, host::dispatch)
         }
+        val activeEncoreCloseup = if (hostSnapshot.currentRoute == WorkspaceRoute.Encore && !hostSnapshot.playerOpen) {
+            LocalEncoreGalleryOverride.current?.closeup?.let { EncoreCloseupRequest(it, null, {}, { host.dispatch(DesktopCommand.OpenHistory()) }) }
+                ?: encoreCloseup
+        } else null
+        if (activeEncoreCloseup != null) {
+            EncoreCloseupOverlay(
+                closeup = activeEncoreCloseup.closeup,
+                onPlay = {
+                    val src = activeEncoreCloseup.source
+                    encoreCloseup = null
+                    if (src != null) activeEncoreCloseup.onOpenItem(src)
+                },
+                onOpenAlbum = {
+                    val src = activeEncoreCloseup.source
+                    encoreCloseup = null
+                    if (src != null) activeEncoreCloseup.onOpenItem(src)
+                },
+                onHistory = {
+                    encoreCloseup = null
+                    activeEncoreCloseup.onOpenHistory()
+                },
+                onDismiss = { encoreCloseup = null },
+            )
+        }
         if (!hostSnapshot.playerOpen) {
             BarRedesignDeviceSheetOverlay(barDeviceSheetOpen, hostSnapshot, host::dispatch) { barDeviceSheetOpen = false }
         }
@@ -586,6 +620,7 @@ internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.SeeAll,
     WorkspaceRoute.Browse,
     WorkspaceRoute.WifiSync,
+    WorkspaceRoute.Encore,
 )
 
 /** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */
@@ -595,6 +630,7 @@ internal val FULL_BLEED_ROUTES = setOf(
     WorkspaceRoute.ArtistDetail,
     WorkspaceRoute.Downloads,
     WorkspaceRoute.Radio,
+    WorkspaceRoute.Encore,
     WorkspaceRoute.VideoPlayer,
 )
 
