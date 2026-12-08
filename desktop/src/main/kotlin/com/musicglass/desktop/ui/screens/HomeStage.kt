@@ -1,8 +1,14 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.scrollBy
@@ -17,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -348,7 +355,11 @@ internal fun HomeStage(
                 }
                 Box(Modifier.fillMaxWidth().padding(top = topSpace).then(feedFade)) {
                     Column(Modifier.fillMaxWidth()) {
-                        shelf.strapline?.let { line ->
+                        val showStrapline = shelf.strapline?.takeIf { line ->
+                            !listenAgainShelf(shelf) &&
+                                (state.accountName.isNullOrBlank() || !line.trim().equals(state.accountName.trim(), ignoreCase = true))
+                        }
+                        showStrapline?.let { line ->
                             RiffText(
                                 text = homeShelfLine(line),
                                 style = RiffRedesignShell.rowSubStyle,
@@ -442,7 +453,12 @@ private fun HomeHeader(
 ) {
     val fixedHour = LocalHomeGreetingHour.current
     val hour = fixedHour ?: remember { LocalTime.now().hour }
-    val greeting = state.mood?.title ?: homeGreetingPart(hour)
+    val firstName = remember(name) { name?.trim()?.takeIf { it.isNotBlank() }?.substringBefore(' ') }
+    val greeting = state.mood?.title ?: if (firstName != null && fixedHour == null) {
+        "${homeGreetingPart(hour)}, $firstName"
+    } else {
+        homeGreetingPart(hour)
+    }
     Column(Modifier.fillMaxWidth()) {
         PageTitleRow(
             title = "Home",
@@ -485,16 +501,18 @@ private fun HomeMoodPill(mood: HomeMood?, onClick: () -> Unit) {
     Row(
         Modifier
             .height(RiffRedesignHome.moodsHeight)
-            .clip(shape)
-            .background(fill)
             .then(
                 if (!active) {
-                    Modifier.border(
-                        RiffRedesignShell.hairline,
-                        RiffColors.white.copy(alpha = RiffRedesignShell.pillRimAlpha),
-                        shape,
-                    )
-                } else Modifier,
+                    Modifier
+                        .riffGlass(RiffGlassRole.Pill, shape, tint = fill)
+                        .border(
+                            RiffRedesignShell.hairline,
+                            RiffColors.white.copy(alpha = RiffRedesignShell.pillRimAlpha),
+                            shape,
+                        )
+                } else {
+                    Modifier.clip(shape).background(fill)
+                },
             )
             .riffClickable(focusShape = shape, role = Role.Button, label = spoken, onClick = onClick)
             .semantics { contentDescription = spoken }
@@ -569,38 +587,41 @@ private fun SpeedDialBand(
     dispatch: HostCommandSink,
     modifier: Modifier = Modifier,
 ) {
+    val motion = LocalMotionPolicy.current
     val pages = remember(cards) {
         cards.chunked(RiffRedesignHome.dialPageSize).take(RiffRedesignHome.dialMaxPages)
     }
     var pageIndex by remember(pages.size) { mutableIntStateOf(0) }
     val clampedPage = pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
-    val currentCards = pages.getOrNull(clampedPage).orEmpty()
     val dotCount = pages.size.coerceAtLeast(1)
+    val gridWidth = RiffRedesignHome.dialTileSize * RiffRedesignHome.dialColumns +
+        RiffRedesignHome.dialTileGap * (RiffRedesignHome.dialColumns - 1)
 
     Column(modifier) {
         ShelfHeading("Speed dial")
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialBodyGap),
-        ) {
-            Column(
-                Modifier
-                    .testTag("speed_dial_grid")
-                    .onPointerEvent(PointerEventType.Scroll) { event ->
-                        if (pages.size > 1) {
-                            val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: RiffOpacity.transparent
-                            if (dy > RiffOpacity.transparent) {
-                                pageIndex = (clampedPage + 1).coerceAtMost(pages.lastIndex)
-                                event.changes.forEach { it.consume() }
-                            } else if (dy < RiffOpacity.transparent) {
-                                pageIndex = (clampedPage - 1).coerceAtLeast(0)
-                                event.changes.forEach { it.consume() }
-                            }
-                        }
-                    },
-                verticalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialTileGap),
-            ) {
-                val rows = currentCards.chunked(RiffRedesignHome.dialColumns)
+        // Track 13: horizontal paging with weighted slide transition, controlled solely by the two bottom buttons (no mouse-wheel paging).
+        AnimatedContent(
+            targetState = clampedPage,
+            transitionSpec = {
+                if (motion.reduced) {
+                    fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)) togetherWith
+                        fadeOut(GlassMotion.timed(GlassMotion.pressMs, motion))
+                } else {
+                    val forward = targetState > initialState
+                    val slideEnter = GlassMotion.timed<androidx.compose.ui.unit.IntOffset>(GlassMotion.screenMs, motion)
+                    val slideExit = GlassMotion.exit<androidx.compose.ui.unit.IntOffset>(GlassMotion.screenMs, motion)
+                    val fadeEnter = GlassMotion.timed<Float>(GlassMotion.selectionMs, motion)
+                    val fadeExit = GlassMotion.exit<Float>(GlassMotion.selectionMs, motion)
+                    (slideInHorizontally(slideEnter) { w -> if (forward) w else -w } + fadeIn(fadeEnter)) togetherWith
+                        (slideOutHorizontally(slideExit) { w -> if (forward) -w else w } + fadeOut(fadeExit))
+                }
+            },
+            label = "speed dial page",
+            modifier = Modifier.width(gridWidth).clipToBounds().testTag("speed_dial_grid"),
+        ) { page ->
+            val pageCards = pages.getOrNull(page).orEmpty()
+            Column(verticalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialTileGap)) {
+                val rows = pageCards.chunked(RiffRedesignHome.dialColumns)
                 for (row in rows) {
                     Row(horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialTileGap)) {
                         for (card in row) {
@@ -614,11 +635,28 @@ private fun SpeedDialBand(
                     }
                 }
             }
-            if (dotCount > 1) {
-                Column(
-                    Modifier.testTag("speed_dot_column"),
-                    verticalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialDotsGap),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+        }
+        if (dotCount > 1) {
+            val canPrev = clampedPage > 0
+            val canNext = clampedPage < pages.lastIndex
+            Row(
+                Modifier
+                    .width(gridWidth)
+                    .padding(top = RiffRedesignHome.dialNavTop)
+                    .testTag("speed_dial_nav"),
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialNavGap, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SpeedDialNavButton(
+                    icon = RiffIcons.ChevronLeft,
+                    label = "Previous speed dial page",
+                    enabled = canPrev,
+                    tag = "speed_dial_prev",
+                ) { if (canPrev) pageIndex = clampedPage - 1 }
+                Row(
+                    Modifier.testTag("speed_dot_row"),
+                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialDotsGap),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     for (index in 0 until dotCount) {
                         val active = index == clampedPage
@@ -629,17 +667,49 @@ private fun SpeedDialBand(
                                 .background(
                                     if (active) RiffColors.white
                                     else RiffColors.white.copy(alpha = RiffRedesignHome.dialDotOffAlpha),
-                                )
-                                .riffClickable(
-                                    focusShape = CircleShape,
-                                    role = Role.Button,
-                                    label = "Speed dial page ${index + 1}",
-                                ) { pageIndex = index },
+                                ),
                         )
                     }
                 }
+                SpeedDialNavButton(
+                    icon = RiffIcons.ChevronRight,
+                    label = "Next speed dial page",
+                    enabled = canNext,
+                    tag = "speed_dial_next",
+                ) { if (canNext) pageIndex = clampedPage + 1 }
             }
         }
+    }
+}
+
+@Composable
+private fun SpeedDialNavButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    enabled: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    val alpha = if (enabled) RiffOpacity.opaque else RiffRedesignHome.dialNavDisabledAlpha
+    Box(
+        Modifier
+            .size(RiffRedesignHome.dialNavBtnSize)
+            .riffGlass(RiffGlassRole.Control, CircleShape)
+            .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignShell.glassRimAlpha), CircleShape)
+            .then(
+                if (enabled) {
+                    Modifier.riffClickable(focusShape = CircleShape, role = Role.Button, label = label, onClick = onClick)
+                } else Modifier,
+            )
+            .semantics { contentDescription = label }
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        RiffIcon(
+            icon = icon,
+            tint = RiffColors.white.copy(alpha = alpha),
+            modifier = Modifier.size(RiffRedesignHome.dialNavBtnIcon),
+        )
     }
 }
 

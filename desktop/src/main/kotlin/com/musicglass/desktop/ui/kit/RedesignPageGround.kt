@@ -215,46 +215,30 @@ internal fun ReportPageScrolled(scrolled: Boolean) {
  * - Top fade (`01-home.html .fade-top`): 96 dp, 72% black down to clear, visible only when [scrolled] is true.
  * - Bottom fade (`shell.css .fade-bottom`): 150 dp, 62% black up to clear, visible whenever [showBottomFade] is true.
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun PageEdgeFades(
     scrolled: Boolean,
     showBottomFade: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val motion = LocalMotionPolicy.current
-    val topAlpha by animateFloatAsState(
-        targetValue = if (scrolled) RiffRedesignShell.fadeTopAlpha else RiffOpacity.transparent,
-        animationSpec = GlassMotion.timed(GlassMotion.pressMs, motion),
-        label = "page top fade",
-    )
+    // Track 13: top black scroll gradient removed per owner feedback; bottom fade kept for PlayerBar legibility.
+    if (!showBottomFade) return
     Box(
         modifier
             .fillMaxSize()
             .drawBehind {
-                if (topAlpha > RiffRedesignShell.alphaMinVisible) {
-                    val topH = RiffRedesignShell.fadeTopHeight.toPx().coerceAtMost(size.height)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color.Black.copy(alpha = topAlpha), Color.Transparent),
-                            startY = RiffOpacity.transparent,
-                            endY = topH,
-                        ),
-                        size = androidx.compose.ui.geometry.Size(size.width, topH),
-                    )
-                }
-                if (showBottomFade) {
-                    val bottomH = RiffRedesignShell.fadeBottomHeight.toPx().coerceAtMost(size.height)
-                    val startY = (size.height - bottomH).coerceAtLeast(RiffOpacity.transparent)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = RiffRedesignShell.fadeBottomAlpha)),
-                            startY = startY,
-                            endY = size.height,
-                        ),
-                        topLeft = androidx.compose.ui.geometry.Offset(RiffOpacity.transparent, startY),
-                        size = androidx.compose.ui.geometry.Size(size.width, bottomH),
-                    )
-                }
+                val bottomH = RiffRedesignShell.fadeBottomHeight.toPx().coerceAtMost(size.height)
+                val startY = (size.height - bottomH).coerceAtLeast(RiffOpacity.transparent)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = RiffRedesignShell.fadeBottomAlpha)),
+                        startY = startY,
+                        endY = size.height,
+                    ),
+                    topLeft = androidx.compose.ui.geometry.Offset(RiffOpacity.transparent, startY),
+                    size = androidx.compose.ui.geometry.Size(size.width, bottomH),
+                )
             },
     )
 }

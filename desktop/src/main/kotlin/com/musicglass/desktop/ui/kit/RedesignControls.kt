@@ -1,10 +1,13 @@
 package com.musicglass.desktop
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -74,16 +78,18 @@ internal fun RoundPillButton(
     Row(
         modifier = modifier
             .height(RiffRedesignShell.pillButtonHeight)
-            .clip(shape)
-            .background(fill)
             .then(
                 if (variant == RoundPillVariant.Default) {
-                    Modifier.border(
-                        RiffRedesignShell.hairline,
-                        RiffColors.white.copy(alpha = RiffRedesignShell.pillRimAlpha),
-                        shape,
-                    )
-                } else Modifier,
+                    Modifier
+                        .riffGlass(RiffGlassRole.Pill, shape, tint = fill)
+                        .border(
+                            RiffRedesignShell.hairline,
+                            RiffColors.white.copy(alpha = RiffRedesignShell.pillRimAlpha),
+                            shape,
+                        )
+                } else {
+                    Modifier.clip(shape).background(fill)
+                },
             )
             .riffClickable(focusShape = shape, role = Role.Button, label = label, enabled = enabled, onClick = onClick)
             .padding(start = startPad, end = endPad)
@@ -132,8 +138,7 @@ internal fun RoundIconButton(
     Box(
         modifier = modifier
             .size(size)
-            .clip(shape)
-            .background(fill)
+            .riffGlass(RiffGlassRole.Control, shape, tint = fill)
             .border(
                 RiffRedesignShell.hairline,
                 RiffColors.white.copy(alpha = RiffRedesignShell.pillRimAlpha),
@@ -190,16 +195,18 @@ internal fun KindPills(
             Row(
                 Modifier
                     .height(height)
-                    .clip(shape)
-                    .background(fill)
                     .then(
                         if (!active) {
-                            Modifier.border(
-                                RiffRedesignShell.hairline,
-                                RiffColors.white.copy(alpha = RiffRedesignShell.pillRimAlpha),
-                                shape,
-                            )
-                        } else Modifier,
+                            Modifier
+                                .riffGlass(RiffGlassRole.Chip, shape, tint = fill)
+                                .border(
+                                    RiffRedesignShell.hairline,
+                                    RiffColors.white.copy(alpha = RiffRedesignShell.pillRimAlpha),
+                                    shape,
+                                )
+                        } else {
+                            Modifier.clip(shape).background(fill)
+                        },
                     )
                     .riffClickable(focusShape = shape, role = Role.Tab, label = option.label) { onSelect(option.id) }
                     .semantics { selected = active }
@@ -252,8 +259,7 @@ internal fun SortChip(
     Row(
         modifier = modifier
             .height(RiffRedesignShell.sortChipHeight)
-            .clip(shape)
-            .background(RiffColors.white.copy(alpha = RiffRedesignShell.sortChipFillAlpha))
+            .riffGlass(RiffGlassRole.Chip, shape, tint = RiffColors.white.copy(alpha = RiffRedesignShell.sortChipFillAlpha))
             .then(
                 if (onAnchorBounds != null) {
                     Modifier.onGloballyPositioned { onAnchorBounds(it.boundsInWindow()) }
@@ -335,8 +341,12 @@ internal fun PopOutMenuPanel(
     Column(
         modifier = modifier
             .width(width)
-            .clip(shape)
-            .background(RiffRedesignColors.popupGlass.copy(alpha = RiffRedesignShell.popOutTintAlpha))
+            .riffGlass(
+                RiffGlassRole.Popup,
+                shape,
+                tint = RiffRedesignColors.popupGlass.copy(alpha = RiffRedesignShell.popOutTintAlpha),
+                readPage = true,
+            )
             .border(
                 RiffRedesignShell.hairline,
                 RiffColors.white.copy(alpha = RiffRedesignShell.popOutBorderAlpha),
@@ -503,8 +513,11 @@ internal fun GlassCard(
     val shape = RoundedCornerShape(RiffRedesignShell.glassCardCorner)
     Column(
         modifier = modifier
-            .clip(shape)
-            .background(RiffColors.white.copy(alpha = RiffRedesignShell.glassCardFillAlpha))
+            .riffGlass(
+                RiffGlassRole.Card,
+                shape,
+                tint = RiffColors.white.copy(alpha = RiffRedesignShell.glassCardFillAlpha),
+            )
             .border(
                 RiffRedesignShell.hairline,
                 RiffColors.white.copy(alpha = RiffRedesignShell.glassCardRimAlpha),
@@ -569,8 +582,12 @@ internal fun FrostedDialogPanel(
     Column(
         modifier = modifier
             .width(RiffRedesignShell.dialogWidth)
-            .clip(shape)
-            .background(RiffRedesignColors.popupGlass.copy(alpha = RiffRedesignShell.dialogFillAlpha))
+            .riffGlass(
+                RiffGlassRole.Popup,
+                shape,
+                tint = RiffRedesignColors.popupGlass.copy(alpha = RiffRedesignShell.dialogFillAlpha),
+                readPage = true,
+            )
             .border(
                 RiffRedesignShell.hairline,
                 RiffColors.white.copy(alpha = RiffRedesignShell.popOutRimAlpha),
@@ -638,8 +655,7 @@ private fun FrostedDialogBody(
             Box(
                 Modifier
                     .height(RiffRedesignShell.dialogButtonHeight)
-                    .clip(buttonShape)
-                    .background(RiffRedesignColors.emptySlot)
+                    .riffGlass(RiffGlassRole.Pill, buttonShape, tint = RiffRedesignColors.emptySlot)
                     .riffClickable(focusShape = buttonShape, role = Role.Button, label = dismissLabel, onClick = onDismiss)
                     .padding(horizontal = RiffRedesignShell.dialogButtonPadX),
                 contentAlignment = Alignment.Center,
@@ -820,8 +836,11 @@ internal fun SliderTile(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = RiffRedesignShell.settingsTileMinHeight)
-            .clip(shape)
-            .background(RiffColors.white.copy(alpha = RiffRedesignShell.settingsTileFillAlpha))
+            .riffGlass(
+                RiffGlassRole.Card,
+                shape,
+                tint = RiffColors.white.copy(alpha = RiffRedesignShell.settingsTileFillAlpha),
+            )
             .border(
                 RiffRedesignShell.hairline,
                 RiffColors.white.copy(alpha = RiffRedesignShell.settingsTileRimAlpha),
@@ -886,12 +905,17 @@ private fun SettingsTileFrame(
     label: String,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
+    val motion = LocalMotionPolicy.current
     val shape = RoundedCornerShape(RiffRedesignShell.settingsTileCorner)
-    val rimColor = if (lit) {
-        litColor.copy(alpha = RiffRedesignShell.settingsTileLitRimAlpha)
-    } else {
-        RiffColors.white.copy(alpha = RiffRedesignShell.settingsTileRimAlpha)
-    }
+    val rimColor by animateColorAsState(
+        targetValue = if (lit) {
+            litColor.copy(alpha = RiffRedesignShell.settingsTileLitRimAlpha)
+        } else {
+            RiffColors.white.copy(alpha = RiffRedesignShell.settingsTileRimAlpha)
+        },
+        animationSpec = GlassMotion.timed(GlassMotion.selectionMs, motion),
+        label = "settings tile rim",
+    )
     val bgModifier = if (lit) {
         Modifier.background(
             Brush.verticalGradient(
@@ -902,13 +926,17 @@ private fun SettingsTileFrame(
             ),
         )
     } else {
-        Modifier.background(RiffColors.white.copy(alpha = RiffRedesignShell.settingsTileFillAlpha))
+        Modifier
     }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = RiffRedesignShell.settingsTileMinHeight)
-            .clip(shape)
+            .riffGlass(
+                RiffGlassRole.Card,
+                shape,
+                tint = RiffColors.white.copy(alpha = RiffRedesignShell.settingsTileFillAlpha),
+            )
             .then(bgModifier)
             .border(RiffRedesignShell.hairline, rimColor, shape)
             .riffClickable(focusShape = shape, role = role, label = label, onClick = onClick)

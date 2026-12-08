@@ -1567,6 +1567,7 @@ private fun DownloadsToolsRow(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .riffTypingField()
                         .testTag("downloads_search_field")
                         .semantics { contentDescription = "Search downloads" },
                 )

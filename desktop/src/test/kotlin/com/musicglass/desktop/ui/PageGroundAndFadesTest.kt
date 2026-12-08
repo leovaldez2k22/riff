@@ -73,7 +73,7 @@ class PageGroundAndFadesTest {
         assertEquals(0.53f, RiffRedesignShell.glowVerticalEnd)
     }
 
-    @Test fun topFadeAppearsOnlyWhenScrolledAndBottomFadeDarkensLower150Dp() {
+    @Test fun noTopBlackFadeWhenScrolledAndBottomFadeDarkensLower150Dp() {
         fun sampleChannel(scrolled: Boolean, showBottom: Boolean, y: Int): Int {
             val scene = ImageComposeScene(400, 400, Density(1f), Dispatchers.Unconfined) {
                 RiffTheme(true) {
@@ -98,9 +98,8 @@ class PageGroundAndFadesTest {
         assertTrue(bottomAtEdge in 85..115, "bottom fade darkens lower edge by ~62%: got $bottomAtEdge")
         assertEquals(255, sampleChannel(scrolled = false, showBottom = false, y = 398), "bottom fade hides when off")
 
-        // When scrolled, y = 2 is darkened ~72% (~71/255), while y = 120 (past 96 dp) stays untouched.
-        val topAtEdge = sampleChannel(scrolled = true, showBottom = false, y = 2)
-        assertTrue(topAtEdge in 60..85, "top fade darkens upper edge by ~72% when scrolled: got $topAtEdge")
-        assertEquals(255, sampleChannel(scrolled = true, showBottom = false, y = 120), "top fade ends by 96 dp")
+        // Track 13: no sudden black top gradient appears when scrolled down.
+        assertEquals(255, sampleChannel(scrolled = true, showBottom = false, y = 2), "no top black fade when scrolled")
+        assertEquals(255, sampleChannel(scrolled = true, showBottom = false, y = 120), "upper area stays untouched when scrolled")
     }
 }

@@ -996,7 +996,7 @@ private fun ChartsCountryMenuPopup(
                         singleLine = true,
                         textStyle = RiffRedesignCharts.menuSearchStyle.copy(color = RiffColors.white),
                         cursorBrush = SolidColor(accent),
-                        modifier = Modifier.fillMaxWidth().testTag("charts_country_search"),
+                        modifier = Modifier.fillMaxWidth().riffTypingField().testTag("charts_country_search"),
                     )
                 }
             }

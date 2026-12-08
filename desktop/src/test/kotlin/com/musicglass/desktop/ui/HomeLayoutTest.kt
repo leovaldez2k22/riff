@@ -92,12 +92,16 @@ class HomeLayoutTest {
 
     @Test fun homeDrawsTitleGreetingMoodsAndNoLegacyEyebrow() {
         val pins = listOf(ProviderHomeCard("Pin 1", "Artist", null, videoId = "pin-1"))
-        withHome(home(pins = pins).copy(accountName = "Alex")) { r ->
+        val listenAgain = ProviderHomeSection("Listen again", listOf(song), strapline = "Alex Mercer")
+        withHome(home(shelves = listOf(listenAgain), pins = pins).copy(accountName = "Alex Mercer")) { r ->
             r.settle()
-            assertTrue("Home" in r.scene.renderedText())
-            assertTrue("Speed dial" in r.scene.renderedText())
-            assertFalse("ALEX" in r.scene.renderedText(), "no all-caps eyebrow above Speed dial")
-            assertTrue(r.tagged("home_greeting") != null, "greeting row is drawn")
+            val texts = r.scene.renderedText()
+            assertTrue("Home" in texts)
+            assertTrue("Speed dial" in texts)
+            assertFalse("ALEX MERCER" in texts, "no all-caps eyebrow above Speed dial")
+            assertFalse("Alex Mercer" in texts, "full account name should not appear as strapline above Listen again: $texts")
+            val greeting = r.tagged("home_greeting")?.config?.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
+            assertTrue(greeting.endsWith(", Alex"), "greeting appends first name only, got: $greeting")
             assertTrue(r.tagged("home_moods") != null, "Moods button is drawn beside greeting")
         }
     }
@@ -138,7 +142,7 @@ class HomeLayoutTest {
         assertTrue(r.textNodes("Feel good").isNotEmpty())
     }
 
-    @Test fun speedDialIsAThreeByThreeGridOf128DpTilesWithVerticalPageDots() = withHome(
+    @Test fun speedDialIsAThreeByThreeGridOf128DpTilesWithBottomPrevNextButtons() = withHome(
         home(pins = (1..12).map { ProviderHomeCard("Pin $it", "Artist", null, videoId = "pin-$it") }),
         width = 1400,
     ) { r ->
@@ -150,12 +154,15 @@ class HomeLayoutTest {
         assertEquals(9, page1.size, "one 3x3 page shows 9 tiles")
         assertTrue(page1.all { it.boundsInRoot.width in 127f..129f && it.boundsInRoot.height in 127f..129f },
             "every speed-dial tile is 128x128 dp: ${page1.map { it.boundsInRoot }}")
-        assertTrue(r.tagged("speed_dot_column") != null, "vertical page dots sit beside the 3x3 grid")
-        r.click(r.described("Speed dial page 2") ?: error("page 2 dot"))
-        r.settle()
+        assertTrue(r.tagged("speed_dial_nav") != null, "bottom prev/next controls sit under the 3x3 grid")
+        r.click(r.tagged("speed_dial_next") ?: error("next speed dial button"))
+        r.settle(36)
         val page2 = visible()
         assertEquals(3, page2.size, "second page shows tiles 10..12")
         assertTrue(page2.any { it.config.getOrNull(SemanticsProperties.TestTag) == "tile:Pin 10" })
+        r.click(r.tagged("speed_dial_prev") ?: error("prev speed dial button"))
+        r.settle(36)
+        assertEquals(9, visible().size, "prev button returns to page 1")
     }
 
     @Test fun aTileDrawsItsNameAndArtistBelowTheArtworkAndEllipsisesTheName() = withHome(

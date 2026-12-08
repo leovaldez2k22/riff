@@ -283,3 +283,32 @@ None blocking. All G1–G8 decisions used their approved defaults.
 
 ### Next: Track 13 (waits for the owner)
 Screen hold remains in effect; zero desktop windows were launched during Tracks 0–12, and nothing has been pushed. Once the owner lifts the screen hold, run the real desktop app at 1920 × 1080 and walk every screen together for Track 13 sign-off.
+
+## Track 13 — Owner Live Walkthrough Fixes (2026-12-08)
+
+Owner ran the live app and walked through C1–C10 (video player C10 remains on hold; Forgotten favourites greyscale-until-hover confirmed liked by owner). Fixes implemented:
+
+- **Shell & Player overlay:**
+  - `RiffRail.kt`: Wrapped `RiffTooltip("Search", "Ctrl+K")` inside `Box(modifier)` so `TooltipArea` anchors to `(24, searchTop)` instead of `(0, 0)`, eliminating the lingering `Search Ctrl+K` tooltip and freeing the Full Player close button hit area.
+  - `DesktopWorkspace.kt` & `FullPlayer.kt`: Hidden sidebar rail and Back button while Full Player or Radio Room is open (`!hostSnapshot.playerOpen && !radioRoomOpen`); removed duplicate rail inside `RiffPlayerHost`.
+  - `RedesignPageGround.kt`: Removed the sudden scroll-triggered black top gradient across all pages (kept bottom legibility fade above PlayerBar).
+  - `Turntable.kt`: Fixed 440×440 cached vinyl bitmap `dstOffset` alignment so `VINYL_CAP_DECK.centre` maps directly onto `deck.centre`, restoring centered vinyl/label/spindle/tonearm alignment.
+- **Home, Search & Library:**
+  - `HomeStage.kt` & `RiffRedesignHomeTokens.kt`: Replaced mouse-wheel paging on `SpeedDialBand` with weighted horizontal `AnimatedContent` slide and bottom Kyant glass Prev/Next buttons (`speed_dial_prev`, `speed_dial_next`); appended first name only beside the Home greeting (`Good ..., <FirstName>`) and suppressed the full-name strapline above `Listen again`.
+  - `SearchStage.kt`: Kept typing focus locked when entering the first character or erasing to empty; made Artist Best Match artwork fill the full rounded card with a bottom readability scrim.
+  - `ChartsStage.kt`, `CollectionPage.kt`, `DownloadsStage.kt`, `HistoryStage.kt`, `SearchStage.kt`, `SettingsRedesign.kt`: Added `.riffTypingField()` to every active `BasicTextField` so pressing Space while typing never pauses playback.
+  - `LibraryDriftField.kt`: Fixed `zOrder` so the focused center honeycomb tile always renders above neighbors.
+- **App-wide Kyant 2.0.1 Liquid Glass & Phone-Parity Settings:**
+  - `Main.kt`: Wired `LocalGlassStyle` to live `hostSnapshot.frostedGlass` and `hostSnapshot.frostIntensity` instead of hardcoded values.
+  - `RedesignControls.kt`, `RedesignShellBlocks.kt`, `SearchStage.kt`, `HomeStage.kt`, `FullPlayerRedesign.kt`, `FullPlayerRedesignPanels.kt`, `WifiSyncRedesign.kt`, `VideoPlayerRedesign.kt`, `SettingsStage.kt`: Upgraded flat translucent buttons, chips, pills, cards, dialogs, menus, switches (`RiffLiquidSwitch`), sliders (`LiquidSliderFace`), and segmented bars (`RiffSegmented`) to authentic Kyant liquid glass (`.riffGlass(RiffGlassRole.*)`).
+  - `SettingsRedesign.kt` & `RiffRedesignSettingsTokens.kt`: Rebuilt Settings to match the phone app's Kyant bento look (press squeeze, animated lit wash & border, spring-popping icon badges, stacked toggle headers, liquid switches/sliders/segmented controls), switched the right pane to show **only the currently selected category** with animated category transitions, and restored missing phone settings across all 8 sections — including **Look & feel → Background picker** (`Artwork wash`, `Dark glow`, and all 9 Gradients), Glass quality + live preview, Frosted glass + Frost intensity, Accent presets/custom RGB + App icon + Preview startup, Visualizer / Living player background / Mood filters, Night mode, Vocal clarity, 3D sound, Audio output, Blend length, Playback speed, Sleep timer, Stream quality, Video quality, Animated covers, Storage & cache, Listening history privacy, Blocked songs & Not interested, Global shortcuts, Keyboard shortcuts, and What's new.
+- **Dynamic, Interactive Motion:**
+  - `RiffMotionTokens.kt`, `RiffMotion.kt`, `RiffInteraction.kt`, `FullPlayer.kt`: Upgraded route, tab, `RiffSwap`, and Full Player panel transitions with coordinated depth scale + slide + fade, and upgraded `riffPressFeedback` to springy `GlassMotion.settle` press squeeze + subtle hover lift (no glow wash), strictly obeying `LocalMotionPolicy` and zero-budget `MotionLintTest`.
+- **Tests updated:**
+  - `HomeLayoutTest.kt`: Updated `speedDialIsAThreeByThreeGridOf128DpTilesWithBottomPrevNextButtons` for bottom Prev/Next controls and expanded `homeDrawsTitleGreetingMoodsAndNoLegacyEyebrow` to verify first-name greeting and full-name strapline suppression.
+  - `SettingsHomeTest.kt`: Updated section tests to assert single-category right-pane isolation, restored phone settings across categories, and `Background → Gradient` command dispatch (`SetShellBackground`).
+  - `PageGroundAndFadesTest.kt`: Updated `noTopBlackFadeWhenScrolledAndBottomFadeDarkensLower150Dp` to assert no top black gradient appears when scrolled while the bottom fade still darkens the lower edge.
+- **Offscreen verification:**
+  - All focused test classes + all 5 audits (`DesignLintTest`, `MotionLintTest`, `AccentUseTest`, `AccessibilityAuditTest`, `KeyboardAndMotionAuditTest`) passed; zero mockup placeholder strings in `desktop/src/main/kotlin`; 16 offscreen renders (`01-home-top`, `02-search-results`, `05-library-field`, `09-settings-sound`, `09-settings-playback`, `10-player-player` across widths) inspected cleanly with zero windows launched.
+  - `python scripts/quality/verify.py --lane desktop`: `PASS_LOCAL` (`compile`, `unit` 2,195/2,195, `provider-jvm`).
+  - `python scripts/quality/verify.py --lane pr`: `PASS_LOCAL` (`script-tests`, `static`, `build`, `artifactIdentity`, `jvm`, `lint`, `release-content`, `apk`, `solver-seam`).
