@@ -214,7 +214,7 @@ internal fun FullPlayerRedesignControlsColumn(
     val remoteName = state.remoteName
     val formatText = gallery?.formatLineOverride ?: when {
         remoteName != null -> "Playing on $remoteName \u00b7 ${formatDuration(position.value)} / ${formatDuration(state.track.durationMs)}"
-        state.formatLine != null -> state.formatLine
+        state.playerStats && state.formatLine != null -> state.formatLine
         state.playerStats -> if (state.track.sourcePath != null) "Local file" else "YouTube Music"
         else -> null
     }

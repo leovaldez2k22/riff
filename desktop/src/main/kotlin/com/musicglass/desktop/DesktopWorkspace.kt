@@ -67,7 +67,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         if (hostSnapshot.currentRoute != WorkspaceRoute.Radio && radioRoomOpen) {
             radioRoomOpen = false
         }
-        val showPlayerBar = showChrome && !radioRoomOpen && !hostSnapshot.playerOpen
+        val showPlayerBar = showChrome && !radioRoomOpen
         Box(Modifier.weight(1f).fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxSize()) {
             // T1.4: The floating glass rail and Search button sit first in focus order (Tab starts at Home)
