@@ -163,21 +163,33 @@ internal object RiffRedesignPlayer {
     const val chipOnBgAlpha = 0.14f
     val sepHeight = 20.dp
     const val sepAlpha = 0.14f
+    const val chipDimAlpha = 0.60f
 
     val panelBodyTop = 104.dp
     val panelBodyBottom = 120.dp
-    val lyricsTopPad = 40.dp
-    val lyricsLineGap = 32.dp
+    val panelCompactPadX = 20.dp
+    val panelCompactHeadTop = 20.dp
+    val panelCompactBodyTop = 76.dp
+    val panelCompactBodyBottom = 96.dp
+    val lyricsTopPad = 38.dp
+    val lyricsLineGap = 27.dp
     const val lyricsPastAlpha = 0.18f
     const val lyricsD1Alpha = 0.42f
     const val lyricsD2Alpha = 0.30f
     const val lyricsD3Alpha = 0.20f
     const val lyricsNowDimAlpha = 0.40f
+    const val lyricsFadeTop = 0.12f
+    const val lyricsFadeBottom = 0.78f
+    val lyricsGlowRadius = 18.dp
+    const val lyricsGlowAlpha = 0.22f
     val dotsGap = 16.dp
     val dotSize = 17.dp
     val dotsTopPad = 4.dp
     val dotsBottomPad = 38.dp
 
+    val queueOuterPadX = 32.dp
+    const val queueFadeBottom = 0.86f
+    val queueCoverShadow = 8.dp
     val queueRowPadY = 6.dp
     val queueRowPadX = 8.dp
     val queueRowCorner = 14.dp
@@ -208,8 +220,16 @@ internal object RiffRedesignPlayer {
     val stripSeekGap = 12.dp
     val stripToggleSize = 40.dp
     val stripToggleIcon = 22.dp
+    val stripTrackHeight = 5.dp
+    val stripHitHeight = 19.dp
+    val stripTrackCorner = 3.dp
+    val stripOnIcon = 16.dp
+    val stripOnGap = 7.dp
+    const val stripLocalHintAlpha = 0.70f
     const val stripToggleOffAlpha = 0.70f
     const val stripToggleOnBgAlpha = 0.16f
+    val stripCompactBottom = 16.dp
+    val stripCompactHeight = 60.dp
 
     /** Wi-Fi sync player controls (`.where`, `.sheet`, `.slide`, `.orow`). */
     val whereLeft = 104.dp
@@ -359,18 +379,32 @@ internal object RiffRedesignPlayer {
         letterSpacing = 0.em,
         fontFeatureSettings = "tnum",
     )
+    val lyricLineCompactStyle = TextStyle(
+        fontFamily = SfProDisplayFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = mockSp(34f),
+        lineHeight = mockSp(40f),
+        letterSpacing = (-0.024f).em,
+    )
+    val lyricNowCompactStyle = TextStyle(
+        fontFamily = SfProDisplayFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = mockSp(40f),
+        lineHeight = mockSp(46f),
+        letterSpacing = (-0.026f).em,
+    )
     val lyricLineStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Bold,
         fontSize = mockSp(50f),
-        lineHeight = mockSp(57f),
+        lineHeight = mockSp(55f),
         letterSpacing = (-0.026f).em,
     )
     val lyricNowStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Bold,
         fontSize = mockSp(60f),
-        lineHeight = mockSp(68.4f),
+        lineHeight = mockSp(66f),
         letterSpacing = (-0.0283f).em,
     )
     val queueTitleLarge = TextStyle(

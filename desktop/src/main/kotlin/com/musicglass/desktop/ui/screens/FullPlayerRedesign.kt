@@ -88,6 +88,27 @@ internal data class FullPlayerUpNext(
     val eyebrow: String = "UP NEXT",
 )
 
+/** Gallery fixture lyric line for `10-player-lyrics` and `10-player-phone-lyrics`. */
+internal enum class GalleryLyricKind { Past, D1, Now, D2, D3, Dots }
+
+internal data class GalleryLyricLine(
+    val kind: GalleryLyricKind,
+    val text: String = "",
+    val sung: String = "",
+    val word: String = "",
+    val rest: String = "",
+)
+
+/** Gallery fixture queue row for `10-player-queue` and `10-player-phone-queue`. */
+internal data class GalleryQueueRow(
+    val title: String,
+    val artist: String,
+    val startTime: String,
+    val inLabel: String? = null,
+    val artworkUrl: String? = null,
+    val hovered: Boolean = false,
+)
+
 /** Deterministic gallery override for all 9 `10-player-*` states. */
 internal data class FullPlayerGalleryOverride(
     val formatLineOverride: String? = null,
@@ -104,6 +125,16 @@ internal data class FullPlayerGalleryOverride(
     val connectedPhoneName: String? = null,
     val sections: List<SongSection>? = null,
     val devicesSheetOpen: Boolean = false,
+    val lyricsLines: List<GalleryLyricLine>? = null,
+    val lyricsSourceLabel: String? = null,
+    val lyricsTimingLabel: String? = null,
+    val phoneLyricsBanner: Boolean = false,
+    val localSongTitleForPhoneLyrics: String? = null,
+    val queueSubtitle: String? = null,
+    val queueItems: List<GalleryQueueRow>? = null,
+    val autoplayItems: List<GalleryQueueRow>? = null,
+    val autoplaySubtitle: String? = null,
+    val queueRepeatOn: Boolean? = null,
 )
 
 internal val LocalFullPlayerGalleryOverride = staticCompositionLocalOf<FullPlayerGalleryOverride?> { null }

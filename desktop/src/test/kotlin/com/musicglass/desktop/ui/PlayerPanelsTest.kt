@@ -65,7 +65,7 @@ class PlayerPanelsTest {
             return scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
         }
         fun node(description: String) = nodes().firstOrNull {
-            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.toString() == description }
+            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d == description || d.startsWith("$description,") || d.startsWith("$description ") }
         }
         fun click(description: String) {
             val n = node(description) ?: error("no $description in ${nodes().map { it.config.getOrNull(SemanticsProperties.ContentDescription) }}")
@@ -82,8 +82,8 @@ class PlayerPanelsTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    // Owner, 19 November: the record spins above the controls; when the queue or lyrics take the column it goes away
-    // with them and comes back when they close. The artwork on the left never moves.
+    // Owner, 7 December 2026 (LOCKED.md "Full player"): the record spins above the controls; when the queue or lyrics
+    // take the right half it goes away with them, a slim glass strip stays at the bottom, and the artwork stays put.
     @Test fun queueReplacesTheControlsAndTheRecordWhileTheArtworkStaysPut() = withOverlay { r ->
         r.settle(8)
         val before = r.node("Player artwork")?.boundsInRoot
@@ -91,8 +91,8 @@ class PlayerPanelsTest {
         r.click("Queue")
         r.settle(45)
         val after = r.node("Player artwork")?.boundsInRoot
-        assertTrue(r.node("Seek") == null, "owner, 20 November: no bar under the queue")
-        assertTrue(r.node("Back to the controls") != null, "✕ returns to the controls")
+        assertTrue(r.node("Playback seek slider") != null || r.node("Previous") != null, "slim glass transport strip stays under the queue")
+        assertTrue(r.node("Back to the controls") != null, "active Queue toggle returns to the controls")
         assertTrue(r.node("Turntable") == null, "the record goes away while the queue is open")
         assertEquals(before, after, "the artwork never moves when the column swaps")
         r.click("Back to the controls")
@@ -104,10 +104,10 @@ class PlayerPanelsTest {
         r.settle(8)
         r.click("Lyrics")
         r.settle(45)
-        assertTrue(r.node("Seek") == null, "owner, 20 November: no bar under the lyrics")
+        assertTrue(r.node("Playback seek slider") != null || r.node("Previous") != null, "slim glass transport strip stays under the lyrics")
         r.click("Back to the controls")
         r.settle(45)
-        assertTrue(PlayerPanel.Controls in r.panels, "the lyrics' ✕ returns to the controls")
+        assertTrue(PlayerPanel.Controls in r.panels, "active Lyrics toggle returns to the controls")
     }
 
     @Test fun closeGoesBackToTheControlsAndDjOrderBackToTheQueue() = withOverlay(initial = PlayerPanel.DjOrder) { r ->
@@ -117,20 +117,17 @@ class PlayerPanelsTest {
         assertTrue(PlayerPanel.Queue in r.panels, "DJ order's ✕ returns to the queue")
         r.click("Back to the controls")
         r.settle(8)
-        assertTrue(PlayerPanel.Controls in r.panels, "the queue's ✕ returns to the controls")
+        assertTrue(PlayerPanel.Controls in r.panels, "the queue's toggle returns to the controls")
     }
 
-    // Owner, 21 November 2026 (queue markup, from the phone): four glass buttons, "Continue playing" and History.
+    // Owner, 7 December 2026 (LOCKED.md "Full player"): Up next with Played, Shuffle again, Repeat in one glass group.
     @Test fun theQueueHasItsFourButtonsAndContinuePlaying() = withOverlay(initial = PlayerPanel.Queue) { r ->
         r.settle(8)
-        listOf("Shuffle off", "Repeat off", "Refresh suggestions", "DJ order").forEach {
-            assertTrue(r.node(it) != null, "the button $it")
+        listOf("Played", "Shuffle again", "Repeat").forEach {
+            assertTrue(r.node(it) != null, "the queue header chip $it")
         }
-        assertTrue("Continue playing" in r.text() && "History" in r.text(), "the heading and History: ${r.text()}")
+        assertTrue("Up next" in r.text() && "Played" in r.text(), "the locked heading and Played chip: ${r.text()}")
         assertTrue(r.node("Queue options") == null && r.node("More Actions") == null, "no … menus")
-        r.click("DJ order")
-        r.settle(6)
-        assertEquals(PlayerPanel.DjOrder, r.panels.last(), "the waveform button opens DJ order")
     }
 
     // Owner, 21 November 2026 (lyrics markup): the song and its artist head the lyrics.

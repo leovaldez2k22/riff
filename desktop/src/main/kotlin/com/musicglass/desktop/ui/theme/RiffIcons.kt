@@ -122,6 +122,10 @@ internal object RiffIcons {
     val Edit:ImageVector by lazy {
         icon("Edit","M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.9959.9959 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z")
     }
+    /** Redesign v2 10-player.html two-bar queue drag handle. */
+    val DragHandle:ImageVector by lazy {
+        icon("DragHandle","M5 8h14a1 1 0 0 1 0 2H5a1 1 0 0 1 0-2zm0 6h14a1 1 0 0 1 0 2H5a1 1 0 0 1 0-2z")
+    }
     /** Recovery R3.8: the lyrics panel's tools (timing, romanisation, translation, sharing). */
     val Timer:ImageVector by lazy { icon("Timer","M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z") }
     val Romanize:ImageVector by lazy { icon("Romanize","M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z") }

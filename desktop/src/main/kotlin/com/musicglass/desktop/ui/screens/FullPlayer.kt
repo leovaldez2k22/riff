@@ -696,31 +696,53 @@ private fun PlayerColumn(
                 }, label = "player panel") { shown ->
                 when (shown) {
                     PlayerPanel.Controls -> controlsGroups()
-                    PlayerPanel.Queue -> PlayerQueuePanel(state, position, dispatch, onPanel, Modifier.fillMaxSize())
-                    PlayerPanel.Lyrics -> Column(Modifier.fillMaxSize()) {
-                        // Owner, 20 November (bug 10): no bar under the lyrics; the way back sits at the top, as the queue's.
-                        Row(Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            // Lyrics markup (owner, 21 November 2026): the song and its artist head the lyrics.
-                            Column(Modifier.weight(1f)) {
-                                RiffText(state.track.title, style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
-                                    color = RiffColors.white, maxLines = 1)
-                                RiffText(state.track.artist, style = RiffText.subtitle, color = RiffColors.white.copy(alpha = RiffImmersive.artistAlpha), maxLines = 1)
-                            }
-                            RiffIconButton(RiffIcons.Close, "Back to the controls") { onPanel(PlayerPanel.Controls) }
-                        }
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            LyricsView(state.track, position, onSeek, surface = LyricsSurface.Player, remote = state.remoteName != null)
-                        }
-                        if (state.remoteName != null && !state.projectedLyrics) {
-                            PlayerTimeline(position, state.track.durationMs, onSeek, showTimes = true)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                                RiffIconButton(RiffIcons.Previous, "Previous", onClick = onPrevious)
-                                RiffIconButton(if (state.playing) RiffIcons.Pause else RiffIcons.Play,
-                                    if (state.playing) "Pause" else "Play", onClick = onTogglePlay)
-                                RiffIconButton(RiffIcons.Next, "Next", onClick = onNext)
-                            }
-                        }
+                    PlayerPanel.Queue -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val compactPanel = stacked || maxWidth < RiffRedesignPlayer.ctlWidth
+                        FullPlayerRedesignQueuePanel(
+                            state = state,
+                            position = position,
+                            dispatch = dispatch,
+                            compact = compactPanel,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        FullPlayerRedesignSlimStrip(
+                            state = state,
+                            position = position,
+                            panel = PlayerPanel.Queue,
+                            onPanel = onPanel,
+                            onSeek = onSeek,
+                            onTogglePlay = onTogglePlay,
+                            onNext = onNext,
+                            onPrevious = onPrevious,
+                            compact = compactPanel,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                    PlayerPanel.Lyrics -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val compactPanel = stacked || maxWidth < RiffRedesignPlayer.ctlWidth
+                        FullPlayerRedesignLyricsPanel(
+                            state = state,
+                            position = position,
+                            dispatch = dispatch,
+                            onSeek = onSeek,
+                            onReturnToLocal = if (state.remoteName != null && state.projectedLyrics) {
+                                { dispatch(DesktopCommand.SetRemoteTarget(null)) }
+                            } else null,
+                            compact = compactPanel,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        FullPlayerRedesignSlimStrip(
+                            state = state,
+                            position = position,
+                            panel = PlayerPanel.Lyrics,
+                            onPanel = onPanel,
+                            onSeek = onSeek,
+                            onTogglePlay = onTogglePlay,
+                            onNext = onNext,
+                            onPrevious = onPrevious,
+                            compact = compactPanel,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
                     }
                     PlayerPanel.DjOrder -> PlayerDjPanel(dispatch, onPanel, Modifier.fillMaxSize())
                 }
