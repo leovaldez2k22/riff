@@ -225,6 +225,8 @@ internal fun RiffFullPlayer(
     var square by remember { mutableStateOf(Rect.Zero) }
     var menuOpen by remember { mutableStateOf(false) }
     var menuAnchor by remember { mutableStateOf(Rect.Zero) }
+    var devicesOpen by remember { mutableStateOf(false) }
+    var outputAnchor by remember { mutableStateOf(Rect.Zero) }
     var addingTo by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -311,6 +313,24 @@ internal fun RiffFullPlayer(
                     RiffIcon(RiffIcons.ArrowDown, tint = RiffColors.white,
                         modifier = Modifier.size(RiffRedesignPlayer.cornerIcon))
                 }
+                // T8.3 remote control pill at (104, 34) while this PC controls a phone (`10-player.html .where`).
+                val activeRemoteName = state.remoteName?.takeUnless { state.projectedLyrics }
+                if (activeRemoteName != null) {
+                    FullPlayerRemoteControlPill(
+                        phoneName = activeRemoteName,
+                        onPlayHereInstead = { dispatch(DesktopCommand.SetRemoteTarget(null)) },
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    with(density) { RiffRedesignPlayer.whereLeft.toPx() }.roundToInt(),
+                                    with(density) { RiffRedesignPlayer.cornerTop.toPx() }.roundToInt(),
+                                )
+                            }
+                            .graphicsLayer {
+                                if (!motion.reduced) alpha = motionRamp(carry(), 0.4f, 1f)
+                            },
+                    )
+                }
                 // Mini-player button at top-right (end = 40, top = 34), 48 dp circle (`10-player.html .minip`).
                 Box(Modifier.align(Alignment.TopEnd)
                     .padding(top = RiffRedesignPlayer.cornerTop, end = RiffRedesignPlayer.miniRight)
@@ -328,7 +348,9 @@ internal fun RiffFullPlayer(
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         PlayerColumn(state, position, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                             onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
-                            { anchor -> menuAnchor = anchor; menuOpen = true }, onMoreAnchor = { menuAnchor = it }, onAddToPlaylist = { addingTo = true },
+                            { anchor -> menuAnchor = anchor; menuOpen = true }, onMoreAnchor = { menuAnchor = it },
+                            onOpenDevices = { anchor -> outputAnchor = anchor; devicesOpen = true }, onOutputAnchor = { outputAnchor = it },
+                            onAddToPlaylist = { addingTo = true },
                             panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose, settled = settled, stacked = true)
                     }
                 } else {
@@ -339,7 +361,9 @@ internal fun RiffFullPlayer(
                             CompositionLocalProvider(LocalPlayerCornerInset provides RiffRedesignPlayer.panelHeadEndPad) {
                             PlayerColumn(state, position, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
-                                { anchor -> menuAnchor = anchor; menuOpen = true }, onMoreAnchor = { menuAnchor = it }, onAddToPlaylist = { addingTo = true },
+                                { anchor -> menuAnchor = anchor; menuOpen = true }, onMoreAnchor = { menuAnchor = it },
+                                onOpenDevices = { anchor -> outputAnchor = anchor; devicesOpen = true }, onOutputAnchor = { outputAnchor = it },
+                                onAddToPlaylist = { addingTo = true },
                                 panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose,
                                 heightShare = RiffImmersive.controlsHeightShare, settled = settled, stacked = false)
                             }
@@ -360,6 +384,12 @@ internal fun RiffFullPlayer(
                 onNavigateAway = onClose,
                 externalAddingTo = addingTo,
                 onDismissExternalAddingTo = { addingTo = false },
+            )
+            FullPlayerRedesignDeviceSheetOverlay(
+                open = devicesOpen,
+                anchor = outputAnchor,
+                onDismiss = { devicesOpen = false },
+                dispatch = dispatch,
             )
         }
     }
@@ -527,7 +557,9 @@ private fun PlayerColumn(
     dispatch: HostCommandSink, onSeek: (Long) -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit,
     onPrevious: () -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onVolume: (Float) -> Unit,
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
-    onMore: (Rect) -> Unit, onMoreAnchor: (Rect) -> Unit = {}, onAddToPlaylist: () -> Unit, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
+    onMore: (Rect) -> Unit, onMoreAnchor: (Rect) -> Unit = {},
+    onOpenDevices: (Rect) -> Unit = {}, onOutputAnchor: (Rect) -> Unit = {},
+    onAddToPlaylist: () -> Unit, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
     controlsWidth: Dp, artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
     partnerPosition: State<Long> = remember { mutableStateOf(0L) }, onClose: () -> Unit = {}, heightShare: Float = 1f,
     settled: Boolean = true,
@@ -589,6 +621,8 @@ private fun PlayerColumn(
                         onQueue = onQueue,
                         onMore = onMore,
                         onMoreAnchor = onMoreAnchor,
+                        onOpenDevices = onOpenDevices,
+                        onOutputAnchor = onOutputAnchor,
                         onClose = onClose,
                         settled = settled,
                         compact = false,
@@ -655,6 +689,8 @@ private fun PlayerColumn(
                         onQueue = onQueue,
                         onMore = onMore,
                         onMoreAnchor = onMoreAnchor,
+                        onOpenDevices = onOpenDevices,
+                        onOutputAnchor = onOutputAnchor,
                         onClose = onClose,
                         settled = settled,
                         compact = true,

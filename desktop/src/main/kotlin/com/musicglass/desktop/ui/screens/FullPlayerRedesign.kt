@@ -109,6 +109,14 @@ internal data class GalleryQueueRow(
     val hovered: Boolean = false,
 )
 
+/** Gallery fixture output row for `10-player-devices`. */
+internal data class GalleryDeviceOutput(
+    val name: String,
+    val detail: String,
+    val iconKind: String,
+    val selected: Boolean = false,
+)
+
 /** Deterministic gallery override for all 9 `10-player-*` states. */
 internal data class FullPlayerGalleryOverride(
     val formatLineOverride: String? = null,
@@ -125,11 +133,16 @@ internal data class FullPlayerGalleryOverride(
     val connectedPhoneName: String? = null,
     val sections: List<SongSection>? = null,
     val devicesSheetOpen: Boolean = false,
+    val deviceSheetPhoneName: String? = null,
+    val deviceSheetOutputs: List<GalleryDeviceOutput>? = null,
+    val likedOverride: Boolean? = null,
     val lyricsLines: List<GalleryLyricLine>? = null,
     val lyricsSourceLabel: String? = null,
     val lyricsTimingLabel: String? = null,
     val phoneLyricsBanner: Boolean = false,
     val localSongTitleForPhoneLyrics: String? = null,
+    val stripPositionMsOverride: Long? = null,
+    val stripDurationMsOverride: Long? = null,
     val queueSubtitle: String? = null,
     val queueItems: List<GalleryQueueRow>? = null,
     val autoplayItems: List<GalleryQueueRow>? = null,
@@ -162,6 +175,8 @@ internal fun FullPlayerRedesignControlsColumn(
     onQueue: () -> Unit,
     onMore: (Rect) -> Unit,
     onMoreAnchor: (Rect) -> Unit = {},
+    onOpenDevices: (Rect) -> Unit = {},
+    onOutputAnchor: (Rect) -> Unit = {},
     onClose: () -> Unit,
     settled: Boolean,
     compact: Boolean,
@@ -277,10 +292,11 @@ internal fun FullPlayerRedesignControlsColumn(
                         .semantics { contentDescription = "Player artist" },
                 )
             }
+            val isSaved = gallery?.likedOverride ?: state.saved
             PlayerCircleAction(
-                icon = if (state.saved) RiffIcons.StarFilled else RiffIcons.Star,
-                label = if (state.saved) "Remove like" else "Like",
-                tint = if (state.saved) accent else RiffColors.white,
+                icon = if (isSaved) RiffIcons.StarFilled else RiffIcons.Star,
+                label = if (isSaved) "Remove like" else "Like",
+                tint = if (isSaved) accent else RiffColors.white,
                 onClick = onLike,
             )
             var moreAnchor by remember { mutableStateOf(Rect.Zero) }
@@ -518,7 +534,6 @@ internal fun FullPlayerRedesignControlsColumn(
         }
         val queueEnabled = remoteName == null || remoteQueue != null || gallery != null
         val queueLabel = if (queueEnabled) "Queue" else "Queue control is off"
-        var outputsOpen by remember { mutableStateOf(false) }
         var outputAnchor by remember { mutableStateOf(Rect.Zero) }
         val cellShape = RoundedCornerShape(RiffRedesignPlayer.cellsCorner)
         Row(
@@ -549,7 +564,7 @@ internal fun FullPlayerRedesignControlsColumn(
                 )
             }
 
-            val outputOn = outputsOpen || gallery?.devicesSheetOpen == true
+            val outputOn = gallery?.devicesSheetOpen == true
             val outputTint = when {
                 remoteName != null -> accent
                 outputOn -> RiffColors.white
@@ -563,12 +578,16 @@ internal fun FullPlayerRedesignControlsColumn(
                 Modifier
                     .weight(RiffRedesignShell.fullFraction)
                     .fillMaxHeight()
-                    .onGloballyPositioned { outputAnchor = it.boundsInWindow() }
+                    .onGloballyPositioned {
+                        val b = it.boundsInWindow()
+                        outputAnchor = b
+                        onOutputAnchor(b)
+                    }
                     .clip(cellShape)
                     .background(if (outputOn) RiffColors.white.copy(alpha = RiffRedesignPlayer.cellsOnBgAlpha) else Color.Transparent, cellShape)
                     .riffClickable(focusShape = cellShape, role = Role.Button, label = outputLabel, hover = HoverKind.Icon) {
                         dispatch(DesktopCommand.RefreshOutputDevices)
-                        outputsOpen = true
+                        onOpenDevices(outputAnchor)
                     }
                     .semantics { contentDescription = outputLabel }
                     .testTag("player_output_cell"),
@@ -620,9 +639,6 @@ internal fun FullPlayerRedesignControlsColumn(
                     maxLines = 1,
                 )
             }
-        }
-        if (outputsOpen) {
-            OutputChooser(outputAnchor, dispatch) { outputsOpen = false }
         }
 
         // 8. Up next peek card (.peek).
