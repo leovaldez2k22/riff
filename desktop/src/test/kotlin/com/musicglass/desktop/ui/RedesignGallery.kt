@@ -102,6 +102,7 @@ internal object RedesignGallery {
                 artistOverride: ArtistGalleryOverride? = null,
                 podcastOverride: PodcastGalleryOverride? = null,
                 radioOverride: RadioGalleryOverride? = null,
+                playerOverride: FullPlayerGalleryOverride? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -119,6 +120,7 @@ internal object RedesignGallery {
                             LocalArtistGalleryOverride provides artistOverride,
                             LocalPodcastGalleryOverride provides podcastOverride,
                             LocalRadioGalleryOverride provides radioOverride,
+                            LocalFullPlayerGalleryOverride provides playerOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -157,6 +159,7 @@ internal object RedesignGallery {
                                     LocalArtistGalleryOverride provides artistOverride,
                                     LocalPodcastGalleryOverride provides podcastOverride,
                                     LocalRadioGalleryOverride provides radioOverride,
+                                    LocalFullPlayerGalleryOverride provides playerOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -433,6 +436,12 @@ internal object RedesignGallery {
             renderState("04-radio-building", radSnap, radioOverride = radOverride)
             renderState("04-radio-scroll", radSnap, scrollOffsetPx = 640, includeResponsive = false, radioOverride = radOverride)
             renderState("04-radio-room", radRoomSnap, radioOverride = radRoomOverride)
+
+            // Track 8 (T8.1): Full player (`10-player-player`, `10-player-menu`).
+            val (fpSnap, fpOverride) = RedesignFixtures.fullPlayerFixture(host)
+            val (fpMenuSnap, fpMenuOverride) = RedesignFixtures.fullPlayerFixture(host, menuOpen = true, toolsSubmenuOpen = true)
+            renderState("10-player-player", fpSnap, positionMs = 105_000L, playerOverride = fpOverride)
+            renderState("10-player-menu", fpMenuSnap, positionMs = 105_000L, includeResponsive = false, playerOverride = fpMenuOverride)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

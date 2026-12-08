@@ -2166,4 +2166,62 @@ internal object RedesignFixtures {
         )
         return snap to roomOverride
     }
+
+    /** Track 8 (T8.1): Full player fixtures (`10-player-player`, `10-player-menu`). */
+    fun fullPlayerFixture(
+        host: DesktopHost,
+        menuOpen: Boolean = false,
+        toolsSubmenuOpen: Boolean = false,
+    ): Pair<HostSnapshot, FullPlayerGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        val cover20 = cover(artRepo, 20)
+        val cover32 = cover(artRepo, 32)
+        if (artRepo != null) {
+            runBlocking {
+                cover20.second?.key?.let { artRepo.bitmap(it, 1024) }
+            }
+        }
+        val track = song(artRepo, "fp-glass-harbour", "Glass Harbour", "Nova Ferreira", "Coastline", 228_000L, 20)
+        val override = FullPlayerGalleryOverride(
+            formatLineOverride = "Opus \u00b7 48.0 kHz \u00b7 160 kbps \u00b7 Stereo",
+            sweptLyricSung = "Every light on the water is ",
+            sweptLyricWord = "calling",
+            sweptLyricRest = " your name",
+            qualityLabelOverride = "High quality",
+            outputNameOverride = "This PC \u00b7 Speakers",
+            upNext = FullPlayerUpNext(
+                title = "Salt in the Lamp",
+                artist = "Nova Ferreira",
+                artworkUrl = cover32.first,
+                startTimeLabel = "9:47 pm",
+            ),
+            menuOpen = menuOpen,
+            toolsSubmenuOpen = toolsSubmenuOpen,
+            playbackToolsValues = mapOf(
+                "Sleep timer" to "Off",
+                "Playback speed" to "1.0\u00d7",
+                "Sing" to "Voice down",
+                "Equalizer" to "Warm",
+            ),
+            sections = listOf(
+                com.musicglass.desktop.automix.SongSection(0L, "Verse"),
+                com.musicglass.desktop.automix.SongSection(62_000L, "Chorus"),
+                com.musicglass.desktop.automix.SongSection(150_000L, "Bridge"),
+            ),
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.Home,
+            currentTrack = track,
+            playWhenReady = true,
+            isPlaying = true,
+            isShuffle = true,
+            repeatMode = RepeatMode.Off,
+            isCurrentTrackSaved = true,
+            volume = 0.70f,
+            playerOpen = true,
+            playerPanel = PlayerPanel.Controls,
+        )
+        return snap to override
+    }
 }

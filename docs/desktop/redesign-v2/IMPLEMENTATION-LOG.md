@@ -54,8 +54,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T5.4 | Mood and genre (`17-mood-*`) | Done | `577cb285` | 2026-12-08 |
 | T6.1 | Artist (`08-artist-*`) | Done | `b8753610` | 2026-12-08 |
 | T7.1 | Podcasts (`03-podcasts-*`) | Done | `4d8ab1f5` | 2026-12-08 |
-| T7.2 | Radio (`04-radio-*`) | Done | *(this commit)* | 2026-12-08 |
-| T8.1 | Full player: player & menu (`10-player-player`, `10-player-menu`) | Not started | — | — |
+| T7.2 | Radio (`04-radio-*`) | Done | `d0b9ab0a` | 2026-12-08 |
+| T8.1 | Full player: player & menu (`10-player-player`, `10-player-menu`) | Done | *(this commit)* | 2026-12-08 |
 | T8.2 | Full player: lyrics & queue (`10-player-lyrics`, `10-player-queue`) | Not started | — | — |
 | T8.3 | Wi-Fi sync in the player (`10-player-phone*`, `-devices`, `-handoff`) | Not started | — | — |
 | T9.1 | Settings (`09-settings-*`) | Not started | — | — |
@@ -130,6 +130,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | `ArtistPageTest`, `WaveCQueueArtistCollectionTest.topSongsShowTheMostPlayedBadgeAndOnlyTheFirstFiveBars` | Asserted November 2026 half-height hero (`400 dp` at 800 high), `"ARTIST"` eyebrow with round portrait, 2-column 10-song Top songs (`artist_song_9`), and separate `Albums` row below Top songs. | Asserts locked Redesign v2 Artist (`08-artist.html`, `LOCKED.md` "Artist page"): 450 dp full-width hero with name & audience, `Play / Shuffle / Radio` button order, 5 cover-coloured play-bar Top songs (`artist_song_0`..`artist_song_4`) with `"Most played"` badge beside the interactive 3D vinyl Records shelf (`record_card:<title>`, Albums/Singles & EPs toggle, flip-over song panel), and round `Fans also like` tiles. | T6.1 rebuilt `ArtistPage` to `LOCKED.md` "Artist page" while preserving every functional intent. |
 | `SidebarDockTest.onlyCoverPagesRunUnderTheDock` | Expected `FULL_BLEED_ROUTES` to contain `AlbumDetail`, `PlaylistDetail`, `ArtistDetail`, `Downloads`, `VideoPlayer`. | Includes `WorkspaceRoute.Radio` in `FULL_BLEED_ROUTES`. | T7.2 rebuilt Radio as a full-bleed building and full-window room (`04-radio.html`) whose sky, roof silhouette, brick wall, and drifting live room picture run edge-to-edge under the floating rail. |
 | `CatalogPageTest.radioOpensOnTheFirstLiveStation` | Asserted the legacy `CatalogPage(..., onAir = true)` below `RadioBuilding` rendered an `on_air` card (`"On air · Live"`) and `tile:Jazz`. | Asserts the locked Redesign v2 Radio building renders `radio_building`, promotes the first live station (`Lofi Girl`) into its single 2×2 `radio_window_hero` without duplicating it as a smaller window, keeps `Jazz` on air, and excludes non-live videos. | T7.2 replaced the duplicate `CatalogPage` underneath `RadioBuilding` with the full multi-floor Radio building per `LOCKED.md` "Radio" while preserving the same live-only and no-duplicate intents. |
+| `FullPlayerTest.theMenuHasTheTwoGroupsAndElevenRowsInThePhonesWords` | Asserted the November 2026 flat 11-row More menu (`Sleep timer`, `Playback speed`, `Equalizer` directly in the top menu). | Asserts the locked Redesign v2 More menu order (`About this song`, `Add to playlist`, `Share song`, `View album`, `View artist`, `Playback tools`, `Stats for nerds`, `History in Encore`) and clicks `player_menu_playback_tools` to assert `Sleep timer`, `Playback speed`, `Sing`, `Equalizer` inside the Playback tools submenu. | T8.1 moved playback tools into their own submenu opening left of the More menu per `LOCKED.md` "Full player" and `10-player-menu.png`, preserving every functional item check. |
 
 ---
 

@@ -5,11 +5,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -385,6 +393,62 @@ internal fun Turntable(
                 .graphicsLayer { val fade = 1f - rise; alpha = fade
                     scaleX = RiffTurntable.heartScale + rise * RiffTurntable.heartScale; scaleY = scaleX }) {
                 RiffLikeIcon(true, LocalAccent.current, Modifier.fillMaxSize())
+            }
+        }
+        // Redesign v2 (10-player.html): persistent section tags on the left edge of the rings, active part lit white.
+        val tagSections = remember(shape, duration) {
+            shape?.sections.orEmpty().filter { it.name.isNotBlank() }.take(3)
+        }
+        if (tagSections.isNotEmpty() && live.value >= 0.9f && !animating && cachedDeck.radius >= 80f) {
+            val currentMs = position.value
+            val activeTagIndex = tagSections.indexOfLast { it.startMs <= currentMs }.coerceAtLeast(0)
+            val tagShares = listOf(0.91f, 0.73f, 0.55f)
+            val tagAngles = listOf(214f, 200f, 188f)
+            val tagShape = RoundedCornerShape(RiffRedesignPlayer.tagCorner)
+            tagSections.forEachIndexed { idx, sec ->
+                val isOn = idx == activeTagIndex
+                val share = tagShares.getOrElse(idx) { 0.55f }
+                val deg = tagAngles.getOrElse(idx) { 188f }
+                val rad = deg * PI.toFloat() / 180f
+                val cx = cachedDeck.centre.x + kotlin.math.cos(rad) * share * cachedDeck.radius
+                val cy = cachedDeck.centre.y + kotlin.math.sin(rad) * share * cachedDeck.radius
+                Box(
+                    Modifier
+                        .offset {
+                            IntOffset(cx.roundToInt(), cy.roundToInt())
+                        }
+                        .graphicsLayer {
+                            // Centered on the ring coordinate (CSS translate(-50%, -50%)).
+                            translationX = -size.width / 2f
+                            translationY = -size.height / 2f
+                        }
+                        .height(RiffRedesignPlayer.tagHeight)
+                        .clip(tagShape)
+                        .background(
+                            if (isOn) RiffColors.white else Color.Black.copy(alpha = RiffRedesignPlayer.tagOffBgAlpha),
+                            tagShape,
+                        )
+                        .then(
+                            if (!isOn) Modifier.border(
+                                RiffRedesignShell.hairline,
+                                RiffColors.white.copy(alpha = RiffRedesignPlayer.tagOffRimAlpha),
+                                tagShape,
+                            ) else Modifier,
+                        )
+                        .riffClickable(focusShape = tagShape, role = Role.Button, label = "Jump to ${sec.name}") {
+                            onSeek(sec.startMs)
+                        }
+                        .padding(horizontal = RiffRedesignPlayer.tagPadX),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RiffText(
+                        text = sec.name,
+                        style = RiffRedesignPlayer.tagStyle,
+                        color = if (isOn) RiffRedesignPlayer.tagOnText else RiffColors.white.copy(alpha = RiffRedesignPlayer.tagOffTextAlpha),
+                        tracked = false,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

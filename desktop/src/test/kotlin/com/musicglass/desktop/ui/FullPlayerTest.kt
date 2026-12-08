@@ -44,9 +44,9 @@ class FullPlayerTest {
         }
         fun descriptions(): List<String> = nodes().flatMap {
             it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-        }.map { it.toString() }
+        }
         fun node(description: String): SemanticsNode = nodes().first {
-            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.toString() == description }
+            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d == description }
         }
         fun text(): List<String> = scene.renderedText()
         fun click(description: String) {
@@ -115,7 +115,7 @@ class FullPlayerTest {
             assertTrue(descriptions.any { it.startsWith(name) }, "missing $name: $descriptions")
         }
         val tops = order.map { name -> r.nodes().first {
-            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.toString().startsWith(name) }
+            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.startsWith(name) }
         }.boundsInRoot.top }
         assertEquals(tops.sorted(), tops, "title, lyric, seek, transport, volume, output row run down the column")
         assertTrue("Pause" in descriptions || "Play" in descriptions, "the play circle is there")
@@ -128,7 +128,7 @@ class FullPlayerTest {
         val row = listOf("Lyrics", "This PC", "Queue")
         row.forEach { assertTrue(it in r.descriptions(), "missing $it: ${r.descriptions()}") }
         val bounds = row.map { name -> r.nodes().last {
-            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.toString() == name }
+            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d == name }
         }.boundsInRoot }
         val xs = bounds.map { it.left }
         assertEquals(xs.sorted(), xs, "lyrics, then the output, then the queue")
@@ -142,18 +142,31 @@ class FullPlayerTest {
         r.settle()
         // The … circle opens the menu.
         val more = r.nodes().first {
-            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.toString() == "More song options" }
+            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d == "More song options" }
         }
         r.scene.sendPointerEvent(PointerEventType.Press, more.boundsInRoot.center, buttons = PointerButtons(isPrimaryPressed = true))
         r.scene.sendPointerEvent(PointerEventType.Release, more.boundsInRoot.center, buttons = PointerButtons())
         r.settle(4)
         val text = r.text()
-        val expected = listOf("Playback tools", "Sleep timer", "Playback speed", "Equalizer",
-            "This song", "Add to playlist", "View artist", "View album", "About this song",
-            "Share YouTube Music link", "Stats for nerds")
+        val expected = listOf(
+            "About this song", "Add to playlist", "Share song",
+            "View album", "View artist",
+            "Playback tools", "Stats for nerds", "History in Encore",
+        )
         val positions = expected.map { word -> text.indexOfFirst { it == word } }
-        assertTrue(positions.all { it >= 0 }, "the menu has every row in the phone's words: $text")
-        assertEquals(positions.sorted(), positions, "the rows keep the brief's order: $text")
+        assertTrue(positions.all { it >= 0 }, "the menu has every row in the locked words: $text")
+        assertEquals(positions.sorted(), positions, "the rows keep the locked order: $text")
+        // Opening Playback tools reveals Sleep timer, Playback speed, Sing, Equalizer in its submenu.
+        val tools = r.nodes().first {
+            it.config.getOrNull(SemanticsProperties.TestTag) == "player_menu_playback_tools"
+        }
+        r.scene.sendPointerEvent(PointerEventType.Press, tools.boundsInRoot.center, buttons = PointerButtons(isPrimaryPressed = true))
+        r.scene.sendPointerEvent(PointerEventType.Release, tools.boundsInRoot.center, buttons = PointerButtons())
+        r.settle(4)
+        val subText = r.text()
+        for (item in listOf("Sleep timer", "Playback speed", "Sing", "Equalizer")) {
+            assertTrue(item in subText, "Playback tools submenu contains '$item': $subText")
+        }
     }
 
     @Test fun escapeAndTheCloseButtonCloseIt() = withPlayer { r ->
@@ -208,19 +221,19 @@ class FullPlayerTest {
             r.click("More song options")
             r.settle(4)
             val text = r.text()
-            for (expected in listOf("Download song", "Sing", "Share YouTube Music link", "Pin to speed dial")) {
+            for (expected in listOf("Download", "Share song", "Pin to speed dial", "Playback tools")) {
                 assertTrue(expected in text, "expected '$expected' in full player menu: $text")
             }
             assertFalse("Copy song.link" in text, "song.link must not appear in full player menu: $text")
             val downloadNode = r.nodes().first { node ->
                 node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) != null && (
-                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Download song" } ||
-                        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "Download song" }
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Download" } ||
+                        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "Download" }
                     )
             }
             assertTrue(downloadNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.action?.invoke() == true)
             r.settle(2)
-            assertTrue(r.dispatch.any { it == DesktopCommand.DownloadTrack(signedInTrack) }, "clicking Download song dispatches DownloadTrack")
+            assertTrue(r.dispatch.any { it == DesktopCommand.DownloadTrack(signedInTrack) }, "clicking Download dispatches DownloadTrack")
         }
     }
 
