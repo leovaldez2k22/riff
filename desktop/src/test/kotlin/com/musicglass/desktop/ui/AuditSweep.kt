@@ -168,6 +168,13 @@ internal object AuditSweep {
             "Playlist" to at(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = "review-evening")),
             "Album" to at(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = album.id)),
             "Artist" to at(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = artist.id)),
+            "Charts" to at(WorkspaceRoute.Charts),
+            "ThisPc" to at(WorkspaceRoute.ThisPc),
+            "History" to at(WorkspaceRoute.History),
+            "Browse" to at(WorkspaceRoute.Browse, RouteArgs(browseId = "FEmusic_moods", browseTitle = "Focus")),
+            "SeeAll" to at(WorkspaceRoute.SeeAll, RouteArgs(shelfTitle = "New releases")),
+            "WifiSync" to at(WorkspaceRoute.WifiSync),
+            "VideoPlayer" to at(WorkspaceRoute.VideoPlayer),
             "HomeRail" to at(WorkspaceRoute.Home).copy(sidebarWidthDp = 72f),
             // The whole of Home in one picture, down to its last shelf.
             "HomeTall" to at(WorkspaceRoute.Home),
