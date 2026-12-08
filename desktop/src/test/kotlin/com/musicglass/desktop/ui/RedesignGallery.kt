@@ -106,6 +106,7 @@ internal object RedesignGallery {
                 settingsOverride: SettingsGalleryOverride? = null,
                 wifiSyncOverride: WifiSyncGalleryOverride? = null,
                 encoreOverride: EncoreGalleryOverride? = null,
+                videoOverride: VideoGalleryOverride? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -127,6 +128,7 @@ internal object RedesignGallery {
                             LocalSettingsGalleryOverride provides settingsOverride,
                             LocalWifiSyncGalleryOverride provides wifiSyncOverride,
                             LocalEncoreGalleryOverride provides encoreOverride,
+                            LocalVideoGalleryOverride provides videoOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -169,6 +171,7 @@ internal object RedesignGallery {
                                     LocalSettingsGalleryOverride provides settingsOverride,
                                     LocalWifiSyncGalleryOverride provides wifiSyncOverride,
                                     LocalEncoreGalleryOverride provides encoreOverride,
+                                    LocalVideoGalleryOverride provides videoOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -501,6 +504,18 @@ internal object RedesignGallery {
             renderState("12-encore-facts", encFactsSnap, includeResponsive = false, encoreOverride = encFactsOverride)
             renderState("12-encore-list", encListSnap, includeResponsive = false, encoreOverride = encListOverride)
             renderState("12-encore-end", encEndSnap, includeResponsive = false, encoreOverride = encEndOverride)
+
+            // Track 11 (T11.1): Video player (`16-video-watch`, `lyrics`, `theater`, `clean`, `settings`).
+            val (vidWatchSnap, vidWatchOverride) = RedesignFixtures.videoPlayerFixture(host, VideoPlayerMode.Watch, VideoSideTab.UpNext)
+            val (vidLyricsSnap, vidLyricsOverride) = RedesignFixtures.videoPlayerFixture(host, VideoPlayerMode.Watch, VideoSideTab.Lyrics)
+            val (vidTheaterSnap, vidTheaterOverride) = RedesignFixtures.videoPlayerFixture(host, VideoPlayerMode.Theater, showStoryboardPreview = true)
+            val (vidCleanSnap, vidCleanOverride) = RedesignFixtures.videoPlayerFixture(host, VideoPlayerMode.Theater, cleanMode = true)
+            val (vidSettingsSnap, vidSettingsOverride) = RedesignFixtures.videoPlayerFixture(host, VideoPlayerMode.Theater, settingsOpen = true)
+            renderState("16-video-watch", vidWatchSnap, positionMs = 121_000L, videoOverride = vidWatchOverride)
+            renderState("16-video-lyrics", vidLyricsSnap, positionMs = 121_000L, includeResponsive = false, videoOverride = vidLyricsOverride)
+            renderState("16-video-theater", vidTheaterSnap, positionMs = 121_000L, includeResponsive = false, videoOverride = vidTheaterOverride)
+            renderState("16-video-clean", vidCleanSnap, positionMs = 121_000L, includeResponsive = false, videoOverride = vidCleanOverride)
+            renderState("16-video-settings", vidSettingsSnap, positionMs = 121_000L, includeResponsive = false, videoOverride = vidSettingsOverride)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }
