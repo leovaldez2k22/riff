@@ -2426,4 +2426,61 @@ internal object RedesignFixtures {
         )
         return snap to override
     }
+
+    /** Track 9 (T9.1): Settings (`09-settings-sound`, `09-settings-playback`, `09-settings-search`). */
+    fun settingsFixture(
+        host: DesktopHost,
+        initialSection: SettingsTile = SettingsTile.Sound,
+        initialQuery: String = "",
+    ): Pair<HostSnapshot, SettingsGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        val barTrack = song(artRepo, "bar-glass-harbour", "Glass Harbour", "Nova Ferreira", "Coastline", 228_000L, 20)
+        val override = SettingsGalleryOverride(
+            initialQuery = initialQuery,
+            initialSection = initialSection,
+            accountTitle = "Your account",
+            accountSub = "Manage account",
+            accountInitial = "L",
+            activeMoodLabel = "Mood on: Late night",
+            sectionSummaries = mapOf(
+                SettingsTile.Sound to "Boost 150%",
+                SettingsTile.Playback to "Automix",
+                SettingsTile.Devices to "Linked to Pixel 9",
+                SettingsTile.Look to "Glass 70%",
+                SettingsTile.Lyrics to "Line in the player",
+                SettingsTile.Downloads to "Smart Downloads on",
+                SettingsTile.Library to "3 not interested",
+                SettingsTile.About to "0.50.0",
+            ),
+            buildLineOverride = "Riff for Windows 0.50.0 (39) \u00b7 build 3ae80b2",
+            eqSummaryOverride = "Manual \u00b7 Late-night curve",
+            eqBarsOverride = listOf(30, 42, 50, 36, 24, 20, 28, 38, 48, 40, 32, 26).map { it / 50f },
+            wifiSummaryOverride = "Linked to Pixel 9 \u00b7 2 phones paired",
+            glassIntensityOverride = 70,
+            frostedGlassOverride = true,
+        )
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.Settings,
+            navigationEntry = NavEntry(WorkspaceRoute.Settings, RouteArgs(origin = null), "nav-settings-${initialSection.name}"),
+            navigationKeys = setOf("nav-settings-${initialSection.name}"),
+            currentTrack = barTrack,
+            volumeBoost = true,
+            boostPercent = 150,
+            normalizationEnabled = true,
+            crossfadeEnabled = true,
+            blendMode = com.musicglass.desktop.automix.BlendMode.Automix,
+            analyseAhead = true,
+            pauseOnMute = true,
+            skipEndSilence = true,
+            skipAllSilence = false,
+            resumeOutput = true,
+            glassIntensity = 0.70f,
+            glassQuality = GlassQuality.Full,
+            motionPace = MotionPace.Quick.key,
+            reducedMotion = false,
+            dataSaver = false,
+        )
+        return snap to override
+    }
 }

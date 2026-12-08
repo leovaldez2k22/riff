@@ -82,56 +82,21 @@ internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, acc
     scrobbling: ScrobblingState = ScrobblingState(),
     wifiSync: com.musicglass.desktop.sync.WifiSyncUiState = com.musicglass.desktop.sync.WifiSyncUiState(),
     section: SettingsSection? = null) {
-    val openSection: (SettingsSection?) -> Unit = { dispatch(DesktopCommand.SetSettingsSection(it)) }
-    val policy=LocalMotionPolicy.current
-    val pageEnd = RiffSpace.screenEdge + RiffHome.pageEnd
-    AnimatedContent(targetState=section,transitionSpec={RiffTransitions.settings(targetState!=null,policy)},label="settings section") { section->
-    if (section != null) {
-        // Combined (A+B+C) Settings layout: persistent left category rail on wide windows + Back button,
-        // compact top chip switcher on narrow windows.
-        BoxWithConstraints(modifier.fillMaxSize().padding(start = RiffSpace.screenEdge, end = pageEnd, top = RiffSpace.screenEdge)) {
-            val useRail = maxWidth >= RiffSettingsRail.breakpoint
-            if (useRail) {
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(RiffSettingsRail.contentGap)) {
-                    SettingsInspectorRail(section, account, openSection, { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account)) })
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                            RiffText(settingsTileFor(section)?.label ?: section.label, style = RiffPage.title, modifier = Modifier.weight(1f).testTag("settings_section_title"))
-                        }
-                        Box(Modifier.weight(1f)) {
-                            key(section) {
-                                SettingsStage(state, dispatch, Modifier.fillMaxSize(), outputDevices, transfer, neverPlay,
-                                    neverPlayToken, scrobbling, section, embedded = true, wifiSync = wifiSync, onSection = openSection)
-                            }
-                        }
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                        Box(Modifier.size(RiffHome.arrow).riffGlass(RiffGlassRole.Pill, CircleShape, tint = RiffColors.white.copy(alpha = RiffHome.softFill))
-                            .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Back to Settings") { openSection(null) }
-                            .semantics { contentDescription = "Back to Settings" }, contentAlignment = Alignment.Center) {
-                            RiffIcon(RiffIcons.ChevronLeft, tint = RiffColors.white)
-                        }
-                        RiffText(settingsTileFor(section)?.label ?: section.label, style = RiffPage.title, modifier = Modifier.weight(1f))
-                        val shown = SettingsTile.entries
-                        RiffChipGroup(shown.map { it.short }, shown.indexOfFirst { it.section == section }.coerceAtLeast(0),
-                            onSelect = { openSection(shown[it].section) }, soft = true)
-                    }
-                    Box(Modifier.weight(1f)) {
-                        key(section) {
-                            SettingsStage(state, dispatch, Modifier.fillMaxSize(), outputDevices, transfer, neverPlay,
-                                neverPlayToken, scrobbling, section, embedded = true, wifiSync = wifiSync, onSection = openSection)
-                        }
-                    }
-                }
-            }
-        }
-    } else SettingsHome(state, dispatch, account, moods, mood, wifiSync, openSection, modifier)
-    }
+    SettingsRedesignPage(
+        state = state,
+        dispatch = dispatch,
+        account = account,
+        moods = moods,
+        mood = mood,
+        outputDevices = outputDevices,
+        transfer = transfer,
+        neverPlay = neverPlay,
+        neverPlayToken = neverPlayToken,
+        scrobbling = scrobbling,
+        wifiSync = wifiSync,
+        section = section,
+        modifier = modifier,
+    )
 }
 
 /** The tile a section belongs to, for its header's title. */

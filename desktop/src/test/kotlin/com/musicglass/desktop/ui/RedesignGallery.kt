@@ -103,6 +103,7 @@ internal object RedesignGallery {
                 podcastOverride: PodcastGalleryOverride? = null,
                 radioOverride: RadioGalleryOverride? = null,
                 playerOverride: FullPlayerGalleryOverride? = null,
+                settingsOverride: SettingsGalleryOverride? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -121,6 +122,7 @@ internal object RedesignGallery {
                             LocalPodcastGalleryOverride provides podcastOverride,
                             LocalRadioGalleryOverride provides radioOverride,
                             LocalFullPlayerGalleryOverride provides playerOverride,
+                            LocalSettingsGalleryOverride provides settingsOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -160,6 +162,7 @@ internal object RedesignGallery {
                                     LocalPodcastGalleryOverride provides podcastOverride,
                                     LocalRadioGalleryOverride provides radioOverride,
                                     LocalFullPlayerGalleryOverride provides playerOverride,
+                                    LocalSettingsGalleryOverride provides settingsOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -460,6 +463,14 @@ internal object RedesignGallery {
             renderState("10-player-devices", fpDevicesSnap, positionMs = 105_000L, includeResponsive = false, playerOverride = fpDevicesOverride)
             renderState("10-player-handoff", fpHandoffSnap, positionMs = 105_000L, includeResponsive = false, playerOverride = fpHandoffOverride)
             renderState("10-player-phone-lyrics", fpPhoneLyricsSnap, positionMs = 105_000L, includeResponsive = false, playerOverride = fpPhoneLyricsOverride)
+
+            // Track 9 (T9.1): Settings (`09-settings-sound`, `09-settings-playback`, `09-settings-search`).
+            val (setSoundSnap, setSoundOverride) = RedesignFixtures.settingsFixture(host, SettingsTile.Sound)
+            val (setPlaybackSnap, setPlaybackOverride) = RedesignFixtures.settingsFixture(host, SettingsTile.Playback)
+            val (setSearchSnap, setSearchOverride) = RedesignFixtures.settingsFixture(host, SettingsTile.Playback, initialQuery = "silence")
+            renderState("09-settings-sound", setSoundSnap, settingsOverride = setSoundOverride)
+            renderState("09-settings-playback", setPlaybackSnap, includeResponsive = false, settingsOverride = setPlaybackOverride)
+            renderState("09-settings-search", setSearchSnap, includeResponsive = false, settingsOverride = setSearchOverride)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }
