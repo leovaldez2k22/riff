@@ -448,6 +448,18 @@ internal object RedesignGallery {
             val (fpQueueSnap, fpQueueOverride) = RedesignFixtures.fullPlayerQueueFixture(host)
             renderState("10-player-lyrics", fpLyricsSnap, positionMs = 105_000L, playerOverride = fpLyricsOverride)
             renderState("10-player-queue", fpQueueSnap, positionMs = 105_000L, playerOverride = fpQueueOverride)
+
+            // Track 8 (T8.3): Wi-Fi sync in the full player (`10-player-phone*`, `devices`, `handoff`).
+            val (fpPhoneSnap, fpPhoneOverride) = RedesignFixtures.fullPlayerPhoneFixture(host)
+            val (fpPhoneQueueSnap, fpPhoneQueueOverride) = RedesignFixtures.fullPlayerPhoneQueueFixture(host)
+            val (fpDevicesSnap, fpDevicesOverride) = RedesignFixtures.fullPlayerDevicesFixture(host)
+            val (fpHandoffSnap, fpHandoffOverride) = RedesignFixtures.fullPlayerHandoffFixture(host)
+            val (fpPhoneLyricsSnap, fpPhoneLyricsOverride) = RedesignFixtures.fullPlayerPhoneLyricsFixture(host)
+            renderState("10-player-phone", fpPhoneSnap, positionMs = 141_000L, playerOverride = fpPhoneOverride)
+            renderState("10-player-phone-queue", fpPhoneQueueSnap, positionMs = 141_000L, includeResponsive = false, playerOverride = fpPhoneQueueOverride)
+            renderState("10-player-devices", fpDevicesSnap, positionMs = 105_000L, includeResponsive = false, playerOverride = fpDevicesOverride)
+            renderState("10-player-handoff", fpHandoffSnap, positionMs = 105_000L, includeResponsive = false, playerOverride = fpHandoffOverride)
+            renderState("10-player-phone-lyrics", fpPhoneLyricsSnap, positionMs = 105_000L, includeResponsive = false, playerOverride = fpPhoneLyricsOverride)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

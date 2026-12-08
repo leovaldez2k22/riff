@@ -250,24 +250,44 @@ internal object RiffRedesignPlayer {
 
     val sheetWidth = 460.dp
     val sheetCorner = 30.dp
+    val sheetShadow = 30.dp
     val sheetPad = 18.dp
+    val sheetGapFromAnchor = 14.dp
+    val sheetLabPadX = 6.dp
+    val sheetLabTop = 4.dp
+    val sheetLabBottom = 8.dp
+    val sheetDividerPadX = 4.dp
+    val sheetDividerPadY = 10.dp
     val sheetSurface = Color(0xFF30323A).copy(alpha = 0.84f)
     const val sheetDimmerAlpha = 0.30f
     val sheetSwpHeight = 44.dp
     val sheetSwpPad = 4.dp
     val sheetSwpOuterCorner = 22.dp
     val sheetSwpInnerCorner = 18.dp
+    val sheetSwpGap = 8.dp
+    val sheetSwpIcon = 20.dp
     const val sheetSwpBgAlpha = 0.30f
+    const val sheetSwpOffAlpha = 0.75f
     val sheetSlideTop = 14.dp
     val sheetSlideHeight = 60.dp
     val sheetSlideCorner = 30.dp
+    const val sheetSlideStartAlpha = 0.32f
+    const val sheetSlideMidAlpha = 0.08f
+    const val sheetSlideEndAlpha = 0.06f
+    const val sheetSlideRimAlpha = 0.35f
+    const val sheetSlideTextAlpha = 0.85f
+    const val sheetSlideChevAlpha = 0.45f
+    val sheetSlideChevGap = 10.dp
     val sheetKnobSize = 48.dp
     val sheetKnobInset = 6.dp
+    val sheetKnobIcon = 22.dp
+    val sheetKnobShadow = 10.dp
     val sheetRowHeight = 52.dp
     val sheetRowCorner = 14.dp
     val sheetRowPadX = 10.dp
     val sheetRowGap = 14.dp
     val sheetRowIcon = 22.dp
+    const val sheetRowOnBgAlpha = 0.08f
 
     /** Typography (`10-player.html`). */
     val tagStyle = TextStyle(

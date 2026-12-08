@@ -4,7 +4,10 @@ package com.musicglass.desktop
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,6 +50,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntOffset
+import com.musicglass.desktop.sync.toSyncSong
+import com.musicglass.sync.RemoteCommand
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1392,9 +1401,11 @@ internal fun FullPlayerRedesignSlimStrip(
     val stripHeight = if (compact) RiffRedesignPlayer.stripCompactHeight else RiffRedesignPlayer.stripHeight
     val shape = RoundedCornerShape(RiffRedesignPlayer.stripCorner)
 
-    val ms by remember(position) { derivedStateOf { position.value / 1000L * 1000L } }
-    val durationMs = state.track.durationMs.coerceAtLeast(0L)
-    val live = state.track.isLive
+    val stripPos = gallery?.stripPositionMsOverride
+    val effectivePosState = if (stripPos != null) remember(stripPos) { mutableStateOf(stripPos) } else position
+    val ms by remember(effectivePosState) { derivedStateOf { effectivePosState.value / 1000L * 1000L } }
+    val durationMs = (gallery?.stripDurationMsOverride ?: state.track.durationMs).coerceAtLeast(0L)
+    val live = state.track.isLive && gallery?.stripDurationMsOverride == null
     val timeColor = RiffColors.white.copy(alpha = RiffRedesignPlayer.queueSubAlpha)
 
     Box(
@@ -1470,7 +1481,7 @@ internal fun FullPlayerRedesignSlimStrip(
                     )
                     Box(Modifier.weight(RiffRedesignShell.fullFraction)) {
                         PlayerTimeline(
-                            position = position,
+                            position = effectivePosState,
                             durationMs = durationMs,
                             onSeek = onSeek,
                             probeName = "strip-time",
@@ -1573,4 +1584,474 @@ private fun RedesignStripPanelToggle(
             modifier = Modifier.size(RiffRedesignPlayer.stripToggleIcon),
         )
     }
+}
+
+/**
+ * Locked Redesign v2 top-left remote control pill (`10-player.html .where`, `10-player-phone.png`,
+ * `10-player-phone-queue.png`): sits beside the Close button at `(104, 34)` while this PC controls a phone.
+ */
+@Composable
+internal fun FullPlayerRemoteControlPill(
+    phoneName: String,
+    onPlayHereInstead: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = LocalAccent.current
+    val pillShape = RoundedCornerShape(RiffRedesignPlayer.whereCorner)
+    val btnShape = RoundedCornerShape(RiffRedesignPlayer.whereBtnCorner)
+    RiffGlassSurface(
+        role = RiffGlassRole.Pill,
+        modifier = modifier
+            .height(RiffRedesignPlayer.whereHeight)
+            .border(RiffRedesignPlayer.whereRimWidth, accent.copy(alpha = RiffRedesignPlayer.whereRimAlpha), pillShape)
+            .testTag("player_remote_where_pill"),
+        shape = pillShape,
+    ) {
+        Row(
+            Modifier
+                .height(RiffRedesignPlayer.whereHeight)
+                .padding(start = RiffRedesignPlayer.whereStartPad, end = RiffRedesignPlayer.whereEndPad),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.whereGap),
+        ) {
+            RiffIcon(RiffIcons.Phone, tint = accent, modifier = Modifier.size(RiffRedesignPlayer.whereIcon))
+            RiffText(
+                text = "Controlling $phoneName",
+                style = RiffRedesignPlayer.whereStyle,
+                color = RiffColors.white,
+                tracked = false,
+                maxLines = 1,
+            )
+            Row(
+                Modifier
+                    .height(RiffRedesignPlayer.whereBtnHeight)
+                    .clip(btnShape)
+                    .background(accent.copy(alpha = RiffRedesignPlayer.whereBtnBgAlpha), btnShape)
+                    .riffClickable(
+                        focusShape = btnShape,
+                        role = Role.Button,
+                        label = "Play here instead",
+                        onClick = onPlayHereInstead,
+                    )
+                    .semantics { contentDescription = "Play here instead" }
+                    .padding(horizontal = RiffRedesignPlayer.whereBtnPadX),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.whereBtnGap),
+            ) {
+                RiffIcon(RiffIcons.Computer, tint = accent, modifier = Modifier.size(RiffRedesignPlayer.whereBtnIcon))
+                RiffText(
+                    text = "Play here instead",
+                    style = RiffRedesignPlayer.whereStyle.copy(fontWeight = FontWeight.Bold),
+                    color = accent,
+                    tracked = false,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+private data class RedesignDeviceSheetSlice(
+    val wifiSync: com.musicglass.desktop.sync.WifiSyncUiState,
+    val remoteTargetPeerId: String?,
+    val currentTrack: SongItem,
+    val outputDevices: OutputDeviceState,
+    val outputDeviceId: String?,
+)
+
+/**
+ * Locked Redesign v2 460 dp Device & Output Sheet (`10-player.html .sheet`, `10-player-devices.png`,
+ * `19-wifi-sync-sheet.png`). Anchored centered above the Output cell (or PlayerBar output button).
+ */
+@Composable
+internal fun FullPlayerRedesignDeviceSheetOverlay(
+    open: Boolean,
+    anchor: Rect,
+    onDismiss: () -> Unit,
+    dispatch: HostCommandSink,
+) {
+    val gallery = LocalFullPlayerGalleryOverride.current
+    val effectiveOpen = open || gallery?.devicesSheetOpen == true
+    if (!effectiveOpen) return
+
+    val accent = LocalAccent.current
+    val density = LocalDensity.current
+    val slice = collectHostSlice<RedesignDeviceSheetSlice?>(null) { s ->
+        RedesignDeviceSheetSlice(s.wifiSync, s.remoteTargetPeerId, s.currentTrack, s.outputDevices, s.outputDeviceId)
+    }
+
+    val connectedPhones = slice?.wifiSync?.pairedPhones.orEmpty()
+        .filter { it.id in slice?.wifiSync?.connectedPhoneIds.orEmpty() }
+    val primaryPhone = connectedPhones.firstOrNull()
+    val phoneName = gallery?.deviceSheetPhoneName ?: primaryPhone?.name
+    val initialRemoteSelected = slice?.remoteTargetPeerId != null && primaryPhone?.id == slice.remoteTargetPeerId
+    var selectedPhoneTab by remember(effectiveOpen, initialRemoteSelected) { mutableStateOf(initialRemoteSelected) }
+    var sheetHeightPx by remember { mutableIntStateOf(0) }
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = RiffRedesignPlayer.sheetDimmerAlpha))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            )
+            .testTag("player_device_sheet_dimmer"),
+    ) {
+        val sheetW = with(density) { RiffRedesignPlayer.sheetWidth.toPx() }
+        val gapPx = with(density) { RiffRedesignPlayer.sheetGapFromAnchor.toPx() }
+        val maxW = with(density) { maxWidth.toPx() }
+        val maxH = with(density) { maxHeight.toPx() }
+        val edgePx = with(density) { RiffRedesignPlayer.sheetPad.toPx() }
+
+        val anchorValid = anchor.width > 0f
+        val leftPx = if (anchorValid) {
+            (anchor.left + anchor.width / 2f - sheetW / 2f).coerceIn(edgePx, (maxW - sheetW - edgePx).coerceAtLeast(edgePx))
+        } else {
+            ((maxW - sheetW) / 2f).coerceAtLeast(edgePx)
+        }
+        val topPx = if (anchorValid && sheetHeightPx > 0) {
+            (anchor.top - sheetHeightPx - gapPx).coerceIn(edgePx, (maxH - sheetHeightPx - edgePx).coerceAtLeast(edgePx))
+        } else {
+            (maxH - sheetHeightPx - edgePx * 4f).coerceAtLeast(edgePx)
+        }
+        val sheetShape = RoundedCornerShape(RiffRedesignPlayer.sheetCorner)
+
+        Column(
+            Modifier
+                .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+                .width(RiffRedesignPlayer.sheetWidth)
+                .onGloballyPositioned { sheetHeightPx = it.size.height }
+                .shadow(RiffRedesignPlayer.sheetShadow, sheetShape)
+                .clip(sheetShape)
+                .background(RiffRedesignPlayer.sheetSurface, sheetShape)
+                .border(RiffRedesignShell.hairline, RiffRedesignPlayer.menuRim, sheetShape)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+                .padding(RiffRedesignPlayer.sheetPad)
+                .testTag("player_device_sheet"),
+        ) {
+            if (phoneName != null) {
+                RiffText(
+                    text = "Control",
+                    style = RiffRedesignPlayer.sheetLabStyle,
+                    color = RiffColors.muted,
+                    tracked = false,
+                    modifier = Modifier.padding(
+                        start = RiffRedesignPlayer.sheetLabPadX,
+                        end = RiffRedesignPlayer.sheetLabPadX,
+                        top = RiffRedesignPlayer.sheetLabTop,
+                        bottom = RiffRedesignPlayer.sheetLabBottom,
+                    ),
+                )
+                val swpOuter = RoundedCornerShape(RiffRedesignPlayer.sheetSwpOuterCorner)
+                val swpInner = RoundedCornerShape(RiffRedesignPlayer.sheetSwpInnerCorner)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(swpOuter)
+                        .background(Color.Black.copy(alpha = RiffRedesignPlayer.sheetSwpBgAlpha), swpOuter)
+                        .padding(RiffRedesignPlayer.sheetSwpPad)
+                        .testTag("device-bridge-switcher"),
+                ) {
+                    RedesignDeviceSwpTab(
+                        label = "This PC",
+                        icon = RiffIcons.Computer,
+                        selected = !selectedPhoneTab,
+                        shape = swpInner,
+                        modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+                    ) {
+                        selectedPhoneTab = false
+                        dispatch(DesktopCommand.SetRemoteTarget(null))
+                    }
+                    RedesignDeviceSwpTab(
+                        label = phoneName,
+                        icon = RiffIcons.Phone,
+                        selected = selectedPhoneTab,
+                        shape = swpInner,
+                        modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+                    ) {
+                        selectedPhoneTab = true
+                        primaryPhone?.let { phone ->
+                            if (slice?.wifiSync?.nowPlayingFor(phone.id)?.phoneTrack() != null) {
+                                dispatch(DesktopCommand.SetRemoteTarget(phone.id))
+                            }
+                        }
+                    }
+                }
+
+                val pcCanMove = slice?.currentTrack?.takeIf { it.id.isNotBlank() }?.toSyncSong() != null || gallery != null
+                val phoneCanPull = primaryPhone?.let { slice?.wifiSync?.nowPlayingFor(it.id) != null } == true
+                if (!selectedPhoneTab && pcCanMove) {
+                    RedesignHandoffSlider(
+                        label = "Slide to move the music to $phoneName",
+                        onTrigger = {
+                            onDismiss()
+                            primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(it.id))) }
+                        },
+                    )
+                } else if (selectedPhoneTab && phoneCanPull) {
+                    RedesignHandoffSlider(
+                        label = "Slide to pull the music to This PC",
+                        onTrigger = {
+                            onDismiss()
+                            dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(primaryPhone.id, RemoteCommand.RequestHandoff)))
+                        },
+                    )
+                }
+
+                RedesignSheetDivider()
+                RedesignDeviceOutputRow(
+                    label = "Project lyrics",
+                    detail = phoneName,
+                    icon = RiffIcons.SpeakerNotes,
+                    selected = false,
+                ) {
+                    onDismiss()
+                    primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.ProjectLyricsToPhone(it.id))) }
+                }
+                RedesignSheetDivider()
+            }
+
+            RiffText(
+                text = "Play on",
+                style = RiffRedesignPlayer.sheetLabStyle,
+                color = RiffColors.muted,
+                tracked = false,
+                modifier = Modifier.padding(
+                    start = RiffRedesignPlayer.sheetLabPadX,
+                    end = RiffRedesignPlayer.sheetLabPadX,
+                    top = RiffRedesignPlayer.sheetLabTop,
+                    bottom = RiffRedesignPlayer.sheetLabBottom,
+                ),
+            )
+
+            val fixtureOutputs = gallery?.deviceSheetOutputs
+            if (fixtureOutputs != null) {
+                fixtureOutputs.forEach { out ->
+                    val icon = when (out.iconKind) {
+                        "headphones" -> RiffIcons.Headphones
+                        "cast" -> RiffIcons.Cast
+                        else -> RiffIcons.Volume
+                    }
+                    RedesignDeviceOutputRow(
+                        label = out.name,
+                        detail = out.detail,
+                        icon = icon,
+                        selected = out.selected,
+                        onClick = onDismiss,
+                    )
+                }
+            } else {
+                val devices = slice?.outputDevices
+                val chosenId = slice?.outputDeviceId
+                val endpoints = devices?.endpoints.orEmpty()
+                if (endpoints.isEmpty()) {
+                    RedesignDeviceOutputRow(
+                        label = "This PC (Windows default)",
+                        detail = "This PC",
+                        icon = RiffIcons.Computer,
+                        selected = chosenId == null,
+                    ) {
+                        onDismiss()
+                        dispatch(DesktopCommand.SetOutputDevice(null))
+                    }
+                } else {
+                    RedesignDeviceOutputRow(
+                        label = "This PC (Windows default)",
+                        detail = "This PC",
+                        icon = RiffIcons.Computer,
+                        selected = chosenId == null,
+                    ) {
+                        onDismiss()
+                        dispatch(DesktopCommand.SetOutputDevice(null))
+                    }
+                    endpoints.forEach { ep ->
+                        RedesignDeviceOutputRow(
+                            label = ep.name,
+                            detail = if (ep.isDefault) "Default" else "This PC",
+                            icon = RiffIcons.Volume,
+                            selected = ep.id == chosenId,
+                        ) {
+                            onDismiss()
+                            dispatch(DesktopCommand.SetOutputDevice(ep.id))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RedesignDeviceSwpTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val fg = if (selected) Color.Black else RiffColors.white.copy(alpha = RiffRedesignPlayer.sheetSwpOffAlpha)
+    Row(
+        modifier
+            .height(RiffRedesignPlayer.sheetSwpHeight)
+            .clip(shape)
+            .background(if (selected) RiffColors.white else Color.Transparent, shape)
+            .riffClickable(focusShape = shape, role = Role.Tab, label = label, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            },
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.sheetSwpGap, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RiffIcon(icon, tint = fg, modifier = Modifier.size(RiffRedesignPlayer.sheetSwpIcon))
+        RiffText(label, style = RiffRedesignPlayer.sheetSwpStyle, color = fg, tracked = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun RedesignHandoffSlider(
+    label: String,
+    onTrigger: () -> Unit,
+) {
+    val accent = LocalAccent.current
+    val density = LocalDensity.current
+    val shape = RoundedCornerShape(RiffRedesignPlayer.sheetSlideCorner)
+    var dragX by remember { mutableFloatStateOf(0f) }
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = RiffRedesignPlayer.sheetSlideTop)
+            .height(RiffRedesignPlayer.sheetSlideHeight)
+            .clip(shape)
+            .background(
+                Brush.horizontalGradient(
+                    0f to accent.copy(alpha = RiffRedesignPlayer.sheetSlideStartAlpha),
+                    0.6f to accent.copy(alpha = RiffRedesignPlayer.sheetSlideMidAlpha),
+                    1f to RiffColors.white.copy(alpha = RiffRedesignPlayer.sheetSlideEndAlpha),
+                ),
+                shape,
+            )
+            .border(RiffRedesignShell.hairline, accent.copy(alpha = RiffRedesignPlayer.sheetSlideRimAlpha), shape)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        val trackPx = with(density) { (maxWidth - RiffRedesignPlayer.sheetKnobSize - RiffRedesignPlayer.sheetKnobInset * 2).toPx() }
+            .coerceAtLeast(1f)
+        val insetPx = with(density) { RiffRedesignPlayer.sheetKnobInset.toPx() }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.sheetSlideChevGap),
+        ) {
+            RiffText(
+                text = label,
+                style = RiffRedesignPlayer.sheetSlideStyle,
+                color = RiffColors.white.copy(alpha = RiffRedesignPlayer.sheetSlideTextAlpha),
+                tracked = false,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            RiffText(
+                text = "\u203a\u203a\u203a",
+                style = RiffRedesignPlayer.sheetSlideStyle,
+                color = RiffColors.white.copy(alpha = RiffRedesignPlayer.sheetSlideChevAlpha),
+                tracked = false,
+                maxLines = 1,
+            )
+        }
+
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .offset { IntOffset((insetPx + dragX).roundToInt(), 0) }
+                .size(RiffRedesignPlayer.sheetKnobSize)
+                .shadow(RiffRedesignPlayer.sheetKnobShadow, CircleShape, ambientColor = accent, spotColor = accent)
+                .clip(CircleShape)
+                .background(accent, CircleShape)
+                .pointerInput(trackPx) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (dragX >= trackPx * 0.6f) onTrigger()
+                            dragX = 0f
+                        },
+                        onDragCancel = { dragX = 0f },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        dragX = (dragX + dragAmount).coerceIn(0f, trackPx)
+                    }
+                }
+                .riffClickable(focusShape = CircleShape, role = Role.Button, label = label, onClick = onTrigger),
+            contentAlignment = Alignment.Center,
+        ) {
+            RiffIcon(
+                RiffIcons.PutInSearch,
+                tint = RiffColors.white,
+                modifier = Modifier.size(RiffRedesignPlayer.sheetKnobIcon),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RedesignDeviceOutputRow(
+    label: String,
+    detail: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = LocalAccent.current
+    val shape = RoundedCornerShape(RiffRedesignPlayer.sheetRowCorner)
+    val fg = if (selected) accent else RiffColors.white
+    val iconColor = if (selected) accent else RiffColors.white.copy(alpha = RiffRedesignPlayer.menuIconAlpha)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(RiffRedesignPlayer.sheetRowHeight)
+            .clip(shape)
+            .background(if (selected) RiffColors.white.copy(alpha = RiffRedesignPlayer.sheetRowOnBgAlpha) else Color.Transparent, shape)
+            .riffClickable(focusShape = shape, role = Role.Button, label = label, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            }
+            .padding(horizontal = RiffRedesignPlayer.sheetRowPadX),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.sheetRowGap),
+    ) {
+        RiffIcon(icon, tint = iconColor, modifier = Modifier.size(RiffRedesignPlayer.sheetRowIcon))
+        RiffText(
+            text = label,
+            style = if (selected) RiffRedesignPlayer.menuRowStyle.copy(fontWeight = FontWeight.SemiBold) else RiffRedesignPlayer.menuRowStyle,
+            color = fg,
+            tracked = false,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+        )
+        if (detail.isNotBlank()) {
+            RiffText(
+                text = detail,
+                style = RiffRedesignPlayer.sheetLabStyle.copy(fontWeight = FontWeight.Normal),
+                color = RiffColors.muted,
+                tracked = false,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RedesignSheetDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = RiffRedesignPlayer.sheetDividerPadX, vertical = RiffRedesignPlayer.sheetDividerPadY)
+            .height(RiffRedesignShell.hairline)
+            .background(RiffRedesignPlayer.menuDividerColor),
+    )
 }

@@ -56,8 +56,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T7.1 | Podcasts (`03-podcasts-*`) | Done | `4d8ab1f5` | 2026-12-08 |
 | T7.2 | Radio (`04-radio-*`) | Done | `d0b9ab0a` | 2026-12-08 |
 | T8.1 | Full player: player & menu (`10-player-player`, `10-player-menu`) | Done | `0ee0333e` | 2026-12-08 |
-| T8.2 | Full player: lyrics & queue (`10-player-lyrics`, `10-player-queue`) | Done | *(this commit)* | 2026-12-08 |
-| T8.3 | Wi-Fi sync in the player (`10-player-phone*`, `-devices`, `-handoff`) | Not started | — | — |
+| T8.2 | Full player: lyrics & queue (`10-player-lyrics`, `10-player-queue`) | Done | `f4da8a6f` | 2026-12-08 |
+| T8.3 | Wi-Fi sync in the player (`10-player-phone*`, `-devices`, `-handoff`) | Done | *(this commit)* | 2026-12-08 |
 | T9.1 | Settings (`09-settings-*`) | Not started | — | — |
 | T9.2 | Wi-Fi sync page & remote player bar (`19-wifi-sync-*`) | Not started | — | — |
 | T10.1 | Encore (`12-encore-*`) | Not started | — | — |

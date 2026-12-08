@@ -2274,4 +2274,156 @@ internal object RedesignFixtures {
         )
         return snap.copy(playerPanel = PlayerPanel.Queue, repeatMode = RepeatMode.All) to override
     }
+
+    /** Track 8 (T8.3): Wi-Fi sync in the full player (`10-player-phone`, `phone-queue`, `devices`, `handoff`, `phone-lyrics`). */
+    private fun phoneSyncState(
+        artUrl210: String,
+        phoneName: String = "Mira's phone",
+        shuffle: Boolean = true,
+    ): com.musicglass.desktop.sync.WifiSyncUiState {
+        val nowMs = System.currentTimeMillis()
+        val nowNanos = System.nanoTime()
+        val np = com.musicglass.sync.NowPlaying(
+            songId = "LanternSe01",
+            title = "Lantern Season",
+            artist = "Odessa Vale",
+            artworkUrl = artUrl210,
+            positionMs = 141_000L,
+            durationMs = 245_000L,
+            playing = true,
+            volume = 0.40f,
+            shuffle = shuffle,
+            repeat = 0,
+            sentAt = nowMs,
+        )
+        return com.musicglass.desktop.sync.WifiSyncUiState(
+            enabled = true,
+            running = true,
+            deviceName = "Riff PC",
+            pairedPhones = listOf(
+                com.musicglass.desktop.sync.PairedPhoneRecord(
+                    id = "phone-mira",
+                    name = phoneName,
+                    pairedAt = nowMs - 86_400_000L,
+                    connectedAt = nowMs - 120_000L,
+                    syncedAt = nowMs - 120_000L,
+                ),
+            ),
+            connectedPhoneIds = setOf("phone-mira"),
+            phoneNowPlaying = np,
+            phoneNowPlayingPeerId = "phone-mira",
+            playingByPhone = mapOf("phone-mira" to np),
+            playingReceivedAtNanos = mapOf("phone-mira" to nowNanos),
+        )
+    }
+
+    fun fullPlayerPhoneFixture(host: DesktopHost): Pair<HostSnapshot, FullPlayerGalleryOverride> {
+        val (baseSnap, baseOverride) = fullPlayerFixture(host)
+        val artRepo = host.artworkRepository
+        val cover210 = cover(artRepo, 210)
+        val cover211 = cover(artRepo, 211)
+        if (artRepo != null) {
+            runBlocking { cover210.second?.key?.let { artRepo.bitmap(it, 1024) } }
+        }
+        val override = baseOverride.copy(
+            formatLineOverride = "Playing on Mira's phone \u00b7 2:21 / 4:05",
+            sweptLyricSung = "We kept the porch light ",
+            sweptLyricWord = "burning",
+            sweptLyricRest = " past the frost",
+            qualityLabelOverride = "Mira's phone's stream",
+            outputNameOverride = "Mira's phone",
+            likedOverride = true,
+            upNext = FullPlayerUpNext(
+                title = "Cold Orchard",
+                artist = "Odessa Vale",
+                artworkUrl = cover211.first,
+                startTimeLabel = "9:49 pm",
+                eyebrow = "UP NEXT ON MIRA'S PHONE",
+            ),
+        )
+        val snap = baseSnap.copy(
+            wifiSync = phoneSyncState(cover210.first),
+            remoteTargetPeerId = "phone-mira",
+            playerPanel = PlayerPanel.Controls,
+        )
+        return snap to override
+    }
+
+    fun fullPlayerPhoneQueueFixture(host: DesktopHost): Pair<HostSnapshot, FullPlayerGalleryOverride> {
+        val (phoneSnap, phoneOverride) = fullPlayerPhoneFixture(host)
+        val artRepo = host.artworkRepository
+        val urls = listOf(211, 212, 213, 214).associateWith { seed -> cover(artRepo, seed).first }
+        val override = phoneOverride.copy(
+            queueSubtitle = "From Night Ferries \u00b7 4 songs, 15 min \u00b7 changes go to the phone",
+            queueRepeatOn = false,
+            queueItems = listOf(
+                GalleryQueueRow("Cold Orchard", "Odessa Vale", "9:49 pm", "in 2 min", urls[211]),
+                GalleryQueueRow("Ferry Lights", "Odessa Vale", "9:53 pm", "in 6 min", urls[212], hovered = true),
+                GalleryQueueRow("Hearth & Hollow", "Odessa Vale", "9:57 pm", "in 10 min", urls[213]),
+                GalleryQueueRow("Wool and Wire", "Odessa Vale", "10:01 pm", "in 14 min", urls[214]),
+            ),
+            autoplayItems = emptyList(),
+        )
+        return phoneSnap.copy(playerPanel = PlayerPanel.Queue) to override
+    }
+
+    fun fullPlayerDevicesFixture(host: DesktopHost): Pair<HostSnapshot, FullPlayerGalleryOverride> {
+        val (snap, baseOverride) = fullPlayerFixture(host)
+        val override = baseOverride.copy(
+            devicesSheetOpen = true,
+            deviceSheetPhoneName = "Mira's phone",
+            deviceSheetOutputs = listOf(
+                GalleryDeviceOutput("Speakers (Realtek)", "This PC", "speaker", selected = true),
+                GalleryDeviceOutput("Soundcore Q30", "Bluetooth", "headphones", selected = false),
+                GalleryDeviceOutput("Living room TV", "Cast", "cast", selected = false),
+            ),
+        )
+        return snap to override
+    }
+
+    fun fullPlayerHandoffFixture(host: DesktopHost): Pair<HostSnapshot, FullPlayerGalleryOverride> {
+        val (snap, baseOverride) = fullPlayerFixture(host, menuOpen = true, toolsSubmenuOpen = false)
+        val override = baseOverride.copy(
+            connectedPhoneName = "Mira's phone",
+            hoveredMenuItem = "Continue on Mira's phone",
+        )
+        return snap to override
+    }
+
+    fun fullPlayerPhoneLyricsFixture(host: DesktopHost): Pair<HostSnapshot, FullPlayerGalleryOverride> {
+        val (baseSnap, baseOverride) = fullPlayerFixture(host)
+        val artRepo = host.artworkRepository
+        val cover210 = cover(artRepo, 210)
+        if (artRepo != null) {
+            runBlocking { cover210.second?.key?.let { artRepo.bitmap(it, 1024) } }
+        }
+        val override = baseOverride.copy(
+            phoneLyricsBanner = true,
+            connectedPhoneName = "Mira's phone",
+            localSongTitleForPhoneLyrics = "Glass Harbour",
+            lyricsSourceLabel = "Automatic",
+            stripPositionMsOverride = 105_000L,
+            stripDurationMsOverride = 228_000L,
+            lyricsLines = listOf(
+                GalleryLyricLine(GalleryLyricKind.Past, text = "The kettle's on, the radio's low"),
+                GalleryLyricLine(GalleryLyricKind.D1, text = "And every window's holding snow"),
+                GalleryLyricLine(
+                    GalleryLyricKind.Now,
+                    sung = "We kept the porch light ",
+                    word = "burning",
+                    rest = " past the frost",
+                ),
+                GalleryLyricLine(GalleryLyricKind.D1, text = "Counting every road that we had lost"),
+                GalleryLyricLine(GalleryLyricKind.D2, text = "Lantern season, bring the long night home"),
+                GalleryLyricLine(GalleryLyricKind.D3, text = "Nobody here is walking it alone"),
+                GalleryLyricLine(GalleryLyricKind.D3, text = "Lantern season, lantern season"),
+            ),
+        )
+        val snap = baseSnap.copy(
+            wifiSync = phoneSyncState(cover210.first),
+            projectedLyricsPeerId = "phone-mira",
+            playerPanel = PlayerPanel.Lyrics,
+        )
+        return snap to override
+    }
 }
