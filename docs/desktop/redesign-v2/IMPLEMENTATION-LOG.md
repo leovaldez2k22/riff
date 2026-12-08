@@ -52,8 +52,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T5.2 | Playlist (`07-playlist-*`) | Done | `2b534cf7` | 2026-12-08 |
 | T5.3 | See all (`18-see-all-*`) | Done | `ef0181c9` | 2026-12-08 |
 | T5.4 | Mood and genre (`17-mood-*`) | Done | `577cb285` | 2026-12-08 |
-| T6.1 | Artist (`08-artist-*`) | Done | *(this commit)* | 2026-12-08 |
-| T7.1 | Podcasts (`03-podcasts-*`) | Not started | — | — |
+| T6.1 | Artist (`08-artist-*`) | Done | `b8753610` | 2026-12-08 |
+| T7.1 | Podcasts (`03-podcasts-*`) | Done | *(this commit)* | 2026-12-08 |
 | T7.2 | Radio (`04-radio-*`) | Not started | — | — |
 | T8.1 | Full player: player & menu (`10-player-player`, `10-player-menu`) | Not started | — | — |
 | T8.2 | Full player: lyrics & queue (`10-player-lyrics`, `10-player-queue`) | Not started | — | — |
@@ -95,6 +95,7 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | Playlist | Per-song `Added` relative date column and `Top voted` sort order | Local `DesktopCatalog` playlists and YouTube Music `VL…` browse payloads do not currently store per-entry added timestamps or collaborative vote counts. `CollectionPage` displays the `ADDED` column whenever `addedLabelsByTrackId` is populated and disables `Top voted` (`"Voting not available for this playlist"`) and `Newest first`/`Oldest first` (`"No dates on this playlist"`) whenever vote counts or timestamps are absent per §8. | Recording `added_ms` on `playlist_item` rows and parsing YouTube Music collaborative vote counts when available. |
 | See all (Videos) | Round artist channel avatar under each 16:9 music video tile | YouTube Music's video shelf `musicTwoRowItemRenderer` returns the video thumbnail, title, and `"artist · views"` subtitle without a separate channel avatar URL. `SeeAllStage` renders the 36 dp round avatar whenever `avatarUrl` is provided and omits the circle cleanly when absent per §8. | Parsing or resolving channel avatar thumbnails on video shelf items when YouTube Music includes them. |
 | Mood and genre | Sub-kind pills row and `Through the decades` wide tiles on live `FEmusic_moods_and_genres_category` responses | `parseDesktopCatalogPage` currently parses `musicCarouselShelfRenderer` sections without extracting sub-category filter chips or dedicated decade-banner shelves. `BrowseStage` renders `subKinds` and `BrowseShelf.Decades` whenever provided and omits them cleanly when absent per §8. | Parsing sub-mood chip clouds and decade shelves in `DesktopCatalogParser.kt` into `DesktopCatalogPage`. |
+| Podcasts | Distinct per-timestamp video frames along the live film strip | YouTube Music podcast feed items provide a single episode thumbnail without storyboard frame sheets. `PodcastsStage` tiles the episode's own artwork across the film strip on live feeds and renders distinct frames whenever supplied; chapters come from real episode description timestamps via `chapters(about, lengthMs)` and are omitted when none exist. | Fetching storyboard sprite sheets for video podcast episodes when available. |
 
 ---
 
