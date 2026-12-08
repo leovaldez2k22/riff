@@ -1374,7 +1374,7 @@ internal fun RiffPlayerHost(
                         dispatch(DesktopCommand.CloseFocusedPlayer)
                         dispatch(DesktopCommand.SetRoute(route))
                     },
-                    readsPage = true,
+                    readsPage = false,
                 )
             }
         }

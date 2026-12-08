@@ -52,7 +52,7 @@ class AuditBatchTwoToFourTest {
     @Test fun a3TheSplitPlayerKeepsAUsableControlsColumn() {
         val cover = assertNotNull(playerCoverWidth(1000f, 800f), "1000 x 800 still splits")
         assertTrue(1000f - cover >= RiffImmersive.minPlayerWidth.value, "the controls get at least 456 dp, not 160 dp")
-        assertEquals(800f, playerCoverWidth(1440f, 800f)!!, eps, "a wide window's cover is as tall as the player")
+        assertEquals(1440f * RiffRedesignPlayer.coverWidthShare, playerCoverWidth(1440f, 800f)!!, eps, "a wide window's cover uses the half-and-half split")
         assertNull(playerCoverWidth(840f, 600f), "too little room for a 400 dp cover stacks")
         assertTrue(playerStacks(900f, 900f))
     }
