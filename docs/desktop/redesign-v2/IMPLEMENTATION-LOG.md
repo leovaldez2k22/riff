@@ -20,6 +20,12 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 - Dark glow ground (`ambientPalettes[0]` `#271044 / #123653 / #742A69` with `0.74 / 0.42 / 0.62 / 0.58 / 0.36` alphas and 53% vertical stop) matches `shell.css #ground::before`.
 - Unchanged `PlayerBar` aligns at bottom; responsive `@1280` and `@800` (with 8 dp compact rail-to-Search gap below 640 dp height) show zero overlap or clipping.
 - Remaining interior differences in `01-home-top` (`edge_mad = 9.6017`) are the legacy `HomeStage`, replaced next in T2.1.
+### T12.2 Full 77-state gallery & comparison close-out (2026-12-08)
+Rendered the complete `redesign-v2` gallery (`-PriffGallerySection=redesign-v2`, unfiltered) and ran `python -I scripts/desktop/redesign/compare.py`:
+- `GALLERY_PASS 140 PNGs, zero windows` (all 77 locked 1920 × 1080 states + `00-kit.png` + 62 responsive `@1280` and `@800` variants).
+- 77 / 77 locked states compared (`edge_mad` range `2.5030` on `16-video-clean` to `13.1731` on `04-radio-scroll`, where brick-wall lines and artwork thumbnails contribute fine pixel edges while every UI box aligns within 0–2 px).
+- Zero §13 placeholder strings (`Nova Ferreira`, `Glass Harbour`, `Mira`, `Kito Mae`, `Home-5G`, `Lantern Season`, `Odessa Vale`, `Arjun`) anywhere under `desktop/src/main/kotlin`.
+- All three lint budgets/baselines (`design-lint-budget.json`, `glass-lint-baseline.txt`, `motion-lint-baseline.txt`) remain at zero (`{}` / empty); `:desktop:auditWalk` completed 349 / 349 interactive control presses across 25 redesigned screens with `threw=0` and `WALK-WINDOWS 0`.
 
 ---
 
@@ -62,8 +68,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T9.2 | Wi-Fi sync page & remote player bar (`19-wifi-sync-*`) | Done | `1db81a4f` | 2026-12-08 |
 | T10.1 | Encore (`12-encore-*`) | Done | `f075fbc3` | 2026-12-08 |
 | T11.1 | Video player (`16-video-*`) | Done | `ebfcde56` | 2026-12-08 |
-| T12.1 | Clean-up unused code & shrink lint budgets | Done | — | 2026-12-08 |
-| T12.2 | Full redesign-v2 gallery & comparison close-out | Not started | — | — |
+| T12.1 | Clean-up unused code & shrink lint budgets | Done | `553d51cb` | 2026-12-08 |
+| T12.2 | Full redesign-v2 gallery & comparison close-out | Done | — | 2026-12-08 |
 | T12.3 | Verification lanes (`--lane desktop`, `--lane pr`) | Not started | — | — |
 | T12.4 | Hand-over summary | Not started | — | — |
 | T13 | Owner screen check (waits for owner to lift screen hold) | Not started | — | — |
