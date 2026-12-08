@@ -448,7 +448,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
 /** The phone's sixteen presets by name; the swatches are settings-only, so they live here rather than in the kit. */
 private fun accentName(preset:AccentPreset)=accentDisplayName(preset)
 
-@Composable private fun AccentSwatch(preset:AccentPreset,selected:Boolean,onClick:()->Unit) {
+@Composable internal fun AccentSwatch(preset:AccentPreset,selected:Boolean,onClick:()->Unit) {
     Column(Modifier.semantics{this.selected=selected;role=Role.RadioButton}.riffClickable(role=Role.RadioButton,label=accentName(preset),onClick=onClick)
         .padding(RiffSpace.tight),horizontalAlignment=Alignment.CenterHorizontally) {
         Box(Modifier.size(RiffDesktop.iconTarget).clip(CircleShape).background(Color(preset.ui))
@@ -458,7 +458,7 @@ private fun accentName(preset:AccentPreset)=accentDisplayName(preset)
     }
 }
 
-@Composable private fun IconDesignSwatch(design: IconDesign, colour: AccentPreset, selected: Boolean, onClick: () -> Unit) {
+@Composable internal fun IconDesignSwatch(design: IconDesign, colour: AccentPreset, selected: Boolean, onClick: () -> Unit) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)
     Column(
         Modifier.semantics { this.selected = selected; role = Role.RadioButton }
@@ -477,7 +477,7 @@ private fun accentName(preset:AccentPreset)=accentDisplayName(preset)
     }
 }
 
-@Composable private fun CustomAccentPicker(argb: Long, nearest: AccentPreset, onChange: (Long) -> Unit) {
+@Composable internal fun CustomAccentPicker(argb: Long, nearest: AccentPreset, onChange: (Long) -> Unit) {
     val red = ((argb shr 16) and 0xFF).toFloat()
     val green = ((argb shr 8) and 0xFF).toFloat()
     val blue = (argb and 0xFF).toFloat()
@@ -498,7 +498,7 @@ private fun accentName(preset:AccentPreset)=accentDisplayName(preset)
 }
 
 /** One gradient as a small rounded preview of its mesh, with its name under it. */
-@Composable private fun GradientSwatch(gradient:ShellBackground,selected:Boolean,onClick:()->Unit) {
+@Composable internal fun GradientSwatch(gradient:ShellBackground,selected:Boolean,onClick:()->Unit) {
     val image=remember(gradient){opaqueArtworkBitmap(gradient.mesh!!,6,6)}
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)
     Column(Modifier.semantics{this.selected=selected;role=Role.RadioButton}.riffClickable(role=Role.RadioButton,label=gradient.label,onClick=onClick)
@@ -525,8 +525,8 @@ private data class StudioStat(val label: String, val value: String, val accent: 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffDesktop.cardInset)) {
                     row.forEach { stat ->
                         Column(
-                            Modifier.weight(1f).clip(shape)
-                                .background(Color.White.copy(alpha = RiffOpacity.surface), shape)
+                            Modifier.weight(1f)
+                                .riffGlass(RiffGlassRole.Card, shape, tint = Color.White.copy(alpha = RiffOpacity.surface))
                                 .border(RiffDesktop.hairline, RiffSettingsStudio.statusRim, shape)
                                 .padding(horizontal = RiffDesktop.compactInset, vertical = RiffDesktop.cardInset),
                             verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap),
@@ -582,7 +582,8 @@ private data class StudioStat(val label: String, val value: String, val accent: 
     val shape = RoundedCornerShape(RiffDesktop.panelRadius)
     val surface = RiffSettingsStudio.benchFill
     BoxWithConstraints(
-        Modifier.fillMaxWidth().clip(shape).background(surface, shape)
+        Modifier.fillMaxWidth()
+            .riffGlass(RiffGlassRole.Card, shape, tint = surface)
             .border(RiffDesktop.hairline, RiffSettingsStudio.benchRim, shape)
             .padding(RiffSettingsStudio.benchInset),
     ) {
@@ -603,11 +604,12 @@ private data class StudioStat(val label: String, val value: String, val accent: 
 }
 
 /** Frosted translucent studio bench (Design B + C): clean glass fill, hairline rim, accent eyebrow dot. */
-@Composable private fun SettingsCard(title:String?,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
+@Composable internal fun SettingsCard(title:String?,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
     val shape = RoundedCornerShape(RiffDesktop.panelRadius)
     val surface = RiffSettingsStudio.benchFill
     Column(
-        modifier.fillMaxWidth().clip(shape).background(surface, shape)
+        modifier.fillMaxWidth()
+            .riffGlass(RiffGlassRole.Card, shape, tint = surface)
             .border(RiffDesktop.hairline, RiffSettingsStudio.benchRim, shape)
             .padding(RiffSettingsStudio.benchInset),
         verticalArrangement=Arrangement.spacedBy(RiffSpace.item),
@@ -623,7 +625,8 @@ private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleS
 @Composable internal fun SettingsLinkCard(title:String,value:String,modifier:Modifier=Modifier,onClick:()->Unit) {
     val shape=RoundedCornerShape(RiffSettingsStudio.linkRadius)
     val surface=RiffSettingsStudio.benchFill
-    Row(modifier.fillMaxWidth().clip(shape).background(surface,shape)
+    Row(modifier.fillMaxWidth()
+        .riffGlass(RiffGlassRole.Card, shape, tint = surface)
         .border(RiffDesktop.hairline,RiffSettingsStudio.benchRim,shape)
         .riffClickable(label="$title, $value",onClick=onClick).padding(horizontal=RiffSettingsStudio.benchInset,vertical=RiffDesktop.compactInset).testTag("settings_link:$title"),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
@@ -634,7 +637,7 @@ private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleS
 }
 
 /** A glass pill over the playing song's artwork and the accent colours, drawn with the settings above it. */
-@Composable private fun GlassPreview() {
+@Composable internal fun GlassPreview() {
     val track=collectHostSlice<SongItem?>(null){it.currentTrack}
     val surfaces=rememberSurfaceBackdrops(1)
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)

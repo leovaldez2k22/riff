@@ -225,8 +225,7 @@ internal fun DayDivider(
             Row(
                 Modifier
                     .height(RiffRedesignShell.dayDividerPlayHeight)
-                    .clip(shape)
-                    .background(RiffPageColour.button)
+                    .riffGlass(RiffGlassRole.Pill, shape, tint = RiffPageColour.button)
                     .border(
                         RiffRedesignShell.hairline,
                         RiffColors.white.copy(alpha = RiffRedesignShell.pillRimAlpha),

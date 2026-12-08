@@ -342,11 +342,14 @@ internal fun Turntable(
                     if (detail < 1f || bitmap == null) drawRecordPreview(deck, preview)
                     if (detail > 0f) {
                         if (bitmap != null) {
-                            // The cap raster is square; scale it so its record radius lands on this deck's radius.
-                            val side = (VINYL_CAP_PX * (deck.radius / VINYL_CAP_DECK.radius)).roundToInt().coerceAtLeast(1)
+                            // The cap raster is square with centre at VINYL_CAP_DECK.centre (offset left of 0.5 for the arm).
+                            // Align the raster's own record centre onto deck.centre so vinyl, grooves, label and spindle match.
+                            val scale = deck.radius / VINYL_CAP_DECK.radius
+                            val side = (VINYL_CAP_PX * scale).roundToInt().coerceAtLeast(1)
+                            val dstX = (deck.centre.x - VINYL_CAP_DECK.centre.x * scale).roundToInt()
+                            val dstY = (deck.centre.y - VINYL_CAP_DECK.centre.y * scale).roundToInt()
                             drawImage(bitmap,
-                                dstOffset = IntOffset((deck.centre.x - side / 2f).roundToInt(),
-                                    (deck.centre.y - side / 2f).roundToInt()),
+                                dstOffset = IntOffset(dstX, dstY),
                                 dstSize = IntSize(side, side), alpha = detail, filterQuality = FilterQuality.Medium)
                         }
                         // Hovering (or holding the arm over) a section draws its lit ring live: two strokes, no raster.

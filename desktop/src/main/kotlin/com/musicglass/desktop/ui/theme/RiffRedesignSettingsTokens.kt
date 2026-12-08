@@ -31,12 +31,20 @@ internal object RiffRedesignSettings {
     val tileTogglePadY = 14.dp
     val tileToggleMinHeight = 76.dp
     const val tileBgAlpha = 0.055f
-    const val tileRimAlpha = 0.09f
-    const val tileLitRimAlpha = 0.75f
-    const val tileLitGradTopAlpha = 0.09f
-    const val tileLitGradBotAlpha = 0.04f
+    const val tileRimAlpha = 0.12f
+    const val tileLitRimAlpha = 0.55f
+    const val tileLitGradTopAlpha = 0.16f
+    const val tileLitGradBotAlpha = 0.06f
     val tileLitRimWidth = 1.5.dp
     const val tileDimAlpha = 0.32f
+    const val tilePressScale = 0.97f
+    const val iconPopUpScale = 1.32f
+    const val iconPopDownScale = 0.76f
+    const val iconPopUpTilt = -18f
+    const val iconPopDownTilt = 12f
+    val bentoEnterRise = 14.dp
+    const val bentoEnterScaleMin = 0.96f
+    const val bentoEnterScaleSpan = 0.04f
 
     /** Badges, chevrons, switches, sliders. */
     val badgeSize = 40.dp

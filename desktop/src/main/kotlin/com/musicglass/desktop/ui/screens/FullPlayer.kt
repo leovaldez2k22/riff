@@ -719,15 +719,26 @@ private fun PlayerColumn(
                         motion.reduced -> androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
                             androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
                         initialState == PlayerPanel.Controls -> (androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) +
-                            androidx.compose.animation.slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it / 3 }) togetherWith
+                            androidx.compose.animation.scaleIn(GlassMotion.timed(GlassMotion.screenMs, motion), initialScale = RiffMotionTokens.deeperEnterScale) +
+                            androidx.compose.animation.slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it / 4 }) togetherWith
                             (androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
-                                androidx.compose.animation.slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it / 6 })
+                                androidx.compose.animation.scaleOut(GlassMotion.exit(GlassMotion.screenMs, motion), targetScale = RiffMotionTokens.deeperEnterScale) +
+                                androidx.compose.animation.slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { -it / 8 })
                         targetState == PlayerPanel.Controls -> (androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) +
-                            androidx.compose.animation.slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { -it / 6 }) togetherWith
+                            androidx.compose.animation.scaleIn(GlassMotion.timed(GlassMotion.screenMs, motion), initialScale = RiffMotionTokens.deeperEnterScale) +
+                            androidx.compose.animation.slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { -it / 8 }) togetherWith
                             (androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
-                                androidx.compose.animation.slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it / 3 })
-                        else -> androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith
-                            androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion))
+                                androidx.compose.animation.scaleOut(GlassMotion.exit(GlassMotion.screenMs, motion), targetScale = RiffMotionTokens.deeperEnterScale) +
+                                androidx.compose.animation.slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it / 4 })
+                        else -> {
+                            val dir = if (targetState == PlayerPanel.Queue) 1 else -1
+                            (androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) +
+                                androidx.compose.animation.scaleIn(GlassMotion.timed(GlassMotion.screenMs, motion), initialScale = RiffMotionTokens.routeEnterScale) +
+                                androidx.compose.animation.slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { dir * it / 8 }) togetherWith
+                                (androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
+                                    androidx.compose.animation.scaleOut(GlassMotion.exit(GlassMotion.screenMs, motion), targetScale = RiffMotionTokens.tabExitScale) +
+                                    androidx.compose.animation.slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { -dir * it / 8 })
+                        }
                     }
                 }, label = "player panel") { shown ->
                 when (shown) {
@@ -1362,21 +1373,7 @@ internal fun RiffPlayerHost(
                 modifier = modifier, panel = snapshot.playerPanel,
                 onPanel = { dispatch(DesktopCommand.SetPlayerPanel(it)) },
                 overlayBackdrop = overlayBackdrop, preparedArtwork = preparedArtwork)
-            // Redesign v2 (LOCKED.md "Full player"): the floating rail and Search button stay visible above the full
-            // player's left cover, bending the cover artwork; picking a destination closes the full player.
-            CompositionLocalProvider(
-                LocalRiffBackdrop provides overlayBackdrop,
-                LocalPageBackdrop provides overlayBackdrop,
-            ) {
-                RiffRailAndSearch(
-                    activeSection = railSectionFor(snapshot.navigationEntry),
-                    onNavigate = { route ->
-                        dispatch(DesktopCommand.CloseFocusedPlayer)
-                        dispatch(DesktopCommand.SetRoute(route))
-                    },
-                    readsPage = false,
-                )
-            }
+            // Track 13: the floating rail and Search button stay hidden while Full Player is open.
         }
         if (inMain) {
             val activeBackdrop = if (present) overlayBackdrop else LocalRiffBackdrop.current

@@ -588,8 +588,7 @@ private fun WifiSyncPanel(
     val shape = RoundedCornerShape(RiffRedesignWifiSync.panelCorner)
     Column(
         modifier
-            .clip(shape)
-            .background(RiffColors.white.copy(alpha = RiffRedesignWifiSync.panelBgAlpha), shape)
+            .riffGlass(RiffGlassRole.Card, shape, tint = RiffColors.white.copy(alpha = RiffRedesignWifiSync.panelBgAlpha))
             .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignWifiSync.panelRimAlpha), shape)
             .padding(padding),
         content = content,
@@ -621,8 +620,7 @@ private fun WifiSyncPairCard(
     BoxWithConstraints(
         modifier
             .height(RiffRedesignWifiSync.pairHeight)
-            .clip(shape)
-            .background(RiffColors.white.copy(alpha = RiffRedesignWifiSync.panelBgAlpha), shape)
+            .riffGlass(RiffGlassRole.Card, shape, tint = RiffColors.white.copy(alpha = RiffRedesignWifiSync.panelBgAlpha))
             .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignWifiSync.panelRimAlpha), shape)
             .testTag("wifi_sync_pair_card"),
     ) {
@@ -1244,8 +1242,7 @@ internal fun WifiSyncPairDialogOverlay(
                 .width(RiffRedesignWifiSync.dialogWidth.coerceAtMost(maxWidth - RiffRedesignShell.edge))
                 .onGloballyPositioned { dialogH = it.size.height }
                 .shadow(RiffRedesignWifiSync.dialogShadow, shape)
-                .clip(shape)
-                .background(RiffRedesignWifiSync.dialogSurface, shape)
+                .riffGlass(RiffGlassRole.Popup, shape, tint = RiffRedesignWifiSync.dialogSurface, readPage = true)
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignWifiSync.dialogRimAlpha), shape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                 .padding(RiffRedesignWifiSync.dialogPad)
@@ -1698,15 +1695,21 @@ private fun WifiSyncActionPill(
         WifiSyncPillStyle.Glass -> RiffColors.white
         WifiSyncPillStyle.Danger -> RiffRedesignWifiSync.danger
     }
-    val borderColor = if (style == WifiSyncPillStyle.Glass) RiffColors.white.copy(alpha = RiffRedesignWifiSync.btnGlassRimAlpha) else Color.Transparent
     val padStart = if (compact || icon == null) RiffRedesignWifiSync.btnCompactPadX else RiffRedesignWifiSync.btnPadStart
     val padEnd = if (compact) RiffRedesignWifiSync.btnCompactPadX else RiffRedesignWifiSync.btnPadEnd
+    val surfaceMod = when (style) {
+        WifiSyncPillStyle.White -> Modifier.clip(shape).background(RiffColors.white, shape)
+        WifiSyncPillStyle.Glass -> Modifier
+            .riffGlass(RiffGlassRole.Pill, shape, tint = RiffColors.white.copy(alpha = RiffRedesignWifiSync.btnGlassBgAlpha))
+            .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignWifiSync.btnGlassRimAlpha), shape)
+        WifiSyncPillStyle.Danger -> Modifier
+            .riffGlass(RiffGlassRole.Pill, shape, tint = RiffRedesignWifiSync.danger.copy(alpha = RiffRedesignWifiSync.btnDangerBgAlpha))
+            .border(RiffRedesignShell.hairline, RiffRedesignWifiSync.danger.copy(alpha = RiffRedesignWifiSync.btnGlassRimAlpha), shape)
+    }
     Row(
         modifier
             .height(height)
-            .clip(shape)
-            .background(bg, shape)
-            .border(RiffRedesignShell.hairline, borderColor, shape)
+            .then(surfaceMod)
             .riffClickable(focusShape = shape, role = Role.Button, label = label, enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label }
             .padding(start = padStart, end = padEnd),
@@ -1727,19 +1730,14 @@ private fun WifiSyncPillSwitch(
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = LocalAccent.current
     val shape = RoundedCornerShape(RiffRedesignWifiSync.switchCorner)
     Box(
         modifier
-            .size(RiffRedesignWifiSync.switchWidth, RiffRedesignWifiSync.switchHeight)
-            .clip(shape)
-            .background(if (checked) accent else RiffColors.white.copy(alpha = RiffRedesignWifiSync.switchOffAlpha), shape)
-            .riffClickable(focusShape = shape, role = Role.Switch, label = label, onClick = { onToggle(!checked) })
-            .semantics { contentDescription = label }
-            .padding(RiffRedesignWifiSync.switchInset),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+            .riffClickable(focusShape = shape, role = Role.Switch, label = label, hover = HoverKind.None, onClick = { onToggle(!checked) })
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(RiffRedesignWifiSync.switchThumb).clip(CircleShape).background(RiffColors.white, CircleShape))
+        RiffLiquidSwitch(checked = checked, onCheckedChange = onToggle)
     }
 }
 

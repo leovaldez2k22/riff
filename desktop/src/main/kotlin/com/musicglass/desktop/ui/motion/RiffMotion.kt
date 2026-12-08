@@ -84,7 +84,7 @@ internal fun Modifier.hoverWash(alpha: () -> Float, shape: Shape): Modifier =
  * no transition at all.
  */
 internal object RiffTransitions {
-    /** M1 (direction 0: a fade), M2 (1: in from the end) and M3 (−1: back, mirrored). */
+    /** M1 (direction 0: dynamic scale+rise+fade), M2 (1: in from the end with depth scale) and M3 (-1: back, mirrored). */
     fun page(direction: Int, policy: MotionPolicy): ContentTransform {
         if (policy.reduced) return EnterTransition.None togetherWith ExitTransition.None
         val fadeEnter = GlassMotion.timed<Float>(GlassMotion.screenMs, policy)
@@ -92,9 +92,18 @@ internal object RiffTransitions {
         val slideEnter = GlassMotion.timed<androidx.compose.ui.unit.IntOffset>(GlassMotion.screenMs, policy)
         val slideExit = GlassMotion.exit<androidx.compose.ui.unit.IntOffset>(GlassMotion.screenMs, policy)
         val slide = direction * RiffMotionTokens.pageSlideFraction
-        return if (direction == 0) fadeIn(fadeEnter) togetherWith fadeOut(fadeExit)
-        else (fadeIn(fadeEnter) + slideInHorizontally(slideEnter) { (it * slide).toInt() }) togetherWith
-            (fadeOut(fadeExit) + slideOutHorizontally(slideExit) { (-it * slide).toInt() })
+        return if (direction == 0) {
+            (fadeIn(fadeEnter) + scaleIn(fadeEnter, initialScale = RiffMotionTokens.routeEnterScale) +
+                slideInVertically(slideEnter) { it / 48 }) togetherWith
+                (fadeOut(fadeExit) + scaleOut(fadeExit, targetScale = RiffMotionTokens.routeExitScale))
+        } else {
+            val enterScale = if (direction > 0) RiffMotionTokens.deeperEnterScale else RiffMotionTokens.deeperExitScale
+            val exitScale = if (direction > 0) RiffMotionTokens.deeperExitScale else RiffMotionTokens.deeperEnterScale
+            (fadeIn(fadeEnter) + scaleIn(fadeEnter, initialScale = enterScale) +
+                slideInHorizontally(slideEnter) { (it * slide).toInt() }) togetherWith
+                (fadeOut(fadeExit) + scaleOut(fadeExit, targetScale = exitScale) +
+                    slideOutHorizontally(slideExit) { (-it * slide).toInt() })
+        }
     }
 
     /** M4 (deeper) and M5 (back out) between Settings' pages. */
@@ -108,18 +117,21 @@ internal object RiffTransitions {
             (fadeOut(fadeExit) + scaleOut(fadeExit, targetScale = if (deeper) 1.05f else .92f))
     }
 
-    /** M6: a tab within a page cross-fades its content. */
+    /** M6: a tab within a page rises and scales smoothly into place. */
     fun tab(policy: MotionPolicy): ContentTransform {
         if (policy.reduced) return EnterTransition.None togetherWith ExitTransition.None
-        return fadeIn(GlassMotion.timed<Float>(GlassMotion.selectionMs, policy)) togetherWith
-            fadeOut(GlassMotion.exit<Float>(GlassMotion.selectionMs, policy))
+        val enterFloat = GlassMotion.timed<Float>(GlassMotion.selectionMs, policy)
+        val exitFloat = GlassMotion.exit<Float>(GlassMotion.selectionMs, policy)
+        val enterOffset = GlassMotion.timed<androidx.compose.ui.unit.IntOffset>(GlassMotion.selectionMs, policy)
+        return (fadeIn(enterFloat) + scaleIn(enterFloat, initialScale = RiffMotionTokens.tabEnterScale) +
+            slideInVertically(enterOffset) { it / 56 }) togetherWith
+            (fadeOut(exitFloat) + scaleOut(exitFloat, targetScale = RiffMotionTokens.tabExitScale))
     }
 }
 
 /**
  * Owner, 21 November 2026 (smooth transitions everywhere): a part of a page that changes what it shows (loading to the
- * loaded page, no results to results) fades across instead of snapping. [key] says when it is a different thing to show;
- * a change within the same key (more rows arriving) updates in place. Reduced motion switches at once.
+ * loaded page, no results to results) scales & fades smoothly instead of snapping.
  */
 @androidx.compose.runtime.Composable
 internal fun <T> RiffSwap(value: T, key: (T) -> Any?, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
@@ -127,7 +139,11 @@ internal fun <T> RiffSwap(value: T, key: (T) -> Any?, modifier: androidx.compose
     val policy = LocalMotionPolicy.current
     androidx.compose.animation.AnimatedContent(value, modifier, transitionSpec = {
         if (policy.reduced) EnterTransition.None togetherWith ExitTransition.None
-        else fadeIn(GlassMotion.timed<Float>(GlassMotion.screenMs, policy)) togetherWith
-            fadeOut(GlassMotion.exit<Float>(GlassMotion.selectionMs, policy))
+        else {
+            val enter = GlassMotion.timed<Float>(GlassMotion.screenMs, policy)
+            val exit = GlassMotion.exit<Float>(GlassMotion.selectionMs, policy)
+            (fadeIn(enter) + scaleIn(enter, initialScale = RiffMotionTokens.routeEnterScale)) togetherWith
+                (fadeOut(exit) + scaleOut(exit, targetScale = RiffMotionTokens.tabExitScale))
+        }
     }, contentKey = key, label = label) { content(it) }
 }

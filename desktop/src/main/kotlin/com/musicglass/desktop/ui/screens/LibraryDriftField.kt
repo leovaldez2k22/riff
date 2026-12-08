@@ -267,7 +267,7 @@ internal fun LibraryDriftField(
                     xPx = centerX + with(density) { (spot.x * state.zoom).dp.toPx() },
                     yPx = centerYPx + with(density) { (spot.y * state.zoom).dp.toPx() },
                     alpha = spot.alpha,
-                    zOrder = (RiffRedesignLibrary.fieldMaxTiles + 100 - index).toFloat(),
+                    zOrder = if (isFront) (RiffRedesignLibrary.fieldMaxTiles + 200).toFloat() else (spot.scale * 100f),
                     onClick = {
                         if (isFront) onOpen(item) else state.go(index)
                     },

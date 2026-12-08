@@ -278,40 +278,43 @@ internal fun RiffSearchButton(
     val glassTint = RiffRedesignColors.railGlass.copy(alpha = RiffRedesignShell.glassTintAlpha)
     val activeOverlay = Color.White.copy(alpha = RiffRedesignShell.searchButtonActiveFillAlpha)
 
-    RiffTooltip("Search", "Ctrl+K") {
-        RiffGlassSurface(
-            role = RiffGlassRole.Dock,
-            modifier = modifier
-                .size(RiffRedesignShell.searchButtonSize)
-                .border(RiffDesktop.hairline, rimColor, CircleShape)
-                .blockInputBehind()
-                .riffClickable(
-                    role = Role.Button,
-                    label = "Search",
-                    hover = HoverKind.None,
-                    focusShape = CircleShape,
-                    onClick = onClick,
-                )
-                .focusable()
-                .semantics(mergeDescendants = true) {
-                    role = Role.Button
-                    this.selected = selected
-                    contentDescription = "Search"
+    // Place positioning modifier outside RiffTooltip so TooltipArea anchors to the button itself rather than (0, 0).
+    Box(modifier) {
+        RiffTooltip("Search", "Ctrl+K") {
+            RiffGlassSurface(
+                role = RiffGlassRole.Dock,
+                modifier = Modifier
+                    .size(RiffRedesignShell.searchButtonSize)
+                    .border(RiffDesktop.hairline, rimColor, CircleShape)
+                    .blockInputBehind()
+                    .riffClickable(
+                        role = Role.Button,
+                        label = "Search",
+                        hover = HoverKind.None,
+                        focusShape = CircleShape,
+                        onClick = onClick,
+                    )
+                    .focusable()
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        this.selected = selected
+                        contentDescription = "Search"
+                    }
+                    .testTag("rail_search"),
+                shape = CircleShape,
+                tint = glassTint,
+                readPage = readsPage,
+            ) {
+                if (selected) {
+                    Box(Modifier.matchParentSize().background(activeOverlay, CircleShape))
                 }
-                .testTag("rail_search"),
-            shape = CircleShape,
-            tint = glassTint,
-            readPage = readsPage,
-        ) {
-            if (selected) {
-                Box(Modifier.matchParentSize().background(activeOverlay, CircleShape))
-            }
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                RiffIcon(
-                    icon = RiffIcons.Search,
-                    tint = tint,
-                    modifier = Modifier.size(RiffRedesignShell.searchButtonIcon),
-                )
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    RiffIcon(
+                        icon = RiffIcons.Search,
+                        tint = tint,
+                        modifier = Modifier.size(RiffRedesignShell.searchButtonIcon),
+                    )
+                }
             }
         }
     }

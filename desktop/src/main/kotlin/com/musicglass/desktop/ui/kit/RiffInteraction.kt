@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.*
@@ -59,14 +60,20 @@ internal fun Modifier.riffFocusRing(shape:androidx.compose.ui.graphics.Shape=and
 }
 
 /**
- * M14: a pressed surface scales to [RiffMotionTokens.pressScale] over `pressMs`, in a graphics layer so the layout never
- * changes. Reduced motion keeps it at 1.
+ * M14: springy interactive press squeeze and gentle hover lift on buttons/cards, purely in graphicsLayer so layout
+ * never shifts and with zero white hover glow. Reduced motion keeps scale at 1.
  */
-internal fun Modifier.riffPressFeedback(source:MutableInteractionSource):Modifier=composed {
+internal fun Modifier.riffPressFeedback(source:MutableInteractionSource, hoverLift:Boolean=false):Modifier=composed {
     val motion=LocalMotionPolicy.current
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if(pressed&&!motion.reduced)RiffMotionTokens.pressScale else 1f,
-        GlassMotion.timed(GlassMotion.pressMs,motion),label="surface press")
+    val hovered by source.collectIsHoveredAsState()
+    val target = when {
+        motion.reduced -> 1f
+        pressed -> RiffMotionTokens.pressScale
+        hoverLift && hovered -> RiffMotionTokens.hoverLiftScale
+        else -> 1f
+    }
+    val scale by animateFloatAsState(target, GlassMotion.settle(motion), label="surface press")
     this.graphicsLayer {scaleX=scale;scaleY=scale}
 }
 
@@ -76,7 +83,8 @@ internal fun Modifier.riffClickable(
     focusShape:androidx.compose.ui.graphics.Shape?=null,onClick:()->Unit
 ):Modifier = composed {
     val source=remember{MutableInteractionSource()}
-    sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget).riffPressFeedback(source)
+    val lift = enabled && (hover == HoverKind.Tile || hover == HoverKind.Icon)
+    sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget).riffPressFeedback(source, hoverLift = lift)
         .riffFocusRing(focusShape?:if(hover==HoverKind.Icon)androidx.compose.foundation.shape.CircleShape else androidx.compose.ui.graphics.RectangleShape)
         .pointerHoverIcon(PointerIcon.Hand).riffHover(hover)
         .semantics {if(label!=null)contentDescription=label}

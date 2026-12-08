@@ -133,14 +133,37 @@ internal fun SearchPage(
         }
     }
     ProvidePageGround(PageGroundSpec.DarkGlow)
+    var keepFocus by remember { mutableStateOf(false) }
     val showTypingLanding = state.mode == SearchMode.Catalog && (
         state.query.isBlank() ||
-            (state.updating && state.cards.isEmpty() && state.matches.isEmpty() && state.top == null && !state.suggestions.isEmpty)
+            (state.cards.isEmpty() && state.matches.isEmpty() && state.top == null && state.status == null)
         )
+    LaunchedEffect(showTypingLanding) {
+        if (keepFocus) {
+            withFrameNanos {}
+            runCatching { searchFocus.requestFocus() }
+        }
+    }
     if (showTypingLanding) {
-        SearchLanding(state, dispatch, recents, searchFocus, modifier.fillMaxSize())
+        SearchLanding(
+            state = state,
+            dispatch = dispatch,
+            recents = recents,
+            searchFocus = searchFocus,
+            onFocusState = { keepFocus = it },
+            onKeepFocus = { keepFocus = true },
+            modifier = modifier.fillMaxSize(),
+        )
     } else {
-        SearchStage(state, dispatch, modifier.fillMaxSize(), recents, searchFocus)
+        SearchStage(
+            state = state,
+            dispatch = dispatch,
+            modifier = modifier.fillMaxSize(),
+            recents = recents,
+            searchFocus = searchFocus,
+            onFocusState = { keepFocus = it },
+            onKeepFocus = { keepFocus = true },
+        )
     }
 }
 
@@ -243,6 +266,7 @@ internal fun SearchRedesignField(
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focus)
+                        .riffTypingField()
                         .onFocusChanged { onFocusChanged(it.isFocused) }
                         .onPreviewKeyEvent(onKey)
                         .testTag("search_query_field")
@@ -330,21 +354,22 @@ private fun SearchKindPill(
     shape: RoundedCornerShape,
     onClick: () -> Unit,
 ) {
-    val fill = if (active) RiffColors.white else RiffPageColour.button
     val fg = if (active) RiffColors.ink else RiffColors.white
     Box(
         Modifier
             .height(RiffRedesignSearch.pillHeight)
-            .clip(shape)
-            .background(fill)
             .then(
-                if (!active) {
-                    Modifier.border(
-                        RiffRedesignShell.hairline,
-                        RiffColors.white.copy(alpha = RiffRedesignSearch.pillRimAlpha),
-                        shape,
-                    )
-                } else Modifier,
+                if (active) {
+                    Modifier.clip(shape).background(RiffColors.white, shape)
+                } else {
+                    Modifier
+                        .riffGlass(RiffGlassRole.Chip, shape, tint = RiffPageColour.button)
+                        .border(
+                            RiffRedesignShell.hairline,
+                            RiffColors.white.copy(alpha = RiffRedesignSearch.pillRimAlpha),
+                            shape,
+                        )
+                },
             )
             .riffClickable(focusShape = shape, role = Role.RadioButton, label = label, onClick = onClick)
             .semantics {
@@ -403,6 +428,8 @@ private fun SearchLanding(
     dispatch: HostCommandSink,
     recents: RecentSearchRepository?,
     searchFocus: FocusRequester,
+    onFocusState: (Boolean) -> Unit = {},
+    onKeepFocus: () -> Unit = {},
     modifier: Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -432,6 +459,16 @@ private fun SearchLanding(
     val typingOverlayOpen = state.query.isNotBlank() && !dropdownDismissed && hasSuggestions &&
         (fieldFocused || (state.updating && state.cards.isEmpty() && state.matches.isEmpty() && state.top == null))
     val totalDropRows = suggestionQueries.size + quickResults.size
+    var lastTypingOverlay by remember { mutableStateOf(typingOverlayOpen) }
+    LaunchedEffect(typingOverlayOpen) {
+        if (typingOverlayOpen != lastTypingOverlay) {
+            lastTypingOverlay = typingOverlayOpen
+            if (fieldFocused || state.query.isNotBlank()) {
+                withFrameNanos {}
+                runCatching { searchFocus.requestFocus() }
+            }
+        }
+    }
 
     fun handleSearchKey(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
@@ -518,11 +555,12 @@ private fun SearchLanding(
                     } else {
                         SearchRedesignField(
                             query = state.query,
-                            onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
+                            onQuery = { onKeepFocus(); dispatch(DesktopCommand.SetSearchQuery(it)) },
                             onSubmit = { if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it)) },
                             focus = searchFocus,
                             onFocusChanged = {
                                 fieldFocused = it
+                                onFocusState(it)
                                 if (it) dropdownDismissed = false
                             },
                             onKey = ::handleSearchKey,
@@ -639,7 +677,7 @@ private fun SearchLanding(
             ) {
                 SearchRedesignField(
                     query = state.query,
-                    onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
+                    onQuery = { onKeepFocus(); dispatch(DesktopCommand.SetSearchQuery(it)) },
                     onSubmit = {
                         dropdownDismissed = true
                         if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it))
@@ -648,10 +686,11 @@ private fun SearchLanding(
                     modifier = Modifier.onGloballyPositioned { fieldBounds = it.boundsInWindow() },
                     onFocusChanged = {
                         fieldFocused = it
+                        onFocusState(it)
                         if (it) dropdownDismissed = false
                     },
                     onKey = ::handleSearchKey,
-                    showFakeCaret = !fieldFocused,
+                    showFakeCaret = !fieldFocused && LocalRedesignScrollOffset.current > 0,
                 )
             }
             val anchor = fieldBounds
@@ -1502,6 +1541,8 @@ internal fun SearchStage(
     recents: RecentSearchRepository? = LocalRecentSearches.current,
     searchFocus: FocusRequester = remember { FocusRequester() },
     initialFilter: String = "All",
+    onFocusState: (Boolean) -> Unit = {},
+    onKeepFocus: () -> Unit = {},
 ) {
     if (state.mode == SearchMode.Lyrics) {
         LyricsSearchStage(state, dispatch, modifier, searchFocus)
@@ -1576,9 +1617,10 @@ internal fun SearchStage(
                 Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
                 SearchRedesignField(
                     query = state.query,
-                    onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
+                    onQuery = { onKeepFocus(); dispatch(DesktopCommand.SetSearchQuery(it)) },
                     onSubmit = { if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it)) },
                     focus = searchFocus,
+                    onFocusChanged = onFocusState,
                 )
                 Spacer(Modifier.height(RiffRedesignSearch.pillsMarginTop))
                 SearchRedesignPills(
@@ -2002,37 +2044,61 @@ internal fun SearchTopCard(
         val count = card.facts?.count?.takeIf { it.isNotBlank() && !line.contains(it, ignoreCase = true) }
         if (count != null) "$line \u00b7 $count" else line
     }
+    val isArtistCard = card.kind == CatalogKind.Artist
     Box(
         modifier = modifier
             .height(RiffRedesignSearch.bestHeight)
             .clip(shape)
             .background(cardTone)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        RiffColors.white.copy(alpha = RiffRedesignSearch.bestSheenTopAlpha),
-                        Color.Black.copy(alpha = RiffRedesignSearch.bestSheenBottomAlpha),
-                    ),
-                ),
-            )
             .riffClickable(focusShape = shape, role = Role.Button, label = card.title, onClick = openAction)
-            .testTag(tag)
-            .padding(RiffRedesignSearch.bestPad),
+            .testTag(tag),
     ) {
-        Column(Modifier.fillMaxSize()) {
+        if (isArtistCard) {
+            // Track 13: artist Best Match fills the entire square card with the artist photo + bottom readability scrim.
+            Box(Modifier.matchParentSize().trackArtwork(track, requestPixels = 512))
             Box(
                 Modifier
-                    .size(RiffRedesignSearch.bestCoverSize)
-                    .shadow(RiffRedesignSearch.bestCoverShadow, coverShape)
-                    .clip(coverShape)
-                    .background(RiffPageColour.slot),
-            ) {
-                Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512))
-                if (card.kind == CatalogKind.Live) {
-                    RiffLiveBadge(card.title, Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap))
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            RiffOpacity.transparent to Color.Transparent,
+                            RiffRedesignHome.dialTileFadeMid to Color.Black.copy(alpha = RiffRedesignHome.dialTileFadeMidAlpha),
+                            RiffOpacity.opaque to Color.Black.copy(alpha = RiffRedesignHome.dialTileFadeBottomAlpha),
+                        ),
+                    ),
+            )
+        } else {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                RiffColors.white.copy(alpha = RiffRedesignSearch.bestSheenTopAlpha),
+                                Color.Black.copy(alpha = RiffRedesignSearch.bestSheenBottomAlpha),
+                            ),
+                        ),
+                    ),
+            )
+        }
+        Column(Modifier.fillMaxSize().padding(RiffRedesignSearch.bestPad)) {
+            if (isArtistCard) {
+                Spacer(Modifier.weight(RiffRedesignShell.fullFraction))
+            } else {
+                Box(
+                    Modifier
+                        .size(RiffRedesignSearch.bestCoverSize)
+                        .shadow(RiffRedesignSearch.bestCoverShadow, coverShape)
+                        .clip(coverShape)
+                        .background(RiffPageColour.slot),
+                ) {
+                    Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512))
+                    if (card.kind == CatalogKind.Live) {
+                        RiffLiveBadge(card.title, Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap))
+                    }
                 }
+                Spacer(Modifier.height(RiffRedesignSearch.bestTitleTop))
             }
-            Spacer(Modifier.height(RiffRedesignSearch.bestTitleTop))
             RiffText(
                 text = card.title,
                 style = RiffRedesignSearch.bestTitleStyle,

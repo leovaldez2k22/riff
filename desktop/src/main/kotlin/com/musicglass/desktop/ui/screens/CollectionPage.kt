@@ -1143,6 +1143,7 @@ private fun CollectionSideHeaderControls(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .riffTypingField()
                             .testTag("collection_search_field")
                             .semantics { contentDescription = "Search field" },
                     )

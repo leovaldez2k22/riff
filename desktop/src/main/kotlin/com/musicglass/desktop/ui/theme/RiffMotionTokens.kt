@@ -11,8 +11,17 @@ internal object RiffMotionTokens {
     val enterRise = 18.dp
     /** The white hover wash on rows and tiles, 6 %. */
     const val hoverWash = 0.06f
-    /** A pressed surface's scale. */
-    const val pressScale = 0.985f
+    /** A pressed surface's scale (phone bento squeeze). */
+    const val pressScale = 0.97f
+    /** Subtle interactive lift when hovering clickable controls/cards (no glow wash). */
+    const val hoverLiftScale = 1.018f
+    /** Dynamic route & tab scale transitions. */
+    const val routeEnterScale = 0.985f
+    const val routeExitScale = 1.015f
+    const val deeperEnterScale = 0.96f
+    const val deeperExitScale = 1.03f
+    const val tabEnterScale = 0.982f
+    const val tabExitScale = 0.99f
     /** An icon's resting alpha, lifted to 1 while hovered. */
     const val iconRestAlpha = 0.72f
     /** M23/M25: the full player's panels rise this far. */

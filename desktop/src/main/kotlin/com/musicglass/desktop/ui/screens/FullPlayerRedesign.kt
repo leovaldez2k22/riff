@@ -653,8 +653,7 @@ internal fun FullPlayerRedesignControlsColumn(
                 Modifier
                     .fillMaxWidth()
                     .height(RiffRedesignPlayer.peekHeight)
-                    .clip(peekShape)
-                    .background(Color.Black.copy(alpha = RiffRedesignPlayer.circBgAlpha), peekShape)
+                    .riffGlass(RiffGlassRole.Card, peekShape, tint = Color.Black.copy(alpha = RiffRedesignPlayer.circBgAlpha))
                     .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignPlayer.circRimAlpha), peekShape)
                     .riffClickable(focusShape = peekShape, role = Role.Button, label = "Up next: ${nextInfo.title}", onClick = onQueue)
                     .padding(start = RiffRedesignPlayer.peekStartPad, end = RiffRedesignPlayer.peekEndPad)
@@ -730,8 +729,7 @@ private fun PlayerCircleAction(
     Box(
         modifier
             .size(RiffRedesignPlayer.circSize)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = RiffRedesignPlayer.circBgAlpha), CircleShape)
+            .riffGlass(RiffGlassRole.Control, CircleShape, tint = Color.Black.copy(alpha = RiffRedesignPlayer.circBgAlpha))
             .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignPlayer.circRimAlpha), CircleShape)
             .riffClickable(focusShape = CircleShape, role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
             .semantics { contentDescription = label },
@@ -878,18 +876,11 @@ private fun RedesignPlayerVolumeRow(
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
-            Canvas(Modifier.fillMaxWidth().height(RiffRedesignPlayer.volTrackHeight)) {
-                val r = CornerRadius(RiffRedesignPlayer.volTrackCorner.toPx())
-                drawRoundRect(RiffColors.white.copy(alpha = RiffRedesignPlayer.seekTrackAlpha), cornerRadius = r)
-                if (shown > 0f) {
-                    drawRoundRect(
-                        RiffColors.white.copy(alpha = RiffRedesignPlayer.volFillAlpha),
-                        size = Size(size.width * shown, size.height),
-                        cornerRadius = r,
-                    )
-                }
-            }
-            SeekThumb(holding, shown)
+            LiquidSliderFace(
+                fraction = shown,
+                held = holding,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         RiffIcon(RiffIcons.Volume, tint = tone, modifier = Modifier.size(RiffRedesignPlayer.volIcon))
         if (remote) {
@@ -1021,8 +1012,7 @@ internal fun FullPlayerRedesignMoreOverlay(
                     .width(RiffRedesignPlayer.menuWidth)
                     .onGloballyPositioned { menuHeightPx = it.size.height }
                     .shadow(RiffRedesignPlayer.menuShadow, menuShape)
-                    .clip(menuShape)
-                    .background(RiffRedesignPlayer.menuSurface, menuShape)
+                    .riffGlass(RiffGlassRole.Popup, menuShape, tint = RiffRedesignPlayer.menuSurface, readPage = true)
                     .border(RiffRedesignShell.hairline, RiffRedesignPlayer.menuRim, menuShape)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                     .padding(vertical = RiffRedesignPlayer.menuPadY)
@@ -1141,8 +1131,7 @@ internal fun FullPlayerRedesignMoreOverlay(
                         .offset { IntOffset(subLeftPx.roundToInt(), subTopPx.roundToInt()) }
                         .width(RiffRedesignPlayer.subMenuWidth)
                         .shadow(RiffRedesignPlayer.menuShadow, menuShape)
-                        .clip(menuShape)
-                        .background(RiffRedesignPlayer.menuSurface, menuShape)
+                        .riffGlass(RiffGlassRole.Popup, menuShape, tint = RiffRedesignPlayer.menuSurface, readPage = true)
                         .border(RiffRedesignShell.hairline, RiffRedesignPlayer.menuRim, menuShape)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                         .padding(vertical = RiffRedesignPlayer.menuPadY)

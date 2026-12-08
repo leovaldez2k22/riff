@@ -633,6 +633,7 @@ private fun HistoryToolbar(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         modifier = Modifier
                             .then(if (showCaret) Modifier.width(IntrinsicSize.Min) else Modifier.fillMaxWidth())
+                            .riffTypingField()
                             .testTag("history_search_field")
                             .semantics { contentDescription = "Search your history" },
                     )

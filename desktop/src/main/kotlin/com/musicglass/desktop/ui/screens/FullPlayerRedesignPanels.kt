@@ -155,8 +155,7 @@ internal fun RedesignChipGroup(
     Row(
         modifier
             .height(RiffRedesignPlayer.groupHeight)
-            .clip(shape)
-            .background(Color.Black.copy(alpha = RiffRedesignPlayer.groupBgAlpha), shape)
+            .riffGlass(RiffGlassRole.Pill, shape, tint = Color.Black.copy(alpha = RiffRedesignPlayer.groupBgAlpha))
             .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignPlayer.groupRimAlpha), shape)
             .padding(horizontal = RiffRedesignPlayer.groupPadX),
         verticalAlignment = Alignment.CenterVertically,
@@ -1791,8 +1790,7 @@ internal fun RedesignDeviceSheetCard(
         modifier
             .width(RiffRedesignPlayer.sheetWidth)
             .shadow(RiffRedesignPlayer.sheetShadow, sheetShape)
-            .clip(sheetShape)
-            .background(RiffRedesignPlayer.sheetSurface, sheetShape)
+            .riffGlass(RiffGlassRole.Popup, sheetShape, tint = RiffRedesignPlayer.sheetSurface, readPage = true)
             .border(RiffRedesignShell.hairline, RiffRedesignPlayer.menuRim, sheetShape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
             .padding(RiffRedesignPlayer.sheetPad)
@@ -1923,9 +1921,7 @@ private fun RedesignDeviceSwitchRow(
     checked: Boolean,
     onClick: () -> Unit,
 ) {
-    val accent = LocalAccent.current
     val shape = RoundedCornerShape(RiffRedesignPlayer.sheetRowCorner)
-    val trackShape = RoundedCornerShape(RiffRedesignWifiSync.compactSwitchCorner)
     Row(
         Modifier
             .fillMaxWidth()
@@ -1947,16 +1943,7 @@ private fun RedesignDeviceSwitchRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(RiffRedesignShell.fullFraction),
         )
-        Box(
-            Modifier
-                .size(RiffRedesignWifiSync.compactSwitchWidth, RiffRedesignWifiSync.compactSwitchHeight)
-                .clip(trackShape)
-                .background(if (checked) accent else RiffColors.white.copy(alpha = RiffRedesignWifiSync.switchOffAlpha), trackShape)
-                .padding(RiffRedesignWifiSync.switchInset),
-            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-        ) {
-            Box(Modifier.size(RiffRedesignWifiSync.compactSwitchThumb).clip(CircleShape).background(RiffColors.white, CircleShape))
-        }
+        RiffLiquidSwitch(checked = checked)
     }
 }
 

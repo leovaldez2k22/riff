@@ -483,7 +483,7 @@ fun main(rawArgs: Array<String>) {
                     LocalDesktopWindow provides window,
                     LocalArtworkRepository provides host.artworkRepository,
                     LocalDesktopCatalog provides desktopCatalog,
-                    LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=false,frost=ShownFrost),
+                    LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=hostSnapshot.frostedGlass,frost=hostSnapshot.frostIntensity),
                     LocalAccent provides liveAccent,
                     LocalTopBarTone provides topBarTone,
                     LocalStartupPreview provides {

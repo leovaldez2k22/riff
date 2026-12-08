@@ -125,29 +125,48 @@ class SettingsHomeTest {
                 r.settle()
                 assertTrue(DesktopCommand.SetSettingsSection(tile.section) in r.dispatched, "${tile.label} dispatches SetSettingsSection")
                 assertTrue(r.tagged("settings_section_header:${tile.label}") != null, "${tile.label} section header present")
+                // Single-category isolation: only the selected category header is rendered on the right pane.
+                val other = SettingsTile.entries.first { it != tile }
+                assertTrue(r.tagged("settings_section_header:${other.label}") == null, "other category ${other.label} should not be rendered alongside ${tile.label}")
             }
         }
     }
 
     @Test fun movedSettingsLiveOnPlaybackAndDevicesAndNotOnOldPages() {
-        withPage(height = 2400) { r ->
+        withPage(height = 1800) { r ->
             r.settle()
-            val text = r.scene.renderedText()
-            // Sound controls
-            listOf("Volume booster", "Equalizer", "Normalize volume", "Boost level").forEach {
-                assertTrue(it in text, "Sound control '$it' missing: $text")
+            // Sound controls (default selected category)
+            val soundText = r.scene.renderedText()
+            listOf("Volume booster", "Equalizer", "Normalize volume", "Boost level", "Night mode", "Vocal clarity", "3D sound on headphones").forEach {
+                assertTrue(it in soundText, "Sound control '$it' missing: $soundText")
             }
             // Playback controls
-            listOf("Blend between songs", "Get downloads ready while idle", "Pause when muted", "Skip silence at the end of songs", "Skip all silence").forEach {
-                assertTrue(it in text, "Playback control '$it' missing: $text")
+            r.click(r.tagged("settings_tile:Playback") ?: error("Playback tile"))
+            r.settle()
+            val playbackText = r.scene.renderedText()
+            listOf("Blend between songs", "Get downloads ready while idle", "Pause when muted", "Skip silence at the end of songs", "Skip all silence", "Playback speed", "Sleep timer").forEach {
+                assertTrue(it in playbackText, "Playback control '$it' missing: $playbackText")
             }
             // Devices controls
+            r.click(r.tagged("settings_tile:Devices") ?: error("Devices tile"))
+            r.settle()
+            val devicesText = r.scene.renderedText()
             listOf("Wi-Fi sync", "Bluetooth resume").forEach {
-                assertTrue(it in text, "Devices control '$it' missing: $text")
+                assertTrue(it in devicesText, "Devices control '$it' missing: $devicesText")
             }
-            // Look & feel + Downloads & data + About controls
-            listOf("Glass intensity", "Frosted glass", "Calm transitions", "Reduce motion", "High-contrast controls", "Data saver", "Import & export backup", "Diagnostics").forEach {
-                assertTrue(it in text, "Settings control '$it' missing: $text")
+            // Look & feel controls (including Background picker + Accent + Glass)
+            r.click(r.tagged("settings_tile:Look & feel") ?: error("Look & feel tile"))
+            r.settle()
+            val lookText = r.scene.renderedText()
+            listOf("Background", "Glass quality", "Glass intensity", "Frosted glass", "Accent", "App icon", "Calm transitions", "Reduce motion", "High-contrast controls").forEach {
+                assertTrue(it in lookText, "Look & feel control '$it' missing: $lookText")
+            }
+            // About controls
+            r.click(r.tagged("settings_tile:About") ?: error("About tile"))
+            r.settle()
+            val aboutText = r.scene.renderedText()
+            listOf("Close to tray", "Always on top", "Global shortcuts", "Keyboard shortcuts", "Diagnostics").forEach {
+                assertTrue(it in aboutText, "About control '$it' missing: $aboutText")
             }
         }
     }
@@ -157,6 +176,7 @@ class SettingsHomeTest {
             "silence" to "Skip silence at the end of songs",
             "wi-fi" to "Wi-Fi sync",
             "glass" to "Glass intensity",
+            "background" to "Background",
         )
         for ((query, expectedMatch) in cases) {
             withPage { r ->
@@ -199,17 +219,29 @@ class SettingsHomeTest {
         assertTrue(r.tagged("settings_section_header:Library & privacy") != null, "Library & privacy section header shown")
     }
 
-    @Test fun lyricsAndDownloadsOpenTheirOwnSettingsRatherThanTheOldUnrelatedSections() = withPage(height = 2400) { r ->
+    @Test fun lyricsAndDownloadsOpenTheirOwnSettingsRatherThanTheOldUnrelatedSections() = withPage(height = 1800) { r ->
         r.settle()
-        val text = r.scene.renderedText()
-        assertTrue("Lyrics translation" in text && "Blur other lyric lines" in text, "Lyrics settings present: $text")
-        assertTrue("Data saver" in text && "Import & export backup" in text, "Downloads settings present: $text")
+        r.click(r.tagged("settings_tile:Lyrics") ?: error("Lyrics tile"))
+        r.settle()
+        val lyricsText = r.scene.renderedText()
+        assertTrue("Lyrics translation" in lyricsText && "Blur other lyric lines" in lyricsText, "Lyrics settings present: $lyricsText")
+        r.click(r.tagged("settings_tile:Downloads & data") ?: error("Downloads tile"))
+        r.settle()
+        val dlText = r.scene.renderedText()
+        assertTrue("Data saver" in dlText && "Video quality" in dlText && "Import & export backup" in dlText, "Downloads settings present: $dlText")
     }
 
     @Test fun theLookAndFeelSectionKeepsItsOrder() = withPage(height = 2400) { r ->
         r.settle()
+        r.click(r.tagged("settings_tile:Look & feel") ?: error("Look & feel tile"))
+        r.settle()
+        val bg = r.text("Background") ?: error("Background")
         val glass = r.text("Glass intensity") ?: error("Glass intensity")
         val reduce = r.text("Reduce motion") ?: error("Reduce motion")
-        assertTrue(glass.boundsInRoot.top < reduce.boundsInRoot.top, "Glass intensity sits above Reduce motion")
+        assertTrue(bg.boundsInRoot.top < glass.boundsInRoot.top && glass.boundsInRoot.top < reduce.boundsInRoot.top,
+            "Background sits above Glass intensity which sits above Reduce motion")
+        r.click(r.tagged("settings_shell_background_2") ?: error("Gradient background segment"))
+        r.settle()
+        assertTrue(r.dispatched.any { it is DesktopCommand.SetShellBackground }, "Gradient segment dispatches SetShellBackground")
     }
 }

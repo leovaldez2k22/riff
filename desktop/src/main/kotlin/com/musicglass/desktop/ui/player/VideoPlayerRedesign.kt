@@ -1020,8 +1020,7 @@ private fun VideoActionPill(
     Row(
         Modifier
             .height(RiffRedesignVideo.actHeight)
-            .clip(shape)
-            .background(RiffColors.white.copy(alpha = RiffRedesignVideo.actBgAlpha), shape)
+            .riffGlass(RiffGlassRole.Pill, shape, tint = RiffColors.white.copy(alpha = RiffRedesignVideo.actBgAlpha))
             .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignVideo.actRimAlpha), shape)
             .riffClickable(focusShape = shape, role = Role.Button, label = label, onClick = onClick)
             .padding(start = RiffRedesignVideo.actPadStart, end = RiffRedesignVideo.actPadEnd),
@@ -1038,8 +1037,7 @@ private fun VideoActionCircle(icon: ImageVector, label: String, onClick: () -> U
     Box(
         Modifier
             .size(RiffRedesignVideo.actHeight)
-            .clip(CircleShape)
-            .background(RiffColors.white.copy(alpha = RiffRedesignVideo.actBgAlpha), CircleShape)
+            .riffGlass(RiffGlassRole.Control, CircleShape, tint = RiffColors.white.copy(alpha = RiffRedesignVideo.actBgAlpha))
             .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignVideo.actRimAlpha), CircleShape)
             .riffClickable(focusShape = CircleShape, role = Role.Button, label = label, onClick = onClick)
             .semantics { contentDescription = label },
@@ -1064,8 +1062,7 @@ private fun VideoSidePanel(
     val shape = RoundedCornerShape(RiffRedesignVideo.watchSideCorner)
     Column(
         modifier
-            .clip(shape)
-            .background(RiffColors.white.copy(alpha = RiffRedesignVideo.sideBgAlpha), shape)
+            .riffGlass(RiffGlassRole.Card, shape, tint = RiffColors.white.copy(alpha = RiffRedesignVideo.sideBgAlpha))
             .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignVideo.sideRimAlpha), shape)
             .padding(RiffRedesignVideo.watchSidePad)
             .testTag("video_side_panel"),
@@ -1315,8 +1312,7 @@ private fun VideoSettingsSheetOverlay(
             Modifier
                 .width(RiffRedesignVideo.sheetWidth)
                 .shadow(RiffRedesignVideo.sheetShadow, shape)
-                .clip(shape)
-                .background(RiffRedesignVideo.sheetSurface, shape)
+                .riffGlass(RiffGlassRole.Popup, shape, tint = RiffRedesignVideo.sheetSurface, readPage = true)
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignVideo.sheetRimAlpha), shape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                 .padding(
