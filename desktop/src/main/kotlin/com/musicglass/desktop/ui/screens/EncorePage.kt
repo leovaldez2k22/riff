@@ -636,8 +636,8 @@ private fun SourceBars(sources: Map<String, Int>) {
 
 /** Encore's own settings: the weekly goal, and where the optional genre lookup has got to. */
 @Composable
-private fun EncoreSettingsSheet(goalHours: Int, onGoalHours: (Int) -> Unit, genresOn: Boolean, genreProgress: String?,
-    onDismiss: () -> Unit) {
+internal fun EncoreSettingsSheet(goalHours: Int, onGoalHours: (Int) -> Unit, genresOn: Boolean, genreProgress: String?,
+    onExportCsv: (() -> Unit)? = null, onDismiss: () -> Unit) {
     RiffGlassPopup(expanded = true, onDismissRequest = onDismiss, anchor = null, veil = true,
         width = Riff050.EncorePage.settingsWidth, paneTitle = "Encore settings", clearPlayerBar = false) {
         Column(Modifier.fillMaxWidth().padding(horizontal = RiffDialog.pad, vertical = RiffSpace.block)
@@ -650,7 +650,12 @@ private fun EncoreSettingsSheet(goalHours: Int, onGoalHours: (Int) -> Unit, genr
             RiffText(if (genresOn) (genreProgress ?: "Genres will be checked in the background.")
                 else "Genres are off. Turn on Find genres in Settings → Privacy & data.",
                 style = RiffText.subtitle, color = RiffColors.muted, maxLines = 3)
-            RiffButton("Done", onDismiss)
+            Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                if (onExportCsv != null) {
+                    RiffButton("Save CSV", onExportCsv, emphasis = ButtonEmphasis.Secondary)
+                }
+                RiffButton("Done", onDismiss)
+            }
         }
     }
 }

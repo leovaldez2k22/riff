@@ -13,7 +13,14 @@ import kotlinx.coroutines.withContext
  * Encore's own setting and lives with this page's visit; the genre lookup's progress is the owner's Privacy setting
  * reported back, never changed from here.
  */
-@Composable internal fun EncoreStage(state:EncoreScreenState,source:EncoreDataSource,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+@Composable internal fun EncoreStage(
+    state: EncoreScreenState,
+    source: EncoreDataSource,
+    dispatch: HostCommandSink,
+    modifier: Modifier = Modifier,
+    onOpenCloseup: ((EncoreCloseupRequest?) -> Unit)? = null,
+    externalCloseupOpen: Boolean = false,
+) {
     val today=LocalDate.now()
     val first=EncorePeriod.firstDayOfWeek()
     var range by remember { mutableStateOf(EncoreRange.Week) }
@@ -42,27 +49,53 @@ import kotlinx.coroutines.withContext
     }
     if(error!=null)RiffText(error!!,color=RiffColors.muted,modifier=modifier)
     val prior=period.previous()?.takeIf{historyStart?.let{start->it.end.isAfter(start)}==true}
-    EncorePage(summary=summary,range=range,onRange={range=it;anchor=today},
-        periodLabel=encorePeriodWords(period,today),
-        onPrevious=prior?.let{{anchor=it.start;range=it.range}},
-        onNext=period.next(today)?.let{next->{anchor=next.start;range=next.range}},
-        onExportCsv={
-            val value=summary
-            if(value!=null)javax.swing.SwingUtilities.invokeLater{
-                chooseDesktopSaveFile(window,"Save Encore CSV","riff-encore-${value.period.start}.csv")?.let{file->
-                    scope.launch{try{withContext(Dispatchers.IO){DesktopEncoreExport.write(file,value,"csv",false)}}catch(_:Exception){}}
+    val openItem: (EncoreItem) -> Unit = { item ->
+        when (item.kind) {
+            EncoreKind.SONG -> scope.launch { source.encoreTrack(item.key)?.let { dispatch(DesktopCommand.PlayTrack(it)) } }
+            EncoreKind.ARTIST -> dispatch(
+                if (item.key.startsWith("id:")) DesktopCommand.BrowseProvider(item.key.removePrefix("id:"))
+                else DesktopCommand.OpenArtistDetail("artist:${item.title}"),
+            )
+            EncoreKind.ALBUM -> dispatch(DesktopCommand.OpenAlbumDetail("album:${item.title}:${item.subtitle}"))
+            else -> Unit
+        }
+    }
+    EncoreRedesignPage(
+        summary = summary,
+        range = range,
+        onRange = { range = it; anchor = today },
+        periodLabel = encorePeriodWords(period, today),
+        onPrevious = prior?.let { { anchor = it.start; range = it.range } },
+        onNext = period.next(today)?.let { next -> { anchor = next.start; range = next.range } },
+        onExportCsv = {
+            val value = summary
+            if (value != null) javax.swing.SwingUtilities.invokeLater {
+                chooseDesktopSaveFile(window, "Save Encore CSV", "riff-encore-${value.period.start}.csv")?.let { file ->
+                    scope.launch { try { withContext(Dispatchers.IO) { DesktopEncoreExport.write(file, value, "csv", false) } } catch (_: Exception) {} }
                 }
             }
-        },modifier=modifier,
-        onOpenHome={dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home))},
-        // A song plays; an artist or album opens.
-        onOpenItem={item->when(item.kind){
-            EncoreKind.SONG->scope.launch{source.encoreTrack(item.key)?.let{dispatch(DesktopCommand.PlayTrack(it))}}
-            EncoreKind.ARTIST->dispatch(if(item.key.startsWith("id:"))DesktopCommand.BrowseProvider(item.key.removePrefix("id:"))
-                else DesktopCommand.OpenArtistDetail("artist:${item.title}"))
-            EncoreKind.ALBUM->dispatch(DesktopCommand.OpenAlbumDetail("album:${item.title}:${item.subtitle}"))
-            else->Unit
-        }},
-        goalHours=goalHours,onGoalHours={goalHours=it},
-        genresOn=state.historyPrivacy.genreLookup,genreProgress=genreProgress)
+        },
+        onOpenHome = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home)) },
+        onOpenItem = openItem,
+        onOpenHistory = { dispatch(DesktopCommand.OpenHistory()) },
+        onPlayTopSongs = { items ->
+            scope.launch {
+                val tracks = items.mapNotNull { source.encoreTrack(it.key) }
+                if (tracks.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(tracks))
+            }
+        },
+        onSaveTopPlaylist = { items ->
+            scope.launch {
+                val tracks = items.mapNotNull { source.encoreTrack(it.key) }
+                if (tracks.isNotEmpty()) dispatch(DesktopCommand.CreatePlaylistFromTracks("Encore top ${tracks.size}", tracks))
+            }
+        },
+        goalHours = goalHours,
+        onGoalHours = { goalHours = it },
+        genresOn = state.historyPrivacy.genreLookup,
+        genreProgress = genreProgress,
+        modifier = modifier,
+        onOpenCloseup = onOpenCloseup,
+        externalCloseupOpen = externalCloseupOpen,
+    )
 }

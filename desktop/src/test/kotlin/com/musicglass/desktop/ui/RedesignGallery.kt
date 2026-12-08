@@ -105,6 +105,7 @@ internal object RedesignGallery {
                 playerOverride: FullPlayerGalleryOverride? = null,
                 settingsOverride: SettingsGalleryOverride? = null,
                 wifiSyncOverride: WifiSyncGalleryOverride? = null,
+                encoreOverride: EncoreGalleryOverride? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -125,6 +126,7 @@ internal object RedesignGallery {
                             LocalFullPlayerGalleryOverride provides playerOverride,
                             LocalSettingsGalleryOverride provides settingsOverride,
                             LocalWifiSyncGalleryOverride provides wifiSyncOverride,
+                            LocalEncoreGalleryOverride provides encoreOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -166,6 +168,7 @@ internal object RedesignGallery {
                                     LocalFullPlayerGalleryOverride provides playerOverride,
                                     LocalSettingsGalleryOverride provides settingsOverride,
                                     LocalWifiSyncGalleryOverride provides wifiSyncOverride,
+                                    LocalEncoreGalleryOverride provides encoreOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -484,6 +487,20 @@ internal object RedesignGallery {
             renderState("19-wifi-sync-pair", wsPairSnap, includeResponsive = false, wifiSyncOverride = wsPairOverride)
             renderState("19-wifi-sync-sheet", wsSheetSnap, includeResponsive = false, wifiSyncOverride = wsSheetOverride)
             renderState("19-wifi-sync-remote", wsRemoteSnap, positionMs = 93_000L, includeResponsive = false, wifiSyncOverride = wsRemoteOverride)
+
+            // Track 10 (T10.1): Encore (`12-encore-top`, `close`, `middle`, `facts`, `list`, `end`).
+            val (encTopSnap, encTopOverride) = RedesignFixtures.encoreFixture(host, EncoreGalleryBand.Top)
+            val (encCloseSnap, encCloseOverride) = RedesignFixtures.encoreFixture(host, EncoreGalleryBand.Top, closeOpen = true)
+            val (encMidSnap, encMidOverride) = RedesignFixtures.encoreFixture(host, EncoreGalleryBand.Middle)
+            val (encFactsSnap, encFactsOverride) = RedesignFixtures.encoreFixture(host, EncoreGalleryBand.Facts)
+            val (encListSnap, encListOverride) = RedesignFixtures.encoreFixture(host, EncoreGalleryBand.List)
+            val (encEndSnap, encEndOverride) = RedesignFixtures.encoreFixture(host, EncoreGalleryBand.End)
+            renderState("12-encore-top", encTopSnap, encoreOverride = encTopOverride)
+            renderState("12-encore-close", encCloseSnap, includeResponsive = false, encoreOverride = encCloseOverride)
+            renderState("12-encore-middle", encMidSnap, includeResponsive = false, encoreOverride = encMidOverride)
+            renderState("12-encore-facts", encFactsSnap, includeResponsive = false, encoreOverride = encFactsOverride)
+            renderState("12-encore-list", encListSnap, includeResponsive = false, encoreOverride = encListOverride)
+            renderState("12-encore-end", encEndSnap, includeResponsive = false, encoreOverride = encEndOverride)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

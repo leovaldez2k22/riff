@@ -2600,4 +2600,182 @@ internal object RedesignFixtures {
         )
         return snap to override
     }
+
+    /**
+     * Track 10 (T10.1): Encore fixtures (`12-encore-top`, `close`, `middle`, `facts`, `list`, `end`).
+     */
+    fun encoreFixture(
+        host: DesktopHost,
+        band: EncoreGalleryBand = EncoreGalleryBand.Top,
+        closeOpen: Boolean = false,
+    ): Pair<HostSnapshot, EncoreGalleryOverride> {
+        val base = homeSnapshot(host)
+        val artRepo = host.artworkRepository
+        fun key(seed: Int): String = cover(artRepo, seed).second?.key.orEmpty()
+        val barArt = cover(artRepo, 20)
+        val barTrack = SongItem(
+            id = "yt:glass-harbour-encore",
+            title = "Glass Harbour",
+            artist = "Nova Ferreira",
+            album = "Coastline",
+            durationMs = 228_000L,
+            dominantColor = RiffColors.raised,
+            deckMesh = EmptyDesktopTrack.deckMesh,
+            lyrics = emptyList(),
+            scope = "guest",
+            artworkKey = barArt.second?.key,
+            available = true,
+            artworkUrl = barArt.first,
+        )
+
+        val coreAlbums = listOf(
+            Triple("Coastline", "Nova Ferreira", Triple("3 h 12 m", 62, 20)),
+            Triple("Fever Garden", "Rue Akari", Triple("1 h 48 m", 31, 300)),
+            Triple("Soft Machines", "Dax Okoro", Triple("1 h 21 m", 22, 301)),
+            Triple("Lantern Season", "Mina Sol", Triple("58 m", 17, 210)),
+            Triple("Second Sun", "Teo Varga", Triple("44 m", 12, 302)),
+            Triple("Low Lights", "Nova Ferreira", Triple("39 m", 11, 303)),
+            Triple("Run the Static", "Kito Mae", Triple("31 m", 9, 304)),
+            Triple("Paper Lanterns", "Ines Arca", Triple("26 m", 8, 305)),
+            Triple("Undertow", "Low Orbit", Triple("22 m", 6, 306)),
+        )
+        var seed = 7L
+        fun rnd(): Double {
+            seed = (seed * 16807L) % 2147483647L
+            return seed.toDouble() / 2147483647.0
+        }
+        val heapItems = buildList {
+            coreAlbums.forEach { (title, artist, meta) ->
+                val (dur, plays, artSeed) = meta
+                val sz = kotlin.math.round(110.0 + kotlin.math.sqrt(plays.toDouble() / 62.0) * 170.0).toInt()
+                add(EncoreGalleryHeapItem(title, artist, dur, plays, key(artSeed), sz))
+            }
+            for (i in 0 until 26) {
+                val sz = kotlin.math.round(64.0 + rnd() * 64.0).toInt()
+                add(EncoreGalleryHeapItem("Album ${i + 10}", "Artist", "12 m", 4, key(320 + i), sz))
+            }
+        }
+        val topItems = coreAlbums.map { (title, artist, meta) ->
+            EncoreGalleryHeapItem(title, artist, meta.first, meta.second, key(meta.third), 120)
+        }
+        val weekDays = listOf(
+            EncoreGalleryDay("Monday", "Mon", "1 h 04 m", 0.34f, key(301)),
+            EncoreGalleryDay("Tuesday", "Tue", "2 h 10 m", 0.70f, key(302)),
+            EncoreGalleryDay("Wednesday", "Wed", "48 m", 0.26f, key(303)),
+            EncoreGalleryDay("Thursday", "Thu", "2 h 48 m", 1.00f, key(20), selected = true),
+            EncoreGalleryDay("Friday", "Fri", "1 h 36 m", 0.54f, key(300)),
+            EncoreGalleryDay("Saturday", "Sat", "2 h 22 m", 0.82f, key(305)),
+            EncoreGalleryDay("Sunday", "Sun", "54 m", 0.30f, key(306)),
+        )
+        val facts = listOf(
+            EncoreGalleryFact(
+                kind = "repeat",
+                prefix = "You played ",
+                highlight = "Glass Harbour",
+                suffix = " 9 times on Tuesday.",
+                small = "More than the rest of the week together",
+                artworkKeys = listOf(key(20)),
+            ),
+            EncoreGalleryFact(
+                kind = "night",
+                prefix = "You were still up, with ",
+                highlight = "Paper Gulls",
+                suffix = ".",
+                small = "3:12 am, Saturday",
+                artworkKeys = listOf(key(306)),
+            ),
+            EncoreGalleryFact(
+                kind = "session",
+                prefix = "27 songs without a break on Sunday.",
+                highlight = "",
+                suffix = "",
+                small = "It began with Tidewater and ended with Coastline",
+                artworkKeys = listOf(20, 300, 301, 303, 302, 304, 305, 20, 306, 300, 20).map(::key),
+            ),
+        )
+        val calMins = mapOf(1 to 130, 2 to 48, 3 to 168, 4 to 96, 5 to 142, 6 to 54, 7 to 22)
+        val calArts = mapOf(1 to key(301), 2 to key(300), 3 to key(20), 4 to key(302), 5 to key(20), 6 to key(305), 7 to key(303))
+        val memories = listOf(
+            EncoreGalleryMemory("Winter Signal", "Nova Ferreira", key(310), grey = true),
+            EncoreGalleryMemory("Copper Rain", "Rue Akari", key(311), grey = true),
+            EncoreGalleryMemory("Ivory Hours", "Lune Park", key(312), grey = false),
+            EncoreGalleryMemory("Moth & Mooring", "Isla Varga", key(313), grey = true),
+            EncoreGalleryMemory("Glow Worms", "Mina Sol", key(314), grey = true),
+        )
+        val coins = listOf(
+            EncoreGalleryCoin("100", "hours", "gold", "reached 2 December"),
+            EncoreGalleryCoin("1,000", "plays", "silver", "reached 18 November"),
+            EncoreGalleryCoin("50", "artists", "copper", "reached 30 October"),
+        )
+        val fanArts = listOf(304, 305, 306, 300, 20, 301, 302, 303, 210).map(::key)
+        val closeup = if (closeOpen) {
+            EncoreGalleryCloseup(
+                title = "Coastline",
+                byLine = "Nova Ferreira \u00b7 number 1 this week",
+                artworkKey = key(20),
+                listened = "3 h 12 m",
+                plays = "62",
+                songsValue = "11",
+                songsLabel = "of 11 songs",
+                firstDay = "Tue",
+            )
+        } else null
+
+        val override = EncoreGalleryOverride(
+            focusBand = band,
+            toneColor = RiffRedesignEncore.defaultTone,
+            periodLabel = "Last week \u00b7 30 Nov \u2013 6 Dec",
+            listenedHours = 11,
+            listenedMinutes = 42,
+            songsCount = 38,
+            albumsCount = 13,
+            artistsCount = 21,
+            playsCount = 212,
+            changeHighlight = "2 h 05 m more",
+            changeTail = "than the week before",
+            goalProgress = 0.78f,
+            goalWords = "11 h 42 m of your 15-hour goal",
+            ringArtworkKey = key(20),
+            heapItems = heapItems,
+            closeup = closeup,
+            biggestDayHeading = "Thursday was your biggest day",
+            biggestDaySub = "2 h 48 m, nearly a quarter of the week",
+            weekDays = weekDays,
+            hourHeading = "Your hour is 11 pm",
+            hourSub = "Most of what you played between 11 and midnight was Coastline",
+            hourValues = listOf(6, 3, 1, 0, 0, 0, 0, 2, 8, 10, 6, 4, 7, 9, 6, 5, 8, 12, 14, 16, 20, 26, 30, 34),
+            peakHour = 23,
+            clockArtworkKey = key(20),
+            facts = facts,
+            topItems = topItems,
+            topTotalCount = 13,
+            newBadgeIndex = 1,
+            calendarMonthName = "December",
+            calendarLeadEmpties = 1,
+            calendarDaysCount = 31,
+            calendarDayMinutes = calMins,
+            calendarDayArt = calArts,
+            calendarSelectedDay = 3,
+            memoriesSubtitle = "Played often in October, not once since",
+            memories = memories,
+            coinsHeading = "3 coins so far",
+            coins = coins,
+            nextCoinSub = "14 days in a row with at least ten minutes of music",
+            nextCoinValue = "14",
+            nextCoinUnit = "days in a row",
+            nextCoinFill = 0.62f,
+            nextCoinCopy = "9 days so far.\nFive more and it is struck.",
+            fanArtworkKeys = fanArts,
+        )
+        val navKey = "nav-encore-${band.name}-$closeOpen"
+        val snap = base.copy(
+            currentRoute = WorkspaceRoute.Encore,
+            navigationEntry = NavEntry(WorkspaceRoute.Encore, RouteArgs(origin = RailSection.Library), navKey),
+            navigationKeys = setOf(navKey),
+            currentTrack = barTrack,
+            playWhenReady = true,
+            isPlaying = true,
+        )
+        return snap to override
+    }
 }
