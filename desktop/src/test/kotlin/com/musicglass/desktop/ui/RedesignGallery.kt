@@ -101,6 +101,7 @@ internal object RedesignGallery {
                 browseOverride: BrowseScreenState? = null,
                 artistOverride: ArtistGalleryOverride? = null,
                 podcastOverride: PodcastGalleryOverride? = null,
+                radioOverride: RadioGalleryOverride? = null,
                 onInteract: ((ImageComposeScene) -> Unit)? = null,
             ) {
                 if (!include(name)) return
@@ -117,6 +118,7 @@ internal object RedesignGallery {
                             LocalBrowseGalleryOverride provides browseOverride,
                             LocalArtistGalleryOverride provides artistOverride,
                             LocalPodcastGalleryOverride provides podcastOverride,
+                            LocalRadioGalleryOverride provides radioOverride,
                         ) {
                             if (catalog != null) {
                                 OffscreenGallery.Shell(
@@ -154,6 +156,7 @@ internal object RedesignGallery {
                                     LocalBrowseGalleryOverride provides browseOverride,
                                     LocalArtistGalleryOverride provides artistOverride,
                                     LocalPodcastGalleryOverride provides podcastOverride,
+                                    LocalRadioGalleryOverride provides radioOverride,
                                 ) {
                                     if (catalog != null) {
                                         OffscreenGallery.Shell(
@@ -423,6 +426,13 @@ internal object RedesignGallery {
             renderState("03-podcasts-top", podSnap, podcastOverride = podOverride)
             renderState("03-podcasts-scroll", podSnap, scrollOffsetPx = 860, includeResponsive = false, podcastOverride = podOverride)
             renderState("03-podcasts-show", podShowSnap, podcastOverride = podShowOverride)
+
+            // Track 7 (T7.2): Radio (`04-radio-building`, `04-radio-scroll`, `04-radio-room`).
+            val (radSnap, radOverride) = RedesignFixtures.radioBuildingFixture(host)
+            val (radRoomSnap, radRoomOverride) = RedesignFixtures.radioRoomFixture(host)
+            renderState("04-radio-building", radSnap, radioOverride = radOverride)
+            renderState("04-radio-scroll", radSnap, scrollOffsetPx = 640, includeResponsive = false, radioOverride = radOverride)
+            renderState("04-radio-room", radRoomSnap, radioOverride = radRoomOverride)
         } finally {
             runCatching { recentsStore.close() }
             runCatching { recentsDir.deleteRecursively() }

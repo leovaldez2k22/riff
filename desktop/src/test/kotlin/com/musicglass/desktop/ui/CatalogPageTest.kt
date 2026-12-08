@@ -153,7 +153,7 @@ class CatalogPageTest {
     }
 
     @Test fun radioOpensOnTheFirstLiveStation() = withOffscreenUi { ui ->
-        val scene = ImageComposeScene(1200, 900, Density(1f), ui) {
+        val scene = ImageComposeScene(1400, 1400, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
                     LocalArtworkRepository provides null) {
@@ -165,10 +165,26 @@ class CatalogPageTest {
         try {
             val rig = Rig(scene, mutableListOf())
             rig.settle()
-            assertTrue(rig.tagged("on_air") != null, "the On air card: ${scene.renderedText()}")
-            assertTrue(rig.text("On air · Live").isNotEmpty(), "its line")
-            assertTrue(rig.tagged("tile:Lofi Girl") == null, "the station is not repeated in its shelf")
-            assertTrue(rig.tagged("tile:Jazz") != null, "the other station stays")
+            assertTrue(rig.tagged("radio_building") != null, "the Radio building: ${scene.renderedText()}")
+            assertTrue(rig.tagged("radio_window_hero") != null, "the featured 2x2 live window: ${scene.renderedText()}")
+            assertEquals(
+                1,
+                rig.nodes().count {
+                    it.config.getOrNull(SemanticsProperties.TestTag) == "radio_window_hero" &&
+                        it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Lofi Girl")
+                },
+                "the first station appears once in its hero window",
+            )
+            assertEquals(
+                0,
+                rig.nodes().count {
+                    it.config.getOrNull(SemanticsProperties.TestTag) == "radio_window" &&
+                        it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Lofi Girl")
+                },
+                "the first station is not repeated as a smaller window",
+            )
+            assertTrue(rig.text("Jazz").isNotEmpty(), "the other live station stays on air")
+            assertTrue(rig.text("A video").isEmpty(), "non-live videos stay off the Radio building")
         } finally { scene.close() }
     }
 }
