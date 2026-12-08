@@ -8,7 +8,7 @@ import kotlin.test.*
 class AllSilenceSettingsTest {
     @Test fun actualPlaybackControlStartsOffAndDispatchesItsDurablePreference() =
         checkPlaybackSilenceSetting(
-            "All silence",
+            "Skip all silence",
             DesktopCommand.SetSkipAllSilence(true),
             File("../artifacts/desktop/r2-29-silence/settings-on.png"),
         ) { state, command -> state.copy(skipAllSilence = assertIs<DesktopCommand.SetSkipAllSilence>(command).enabled) }

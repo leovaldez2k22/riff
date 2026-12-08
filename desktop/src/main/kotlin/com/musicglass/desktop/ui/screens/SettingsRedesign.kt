@@ -62,6 +62,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -1258,6 +1260,7 @@ private fun SettingsQuickButton(
             .semantics {
                 contentDescription = label
                 stateDescription = if (on) "On" else "Off"
+                toggleableState = ToggleableState(on)
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(RiffRedesignSettings.quickGap, Alignment.CenterVertically),
@@ -1328,6 +1331,7 @@ private fun SettingsSwitchPill(
                 role = Role.Switch
                 contentDescription = label
                 stateDescription = if (checked) "On" else "Off"
+                toggleableState = ToggleableState(checked)
             }
             .padding(RiffRedesignSettings.switchInset),
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
@@ -1357,7 +1361,9 @@ private fun SettingsToggleTile(
         padX = RiffRedesignSettings.tileTogglePadX,
         padY = RiffRedesignSettings.tileTogglePadY,
         verticalArrangement = Arrangement.Center,
-        modifier = modifier.heightIn(min = RiffRedesignSettings.tileToggleMinHeight),
+        modifier = modifier
+            .heightIn(min = RiffRedesignSettings.tileToggleMinHeight)
+            .semantics { toggleableState = ToggleableState(checked) },
         semanticLabel = title,
         onClick = { onCheckedChange(!checked) },
     ) {
