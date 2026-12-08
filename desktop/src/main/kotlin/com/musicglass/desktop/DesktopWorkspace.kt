@@ -605,13 +605,6 @@ internal val FULL_WIDTH_ROUTES = setOf(WorkspaceRoute.Home, WorkspaceRoute.Searc
     WorkspaceRoute.Charts, WorkspaceRoute.ThisPc, WorkspaceRoute.History, WorkspaceRoute.Browse,
     WorkspaceRoute.SeeAll, WorkspaceRoute.WifiSync, WorkspaceRoute.VideoPlayer)
 
-@Composable
-private fun RedesignRoutePlaceholder(title: String, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(top = RiffRedesignShell.topRowMarginTop)) {
-        RiffText(title, style = RiffRedesignShell.pageTitleStyle, tracked = false, isPageTitle = true)
-    }
-}
-
 /** Deeper framed routes that display the fixed floating BackButton at (38, 34). */
 internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.Charts,

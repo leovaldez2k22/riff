@@ -61,8 +61,8 @@ Rendered `00-kit.png` and `01-home-top` (`1920×1080`, `@1280`, `@800`) and insp
 | T9.1 | Settings (`09-settings-*`) | Done | `6bab3f68` | 2026-12-08 |
 | T9.2 | Wi-Fi sync page & remote player bar (`19-wifi-sync-*`) | Done | `1db81a4f` | 2026-12-08 |
 | T10.1 | Encore (`12-encore-*`) | Done | `f075fbc3` | 2026-12-08 |
-| T11.1 | Video player (`16-video-*`) | Done | — | 2026-12-08 |
-| T12.1 | Clean-up unused code & shrink lint budgets | Not started | — | — |
+| T11.1 | Video player (`16-video-*`) | Done | `ebfcde56` | 2026-12-08 |
+| T12.1 | Clean-up unused code & shrink lint budgets | Done | — | 2026-12-08 |
 | T12.2 | Full redesign-v2 gallery & comparison close-out | Not started | — | — |
 | T12.3 | Verification lanes (`--lane desktop`, `--lane pr`) | Not started | — | — |
 | T12.4 | Hand-over summary | Not started | — | — |
