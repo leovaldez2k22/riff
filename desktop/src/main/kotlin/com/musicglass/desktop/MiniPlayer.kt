@@ -2,6 +2,7 @@
 package com.musicglass.desktop
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -209,7 +210,11 @@ private fun MiniCompact(
                         event.changes.forEach { it.consume() }
                     }
                 }) {
-                Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
+                Crossfade(targetState = currentTrack.artworkKey ?: currentTrack.id,
+                    animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion), label = "mini artwork") { slot ->
+                    val track = remember(slot) { currentTrack }
+                    Box(Modifier.fillMaxSize().trackArtwork(track, 512))
+                }
                 Box(Modifier.matchParentSize().drawBehind {
                     drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent, tone.value), startX = 0f))
                 })
@@ -222,12 +227,12 @@ private fun MiniCompact(
             }
             Spacer(Modifier.width(RiffMini.pad))
             Column(Modifier.weight(1f)) {
-                AnimatedContent(targetState = currentTrack.id to currentTrack.artworkKey,
+                AnimatedContent(targetState = currentTrack, contentKey = { it.id to it.artworkKey },
                     transitionSpec = {
                         fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
-                    }, label = "mini title") { _ ->
-                    RiffText(currentTrack.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
+                    }, label = "mini title") { track ->
+                    RiffText(track.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
                         color = RiffColors.white, maxLines = 1, modifier = Modifier.padding(end = RiffMini.cornerReserve))
                 }
                 RiffText(if (isPlaying) currentTrack.artist else "Paused",
@@ -276,16 +281,20 @@ private fun MiniExpanded(
                         event.changes.forEach { it.consume() }
                     }
                 }) {
-                Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
+                Crossfade(targetState = currentTrack.artworkKey ?: currentTrack.id,
+                    animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion), label = "mini expanded artwork") { slot ->
+                    val track = remember(slot) { currentTrack }
+                    Box(Modifier.fillMaxSize().trackArtwork(track, 512))
+                }
             }
             Spacer(Modifier.width(RiffMini.pad))
             Column(Modifier.weight(1f)) {
-                AnimatedContent(targetState = currentTrack.id to currentTrack.artworkKey,
+                AnimatedContent(targetState = currentTrack, contentKey = { it.id to it.artworkKey },
                     transitionSpec = {
                         fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
-                    }, label = "mini expanded title") { _ ->
-                    RiffText(currentTrack.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
+                    }, label = "mini expanded title") { track ->
+                    RiffText(track.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
                         color = RiffColors.white, maxLines = 2)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically,
