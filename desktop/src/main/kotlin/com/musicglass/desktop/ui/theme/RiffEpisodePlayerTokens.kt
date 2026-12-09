@@ -54,6 +54,10 @@ internal object RiffEpisodePlayer {
     val filmTop = 22.dp
     val frame = 78.dp
     val queueWidth = 460.dp
+    /** The output row and the sleep countdown under the controls (the phone's AudioOutputControls, SleepTimerCountdown). */
+    val outputTop = 8.dp
+    val sleepIcon = 13.dp
+    val sleepGap = 5.dp
 
     const val coverShare = .38f
     const val watchShare = .62f
@@ -88,5 +92,6 @@ internal object RiffEpisodePlayer {
     val chapter = TextStyle(fontFamily = SfProDisplayFamily, fontWeight = FontWeight.Medium, fontSize = mockSp(15f), lineHeight = mockSp(19f))
     val about = TextStyle(fontFamily = SfProDisplayFamily, fontSize = mockSp(15f), lineHeight = mockSp(21f))
     val skip = TextStyle(fontFamily = SfProDisplayFamily, fontWeight = FontWeight.Bold, fontSize = mockSp(10f), lineHeight = mockSp(12f))
+    val sleep = TextStyle(fontFamily = SfProDisplayFamily, fontSize = mockSp(11f), lineHeight = mockSp(14f), fontFeatureSettings = "tnum")
     val button = TextStyle(fontFamily = SfProDisplayFamily, fontWeight = FontWeight.SemiBold, fontSize = mockSp(15f), lineHeight = mockSp(19f))
 }
