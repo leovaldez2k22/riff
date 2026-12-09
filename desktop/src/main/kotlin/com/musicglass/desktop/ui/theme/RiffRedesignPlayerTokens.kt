@@ -399,32 +399,33 @@ internal object RiffRedesignPlayer {
         letterSpacing = 0.em,
         fontFeatureSettings = "tnum",
     )
+    // Owner, 9 December 2026: synced lyrics 20 % smaller than the mockup's 34/40 (compact) and 50/60 sp.
     val lyricLineCompactStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = mockSp(34f),
-        lineHeight = mockSp(40f),
+        fontSize = mockSp(27.2f),
+        lineHeight = mockSp(32f),
         letterSpacing = (-0.024f).em,
     )
     val lyricNowCompactStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = mockSp(40f),
-        lineHeight = mockSp(46f),
+        fontSize = mockSp(32f),
+        lineHeight = mockSp(36.8f),
         letterSpacing = (-0.026f).em,
     )
     val lyricLineStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = mockSp(50f),
-        lineHeight = mockSp(55f),
+        fontSize = mockSp(40f),
+        lineHeight = mockSp(44f),
         letterSpacing = (-0.026f).em,
     )
     val lyricNowStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = mockSp(60f),
-        lineHeight = mockSp(66f),
+        fontSize = mockSp(48f),
+        lineHeight = mockSp(52.8f),
         letterSpacing = (-0.0283f).em,
     )
     val queueTitleLarge = TextStyle(

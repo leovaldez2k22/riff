@@ -245,7 +245,7 @@ private fun formatShortLyricsOffset(offsetMs: Long): String {
 
 /**
  * Locked Redesign v2 Full Player Lyrics panel (`10-player-lyrics.png`, `10-player-phone-lyrics.png`).
- * Big 50 sp / 60 sp synced lines with soft glow, word-by-word sweep, distance opacity, 3-dot gaps,
+ * Big 40 sp / 48 sp synced lines lit as on the phone (letter lift, held-word glow), distance opacity, 3-dot gaps,
  * top/bottom edge fade, and unified top glass chip group.
  */
 @Composable
@@ -615,12 +615,17 @@ internal fun FullPlayerRedesignLyricsPanel(
                                                 )
                                                 .semantics { selected = if (sharing) isChosen else isActive },
                                         ) {
-                                            if (isActive && timed) {
-                                                RedesignActiveSweptLyric(
-                                                    line = line,
-                                                    style = nowStyle,
+                                            if (timed) {
+                                                // Owner, 9 December 2026: lit exactly as on the phone (letters pop up as
+                                                // the sweep reaches them and stay up; a held word grows and glows).
+                                                KaraokeText(
+                                                    text = line.text,
+                                                    parts = line.parts,
+                                                    active = isActive,
                                                     position = activeSweepClock,
-                                                    glowRadiusPx = glowRadiusPx,
+                                                    motion = motion,
+                                                    style = if (isActive) nowStyle else lineStyle,
+                                                    inactiveAlpha = lineAlpha,
                                                 )
                                             } else {
                                                 RiffText(
@@ -683,116 +688,6 @@ internal fun FullPlayerRedesignLyricsPanel(
     if (sharePopup && shareSelection != null) {
         LyricsShareTools(shareable.slice(shareSelection!!), track) { sharePopup = false }
     }
-}
-
-/**
- * Track 13 perf: zero-recomposition draw-phase lyric sweep for the active line in Full Player Lyrics.
- * Reads the high-frequency [position] lambda ONLY inside `drawWithContent`, so playing timed lyrics causes
- * zero recompositions and zero text re-layout per frame.
- */
-@Composable
-private fun RedesignActiveSweptLyric(
-    line: LyricLine,
-    style: TextStyle,
-    position: () -> Long,
-    glowRadiusPx: Float,
-    modifier: Modifier = Modifier,
-) {
-    val dimColor = RiffColors.white.copy(alpha = RiffRedesignPlayer.lyricsNowDimAlpha)
-    val litColor = RiffColors.white
-    // The same soft glow as [RedesignSweptNowLyric] on the sung text.
-    val glow = remember(glowRadiusPx) {
-        Shadow(
-            color = RiffColors.white.copy(alpha = RiffRedesignPlayer.lyricsGlowAlpha),
-            offset = Offset.Zero,
-            blurRadius = glowRadiusPx,
-        )
-    }
-    var layout by remember(line.text, style) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-    val parts = line.parts
-    val wordClips = remember(layout, parts) {
-        val measured = layout ?: return@remember emptyList<Triple<LyricPart, androidx.compose.ui.graphics.Path, androidx.compose.ui.geometry.Rect>>()
-        val end = measured.layoutInput.text.length
-        parts.mapNotNull { part ->
-            val from = part.from.coerceIn(0, end)
-            val to = part.to.coerceIn(from, end)
-            if (from == to) null else {
-                val p = measured.getPathForRange(from, to)
-                Triple(part, p, p.getBounds())
-            }
-        }
-    }
-    androidx.compose.foundation.text.BasicText(
-        text = line.text,
-        style = style.copy(color = dimColor, platformStyle = RiffClearType),
-        maxLines = 6,
-        onTextLayout = { layout = it },
-        modifier = modifier.drawWithContent {
-            drawContent()
-            val measured = layout ?: return@drawWithContent
-            val now = position()
-            val soft = RiffLyrics.sweepEdge.toPx().coerceAtLeast(1f)
-            if (wordClips.isNotEmpty()) {
-                val sungPath = Path()
-                var anySung = false
-                for ((part, path, _) in wordClips) {
-                    if (playerLyricSweep(part, now) >= 1f) {
-                        sungPath.addPath(path)
-                        anySung = true
-                    }
-                }
-                if (anySung) {
-                    clipPath(sungPath) {
-                        drawText(measured, color = litColor, shadow = glow)
-                    }
-                }
-                for ((part, path, bounds) in wordClips) {
-                    val f = playerLyricSweep(part, now)
-                    if (f <= 0f || f >= 1f) continue
-                    val edge = bounds.left + bounds.width * f
-                    val brush = Brush.horizontalGradient(
-                        listOf(litColor, Color.Transparent),
-                        startX = edge - soft / 2f,
-                        endX = edge + soft / 2f,
-                    )
-                    clipPath(path) {
-                        drawText(measured, brush = brush, shadow = glow)
-                    }
-                }
-            } else {
-                val lineFrac = if (line.endMs > line.startMs) {
-                    ((now - line.startMs).toFloat() / (line.endMs - line.startMs)).coerceIn(0f, 1f)
-                } else 1f
-                val count = measured.lineCount.coerceAtLeast(1)
-                val totalChars = line.text.length.coerceAtLeast(1)
-                val targetChar = lineFrac * totalChars
-                for (i in 0 until count) {
-                    val lineStart = measured.getLineStart(i)
-                    val lineEnd = measured.getLineEnd(i).coerceAtLeast(lineStart + 1)
-                    val top = measured.getLineTop(i)
-                    val bottom = measured.getLineBottom(i)
-                    val left = measured.getLineLeft(i)
-                    val right = measured.getLineRight(i)
-                    if (targetChar >= lineEnd) {
-                        clipRect(left, top, right, bottom) {
-                            drawText(measured, color = litColor, shadow = glow)
-                        }
-                    } else if (targetChar > lineStart) {
-                        val subFrac = ((targetChar - lineStart) / (lineEnd - lineStart).toFloat()).coerceIn(0f, 1f)
-                        val edge = left + (right - left) * subFrac
-                        val brush = Brush.horizontalGradient(
-                            listOf(litColor, Color.Transparent),
-                            startX = edge - soft / 2f,
-                            endX = edge + soft / 2f,
-                        )
-                        clipRect(left, top, (edge + soft).coerceAtMost(right), bottom) {
-                            drawText(measured, brush = brush, shadow = glow)
-                        }
-                    }
-                }
-            }
-        },
-    )
 }
 
 @Composable
