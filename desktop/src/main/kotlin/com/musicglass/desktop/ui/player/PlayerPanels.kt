@@ -318,12 +318,11 @@ private fun StripToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 /** The strip's 3 dp seek bar, with no times: tap or drag anywhere along it. */
 @Composable
 private fun SlimSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
-    val positionMs by position
     val accent = LocalAccent.current
-    val fraction = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+    // The clock is read while drawing only, so the strip does not recompose ten times a second.
+    val fraction = { (position.value.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f) }
     var dragging by remember { mutableStateOf(false) }
-    var dragged by remember { mutableFloatStateOf(fraction) }
-    val shown = if (dragging) dragged else fraction
+    var dragged by remember { mutableFloatStateOf(0f) }
     // Audit F8: the target is as tall as the buttons beside it; the 3 dp bar is drawn on its centre line.
     Box(modifier.height(RiffPlayerStrip.icon).semantics { contentDescription = "Seek" }
         .pointerInput(durationMs) {
@@ -342,6 +341,7 @@ private fun SlimSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> 
         Canvas(Modifier.fillMaxWidth().height(RiffPlayerStrip.seekHeight).align(Alignment.Center)) {
             val corner = CornerRadius(size.height / 2)
             drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
+            val shown = if (dragging) dragged else fraction()
             drawRoundRect(if (dragging) accent else RiffColors.white,
                 size = Size(size.width * shown, size.height), cornerRadius = corner)
         }
