@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -198,6 +199,21 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
     // Feature 3: sung lines are display-sized, so they take Inter Display, tracked in a little.
     val style = TextStyle.Default.merge(TextStyle(fontFamily = InterDisplayFamily, fontSize = size, lineHeight = lineHeight,
         fontWeight = FontWeight.Bold, letterSpacing = RiffLyrics.tracking))
+    KaraokeText(text, parts, active, position, motion, style,
+        if (size == RiffLyricsPage.text) RiffLyricsPage.activeGrow else PHONE_LINE_GROW, RiffOpacity.quiet, modifier)
+}
+
+/** The phone's line grow while it is sung (LyricsKaraoke.kt, 1.025). */
+private const val PHONE_LINE_GROW = 1.025f
+
+/**
+ * The phone's karaoke line (owner, 9 December 2026: "make it exactly like the phone") in any [style]: the sung
+ * line lights at once and grows a little from its start, each letter pops up as the sweep reaches it and stays up,
+ * and a held word grows, shimmers and glows. [inactiveAlpha] is how bright the line is while it is not sung.
+ */
+@Composable
+internal fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, position: () -> Long, motion: MotionPolicy,
+    style: TextStyle, grow: Float = PHONE_LINE_GROW, inactiveAlpha: Float = RiffOpacity.quiet, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer(cacheSize = 4)
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     val highlights = remember(layout, parts) {
@@ -248,9 +264,24 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
     val letters = remember(layout, highlights) { layout?.let { if (highlights.isEmpty()) null else lyricLetters(text, it, highlights) } }
     // Q18-056: a line lights at once when it starts (a slow fade read as late); it dims at the usual pace.
     val baseColor by animateColorAsState(if (active) White.copy(alpha = if (parts.isEmpty()) 1f else .38f)
-        else White.copy(alpha = RiffOpacity.quiet), GlassMotion.timed(if (active) LYRIC_LIGHT_MS else GlassMotion.selectionMs, motion), label = "lyric focus")
+        else White.copy(alpha = inactiveAlpha), GlassMotion.timed(if (active) LYRIC_LIGHT_MS else GlassMotion.selectionMs, motion), label = "lyric focus")
     val rtlLine = remember(layout) { layout?.let { it.getParagraphDirection(0) == ResolvedTextDirection.Rtl } ?: false }
-    val grow = if (size == RiffLyricsPage.text) RiffLyricsPage.activeGrow else 1.025f
+    // As on the phone: a line that is not sung only needs to know whether it is before its first letter (-1), mid-pop
+    // (0) or fully lifted (+1), so the lines around the sung one do not redraw with every frame of the clock.
+    val inactiveLiftPhase by remember(letters, active, motion.reduced) {
+        derivedStateOf {
+            val l = letters
+            if (active || l == null || motion.reduced) 0
+            else {
+                val now = position()
+                when {
+                    now <= l.firstMs -> -1
+                    now >= l.lastMs + LETTER_POP_MS -> 1
+                    else -> 0
+                }
+            }
+        }
+    }
     val scale = animateFloatAsState(if (active && !motion.reduced) grow else 1f,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "lyric emphasis")
     BasicText(text, style = style.copy(color = baseColor, platformStyle = RiffClearType), onTextLayout = { layout = it },
@@ -274,6 +305,16 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
                 val lifted = letters
                 val raise = if (motion.reduced) 0f else RiffLyrics.letterRise.toPx()
                 if (measured == null || (!active && (lifted == null || raise == 0f))) { drawContent(); return@drawWithContent }
+                if (!active) {
+                    when (inactiveLiftPhase) {
+                        -1 -> { drawContent(); return@drawWithContent }
+                        1 -> {
+                            clipPath(lifted!!.all, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                            translate(top = -raise) { clipPath(lifted.all) { this@drawWithContent.drawContent() } }
+                            return@drawWithContent
+                        }
+                    }
+                }
                 val now = position()
                 val popping = if (!active) emptyList() else heldWords.filter { now >= it.word.startMs && now < it.word.endMs + HELD_RELEASE_MS }
                 // The held word is drawn again on its own, grown; the copy in the line must not show under it.
