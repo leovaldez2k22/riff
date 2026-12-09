@@ -390,6 +390,8 @@ internal class DesktopDualDeckMixer(
     private val outputOpenGuard=Any()
     private var producerScheduling:AutoCloseable?=null
     @Volatile private var outputActive=false
+    /** Mixer thread. A select is opening a different entry: the old one stays silent and unrendered until it is installed. */
+    private var selectHold=false
     @Volatile private var buffering=false
     @Volatile private var deckA: BufferedAudioDeck? = null
     @Volatile private var deckB: BufferedAudioDeck? = null
@@ -565,24 +567,35 @@ internal class DesktopDualDeckMixer(
             val prepared=deckB
             if(id==deckBEntry&&positionMs==0L&&prepared!=null&&prepared.contentFrame==0L){
                 installSelected(prepared,id,revision);SelectStep.Done(Selection(true,true))
-            }else SelectStep.Open
+            }else{
+                // Owner, 9 December 2026: a new pick silences the song playing at once, instead of letting it play on
+                // while the new one's source is fetched and opened. The output pauses (its buffer is kept, so a select
+                // that fails or is superseded resumes it cleanly); installSelected drops it.
+                if(playing&&id!=deckAEntry){selectHold=true;output?.setPlaying(false);outputActive=false}
+                SelectStep.Open
+            }
         }
         if(step is SelectStep.Done)return step.selection
-        awaitSource(id,operation)
-        val opened=deck(id)
         var installed=false
         try{
-            opened.durationMs
-            if(positionMs>0)opened.seekTo(positionMs*48)
-            return control{
-                check(operation==operationGeneration.get()){"Select was superseded"}
-                if(revision<window.revision)return@control Selection(false,false)
-                settleForSelect()
-                check(id in window.entries){"The selected entry left the queue while it was opening"}
-                installSelected(opened,id,revision);installed=true
-                Selection(true,false)
-            }
-        }finally{if(!installed)opened.close()}
+            awaitSource(id,operation)
+            val opened=deck(id)
+            try{
+                opened.durationMs
+                if(positionMs>0)opened.seekTo(positionMs*48)
+                return control{
+                    check(operation==operationGeneration.get()){"Select was superseded"}
+                    if(revision<window.revision)return@control Selection(false,false)
+                    settleForSelect()
+                    check(id in window.entries){"The selected entry left the queue while it was opening"}
+                    installSelected(opened,id,revision);installed=true
+                    Selection(true,false)
+                }
+            }finally{if(!installed)opened.close()}
+        }finally{
+            // A failed or stale select lets the old song play on; a newer select keeps its own hold.
+            if(!installed)runCatching{control{if(operation==operationGeneration.get())selectHold=false}}
+        }
     }
     /** Mixer thread. A select ends any transition: stored settings and the stored patch apply first. */
     private fun settleForSelect(){
@@ -590,6 +603,7 @@ internal class DesktopDualDeckMixer(
     }
     /** Mixer thread. Makes [selected] the playing deck of [id]; see [selectEntry]. */
     private fun installSelected(selected:BufferedAudioDeck,id:String,revision:Long){
+        selectHold=false
         output?.setPlaying(false);outputActive=false;output?.reset();dropFadeOut()
         if(deckB===selected){deckB=null;deckBEntry=null;val oldEq=primaryEq;primaryEq=secondaryEq;secondaryEq=oldEq}
         deckA?.close();deckA=selected;deckAEntry=id
@@ -904,6 +918,8 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
             // Already sounding (a seek or load restarted the output first): nothing will start it again, so answer now.
             // Waiting here blocked the host's state thread for the full 30 s (found by LazySourceHostTest, Task 2.10).
             else if(outputActive)ack.complete(Unit)
+            // A select is opening the next song: it starts the output itself once that song is installed.
+            else if(selectHold)ack.complete(Unit)
             else {
                 startAck=ack
                 if(rendered>(output?.presentedFrames()?:0))startOutput()
@@ -942,6 +958,7 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
         onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),isPlaying(),currentId,currentPosition))
     }
     private fun startOutput() {
+        if(selectHold)return
         checkNotNull(output).setPlaying(true);outputActive=true
         if(buffering){buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,bufferedValue()));onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),true,currentId,currentPosition))}
         startAck?.complete(Unit);startAck=null
@@ -1031,7 +1048,7 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
             while (running) {
                 while (true) { val command = commands.poll() ?: break; command() }
                 // Audit O4 (22 November 2026): idle, the mixer waits for its next command instead of waking every 3 ms.
-                if (!playing || deckA == null) { commands.poll(IDLE_WAIT_MS, TimeUnit.MILLISECONDS)?.invoke(); continue }
+                if (!playing || deckA == null || selectHold) { commands.poll(IDLE_WAIT_MS, TimeUnit.MILLISECONDS)?.invoke(); continue }
                 reportLoadedLayer()
                 val out = checkNotNull(output)
                 if (rendered - out.presentedFrames() > 16800) { Thread.sleep(2); if (System.nanoTime()-lastAnchor > 100_000_000) { emitClockAnchor(); lastAnchor=System.nanoTime() }; continue }
