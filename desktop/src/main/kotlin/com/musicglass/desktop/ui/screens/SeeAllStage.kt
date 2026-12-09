@@ -288,13 +288,14 @@ internal fun SeeAllStage(
         } else {
             state.items
         }
+        // sortedWith is stable, so equal years keep the page's order without an indexOf per comparison.
         when (sort) {
             SeeAllSort.Recommended -> base
             SeeAllSort.NewestFirst -> base.sortedWith(
-                compareByDescending<SeeAllEntry> { it.year ?: Int.MIN_VALUE }.thenBy { state.items.indexOf(it) },
+                compareByDescending<SeeAllEntry> { it.year ?: Int.MIN_VALUE },
             )
             SeeAllSort.OldestFirst -> base.sortedWith(
-                compareBy<SeeAllEntry> { it.year ?: Int.MAX_VALUE }.thenBy { state.items.indexOf(it) },
+                compareBy<SeeAllEntry> { it.year ?: Int.MAX_VALUE },
             )
             SeeAllSort.TitleAZ -> base.sortedBy { it.title.lowercase() }
         }
