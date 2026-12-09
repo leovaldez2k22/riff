@@ -168,6 +168,9 @@ internal fun EpisodePlayerRedesign(
                     onPlay = { dispatch(DesktopCommand.TogglePlayPause) },
                     onQueue = { queueOpen = !queueOpen },
                 )
+                PlayerOutputRow(dispatch, Modifier.widthIn(max = wide).padding(horizontal = RiffEpisodePlayer.edge).padding(top = RiffEpisodePlayer.outputTop)
+                    .testTag("episode_output"))
+                EpisodeSleepCountdown(Modifier.widthIn(max = wide).padding(top = RiffEpisodePlayer.outputTop)) { sheet = "sleep" }
                 Column(Modifier.widthIn(max = wide).fillMaxWidth()) {
                     if (parts.isNotEmpty()) EpisodeChapters(parts, length, at) { seek(it); if (!snapshot.isPlaying) dispatch(DesktopCommand.TogglePlayPause) }
                     aboutWithout(about, parts).takeIf { it.isNotBlank() }?.let {
@@ -207,6 +210,31 @@ internal fun EpisodePlayerRedesign(
         }
     }
 }
+
+/** "Sleep in 12:34" while a sleep timer runs, as the phone's SleepTimerCountdown; a click opens the timer. */
+@Composable
+private fun EpisodeSleepCountdown(modifier: Modifier, onClick: () -> Unit) {
+    val host = LocalDesktopHost.current ?: return
+    val sleep by host.collectSlice { it.sleep }
+    if (sleep.mode != SleepMode.Deadline) return
+    val left by produceState(sleep.deadlineMs - System.currentTimeMillis(), sleep.deadlineMs) {
+        while (true) { value = sleep.deadlineMs - System.currentTimeMillis(); kotlinx.coroutines.delay(SLEEP_TICK_MS) }
+    }
+    val seconds = (left.coerceAtLeast(0L) + 999L) / 1000L
+    val words = "Sleep in ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+    Row(
+        modifier.fillMaxWidth().riffClickable(role = Role.Button, label = words, hover = HoverKind.None, onClick = onClick)
+            .testTag("episode_sleep_countdown"),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RiffIcon(RiffIcons.Timer, tint = RiffColors.white.copy(alpha = RiffEpisodePlayer.dim), modifier = Modifier.size(RiffEpisodePlayer.sleepIcon))
+        Spacer(Modifier.width(RiffEpisodePlayer.sleepGap))
+        RiffText(words, style = RiffEpisodePlayer.sleep, color = RiffColors.white.copy(alpha = RiffEpisodePlayer.dim), tracked = false, maxLines = 1)
+    }
+}
+
+private const val SLEEP_TICK_MS = 1_000L
 
 /** The show's cover, or the moving picture with its full-screen button; the film's own picture until it moves. */
 @Composable
