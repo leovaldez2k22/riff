@@ -77,8 +77,11 @@ struct VideoStream {
     std::atomic<bool> closed{false};
     int32_t width=0,height=0,stride=0,maxSize=0;
     int64_t durationMs=0;
+    /** A live segment's media source, shut down here: its reader is told to leave it running, for a second pass. */
+    IMFMediaSource* source=nullptr;
     ~VideoStream() noexcept {
         if(reader) {reader->Release();reader=nullptr;}
+        if(source) {source->Shutdown();source->Release();source=nullptr;}
         mfRelease();
     }
 };
@@ -334,4 +337,97 @@ EXPORT int32_t rw_video_close(uint64_t handle) noexcept {
 EXPORT uint32_t rw_video_count() noexcept {
     std::lock_guard lock(registryMutex);
     return uint32_t(streams.size());
+}
+
+// Owner, 9 December 2026 ("do the live picture too, fix the native decoder"): a live station's picture. Media
+// Foundation's HTTP source cannot follow an endless live response, and its MPEG-TS source reads a whole stream before it
+// opens, so an endless feed never opens at all (9 December probes). Riff fetches the station's HLS segments itself,
+// keeps only the video, rebases each segment's clocks to near zero (MF gives no frame from a stream whose clock starts
+// far from zero) and opens each finished segment from memory here while the one before it plays.
+
+// mfplat.dll exports it (Windows 7 and later), but the MinGW headers do not declare it.
+extern "C" HRESULT WINAPI MFCreateMFByteStreamOnStream(IStream* stream,IMFByteStream** byteStream);
+
+/**
+ * One finished live segment, decoded from memory (kind 0: MPEG-TS, 1: fragmented MP4). The bytes are copied, so the
+ * caller's buffer is free on return; the reader's frames carry the segment's own timestamps.
+ */
+EXPORT int32_t rw_video_open_memory(uint8_t const* bytes,int32_t count,int32_t kind,int32_t maxSize,uint64_t* outHandle,int32_t* outWidth,int32_t* outHeight,int64_t* outDurationMs) noexcept {
+    if(!bytes || count<=0 || !outHandle || !outWidth || !outHeight || !outDurationMs || (kind!=0 && kind!=1)) return E_INVALIDARG;
+    *outHandle=0;*outWidth=0;*outHeight=0;*outDurationMs=0;
+    if(maxSize<16 || maxSize>8192) return E_INVALIDARG;
+    try {
+        ComApartment apartment;
+        if(!apartment.owned) return E_FAIL;
+        MfUse startup;
+        if(!startup.owned) return E_FAIL;
+        IStream* memory=nullptr;
+        HRESULT result=CreateStreamOnHGlobal(nullptr,TRUE,&memory);
+        if(FAILED(result)) return result;
+        ULONG written=0;
+        result=memory->Write(bytes,ULONG(count),&written);
+        LARGE_INTEGER origin{};
+        if(SUCCEEDED(result)) result=written==ULONG(count) ? memory->Seek(origin,STREAM_SEEK_SET,nullptr) : E_FAIL;
+        IMFByteStream* feed=nullptr;
+        if(SUCCEEDED(result)) result=MFCreateMFByteStreamOnStream(memory,&feed);
+        memory->Release();
+        if(FAILED(result)) return result;
+        IMFSourceResolver* resolver=nullptr;
+        result=MFCreateSourceResolver(&resolver);
+        MF_OBJECT_TYPE type=MF_OBJECT_INVALID;
+        IUnknown* object=nullptr;
+        if(SUCCEEDED(result)) {
+            result=resolver->CreateObjectFromByteStream(feed,kind==0 ? L"riff-live.ts" : L"riff-live.mp4",
+                MF_RESOLUTION_MEDIASOURCE | MF_RESOLUTION_CONTENT_DOES_NOT_HAVE_TO_MATCH_EXTENSION_OR_MIME_TYPE,nullptr,&type,&object);
+            resolver->Release();
+        }
+        feed->Release();
+        if(FAILED(result)) return result;
+        IMFMediaSource* source=nullptr;
+        result=object->QueryInterface(IID_IMFMediaSource,reinterpret_cast<void**>(&source));
+        object->Release();
+        if(FAILED(result)) return result;
+        IMFSourceReader* reader=nullptr;
+        for(int pass=0;pass<2 && !reader;++pass) {
+            IMFAttributes* attributes=nullptr;
+            result=MFCreateAttributes(&attributes,3);
+            if(SUCCEEDED(result)) {
+                // Advanced video processing is refused (E_INVALIDARG) on a reader made from a media source; the plain
+                // processor converts to RGB32, with hardware transforms on the first pass. The reader leaves the source
+                // running when it goes, for the second pass; the stream shuts it down.
+                attributes->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING,TRUE);
+                attributes->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,pass==0?TRUE:FALSE);
+                attributes->SetUINT32(MF_SOURCE_READER_DISCONNECT_MEDIASOURCE_ON_SHUTDOWN,TRUE);
+                result=MFCreateSourceReaderFromMediaSource(source,attributes,&reader);
+                attributes->Release();
+            }
+            if(SUCCEEDED(result)) result=reader->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS,FALSE);
+            if(SUCCEEDED(result)) result=reader->SetStreamSelection(MF_SOURCE_READER_FIRST_VIDEO_STREAM,TRUE);
+            IMFMediaType* wanted=nullptr;
+            if(SUCCEEDED(result)) result=MFCreateMediaType(&wanted);
+            if(SUCCEEDED(result)) result=wanted->SetGUID(MF_MT_MAJOR_TYPE,MFMediaType_Video);
+            if(SUCCEEDED(result)) result=wanted->SetGUID(MF_MT_SUBTYPE,MFVideoFormat_RGB32);
+            if(SUCCEEDED(result)) result=reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM,nullptr,wanted);
+            if(wanted) wanted->Release();
+            if(FAILED(result) && reader) {reader->Release();reader=nullptr;}
+        }
+        if(!reader) {source->Shutdown();source->Release();return result;}
+        ReaderHandle owned;
+        owned.reader=reader;
+        auto stream=std::make_shared<VideoStream>();
+        stream->reader=owned.release();
+        stream->source=source;
+        stream->maxSize=maxSize;
+        startup.keep();
+        refreshFormat(*stream);
+        if(stream->width<=0 || stream->height<=0) return MF_E_INVALID_FORMAT;
+        stream->durationMs=durationOf(stream->reader);
+        uint64_t handle=nextVideoId.fetch_add(1);
+        {
+            std::lock_guard lock(registryMutex);
+            streams.emplace(handle,stream);
+        }
+        *outHandle=handle;*outWidth=stream->width;*outHeight=stream->height;*outDurationMs=stream->durationMs;
+        return S_OK;
+    } catch(...) {return unexpected();}
 }

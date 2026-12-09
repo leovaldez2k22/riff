@@ -88,6 +88,27 @@ internal class WindowsVideoDecoder(
         )
     }
 
+    override fun openLive(
+        picture: LivePicture,
+        maxSize: Int,
+        onFrame: (ImageBitmap) -> Unit,
+        onError: (Throwable) -> Unit,
+    ): DesktopVideoFrameSession? {
+        val decoder = bridge ?: return null
+        if (!decoder.available) return null
+        val size = maxSize.coerceIn(MIN_VIDEO_SIZE, MAX_VIDEO_SIZE)
+        return Session(
+            openStream = { LiveSegmentStream.open(decoder, picture, size) },
+            maxFps = MAX_VIDEO_FPS,
+            loopLimitMs = 0L,
+            closeJoinMs = closeJoinMs,
+            onFrame = onFrame,
+            onEnded = { onError(VideoOpenException()) },
+            onError = onError,
+            live = true,
+        )
+    }
+
     /**
      * One open cover or Theater picture. [seek] is opt-in surface for the Theater scrubber; the seam itself only asks
      * for play and pause. The stream is opened and decoded on one daemon thread, so every native call has the same
@@ -102,6 +123,8 @@ internal class WindowsVideoDecoder(
         private val onEnded: () -> Unit,
         private val onError: (Throwable) -> Unit,
         private val clock: (() -> Long)? = null,
+        /** A live picture keeps its own pace from its timestamps, starting again from the frame after a gap or a pause. */
+        private val live: Boolean = false,
     ) : DesktopVideoFrameSession {
         private val lock = ReentrantLock()
         private val wake = lock.newCondition()
@@ -109,6 +132,8 @@ internal class WindowsVideoDecoder(
         private val finished = AtomicBoolean()
         @Volatile private var playing = true
         @Volatile private var closed = false
+        @Volatile private var anchorPts = NO_ANCHOR
+        private var anchorNanos = 0L
         private val worker = Thread(::decodeLoop, "RiffVideoFrame").apply { isDaemon = true; start() }
 
         override fun play() = setPlaying(true)
@@ -119,6 +144,7 @@ internal class WindowsVideoDecoder(
             if (closed) return
             lock.withLock {
                 if (!closed) {
+                    if (!next) anchorPts = NO_ANCHOR
                     playing = next
                     wake.signalAll()
                 }
@@ -168,6 +194,10 @@ internal class WindowsVideoDecoder(
                     when (val read = opened.readFrame()) {
                         is NativeVideoRead.Frame -> {
                             if (closed) return
+                            if (live) {
+                                if (showLive(read)) bgraToImageBitmap(read.pixels, read.width, read.height)?.let(onFrame)
+                                continue
+                            }
                             val sync = clock
                             if (sync != null) {
                                 if (showWhenDue(opened, read, sync)) bgraToImageBitmap(read.pixels, read.width, read.height)?.let(onFrame)
@@ -216,6 +246,19 @@ internal class WindowsVideoDecoder(
             return !closed
         }
 
+        /** A live frame waits for its time after the first; a gap (a pause, a skipped segment) starts the pace again. */
+        private fun showLive(frame: NativeVideoRead.Frame): Boolean {
+            val now = System.nanoTime()
+            val due = anchorNanos + (frame.ptsMs - anchorPts) * 1_000_000L
+            if (anchorPts == NO_ANCHOR || kotlin.math.abs(due - now) > SYNC_JUMP_MS * 1_000_000L) {
+                anchorPts = frame.ptsMs; anchorNanos = now
+                return !closed
+            }
+            if (due < now - SYNC_LATE_MS * 1_000_000L) return false
+            waitUntil(due)
+            return !closed && playing
+        }
+
         private fun waitUntil(targetNanos: Long) {
             lock.withLock {
                 var remaining = targetNanos - System.nanoTime()
@@ -237,10 +280,97 @@ internal class WindowsVideoDecoder(
     }
 }
 
+/**
+ * Owner, 9 December 2026: a live picture as one stream. Media Foundation opens a finished MPEG-TS segment but not an
+ * endless one, so each segment of [LivePicture.segments] is opened from memory on its own thread while the one before
+ * it plays, and the frames run on from one to the next. A segment that cannot be read is passed over.
+ */
+internal class LiveSegmentStream private constructor(
+    private val bridge: NativeVideoBridge,
+    private val picture: LivePicture,
+    private val maxSize: Int,
+    first: NativeVideoStream,
+) : NativeVideoStream {
+    override val width: Int = first.width
+    override val height: Int = first.height
+    override val durationMs: Long = 0L
+    private val ready = java.util.concurrent.LinkedBlockingQueue<NativeVideoStream>(LIVE_READY_SEGMENTS)
+    @Volatile private var current: NativeVideoStream? = first
+    @Volatile private var closed = false
+    private val opener = Thread(::openAhead, "RiffLiveSegments").apply { isDaemon = true; start() }
+
+    private fun openAhead() {
+        try {
+            while (!closed) {
+                val bytes = picture.segments.poll(LIVE_POLL_MS, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                val opened = runCatching { bridge.openSegment(bytes, picture.fragmented, maxSize) }.getOrNull() ?: continue
+                var placed = false
+                while (!closed && !placed) placed = ready.offer(opened, LIVE_POLL_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                if (!placed) runCatching { opened.close() }
+            }
+        } catch (_: InterruptedException) {
+        }
+    }
+
+    override fun readFrame(): NativeVideoRead {
+        if (closed) return NativeVideoRead.Ended
+        val playing = current ?: (ready.poll(LIVE_POLL_MS, java.util.concurrent.TimeUnit.MILLISECONDS)?.also { current = it }
+            ?: return NativeVideoRead.Pending)
+        val read = try { playing.readFrame() } catch (_: VideoDecodeException) { NativeVideoRead.Ended }
+        if (read == NativeVideoRead.Ended) {
+            runCatching { playing.close() }
+            current = null
+            fresh = true
+            return NativeVideoRead.Pending
+        }
+        if (read !is NativeVideoRead.Frame) return read
+        // Each segment's clock starts near zero; its first frame follows the last one shown, one frame-step on.
+        if (fresh) {
+            fresh = false
+            shift = if (lastPts < 0) 0L else lastPts + step - read.ptsMs
+        }
+        val pts = read.ptsMs + shift
+        if (lastPts >= 0 && pts > lastPts) step = (pts - lastPts).coerceAtMost(MAX_FRAME_STEP_MS)
+        lastPts = pts
+        return read.copy(ptsMs = pts)
+    }
+
+    /** Where the frames of the segment being read are moved to on the joined timeline. */
+    private var shift = 0L
+    private var lastPts = -1L
+    private var step = DEFAULT_FRAME_STEP_MS
+    @Volatile private var fresh = true
+
+    override fun seek(positionMs: Long): Boolean = false
+
+    override fun close() {
+        closed = true
+        opener.interrupt()
+        current?.let { runCatching { it.close() } }
+        current = null
+        while (true) { val left = ready.poll() ?: break; runCatching { left.close() } }
+    }
+
+    companion object {
+        /** Waits for the first segment and opens it; null when none comes or none can be read. */
+        fun open(bridge: NativeVideoBridge, picture: LivePicture, maxSize: Int): NativeVideoStream? {
+            val deadline = System.nanoTime() + LIVE_FIRST_SEGMENT_MS * 1_000_000L
+            while (System.nanoTime() < deadline) {
+                val bytes = picture.segments.poll(LIVE_POLL_MS, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                val first = bridge.openSegment(bytes, picture.fragmented, maxSize) ?: continue
+                return LiveSegmentStream(bridge, picture, maxSize, first)
+            }
+            return null
+        }
+    }
+}
+
 /** The frame source behind [WindowsVideoDecoder]: `riff_windows.dll` in production, a scripted fake in tests. */
 internal interface NativeVideoBridge {
     val available: Boolean
     fun open(source: String, maxSize: Int): NativeVideoStream?
+    /** One finished live segment, decoded from memory; null where the DLL cannot. */
+    fun openSegment(bytes: ByteArray, fragmented: Boolean, maxSize: Int): NativeVideoStream? = null
 }
 
 /** One `rw_video_*` handle. Calls may come from the decode thread and the UI thread; the native side serialises them. */
@@ -340,7 +470,13 @@ private interface VideoApi : Library {
     fun rw_video_close(handle: Long): Int
 }
 
-private class JnaVideoBridge private constructor(private val api: VideoApi) : NativeVideoBridge {
+/** Owner, 9 December 2026: one finished live segment opened from memory; a DLL that predates it has none. */
+private interface SegmentVideoApi : Library {
+    fun rw_video_open_memory(bytes: ByteArray, count: Int, kind: Int, maxSize: Int, handle: LongByReference, width: IntByReference,
+        height: IntByReference, durationMs: LongByReference): Int
+}
+
+private class JnaVideoBridge private constructor(private val api: VideoApi, private val segmentApi: SegmentVideoApi?) : NativeVideoBridge {
     override val available: Boolean = true
 
     companion object {
@@ -357,7 +493,11 @@ private class JnaVideoBridge private constructor(private val api: VideoApi) : Na
                 runCatching { candidate.canonicalFile }.getOrNull()?.takeIf { it.isFile }
             } ?: return null
             val api = runCatching { Native.load(file.absolutePath, VideoApi::class.java) }.getOrNull() ?: return null
-            return JnaVideoBridge(api).takeIf { it.probe() }
+            val live = runCatching { Native.load(file.absolutePath, SegmentVideoApi::class.java) }.getOrNull()?.takeIf { segment ->
+                runCatching { segment.rw_video_open_memory(ByteArray(1), 0, 0, MIN_VIDEO_SIZE, LongByReference(), IntByReference(), IntByReference(), LongByReference()) < 0 }
+                    .getOrDefault(false)
+            }
+            return JnaVideoBridge(api, live).takeIf { it.probe() }
         }
     }
 
@@ -386,6 +526,28 @@ private class JnaVideoBridge private constructor(private val api: VideoApi) : Na
         val height = IntByReference()
         val duration = LongByReference()
         val result = api.rw_video_open(WString(source), maxSize, handle, width, height, duration)
+        if (result < 0 || handle.value == 0L || width.value <= 0 || height.value <= 0) {
+            if (handle.value != 0L) runCatching { api.rw_video_close(handle.value) }
+            return null
+        }
+        val capacity = frameCapacity(width.value, height.value, maxSize)
+        val buffer = runCatching { Memory(capacity.toLong()) }.getOrNull()
+        if (buffer == null) {
+            runCatching { api.rw_video_close(handle.value) }
+            return null
+        }
+        return JnaVideoStream(api, handle.value, width.value, height.value, duration.value, buffer, capacity)
+    }
+
+    override fun openSegment(bytes: ByteArray, fragmented: Boolean, maxSize: Int): NativeVideoStream? {
+        val segment = segmentApi ?: return null
+        val handle = LongByReference()
+        val width = IntByReference()
+        val height = IntByReference()
+        val duration = LongByReference()
+        val result = runCatching {
+            segment.rw_video_open_memory(bytes, bytes.size, if (fragmented) 1 else 0, maxSize, handle, width, height, duration)
+        }.getOrDefault(HRESULT_INVALID_ARGUMENT)
         if (result < 0 || handle.value == 0L || width.value <= 0 || height.value <= 0) {
             if (handle.value != 0L) runCatching { api.rw_video_close(handle.value) }
             return null
@@ -481,3 +643,9 @@ private const val SYNC_LATE_MS = 80L
 private const val SYNC_EARLY_MS = 8L
 private const val SYNC_JUMP_MS = 2_500L
 private const val SYNC_POLL_NANOS = 4_000_000L
+private const val NO_ANCHOR = Long.MIN_VALUE
+private const val LIVE_FIRST_SEGMENT_MS = 30_000L
+private const val LIVE_POLL_MS = 500L
+private const val LIVE_READY_SEGMENTS = 2
+private const val DEFAULT_FRAME_STEP_MS = 33L
+private const val MAX_FRAME_STEP_MS = 200L
