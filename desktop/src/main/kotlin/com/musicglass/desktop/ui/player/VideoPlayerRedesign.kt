@@ -94,6 +94,8 @@ internal data class VideoGalleryQueueRow(
     val artworkKey: String,
     val isVideo: Boolean,
     val playing: Boolean = false,
+    /** A podcast episode is labelled as one (10 December bug hunt: it said SONG). */
+    val isEpisode: Boolean = false,
 )
 
 internal data class VideoGalleryLyricLine(
@@ -1177,8 +1179,9 @@ private fun VideoSidePanel(
                         artist = entry.song.artist,
                         duration = formatDuration(entry.song.durationMs),
                         artworkKey = entry.song.artworkKey ?: entry.song.artworkUrl.orEmpty(),
-                        isVideo = entry.song.isLive,
+                        isVideo = entry.song.isLive || entry.song.isVideo,
                         playing = entry.queueId == snapshot.currentEntryId,
+                        isEpisode = entry.song.isEpisode,
                     )
                 }
                 val rowShape = RoundedCornerShape(RiffRedesignVideo.qrCorner)
@@ -1244,7 +1247,7 @@ private fun VideoSidePanel(
                                 )
                             }
                             RiffText(
-                                if (r.isVideo) "VIDEO" else "SONG",
+                                if (r.isEpisode) "EPISODE" else if (r.isVideo) "VIDEO" else "SONG",
                                 style = RiffRedesignVideo.qrBadgeStyle,
                                 color = RiffColors.white.copy(alpha = RiffRedesignVideo.qrKindAlpha),
                                 tracked = false,
