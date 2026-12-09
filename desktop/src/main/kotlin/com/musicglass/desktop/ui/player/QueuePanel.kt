@@ -203,7 +203,8 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
         value=System.currentTimeMillis()
         if(playback.playing&&!repeatOne&&!playback.live)while(true){delay(QUEUE_CLOCK_TICK_MS);value=System.currentTimeMillis()}
     }
-    val positionMs=position?.value?:0L
+    // The clock ticks ten times a second; the start times only need it every QUEUE_CLOCK_TICK_MS.
+    val positionMs by remember(position){derivedStateOf{(position?.value?:0L)/QUEUE_CLOCK_TICK_MS*QUEUE_CLOCK_TICK_MS}}
     val endAt=queuePlaybackEndsAt(playback.playing&&!currentTrack.isLive,repeatOne,currentDuration,positionMs,now,playback.speed)
     val upNextEntries=remember(queueEntries,currentIndex){queueEntries.drop((currentIndex+1).coerceAtLeast(0))}
     val starts=remember(upNextEntries,endAt,playback.speed){queueStartTimes(upNextEntries,endAt,playback.speed)}
