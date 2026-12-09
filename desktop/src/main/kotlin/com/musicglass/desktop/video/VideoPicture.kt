@@ -18,7 +18,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Where a watched picture stands. */
 internal enum class VideoPictureStatus { Off, Loading, Showing, Failed }
@@ -92,7 +91,7 @@ internal fun rememberVideoPicture(
     val state = remember { VideoPictureState() }
     val clock by rememberUpdatedState(positionMs)
     val playingNow by rememberUpdatedState(playing)
-    val session = remember { arrayOfNulls<DesktopVideoFrameSession>(1) }
+    val session = remember { java.util.concurrent.atomic.AtomicReference<DesktopVideoFrameSession?>(null) }
     val key = videoId?.removePrefix("youtube:")?.removePrefix("yt:")?.takeIf { enabled && it.matches(VIDEO_ID) }
     DisposableEffect(key, maxHeight, host) {
         state.frame.value = null
@@ -121,10 +120,16 @@ internal fun rememberVideoPicture(
                 val onError: (Throwable) -> Unit = { failed.complete(Unit) }
                 val started = decoder.openSynced(opened.url, size, clock = { clock() }, onFrame = onFrame, onEnded = {}, onError = onError)
                     ?: run { state.status.value = VideoPictureStatus.Failed; return@launch }
-                withContext(Dispatchers.Main) { session[0] = started; if (playingNow) started.play() else started.pause() }
-                failed.await()
-                withContext(Dispatchers.Main) { session[0] = null }
-                runCatching { started.close() }
+                // Riff for Windows has no Main dispatcher: the session is shared through an atomic and its play state is
+                // thread-safe, so it is handed over from here.
+                // A session is closed however its wait ends: one left open keeps decoding frames nobody sees.
+                try {
+                    session.set(started); if (playingNow) started.play() else started.pause()
+                    failed.await()
+                } finally {
+                    session.compareAndSet(started, null)
+                    runCatching { started.close() }
+                }
                 if (attempt < PICTURE_ATTEMPTS - 1) kotlinx.coroutines.delay(PICTURE_RETRY_MS)
             }
             state.frame.value = null
@@ -132,13 +137,12 @@ internal fun rememberVideoPicture(
         }
         onDispose {
             job.cancel()
-            session[0]?.let { runCatching { it.close() } }
-            session[0] = null
+            session.getAndSet(null)?.let { runCatching { it.close() } }
             source?.close()
             scope.cancel()
         }
     }
-    LaunchedEffect(playing, state.status.value) { session[0]?.let { if (playing) it.play() else it.pause() } }
+    LaunchedEffect(playing, state.status.value) { session.get()?.let { if (playing) it.play() else it.pause() } }
     return state
 }
 
@@ -153,7 +157,7 @@ internal fun rememberLivePicture(videoId: String?, enabled: Boolean, playing: Bo
     val host = LocalDesktopHost.current
     val state = remember { VideoPictureState() }
     val playingNow by rememberUpdatedState(playing)
-    val session = remember { arrayOfNulls<DesktopVideoFrameSession>(1) }
+    val session = remember { java.util.concurrent.atomic.AtomicReference<DesktopVideoFrameSession?>(null) }
     val key = videoId?.removePrefix("youtube:")?.removePrefix("yt:")?.takeIf { enabled && it.matches(VIDEO_ID) }
     DisposableEffect(key, maxHeight, host) {
         state.frame.value = null
@@ -173,9 +177,9 @@ internal fun rememberLivePicture(videoId: String?, enabled: Boolean, playing: Bo
                         val failed = kotlinx.coroutines.CompletableDeferred<Unit>()
                         val started = decoder.openLive(picture, size, onFrame = onFrame, onError = { failed.complete(Unit) })
                         if (started == null) { state.status.value = VideoPictureStatus.Failed; return@launch }
-                        withContext(Dispatchers.Main) { session[0] = started; if (playingNow) started.play() else started.pause() }
+                        session.set(started); if (playingNow) started.play() else started.pause()
                         try { failed.await() } finally {
-                            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) { session[0] = null }
+                            session.compareAndSet(started, null)
                             runCatching { started.close() }
                         }
                     } finally { picture.close() }
@@ -187,12 +191,11 @@ internal fun rememberLivePicture(videoId: String?, enabled: Boolean, playing: Bo
         }
         onDispose {
             job.cancel()
-            session[0]?.let { runCatching { it.close() } }
-            session[0] = null
+            session.getAndSet(null)?.let { runCatching { it.close() } }
             scope.cancel()
         }
     }
-    LaunchedEffect(playing, state.status.value) { session[0]?.let { if (playing) it.play() else it.pause() } }
+    LaunchedEffect(playing, state.status.value) { session.get()?.let { if (playing) it.play() else it.pause() } }
     return state
 }
 
