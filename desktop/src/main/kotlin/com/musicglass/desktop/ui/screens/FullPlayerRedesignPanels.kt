@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1085,8 +1086,11 @@ internal fun FullPlayerRedesignQueuePanel(
                 val rUpcoming = if (rCurrentIdx >= 0 && rCurrentIdx + 1 < rQueue.entries.size) {
                     rQueue.entries.subList(rCurrentIdx + 1, rQueue.entries.size)
                 } else rQueue.entries
-                val nowMs = System.currentTimeMillis()
-                val endsAt = queuePlaybackEndsAt(state.playing, state.repeatMode == RepeatMode.One, state.track.durationMs, position.value, nowMs, 1f)
+                val queueTick by remember(position) { derivedStateOf { position.value / 30_000L } }
+                val (nowMs, positionMs) = remember(queueTick) {
+                    System.currentTimeMillis() to Snapshot.withoutReadObservation { position.value }
+                }
+                val endsAt = queuePlaybackEndsAt(state.playing, state.repeatMode == RepeatMode.One, state.track.durationMs, positionMs, nowMs, 1f)
                 var cursorMs = endsAt
                 RiffLazyColumn(Modifier.fillMaxSize(), edgeFade = false) {
                     itemsIndexed(rUpcoming, key = { _, e -> e.entryId }) { idx, entry ->
@@ -1117,12 +1121,16 @@ internal fun FullPlayerRedesignQueuePanel(
                     }
                 }
             } else {
-                val nowMs = remember(position.value / 30_000L) { System.currentTimeMillis() }
+                // Quantised in derivedStateOf: remember(position.value / 30 s) still read the clock every tick.
+                val queueTick by remember(position) { derivedStateOf { position.value / 30_000L } }
+                val (nowMs, positionMs) = remember(queueTick) {
+                    System.currentTimeMillis() to Snapshot.withoutReadObservation { position.value }
+                }
                 val endsAt = queuePlaybackEndsAt(
                     isPlaying = slice?.isPlaying ?: state.playing,
                     repeatOne = (slice?.repeatMode ?: state.repeatMode) == RepeatMode.One,
                     durationMs = state.track.durationMs,
-                    positionMs = position.value,
+                    positionMs = positionMs,
                     nowMs = nowMs,
                     speed = slice?.speed ?: 1f,
                 )
