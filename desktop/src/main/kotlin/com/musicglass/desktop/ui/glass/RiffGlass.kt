@@ -85,7 +85,8 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     // At Full, any floating surface with readPage=true bends the live page; at Frost/Reduced only Popup records the
     // live page so scrolling/hovering the main stage does not re-record a full-window offscreen layer every frame.
     val allowPageRead = role == RiffGlassRole.Popup || (readPage && style.quality == GlassQuality.Full)
-    val readsPage = allowPageRead && backdrop?.page != null
+    val page = backdrop?.page
+    val readsPage = allowPageRead && page != null
     // Owner, 20 November 2026 ("make sure the background updates"): glass over the page bends the live page AND the
     // window's background under it, both re-recorded every frame, so scrolling content and a new song's colour move
     // through the glass. It used to read one layer or the other, so a pop-up lost the background and the sidebar the page.
@@ -96,11 +97,11 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     val surfaceLayers = remember(shell, surfaces) {
         surfaces?.let { (listOfNotNull(shell) + it.map { part -> part.kyant!! }).toTypedArray() } }
     val combined = when {
-        both -> com.kyant.backdrop.backdrops.rememberCombinedBackdrop(shell!!, backdrop!!.page!!)
+        both -> com.kyant.backdrop.backdrops.rememberCombinedBackdrop(shell, page)
         surfaceLayers != null -> com.kyant.backdrop.backdrops.rememberCombinedBackdrop(*surfaceLayers)
         else -> null
     }
-    val layer: com.kyant.backdrop.Backdrop? = combined ?: if (readsPage) backdrop!!.page else shell
+    val layer: com.kyant.backdrop.Backdrop? = combined ?: if (readsPage) page else shell
     if (style.quality == GlassQuality.Solid || backdrop == null || layer == null) {
         // A caller's tint still shows at Solid (a selected chip stays white with dark text); otherwise the role's solid.
         val fill = tint ?: spec.solid
@@ -128,6 +129,11 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
         RiffGlassRole.Card, RiffGlassRole.Chip, RiffGlassRole.Control -> CARD_INNER_SHADOW_PROVIDER
         else -> null
     }
+    // Track 13 perf: high-count roles (Card, Chip, Pill, Field, Control) reading only the already-smooth shell
+    // gradient skip the redundant multi-pass Gaussian blur (which cost ~80% of frame time across Settings, Home,
+    // Search and Library) while keeping Kyant's vibrancy, lens refraction, specular highlight, and inner depth shadow.
+    // Dock, Popup, Chrome, and any surface reading the live page or artwork stripes (surfaces != null) keep full blur.
+    val skipRedundantShellBlur = role in LIGHTWEIGHT_GLASS_ROLES && !readsPage && surfaces == null
     // Start a fresh drawing modifier: using the extension receiver here repeats its padding/size chain.
     val glass = Modifier.drawBackdrop(
         backdrop = layer,
@@ -137,10 +143,10 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
         innerShadow = innerShadowProvider,
         effects = {
             vibrancy()
-            blur(blurDp * density)
+            if (!skipRedundantShellBlur) blur(blurDp * density)
             lensSpec?.let { (height, amount) ->
                 val fitted = kyantProofLens(height * density, amount * density, size.width, size.height)
-                lens(fitted.first, fitted.second, depthEffect = true, chromaticAberration = true)
+                lens(fitted.first, fitted.second, depthEffect = true, chromaticAberration = !skipRedundantShellBlur)
             }
         },
     )

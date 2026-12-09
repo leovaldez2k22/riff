@@ -119,8 +119,11 @@ internal fun RiffLiquidSwitch(checked: Boolean, modifier: Modifier = Modifier, o
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        val trackBackdrop = if (kyantThumb) rememberLayerBackdrop() else null
-        val shellBackdrop = if (kyantThumb) LocalRiffBackdrop.current?.kyant else null
+        // Track 13 perf: only allocate the per-switch offscreen FBO and Kyant lens shader while pressed or dragged.
+        // At rest the thumb is 94% opaque white, so drawing the crisp pill directly eliminates 10-15 idle FBOs on Settings.
+        val liveLens = kyantThumb && (press > 0.01f || dragging)
+        val trackBackdrop = if (liveLens) rememberLayerBackdrop() else null
+        val shellBackdrop = if (liveLens) LocalRiffBackdrop.current?.kyant else null
         val thumbBackdrop = if (trackBackdrop != null && shellBackdrop != null) {
             rememberCombinedBackdrop(
                 shellBackdrop,
@@ -149,7 +152,7 @@ internal fun RiffLiquidSwitch(checked: Boolean, modifier: Modifier = Modifier, o
         Box(thumb) {
             when {
                 solid -> Box(Modifier.matchParentSize().background(RiffColors.white, capsule))
-                !kyantThumb -> Box(Modifier.matchParentSize()
+                !liveLens -> Box(Modifier.matchParentSize()
                     .riffLightweightGlass(RiffGlassRole.Control, capsule, tint = RiffLiquidThumb.surfaceColor(press)))
                 else -> {
                     // Authentic Kyant 2.0.1 LiquidToggle thumb (Full only, D18): refracts the colored track + background

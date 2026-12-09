@@ -157,4 +157,63 @@ class SearchDropDownTest {
         assertTrue(pane.boundsInRoot.bottom <= limit + 1f,
             "the drop-down ends above the player bar: ${pane.boundsInRoot} vs $limit")
     }
+
+    @Test fun searchPageKeepsFieldFocusedAcrossFirstLetterSuggestionsAndClearing() = withOffscreenUi { ui ->
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+        val query = mutableStateOf("")
+        val sug = mutableStateOf(SearchSuggestions(emptyList(), emptyList()))
+        val cards = mutableStateOf<List<ProviderHomeCard>>(emptyList())
+        val focus = FocusRequester()
+        val scene = ImageComposeScene(1280, 860, Density(1f), ui) {
+            RiffTheme(true) {
+                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
+                    SearchPage(
+                        state = SearchScreenState(
+                            query = query.value,
+                            catalog = LocalDesktopCatalog.current,
+                            suggestions = sug.value,
+                            recent = listOf("dua lipa"),
+                            status = null,
+                            top = if (cards.value.isNotEmpty()) top else null,
+                            cards = cards.value,
+                            mode = SearchMode.Catalog,
+                        ),
+                        dispatch = { cmd ->
+                            if (cmd is DesktopCommand.SetSearchQuery) {
+                                query.value = cmd.query
+                                sug.value = if (cmd.query.isNotEmpty()) suggestions else SearchSuggestions(emptyList(), emptyList())
+                                if (cmd.query.isEmpty()) cards.value = emptyList()
+                            }
+                        },
+                        searchFocus = focus,
+                    )
+                }
+            }
+        }
+        val r = Rig(scene)
+        try {
+            r.settle()
+            focus.requestFocus()
+            r.settle()
+            fun fieldNode() = r.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.EditableText) != null }
+            assertEquals(true, fieldNode()?.config?.getOrNull(SemanticsProperties.Focused), "field starts focused")
+            val setText = fieldNode()!!.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!
+            // Typing the first letter opens suggestions & scrim — the persistent field must keep focus.
+            assertTrue(setText.invoke(androidx.compose.ui.text.AnnotatedString("d")))
+            r.settle()
+            assertEquals("d", query.value)
+            assertEquals(true, fieldNode()?.config?.getOrNull(SemanticsProperties.Focused), "field stays focused after typing first letter")
+            // Results arriving switches body from SearchLanding to SearchStage — field stays mounted & focused.
+            cards.value = listOf(top)
+            r.settle()
+            assertEquals(true, fieldNode()?.config?.getOrNull(SemanticsProperties.Focused), "field stays focused when results arrive")
+            // Clearing all words back to empty returns to SearchLanding — field still stays focused.
+            val setText2 = fieldNode()!!.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action!!
+            assertTrue(setText2.invoke(androidx.compose.ui.text.AnnotatedString("")))
+            r.settle()
+            assertEquals("", query.value)
+            assertEquals(true, fieldNode()?.config?.getOrNull(SemanticsProperties.Focused), "field stays focused after clearing all words")
+        } finally { scene.close() }
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
 }

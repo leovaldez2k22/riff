@@ -60,21 +60,15 @@ internal fun Modifier.riffFocusRing(shape:androidx.compose.ui.graphics.Shape=and
 }
 
 /**
- * M14: springy interactive press squeeze and gentle hover lift on buttons/cards, purely in graphicsLayer so layout
- * never shifts and with zero white hover glow. Reduced motion keeps scale at 1.
+ * M14: springy interactive press squeeze, purely in graphicsLayer so layout never shifts and mouse hover never
+ * triggers full-stage repaints. Reduced motion keeps scale at 1.
  */
-internal fun Modifier.riffPressFeedback(source:MutableInteractionSource, hoverLift:Boolean=false):Modifier=composed {
+internal fun Modifier.riffPressFeedback(source:MutableInteractionSource):Modifier=composed {
     val motion=LocalMotionPolicy.current
     val pressed by source.collectIsPressedAsState()
-    val hovered by source.collectIsHoveredAsState()
-    val target = when {
-        motion.reduced -> 1f
-        pressed -> RiffMotionTokens.pressScale
-        hoverLift && hovered -> RiffMotionTokens.hoverLiftScale
-        else -> 1f
-    }
-    val scale by animateFloatAsState(target, GlassMotion.settle(motion), label="surface press")
-    this.graphicsLayer {scaleX=scale;scaleY=scale}
+    val target = if (pressed && !motion.reduced) RiffMotionTokens.pressScale else 1f
+    val scaleState = animateFloatAsState(target, GlassMotion.settle(motion), label="surface press")
+    this.graphicsLayer { val s = scaleState.value; scaleX = s; scaleY = s }
 }
 
 internal fun Modifier.riffClickable(
@@ -83,8 +77,7 @@ internal fun Modifier.riffClickable(
     focusShape:androidx.compose.ui.graphics.Shape?=null,onClick:()->Unit
 ):Modifier = composed {
     val source=remember{MutableInteractionSource()}
-    val lift = enabled && (hover == HoverKind.Tile || hover == HoverKind.Icon)
-    sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget).riffPressFeedback(source, hoverLift = lift)
+    sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget).riffPressFeedback(source)
         .riffFocusRing(focusShape?:if(hover==HoverKind.Icon)androidx.compose.foundation.shape.CircleShape else androidx.compose.ui.graphics.RectangleShape)
         .pointerHoverIcon(PointerIcon.Hand).riffHover(hover)
         .semantics {if(label!=null)contentDescription=label}

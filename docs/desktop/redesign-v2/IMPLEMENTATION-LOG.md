@@ -312,3 +312,29 @@ Owner ran the live app and walked through C1–C10 (video player C10 remains on 
   - All focused test classes + all 5 audits (`DesignLintTest`, `MotionLintTest`, `AccentUseTest`, `AccessibilityAuditTest`, `KeyboardAndMotionAuditTest`) passed; zero mockup placeholder strings in `desktop/src/main/kotlin`; 16 offscreen renders (`01-home-top`, `02-search-results`, `05-library-field`, `09-settings-sound`, `09-settings-playback`, `10-player-player` across widths) inspected cleanly with zero windows launched.
   - `python scripts/quality/verify.py --lane desktop`: `PASS_LOCAL` (`compile`, `unit` 2,195/2,195, `provider-jvm`).
   - `python scripts/quality/verify.py --lane pr`: `PASS_LOCAL` (`script-tests`, `static`, `build`, `artifactIdentity`, `jvm`, `lint`, `release-content`, `apk`, `solver-seam`).
+
+## Track 13 — Pass 2: Performance, Smoothness & Phone Settings Parity (2026-12-09)
+
+Follow-up fixes from the owner's live walkthrough of `356480bf` (9 items, prioritizing UI smoothness and lyrics performance):
+
+- **Lyrics page smoothness (#1):**
+  - `FullPlayerRedesignPanels.kt`: Removed the 60–144 Hz `frameNanos` composition loop and full-screen `CompositingStrategy.Offscreen` `DstIn` FBO from `FullPlayerRedesignLyricsPanel`. Active/focus indices now derive solely from the 10 Hz playback clock (re-evaluating only on line changes), and `RedesignActiveSweptLyric` performs smooth per-character / word-timed highlight sweeps exclusively inside `drawWithContent` on pre-measured `TextLayoutResult` (`clipPath` / `clipRect` + `drawText`), eliminating per-frame list recomposition and text re-layout.
+- **App-wide & Settings smoothness (#5):**
+  - `LiquidSwitch.kt` & `LiquidSlider.kt`: Gated per-control offscreen `rememberLayerBackdrop()` + `drawBackdrop` FBO behind live press/drag interaction (`liveLens`), drawing a lightweight opaque capsule at rest and activating full Kyant 2.0.1 refraction while pressed/dragged.
+  - `RiffGlass.kt`: Skipped redundant multi-pass Gaussian `blur()` and chromatic aberration on high-count roles (`Card`, `Chip`, `Pill`, `Field`, `Control`) when reading only the already-smooth shell radial gradient (`!readsPage && surfaces == null`), while preserving Kyant `vibrancy()`, `lens(depthEffect = true)`, `Highlight.Default`, and `InnerShadow`, and keeping full Gaussian blur + chromatic aberration on `Dock`, `Chrome`, `Popup`, and all page/artwork-reading glass (`readPage = true` or `surfaces != null`).
+  - `RiffInteraction.kt`: Removed hover-triggered recompositions on mouse movement across clickables and deferred press squeeze `scaleState.value` reads into `graphicsLayer { ... }` (zero recompositions during press).
+  - `SettingsRedesign.kt`: Replaced heavy overlapping 300 ms dual-scale category transitions with snappy `140 ms` fade+rise enter / `80 ms` fade exit and memoized `SettingsGlassTile` gradient brushes.
+- **Dedicated Back button (#2):**
+  - `DesktopWorkspace.kt` & `RedesignShellBlocks.kt`: Added `Settings`, `Account`, `SignIn`, `Diagnostics`, `ImportPlaylist`, and `Discover` to `BACK_BUTTON_ROUTES`, switched `BackButton` to `RiffIcons.Back` (`←`), and upgraded its surface to `.riffGlass(RiffGlassRole.Control, ..., readPage = true)`.
+- **Search cursor / focus retention (#3):**
+  - `SearchStage.kt`: Hoisted a single persistent `SearchRedesignField` into `SearchPage` above the body and typing scrim (with exact `Spacer` slots in `SearchLanding` and `SearchStage(embedField = false)`), so `BasicTextField` never unmounts when typing the first letter, receiving suggestions, showing results, or clearing all words.
+- **Phone Settings ON/OFF icons, layout & visual parity (#4, #6, #7, #8, #9):**
+  - `RiffIcons.kt` & `SettingsRedesign.kt`: Imported 20 phone Material Rounded ON/OFF icons and ported `settingsOffIconFor` + animated shrink/rotate `SettingsSwitchIcon` morph (`SettingIcons.kt`) into `SettingsIconBadge` and `SettingsQuickButton`.
+  - `SettingsRedesign.kt`: Added bottom clearance (`rightBottomPad`) to `LeftOpeningColumn` so `Library & privacy`, `About`, and the build line scroll cleanly above `PlayerBar`; replaced Quick Access with 4 live desktop toggles (`Automix`, `Boost`, `Equalizer`, `Wi-Fi sync`); equalized `Skip silence at the end of songs` and `Skip all silence` to 1:1 `weight(1f)` width; ported phone `VolumeBoosterTile` (open gradient arc ring, centered percentage/Off, no dark inner disc), `BlendBetweenSongsTile` (cosine/sine S-curves + Automix beat ticks), `PhoneGlassSampleTile` (stripes under live Kyant glass pill), and `PhoneLyricsPreviewTile` (live blur preview).
+- **Regression tests added:**
+  - `SettingsHomeTest.kt`: Added `quickAccessHasFourLiveControlsAndSkipSilenceTilesAreEqualWidth`.
+  - `SearchDropDownTest.kt`: Added `searchPageKeepsFieldFocusedAcrossFirstLetterSuggestionsAndClearing`.
+- **Offscreen verification:**
+  - Inspected updated renders (`09-settings-sound`, `09-settings-sound@1280`, `09-settings-playback`, `02-search-empty`, `02-search-typing`, `10-player-lyrics`), zero windows launched, zero mockup placeholder strings in `desktop/src/main/kotlin`.
+  - `python scripts/quality/verify.py --lane desktop`: `PASS_LOCAL` (`compile`, `unit` 2,197/2,197 across 432 suites, `provider-jvm`).
+  - `python scripts/quality/verify.py --lane pr`: `PASS_LOCAL` (`script-tests`, `static`, `build`, `artifactIdentity`, `jvm`, `lint`, `release-content`, `apk`, `solver-seam`).

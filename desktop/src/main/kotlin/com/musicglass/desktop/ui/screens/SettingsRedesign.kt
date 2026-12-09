@@ -8,6 +8,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
@@ -84,8 +88,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import com.musicglass.desktop.automix.BlendMode
+import com.musicglass.desktop.sync.WifiSyncAction
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -408,7 +414,7 @@ internal fun SettingsRedesignPage(
             ) {
                 SettingsQuickButton(
                     label = "Automix",
-                    icon = RiffIcons.Shuffle,
+                    icon = RiffIcons.ShuffleOn,
                     on = automixOn,
                     modifier = Modifier.weight(RiffRedesignShell.fullFraction),
                 ) {
@@ -427,24 +433,21 @@ internal fun SettingsRedesignPage(
                     dispatch(DesktopCommand.SetVolumeBoost(!state.volumeBoost))
                 }
                 SettingsQuickButton(
-                    label = "Saver",
-                    icon = RiffIcons.Add,
-                    on = state.dataSaver,
+                    label = "Equalizer",
+                    icon = RiffIcons.GraphicEq,
+                    on = state.equalizer.enabled,
                     modifier = Modifier.weight(RiffRedesignShell.fullFraction),
                 ) {
-                    dispatch(
-                        DesktopCommand.SetStreamingPolicy(
-                            DesktopStreamingPolicy(state.unmeteredQuality, state.meteredQuality, !state.dataSaver, state.cacheSizeBytes),
-                        ),
-                    )
+                    dispatch(DesktopCommand.SetEqualizer(state.equalizer.copy(enabled = !state.equalizer.enabled)))
                 }
                 SettingsQuickButton(
-                    label = "At sign-in",
-                    icon = RiffIcons.Timer,
-                    on = false,
-                    enabled = false,
+                    label = "Wi-Fi sync",
+                    icon = RiffIcons.Wifi,
+                    on = wifiSync.enabled,
                     modifier = Modifier.weight(RiffRedesignShell.fullFraction),
-                ) {}
+                ) {
+                    dispatch(DesktopCommand.WifiSync(WifiSyncAction.SetEnabled(!wifiSync.enabled)))
+                }
             }
 
             // 4. Search settings field (Kyant liquid glass field + typing suppression for Spacebar)
@@ -631,7 +634,7 @@ internal fun SettingsRedesignPage(
                 }
             }
 
-            // 7. Build version line
+            // 7. Build version line + bottom clearance so Library & privacy / About never clip behind PlayerBar.
             RiffText(
                 text = buildLine,
                 style = RiffRedesignSettings.buildStyle,
@@ -641,6 +644,7 @@ internal fun SettingsRedesignPage(
                 maxLines = 1,
                 modifier = Modifier.fillMaxWidth().padding(top = RiffRedesignSettings.buildTop),
             )
+            Spacer(Modifier.height(RiffRedesignSettings.rightBottomPad))
         }
     }
 
@@ -676,7 +680,16 @@ internal fun SettingsRedesignPage(
             AnimatedContent(
                 targetState = activeTile,
                 transitionSpec = {
-                    RiffTransitions.settings(deeper = targetState.ordinal >= initialState.ordinal, policy = motion)
+                    if (motion.reduced) {
+                        fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)) togetherWith
+                            fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))
+                    } else {
+                        // Track 13 perf: snappy, lightweight category switch without overlapping heavy dual-scale passes.
+                        val enterFloat = GlassMotion.timed<Float>(GlassMotion.selectionMs, motion)
+                        val enterOffset = GlassMotion.timed<androidx.compose.ui.unit.IntOffset>(GlassMotion.selectionMs, motion)
+                        val exitFloat = GlassMotion.exit<Float>(GlassMotion.pressMs, motion)
+                        (fadeIn(enterFloat) + slideInVertically(enterOffset) { it / 48 }) togetherWith fadeOut(exitFloat)
+                    }
                 },
                 label = "settings_category_pane",
             ) { selectedTile ->
@@ -702,7 +715,7 @@ internal fun SettingsRedesignPage(
                                 if (compactBento) {
                                     VolumeBoosterTile(state.volumeBoost, boostPct, { dispatch(DesktopCommand.SetVolumeBoost(it)) }, Modifier.fillMaxWidth())
                                     EqualizerTile(eqSummary, eqBars, { activeDialog = "eq" }, Modifier.fillMaxWidth())
-                                    SettingsToggleTile("Normalize volume", "Every song at the same loudness", RiffIcons.GraphicEq, state.normalizationEnabled, trimmedQuery, { dispatch(DesktopCommand.SetNormalization(it)) }, Modifier.fillMaxWidth())
+                                    SettingsToggleTile("Normalize volume", "Every song at the same loudness", RiffIcons.Compress, state.normalizationEnabled, trimmedQuery, { dispatch(DesktopCommand.SetNormalization(it)) }, Modifier.fillMaxWidth())
                                     SettingsSliderTile("Boost level", RiffIcons.Volume, "$boostPct%", ((boostPct - 100f) / 200f).coerceIn(0f, 1f), listOf("100%", "200%", "300%"), { frac -> dispatch(DesktopCommand.SetBoostPercent((100 + (frac * 200f).roundToInt()).coerceIn(100, 300))) }, Modifier.fillMaxWidth())
                                 } else {
                                     Row(
@@ -732,7 +745,7 @@ internal fun SettingsRedesignPage(
                                                 SettingsToggleTile(
                                                     title = "Normalize volume",
                                                     help = "Every song at the same loudness",
-                                                    icon = RiffIcons.GraphicEq,
+                                                    icon = RiffIcons.Compress,
                                                     checked = state.normalizationEnabled,
                                                     query = trimmedQuery,
                                                     onCheckedChange = { dispatch(DesktopCommand.SetNormalization(it)) },
@@ -822,10 +835,10 @@ internal fun SettingsRedesignPage(
                                         onLengthChange = { ms -> dispatch(DesktopCommand.SetBlend(state.blendMode, ms, true)) },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
-                                    SettingsToggleTile("Get downloads ready while idle", "Reads each song's start and end ahead", RiffIcons.Download, state.analyseAhead, trimmedQuery, { dispatch(DesktopCommand.SetAnalyseAhead(it)) }, Modifier.fillMaxWidth())
-                                    SettingsToggleTile("Pause when muted", "Muting Windows pauses; unmuting plays", RiffIcons.VolumeDown, state.pauseOnMute, trimmedQuery, { dispatch(DesktopCommand.SetRouteOptions(state.resumeOutput, it)) }, Modifier.fillMaxWidth())
-                                    SettingsToggleTile("Skip silence at the end of songs", "", RiffIcons.Next, state.skipEndSilence, trimmedQuery, { dispatch(DesktopCommand.SetSkipEndSilence(it)) }, Modifier.fillMaxWidth())
-                                    SettingsToggleTile("Skip all silence", "Cuts quiet gaps inside songs too", RiffIcons.Sort, state.skipAllSilence, trimmedQuery, { dispatch(DesktopCommand.SetSkipAllSilence(it)) }, Modifier.fillMaxWidth())
+                                    SettingsToggleTile("Get downloads ready while idle", "Reads each song's start and end ahead", RiffIcons.Downloading, state.analyseAhead, trimmedQuery, { dispatch(DesktopCommand.SetAnalyseAhead(it)) }, Modifier.fillMaxWidth())
+                                    SettingsToggleTile("Pause when muted", "Muting Windows pauses; unmuting plays", RiffIcons.VolumeOff, state.pauseOnMute, trimmedQuery, { dispatch(DesktopCommand.SetRouteOptions(state.resumeOutput, it)) }, Modifier.fillMaxWidth())
+                                    SettingsToggleTile("Skip silence at the end of songs", "Trims quiet intros and outros", RiffIcons.SkipNext, state.skipEndSilence, trimmedQuery, { dispatch(DesktopCommand.SetSkipEndSilence(it)) }, Modifier.fillMaxWidth())
+                                    SettingsToggleTile("Skip all silence", "Cuts quiet gaps inside songs too", RiffIcons.ContentCut, state.skipAllSilence, trimmedQuery, { dispatch(DesktopCommand.SetSkipAllSilence(it)) }, Modifier.fillMaxWidth())
                                 } else {
                                     Row(
                                         Modifier.fillMaxWidth().height(IntrinsicSize.Max),
@@ -847,7 +860,7 @@ internal fun SettingsRedesignPage(
                                             SettingsToggleTile(
                                                 title = "Get downloads ready while idle",
                                                 help = "Reads each song's start and end ahead",
-                                                icon = RiffIcons.Download,
+                                                icon = RiffIcons.Downloading,
                                                 checked = state.analyseAhead,
                                                 query = trimmedQuery,
                                                 onCheckedChange = { dispatch(DesktopCommand.SetAnalyseAhead(it)) },
@@ -856,7 +869,7 @@ internal fun SettingsRedesignPage(
                                             SettingsToggleTile(
                                                 title = "Pause when muted",
                                                 help = "Muting Windows pauses; unmuting plays",
-                                                icon = RiffIcons.VolumeDown,
+                                                icon = RiffIcons.VolumeOff,
                                                 checked = state.pauseOnMute,
                                                 query = trimmedQuery,
                                                 onCheckedChange = { dispatch(DesktopCommand.SetRouteOptions(state.resumeOutput, it)) },
@@ -864,27 +877,28 @@ internal fun SettingsRedesignPage(
                                             )
                                         }
                                     }
+                                    // Equal 1:1 width pair for the two silence settings (matches phone BentoPair).
                                     Row(
                                         Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                                         horizontalArrangement = Arrangement.spacedBy(gap),
                                     ) {
                                         SettingsToggleTile(
                                             title = "Skip silence at the end of songs",
-                                            help = "",
-                                            icon = RiffIcons.Next,
+                                            help = "Trims quiet intros and outros",
+                                            icon = RiffIcons.SkipNext,
                                             checked = state.skipEndSilence,
                                             query = trimmedQuery,
                                             onCheckedChange = { dispatch(DesktopCommand.SetSkipEndSilence(it)) },
-                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("settings_skip_silence_tile"),
                                         )
                                         SettingsToggleTile(
                                             title = "Skip all silence",
                                             help = "Cuts quiet gaps inside songs too",
-                                            icon = RiffIcons.Sort,
+                                            icon = RiffIcons.ContentCut,
                                             checked = state.skipAllSilence,
                                             query = trimmedQuery,
                                             onCheckedChange = { dispatch(DesktopCommand.SetSkipAllSilence(it)) },
-                                            modifier = Modifier.weight(2f).fillMaxHeight(),
+                                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("settings_skip_all_silence_tile"),
                                         )
                                     }
                                 }
@@ -926,7 +940,7 @@ internal fun SettingsRedesignPage(
                                     SettingsToggleTile(
                                         title = "Bluetooth resume",
                                         help = "Plays again when headphones connect",
-                                        icon = RiffIcons.Shuffle,
+                                        icon = RiffIcons.Bluetooth,
                                         checked = state.resumeOutput,
                                         query = trimmedQuery,
                                         onCheckedChange = { dispatch(DesktopCommand.SetRouteOptions(it, state.pauseOnMute)) },
@@ -937,6 +951,9 @@ internal fun SettingsRedesignPage(
                             }
 
                             SettingsTile.Look -> {
+                                // Phone LookSection GlassSampleTile: stripes under a floating pill of live Kyant glass.
+                                PhoneGlassSampleTile(Modifier.fillMaxWidth())
+
                                 // 1. Background picker (Agreed Backgrounds: Artwork wash, Dark glow, and 9 Gradients)
                                 val shownBg = ShellBackground.of(state.shellBackground)
                                 var lastGradient by remember { mutableStateOf(if (shownBg.gradient) shownBg else ShellBackground.Nightshade) }
@@ -1018,7 +1035,7 @@ internal fun SettingsRedesignPage(
                                 SettingsBentoRow(compact = compactBento, gap = gap) {
                                     SettingsSliderTile(
                                         title = "Glass intensity",
-                                        icon = RiffIcons.Palette,
+                                        icon = RiffIcons.Opacity,
                                         valueLabel = "$glassPct%",
                                         fraction = (glassPct / 150f).coerceIn(0f, 1f),
                                         ticks = listOf("0%", "75%", "150%"),
@@ -1028,7 +1045,7 @@ internal fun SettingsRedesignPage(
                                     SettingsToggleTile(
                                         title = "Frosted glass",
                                         help = "Blur behind the glass",
-                                        icon = RiffIcons.Palette,
+                                        icon = RiffIcons.BlurOn,
                                         checked = frostedOn,
                                         query = trimmedQuery,
                                         onCheckedChange = { on -> dispatch(DesktopCommand.SetFrostedGlass(on)) },
@@ -1039,7 +1056,7 @@ internal fun SettingsRedesignPage(
                                 if (frostedOn) {
                                     SettingsSliderTile(
                                         title = "Frost intensity",
-                                        icon = RiffIcons.Palette,
+                                        icon = RiffIcons.BlurOn,
                                         valueLabel = "$frostPct%",
                                         fraction = (state.frostIntensity / 0.30f).coerceIn(0f, 1f),
                                         ticks = listOf("0%", "15%", "30%"),
@@ -1150,7 +1167,7 @@ internal fun SettingsRedesignPage(
                                     SettingsToggleTile(
                                         title = "Calm transitions",
                                         help = "Slower, gentler page motion",
-                                        icon = RiffIcons.Shuffle,
+                                        icon = RiffIcons.SlowMotionVideo,
                                         checked = calmOn,
                                         query = trimmedQuery,
                                         onCheckedChange = { on ->
@@ -1161,7 +1178,7 @@ internal fun SettingsRedesignPage(
                                     SettingsToggleTile(
                                         title = "Reduce motion",
                                         help = "Turn off animations and parallax",
-                                        icon = RiffIcons.Shuffle,
+                                        icon = RiffIcons.MotionPhotosOff,
                                         checked = state.reducedMotion,
                                         query = trimmedQuery,
                                         onCheckedChange = { dispatch(DesktopCommand.SetReducedMotion(it)) },
@@ -1170,7 +1187,7 @@ internal fun SettingsRedesignPage(
                                     SettingsToggleTile(
                                         title = "High-contrast controls",
                                         help = "Solid opaque surfaces instead of glass",
-                                        icon = RiffIcons.Info,
+                                        icon = RiffIcons.Contrast,
                                         checked = highContrastOn,
                                         query = trimmedQuery,
                                         onCheckedChange = { on ->
@@ -1182,6 +1199,8 @@ internal fun SettingsRedesignPage(
                             }
 
                             SettingsTile.Lyrics -> {
+                                // Phone LyricsSection preview tile reacting live to "Blur other lyric lines".
+                                PhoneLyricsPreviewTile(blur = state.lyricsBlur, modifier = Modifier.fillMaxWidth())
                                 SettingsBentoRow(compact = compactBento, gap = gap) {
                                     SettingsToggleTile(
                                         title = "Lyric line in player",
@@ -1195,7 +1214,7 @@ internal fun SettingsRedesignPage(
                                     SettingsToggleTile(
                                         title = "Blur other lyric lines",
                                         help = "Soften lines away from the sung one",
-                                        icon = RiffIcons.Lyrics,
+                                        icon = RiffIcons.BlurOn,
                                         checked = state.lyricsBlur,
                                         query = trimmedQuery,
                                         onCheckedChange = { dispatch(DesktopCommand.SetLyricsBlur(it)) },
@@ -1285,7 +1304,7 @@ internal fun SettingsRedesignPage(
                                     SettingsToggleTile(
                                         title = "Data saver",
                                         help = "Use lower stream quality on metered links",
-                                        icon = RiffIcons.Download,
+                                        icon = RiffIcons.DataSaverOn,
                                         checked = state.dataSaver,
                                         query = trimmedQuery,
                                         onCheckedChange = { changePolicy(saver = it) },
@@ -1294,7 +1313,7 @@ internal fun SettingsRedesignPage(
                                     SettingsToggleTile(
                                         title = "Animated covers",
                                         help = "Looping sleeves from Apple Music and TIDAL",
-                                        icon = RiffIcons.Palette,
+                                        icon = RiffIcons.MotionPhotosOn,
                                         checked = state.animatedCovers,
                                         query = trimmedQuery,
                                         onCheckedChange = { dispatch(DesktopCommand.SetAnimatedCovers(it)) },
@@ -1304,7 +1323,7 @@ internal fun SettingsRedesignPage(
                                         SettingsToggleTile(
                                             title = "Animated covers on Wi-Fi only",
                                             help = "Skip animated covers on metered connections",
-                                            icon = RiffIcons.Phone,
+                                            icon = RiffIcons.Wifi,
                                             checked = state.animatedCoversWifiOnly,
                                             query = trimmedQuery,
                                             onCheckedChange = { dispatch(DesktopCommand.SetAnimatedCoversWifiOnly(it)) },
@@ -1667,7 +1686,87 @@ private fun SettingsSectionHeader(
     }
 }
 
-/** Phone-style spring-popping icon badge (`SettingsBento.kt SettingIcon`). */
+/** Phone SettingIcons.kt ON -> OFF icon pair mapping. */
+private fun settingsOffIconFor(on: ImageVector): ImageVector? = when (on) {
+    RiffIcons.ShuffleOn -> RiffIcons.Shuffle
+    RiffIcons.Volume -> RiffIcons.VolumeDown
+    RiffIcons.VolumeOff -> RiffIcons.Volume
+    RiffIcons.Compress -> RiffIcons.GraphicEq
+    RiffIcons.SkipNext -> RiffIcons.Play
+    RiffIcons.ContentCut -> RiffIcons.HorizontalRule
+    RiffIcons.BlurOn -> RiffIcons.BlurOff
+    RiffIcons.SlowMotionVideo -> RiffIcons.PlayCircle
+    RiffIcons.MotionPhotosOff -> RiffIcons.MotionPhotosOn
+    RiffIcons.MotionPhotosOn -> RiffIcons.MotionPhotosOff
+    RiffIcons.Contrast -> RiffIcons.Opacity
+    RiffIcons.SpeakerNotes -> RiffIcons.SubtitlesOff
+    RiffIcons.Search -> RiffIcons.SearchOff
+    RiffIcons.DataSaverOn -> RiffIcons.DataSaverOff
+    RiffIcons.Bluetooth -> RiffIcons.BluetoothOff
+    RiffIcons.Wifi -> RiffIcons.WifiOff
+    RiffIcons.GraphicEq -> RiffIcons.EqualizerOff
+    RiffIcons.Headphones -> RiffIcons.HeadphonesOff
+    RiffIcons.Downloading -> RiffIcons.Download
+    else -> null
+}
+
+/**
+ * Exact phone `SettingIcons.kt SwitchIcon`: morphs between [icon] (ON) and `settingsOffIconFor(icon)` (OFF)
+ * by shrinking and rotating the outgoing glyph while springing the incoming glyph past full size.
+ */
+@Composable
+private fun SettingsSwitchIcon(
+    icon: ImageVector,
+    on: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val off = settingsOffIconFor(icon)
+    if (off == null) {
+        RiffIcon(icon, tint = tint, modifier = modifier)
+        return
+    }
+    val motion = LocalMotionPolicy.current
+    val shown = remember { Animatable(if (on) 1f else 0f) }
+    LaunchedEffect(on) {
+        shown.animateTo(
+            if (on) 1f else 0f,
+            if (motion.reduced) GlassMotion.timed(GlassMotion.selectionMs, motion) else GlassMotion.pop(motion),
+        )
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        RiffIcon(
+            off,
+            tint = tint,
+            modifier = Modifier.matchParentSize().graphicsLayer {
+                val p = shown.value
+                alpha = (1f - p).coerceIn(0f, 1f)
+                if (!motion.reduced) {
+                    val s = (1f - RiffRedesignSettings.iconSwapShrink * p).coerceAtLeast(RiffRedesignSettings.iconSwapMinScale)
+                    scaleX = s
+                    scaleY = s
+                    rotationZ = -RiffRedesignSettings.iconSwapTurn * p
+                }
+            },
+        )
+        RiffIcon(
+            icon,
+            tint = tint,
+            modifier = Modifier.matchParentSize().graphicsLayer {
+                val p = shown.value
+                alpha = p.coerceIn(0f, 1f)
+                if (!motion.reduced) {
+                    val s = (1f - RiffRedesignSettings.iconSwapShrink * (1f - p)).coerceAtLeast(RiffRedesignSettings.iconSwapMinScale)
+                    scaleX = s
+                    scaleY = s
+                    rotationZ = RiffRedesignSettings.iconSwapTurn * (1f - p)
+                }
+            },
+        )
+    }
+}
+
+/** Phone-style spring-popping icon badge (`SettingsBento.kt SettingIcon`) with animated ON/OFF glyph swap. */
 @Composable
 private fun SettingsIconBadge(
     icon: ImageVector,
@@ -1721,7 +1820,7 @@ private fun SettingsIconBadge(
             .background(badgeBg, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        RiffIcon(icon, tint = iconColor, modifier = Modifier.size(RiffRedesignSettings.badgeIcon))
+        SettingsSwitchIcon(icon, on = on, tint = iconColor, modifier = Modifier.size(RiffRedesignSettings.badgeIcon))
     }
 }
 
@@ -1737,6 +1836,17 @@ private fun SettingsQuickButton(
     val accent = LocalAccent.current
     val motion = LocalMotionPolicy.current
     val shape = RoundedCornerShape(RiffRedesignSettings.tileCorner)
+    val scale = remember { Animatable(1f) }
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(on) {
+        if (!settled) {
+            settled = true
+            return@LaunchedEffect
+        }
+        if (motion.reduced) return@LaunchedEffect
+        scale.animateTo(if (on) RiffRedesignSettings.iconPopUpScale else RiffRedesignSettings.iconPopDownScale, GlassMotion.timed(GlassMotion.pressMs, motion))
+        scale.animateTo(1f, GlassMotion.pop(motion))
+    }
     val wash by animateColorAsState(
         if (on) accent.copy(alpha = RiffGlassButton.PRIMARY_TINT_ALPHA) else Color.Transparent,
         GlassMotion.timed(GlassMotion.selectionMs, motion),
@@ -1762,7 +1872,18 @@ private fun SettingsQuickButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(RiffRedesignSettings.quickGap, Alignment.CenterVertically),
     ) {
-        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignSettings.quickIcon))
+        SettingsSwitchIcon(
+            icon = icon,
+            on = on,
+            tint = RiffColors.white,
+            modifier = Modifier
+                .size(RiffRedesignSettings.quickIcon)
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    rotationZ = (scale.value - 1f) * -RiffRedesignSettings.iconSwapTurn
+                },
+        )
         RiffText(label, style = RiffRedesignSettings.quickLabelStyle, color = RiffColors.white, tracked = false, maxLines = 1)
     }
 }
@@ -1797,11 +1918,12 @@ private fun SettingsGlassTile(
         GlassMotion.timed(GlassMotion.selectionMs, motion),
         label = "settings_tile_edge",
     )
+    val washBrush = remember(washTop, washBot) { Brush.verticalGradient(listOf(washTop, washBot)) }
     Column(
         modifier
             .riffGlass(RiffGlassRole.Card, shape)
             .background(RiffColors.white.copy(alpha = RiffRedesignSettings.tileBgAlpha), shape)
-            .background(Brush.verticalGradient(listOf(washTop, washBot)), shape)
+            .background(washBrush, shape)
             .border(if (lit) RiffRedesignSettings.tileLitRimWidth else RiffRedesignShell.hairline, edge, shape)
             .then(
                 if (onClick != null) Modifier.riffClickable(focusShape = shape, role = Role.Button, label = semanticLabel, onClick = onClick)
@@ -2026,6 +2148,7 @@ private fun SettingsSliderTile(
     }
 }
 
+/** Exact phone `SettingsSound.kt BoostTile`: open rounded arc ring with Lavender-Accent sweep gradient and Off/% center. */
 @Composable
 private fun VolumeBoosterTile(
     enabled: Boolean,
@@ -2034,8 +2157,23 @@ private fun VolumeBoosterTile(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccent.current
-    val frac = ((percent - 100f) / 200f).coerceIn(0f, 1f)
-    SettingsGlassTile(lit = enabled, tint = accent, modifier = modifier) {
+    val motion = LocalMotionPolicy.current
+    val fill by animateFloatAsState(
+        if (enabled) ((percent - 100f) / 200f).coerceIn(0.04f, 1f) else 0f,
+        GlassMotion.settle(motion),
+        label = "boost_dial_fill",
+    )
+    val sweepBrush = remember(accent) {
+        Brush.sweepGradient(listOf(RiffRedesignSettings.lavender, accent, RiffRedesignSettings.lavender))
+    }
+    SettingsGlassTile(
+        lit = enabled,
+        tint = accent,
+        verticalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier,
+        semanticLabel = "Volume booster",
+        onClick = { onToggle(!enabled) },
+    ) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -2044,22 +2182,10 @@ private fun VolumeBoosterTile(
             SettingsIconBadge(RiffIcons.Volume, on = enabled, tint = accent)
             SettingsSwitchPill(enabled, "Volume booster", onToggle)
         }
-        Spacer(Modifier.height(RiffRedesignSettings.bentoGap))
-        Column(Modifier.fillMaxWidth()) {
-            RiffText("Volume booster", style = RiffRedesignSettings.tileTitleStyle, color = RiffColors.white, tracked = false)
-            Spacer(Modifier.height(RiffRedesignSettings.helpTop))
-            RiffText(
-                "Louder than Windows allows, without clipping",
-                style = RiffRedesignSettings.tileHelpStyle,
-                color = RiffColors.muted,
-                tracked = false,
-                maxLines = 2,
-            )
-        }
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(top = RiffRedesignSettings.dialTop, bottom = RiffRedesignSettings.dialBottom),
+                .padding(vertical = RiffRedesignSettings.dialTop),
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.size(RiffRedesignSettings.dialSize), contentAlignment = Alignment.Center) {
@@ -2074,33 +2200,38 @@ private fun VolumeBoosterTile(
                         useCenter = false,
                         topLeft = Offset(inset, inset),
                         size = arcSize,
-                        style = Stroke(width = strokeW),
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round),
                     )
-                    if (enabled && frac > 0f) {
+                    if (fill > 0.001f) {
                         drawArc(
-                            color = accent,
+                            brush = sweepBrush,
                             startAngle = 135f,
-                            sweepAngle = 270f * frac,
+                            sweepAngle = 270f * fill,
                             useCenter = false,
                             topLeft = Offset(inset, inset),
                             size = arcSize,
-                            style = Stroke(width = strokeW),
+                            style = Stroke(width = strokeW, cap = StrokeCap.Round),
                         )
                     }
-                    drawCircle(
-                        color = RiffRedesignSettings.dialCore,
-                        radius = (size.minDimension - strokeW * 2f) / 2f,
-                    )
                 }
-                RiffText("$percent%", style = RiffRedesignSettings.dialValueStyle, color = RiffColors.white, tracked = false)
                 RiffText(
-                    "Boost",
-                    style = RiffRedesignSettings.dialLabelStyle,
-                    color = RiffColors.muted,
+                    text = if (enabled) "$percent%" else "Off",
+                    style = RiffRedesignSettings.dialValueStyle,
+                    color = RiffColors.white,
                     tracked = false,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = RiffRedesignSettings.dialSubBottom),
                 )
             }
+        }
+        Column(Modifier.fillMaxWidth()) {
+            RiffText("Volume booster", style = RiffRedesignSettings.tileTitleStyle, color = RiffColors.white, tracked = false)
+            Spacer(Modifier.height(RiffRedesignSettings.helpTop))
+            RiffText(
+                "Louder than Windows allows, without clipping",
+                style = RiffRedesignSettings.tileHelpStyle,
+                color = RiffColors.muted,
+                tracked = false,
+                maxLines = 2,
+            )
         }
     }
 }
@@ -2152,6 +2283,7 @@ private fun EqualizerTile(
     }
 }
 
+/** Exact phone `SettingsSound.kt BlendTile`: live morphing crossfade / S-curve / Automix beat-ticks curves. */
 @Composable
 private fun BlendBetweenSongsTile(
     enabled: Boolean,
@@ -2163,27 +2295,91 @@ private fun BlendBetweenSongsTile(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccent.current
+    val motion = LocalMotionPolicy.current
     val modes = listOf(BlendMode.Crossfade to "Crossfade", BlendMode.Smart to "Smart", BlendMode.Automix to "Automix")
     val helpLine = when {
         !enabled -> "Songs play back to back with no blend"
-        mode == BlendMode.Automix -> "The ending song and the next one, mixed by Automix"
+        mode == BlendMode.Automix -> "The ending song and the next one, mixed on the beat"
         mode == BlendMode.Smart -> "The ending song and the next one, blended cleanly"
-        else -> "Fade out the ending song into the next one"
+        else -> "${(blendLengthMs / 1000f).roundToInt()} s crossfade on every song"
     }
+    val curve by animateFloatAsState(
+        if (mode == BlendMode.Crossfade) 0f else 1f,
+        GlassMotion.settle(motion),
+        label = "blend_curve",
+    )
+    val beats by animateFloatAsState(
+        if (mode == BlendMode.Automix) 1f else 0f,
+        GlassMotion.settle(motion),
+        label = "blend_beats",
+    )
+    val span by animateFloatAsState(
+        if (mode == BlendMode.Crossfade) ((blendLengthMs / 1000f) / 12f).coerceIn(0.15f, 1f) else 0.6f,
+        GlassMotion.settle(motion),
+        label = "blend_span",
+    )
+    val lineAlpha by animateFloatAsState(
+        if (enabled) 1f else RiffRedesignSettings.blendOffAlpha,
+        GlassMotion.timed(GlassMotion.selectionMs, motion),
+        label = "blend_alpha",
+    )
 
-    SettingsGlassTile(lit = enabled, tint = accent, modifier = modifier) {
+    SettingsGlassTile(lit = enabled, tint = RiffRedesignSettings.lavender, modifier = modifier) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignSettings.secGap),
         ) {
-            SettingsIconBadge(RiffIcons.Shuffle, on = enabled, tint = accent)
+            SettingsIconBadge(RiffIcons.ShuffleOn, on = enabled, tint = RiffRedesignSettings.lavender)
             Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
                 RiffText("Blend between songs", style = RiffRedesignSettings.tileTitleStyle, color = RiffColors.white, tracked = false)
                 Spacer(Modifier.height(RiffRedesignSettings.helpTop))
                 RiffText(helpLine, style = RiffRedesignSettings.tileHelpStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
             }
             SettingsSwitchPill(enabled, "Blend between songs", onToggle)
+        }
+        Spacer(Modifier.height(RiffRedesignSettings.waveTop))
+        Canvas(Modifier.fillMaxWidth().height(RiffRedesignSettings.waveHeight)) {
+            val w = size.width
+            val h = size.height
+            val overlapW = (w * span).coerceIn(w * 0.12f, w)
+            val start = (w - overlapW) / 2f
+            val strokePx = RiffRedesignSettings.waveStroke.toPx()
+            val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+            fun level(x: Float, outgoing: Boolean): Float {
+                val p = ((x - start) / overlapW).coerceIn(0f, 1f)
+                val straight = if (outgoing) 1f - p else p
+                val bent = if (outgoing) cos(p * PI.toFloat() / 2f) else sin(p * PI.toFloat() / 2f)
+                return straight + (bent - straight) * curve
+            }
+            for (outgoing in listOf(true, false)) {
+                val path = Path()
+                var x = 0f
+                while (x <= w) {
+                    val y = h - level(x, outgoing) * h
+                    if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+                    x += 4f
+                }
+                val color = if (outgoing) accent else RiffRedesignSettings.lavender
+                drawPath(path, color.copy(alpha = lineAlpha), style = stroke)
+            }
+            if (beats > 0.01f) {
+                val tickH = RiffRedesignSettings.blendBeatTickHeight.toPx()
+                for (i in 0..8) {
+                    val bx = start + overlapW * i / 8f
+                    drawLine(
+                        color = RiffColors.white.copy(alpha = RiffRedesignSettings.blendBeatTickAlpha * beats * lineAlpha),
+                        start = Offset(bx, 0f),
+                        end = Offset(bx, tickH),
+                        strokeWidth = strokePx / 2f,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(RiffRedesignSettings.helpTop))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            RiffText("Ending song", style = RiffRedesignSettings.tileHelpStyle, color = accent, tracked = false)
+            RiffText("Next song", style = RiffRedesignSettings.tileHelpStyle, color = RiffRedesignSettings.lavender, tracked = false)
         }
         Spacer(Modifier.height(RiffRedesignSettings.segTop))
         RiffSegmented(
@@ -2195,51 +2391,6 @@ private fun BlendBetweenSongsTile(
             },
             tag = "settings_blend_mode",
         )
-        Spacer(Modifier.height(RiffRedesignSettings.waveTop))
-        Canvas(Modifier.fillMaxWidth().height(RiffRedesignSettings.waveHeight)) {
-            val w = size.width
-            val h = size.height
-            val midY = h / 2f
-            val amp = h * 0.34f
-            val strokePx = RiffRedesignSettings.waveStroke.toPx()
-            val overlapLeft = w * 0.40f
-            val overlapWidth = w * 0.20f
-            drawRoundRect(
-                color = accent.copy(alpha = RiffRedesignSettings.waveBoxAlpha),
-                topLeft = Offset(overlapLeft, 0f),
-                size = Size(overlapWidth, h),
-                cornerRadius = CornerRadius(RiffRedesignSettings.waveBoxCorner.toPx()),
-            )
-            val endPath = Path()
-            val steps = 72
-            for (i in 0..steps) {
-                val t = i.toFloat() / steps
-                val x = w * 0.60f * t
-                val y = midY - sin(t * 5f * PI).toFloat() * amp
-                if (i == 0) endPath.moveTo(x, y) else endPath.lineTo(x, y)
-            }
-            drawPath(endPath, RiffColors.white.copy(alpha = RiffRedesignSettings.waveEndAlpha), style = Stroke(width = strokePx, cap = StrokeCap.Round))
-
-            val nextPath = Path()
-            for (i in 0..steps) {
-                val t = i.toFloat() / steps
-                val x = w * 0.40f + w * 0.60f * t
-                val y = midY + sin(t * 5f * PI).toFloat() * amp
-                if (i == 0) nextPath.moveTo(x, y) else nextPath.lineTo(x, y)
-            }
-            drawPath(nextPath, accent, style = Stroke(width = strokePx, cap = StrokeCap.Round))
-        }
-        Spacer(Modifier.height(RiffRedesignSettings.helpTop))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            RiffText("Ending song", style = RiffRedesignSettings.tileHelpStyle, color = RiffColors.muted, tracked = false)
-            RiffText(
-                if (mode == BlendMode.Crossfade) "${(blendLengthMs / 1000f).roundToInt()} s overlap" else "Length from each song",
-                style = RiffRedesignSettings.tileHelpStyle,
-                color = RiffColors.muted,
-                tracked = false,
-            )
-            RiffText("Next song", style = RiffRedesignSettings.tileHelpStyle, color = RiffColors.muted, tracked = false)
-        }
         if (enabled && mode == BlendMode.Crossfade) {
             Spacer(Modifier.height(RiffSpace.item))
             RiffSlider(
@@ -2251,6 +2402,86 @@ private fun BlendBetweenSongsTile(
                 snap = { kotlin.math.round(it) },
                 valueText = { "${it.roundToInt()} s" },
             )
+        }
+    }
+}
+
+/** Exact phone `SettingsSound.kt GlassSampleTile`: Pink/Lavender stripes under a live Kyant liquid glass pill. */
+@Composable
+private fun PhoneGlassSampleTile(modifier: Modifier = Modifier) {
+    val accent = LocalAccent.current
+    val surfaces = rememberSurfaceBackdrops(1)
+    val cardShape = RoundedCornerShape(RiffRadius.card)
+    val pillShape = RoundedCornerShape(RiffRadius.pill)
+    SettingsGlassTile(modifier = modifier) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(RiffRedesignSettings.glassSampleHeight)
+                .clip(cardShape),
+        ) {
+            Canvas(Modifier.fillMaxSize().kyantBackdropSource(surfaces.parts[0])) {
+                val band = RiffRedesignSettings.glassSampleStripeWidth.toPx().coerceAtLeast(1f)
+                var x = 0f
+                var i = 0
+                while (x < size.width + band) {
+                    val col = if (i % 2 == 0) accent.copy(alpha = RiffRedesignSettings.glassSamplePinkAlpha)
+                    else RiffRedesignSettings.lavender.copy(alpha = RiffRedesignSettings.glassSampleLavenderAlpha)
+                    drawRect(col, Offset(x, 0f), Size(band, size.height))
+                    x += band
+                    i++
+                }
+            }
+            CompositionLocalProvider(LocalSurfaceBackdrops provides surfaces) {
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth(0.62f)
+                        .height(RiffRedesignSettings.glassSamplePillHeight)
+                        .riffGlass(RiffGlassRole.Pill, pillShape),
+                )
+            }
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(RiffSpace.item)
+                    .clip(pillShape)
+                    .background(Color.Black.copy(alpha = RiffRedesignSettings.glassSampleBadgeAlpha), pillShape)
+                    .padding(horizontal = RiffSpace.item, vertical = RiffSpace.tight),
+            ) {
+                RiffText("Preview", style = RiffRedesignSettings.tileHelpStyle, color = RiffColors.white, tracked = false)
+            }
+        }
+    }
+}
+
+/** Exact phone `SettingsSound.kt LyricsPreviewTile`: Mint glass preview reacting live to "Blur other lyric lines". */
+@Composable
+private fun PhoneLyricsPreviewTile(
+    blur: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val otherAlpha = if (blur) RiffRedesignSettings.lyricsPreviewBlurAlpha else RiffRedesignSettings.lyricsPreviewOtherAlpha
+    val otherColor = RiffColors.white.copy(alpha = otherAlpha)
+    SettingsGlassTile(lit = true, tint = RiffRedesignSettings.mint, modifier = modifier) {
+        RiffText("Preview", style = RiffRedesignSettings.tileHelpStyle, color = RiffRedesignSettings.mint, tracked = false)
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = RiffSpace.item),
+            verticalArrangement = Arrangement.spacedBy(RiffSpace.tight),
+        ) {
+            RiffText("Under the streetlights we keep driving", style = RiffRedesignSettings.tileTitleStyle, color = otherColor, tracked = false)
+            RiffText("Every word lights up as the song sings it", style = RiffRedesignSettings.sectionHeadingStyle, color = RiffColors.white, tracked = false)
+            RiffText("And the quiet lines soften into the glow", style = RiffRedesignSettings.tileTitleStyle, color = otherColor, tracked = false)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+            repeat(3) {
+                Box(
+                    Modifier
+                        .size(RiffRedesignSettings.lyricsPreviewDotSize)
+                        .clip(CircleShape)
+                        .background(RiffColors.white.copy(alpha = RiffRedesignSettings.lyricsPreviewDotAlpha), CircleShape),
+                )
+            }
         }
     }
 }

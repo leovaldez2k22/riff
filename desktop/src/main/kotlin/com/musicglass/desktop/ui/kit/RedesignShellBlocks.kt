@@ -108,8 +108,7 @@ internal fun BackButton(
     Box(
         placed
             .size(RiffRedesignShell.backSize)
-            .clip(shape)
-            .riffGlass(RiffGlassRole.Chrome, shape, readPage = readPage)
+            .riffGlass(RiffGlassRole.Control, shape, tint = RiffPageColour.button, readPage = readPage)
             .border(
                 RiffRedesignShell.hairline,
                 RiffColors.white.copy(alpha = RiffRedesignShell.glassRimAlpha),
