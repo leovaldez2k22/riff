@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -195,8 +196,13 @@ internal fun FullPlayerRedesignControlsColumn(
         }
         val nextSong = nextTuple?.first
         if (nextSong != null) {
-            val remMs = ((nextTuple.second) - position.value).coerceAtLeast(0L)
-            val atTime = remember(nextSong.id, remMs / 60_000L) {
+            // Minute-quantised, so the ten-a-second clock does not rebuild the controls column.
+            val nextDurationMs = nextTuple.second
+            val remMinute by remember(position, nextDurationMs) {
+                derivedStateOf { (nextDurationMs - position.value).coerceAtLeast(0L) / 60_000L }
+            }
+            val atTime = remember(nextSong.id, remMinute) {
+                val remMs = (nextDurationMs - Snapshot.withoutReadObservation { position.value }).coerceAtLeast(0L)
                 val target = Instant.ofEpochMilli(System.currentTimeMillis() + remMs)
                     .atZone(ZoneId.systemDefault())
                 DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(target).lowercase(Locale.US)
@@ -212,8 +218,9 @@ internal fun FullPlayerRedesignControlsColumn(
     }
 
     val remoteName = state.remoteName
+    val positionSecondMs by remember(position) { derivedStateOf { position.value / 1000L * 1000L } }
     val formatText = gallery?.formatLineOverride ?: when {
-        remoteName != null -> "Playing on $remoteName \u00b7 ${formatDuration(position.value)} / ${formatDuration(state.track.durationMs)}"
+        remoteName != null -> "Playing on $remoteName \u00b7 ${formatDuration(positionSecondMs)} / ${formatDuration(state.track.durationMs)}"
         state.playerStats && state.formatLine != null -> state.formatLine
         state.playerStats -> if (state.track.sourcePath != null) "Local file" else "YouTube Music"
         else -> null
