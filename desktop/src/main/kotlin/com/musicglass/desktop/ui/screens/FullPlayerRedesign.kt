@@ -824,8 +824,9 @@ private fun RedesignTransportToggle(
     }
 }
 
+/** The player's liquid glass volume slider; the episode player and the radio room use it too, as the phone's. */
 @Composable
-private fun RedesignPlayerVolumeRow(
+internal fun RedesignPlayerVolumeRow(
     value: Float,
     remote: Boolean,
     onChange: (Float) -> Unit,

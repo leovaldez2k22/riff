@@ -45,7 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -60,7 +59,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -85,7 +83,6 @@ import com.musicglass.data.Scopes
 import java.time.LocalTime
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 /** The building's own name for the top floor. */
@@ -107,7 +104,7 @@ internal data class RadioWindowEntry(
 /**
  * Owner, 9 December 2026 ("radio should function exactly like the phone"): a live station is played in its room, as
  * the phone's `RadioRoomHost` does for every live track, wherever it was started. The station is read from the playing
- * track; Next and Previous step through `Your rooms`, the only stations the player knows outside the building.
+ * track; room above and below step through the building's stations, Your rooms first.
  */
 @Composable
 internal fun LiveRadioPlayer(snapshot: HostSnapshot, dispatch: HostCommandSink, modifier: Modifier = Modifier) {
@@ -119,6 +116,15 @@ internal fun LiveRadioPlayer(snapshot: HostSnapshot, dispatch: HostCommandSink, 
     }
     val rooms = snapshot.radioRooms
     val kept = rooms.any { it.handle == id }
+    // Room above and below step through every station in the building, Your rooms first, as the phone's room pager
+    // (owner, 9 December 2026: with no room kept they did nothing). The building's list is loaded if it is not yet.
+    val feed = snapshot.radioFeed
+    LaunchedEffect(feed == PageState.Empty) { if (feed == PageState.Empty) dispatch(DesktopCommand.LoadPublicFeed(false, snapshot.radioCategory)) }
+    val order = remember(feed, rooms, snapshot.radioCategory) {
+        val answers = if (feed is PageState.Ready) radioAnswers(feed.items.flatMap { it.cards }, snapshot.radioCategory) else emptyMap()
+        val yours = rooms.map { RadioStation(it.handle, it.title, "", it.handle, "") }
+        (yours + radioFloors(answers, rooms, YOUR_ROOMS).flatMap { it.stations }).distinctBy { it.id }
+    }
     val state = RadioRoomViewState(
         station = station,
         artworkUrl = track.artworkUrl ?: station.large,
@@ -134,12 +140,11 @@ internal fun LiveRadioPlayer(snapshot: HostSnapshot, dispatch: HostCommandSink, 
         onClose = { dispatch(DesktopCommand.CloseFocusedPlayer) },
         onKeep = { if (kept) dispatch(DesktopCommand.RemoveRadioRoom(id)) else dispatch(DesktopCommand.KeepRadioRoom(station)) },
         onStepStation = { delta ->
-            val playable = rooms.filter { PLAYABLE_ID.matches(it.handle) }
+            val playable = order.filter { PLAYABLE_ID.matches(it.id) }
             if (playable.isNotEmpty()) {
-                val at = playable.indexOfFirst { it.handle == id }
+                val at = playable.indexOfFirst { it.id == id }
                 val next = playable[(if (at < 0) (if (delta > 0) 0 else -1) else at + delta).mod(playable.size)]
-                if (next.handle != id) dispatch(DesktopCommand.PlayTrack(
-                    RadioStation(next.handle, next.title, "", next.handle, "").card.song(owner).copy(isLive = true)))
+                if (next.id != id) dispatch(DesktopCommand.PlayTrack(next.card.song(owner).copy(isLive = true)))
             }
         },
         dispatch = dispatch,
@@ -1062,79 +1067,31 @@ internal fun RadioRedesignRoom(
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalAccent.current
-    val motion = LocalMotionPolicy.current
-    val density = LocalDensity.current
     val clearance = LocalSidebarClearance.current
-    val hostVolume = collectHostSlice(0.64f) { it.volume }
-    val volume = state.volumeOverride ?: hostVolume
-    val hostOutput = collectHostSlice("Speakers (this PC)") { snap ->
-        snap.outputDevices.endpoints.firstOrNull { it.id == snap.outputDeviceId }?.name ?: "Speakers (this PC)"
-    }
-    val outputName = state.outputName ?: hostOutput
 
     var mode by remember(state.station.id, state.mode) { mutableStateOf(state.mode) }
     var moreOpen by remember { mutableStateOf(false) }
     var moreAnchor by remember { mutableStateOf<Rect?>(null) }
-    var devicesOpen by remember { mutableStateOf(false) }
-    var deviceAnchor by remember { mutableStateOf(Rect.Zero) }
-
-    val look = remember(state.station.id) { mutableFloatStateOf(0f) }
-    var held by remember { mutableStateOf(false) }
-    val most = remember { mutableFloatStateOf(0f) }
-
-    if (state.playing && mode == PlaybackMode.Listen && !motion.reduced && !held) {
-        LaunchedEffect(state.station.id) {
-            var last = withFrameNanos { it }
-            var phase = 0f
-            while (true) withFrameNanos { now ->
-                phase = advanceDriftPhase(phase, now - last)
-                last = now
-                look.floatValue = sin(phase) * most.floatValue
-            }
-        }
-    }
 
     val livePicture = rememberLivePicture(state.station.id, enabled = mode == PlaybackMode.Watch, playing = state.playing,
         maxHeight = RiffRedesignRadio.livePictureHeight)
 
+    val loaded = collectHostSlice(false) { it.currentTrack.isLive && it.currentTrack.id.removePrefix("youtube:").removePrefix("yt:") == state.station.id }
     val roomTrack = remember(state.station, state.artworkUrl, owner) {
         state.station.card.song(owner).copy(artworkUrl = state.artworkUrl ?: state.station.large, isLive = true)
     }
 
     BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).testTag("radio_room")) {
         val wide = maxWidth >= RiffRedesignRadio.wideBreakpoint
-        val pictureW = if (mode == PlaybackMode.Watch) maxWidth else maxWidth * RiffRedesignRadio.roomDriftWidthFactor
-        SideEffect {
-            most.floatValue = with(density) { ((pictureW - maxWidth) / 2).toPx() }.coerceAtLeast(0f)
-        }
-
-        // Drifting full-bleed live picture (.room .pic).
+        // The station's picture fills the room and stays still (owner, 9 December 2026: the drift slid it into black
+        // at the edges).
         Box(
             Modifier
                 .fillMaxSize()
-                .testTag("radio_room_picture")
-                .pointerInput(mode, state.station.id) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { held = true },
-                        onDragEnd = { held = false },
-                        onDragCancel = { held = false },
-                        onHorizontalDrag = { change, amount ->
-                            change.consume()
-                            look.floatValue = (look.floatValue + amount).coerceIn(-most.floatValue, most.floatValue)
-                        },
-                    )
-                },
+                .testTag("radio_room_picture"),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier
-                    .width(pictureW)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        translationX = if (mode == PlaybackMode.Listen) look.floatValue.coerceIn(-most.floatValue, most.floatValue) else 0f
-                    }
-                    .trackArtwork(roomTrack, requestPixels = 1024),
-            )
+            Box(Modifier.fillMaxSize().trackArtwork(roomTrack, requestPixels = 1024))
             // Watch: the station's moving picture over its still, once the first frame is in.
             val frame = livePicture.frame.value
             if (mode == PlaybackMode.Watch && frame != null) {
@@ -1310,7 +1267,9 @@ internal fun RadioRedesignRoom(
                         .clip(CircleShape)
                         .background(RiffColors.white, CircleShape)
                         .riffClickable(focusShape = CircleShape, role = Role.Button, label = if (state.playing) "Pause" else "Play") {
+                            // The station already loaded resumes; another one starts.
                             if (state.playing) dispatch(DesktopCommand.SetPlaying(false))
+                            else if (loaded) dispatch(DesktopCommand.SetPlaying(true))
                             else dispatch(DesktopCommand.PlayTrack(roomTrack))
                         }
                         .testTag("radio_room_play"),
@@ -1342,55 +1301,57 @@ internal fun RadioRedesignRoom(
                 ListenWatchPill(mode) { watch -> mode = if (watch) PlaybackMode.Watch else PlaybackMode.Listen }
             }
 
-            // Output device + volume slider (.out).
+            // Output device + liquid glass volume slider (.out), as the phone's AudioOutputControls.
             Spacer(Modifier.height(RiffRedesignRadio.roomOutTop))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RiffRedesignRadio.roomOutGap),
-            ) {
-                val devShape = RoundedCornerShape(RiffRedesignRadio.roomDevCorner)
-                Row(
-                    Modifier
-                        .height(RiffRedesignRadio.roomDevHeight)
-                        .onGloballyPositioned { deviceAnchor = it.boundsInWindow() }
-                        .clip(devShape)
-                        .background(Color.Black.copy(alpha = RiffRedesignRadio.roomDevBgAlpha), devShape)
-                        .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignRadio.roomDevRimAlpha), devShape)
-                        .riffClickable(focusShape = devShape, role = Role.Button, label = "Output device: $outputName") {
-                            dispatch(DesktopCommand.RefreshOutputDevices)
-                            devicesOpen = !devicesOpen
-                        }
-                        .padding(start = RiffRedesignRadio.roomDevStartPad, end = RiffRedesignRadio.roomDevEndPad)
-                        .testTag("radio_output_device"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignRadio.roomDevGap),
-                ) {
-                    RiffIcon(RiffIcons.Computer, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignRadio.roomDevIcon))
-                    RiffText(outputName, style = RiffRedesignRadio.roomDevStyle, color = RiffColors.white, tracked = false, maxLines = 1)
-                }
-
-                // Volume slider (.out .vol).
-                Row(
-                    Modifier.weight(RiffRedesignShell.fullFraction),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignRadio.roomVolGap),
-                ) {
-                    RiffIcon(RiffIcons.VolumeDown, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignRadio.roomDevIcon))
-                    RadioRoomVolumeSlider(
-                        value = volume.coerceIn(0f, 1f),
-                        onChange = { dispatch(DesktopCommand.SetVolume(it)) },
-                        modifier = Modifier.weight(RiffRedesignShell.fullFraction),
-                    )
-                    RiffIcon(RiffIcons.Volume, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignRadio.roomDevIcon))
-                }
-            }
-        }
-
-        if (devicesOpen) {
-            OutputChooser(deviceAnchor, dispatch) { devicesOpen = false }
+            PlayerOutputRow(dispatch, outputName = state.outputName, volumeOverride = state.volumeOverride)
         }
     }
+}
+
+/**
+ * Owner, 9 December 2026 (the podcast player was missing "liquid glass sliders"): the phone's AudioOutputControls on
+ * Windows. The output device, which opens the chooser, and the player's liquid glass volume slider.
+ */
+@Composable
+internal fun PlayerOutputRow(dispatch: HostCommandSink, modifier: Modifier = Modifier, outputName: String? = null, volumeOverride: Float? = null) {
+    val hostVolume = collectHostSlice(0.64f) { it.volume }
+    val volume = volumeOverride ?: hostVolume
+    val hostOutput = collectHostSlice("Speakers (this PC)") { snap ->
+        snap.outputDevices.endpoints.firstOrNull { it.id == snap.outputDeviceId }?.name ?: "Speakers (this PC)"
+    }
+    val name = outputName ?: hostOutput
+    var devicesOpen by remember { mutableStateOf(false) }
+    var deviceAnchor by remember { mutableStateOf(Rect.Zero) }
+    Row(
+        modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignRadio.roomOutGap),
+    ) {
+        val devShape = RoundedCornerShape(RiffRedesignRadio.roomDevCorner)
+        Row(
+            Modifier
+                .height(RiffRedesignRadio.roomDevHeight)
+                .onGloballyPositioned { deviceAnchor = it.boundsInWindow() }
+                .clip(devShape)
+                .background(Color.Black.copy(alpha = RiffRedesignRadio.roomDevBgAlpha), devShape)
+                .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignRadio.roomDevRimAlpha), devShape)
+                .riffClickable(focusShape = devShape, role = Role.Button, label = "Output device: $name") {
+                    dispatch(DesktopCommand.RefreshOutputDevices)
+                    devicesOpen = !devicesOpen
+                }
+                .padding(start = RiffRedesignRadio.roomDevStartPad, end = RiffRedesignRadio.roomDevEndPad)
+                .testTag("radio_output_device"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignRadio.roomDevGap),
+        ) {
+            RiffIcon(RiffIcons.Computer, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignRadio.roomDevIcon))
+            RiffText(name, style = RiffRedesignRadio.roomDevStyle, color = RiffColors.white, tracked = false, maxLines = 1)
+        }
+        Box(Modifier.weight(RiffRedesignShell.fullFraction).testTag("radio_volume")) {
+            RedesignPlayerVolumeRow(value = volume.coerceIn(0f, 1f), remote = false, onChange = { dispatch(DesktopCommand.SetVolume(it)) })
+        }
+    }
+    if (devicesOpen) OutputChooser(deviceAnchor, dispatch) { devicesOpen = false }
 }
 
 @Composable
@@ -1410,64 +1371,6 @@ private fun RoomRoundControl(
         contentAlignment = Alignment.Center,
     ) {
         RiffIcon(icon, tint = tint, modifier = Modifier.size(RiffRedesignRadio.roomBtnIcon))
-    }
-}
-
-@Composable
-private fun RadioRoomVolumeSlider(
-    value: Float,
-    onChange: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var widthPx by remember { mutableFloatStateOf(1f) }
-    val trackShape = RoundedCornerShape(RiffRedesignRadio.roomVolTrackCorner)
-    val thumbShape = RoundedCornerShape(RiffRedesignRadio.roomVolThumbCorner)
-    val thumbHalfW = RiffRedesignRadio.roomVolThumbWidth / 2
-    val density = LocalDensity.current
-
-    Box(
-        modifier
-            .height(RiffRedesignRadio.roomVolHitHeight)
-            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .pointerInput(Unit) {
-                detectTapGestures { offset -> onChange((offset.x / widthPx).coerceIn(0f, 1f)) }
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures { change, _ ->
-                    change.consume()
-                    onChange((change.position.x / widthPx).coerceIn(0f, 1f))
-                }
-            }
-            .semantics {
-                contentDescription = "Volume ${(value * 100).roundToInt()}%"
-                progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
-            }
-            .testTag("radio_volume"),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(RiffRedesignRadio.roomVolTrackHeight)
-                .clip(trackShape)
-                .background(RiffColors.white.copy(alpha = RiffRedesignRadio.roomVolTrackAlpha), trackShape),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(value)
-                    .background(RiffColors.white, trackShape),
-            )
-        }
-        val thumbHalfPx = with(density) { thumbHalfW.toPx() }
-        Box(
-            Modifier
-                .offset { IntOffset((widthPx * value - thumbHalfPx).roundToInt(), 0) }
-                .size(RiffRedesignRadio.roomVolThumbWidth, RiffRedesignRadio.roomVolThumbHeight)
-                .shadow(RiffRedesignRadio.roomVolThumbShadow, thumbShape)
-                .clip(thumbShape)
-                .background(RiffColors.white.copy(alpha = RiffRedesignRadio.roomVolThumbAlpha), thumbShape),
-        )
     }
 }
 
