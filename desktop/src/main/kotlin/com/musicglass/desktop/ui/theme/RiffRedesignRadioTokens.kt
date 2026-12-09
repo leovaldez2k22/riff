@@ -138,7 +138,6 @@ internal object RiffRedesignRadio {
     val bottomClearance = 160.dp
 
     /** Radio Room (.room, .ctrl, .lw, .out). */
-    const val roomDriftWidthFactor = 1.12f
     /** The tallest live picture Watch asks for; a station without one takes its smallest. */
     const val livePictureHeight = 720
     const val roomShadeTopAlpha = 0.45f
