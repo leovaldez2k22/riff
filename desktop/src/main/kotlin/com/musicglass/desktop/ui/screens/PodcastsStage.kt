@@ -265,6 +265,8 @@ internal fun PodcastsStage(
     fun startEpisode(episode: Episode, fromMs: Long? = null, asVideo: Boolean = false) {
         dispatch(DesktopCommand.PlayTrack(episode.card().song(owner).copy(isVideo = asVideo)))
         if (fromMs != null && fromMs > 0L) dispatch(DesktopCommand.SeekTo(fromMs))
+        // Owner, 9 December 2026: Watch opens the video player; before, the episode only played under the page.
+        if (asVideo) dispatch(DesktopCommand.OpenVideoPlayer)
     }
 
     if (showView != null) {
