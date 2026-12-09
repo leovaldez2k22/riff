@@ -132,8 +132,12 @@ internal class ShellCommands(private val host: HostContext) {
                         mutableState.value = snapshot.copy(playerOpen = true)
                     }
                 } else navigate(if (command.route == WorkspaceRoute.Discover) WorkspaceRoute.Search else command.route)
-                is DesktopCommand.SetSettingsSection -> if (snapshot.currentRoute == WorkspaceRoute.Settings) {
-                    navigate(WorkspaceRoute.Settings, RouteArgs(settingsSection = command.section))
+                // A section tile changes the open Settings entry in place: no new history step, no route slide,
+                // and the page keeps its scroll.
+                is DesktopCommand.SetSettingsSection -> if (snapshot.currentRoute == WorkspaceRoute.Settings &&
+                    navigation.current.args.settingsSection != command.section) {
+                    navigation.updateArgs { it.copy(settingsSection = command.section) }
+                    publishNavigation()
                 }
                 DesktopCommand.NavigateBack -> if(snapshot.blend.phase!=BlendPhase.Idle)host.handle(DesktopCommand.Blend(BlendAction.Close))
                     else if (snapshot.playerOpen) mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
