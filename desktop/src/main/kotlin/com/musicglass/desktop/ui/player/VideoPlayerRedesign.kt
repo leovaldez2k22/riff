@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -166,10 +168,12 @@ internal fun VideoPlayerRedesignPage(
 
     val cleanMode = gallery?.cleanMode ?: (mode == VideoPlayerMode.Theater && !autohide.visible && !motion.reduced && !settingsOpen)
     val durationMs = track.durationMs.coerceAtLeast(1L)
-    val posMs = position.value.coerceIn(0L, durationMs)
-    val progressFrac = gallery?.progressFraction ?: (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    val bufferedFrac = gallery?.bufferedFraction ?: (progressFrac + 0.18f).coerceAtMost(1f)
-    val timeText = gallery?.timeLabel ?: "${formatDuration(posMs)} / ${formatDuration(durationMs)}"
+    // The clock ticks ten times a second: the page reads it only through a whole-second derived state (the time
+    // label) and the bars read it while drawing, so playback does not rebuild the player.
+    val posSecondMs by remember(position, durationMs) { derivedStateOf { position.value.coerceIn(0L, durationMs) / 1000L * 1000L } }
+    val progressFrac: () -> Float = { gallery?.progressFraction ?: (position.value.coerceIn(0L, durationMs).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) }
+    val bufferedFrac: () -> Float = { gallery?.bufferedFraction ?: (progressFrac() + 0.18f).coerceAtMost(1f) }
+    val timeText = gallery?.timeLabel ?: "${formatDuration(posSecondMs)} / ${formatDuration(durationMs)}"
     val titleText = gallery?.title ?: track.title.ifBlank { "Video" }
     val artistText = gallery?.artist ?: track.artist
     val theaterSubText = gallery?.theaterSub ?: listOfNotNull(artistText.takeIf { it.isNotBlank() }, track.album.takeIf { it.isNotBlank() }).joinToString(" \u00b7 ")
@@ -189,7 +193,7 @@ internal fun VideoPlayerRedesignPage(
 
     fun seekBy(deltaSec: Int) {
         tick++
-        val target = (posMs + deltaSec * 1000L).coerceIn(0L, durationMs)
+        val target = (position.value.coerceIn(0L, durationMs) + deltaSec * 1000L).coerceIn(0L, durationMs)
         dispatch(DesktopCommand.SeekTo(target))
     }
 
@@ -599,7 +603,9 @@ internal fun VideoPlayerRedesignPage(
                         .height(RiffRedesignVideo.thinBarHeight)
                         .background(RiffColors.white.copy(alpha = RiffRedesignVideo.thinTrackAlpha)),
                 ) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(progressFrac).background(accent))
+                    Box(Modifier.fillMaxSize().drawBehind {
+                        drawRect(accent, size = Size(size.width * progressFrac(), size.height))
+                    })
                 }
             }
         }
@@ -750,8 +756,8 @@ private fun VideoTopChrome(
 
 @Composable
 private fun VideoTimelineBar(
-    progress: Float,
-    buffered: Float,
+    progress: () -> Float,
+    buffered: () -> Float,
     chapters: List<Float>,
     onSeekFraction: (Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -784,11 +790,15 @@ private fun VideoTimelineBar(
                 .fillMaxWidth()
                 .height(RiffRedesignVideo.tlHeight)
                 .clip(corner)
-                .background(RiffColors.white.copy(alpha = RiffRedesignVideo.tlTrackAlpha), corner),
-        ) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(buffered.coerceIn(0f, 1f)).background(RiffColors.white.copy(alpha = RiffRedesignVideo.tlBufAlpha), corner))
-            Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(accent, corner))
-        }
+                .background(RiffColors.white.copy(alpha = RiffRedesignVideo.tlTrackAlpha), corner)
+                // Read while drawing: the fills move with the clock without recomposing the bar.
+                .drawBehind {
+                    val radius = CornerRadius(RiffRedesignVideo.tlCorner.toPx())
+                    drawRoundRect(RiffColors.white.copy(alpha = RiffRedesignVideo.tlBufAlpha),
+                        size = Size(size.width * buffered().coerceIn(0f, 1f), size.height), cornerRadius = radius)
+                    drawRoundRect(accent, size = Size(size.width * progress().coerceIn(0f, 1f), size.height), cornerRadius = radius)
+                },
+        )
         // Chapter ticks.
         chapters.forEach { frac ->
             Box(
@@ -802,7 +812,7 @@ private fun VideoTimelineBar(
         // White knob.
         Box(
             Modifier
-                .offset { IntOffset((trackW * progress.coerceIn(0f, 1f) - knobR).roundToInt(), 0) }
+                .offset { IntOffset((trackW * progress().coerceIn(0f, 1f) - knobR).roundToInt(), 0) }
                 .size(RiffRedesignVideo.tlKnobSize)
                 .shadow(RiffRedesignVideo.tlTickHeight, CircleShape)
                 .clip(CircleShape)
