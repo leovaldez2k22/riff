@@ -220,6 +220,28 @@ internal class DesktopProvider(
             .also{System.err.println("RIFF_STREAM_LOOKUP signedIn=${!signedOut} download=$download quality=${quality.name} premiumHint=${premium.confirmed(premiumScope)&&quality==AudioQuality.HIGH} sabrAllowed=${download||signedOut} excluded=${excluded.sorted()} client=${it.clientName} itag=${it.itag} mime=${it.mimeType?.substringBefore(';')} sabr=${it.sabrBootstrap!=null} bounded=${it.requireBoundedRange} hls=${it.mimeType?.contains("mpegurl",true)==true||it.audioUrl.contains(".m3u8")}")}
     }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
     catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
+    /**
+     * Owner, 9 December 2026 ("add the ability to stream videos in Riff"): the picture of a video, an episode or a live
+     * station, asked for as the phone's ProviderStreamResolver does (`wantVideo`, capped at [maxHeight]). Media
+     * Foundation opens it itself, so only a direct address is asked for: no SABR, and HLS only for a live picture.
+     */
+    suspend fun resolveVideo(videoId:String,maxHeight:Int,live:Boolean=false,allowHls:Boolean=live,allowSabr:Boolean=false):ExtractedStream=try{withTimeout(lookupDeadlineMs){
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
+        val hints=com.metrolist.innertubex.extraction.ContentHints(isLive=live,wantVideo=true,maxVideoHeight=maxHeight)
+            .withStreamCapabilities(allowHls=allowHls,allowSabr=allowSabr,allowBoundedRange=false)
+        val scripted=videoExtractOverride
+        val found=if(scripted!=null)scripted(videoId,maxHeight) else{
+            prepareCipher()
+            extractor.extract(videoId,hints=hints,excludedClients=emptySet(),audioQuality=quality(false))
+        }
+        (found?.takeIf{it.videoUrl!=null}?:throw java.io.IOException("Provider returned no picture"))
+            .also{System.err.println("RIFF_VIDEO_LOOKUP live=$live client=${it.clientName} itag=${it.videoItag} mime=${it.videoMimeType?.substringBefore(';')} height=${it.videoHeight}")}
+    }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
+    /** The SABR picture as one progressive byte flow (init segment then media), as the phone's SabrAudioDataSource(video) reads it. */
+    @OptIn(com.metrolist.innertubex.sabr.ExperimentalSabrApi::class)
+    internal fun sabrVideoBytes(bootstrap:com.metrolist.innertubex.sabr.SabrBootstrap)=com.metrolist.innertubex.sabr.SabrVideoStream(client,bootstrap).bytes()
+    /** Tests: a scripted video lookup instead of the network. */
+    @Volatile internal var videoExtractOverride:((String,Int)->ExtractedStream?)?=null
     suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withinProviderDeadline(15000){
         require(query.length in 1..100)
         val response=tube.getSearchSuggestions(YouTubeClient.WEB_REMIX,query,false)
@@ -595,6 +617,37 @@ internal object DesktopProviderProbe {
             val destination = File(args[0], "actual-provider-audio.webm")
             val count = provider.captureResolvedStream(stream, destination)
             println("RIFF_PROVIDER_CAPTURED bytes=$count")
+        }
+    }
+}
+/** Read-only diagnostic for the video picture: what was resolved, whether googlevideo serves it past the first range,
+ * and whether Media Foundation decodes frames from it. Prints no address. */
+internal object DesktopVideoProbe {
+    @JvmStatic fun main(args: Array<String>) = runBlocking {
+        require(args.size >= 2) { "Arguments: isolated state directory, video ID[, max height]" }
+        val height = args.getOrNull(2)?.toIntOrNull() ?: 720
+        DesktopProvider(File(args[0])).use { provider ->
+            val stream = try { provider.resolveVideo(args[1], height, allowSabr = true) } catch (e: Throwable) {
+                var c: Throwable? = e; while (c != null) { println("RIFF_VIDEO_FAILED ${c::class.qualifiedName}: ${c.message?.take(300)}"); c = c.cause }
+                return@use
+            }
+            println("RIFF_VIDEO_RESOLVED client=${stream.clientName} vitag=${stream.videoItag} vmime=${stream.videoMimeType} h=${stream.videoHeight} sabr=${stream.sabrVideoBootstrap != null}")
+            val source = openVideoPictureSource(provider, stream, File(args[0], "pictures")) ?: run { println("RIFF_VIDEO_NO_SOURCE"); return@use }
+            val decoder = WindowsVideoDecoder()
+            println("RIFF_VIDEO_DECODER available=${decoder.available} loopback=${source.url.startsWith("http://127.0.0.1")}")
+            val frames = java.util.concurrent.atomic.AtomicInteger()
+            val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+            val base = java.util.concurrent.atomic.AtomicLong(0L)
+            val started = System.nanoTime()
+            val clock = { base.get() + (System.nanoTime() - started) / 1_000_000 }
+            val session = decoder.openSynced(source.url, 640, clock, { frames.incrementAndGet() }, {}, { failure.set(it) })
+            session?.play()
+            Thread.sleep(8_000)
+            println("RIFF_VIDEO_PLAY frames=${frames.get()} clockMs=${clock()} error=${failure.get()?.message}")
+            val before = frames.get(); base.set(60_000L)
+            Thread.sleep(12_000)
+            println("RIFF_VIDEO_AFTER_JUMP frames=${frames.get() - before} clockMs=${clock()} error=${failure.get()?.message}")
+            session?.close(); source.close()
         }
     }
 }
