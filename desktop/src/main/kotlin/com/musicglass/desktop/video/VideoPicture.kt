@@ -36,15 +36,31 @@ internal class VideoPictureSource(val url: String, private val release: () -> Un
     override fun close() = release()
 }
 
+/**
+ * Owner's episode, 10 December 2026: YouTube's MP4 pictures are fragmented, and Media Foundation ends them at once with
+ * no frame (from the network, from memory and from a file alike), while their WebM (VP9) twins play. A SABR picture
+ * offered as MP4 is asked for as the tallest WebM variant no taller than it, when there is one.
+ */
+internal fun webmPicture(boot: com.metrolist.innertubex.sabr.SabrBootstrap): com.metrolist.innertubex.sabr.SabrBootstrap {
+    if (boot.selectedVideoMimeType?.contains("webm", ignoreCase = true) == true) return boot
+    val most = boot.selectedVideoHeight ?: Int.MAX_VALUE
+    val webm = boot.videoVariants.filter { it.mimeType?.contains("webm", ignoreCase = true) == true && it.height <= most }
+        .maxWithOrNull(compareBy({ it.height }, { it.bitrate })) ?: return boot
+    return boot.copy(selectedVideoFormat = webm.format, selectedVideoWidth = webm.width, selectedVideoHeight = webm.height,
+        selectedVideoContentLengthBytes = webm.contentLengthBytes, selectedVideoMimeType = webm.mimeType, selectedVideoBitrate = webm.bitrate)
+}
+
 /** Turns a resolved [ExtractedStream] into something Media Foundation can open. */
 internal fun openVideoPictureSource(provider: DesktopProvider, stream: ExtractedStream, directory: File): VideoPictureSource? {
-    val boot = stream.sabrVideoBootstrap
+    val boot = stream.sabrVideoBootstrap?.let(::webmPicture)
+    // An MP4 picture told it is WebM is never opened (owner's episode, 10 December 2026): each is labelled as it is.
+    val mp4 = (boot?.selectedVideoMimeType ?: stream.videoMimeType)?.contains("mp4", ignoreCase = true) == true
+    val mime = if (mp4) "video/mp4" else "video/webm"
+    val suffix = if (mp4) "mp4" else "webm"
     if (boot == null) {
         val direct = stream.videoUrl?.takeIf { it.startsWith("https://") } ?: return null
         directory.mkdirs()
-        val mp4 = stream.videoMimeType?.contains("mp4", ignoreCase = true) == true
-        val growing = GrowingVideoFile(File(directory, "picture-${System.nanoTime()}.${if (mp4) "mp4" else "webm"}"), null,
-            if (mp4) "video/mp4" else "video/webm")
+        val growing = GrowingVideoFile(File(directory, "picture-${System.nanoTime()}.$suffix"), null, mime)
         val worker = Thread({
             try { fetchRangedVideo(direct, stream.headers, growing); growing.finish() }
             catch (error: Throwable) { if (!growing.closed) System.err.println("RIFF_VIDEO_PICTURE_FETCH_FAILED ${error.javaClass.simpleName}: ${error.message}"); growing.finish(error) }
@@ -53,7 +69,7 @@ internal fun openVideoPictureSource(provider: DesktopProvider, stream: Extracted
         return VideoPictureSource(url) { LoopbackVideoServer.withdraw(url); growing.close(); worker.interrupt() }
     }
     directory.mkdirs()
-    val growing = GrowingVideoFile(File(directory, "picture-${System.nanoTime()}.webm"), boot.selectedVideoContentLengthBytes)
+    val growing = GrowingVideoFile(File(directory, "picture-${System.nanoTime()}.$suffix"), boot.selectedVideoContentLengthBytes, mime)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     scope.launch {
         try { provider.sabrVideoBytes(boot).collect(growing::append); growing.finish() }
