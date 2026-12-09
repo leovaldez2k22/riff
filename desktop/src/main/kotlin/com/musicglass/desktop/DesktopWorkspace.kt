@@ -92,7 +92,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
             if (showChrome && hostSnapshot.currentRoute in BACK_BUTTON_ROUTES && !hostSnapshot.playerOpen && !radioRoomOpen) {
                 BackButton(
                     onClick = { host.dispatch(DesktopCommand.NavigateBack) },
-                    icon = RiffIcons.ChevronLeft,
+                    icon = RiffIcons.Back,
                     readPage = true,
                     modifier = Modifier.zIndex(RiffRedesignShell.playerBarZIndex),
                 )
@@ -606,7 +606,7 @@ internal val FULL_WIDTH_ROUTES = setOf(WorkspaceRoute.Home, WorkspaceRoute.Searc
     WorkspaceRoute.Charts, WorkspaceRoute.ThisPc, WorkspaceRoute.History, WorkspaceRoute.Browse,
     WorkspaceRoute.SeeAll, WorkspaceRoute.WifiSync, WorkspaceRoute.VideoPlayer)
 
-/** Deeper framed routes that display the fixed floating BackButton at (38, 34). */
+/** Non-rail pages that display the dedicated floating BackButton at (38, 34). */
 internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.Charts,
     WorkspaceRoute.ThisPc,
@@ -619,6 +619,12 @@ internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.Browse,
     WorkspaceRoute.WifiSync,
     WorkspaceRoute.Encore,
+    WorkspaceRoute.Settings,
+    WorkspaceRoute.Account,
+    WorkspaceRoute.SignIn,
+    WorkspaceRoute.Diagnostics,
+    WorkspaceRoute.ImportPlaylist,
+    WorkspaceRoute.Discover,
 )
 
 /** Pages whose artwork or canvas runs edge-to-edge under the floating rail; they keep words clear via [LocalSidebarClearance]. */

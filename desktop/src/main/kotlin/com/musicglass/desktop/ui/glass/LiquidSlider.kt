@@ -89,8 +89,10 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
         // Audit A1: standing up, the value grows upward, so the thumb's offset from the top is the remaining share.
         val travel = liquidThumbOffset(if (horizontal) fraction else 1f - fraction.coerceIn(0f, 1f), trackPx, thumbPx)
         val f = liquidFillShare(fraction, trackPx, thumbPx)
-        val trackBackdrop = if (kyantThumb) rememberLayerBackdrop() else null
-        val shellBackdrop = if (kyantThumb) LocalRiffBackdrop.current?.kyant else null
+        // Track 13 perf: only allocate per-slider offscreen FBO and Kyant lens shader while held/pressed.
+        val liveLens = kyantThumb && (press > 0.01f || held)
+        val trackBackdrop = if (liveLens) rememberLayerBackdrop() else null
+        val shellBackdrop = if (liveLens) LocalRiffBackdrop.current?.kyant else null
         val thumbBackdrop = if (trackBackdrop != null && shellBackdrop != null) {
             rememberCombinedBackdrop(
                 shellBackdrop,
@@ -123,7 +125,7 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
         Box(place.size(thumb).graphicsLayer { scaleX = grow; scaleY = grow }) {
             when {
                 solid -> Box(Modifier.matchParentSize().background(RiffColors.white, capsule))
-                !kyantThumb -> Box(Modifier.matchParentSize()
+                !liveLens -> Box(Modifier.matchParentSize()
                     .riffLightweightGlass(RiffGlassRole.Control, capsule, tint = RiffLiquidThumb.surfaceColor(press)))
                 else -> {
                     // Authentic Kyant 2.0.1 LiquidSlider thumb (Full only, D18): refracts the glowing accent rail + shell.

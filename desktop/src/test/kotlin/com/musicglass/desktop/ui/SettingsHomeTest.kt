@@ -244,4 +244,27 @@ class SettingsHomeTest {
         r.settle()
         assertTrue(r.dispatched.any { it is DesktopCommand.SetShellBackground }, "Gradient segment dispatches SetShellBackground")
     }
+
+    @Test fun quickAccessHasFourLiveControlsAndSkipSilenceTilesAreEqualWidth() = withPage(height = 1800) { r ->
+        r.settle()
+        val quickLabels = listOf("Automix", "Boost", "Equalizer", "Wi-Fi sync")
+        quickLabels.forEach { label ->
+            val btn = r.described(label) ?: error("quick access button '$label' missing")
+            r.click(btn)
+            r.settle(6)
+        }
+        assertTrue(r.dispatched.any { it is DesktopCommand.SetBlend }, "Automix quick button dispatches SetBlend")
+        assertTrue(r.dispatched.any { it is DesktopCommand.SetVolumeBoost }, "Boost quick button dispatches SetVolumeBoost")
+        assertTrue(r.dispatched.any { it is DesktopCommand.SetEqualizer }, "Equalizer quick button dispatches SetEqualizer")
+        assertTrue(r.dispatched.any { it is DesktopCommand.WifiSync }, "Wi-Fi sync quick button dispatches WifiSync")
+
+        r.click(r.tagged("settings_tile:Playback") ?: error("Playback tile"))
+        r.settle()
+        val endSilence = r.tagged("settings_skip_silence_tile") ?: error("settings_skip_silence_tile missing")
+        val allSilence = r.tagged("settings_skip_all_silence_tile") ?: error("settings_skip_all_silence_tile missing")
+        assertTrue(
+            kotlin.math.abs(endSilence.boundsInRoot.width - allSilence.boundsInRoot.width) <= 2f,
+            "Skip silence tiles should have equal width: ${endSilence.boundsInRoot} vs ${allSilence.boundsInRoot}",
+        )
+    }
 }

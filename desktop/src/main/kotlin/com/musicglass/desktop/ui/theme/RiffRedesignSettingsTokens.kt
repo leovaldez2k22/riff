@@ -42,9 +42,25 @@ internal object RiffRedesignSettings {
     const val iconPopDownScale = 0.76f
     const val iconPopUpTilt = -18f
     const val iconPopDownTilt = 12f
+    const val iconSwapShrink = 0.5f
+    const val iconSwapMinScale = 0.3f
+    const val iconSwapTurn = 40f
     val bentoEnterRise = 14.dp
     const val bentoEnterScaleMin = 0.96f
     const val bentoEnterScaleSpan = 0.04f
+    val glassSampleHeight = 96.dp
+    val glassSamplePillHeight = 46.dp
+    val glassSampleStripeWidth = 28.dp
+    const val glassSamplePinkAlpha = 0.55f
+    const val glassSampleLavenderAlpha = 0.45f
+    const val glassSampleBadgeAlpha = 0.28f
+    val blendBeatTickHeight = 8.dp
+    const val blendOffAlpha = 0.35f
+    const val blendBeatTickAlpha = 0.50f
+    const val lyricsPreviewBlurAlpha = 0.22f
+    const val lyricsPreviewOtherAlpha = 0.42f
+    val lyricsPreviewDotSize = 7.dp
+    const val lyricsPreviewDotAlpha = 0.65f
 
     /** Badges, chevrons, switches, sliders. */
     val badgeSize = 40.dp

@@ -133,37 +133,203 @@ internal fun SearchPage(
         }
     }
     ProvidePageGround(PageGroundSpec.DarkGlow)
-    var keepFocus by remember { mutableStateOf(false) }
-    val showTypingLanding = state.mode == SearchMode.Catalog && (
-        state.query.isBlank() ||
-            (state.cards.isEmpty() && state.matches.isEmpty() && state.top == null && state.status == null)
-        )
-    LaunchedEffect(showTypingLanding) {
-        if (keepFocus) {
-            withFrameNanos {}
-            runCatching { searchFocus.requestFocus() }
+    if (state.mode == SearchMode.Lyrics) {
+        LyricsSearchStage(state, dispatch, modifier.fillMaxSize(), searchFocus)
+        return
+    }
+
+    val owner = searchRecentScope(LocalDesktopHost.current)
+    var fieldFocused by remember { mutableStateOf(false) }
+    var dropdownDismissed by remember { mutableStateOf(false) }
+    var highlight by remember { mutableIntStateOf(0) }
+    var fieldBounds by remember { mutableStateOf<Rect?>(null) }
+    var headerScrollPx by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(state.query) {
+        highlight = 0
+        dropdownDismissed = false
+    }
+
+    val suggestionQueries = remember(state.suggestions.queries) {
+        state.suggestions.queries.take(RiffRedesignSearch.dropMaxQueries)
+    }
+    val quickResults = remember(state.suggestions.results) {
+        state.suggestions.results.take(RiffRedesignSearch.dropMaxResults)
+    }
+    val hasSuggestions = suggestionQueries.isNotEmpty() || quickResults.isNotEmpty()
+    val showTypingLanding = state.query.isBlank() ||
+        (state.cards.isEmpty() && state.matches.isEmpty() && state.top == null && state.status == null)
+    val typingOverlayOpen = showTypingLanding && state.query.isNotBlank() && !dropdownDismissed && hasSuggestions &&
+        (fieldFocused || (state.updating && state.cards.isEmpty() && state.matches.isEmpty() && state.top == null))
+    val totalDropRows = suggestionQueries.size + quickResults.size
+
+    fun handleSearchKey(event: KeyEvent): Boolean {
+        if (event.type != KeyEventType.KeyDown) return false
+        return when (event.key) {
+            Key.DirectionDown -> {
+                if (typingOverlayOpen && totalDropRows > 0) {
+                    highlight = (highlight + 1).mod(totalDropRows)
+                    true
+                } else false
+            }
+            Key.DirectionUp -> {
+                if (typingOverlayOpen && totalDropRows > 0) {
+                    highlight = (highlight - 1).mod(totalDropRows)
+                    true
+                } else false
+            }
+            Key.Enter, Key.NumPadEnter -> {
+                if (typingOverlayOpen && highlight in 0 until totalDropRows) {
+                    dropdownDismissed = true
+                    if (highlight < suggestionQueries.size) {
+                        val picked = suggestionQueries[highlight]
+                        dispatch(DesktopCommand.SetSearchQuery(picked))
+                        dispatch(DesktopCommand.SubmitSearch(picked))
+                    } else {
+                        val card = quickResults[highlight - suggestionQueries.size]
+                        openSearchCard(card, dispatch, owner)
+                    }
+                    true
+                } else if (state.query.isNotBlank()) {
+                    dropdownDismissed = true
+                    dispatch(DesktopCommand.SubmitSearch(state.query))
+                    true
+                } else false
+            }
+            Key.Escape -> {
+                if (typingOverlayOpen) {
+                    dropdownDismissed = true
+                } else if (state.query.isNotBlank()) {
+                    dispatch(DesktopCommand.SetSearchQuery(""))
+                }
+                true
+            }
+            else -> false
         }
     }
-    if (showTypingLanding) {
-        SearchLanding(
-            state = state,
-            dispatch = dispatch,
-            recents = recents,
-            searchFocus = searchFocus,
-            onFocusState = { keepFocus = it },
-            onKeepFocus = { keepFocus = true },
-            modifier = modifier.fillMaxSize(),
-        )
-    } else {
-        SearchStage(
-            state = state,
-            dispatch = dispatch,
-            modifier = modifier.fillMaxSize(),
-            recents = recents,
-            searchFocus = searchFocus,
-            onFocusState = { keepFocus = it },
-            onKeepFocus = { keepFocus = true },
-        )
+
+    // Track 13: ONE single persistent SearchRedesignField sits in SearchPage and NEVER unmounts when
+    // typing the 1st character, toggling suggestions, clearing to empty, or transitioning to results.
+    Box(modifier.fillMaxSize()) {
+        if (showTypingLanding) {
+            SearchLanding(
+                state = state,
+                dispatch = dispatch,
+                recents = recents,
+                typingOverlayOpen = typingOverlayOpen,
+                onHeaderScrollPx = { headerScrollPx = it },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            SearchStage(
+                state = state,
+                dispatch = dispatch,
+                modifier = Modifier.fillMaxSize(),
+                recents = recents,
+                searchFocus = searchFocus,
+                embedField = false,
+                onHeaderScrollPx = { headerScrollPx = it },
+            )
+        }
+
+        if (typingOverlayOpen) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        val bleedLeft = RiffRedesignShell.contentLeft.toPx()
+                        val bleedRight = RiffRedesignShell.edge.toPx()
+                        drawRect(
+                            color = Color.Black.copy(alpha = RiffRedesignSearch.typingScrimAlpha),
+                            topLeft = Offset(-bleedLeft, RiffOpacity.transparent),
+                            size = Size(size.width + bleedLeft + bleedRight, size.height),
+                        )
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { dropdownDismissed = true },
+                    )
+                    .testTag("search_typing_scrim"),
+            )
+        }
+
+        val fieldTop = RiffRedesignShell.topRowMarginTop +
+            RiffRedesignShell.topRowHeight +
+            RiffRedesignSearch.fieldMarginTop
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = fieldTop)
+                .graphicsLayer {
+                    translationY = if (typingOverlayOpen) 0f else -headerScrollPx
+                },
+        ) {
+            SearchRedesignField(
+                query = state.query,
+                onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
+                onSubmit = {
+                    dropdownDismissed = true
+                    if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it))
+                },
+                focus = searchFocus,
+                modifier = Modifier.onGloballyPositioned { fieldBounds = it.boundsInWindow() },
+                onFocusChanged = {
+                    fieldFocused = it
+                    if (it) dropdownDismissed = false
+                },
+                onKey = ::handleSearchKey,
+                showFakeCaret = typingOverlayOpen && !fieldFocused && LocalRedesignScrollOffset.current > 0,
+            )
+        }
+
+        if (typingOverlayOpen) {
+            val anchor = fieldBounds
+            if (anchor != null) {
+                val density = LocalDensity.current
+                val gapPx = with(density) { RiffRedesignSearch.dropGapBelowField.roundToPx() }
+                val dropWidthDp = with(density) { anchor.width.toDp() }
+                val provider = remember(anchor, gapPx) {
+                    object : PopupPositionProvider {
+                        override fun calculatePosition(
+                            anchorBounds: IntRect,
+                            windowSize: IntSize,
+                            layoutDirection: LayoutDirection,
+                            popupContentSize: IntSize,
+                        ): IntOffset = IntOffset(
+                            x = anchor.left.toInt().coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+                            y = (anchor.bottom.toInt() + gapPx).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
+                        )
+                    }
+                }
+                Popup(
+                    popupPositionProvider = provider,
+                    onDismissRequest = { dropdownDismissed = true },
+                    properties = PopupProperties(focusable = false),
+                ) {
+                    SearchSuggestionsDropPanel(
+                        query = state.query,
+                        queries = suggestionQueries,
+                        results = quickResults,
+                        selectedIndex = highlight,
+                        owner = owner,
+                        onSelectQuery = { picked ->
+                            dropdownDismissed = true
+                            dispatch(DesktopCommand.SetSearchQuery(picked))
+                            dispatch(DesktopCommand.SubmitSearch(picked))
+                        },
+                        onFillQuery = { picked ->
+                            dispatch(DesktopCommand.SetSearchQuery(picked))
+                        },
+                        onOpenResult = { card ->
+                            dropdownDismissed = true
+                            openSearchCard(card, dispatch, owner)
+                        },
+                        modifier = Modifier.width(dropWidthDp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -427,9 +593,8 @@ private fun SearchLanding(
     state: SearchScreenState,
     dispatch: HostCommandSink,
     recents: RecentSearchRepository?,
-    searchFocus: FocusRequester,
-    onFocusState: (Boolean) -> Unit = {},
-    onKeepFocus: () -> Unit = {},
+    typingOverlayOpen: Boolean,
+    onHeaderScrollPx: (Float) -> Unit,
     modifier: Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -441,85 +606,14 @@ private fun SearchLanding(
         }
     }
     var selectedKind by remember { mutableStateOf("All") }
-    var fieldFocused by remember { mutableStateOf(false) }
-    var dropdownDismissed by remember { mutableStateOf(false) }
-    var highlight by remember { mutableIntStateOf(0) }
-    var fieldBounds by remember { mutableStateOf<Rect?>(null) }
-    LaunchedEffect(state.query) {
-        highlight = 0
-        dropdownDismissed = false
-    }
-    val suggestionQueries = remember(state.suggestions.queries) {
-        state.suggestions.queries.take(RiffRedesignSearch.dropMaxQueries)
-    }
-    val quickResults = remember(state.suggestions.results) {
-        state.suggestions.results.take(RiffRedesignSearch.dropMaxResults)
-    }
-    val hasSuggestions = suggestionQueries.isNotEmpty() || quickResults.isNotEmpty()
-    val typingOverlayOpen = state.query.isNotBlank() && !dropdownDismissed && hasSuggestions &&
-        (fieldFocused || (state.updating && state.cards.isEmpty() && state.matches.isEmpty() && state.top == null))
-    val totalDropRows = suggestionQueries.size + quickResults.size
-    var lastTypingOverlay by remember { mutableStateOf(typingOverlayOpen) }
-    LaunchedEffect(typingOverlayOpen) {
-        if (typingOverlayOpen != lastTypingOverlay) {
-            lastTypingOverlay = typingOverlayOpen
-            if (fieldFocused || state.query.isNotBlank()) {
-                withFrameNanos {}
-                runCatching { searchFocus.requestFocus() }
-            }
-        }
-    }
-
-    fun handleSearchKey(event: KeyEvent): Boolean {
-        if (event.type != KeyEventType.KeyDown) return false
-        return when (event.key) {
-            Key.DirectionDown -> {
-                if (typingOverlayOpen && totalDropRows > 0) {
-                    highlight = (highlight + 1).mod(totalDropRows)
-                    true
-                } else false
-            }
-            Key.DirectionUp -> {
-                if (typingOverlayOpen && totalDropRows > 0) {
-                    highlight = (highlight - 1).mod(totalDropRows)
-                    true
-                } else false
-            }
-            Key.Enter, Key.NumPadEnter -> {
-                if (typingOverlayOpen && highlight in 0 until totalDropRows) {
-                    dropdownDismissed = true
-                    if (highlight < suggestionQueries.size) {
-                        val picked = suggestionQueries[highlight]
-                        dispatch(DesktopCommand.SetSearchQuery(picked))
-                        dispatch(DesktopCommand.SubmitSearch(picked))
-                    } else {
-                        val card = quickResults[highlight - suggestionQueries.size]
-                        openSearchCard(card, dispatch, owner)
-                    }
-                    true
-                } else if (state.query.isNotBlank()) {
-                    dropdownDismissed = true
-                    dispatch(DesktopCommand.SubmitSearch(state.query))
-                    true
-                } else false
-            }
-            Key.Escape -> {
-                if (typingOverlayOpen) {
-                    dropdownDismissed = true
-                } else if (state.query.isNotBlank()) {
-                    dispatch(DesktopCommand.SetSearchQuery(""))
-                }
-                true
-            }
-            else -> false
-        }
-    }
 
     val listState = rememberLazyListState()
     val scrollOffset = LocalRedesignScrollOffset.current
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
     }
+    val scrollPx = if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 2000f
+    LaunchedEffect(scrollPx) { onHeaderScrollPx(scrollPx) }
     ReportPageScrolled(listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
 
     val moodTiles = remember(state.exploreMoods, state.moods) {
@@ -550,22 +644,7 @@ private fun SearchLanding(
                         onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                     )
                     Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
-                    if (typingOverlayOpen) {
-                        Spacer(Modifier.height(RiffRedesignSearch.fieldHeight))
-                    } else {
-                        SearchRedesignField(
-                            query = state.query,
-                            onQuery = { onKeepFocus(); dispatch(DesktopCommand.SetSearchQuery(it)) },
-                            onSubmit = { if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it)) },
-                            focus = searchFocus,
-                            onFocusChanged = {
-                                fieldFocused = it
-                                onFocusState(it)
-                                if (it) dropdownDismissed = false
-                            },
-                            onKey = ::handleSearchKey,
-                        )
-                    }
+                    Spacer(Modifier.height(RiffRedesignSearch.fieldHeight))
                     Spacer(Modifier.height(RiffRedesignSearch.pillsMarginTop))
                     SearchRedesignPills(
                         kinds = SEARCH_KIND_PILLS,
@@ -640,101 +719,6 @@ private fun SearchLanding(
                         charts = state.charts,
                         owner = owner,
                         dispatch = dispatch,
-                    )
-                }
-            }
-        }
-
-        if (typingOverlayOpen) {
-            // 02-search.html .dim: full-window 45% black scrim under the elevated field and suggestions dropdown.
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        val bleedLeft = RiffRedesignShell.contentLeft.toPx()
-                        val bleedRight = RiffRedesignShell.edge.toPx()
-                        drawRect(
-                            color = Color.Black.copy(alpha = RiffRedesignSearch.typingScrimAlpha),
-                            topLeft = Offset(-bleedLeft, RiffOpacity.transparent),
-                            size = Size(size.width + bleedLeft + bleedRight, size.height),
-                        )
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { dropdownDismissed = true },
-                    )
-                    .testTag("search_typing_scrim"),
-            )
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        top = RiffRedesignShell.topRowMarginTop +
-                            RiffRedesignShell.topRowHeight +
-                            RiffRedesignSearch.fieldMarginTop,
-                    ),
-            ) {
-                SearchRedesignField(
-                    query = state.query,
-                    onQuery = { onKeepFocus(); dispatch(DesktopCommand.SetSearchQuery(it)) },
-                    onSubmit = {
-                        dropdownDismissed = true
-                        if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it))
-                    },
-                    focus = searchFocus,
-                    modifier = Modifier.onGloballyPositioned { fieldBounds = it.boundsInWindow() },
-                    onFocusChanged = {
-                        fieldFocused = it
-                        onFocusState(it)
-                        if (it) dropdownDismissed = false
-                    },
-                    onKey = ::handleSearchKey,
-                    showFakeCaret = !fieldFocused && LocalRedesignScrollOffset.current > 0,
-                )
-            }
-            val anchor = fieldBounds
-            if (anchor != null) {
-                val density = LocalDensity.current
-                val gapPx = with(density) { RiffRedesignSearch.dropGapBelowField.roundToPx() }
-                val dropWidthDp = with(density) { anchor.width.toDp() }
-                val provider = remember(anchor, gapPx) {
-                    object : PopupPositionProvider {
-                        override fun calculatePosition(
-                            anchorBounds: IntRect,
-                            windowSize: IntSize,
-                            layoutDirection: LayoutDirection,
-                            popupContentSize: IntSize,
-                        ): IntOffset = IntOffset(
-                            x = anchor.left.toInt().coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
-                            y = (anchor.bottom.toInt() + gapPx).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
-                        )
-                    }
-                }
-                Popup(
-                    popupPositionProvider = provider,
-                    onDismissRequest = { dropdownDismissed = true },
-                    properties = PopupProperties(focusable = false),
-                ) {
-                    SearchSuggestionsDropPanel(
-                        query = state.query,
-                        queries = suggestionQueries,
-                        results = quickResults,
-                        selectedIndex = highlight,
-                        owner = owner,
-                        onSelectQuery = { picked ->
-                            dropdownDismissed = true
-                            dispatch(DesktopCommand.SetSearchQuery(picked))
-                            dispatch(DesktopCommand.SubmitSearch(picked))
-                        },
-                        onFillQuery = { picked ->
-                            dispatch(DesktopCommand.SetSearchQuery(picked))
-                        },
-                        onOpenResult = { card ->
-                            dropdownDismissed = true
-                            openSearchCard(card, dispatch, owner)
-                        },
-                        modifier = Modifier.width(dropWidthDp),
                     )
                 }
             }
@@ -1541,8 +1525,8 @@ internal fun SearchStage(
     recents: RecentSearchRepository? = LocalRecentSearches.current,
     searchFocus: FocusRequester = remember { FocusRequester() },
     initialFilter: String = "All",
-    onFocusState: (Boolean) -> Unit = {},
-    onKeepFocus: () -> Unit = {},
+    embedField: Boolean = true,
+    onHeaderScrollPx: (Float) -> Unit = {},
 ) {
     if (state.mode == SearchMode.Lyrics) {
         LyricsSearchStage(state, dispatch, modifier, searchFocus)
@@ -1572,6 +1556,8 @@ internal fun SearchStage(
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
     }
+    val stageScrollPx = if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 2000f
+    LaunchedEffect(stageScrollPx) { onHeaderScrollPx(stageScrollPx) }
     ReportPageScrolled(listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
 
     fun pickFilter(label: String, narrow: Boolean = false) {
@@ -1615,13 +1601,16 @@ internal fun SearchStage(
                     onAccount = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                 )
                 Spacer(Modifier.height(RiffRedesignSearch.fieldMarginTop))
-                SearchRedesignField(
-                    query = state.query,
-                    onQuery = { onKeepFocus(); dispatch(DesktopCommand.SetSearchQuery(it)) },
-                    onSubmit = { if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it)) },
-                    focus = searchFocus,
-                    onFocusChanged = onFocusState,
-                )
+                if (embedField) {
+                    SearchRedesignField(
+                        query = state.query,
+                        onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
+                        onSubmit = { if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it)) },
+                        focus = searchFocus,
+                    )
+                } else {
+                    Spacer(Modifier.height(RiffRedesignSearch.fieldHeight))
+                }
                 Spacer(Modifier.height(RiffRedesignSearch.pillsMarginTop))
                 SearchRedesignPills(
                     kinds = SEARCH_KIND_PILLS,
