@@ -1702,38 +1702,42 @@ internal class HostContext(
             if (repository != null) try{persist(snapshot,true,QUIT_SAVE_MS)}catch(error:Exception){mutableState.value=snapshot.copy(notificationMessage="The last session checkpoint was not saved: ${error.message?.take(160)}")}
             if (!stopped.success) mutableState.value = snapshot.copy(notificationMessage = stopped.error)
         } finally {
+            // Each close runs on its own: one that throws (a worker that will not stop) must not skip the rest.
+            fun step(close: () -> Unit) { runCatching(close) }
             mutableState.value = snapshot.copy(running = false)
-            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
-            replayPeaks?.close()
-            blend.close()
-            dj.close()
-            sing.close()
-            downloadAnalysis.close()
-            m4aExport.close()
-            accountWrites.close()
-            providerLibrary.close()
-            musicCatalog.close()
-            accountRuntime.close()
-            wifiSync.close()
-            wifiSyncIo.shutdown()
-            scrobbling?.close()
-            downloadedLyrics?.close();downloadedLyrics=null
-            (lyricsLookup as? AutoCloseable)?.close()
-            if (publicCatalogProvider.isInitialized()) publicCatalogProvider.value.close()
-            downloads?.close()
+            step { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
+            step { replayPeaks?.close() }
+            step { blend.close() }
+            step { dj.close() }
+            step { sing.close() }
+            step { downloadAnalysis.close() }
+            step { m4aExport.close() }
+            step { accountWrites.close() }
+            step { providerLibrary.close() }
+            step { musicCatalog.close() }
+            step { accountRuntime.close() }
+            step { wifiSync.close() }
+            step { wifiSyncIo.shutdown() }
+            step { scrobbling?.close() }
+            step { downloadedLyrics?.close() }; downloadedLyrics = null
+            step { (lyricsLookup as? AutoCloseable)?.close() }
+            step { if (publicCatalogProvider.isInitialized()) publicCatalogProvider.value.close() }
+            step { downloads?.close() }
             downloads = null
-            if (downloadProvider.isInitialized()) downloadProvider.value.close()
-            sessionWriter.shutdown()
-            sessionWriter.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)
-            library?.close()
+            step { if (downloadProvider.isInitialized()) downloadProvider.value.close() }
+            step { sessionWriter.shutdown() }
+            step { sessionWriter.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS) }
+            step { library?.close() }
             library = null
-            audioBridge.close()
-            sing.finishTransfers()
-            repository?.close()
+            step { audioBridge.close() }
+            step { sing.finishTransfers() }
+            step { repository?.close() }
             repository = null
-            timer.shutdownNow()
+            step { if (backgroundService.isInitialized()) backgroundService.value.close() }
+            step { sourceExecutor.shutdownNow() }
+            step { timer.shutdownNow() }
             mutableState.value = snapshot.copy(running = false)
-            (executor as? java.util.concurrent.ExecutorService)?.shutdown()
+            step { (executor as? java.util.concurrent.ExecutorService)?.shutdown() }
         }
     }
     internal fun cancelLinkedResolution(){
