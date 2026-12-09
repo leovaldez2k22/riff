@@ -149,6 +149,29 @@ internal fun pickLiveAudioPlaylist(base: URI, text: String, saveData: Boolean = 
     return chooseLivePlaylist(livePlaylistChoices(base, text), signedOut, audioOnlyRefused = false, saveData = saveData).first().uri
 }
 
+/**
+ * Owner, 9 December 2026: the variant whose picture a live room shows. The tallest with a video codec that is no taller
+ * than [maxHeight]; the smallest with a picture when every one is taller. Null when the station lists no picture.
+ */
+internal fun pickLiveVideoPlaylist(base: URI, text: String, maxHeight: Int): URI? {
+    val lines = text.lines().map { it.trim() }
+    require(lines.firstOrNull()?.startsWith("#EXTM3U") == true) { "Not an HLS playlist" }
+    if (lines.any { it.startsWith("#EXTINF") }) return base
+    data class Picture(val uri: URI, val height: Int, val bandwidth: Long)
+    val pictures = lines.mapIndexedNotNull { index, line ->
+        if (!line.startsWith("#EXT-X-STREAM-INF:")) return@mapIndexedNotNull null
+        val a = attributes(line)
+        val codecs = a["CODECS"].orEmpty()
+        val height = a["RESOLUTION"]?.substringAfter('x', "")?.toIntOrNull() ?: return@mapIndexedNotNull null
+        if (codecs.isNotEmpty() && !codecs.contains("avc1") && !codecs.contains("hvc1") && !codecs.contains("hev1")) return@mapIndexedNotNull null
+        val target = lines.drop(index + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: return@mapIndexedNotNull null
+        Picture(base.resolve(target), height, a["BANDWIDTH"]?.toLongOrNull() ?: Long.MAX_VALUE)
+    }
+    if (pictures.isEmpty()) return null
+    val fitting = pictures.filter { it.height <= maxHeight }
+    return (fitting.maxWithOrNull(compareBy<Picture>({ it.height }, { -it.bandwidth })) ?: pictures.minBy { it.height }).uri
+}
+
 internal data class LiveMediaPlaylist(
     val targetDurationS: Int,
     val mediaSequence: Long,
@@ -271,7 +294,222 @@ internal class TsAudioDemuxer {
     private companion object { const val PACKET = 188; const val SYNC: Byte = 0x47 }
 }
 
+/**
+ * A live station's picture: its finished segments, newest last, and whether they are fragmented MP4 (else MPEG-TS).
+ * Only the newest few are kept: a picture that falls behind skips ahead rather than lagging the sound.
+ */
+internal class LivePicture(val fragmented: Boolean) : AutoCloseable {
+    val segments = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+    @Volatile internal var source: CachedByteSource? = null
+
+    fun add(segment: ByteArray) {
+        segments.offer(segment)
+        while (segments.size > KEPT_SEGMENTS) segments.poll()
+    }
+
+    override fun close() { source?.close(); segments.clear() }
+
+    private companion object { const val KEPT_SEGMENTS = 3 }
+}
+
+/**
+ * Owner, 9 December 2026: a live picture's MPEG-TS with only its video left. YouTube's live segments also carry the
+ * sound and a timed-metadata (ID3) stream that speaks rarely; Media Foundation's MPEG-TS source does not open until it
+ * has met every stream its program table lists, so it read on for as long as the station ran. The program table is
+ * rewritten to list the video alone (its CRC made again), and the other streams' packets are left out.
+ *
+ * Every clock in each segment (PCR, PTS, DTS) is also moved to start a second after zero. A live stream's clock stands
+ * at however long the station has been on air (52,703 s in the 9 December probe), and Media Foundation gives no frame
+ * from an MPEG-TS stream whose clock starts far from zero: not at 52,703 s, and not even at 6 s (the second segment of
+ * a stream rebased once). Each segment opens on its own, so each is rebased on its own; [LiveSegmentStream] joins
+ * their frame times again.
+ *
+ * YouTube's live segments carry no PCR at all (the program table names PID 0x1FFF). Media Foundation needs one, so the
+ * table names a PCR PID of its own, and a PCR-only packet, a little before each frame's decode time, goes ahead of it.
+ */
+internal class TsVideoOnly {
+    /** The 90 kHz tick subtracted from every clock; fixed by the first clock seen. */
+    private var shift = -1L
+    private var pmtPid = -1
+    private var pcrPid = -1
+    private var videoPid = -1
+    /** True when the stream has no PCR of its own and one is made from the video's decode times. */
+    private var makeClock = false
+    private var clockStarted = false
+    private val dropped = HashSet<Int>()
+
+    /** Writes one whole segment, filtered and rebased, to [out]; a partial packet at its end is left out. */
+    fun segment(bytes: ByteArray, out: ByteArrayOutputStream) {
+        shift = -1L
+        clockStarted = false
+        var at = 0
+        while (at < bytes.size && bytes[at] != SYNC) at++
+        while (at + PACKET <= bytes.size) {
+            if (bytes[at] != SYNC) { at++; while (at < bytes.size && bytes[at] != SYNC) at++; continue }
+            packet(bytes.copyOfRange(at, at + PACKET), out)
+            at += PACKET
+        }
+    }
+
+    private fun packet(b: ByteArray, out: ByteArrayOutputStream) {
+        val start = b[1].toInt() and 0x40 != 0
+        val pid = ((b[1].toInt() and 0x1F) shl 8) or (b[2].toInt() and 0xFF)
+        val control = (b[3].toInt() shr 4) and 3
+        var offset = 4
+        if (control == 3) offset += 1 + (b[4].toInt() and 0xFF)
+        if (pid == 0 && start && (control and 1) != 0 && offset < PACKET) programs(b, offset)
+        if (pid == pmtPid && pmtPid >= 0 && start && (control and 1) != 0 && offset < PACKET) { out.write(videoTable(b, offset) ?: b); return }
+        if (pid in dropped && pid != pcrPid) return
+        val decodeAt = rebase(b, control, start, offset)
+        if (pid == videoPid) {
+            if (makeClock && decodeAt >= 0) {
+                // Media Foundation drops what comes before its clock is locked, which would be the segment's only IDR
+                // frame: a short run of earlier PCRs goes ahead of the first one.
+                if (!clockStarted) for (lead in CLOCK_LOCK downTo 1) out.write(clockPacket((decodeAt - CLOCK_AHEAD - lead * CLOCK_LOCK_STEP).coerceAtLeast(0L)))
+                clockStarted = true
+                out.write(clockPacket((decodeAt - CLOCK_AHEAD).coerceAtLeast(0L)))
+            }
+        }
+        out.write(b)
+    }
+
+    /**
+     * An adaptation-only packet on [CLOCK_PID] holding [ticks] as its PCR. It carries no payload, so its continuity
+     * counter never moves. (On the video's own PID, Media Foundation took the made packets' counters as breaks and
+     * dropped segments' IDR frames.)
+     */
+    private fun clockPacket(ticks: Long): ByteArray {
+        val p = ByteArray(PACKET) { 0xFF.toByte() }
+        p[0] = SYNC
+        p[1] = ((CLOCK_PID shr 8) and 0x1F).toByte()
+        p[2] = (CLOCK_PID and 0xFF).toByte()
+        p[3] = 0x20
+        p[4] = (PACKET - 5).toByte()
+        p[5] = 0x10
+        p[6] = (ticks shr 25).toByte(); p[7] = (ticks shr 17).toByte(); p[8] = (ticks shr 9).toByte(); p[9] = (ticks shr 1).toByte()
+        p[10] = (((ticks and 1).toInt() shl 7) or 0x7E).toByte()
+        p[11] = 0
+        return p
+    }
+
+    private fun shifted(ticks: Long): Long {
+        if (shift < 0) shift = (ticks - CLOCK_LEAD).coerceAtLeast(0L)
+        return (ticks - shift) and CLOCK_MASK
+    }
+
+    /** Moves this packet's PCR and its PES header's PTS and DTS back by [shift], in place; the new DTS (else PTS) or -1. */
+    private fun rebase(b: ByteArray, control: Int, start: Boolean, payload: Int): Long {
+        if (control >= 2 && (b[4].toInt() and 0xFF) >= 7 && (b[5].toInt() and 0x10) != 0) {
+            val base = ((b[6].toLong() and 0xFF) shl 25) or ((b[7].toLong() and 0xFF) shl 17) or ((b[8].toLong() and 0xFF) shl 9) or
+                ((b[9].toLong() and 0xFF) shl 1) or ((b[10].toLong() and 0x80) shr 7)
+            val moved = shifted(base)
+            b[6] = (moved shr 25).toByte(); b[7] = (moved shr 17).toByte(); b[8] = (moved shr 9).toByte(); b[9] = (moved shr 1).toByte()
+            b[10] = ((b[10].toInt() and 0x7F) or ((moved and 1).toInt() shl 7)).toByte()
+        }
+        if (!start || (control and 1) == 0 || payload + 14 > PACKET) return -1
+        if (b[payload].toInt() != 0 || b[payload + 1].toInt() != 0 || b[payload + 2].toInt() != 1) return -1
+        val flags = (b[payload + 7].toInt() and 0xC0) shr 6
+        var decode = -1L
+        if (flags and 2 != 0) decode = stamp(b, payload + 9)
+        if (flags == 3 && payload + 19 <= PACKET) decode = stamp(b, payload + 14)
+        return decode
+    }
+
+    private fun stamp(b: ByteArray, at: Int): Long {
+        val ticks = ((b[at].toLong() and 0x0E) shl 29) or ((b[at + 1].toLong() and 0xFF) shl 22) or ((b[at + 2].toLong() and 0xFE) shl 14) or
+            ((b[at + 3].toLong() and 0xFF) shl 7) or ((b[at + 4].toLong() and 0xFE) shr 1)
+        val moved = shifted(ticks)
+        b[at] = ((b[at].toInt() and 0xF1) or ((moved shr 29).toInt() and 0x0E)).toByte()
+        b[at + 1] = (moved shr 22).toByte()
+        b[at + 2] = (((moved shr 14).toInt() and 0xFE) or 1).toByte()
+        b[at + 3] = (moved shr 7).toByte()
+        b[at + 4] = (((moved shl 1).toInt() and 0xFE) or 1).toByte()
+        return moved
+    }
+
+    private fun programs(b: ByteArray, from: Int) {
+        val t = from + 1 + (b[from].toInt() and 0xFF)
+        if (t + 8 > PACKET) return
+        val length = ((b[t + 1].toInt() and 0x0F) shl 8) or (b[t + 2].toInt() and 0xFF)
+        var e = t + 8
+        val last = minOf(t + 3 + length - 4, PACKET)
+        while (e + 4 <= last) {
+            val program = ((b[e].toInt() and 0xFF) shl 8) or (b[e + 1].toInt() and 0xFF)
+            if (program != 0) { pmtPid = ((b[e + 2].toInt() and 0x1F) shl 8) or (b[e + 3].toInt() and 0xFF); return }
+            e += 4
+        }
+    }
+
+    /** The packet with its program table listing only the video; null to keep it as it is (a table over two packets). */
+    private fun videoTable(b: ByteArray, from: Int): ByteArray? {
+        val t = from + 1 + (b[from].toInt() and 0xFF)
+        if (t + 12 > PACKET || (b[t].toInt() and 0xFF) != 0x02) return null
+        val length = ((b[t + 1].toInt() and 0x0F) shl 8) or (b[t + 2].toInt() and 0xFF)
+        val sectionEnd = t + 3 + length
+        if (sectionEnd > PACKET || length < 13) return null
+        pcrPid = ((b[t + 8].toInt() and 0x1F) shl 8) or (b[t + 9].toInt() and 0xFF)
+        val info = ((b[t + 10].toInt() and 0x0F) shl 8) or (b[t + 11].toInt() and 0xFF)
+        var e = t + 12 + info
+        val last = sectionEnd - 4
+        val kept = ByteArrayOutputStream()
+        dropped.clear()
+        while (e + 5 <= last) {
+            val type = b[e].toInt() and 0xFF
+            val pid = ((b[e + 1].toInt() and 0x1F) shl 8) or (b[e + 2].toInt() and 0xFF)
+            val es = ((b[e + 3].toInt() and 0x0F) shl 8) or (b[e + 4].toInt() and 0xFF)
+            if (e + 5 + es > last) return null
+            if (type in VIDEO_TYPES && kept.size() == 0) { kept.write(b, e, 5 + es); videoPid = pid } else dropped += pid
+            e += 5 + es
+        }
+        if (kept.size() == 0) return null
+        val head = b.copyOfRange(t, t + 12 + info)
+        makeClock = pcrPid == NO_PCR
+        if (makeClock) { head[8] = ((head[8].toInt() and 0xE0) or ((CLOCK_PID shr 8) and 0x1F)).toByte(); head[9] = CLOCK_PID.toByte() }
+        val newLength = head.size - 3 + kept.size() + 4
+        head[1] = ((head[1].toInt() and 0xF0) or ((newLength shr 8) and 0x0F)).toByte()
+        head[2] = (newLength and 0xFF).toByte()
+        val section = head + kept.toByteArray()
+        val crc = mpegCrc32(section)
+        val packet = ByteArray(PACKET) { 0xFF.toByte() }
+        System.arraycopy(b, 0, packet, 0, t)
+        System.arraycopy(section, 0, packet, t, section.size)
+        val c = t + section.size
+        packet[c] = (crc ushr 24).toByte(); packet[c + 1] = (crc ushr 16).toByte(); packet[c + 2] = (crc ushr 8).toByte(); packet[c + 3] = crc.toByte()
+        return packet
+    }
+
+    private companion object {
+        const val PACKET = 188
+        const val SYNC: Byte = 0x47
+        /** MPEG-2, H.264 and HEVC video. */
+        val VIDEO_TYPES = setOf(0x02, 0x1B, 0x24)
+        /** The first clock lands one second (90,000 ticks) after zero, so a DTS a little before it stays positive. */
+        const val CLOCK_LEAD = 90_000L
+        const val CLOCK_MASK = (1L shl 33) - 1
+        /** The PID a program table names when it carries no PCR. */
+        const val NO_PCR = 0x1FFF
+        /** The PID of the made PCR: a PID of its own, so the video's packets and counters stay as they came. */
+        const val CLOCK_PID = 0x1F00
+        /** How many PCRs, [CLOCK_LOCK_STEP] apart, go ahead of a segment's first frame. */
+        const val CLOCK_LOCK = 3
+        const val CLOCK_LOCK_STEP = 3_000L
+        /** A made PCR runs this far (0.2 s) ahead of the frame it comes before, so the frame is never late. */
+        const val CLOCK_AHEAD = 18_000L
+    }
+}
+
+/** The MPEG-2 section CRC: polynomial 0x04C11DB7, from all ones, not reflected, not inverted. */
+internal fun mpegCrc32(bytes: ByteArray): Int {
+    var crc = -1
+    for (byte in bytes) {
+        crc = crc xor ((byte.toInt() and 0xFF) shl 24)
+        repeat(8) { crc = if (crc < 0) (crc shl 1) xor 0x04C11DB7 else crc shl 1 }
+    }
+    return crc
+}
+
 /** A live playlist or segment request; thrown with the HTTP status so an expired manifest can be renewed. */
+
 internal class LiveHttpException(val status: Int) : IOException("Live stream request failed ($status)")
 
 /** One GET with a size cap; the station's own headers (its user agent) are sent as the song's would be. */
@@ -305,6 +543,10 @@ internal class LiveHlsByteSource(
     initialText: String? = null,
     /** Told the current media playlist when a request answers 403, so an audio-only choice can be remembered. */
     private val onRefused: (suspend (URI) -> Unit)? = null,
+    /** Owner, 9 December 2026: a live picture keeps the segments whole (video and all); the sound keeps its AAC only. */
+    private val raw: Boolean = false,
+    /** A live picture takes each finished segment whole (with its init segment) instead of one byte stream. */
+    private val onSegment: ((ByteArray) -> Unit)? = null,
 ) : CachedByteSource(0L) {
     /** One appended segment's byte range on the media timeline, in milliseconds. */
     private class Slice(val startByte: Long, val endByte: Long, val startMs: Long, val endMs: Long)
@@ -336,9 +578,11 @@ internal class LiveHlsByteSource(
     init {
         scope.launch {
             val demuxer = TsAudioDemuxer()
+            val video = TsVideoOnly()
             var next = -1L
             var failures = 0
             var initSent: URI? = null
+            var initBytes: ByteArray? = null
             var pendingText = initialText
             while (isActive && !closed) {
                 try {
@@ -359,16 +603,21 @@ internal class LiveHlsByteSource(
                     for ((index, segment) in list.segments.withIndex()) {
                         val sequence = list.mediaSequence + index
                         if (sequence < next) continue
-                        while (isActive && !closed && available - readThrough > windowBytes) delay(500)
+                        while (onSegment == null && isActive && !closed && available - readThrough > windowBytes) delay(500)
                         if (closed) break
                         val bytes = fetch(segment, 16L * 1024 * 1024)
                         val out = ByteArrayOutputStream(bytes.size)
                         if (list.initSegment != null) {
-                            // Fragmented MP4 segments are joined as they come, after the init segment, for the "mov" reader.
-                            if (initSent != list.initSegment) { out.write(fetch(list.initSegment, 2L * 1024 * 1024)); initSent = list.initSegment }
+                            // Fragmented MP4 segments are joined as they come, after the init segment, for the "mov" reader;
+                            // a picture's segments each open on their own, so each gets the init segment.
+                            if (initSent != list.initSegment || onSegment != null) {
+                                val init = initBytes?.takeIf { initSent == list.initSegment } ?: fetch(list.initSegment, 2L * 1024 * 1024)
+                                initBytes = init; out.write(init); initSent = list.initSegment
+                            }
                             out.write(bytes)
-                        } else demuxer.segment(bytes, out)
-                        append(out.toByteArray(), list.durationMsOf(index))
+                        } else if (raw) video.segment(bytes, out) else demuxer.segment(bytes, out)
+                        val whole = onSegment
+                        if (whole != null) whole(out.toByteArray()) else append(out.toByteArray(), list.durationMsOf(index))
                         segmentsFetched++
                         next = sequence + 1; added = true
                     }

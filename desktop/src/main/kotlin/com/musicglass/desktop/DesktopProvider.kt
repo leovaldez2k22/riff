@@ -469,6 +469,29 @@ internal class DesktopProvider(
         } else null
         return LiveHlsByteSource(first.uri,{uri,max->liveFetch(uri,headers,max)},renew={choose().uri},initialText=first.text,onRefused=onRefused)
     }
+    /**
+     * Owner, 9 December 2026 ("do the live picture too"): a live station's picture, as whole HLS segments (MPEG-TS, or
+     * fragmented MP4 after its init segment) for the native live feed. Its own variant, chosen by [maxHeight]; the
+     * sound keeps its own stream. [LivePicture.fragmented] says which container the segments are.
+     */
+    suspend fun openLivePicture(videoId:String,maxHeight:Int):LivePicture {
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
+        val (manifest,sent)=liveManifest(videoId)
+        return withContext(Dispatchers.IO){
+            val master=java.net.URI(manifest)
+            val masterText=liveFetch(master,sent,2L*1024*1024).toString(Charsets.UTF_8)
+            val chosen=pickLiveVideoPlaylist(master,masterText,maxHeight)?:throw java.io.IOException("The station sends no picture")
+            val body=liveFetch(chosen,sent,2L*1024*1024).toString(Charsets.UTF_8)
+            val fragmented=parseLiveMediaPlaylist(chosen,body).initSegment!=null
+            val picture=LivePicture(fragmented)
+            picture.source=LiveHlsByteSource(chosen,{uri,max->liveFetch(uri,sent,max)},renew={
+                val (again,headers)=liveManifest(videoId)
+                val base=java.net.URI(again)
+                pickLiveVideoPlaylist(base,liveFetch(base,headers,2L*1024*1024).toString(Charsets.UTF_8),maxHeight)?:chosen
+            },initialText=body,raw=true,onSegment=picture::add)
+            picture
+        }
+    }
     private suspend fun liveManifest(videoId:String):Pair<String,Map<String,String>> = try{withTimeout(60_000){
         val hints=com.metrolist.innertubex.extraction.ContentHints(wantVideo=true,isLive=true)
             .withStreamCapabilities(allowHls=true,allowSabr=false,allowBoundedRange=false)
@@ -627,6 +650,35 @@ internal object DesktopVideoProbe {
         require(args.size >= 2) { "Arguments: isolated state directory, video ID[, max height]" }
         val height = args.getOrNull(2)?.toIntOrNull() ?: 720
         DesktopProvider(File(args[0])).use { provider ->
+            if (args.getOrNull(3) == "live") {
+                // Owner, 9 December 2026: a live station's picture through the native live feed.
+                val picture = args[1].split(',').firstNotNullOfOrNull { id ->
+                    try { provider.openLivePicture(id, height) } catch (e: Throwable) {
+                        println("RIFF_LIVE_PICTURE_FAILED ${e::class.simpleName}: ${e.message?.take(200)}"); null
+                    }
+                } ?: return@use
+                println("RIFF_LIVE_PICTURE fragmented=${picture.fragmented}")
+                val decoder = WindowsVideoDecoder()
+                val frames = java.util.concurrent.atomic.AtomicInteger()
+                val sizes = java.util.concurrent.atomic.AtomicReference("")
+                val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+                val firstAt = java.util.concurrent.atomic.AtomicLong(0L); val began = System.nanoTime()
+                val session = decoder.openLive(picture, 640, { if (frames.incrementAndGet() == 1) firstAt.set((System.nanoTime() - began) / 1_000_000); sizes.set("${it.width}x${it.height}") }, { failure.set(it) })
+                println("RIFF_LIVE_SESSION opened=${session != null}")
+                session?.play()
+                val started = System.nanoTime()
+                repeat(6) {
+                    Thread.sleep(5_000)
+                    println("RIFF_LIVE_FRAMES t=${(System.nanoTime() - started) / 1_000_000_000}s frames=${frames.get()} size=${sizes.get()} error=${failure.get()?.message}")
+                }
+                session?.pause(); Thread.sleep(3_000); val paused = frames.get()
+                session?.play(); Thread.sleep(6_000)
+                println("RIFF_LIVE_RESUMED frames=${frames.get() - paused} firstFrameMs=${firstAt.get()} error=${failure.get()?.message}")
+                val closing = System.nanoTime()
+                session?.close(); picture.close()
+                println("RIFF_LIVE_CLOSED ms=${(System.nanoTime() - closing) / 1_000_000}")
+                return@use
+            }
             val stream = try { provider.resolveVideo(args[1], height, allowSabr = true) } catch (e: Throwable) {
                 var c: Throwable? = e; while (c != null) { println("RIFF_VIDEO_FAILED ${c::class.qualifiedName}: ${c.message?.take(300)}"); c = c.cause }
                 return@use

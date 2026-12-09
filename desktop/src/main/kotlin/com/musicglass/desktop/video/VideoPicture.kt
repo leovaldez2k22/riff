@@ -76,9 +76,9 @@ private val pictureFolderSwept = java.util.concurrent.atomic.AtomicBoolean()
 
 /**
  * Owner, 9 December 2026 ("add the ability to stream videos in Riff"; podcasts "exactly like the phone"): the moving
- * picture of [videoId], drawn in step with the sound. A live station's picture is not drawn yet (Media Foundation
- * does not open an endless transport stream over HTTP); its room keeps its drifting still. It is looked up only while [enabled]; [playing] pauses the
- * decoder, and [positionMs] is the sound's position, read on the decoder's thread.
+ * picture of [videoId], drawn in step with the sound. A live station's picture is [rememberLivePicture]. It is looked
+ * up only while [enabled]; [playing] pauses the decoder, and [positionMs] is the sound's position, read on the
+ * decoder's thread.
  */
 @Composable
 internal fun rememberVideoPicture(
@@ -135,6 +135,60 @@ internal fun rememberVideoPicture(
             session[0]?.let { runCatching { it.close() } }
             session[0] = null
             source?.close()
+            scope.cancel()
+        }
+    }
+    LaunchedEffect(playing, state.status.value) { session[0]?.let { if (playing) it.play() else it.pause() } }
+    return state
+}
+
+/**
+ * Owner, 9 December 2026 ("do the live picture too, fix the native decoder"): a live station's moving picture, as the
+ * phone's Watch mode shows it. Riff fetches the station's HLS picture itself and decodes each finished segment as it
+ * comes ([LiveSegmentStream]), each frame shown at its own time from the first. Looked up only while [enabled];
+ * [playing] pauses it, and a picture that stops is opened again from the newest segments.
+ */
+@Composable
+internal fun rememberLivePicture(videoId: String?, enabled: Boolean, playing: Boolean, maxHeight: Int): VideoPictureState {
+    val host = LocalDesktopHost.current
+    val state = remember { VideoPictureState() }
+    val playingNow by rememberUpdatedState(playing)
+    val session = remember { arrayOfNulls<DesktopVideoFrameSession>(1) }
+    val key = videoId?.removePrefix("youtube:")?.removePrefix("yt:")?.takeIf { enabled && it.matches(VIDEO_ID) }
+    DisposableEffect(key, maxHeight, host) {
+        state.frame.value = null
+        state.status.value = if (key == null || host == null) VideoPictureStatus.Off else VideoPictureStatus.Loading
+        if (key == null || host == null) return@DisposableEffect onDispose { }
+        val decoder = DesktopVideoDecoders.current
+        if (!decoder.available) { state.status.value = VideoPictureStatus.Failed; return@DisposableEffect onDispose { } }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val job: Job = scope.launch {
+            val size = maxOf(maxHeight * 16 / 9, maxHeight)
+            val onFrame: (ImageBitmap) -> Unit = { picture -> state.frame.value = picture; state.status.value = VideoPictureStatus.Showing }
+            repeat(PICTURE_ATTEMPTS) { attempt ->
+                val picture = try { host.videoProvider().openLivePicture(key, maxHeight) }
+                    catch (cancel: CancellationException) { throw cancel } catch (_: Throwable) { null }
+                if (picture != null) {
+                    try {
+                        val failed = kotlinx.coroutines.CompletableDeferred<Unit>()
+                        val started = decoder.openLive(picture, size, onFrame = onFrame, onError = { failed.complete(Unit) })
+                        if (started == null) { state.status.value = VideoPictureStatus.Failed; return@launch }
+                        withContext(Dispatchers.Main) { session[0] = started; if (playingNow) started.play() else started.pause() }
+                        try { failed.await() } finally {
+                            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) { session[0] = null }
+                            runCatching { started.close() }
+                        }
+                    } finally { picture.close() }
+                }
+                if (attempt < PICTURE_ATTEMPTS - 1) kotlinx.coroutines.delay(PICTURE_RETRY_MS)
+            }
+            state.frame.value = null
+            state.status.value = VideoPictureStatus.Failed
+        }
+        onDispose {
+            job.cancel()
+            session[0]?.let { runCatching { it.close() } }
+            session[0] = null
             scope.cancel()
         }
     }

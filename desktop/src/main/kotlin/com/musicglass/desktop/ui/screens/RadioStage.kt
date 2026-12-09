@@ -1,5 +1,7 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -1092,6 +1094,9 @@ internal fun RadioRedesignRoom(
         }
     }
 
+    val livePicture = rememberLivePicture(state.station.id, enabled = mode == PlaybackMode.Watch, playing = state.playing,
+        maxHeight = RiffRedesignRadio.livePictureHeight)
+
     val roomTrack = remember(state.station, state.artworkUrl, owner) {
         state.station.card.song(owner).copy(artworkUrl = state.artworkUrl ?: state.station.large, isLive = true)
     }
@@ -1130,6 +1135,12 @@ internal fun RadioRedesignRoom(
                     }
                     .trackArtwork(roomTrack, requestPixels = 1024),
             )
+            // Watch: the station's moving picture over its still, once the first frame is in.
+            val frame = livePicture.frame.value
+            if (mode == PlaybackMode.Watch && frame != null) {
+                Image(frame, contentDescription = state.station.title, modifier = Modifier.fillMaxSize().testTag("radio_room_live_picture"),
+                    contentScale = ContentScale.Crop)
+            }
         }
 
         // Top & bottom shade gradient (.room .shade).

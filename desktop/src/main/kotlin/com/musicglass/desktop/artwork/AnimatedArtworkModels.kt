@@ -60,6 +60,16 @@ internal interface DesktopVideoFrameDecoder : AutoCloseable {
         onEnded: () -> Unit = {},
         onError: (Throwable) -> Unit = {},
     ): DesktopVideoFrameSession? = open(source, maxSize, 30, onFrame, onEnded, onError)
+    /**
+     * Owner, 9 December 2026: a live station's picture, read from [picture]'s finished segments. Frames keep their own
+     * pace; null where the decoder cannot read a live feed.
+     */
+    fun openLive(
+        picture: LivePicture,
+        maxSize: Int,
+        onFrame: (ImageBitmap) -> Unit,
+        onError: (Throwable) -> Unit = {},
+    ): DesktopVideoFrameSession? = null
     override fun close() {}
 }
 

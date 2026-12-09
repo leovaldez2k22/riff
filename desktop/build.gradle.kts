@@ -423,7 +423,7 @@ tasks.register<JavaExec>("probeDesktopVideo") {
     mainClass.set("com.musicglass.desktop.DesktopVideoProbe")
     systemProperty("riff.windows.native.dir", layout.buildDirectory.dir("native").get().asFile.absolutePath)
     args(layout.buildDirectory.dir("video-probe").get().asFile.absolutePath, (findProperty("videoProbeId") as String?) ?: "dQw4w9WgXcQ",
-        (findProperty("videoProbeHeight") as String?) ?: "720")
+        (findProperty("videoProbeHeight") as String?) ?: "720", (findProperty("videoProbeMode") as String?) ?: "file")
 }
 // Playback startup speed plan, Phase 0 (25 November 2026): paired timing runs, read-only and signed out, in an
 // isolated data folder. -PstartupProbeRuns=N sets the run count.
