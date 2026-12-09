@@ -1,0 +1,148 @@
+package com.musicglass.desktop
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.ImageBitmap
+import com.metrolist.innertubex.extraction.ExtractedStream
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Where a watched picture stands. */
+internal enum class VideoPictureStatus { Off, Loading, Showing, Failed }
+
+/** One picture: the frame drawn now and what the screen should say while there is none. */
+internal class VideoPictureState {
+    val frame = mutableStateOf<ImageBitmap?>(null)
+    val status = mutableStateOf(VideoPictureStatus.Off)
+}
+
+/**
+ * A resolved picture's source for the decoder: the direct address, or the SABR download served on 127.0.0.1. Closing
+ * stops the download and deletes what was written.
+ */
+internal class VideoPictureSource(val url: String, private val release: () -> Unit) : AutoCloseable {
+    override fun close() = release()
+}
+
+/** Turns a resolved [ExtractedStream] into something Media Foundation can open. */
+internal fun openVideoPictureSource(provider: DesktopProvider, stream: ExtractedStream, directory: File): VideoPictureSource? {
+    val boot = stream.sabrVideoBootstrap
+    if (boot == null) {
+        val direct = stream.videoUrl?.takeIf { it.startsWith("https://") } ?: return null
+        return VideoPictureSource(direct) {}
+    }
+    directory.mkdirs()
+    val growing = GrowingVideoFile(File(directory, "picture-${System.nanoTime()}.webm"), boot.selectedVideoContentLengthBytes)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    scope.launch {
+        try { provider.sabrVideoBytes(boot).collect(growing::append); growing.finish() }
+        catch (cancel: CancellationException) { growing.finish(cancel); throw cancel }
+        catch (error: Throwable) { growing.finish(error) }
+    }
+    val url = LoopbackVideoServer.publish(growing)
+    return VideoPictureSource(url) { LoopbackVideoServer.withdraw(url); scope.cancel(); growing.close() }
+}
+
+/**
+ * The sound's position for a picture, read on the decoder's thread: the audio clock moved on to now while playing, so
+ * frames meet the sound between the host's position updates; the page's position when there is no clock.
+ */
+@Composable
+internal fun rememberSoundClock(position: State<Long>): () -> Long {
+    val host = LocalDesktopHost.current
+    return remember(host, position) {
+        {
+            val clock = host?.clock?.value
+            if (clock != null && clock.entryId != null) clock.positionAt(System.nanoTime()) else position.value
+        }
+    }
+}
+
+/** Old pictures left by a crash are removed once per run. */
+private val pictureFolderSwept = java.util.concurrent.atomic.AtomicBoolean()
+
+/**
+ * Owner, 9 December 2026 ("add the ability to stream videos in Riff"; podcasts "exactly like the phone"): the moving
+ * picture of [videoId], drawn in step with the sound. A live station's picture is not drawn yet (Media Foundation
+ * does not open an endless transport stream over HTTP); its room keeps its drifting still. It is looked up only while [enabled]; [playing] pauses the
+ * decoder, and [positionMs] is the sound's position, read on the decoder's thread.
+ */
+@Composable
+internal fun rememberVideoPicture(
+    videoId: String?,
+    enabled: Boolean,
+    playing: Boolean,
+    maxHeight: Int,
+    positionMs: () -> Long,
+): VideoPictureState {
+    val host = LocalDesktopHost.current
+    val state = remember { VideoPictureState() }
+    val clock by rememberUpdatedState(positionMs)
+    val playingNow by rememberUpdatedState(playing)
+    val session = remember { arrayOfNulls<DesktopVideoFrameSession>(1) }
+    val key = videoId?.removePrefix("youtube:")?.removePrefix("yt:")?.takeIf { enabled && it.matches(VIDEO_ID) }
+    DisposableEffect(key, maxHeight, host) {
+        state.frame.value = null
+        state.status.value = if (key == null || host == null) VideoPictureStatus.Off else VideoPictureStatus.Loading
+        if (key == null || host == null) return@DisposableEffect onDispose { }
+        val decoder = DesktopVideoDecoders.current
+        if (!decoder.available) { state.status.value = VideoPictureStatus.Failed; return@DisposableEffect onDispose { } }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        var source: VideoPictureSource? = null
+        val job: Job = scope.launch {
+            val directory = File(DesktopPaths.root, VIDEO_PICTURE_DIR)
+            if (pictureFolderSwept.compareAndSet(false, true)) directory.listFiles()?.forEach { it.delete() }
+            val opened = try {
+                val provider = host.videoProvider()
+                val stream = provider.resolveVideo(key, maxHeight, allowSabr = true)
+                openVideoPictureSource(provider, stream, directory)
+            } catch (cancel: CancellationException) { throw cancel } catch (_: Throwable) { null }
+            if (opened == null) { state.status.value = VideoPictureStatus.Failed; return@launch }
+            source = opened
+            val size = maxOf(maxHeight * 16 / 9, maxHeight)
+            val onFrame: (ImageBitmap) -> Unit = { picture -> state.frame.value = picture; state.status.value = VideoPictureStatus.Showing }
+            // A decoder that gives up (a seek into a part still downloading) is opened again on the same download and
+            // finds its place from the clock; after [PICTURE_ATTEMPTS] the cover comes back.
+            repeat(PICTURE_ATTEMPTS) { attempt ->
+                val failed = kotlinx.coroutines.CompletableDeferred<Unit>()
+                val onError: (Throwable) -> Unit = { failed.complete(Unit) }
+                val started = decoder.openSynced(opened.url, size, clock = { clock() }, onFrame = onFrame, onEnded = {}, onError = onError)
+                    ?: run { state.status.value = VideoPictureStatus.Failed; return@launch }
+                withContext(Dispatchers.Main) { session[0] = started; if (playingNow) started.play() else started.pause() }
+                failed.await()
+                withContext(Dispatchers.Main) { session[0] = null }
+                runCatching { started.close() }
+                if (attempt < PICTURE_ATTEMPTS - 1) kotlinx.coroutines.delay(PICTURE_RETRY_MS)
+            }
+            state.frame.value = null
+            state.status.value = VideoPictureStatus.Failed
+        }
+        onDispose {
+            job.cancel()
+            session[0]?.let { runCatching { it.close() } }
+            session[0] = null
+            source?.close()
+            scope.cancel()
+        }
+    }
+    LaunchedEffect(playing, state.status.value) { session[0]?.let { if (playing) it.play() else it.pause() } }
+    return state
+}
+
+private const val PICTURE_ATTEMPTS = 3
+private const val PICTURE_RETRY_MS = 1_000L
+private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+internal const val VIDEO_PICTURE_DIR = "video-pictures-v1"

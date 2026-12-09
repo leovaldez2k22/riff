@@ -1032,6 +1032,13 @@ internal fun FullPlayerRedesignMoreOverlay(
                 PlayerMenuRow("Add to playlist", RiffIcons.Add, hovered = hoveredItem == "Add to playlist") {
                     onDismissMenu(); menuAddingTo = true
                 }
+                // Owner, 9 December 2026 ("add the ability to stream videos in Riff"): a YouTube song's video, watched
+                // in the video player while the sound plays on.
+                if (gallery == null && !song.isEpisode && !song.isLive && song.scope !in setOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST) && song.id.isNotBlank()) {
+                    PlayerMenuRow("Watch video", RiffIcons.TwoToneTv, hovered = hoveredItem == "Watch video") {
+                        onDismissMenu(); dispatch(DesktopCommand.OpenVideoPlayer)
+                    }
+                }
                 PlayerMenuRow("Sounds like this", RiffIcons.GraphicEq, plusOnly = true, onClick = {})
                 PlayerMenuRow(
                     label = "Share song",

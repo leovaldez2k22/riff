@@ -1831,6 +1831,8 @@ internal fun SpinningDisc(title: String, visible: Boolean, modifier: Modifier = 
 
 private fun watchCard(card: ProviderHomeCard, owner: String, dispatch: HostCommandSink) {
     dispatch(DesktopCommand.PlayTrack(card.song(owner).copy(isVideo = true)))
+    // Owner, 9 December 2026: a video is watched, as on the phone; its picture plays in the video player.
+    dispatch(DesktopCommand.OpenVideoPlayer)
 }
 
 /** The artist's own Songs shelf ("Songs", "Top songs"), whose cards are playable; null when the page has none. */

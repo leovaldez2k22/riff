@@ -416,6 +416,15 @@ tasks.register<JavaExec>("probeDesktopProvider") {
     mainClass.set("com.musicglass.desktop.DesktopProviderProbe")
     args(rootProject.file("artifacts/desktop/phase1/provider-probe").absolutePath, "dQw4w9WgXcQ")
 }
+// Owner, 9 December 2026: the video picture, signed out, in an isolated folder. -PvideoProbeId=ID -PvideoProbeHeight=N
+tasks.register<JavaExec>("probeDesktopVideo") {
+    classpath = acceptance.runtimeClasspath
+    dependsOn(buildWindowsNative)
+    mainClass.set("com.musicglass.desktop.DesktopVideoProbe")
+    systemProperty("riff.windows.native.dir", layout.buildDirectory.dir("native").get().asFile.absolutePath)
+    args(layout.buildDirectory.dir("video-probe").get().asFile.absolutePath, (findProperty("videoProbeId") as String?) ?: "dQw4w9WgXcQ",
+        (findProperty("videoProbeHeight") as String?) ?: "720")
+}
 // Playback startup speed plan, Phase 0 (25 November 2026): paired timing runs, read-only and signed out, in an
 // isolated data folder. -PstartupProbeRuns=N sets the run count.
 tasks.register<JavaExec>("probeDesktopStartup") {

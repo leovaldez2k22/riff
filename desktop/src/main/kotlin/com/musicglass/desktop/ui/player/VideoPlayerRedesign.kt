@@ -180,6 +180,16 @@ internal fun VideoPlayerRedesignPage(
     val chapterFractions = gallery?.chapterFractions ?: emptyList()
     val chapterText = gallery?.chapterLabel
     val showModeToggle = gallery?.showModeToggle ?: false // G3: only shown when an item supports Song/Video switching or in fixture.
+    // Owner, 9 December 2026 ("add the ability to stream videos in Riff"): the moving picture, in step with the sound.
+    // One picture for the page, so switching between Watch and Theater does not open it again.
+    val soundClock = rememberSoundClock(position)
+    val picture = rememberVideoPicture(
+        videoId = track.id,
+        enabled = gallery == null && !soundOnly && !track.isLive && track.scope !in setOf(com.musicglass.data.Scopes.LOCAL),
+        playing = snapshot.isPlaying,
+        maxHeight = VideoQuality.of(qualityKey).maxHeight,
+        positionMs = soundClock,
+    )
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LaunchedEffect(mode, snapshot.playWhenReady, settingsOpen, autohide.visible, tick, gallery) {
@@ -270,6 +280,7 @@ internal fun VideoPlayerRedesignPage(
                         track = track,
                         useStagePlaceholder = gallery?.useStagePlaceholder == true,
                         soundOnly = soundOnly,
+                        picture = picture,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -366,7 +377,7 @@ internal fun VideoPlayerRedesignPage(
                 ) {
                     val vShape = RoundedCornerShape(RiffRedesignVideo.watchVideoCorner)
                     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(vShape)) {
-                        VideoPictureSurface(track, gallery?.useStagePlaceholder == true, soundOnly, Modifier.fillMaxSize())
+                        VideoPictureSurface(track, gallery?.useStagePlaceholder == true, soundOnly, Modifier.fillMaxSize(), picture)
                     }
                     VideoTimelineBar(
                         progress = progressFrac,
@@ -450,6 +461,7 @@ internal fun VideoPlayerRedesignPage(
                     track = track,
                     useStagePlaceholder = gallery?.useStagePlaceholder == true,
                     soundOnly = soundOnly,
+                    picture = picture,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -1461,9 +1473,17 @@ private fun VideoPictureSurface(
     useStagePlaceholder: Boolean,
     soundOnly: Boolean,
     modifier: Modifier = Modifier,
+    picture: VideoPictureState? = null,
 ) {
+    val frame = picture?.frame?.value
     if (useStagePlaceholder) {
         VideoStageCanvas(warmShift = false, modifier = modifier)
+    } else if (!soundOnly && frame != null) {
+        // The moving picture, letterboxed on black; the cover stays until its first frame.
+        Box(modifier.background(Color.Black)) {
+            androidx.compose.foundation.Image(frame, contentDescription = track.title, modifier = Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        }
     } else if (!soundOnly && track.id.isNotBlank()) {
         Box(modifier.background(RiffRedesignVideo.sceneBase).trackArtwork(track))
     } else {

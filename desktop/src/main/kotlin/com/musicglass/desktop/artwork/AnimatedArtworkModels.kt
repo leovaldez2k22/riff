@@ -46,6 +46,20 @@ internal interface DesktopVideoFrameDecoder : AutoCloseable {
         onEnded: () -> Unit = {},
         onError: (Throwable) -> Unit = {},
     ): DesktopVideoFrameSession?
+
+    /**
+     * Owner, 9 December 2026: a watched picture follows the sound. Frames are shown when [clock] (the playing
+     * position) reaches them, late ones are dropped, and a jump of the clock moves the decoder. Without a native
+     * clock-aware decoder this is the free-running [open].
+     */
+    fun openSynced(
+        source: String,
+        maxSize: Int,
+        clock: () -> Long,
+        onFrame: (ImageBitmap) -> Unit,
+        onEnded: () -> Unit = {},
+        onError: (Throwable) -> Unit = {},
+    ): DesktopVideoFrameSession? = open(source, maxSize, 30, onFrame, onEnded, onError)
     override fun close() {}
 }
 
@@ -53,6 +67,8 @@ internal interface DesktopVideoFrameDecoder : AutoCloseable {
 internal interface DesktopVideoFrameSession : AutoCloseable {
     fun play()
     fun pause()
+    /** Moves the picture; false when it cannot. */
+    fun seek(positionMs: Long): Boolean = false
 }
 
 /** Default until Track 8 `T8.5` binds the Media Foundation decoder. */

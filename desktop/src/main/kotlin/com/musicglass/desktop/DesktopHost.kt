@@ -56,6 +56,8 @@ internal class DesktopHost(
     val clockAnchor get() = context.clockAnchor
     override val genreLookupState: StateFlow<GenreLookupState> get() = context.genreLookupState
     val artworkRepository get() = context.artworkRepository
+    /** Owner, 9 December 2026: pictures are looked up signed out, as SABR serves them without an account. */
+    internal fun videoProvider(): DesktopProvider = context.publicCatalogProvider.value
     val collectionPages:CollectionPageSource? get()=context.library?.let(::SqliteCollectionPages)
     val libraryPages:LibraryPageSource? get()=context.library?.let { data -> SqliteLibraryPages(data) }
     val moodPhotos:DailyMoodPhotos? get()=if(context.enableDataLayer)context.moodPhotos else null

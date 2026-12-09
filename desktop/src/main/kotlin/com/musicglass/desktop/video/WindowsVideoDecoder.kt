@@ -63,6 +63,31 @@ internal class WindowsVideoDecoder(
         )
     }
 
+    override fun openSynced(
+        source: String,
+        maxSize: Int,
+        clock: () -> Long,
+        onFrame: (ImageBitmap) -> Unit,
+        onEnded: () -> Unit,
+        onError: (Throwable) -> Unit,
+    ): DesktopVideoFrameSession? {
+        val decoder = bridge ?: return null
+        if (!decoder.available) return null
+        val validated = validateVideoSource(source) ?: return null
+        val size = maxSize.coerceIn(MIN_VIDEO_SIZE, MAX_VIDEO_SIZE)
+        // A watched picture never loops: it ends with its episode or video.
+        return Session(
+            openStream = { decoder.open(validated, size) },
+            maxFps = MAX_VIDEO_FPS,
+            loopLimitMs = 0L,
+            closeJoinMs = closeJoinMs,
+            onFrame = onFrame,
+            onEnded = onEnded,
+            onError = onError,
+            clock = clock,
+        )
+    }
+
     /**
      * One open cover or Theater picture. [seek] is opt-in surface for the Theater scrubber; the seam itself only asks
      * for play and pause. The stream is opened and decoded on one daemon thread, so every native call has the same
@@ -76,6 +101,7 @@ internal class WindowsVideoDecoder(
         private val onFrame: (ImageBitmap) -> Unit,
         private val onEnded: () -> Unit,
         private val onError: (Throwable) -> Unit,
+        private val clock: (() -> Long)? = null,
     ) : DesktopVideoFrameSession {
         private val lock = ReentrantLock()
         private val wake = lock.newCondition()
@@ -100,7 +126,7 @@ internal class WindowsVideoDecoder(
         }
 
         /** Moves the decoder; false before the stream has opened, after close, or when it cannot seek. */
-        fun seek(positionMs: Long): Boolean {
+        override fun seek(positionMs: Long): Boolean {
             if (positionMs < 0L || closed) return false
             val current = stream.get() ?: return false
             return runCatching { current.seek(positionMs) }.getOrDefault(false)
@@ -142,6 +168,11 @@ internal class WindowsVideoDecoder(
                     when (val read = opened.readFrame()) {
                         is NativeVideoRead.Frame -> {
                             if (closed) return
+                            val sync = clock
+                            if (sync != null) {
+                                if (showWhenDue(opened, read, sync)) bgraToImageBitmap(read.pixels, read.width, read.height)?.let(onFrame)
+                                continue
+                            }
                             bgraToImageBitmap(read.pixels, read.width, read.height)?.let(onFrame)
                             nextFrameAt = if (nextFrameAt == 0L) System.nanoTime() + intervalNanos
                             else maxOf(nextFrameAt + intervalNanos, System.nanoTime())
@@ -165,6 +196,24 @@ internal class WindowsVideoDecoder(
             } finally {
                 releaseStream()
             }
+        }
+
+        /**
+         * Holds a frame until the clock reaches it. A frame far behind or ahead of the clock (a seek, a resume after
+         * a long pause) moves the decoder there instead; a slightly late one is dropped.
+         */
+        private fun showWhenDue(current: NativeVideoStream, frame: NativeVideoRead.Frame, sync: () -> Long): Boolean {
+            var now = sync()
+            if (frame.ptsMs < now - SYNC_LATE_MS) {
+                if (now - frame.ptsMs > SYNC_JUMP_MS) runCatching { current.seek(now) }
+                return false
+            }
+            while (!closed && playing && frame.ptsMs > now + SYNC_EARLY_MS) {
+                if (frame.ptsMs - now > SYNC_JUMP_MS) { runCatching { current.seek(now) }; return false }
+                waitUntil(System.nanoTime() + SYNC_POLL_NANOS)
+                now = sync()
+            }
+            return !closed
         }
 
         private fun waitUntil(targetNanos: Long) {
@@ -233,6 +282,7 @@ internal fun bgraToImageBitmap(pixels: ByteArray, width: Int, height: Int): Imag
     return Image.makeRaster(info, pixels, rowBytes).toComposeImageBitmap()
 }
 
+private val LOOPBACK_VIDEO = Regex("""^http://127\.0\.0\.1:\d{1,5}/v/[0-9a-f]{32}$""")
 private val VIDEO_URL_SCHEME = Regex("""^[a-zA-Z][a-zA-Z0-9+.\-]*://""")
 
 /**
@@ -247,6 +297,8 @@ internal fun validateVideoSource(source: String): String? {
         if (code < 0x20 || code == 0x7F) return null
     }
     if (VIDEO_URL_SCHEME.containsMatchIn(trimmed)) {
+        // A SABR picture is served to the decoder by [LoopbackVideoServer] on this machine only.
+        if (LOOPBACK_VIDEO.matches(trimmed)) return trimmed
         if (!trimmed.startsWith("https://", ignoreCase = true)) return null
         return trimmed.takeIf { it.length > HTTPS_PREFIX_LENGTH + 1 }
     }
@@ -423,3 +475,9 @@ private const val CLOSE_JOIN_MS = 250L
 private const val PENDING_RETRY_NANOS = 4_000_000L
 private const val FLAG_EOF = 1
 private const val HRESULT_INVALID_ARGUMENT = -0x7FF8FFA9 // E_INVALIDARG
+
+/** A watched picture's tolerance around the playing position (owner, 9 December 2026). */
+private const val SYNC_LATE_MS = 80L
+private const val SYNC_EARLY_MS = 8L
+private const val SYNC_JUMP_MS = 2_500L
+private const val SYNC_POLL_NANOS = 4_000_000L
