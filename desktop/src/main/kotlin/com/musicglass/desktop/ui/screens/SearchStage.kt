@@ -134,12 +134,12 @@ internal fun SearchPage(
     var activeList by remember { mutableStateOf<LazyListState?>(null) }
     val pageScope = rememberCoroutineScope()
     val wheelLinePx = with(LocalDensity.current) { RiffScrolling.lineDistance.toPx() }
+    // Found in the 10 December bug hunt: opening Search from the sidebar left the field unfocused, so typing went
+    // nowhere. The page takes the field's focus whenever it opens, as Ctrl+K already did.
     LaunchedEffect(focusGeneration) {
-        if (focusGeneration > 0) {
-            withFrameNanos {}
-            runCatching { searchFocus.requestFocus() }
-            if (headerScrollPx > 0f) activeList?.scrollToItem(0)
-        }
+        withFrameNanos {}
+        runCatching { searchFocus.requestFocus() }
+        if (focusGeneration > 0 && headerScrollPx > 0f) activeList?.scrollToItem(0)
     }
     LaunchedEffect(Unit) {
         if (state.exploreMoods.isEmpty() && state.newReleases.isEmpty()) {
