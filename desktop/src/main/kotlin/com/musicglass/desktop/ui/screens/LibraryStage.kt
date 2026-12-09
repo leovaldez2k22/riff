@@ -863,11 +863,6 @@ private fun LibraryListView(
         }
         map
     }
-    val activeLetter = remember(displayed, listState.firstVisibleItemIndex) {
-        val firstTitle = displayed.firstOrNull()?.title?.trim().orEmpty()
-        val ch = firstTitle.firstOrNull()?.uppercaseChar()
-        if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
-    }
 
     val findShape = RoundedCornerShape(RiffRedesignLibrary.findCorner)
     val orderShape = RoundedCornerShape(RiffRedesignLibrary.orderCorner)
@@ -878,6 +873,18 @@ private fun LibraryListView(
             if (twoColumns) displayed.chunked(2) else displayed.map { listOf(it) }
         }
         val rowsStartIndex = if (showAutoCards) 3 else 2
+        // The rail follows the scroll: the letter of the first row in view (rows are keyed "row:<index>:…", one or
+        // two items each). Derived, so scrolling recomposes only when the letter changes.
+        val activeLetter by remember(displayed, twoColumns) {
+            derivedStateOf {
+                val row = listState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { info ->
+                    (info.key as? String)?.takeIf { it.startsWith("row:") }?.split(':')?.getOrNull(1)?.toIntOrNull()
+                }
+                val item = row?.let { displayed.getOrNull(if (twoColumns) it * 2 else it) } ?: displayed.firstOrNull()
+                val ch = item?.title?.trim()?.firstOrNull()?.uppercaseChar()
+                if (ch != null && ch in 'A'..'Z') ch.toString() else "#"
+            }
+        }
 
         RiffLazyColumn(
             state = listState,
