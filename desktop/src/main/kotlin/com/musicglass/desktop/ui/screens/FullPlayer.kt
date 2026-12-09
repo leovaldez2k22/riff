@@ -421,7 +421,10 @@ internal fun PlayerSongMenuOverlay(
     val host = LocalDesktopHost.current
     val effectiveSleepText = sleepText ?: collectHostSlice<String?>(null) { sleepRemainingLabel(it.sleep) }
     val effectiveShowStats = collectHostSlice(showStatsForNerds) { it.showStatsForNerds }
-    if (menuOpen) {
+    // Kept composed with expanded = menuOpen, so closing folds the glass back (its exit runs); what it lists is
+    // worked out inside the popup, only while it is shown.
+    RiffGlassPopup(expanded = menuOpen, onDismissRequest = onDismissMenu, anchor = menuAnchor,
+        placement = placement, clearPlayerBar = clearPlayerBar, paneTitle = "Song options") {
         val hostSnapshot = host?.snapshot
         val videoId = publicSongId(song)
         val downloadKey = com.musicglass.data.Scopes.GUEST to song.id
@@ -440,70 +443,67 @@ internal fun PlayerSongMenuOverlay(
         val isPinned = pinCard != null && hostSnapshot?.speedDialPins.orEmpty().any { it.key() == pinCard.key() }
         val neverPlays = neverPlayActions(song, hostSnapshot?.neverPlayEntries.orEmpty(),
             hostSnapshot?.accountToken ?: host?.accounts?.token?.value, dispatch)
-        RiffGlassPopup(expanded = true, onDismissRequest = onDismissMenu, anchor = menuAnchor,
-            placement = placement, clearPlayerBar = clearPlayerBar, paneTitle = "Song options") {
-            if (canDownloadSong(song)) {
-                if (isDownloaded) {
-                    RiffGlassMenuRow("Remove download", RiffIcons.Download, compact = true) {
-                        onDismissMenu(); dispatch(DesktopCommand.RemoveDownload(downloadKey.first, downloadKey.second))
-                    }
-                    if (!song.isEpisode && !song.isLive && song.scope in setOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST)) {
-                        RiffGlassMenuRow("Export as M4A", RiffIcons.Download, compact = true) {
-                            onDismissMenu(); dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))
-                        }
-                    }
-                } else {
-                    RiffGlassMenuRow("Download song", RiffIcons.Download, compact = true) {
-                        onDismissMenu(); dispatch(DesktopCommand.DownloadTrack(song))
+        if (canDownloadSong(song)) {
+            if (isDownloaded) {
+                RiffGlassMenuRow("Remove download", RiffIcons.Download, compact = true) {
+                    onDismissMenu(); dispatch(DesktopCommand.RemoveDownload(downloadKey.first, downloadKey.second))
+                }
+                if (!song.isEpisode && !song.isLive && song.scope in setOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST)) {
+                    RiffGlassMenuRow("Export as M4A", RiffIcons.Download, compact = true) {
+                        onDismissMenu(); dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))
                     }
                 }
-            }
-            connectedPhones.forEach { phone ->
-                RiffGlassMenuRow("Continue on ${phone.name}", RiffIcons.Phone, compact = true) {
-                    onDismissMenu(); dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id)))
+            } else {
+                RiffGlassMenuRow("Download song", RiffIcons.Download, compact = true) {
+                    onDismissMenu(); dispatch(DesktopCommand.DownloadTrack(song))
                 }
             }
-            RiffMenuGroupLabel("Playback tools", compact = true)
-            RiffGlassMenuRow(if (effectiveSleepText != null) "Sleep timer · $effectiveSleepText" else "Sleep timer",
-                RiffIcons.Timer, compact = true) { onDismissMenu(); sheet = "sleep" }
-            if (remoteName == null) {
-                RiffGlassMenuRow("Playback speed", RiffIcons.Play, compact = true) { onDismissMenu(); sheet = "speed" }
-                RiffGlassMenuRow("Sing", RiffIcons.Sing, compact = true) { onDismissMenu(); dispatch(DesktopCommand.OpenSing) }
-                RiffGlassMenuRow("Equalizer", RiffIcons.GraphicEq, compact = true) { onDismissMenu(); sheet = "eq" }
+        }
+        connectedPhones.forEach { phone ->
+            RiffGlassMenuRow("Continue on ${phone.name}", RiffIcons.Phone, compact = true) {
+                onDismissMenu(); dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id)))
             }
-            RiffMenuGroupLabel("This song", compact = true)
-            RiffGlassMenuRow("Add to playlist", RiffIcons.Add, compact = true) { onDismissMenu(); menuAddingTo = true }
-            RiffGlassMenuRow("View artist", RiffIcons.Podcasts, enabled = song.artist.isNotBlank(), compact = true) {
-                onDismissMenu(); onNavigateAway()
-                dispatch(DesktopCommand.OpenArtistDetail(song.artistId ?: "artist:${song.artist}"))
+        }
+        RiffMenuGroupLabel("Playback tools", compact = true)
+        RiffGlassMenuRow(if (effectiveSleepText != null) "Sleep timer · $effectiveSleepText" else "Sleep timer",
+            RiffIcons.Timer, compact = true) { onDismissMenu(); sheet = "sleep" }
+        if (remoteName == null) {
+            RiffGlassMenuRow("Playback speed", RiffIcons.Play, compact = true) { onDismissMenu(); sheet = "speed" }
+            RiffGlassMenuRow("Sing", RiffIcons.Sing, compact = true) { onDismissMenu(); dispatch(DesktopCommand.OpenSing) }
+            RiffGlassMenuRow("Equalizer", RiffIcons.GraphicEq, compact = true) { onDismissMenu(); sheet = "eq" }
+        }
+        RiffMenuGroupLabel("This song", compact = true)
+        RiffGlassMenuRow("Add to playlist", RiffIcons.Add, compact = true) { onDismissMenu(); menuAddingTo = true }
+        RiffGlassMenuRow("View artist", RiffIcons.Podcasts, enabled = song.artist.isNotBlank(), compact = true) {
+            onDismissMenu(); onNavigateAway()
+            dispatch(DesktopCommand.OpenArtistDetail(song.artistId ?: "artist:${song.artist}"))
+        }
+        RiffGlassMenuRow("View album", RiffIcons.Library, enabled = song.album.isNotBlank(), compact = true) {
+            onDismissMenu(); onNavigateAway()
+            dispatch(DesktopCommand.OpenAlbumDetail(song.albumId ?: "album:${song.album}:${song.artist}"))
+        }
+        RiffGlassMenuRow("About this song", RiffIcons.Open, compact = true) {
+            onDismissMenu(); sheet = "about"
+        }
+        RiffGlassMenuRow("Share YouTube Music link", RiffIcons.Share,
+            enabled = videoId != null, compact = true) {
+            onDismissMenu()
+            videoId?.let { id ->
+                songShareText(song.title, song.artist, id, false)?.let(copyLink)
             }
-            RiffGlassMenuRow("View album", RiffIcons.Library, enabled = song.album.isNotBlank(), compact = true) {
-                onDismissMenu(); onNavigateAway()
-                dispatch(DesktopCommand.OpenAlbumDetail(song.albumId ?: "album:${song.album}:${song.artist}"))
+        }
+        if (remoteName == null && effectiveShowStats) RiffGlassMenuRow("Stats for nerds", RiffIcons.Info, compact = true) {
+            onDismissMenu(); sheet = "stats"; dispatch(DesktopCommand.RefreshDiagnostics)
+        }
+        if (pinCard != null) {
+            RiffGlassMenuRow(if (isPinned) "Unpin from speed dial" else "Pin to speed dial",
+                if (isPinned) RiffIcons.StarFilled else RiffIcons.Star, compact = true) {
+                onDismissMenu(); dispatch(DesktopCommand.PinHomeCard(pinCard, !isPinned))
             }
-            RiffGlassMenuRow("About this song", RiffIcons.Open, compact = true) {
-                onDismissMenu(); sheet = "about"
-            }
-            RiffGlassMenuRow("Share YouTube Music link", RiffIcons.Share,
-                enabled = videoId != null, compact = true) {
-                onDismissMenu()
-                videoId?.let { id ->
-                    songShareText(song.title, song.artist, id, false)?.let(copyLink)
-                }
-            }
-            if (remoteName == null && effectiveShowStats) RiffGlassMenuRow("Stats for nerds", RiffIcons.Info, compact = true) {
-                onDismissMenu(); sheet = "stats"; dispatch(DesktopCommand.RefreshDiagnostics)
-            }
-            if (pinCard != null) {
-                RiffGlassMenuRow(if (isPinned) "Unpin from speed dial" else "Pin to speed dial",
-                    if (isPinned) RiffIcons.StarFilled else RiffIcons.Star, compact = true) {
-                    onDismissMenu(); dispatch(DesktopCommand.PinHomeCard(pinCard, !isPinned))
-                }
-            }
-            neverPlays.forEach { action ->
-                RiffGlassMenuRow(action.label, RiffIcons.RemoveCircle, compact = true) {
-                    onDismissMenu(); action.run()
-                }
+        }
+        neverPlays.forEach { action ->
+            RiffGlassMenuRow(action.label, RiffIcons.RemoveCircle, compact = true) {
+                onDismissMenu(); action.run()
             }
         }
     }
@@ -1381,9 +1381,8 @@ internal fun RiffPlayerHost(
                 LocalRiffBackdrop provides activeBackdrop,
                 LocalPageBackdrop provides activeBackdrop,
             ) {
-                if (snapshot.backgroundPanelOpen) {
-                    AboutSongOverlay(snapshot.backgroundTrack ?: snapshot.asPresented().currentTrack, dispatch)
-                }
+                AboutSongOverlay(snapshot.backgroundTrack ?: snapshot.asPresented().currentTrack, dispatch,
+                    expanded = snapshot.backgroundPanelOpen)
                 SingOverlay(snapshot.sing) { dispatch(DesktopCommand.Sing(it, snapshot.accountToken, snapshot.sing.key)) }
                 M4aExportOverlay(snapshot.m4aExport, dispatch)
                 AccountWriteOverlay(snapshot.accountWrite, dispatch)

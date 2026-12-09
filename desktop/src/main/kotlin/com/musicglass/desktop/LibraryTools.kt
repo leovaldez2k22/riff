@@ -71,12 +71,14 @@ private data class LibraryToolsSlice(val libraryOffset:Long,val libraryTrackCoun
         state.scanStatus?.let{RiffText(it, style=RiffText.subtitle, color=RiffColors.muted)}
         state.scanIssues.take(10).forEach{(path,reason)->RiffText("${java.io.File(path).name}: $reason", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)}
     }
-    if(creating)NameDialog("New local playlist", "", {creating=false}){host.dispatch(DesktopCommand.CreatePlaylist(it));creating=false}
+    NameDialog("New local playlist", "", {creating=false}, expanded=creating){host.dispatch(DesktopCommand.CreatePlaylist(it));creating=false}
 }
-@Composable internal fun NameDialog(title:String, initial:String, onDismiss:()->Unit, onSave:(String)->Unit){
+@Composable internal fun NameDialog(title:String, initial:String, onDismiss:()->Unit, expanded:Boolean=true, onSave:(String)->Unit){
     var text by remember(title,initial){mutableStateOf(initial)}
+    // Kept composed while it folds away (expanded=false): each opening starts from the initial name again.
+    LaunchedEffect(expanded){if(expanded)text=initial}
     val focus=remember{FocusRequester()}
-    RiffGlassPopup(true,onDismiss,anchor=null,veil=true,width=RiffDialog.width,paneTitle=title,
+    RiffGlassPopup(expanded,onDismiss,anchor=null,veil=true,width=RiffDialog.width,paneTitle=title,
         keyHandler={event->
             if(event.type!=KeyEventType.KeyDown)false else when(event.key){
                 Key.Enter,Key.NumPadEnter->{if(text.isNotBlank())onSave(text.trim());true}

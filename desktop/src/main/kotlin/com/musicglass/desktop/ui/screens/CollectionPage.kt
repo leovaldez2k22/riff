@@ -576,14 +576,12 @@ internal fun CollectionPage(
             }
 
             // Full description popup.
-            if (showDescription) {
-                RiffGlassPopup(true, { showDescription = false }, anchor = null, veil = true, paneTitle = "Description") {
-                    RiffGlassMenuTitle(effectiveModel.title)
-                    Box(Modifier.fillMaxWidth().padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item)) {
-                        RiffText(effectiveModel.description, style = RiffText.body, color = RiffColors.white, maxLines = 12)
-                    }
-                    RiffGlassMenuRow("Close") { showDescription = false }
+            RiffGlassPopup(showDescription, { showDescription = false }, anchor = null, veil = true, paneTitle = "Description") {
+                RiffGlassMenuTitle(effectiveModel.title)
+                Box(Modifier.fillMaxWidth().padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item)) {
+                    RiffText(effectiveModel.description, style = RiffText.body, color = RiffColors.white, maxLines = 12)
                 }
+                RiffGlassMenuRow("Close") { showDescription = false }
             }
 
             // Save playlist on this PC dialog (preserves CollectionSaveHostTest).

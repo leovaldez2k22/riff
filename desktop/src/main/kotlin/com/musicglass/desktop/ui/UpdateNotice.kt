@@ -168,9 +168,10 @@ internal fun UpdatePrompt(
     onLater: () -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
+    expanded: Boolean = true,
 ) {
     val heading = UpdateNoticePolicy.text(notice)!!
-    RiffGlassPopup(expanded = true, onDismissRequest = onLater, anchor = null, placement = PopupPlacement.Centre,
+    RiffGlassPopup(expanded = expanded, onDismissRequest = onLater, anchor = null, placement = PopupPlacement.Centre,
         width = RiffDialog.width, veil = true, paneTitle = heading) {
         Column(modifier.fillMaxWidth().padding(RiffDialog.pad).testTag("update_prompt")
             .semantics { liveRegion = LiveRegionMode.Polite },
@@ -212,10 +213,13 @@ internal fun UpdatePromptHost(
     val remembered = remember(store) { UpdatePromptSession(store) }
     val active = session ?: remembered
     val skipped = remember(store) { store?.skippedVersion() }
-    if (shouldShowUpdatePrompt(notice, enabled, preview, releaseBuild, homeInFront, obstruction,
-            skipped, active.deferredVersion)) {
-        val shown = requireNotNull(notice)
+    val show = shouldShowUpdatePrompt(notice, enabled, preview, releaseBuild, homeInFront, obstruction,
+            skipped, active.deferredVersion)
+    // The last notice shown stays composed after Later or Skip, so the prompt folds away instead of vanishing.
+    var lastShown by remember { mutableStateOf<DesktopUpdateNotice.Newer?>(null) }
+    if (show) lastShown = requireNotNull(notice)
+    lastShown?.let { shown ->
         UpdatePrompt(shown, onUpdate = { onUpdate(shown) }, onLater = { active.later(shown.version) },
-            onSkip = { active.skip(shown.version) })
+            onSkip = { active.skip(shown.version) }, expanded = show)
     }
 }

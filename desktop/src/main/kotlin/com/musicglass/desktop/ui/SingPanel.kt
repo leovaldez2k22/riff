@@ -77,8 +77,8 @@ internal sealed interface SingPanelAction {
 }
 
 @Composable internal fun SingOverlay(view:SingView,send:(SingPanelAction)->Unit){
- if(view.open)RiffGlassPopup(
-     expanded=true,
+ RiffGlassPopup(
+     expanded=view.open,
      onDismissRequest={send(SingPanelAction.Close)},
      anchor=null,
      veil=true,

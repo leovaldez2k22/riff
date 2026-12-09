@@ -552,7 +552,7 @@ fun main(rawArgs: Array<String>) {
                             dragArea = { modifier, content -> WindowDraggableArea(modifier, content) },
                         )
                         }
-                        if (showShortcuts) RiffShortcutHelp { showShortcuts = false }
+                        RiffShortcutHelp(expanded = showShortcuts) { showShortcuts = false }
                         if (canShowLaunchPrompt && (releaseCards.isNotEmpty() || showLinksTip)) {
                             LaunchPrompt(releaseCards) {
                                 if (releaseCards.isNotEmpty()) {

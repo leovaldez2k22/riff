@@ -280,16 +280,15 @@ internal fun EncoreRedesignPage(
     val activeCloseup = if (onOpenCloseup != null) null else (gallery?.closeup ?: closeupItem)
     val hideFirstCover = externalCloseupOpen || gallery?.closeup != null || closeupItem != null
 
-    if (settingsOpen) {
-        EncoreSettingsSheet(
-            goalHours = goalHours,
-            onGoalHours = onGoalHours,
-            genresOn = genresOn,
-            genreProgress = genreProgress,
-            onExportCsv = onExportCsv,
-            onDismiss = { settingsOpen = false },
-        )
-    }
+    EncoreSettingsSheet(
+        goalHours = goalHours,
+        onGoalHours = onGoalHours,
+        genresOn = genresOn,
+        genreProgress = genreProgress,
+        onExportCsv = onExportCsv,
+        expanded = settingsOpen,
+        onDismiss = { settingsOpen = false },
+    )
 
     val clearance = LocalSidebarClearance.current
     Box(modifier.fillMaxSize().testTag("encore_redesign_page")) {
