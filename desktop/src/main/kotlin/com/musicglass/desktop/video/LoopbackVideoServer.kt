@@ -16,7 +16,12 @@ import java.util.concurrent.Executors
  * byte flow, as the phone's `SabrAudioDataSource(video = true)` reads it. It is written here as it comes; a reader
  * asking for bytes not yet written waits for them, as the phone's acquisition does, instead of meeting an early end.
  */
-internal class GrowingVideoFile(val file: File, val expectedBytes: Long?) : AutoCloseable {
+internal class GrowingVideoFile(
+    val file: File,
+    @Volatile var expectedBytes: Long?,
+    /** What the bytes are, for Media Foundation's choice of reader: an MP4 picture told it is WebM is not opened. */
+    val mime: String = "video/webm",
+) : AutoCloseable {
     private val lock = Object()
     private val out = RandomAccessFile(file, "rw")
     @Volatile var written = 0L
@@ -25,7 +30,8 @@ internal class GrowingVideoFile(val file: File, val expectedBytes: Long?) : Auto
         private set
     @Volatile var failure: Throwable? = null
         private set
-    @Volatile private var closed = false
+    @Volatile var closed = false
+        private set
 
     fun append(bytes: ByteArray) {
         if (closed) return
@@ -99,7 +105,7 @@ internal object LoopbackVideoServer {
         val total = file.length ?: run { exchange.sendResponseHeaders(503, -1); return }
         val range = parseByteRange(exchange.requestHeaders.getFirst("Range"), total)
         val headers = exchange.responseHeaders
-        headers.add("Content-Type", "video/webm")
+        headers.add("Content-Type", file.mime)
         headers.add("Accept-Ranges", "bytes")
         if (range == null && exchange.requestHeaders.getFirst("Range") != null) {
             headers.add("Content-Range", "bytes */$total"); exchange.sendResponseHeaders(416, -1); return
@@ -142,3 +148,40 @@ internal fun parseByteRange(header: String?, total: Long): Pair<Long, Long>? {
         }
     }
 }
+
+/**
+ * Owner, 10 December 2026 (no picture in Watch or the video player): a direct picture address is fetched by Riff, in
+ * ranges and with the headers its lookup gave, as the sound is; Media Foundation asked for it bare and was refused.
+ * Stops when [into] closes.
+ */
+internal fun fetchRangedVideo(url: String, headers: Map<String, String>, into: GrowingVideoFile) {
+    var at = 0L
+    var total: Long? = null
+    val buffer = ByteArray(64 * 1024)
+    while (!into.closed && (total == null || at < total)) {
+        val request = java.net.http.HttpRequest.newBuilder(java.net.URI(url)).timeout(java.time.Duration.ofSeconds(30))
+            .header("Range", "bytes=$at-${at + VIDEO_RANGE_BYTES - 1}")
+            .apply { headers.forEach { (name, value) -> if (name.lowercase() !in RESTRICTED_HEADERS) header(name, value) } }
+            .GET().build()
+        val response = DesktopMediaHttp.client.send(request, java.net.http.HttpResponse.BodyHandlers.ofInputStream())
+        val status = response.statusCode()
+        if (status != 200 && status != 206) { response.body().close(); throw IOException("Picture refused: HTTP $status") }
+        if (total == null) {
+            total = if (status == 206) response.headers().firstValue("Content-Range").orElse(null)?.substringAfter('/')?.toLongOrNull()
+                else response.headers().firstValueAsLong("Content-Length").let { if (it.isPresent) it.asLong else null }
+            into.expectedBytes = total
+        }
+        val before = at
+        response.body().use { body ->
+            while (!into.closed) {
+                val n = body.read(buffer)
+                if (n < 0) break
+                if (n > 0) { into.append(buffer.copyOf(n)); at += n }
+            }
+        }
+        if (status == 200 || at == before) break
+    }
+}
+
+private const val VIDEO_RANGE_BYTES = 8L * 1024 * 1024
+private val RESTRICTED_HEADERS = setOf("host", "connection", "content-length", "expect", "upgrade", "range")

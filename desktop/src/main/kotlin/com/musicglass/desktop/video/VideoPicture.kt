@@ -41,7 +41,16 @@ internal fun openVideoPictureSource(provider: DesktopProvider, stream: Extracted
     val boot = stream.sabrVideoBootstrap
     if (boot == null) {
         val direct = stream.videoUrl?.takeIf { it.startsWith("https://") } ?: return null
-        return VideoPictureSource(direct) {}
+        directory.mkdirs()
+        val mp4 = stream.videoMimeType?.contains("mp4", ignoreCase = true) == true
+        val growing = GrowingVideoFile(File(directory, "picture-${System.nanoTime()}.${if (mp4) "mp4" else "webm"}"), null,
+            if (mp4) "video/mp4" else "video/webm")
+        val worker = Thread({
+            try { fetchRangedVideo(direct, stream.headers, growing); growing.finish() }
+            catch (error: Throwable) { if (!growing.closed) System.err.println("RIFF_VIDEO_PICTURE_FETCH_FAILED ${error.javaClass.simpleName}: ${error.message}"); growing.finish(error) }
+        }, "RiffVideoFetch").apply { isDaemon = true; start() }
+        val url = LoopbackVideoServer.publish(growing)
+        return VideoPictureSource(url) { LoopbackVideoServer.withdraw(url); growing.close(); worker.interrupt() }
     }
     directory.mkdirs()
     val growing = GrowingVideoFile(File(directory, "picture-${System.nanoTime()}.webm"), boot.selectedVideoContentLengthBytes)
@@ -108,7 +117,9 @@ internal fun rememberVideoPicture(
                 val provider = host.videoProvider()
                 val stream = provider.resolveVideo(key, maxHeight, allowSabr = true)
                 openVideoPictureSource(provider, stream, directory)
-            } catch (cancel: CancellationException) { throw cancel } catch (_: Throwable) { null }
+            } catch (cancel: CancellationException) { throw cancel } catch (error: Throwable) {
+                System.err.println("RIFF_VIDEO_PICTURE_FAILED lookup ${error.javaClass.simpleName}: ${error.message}"); null
+            }
             if (opened == null) { state.status.value = VideoPictureStatus.Failed; return@launch }
             source = opened
             val size = maxOf(maxHeight * 16 / 9, maxHeight)
@@ -117,7 +128,10 @@ internal fun rememberVideoPicture(
             // finds its place from the clock; after [PICTURE_ATTEMPTS] the cover comes back.
             repeat(PICTURE_ATTEMPTS) { attempt ->
                 val failed = kotlinx.coroutines.CompletableDeferred<Unit>()
-                val onError: (Throwable) -> Unit = { failed.complete(Unit) }
+                val onError: (Throwable) -> Unit = { error ->
+                    System.err.println("RIFF_VIDEO_PICTURE_FAILED attempt=${attempt + 1} ${error.javaClass.simpleName}: ${error.message}")
+                    failed.complete(Unit)
+                }
                 val started = decoder.openSynced(opened.url, size, clock = { clock() }, onFrame = onFrame, onEnded = {}, onError = onError)
                     ?: run { state.status.value = VideoPictureStatus.Failed; return@launch }
                 // Riff for Windows has no Main dispatcher: the session is shared through an atomic and its play state is
