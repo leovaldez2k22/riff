@@ -181,24 +181,26 @@ internal fun PlayerBar(
                             verticalAlignment = Alignment.CenterVertically) {
                             val cover = LocalPlayerCover.current
                             val barArtwork = LocalPlayerBarArtwork.current
+                            // Each slot draws its own track: the outgoing cover fades out as the new one fades in.
                             Crossfade(targetState = currentTrack.artworkKey ?: currentTrack.id,
-                                animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion), label = "bar artwork") {
+                                animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion), label = "bar artwork") { slot ->
+                                val track = remember(slot) { currentTrack }
                                 Box(Modifier.size(RiffPlayerBar.artwork).graphicsLayer { alpha = (RiffOpacity.opaque - cover.value).coerceIn(0f, 1f) }
                                     .onGloballyPositioned { barArtwork.value = it.boundsInWindow() }
                                     .clip(RoundedCornerShape(RiffPlayerBar.artworkCorner))
                                     .semantics { contentDescription = "Bar artwork" }
-                                    .trackArtwork(currentTrack))
+                                    .trackArtwork(track))
                             }
                             Spacer(Modifier.width(RiffDesktop.cardInset))
                             Column(Modifier.weight(1f, fill = false).widthIn(max = RiffPlayerBar.textMax)) {
-                                AnimatedContent(targetState = currentTrack.id to currentTrack.artworkKey,
+                                AnimatedContent(targetState = currentTrack, contentKey = { it.id to it.artworkKey },
                                     transitionSpec = {
                                         (fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) +
                                             slideInVertically(GlassMotion.timed(GlassMotion.selectionMs, motion)) { it / 6 }) togetherWith
                                             (fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) +
                                                 slideOutVertically(GlassMotion.exit(GlassMotion.selectionMs, motion)) { -it / 6 })
-                                    }, label = "bar title") { _ ->
-                                    RiffText(currentTrack.title, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 1)
+                                    }, label = "bar title") { track ->
+                                    RiffText(track.title, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 1)
                                 }
                                 AnimatedContent(targetState = remoteName?.let { "Playing on $it" } ?: status?.text ?: barSubtitle(currentTrack),
                                     transitionSpec = {
