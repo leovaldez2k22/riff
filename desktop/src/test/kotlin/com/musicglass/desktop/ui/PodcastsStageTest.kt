@@ -141,4 +141,24 @@ class PodcastsStageTest {
             scene.close()
         }
     }
+
+    @Test
+    fun podcastsStageAutoLoadsFeedWhenOpenedEmpty() {
+        val sent = mutableListOf<DesktopCommand>()
+        val scene = ImageComposeScene(width = 1280, height = 800) {
+            RiffTheme(true) {
+                PodcastsStage(
+                    feed = PageState.Empty,
+                    genre = "For you",
+                    dispatch = { sent += it },
+                )
+            }
+        }
+        try {
+            scene.render()
+            assertTrue(sent.any { it is DesktopCommand.LoadPublicFeed && it.podcasts && it.category == "For you" })
+        } finally {
+            scene.close()
+        }
+    }
 }

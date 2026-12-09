@@ -132,4 +132,41 @@ class RadioStageTest {
             scene.close()
         }
     }
+
+    @Test
+    fun radioStageAutoLoadsWhenEmptyAndShowsLoadingInsteadOfDarkWindows() {
+        val sent = mutableListOf<DesktopCommand>()
+        val emptyScene = ImageComposeScene(width = 1280, height = 800) {
+            RiffTheme(true) {
+                RadioStage(
+                    feed = PageState.Empty,
+                    category = "Featured",
+                    dispatch = { sent += it },
+                )
+            }
+        }
+        try {
+            emptyScene.render()
+            assertTrue(sent.any { it is DesktopCommand.LoadPublicFeed && !it.podcasts && it.category == "Featured" })
+        } finally {
+            emptyScene.close()
+        }
+
+        val loadingScene = ImageComposeScene(width = 1280, height = 800) {
+            RiffTheme(true) {
+                RadioStage(
+                    feed = PageState.Loading,
+                    category = "Featured",
+                    dispatch = {},
+                )
+            }
+        }
+        try {
+            loadingScene.render()
+            assertTrue(hasText(loadingScene, "Looking for stations"))
+            assertEquals(null, findTag(loadingScene, "radio_dark"))
+        } finally {
+            loadingScene.close()
+        }
+    }
 }

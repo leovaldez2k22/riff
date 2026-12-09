@@ -39,4 +39,19 @@ class PublicFeedTest {
         gate.complete(Unit);host.awaitIdle().get();assertEquals("All",host.snapshot.radioCategory)
         assertEquals("public-radio:All",(host.snapshot.radioFeed as PageState.Ready).items.single().title)
     }
+
+    @Test fun navigatingToPodcastsOrRadioLoadsEmptyPublicFeedsAutomatically() = runBlocking {
+        val liveCards = listOf(ProviderHomeCard("Live station", "Lofi Girl", null, videoId = "abcdefghijk", kind = CatalogKind.Live))
+        val podCards = listOf(ProviderHomeCard("Daily Show", "Show", null, browseId = "MPSPP-1", kind = CatalogKind.Podcast))
+        val host = hosts.create(enableDataLayer = true, catalogGateway = { request ->
+            val cards = if (request.id.startsWith("public-podcasts")) podCards else liveCards
+            DesktopCatalogPage(emptyList(), null, sections = listOf(ProviderHomeSection(request.id, cards)))
+        })
+        assertEquals(PageState.Empty, host.snapshot.podcastFeed)
+        assertEquals(PageState.Empty, host.snapshot.radioFeed)
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts))
+        waitFor { host.snapshot.podcastFeed is PageState.Ready }
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Radio))
+        waitFor { host.snapshot.radioFeed is PageState.Ready }
+    }
 }
