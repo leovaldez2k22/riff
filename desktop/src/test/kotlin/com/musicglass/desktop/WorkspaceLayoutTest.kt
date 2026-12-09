@@ -156,6 +156,7 @@ class WorkspaceLayoutTest {
         host.dispatch(DesktopCommand.MoveQueueEntryToPosition(otherEntry.queueId, targetIndex = 0, expectedRevision = staleRev))
         assertEquals(currentRev + 1, host.snapshot.queueRevision) // revision unchanged
         assertEquals(draggedEntry.queueId, host.snapshot.queueEntries[2].queueId) // unchanged
+        assertEquals(QUEUE_MOVE_STALE, host.snapshot.notificationMessage, "a refused drop says so")
     }
 
     @Test
