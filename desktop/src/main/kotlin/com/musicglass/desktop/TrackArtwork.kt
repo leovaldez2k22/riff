@@ -88,9 +88,17 @@ private val NO_OPACITY:State<Float> = mutableStateOf(0f)
                 }
             }
         }catch(cancel:CancellationException){throw cancel}catch(_:Exception){ /* keep whatever picture already arrived */ }
+        // Owner, 9 December 2026 (Home thumbnails missing): a cover that failed once (a dropped request while many tiles
+        // load together) used to stay blank until the tile left and came back; it is asked for once more.
+        if(value==null&&key!=null&&repository!=null){
+            kotlinx.coroutines.delay(ARTWORK_RETRY_MS)
+            try{obtainDecoded(repository,track.record(),requestPixels)?.let{(_,image)->value=key to image}}
+            catch(cancel:CancellationException){throw cancel}catch(_:Exception){}
+        }
     }
     return loaded?.takeIf{it.first==key}?.second
 }
+private const val ARTWORK_RETRY_MS=2_500L
 
 /**
  * Owner, 20 November 2026: artwork named by a cache key or by an https URL (a playlist cover, the account picture),
