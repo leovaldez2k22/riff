@@ -95,7 +95,6 @@ internal fun ArtistShelfStage(state: CatalogScreenState, dispatch: HostCommandSi
 
     Column(modifier.fillMaxSize().background(tone).testTag("artist_shelf")) {
         ArtistShelfHead(state.title, countLabel, posters, order, both, singles, owner,
-            onBack = { dispatch(DesktopCommand.NavigateBack) },
             onView = {
                 posters = !posters
                 if (!posters && order == RecordOrder.Title) order = RecordOrder.Popular
@@ -151,13 +150,13 @@ private fun playRecord(card: ProviderHomeCard, details: RecordDetails?, local: L
 
 @Composable
 private fun ArtistShelfHead(title: String, count: String, posters: Boolean, order: RecordOrder,
-    bothKinds: Boolean, singles: Boolean, owner: String, onBack: () -> Unit, onView: () -> Unit,
+    bothKinds: Boolean, singles: Boolean, owner: String, onView: () -> Unit,
     onKind: (Boolean) -> Unit, onOrder: (RecordOrder) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = RiffOpacity.half),
         1f to Color.Transparent)).padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
         Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.compactRow), verticalAlignment = Alignment.CenterVertically) {
-            RiffIconButton(RiffIcons.Back, "Back", onClick = onBack)
-            Column(Modifier.weight(1f).padding(horizontal = RiffSpace.rowGap)) {
+            // Discover pages get the shell's Back (BACK_BUTTON_ROUTES); the wall draws none of its own.
+            Column(Modifier.weight(1f).padding(end = RiffSpace.rowGap)) {
                 RiffText(title, style = RiffText.headline, color = RiffColors.white, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
                 if (count.isNotBlank()) RiffText(count, style = RiffText.subtitle, color = RiffColors.muted,

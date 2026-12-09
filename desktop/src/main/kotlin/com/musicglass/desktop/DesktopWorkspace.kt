@@ -621,7 +621,6 @@ internal val BACK_BUTTON_ROUTES = setOf(
     WorkspaceRoute.Encore,
     WorkspaceRoute.Settings,
     WorkspaceRoute.Account,
-    WorkspaceRoute.SignIn,
     WorkspaceRoute.Diagnostics,
     WorkspaceRoute.ImportPlaylist,
     WorkspaceRoute.Discover,
