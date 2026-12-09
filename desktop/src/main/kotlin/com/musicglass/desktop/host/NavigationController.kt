@@ -209,6 +209,12 @@ internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
         WorkspaceRoute.ArtistDetail -> entry.args.artistId?.let { loadCollection("artist", it, entry.args.collectionOffset) }
         WorkspaceRoute.PlaylistDetail -> entry.args.playlistId?.let { library?.selectPlaylist(it, entry.args.playlistOffset) }
         WorkspaceRoute.Home -> homeFeed.shown()
+        WorkspaceRoute.Podcasts -> if (snapshot.podcastFeed == PageState.Empty) {
+            publicFeeds.load(DesktopCommand.LoadPublicFeed(true, snapshot.podcastGenre))
+        }
+        WorkspaceRoute.Radio -> if (snapshot.radioFeed == PageState.Empty) {
+            publicFeeds.load(DesktopCommand.LoadPublicFeed(false, snapshot.radioCategory))
+        }
         WorkspaceRoute.Discover -> {
             if (savedCatalog != null) catalogJob?.cancel()
             else entry.args.catalogRequest?.let { handle(it) }

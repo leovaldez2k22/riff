@@ -181,6 +181,11 @@ internal fun PodcastsStage(
     avatarKey: String? = null,
 ) {
     val gallery = LocalPodcastGalleryOverride.current
+    LaunchedEffect(genre, gallery) {
+        if (gallery == null && feed == PageState.Empty) {
+            dispatch(DesktopCommand.LoadPublicFeed(true, genre))
+        }
+    }
     val readySections = (feed as? PageState.Ready)?.items.orEmpty()
     val cached = (feed as? PageState.Ready)?.cached == true
     val episodes = remember(feed, gallery) {

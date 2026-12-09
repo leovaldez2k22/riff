@@ -156,6 +156,11 @@ internal fun RadioStage(
     onRoomOpenChanged: (Boolean) -> Unit = {},
 ) {
     val gallery = LocalRadioGalleryOverride.current
+    LaunchedEffect(category, gallery) {
+        if (gallery == null && feed == PageState.Empty) {
+            dispatch(DesktopCommand.LoadPublicFeed(false, category))
+        }
+    }
     val owner = collectHostSlice(Scopes.GUEST) { it.accountToken?.scope ?: Scopes.GUEST }
     val rooms = collectHostSlice(emptyList<RadioRoomRecord>()) { it.radioRooms }
     val playing = collectHostSlice(RadioPlaying(false, "", false)) {
@@ -170,8 +175,12 @@ internal fun RadioStage(
     }
 
     val cards = remember(feed) { (feed as? PageState.Ready)?.items.orEmpty().flatMap { it.cards } }
-    val answers = remember(cards, category) { radioAnswers(cards, category) }
-    val liveFloors = remember(answers, rooms) { radioFloors(answers, rooms, YOUR_ROOMS) }
+    val answers = remember(feed, cards, category) {
+        if (feed is PageState.Ready) radioAnswers(cards, category) else emptyMap()
+    }
+    val liveFloors = remember(feed, answers, rooms) {
+        if (feed is PageState.Ready) radioFloors(answers, rooms, YOUR_ROOMS) else emptyList()
+    }
     val kept = remember(rooms) { rooms.mapTo(HashSet<String>()) { it.handle } }
 
     var activeRoom by remember { mutableStateOf<RadioStation?>(null) }

@@ -338,3 +338,8 @@ Follow-up fixes from the owner's live walkthrough of `356480bf` (9 items, priori
   - Inspected updated renders (`09-settings-sound`, `09-settings-sound@1280`, `09-settings-playback`, `02-search-empty`, `02-search-typing`, `10-player-lyrics`), zero windows launched, zero mockup placeholder strings in `desktop/src/main/kotlin`.
   - `python scripts/quality/verify.py --lane desktop`: `PASS_LOCAL` (`compile`, `unit` 2,197/2,197 across 432 suites, `provider-jvm`).
   - `python scripts/quality/verify.py --lane pr`: `PASS_LOCAL` (`script-tests`, `static`, `build`, `artifactIdentity`, `jvm`, `lint`, `release-content`, `apk`, `solver-seam`).
+
+- **Radio & Podcasts auto-load on open (2026-12-09 follow-up):**
+  - `NavigationController.kt`: Triggered `publicFeeds.load(...)` inside `publishNavigation(loadContent = true)` when opening `WorkspaceRoute.Podcasts` or `WorkspaceRoute.Radio` with an empty feed.
+  - `PodcastsStage.kt` & `RadioStage.kt`: Restored `LaunchedEffect` auto-load of `DesktopCommand.LoadPublicFeed(...)` when composed with `PageState.Empty`, and gated `RadioStage`'s `radioAnswers`/`radioFloors` behind `feed is PageState.Ready` so loading/error states show `"Looking for stations…"` / `"Could not load stations"` instead of 10 dark "Not on air" floors.
+  - Regression tests added in `PodcastsStageTest.kt`, `RadioStageTest.kt`, and `PublicFeedTest.kt`; all 9 focused suites (`PodcastsStageTest`, `RadioStageTest`, `PublicFeedTest`, `SignedInFeedTest`, `AccessibilityAuditTest`, `KeyboardAndMotionAuditTest`, `DesignLintTest`, `MotionLintTest`, `CatalogPageTest`) passed (`verify.py --lane pr` stopped at owner request).
