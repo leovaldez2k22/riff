@@ -576,7 +576,11 @@ fun main(rawArgs: Array<String>) {
                             undoLabel = if (undo != null) "Undo" else null,
                             onUndo = undo,
                             onDismiss = { host.dispatch(DesktopCommand.DismissNotification()) },
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(
+                            // Found in the 10 December bug hunt: over a player that fills the window (the radio room, the
+                            // episode player) the pill covered its controls; there it stands at the top instead.
+                            modifier = if (hostSnapshot.playerOpen && hostSnapshot.windowMode == WindowMode.Main)
+                                Modifier.align(Alignment.TopCenter).padding(top = RiffNoticeTokens.overPlayerTop)
+                            else Modifier.align(Alignment.BottomCenter).padding(
                                 bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, hostSnapshot.windowMode == WindowMode.Main) + RiffDesktop.rowInset))
                         }
                     }

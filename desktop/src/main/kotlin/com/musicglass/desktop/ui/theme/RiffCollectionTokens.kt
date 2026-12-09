@@ -124,6 +124,8 @@ internal object RiffAccount { val maxWidth = 720.dp }
 internal object RiffNoticeTokens {
     val height = 48.dp
     val messageWidth = 520.dp
+    /** While a player fills the window the pill stands this far from its top, clear of its round top buttons. */
+    val overPlayerTop = 76.dp
 }
 
 /** Recovery R4.21: the Sing pop-up's geometry. */
