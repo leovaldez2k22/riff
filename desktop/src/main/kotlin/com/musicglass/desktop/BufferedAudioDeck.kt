@@ -107,7 +107,13 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
             failure = t; ready.completeExceptionally(t); seek.getAndSet(null)?.second?.completeExceptionally(t);primeSeek.getAndSet(null)?.completeExceptionally(t)
         }finally{analysisDecoder=null;try{onTerminated(this@BufferedAudioDeck)}finally{terminated.countDown()}}
     }, "RiffDecodeDeck").apply { isDaemon = true; start() }
-    val durationMs: Long get() = ready.get(30, TimeUnit.SECONDS)
+    /**
+     * Waits up to 30 s for the first sound. Owner, 10 December 2026 (a live station "timed out the audio engine"): a
+     * source that has not sounded by then is a source failure, reported as one, never as an engine that stopped, which
+     * restarted the whole engine and paused everything.
+     */
+    val durationMs: Long get() = try { ready.get(30, TimeUnit.SECONDS) }
+        catch (slow: java.util.concurrent.TimeoutException) { throw java.io.IOException("The source gave no sound within 30 s", slow) }
     fun readInto(target: FloatArray, frames: Int): Int {
         val at = read.get(); val available = (written.get() - at).toInt()
         if (available == 0) {failure?.let{throw java.io.IOException("Audio decoding failed",it)};return if(eof)-1 else 0}
