@@ -1,5 +1,7 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1471,7 +1473,8 @@ internal fun RedesignRemotePlayerBar(
     val accent = LocalAccent.current
     val barShape = RoundedCornerShape(RiffRedesignWifiSync.rbarCorner)
     val duration = currentTrack.durationMs.coerceAtLeast(1L)
-    val progress = (position.value.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+    // Read while drawing, so the clock does not rebuild the glass bar ten times a second.
+    val progress: () -> Float = { (position.value.toFloat() / duration.toFloat()).coerceIn(0f, 1f) }
 
     Box(
         modifier
@@ -1662,10 +1665,11 @@ internal fun RedesignRemotePlayerBar(
         ) {
             Box(
                 Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(progress)
-                    .clip(tlShape)
-                    .background(accent, tlShape),
+                    .fillMaxSize()
+                    .drawBehind {
+                        val radius = CornerRadius(RiffRedesignWifiSync.rbarTimelineCorner.toPx())
+                        drawRoundRect(accent, size = Size(size.width * progress(), size.height), cornerRadius = radius)
+                    },
             )
         }
     }
