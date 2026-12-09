@@ -1,5 +1,7 @@
 package com.musicglass.desktop
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -270,8 +272,10 @@ internal fun SeeAllStage(
     var liftedRecord by remember { mutableStateOf<ProviderHomeCard?>(null) }
     val listState = rememberRiffLazyListState()
     val pageScroll = LocalPageScrollHost.current
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        pageScroll?.scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+    LaunchedEffect(listState, pageScroll) {
+        snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+            .distinctUntilChanged()
+            .collect { pageScroll?.scrolled = it }
     }
 
     val filteredItems = remember(state.items, state.kind, artistFilter, sort) {
