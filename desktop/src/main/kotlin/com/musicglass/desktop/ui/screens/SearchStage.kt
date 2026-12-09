@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
 import com.musicglass.data.RecentSearchRecord
@@ -18,6 +19,11 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -121,10 +127,17 @@ internal fun SearchPage(
     searchFocus: FocusRequester = remember { FocusRequester() },
     focusGeneration: Int = 0,
 ) {
+    var headerScrollPx by remember { mutableFloatStateOf(0f) }
+    // The list under the floating field (landing or results): focus scrolls it home so the field is never
+    // focused off-screen (Ctrl+K), and a wheel turned over the field scrolls it.
+    var activeList by remember { mutableStateOf<LazyListState?>(null) }
+    val pageScope = rememberCoroutineScope()
+    val wheelLinePx = with(LocalDensity.current) { RiffScrolling.lineDistance.toPx() }
     LaunchedEffect(focusGeneration) {
         if (focusGeneration > 0) {
             withFrameNanos {}
             runCatching { searchFocus.requestFocus() }
+            if (headerScrollPx > 0f) activeList?.scrollToItem(0)
         }
     }
     LaunchedEffect(Unit) {
@@ -143,7 +156,6 @@ internal fun SearchPage(
     var dropdownDismissed by remember { mutableStateOf(false) }
     var highlight by remember { mutableIntStateOf(0) }
     var fieldBounds by remember { mutableStateOf<Rect?>(null) }
-    var headerScrollPx by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(state.query) {
         highlight = 0
@@ -211,6 +223,46 @@ internal fun SearchPage(
     // Track 13: ONE single persistent SearchRedesignField sits in SearchPage and NEVER unmounts when
     // typing the 1st character, toggling suggestions, clearing to empty, or transitioning to results.
     Box(modifier.fillMaxSize()) {
+        // The field is composed first, so Tab reaches it before the page's results, and drawn above them (zIndex).
+        val fieldTop = RiffRedesignShell.topRowMarginTop +
+            RiffRedesignShell.topRowHeight +
+            RiffRedesignSearch.fieldMarginTop
+        Column(
+            Modifier
+                .zIndex(1f)
+                .fillMaxWidth()
+                .padding(top = fieldTop)
+                .graphicsLayer {
+                    translationY = if (typingOverlayOpen) 0f else -headerScrollPx
+                }
+                .onPointerEvent(PointerEventType.Scroll, pass = PointerEventPass.Initial) { event ->
+                    val change = event.changes.firstOrNull() ?: return@onPointerEvent
+                    val list = activeList ?: return@onPointerEvent
+                    if (typingOverlayOpen || change.isConsumed || change.scrollDelta.y == 0f) return@onPointerEvent
+                    change.consume()
+                    val delta = change.scrollDelta.y * wheelLinePx
+                    pageScope.launch { list.scrollBy(delta) }
+                },
+        ) {
+            SearchRedesignField(
+                query = state.query,
+                onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
+                onSubmit = {
+                    dropdownDismissed = true
+                    if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it))
+                },
+                focus = searchFocus,
+                modifier = Modifier.onGloballyPositioned { fieldBounds = it.boundsInWindow() },
+                onFocusChanged = {
+                    fieldFocused = it
+                    if (it) dropdownDismissed = false
+                    if (it && headerScrollPx > 0f) activeList?.let { list -> pageScope.launch { list.scrollToItem(0) } }
+                },
+                onKey = ::handleSearchKey,
+                showFakeCaret = typingOverlayOpen && !fieldFocused && LocalRedesignScrollOffset.current > 0,
+            )
+        }
+
         if (showTypingLanding) {
             SearchLanding(
                 state = state,
@@ -218,6 +270,7 @@ internal fun SearchPage(
                 recents = recents,
                 typingOverlayOpen = typingOverlayOpen,
                 onHeaderScrollPx = { headerScrollPx = it },
+                onListState = { activeList = it },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -229,6 +282,7 @@ internal fun SearchPage(
                 searchFocus = searchFocus,
                 embedField = false,
                 onHeaderScrollPx = { headerScrollPx = it },
+                onListState = { activeList = it },
             )
         }
 
@@ -251,35 +305,6 @@ internal fun SearchPage(
                         onClick = { dropdownDismissed = true },
                     )
                     .testTag("search_typing_scrim"),
-            )
-        }
-
-        val fieldTop = RiffRedesignShell.topRowMarginTop +
-            RiffRedesignShell.topRowHeight +
-            RiffRedesignSearch.fieldMarginTop
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = fieldTop)
-                .graphicsLayer {
-                    translationY = if (typingOverlayOpen) 0f else -headerScrollPx
-                },
-        ) {
-            SearchRedesignField(
-                query = state.query,
-                onQuery = { dispatch(DesktopCommand.SetSearchQuery(it)) },
-                onSubmit = {
-                    dropdownDismissed = true
-                    if (it.isNotBlank()) dispatch(DesktopCommand.SubmitSearch(it))
-                },
-                focus = searchFocus,
-                modifier = Modifier.onGloballyPositioned { fieldBounds = it.boundsInWindow() },
-                onFocusChanged = {
-                    fieldFocused = it
-                    if (it) dropdownDismissed = false
-                },
-                onKey = ::handleSearchKey,
-                showFakeCaret = typingOverlayOpen && !fieldFocused && LocalRedesignScrollOffset.current > 0,
             )
         }
 
@@ -595,6 +620,7 @@ private fun SearchLanding(
     recents: RecentSearchRepository?,
     typingOverlayOpen: Boolean,
     onHeaderScrollPx: (Float) -> Unit,
+    onListState: (LazyListState) -> Unit,
     modifier: Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -608,6 +634,7 @@ private fun SearchLanding(
     var selectedKind by remember { mutableStateOf("All") }
 
     val listState = rememberLazyListState()
+    DisposableEffect(listState) { onListState(listState); onDispose { } }
     val scrollOffset = LocalRedesignScrollOffset.current
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
@@ -1527,6 +1554,7 @@ internal fun SearchStage(
     initialFilter: String = "All",
     embedField: Boolean = true,
     onHeaderScrollPx: (Float) -> Unit = {},
+    onListState: (LazyListState) -> Unit = {},
 ) {
     if (state.mode == SearchMode.Lyrics) {
         LyricsSearchStage(state, dispatch, modifier, searchFocus)
@@ -1549,6 +1577,7 @@ internal fun SearchStage(
     val also = remember(ordered) { alsoCalled(ordered.top, ordered.cards) }
     val hasResults = ordered.top != null || ordered.cards.isNotEmpty() || ordered.songs.isNotEmpty()
     val listState = rememberLazyListState()
+    DisposableEffect(listState) { onListState(listState); onDispose { } }
     var activeTag by remember(query, initialFilter) { mutableStateOf(initialFilter) }
     val record = rememberRecentRecorder(recents, query)
 
