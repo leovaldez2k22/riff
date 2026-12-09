@@ -1080,6 +1080,14 @@ internal fun RadioRedesignRoom(
     val roomTrack = remember(state.station, state.artworkUrl, owner) {
         state.station.card.song(owner).copy(artworkUrl = state.artworkUrl ?: state.station.large, isLive = true)
     }
+    // The station already loaded resumes; another one starts.
+    val playPause: () -> Unit = {
+        if (state.playing) dispatch(DesktopCommand.SetPlaying(false))
+        else if (loaded) dispatch(DesktopCommand.SetPlaying(true))
+        else dispatch(DesktopCommand.PlayTrack(roomTrack))
+    }
+    // Owner, 10 December 2026: full screen is the moving picture filling the screen, not a switch to Watch.
+    var full by remember(state.station.id) { mutableStateOf(false) }
 
     BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).testTag("radio_room")) {
         val wide = maxWidth >= RiffRedesignRadio.wideBreakpoint
@@ -1266,12 +1274,7 @@ internal fun RadioRedesignRoom(
                         .size(RiffRedesignRadio.roomPlaySize)
                         .clip(CircleShape)
                         .background(RiffColors.white, CircleShape)
-                        .riffClickable(focusShape = CircleShape, role = Role.Button, label = if (state.playing) "Pause" else "Play") {
-                            // The station already loaded resumes; another one starts.
-                            if (state.playing) dispatch(DesktopCommand.SetPlaying(false))
-                            else if (loaded) dispatch(DesktopCommand.SetPlaying(true))
-                            else dispatch(DesktopCommand.PlayTrack(roomTrack))
-                        }
+                        .riffClickable(focusShape = CircleShape, role = Role.Button, label = if (state.playing) "Pause" else "Play", onClick = playPause)
                         .testTag("radio_room_play"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1290,7 +1293,7 @@ internal fun RadioRedesignRoom(
                 RoomRoundControl(
                     icon = RiffIcons.Maximize,
                     label = "Full screen",
-                    onClick = { mode = if (mode == PlaybackMode.Watch) PlaybackMode.Listen else PlaybackMode.Watch },
+                    onClick = { mode = PlaybackMode.Watch; full = true },
                     modifier = Modifier.testTag("radio_room_fullscreen"),
                 )
             }
@@ -1305,6 +1308,11 @@ internal fun RadioRedesignRoom(
             Spacer(Modifier.height(RiffRedesignRadio.roomOutTop))
             PlayerOutputRow(dispatch, outputName = state.outputName, volumeOverride = state.volumeOverride)
         }
+        if (full) PictureFullScreen(
+            picture = livePicture.frame.value, title = state.station.title, playing = state.playing,
+            onPlay = playPause, onClose = { full = false },
+            fallback = { Box(Modifier.fillMaxSize().trackArtwork(roomTrack, requestPixels = 1024)) },
+        )
     }
 }
 
