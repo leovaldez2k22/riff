@@ -191,7 +191,10 @@ internal fun ThisPcStage(
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
     }
-    ReportPageScrolled(listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+    val pageScrolled by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+    }
+    ReportPageScrolled(pageScrolled)
 
     val letterIndexMap = remember(filteredSongs) {
         val map = LinkedHashMap<String, Int>()

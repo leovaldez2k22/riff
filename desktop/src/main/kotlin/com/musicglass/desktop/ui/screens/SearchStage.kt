@@ -75,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
 internal enum class SearchResultSort(val label:String){Relevance("Relevance"),Title("Title")}
@@ -639,9 +640,16 @@ private fun SearchLanding(
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
     }
-    val scrollPx = if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 2000f
-    LaunchedEffect(scrollPx) { onHeaderScrollPx(scrollPx) }
-    ReportPageScrolled(listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+    val latestHeaderScroll by rememberUpdatedState(onHeaderScrollPx)
+    LaunchedEffect(listState) {
+        snapshotFlow { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 2000f }
+            .distinctUntilChanged()
+            .collect { latestHeaderScroll(it) }
+    }
+    val pageScrolled by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+    }
+    ReportPageScrolled(pageScrolled)
 
     val moodTiles = remember(state.exploreMoods, state.moods) {
         if (state.exploreMoods.isNotEmpty()) {
@@ -1585,9 +1593,16 @@ internal fun SearchStage(
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
     }
-    val stageScrollPx = if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 2000f
-    LaunchedEffect(stageScrollPx) { onHeaderScrollPx(stageScrollPx) }
-    ReportPageScrolled(listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)
+    val latestHeaderScroll by rememberUpdatedState(onHeaderScrollPx)
+    LaunchedEffect(listState) {
+        snapshotFlow { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 2000f }
+            .distinctUntilChanged()
+            .collect { latestHeaderScroll(it) }
+    }
+    val pageScrolled by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+    }
+    ReportPageScrolled(pageScrolled)
 
     fun pickFilter(label: String, narrow: Boolean = false) {
         if (label == "Lyrics in downloads" || label == "Lyrics") {

@@ -1,5 +1,7 @@
 package com.musicglass.desktop
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -286,8 +288,10 @@ internal fun PodcastsStage(
         }
     }
     val pageScroll = LocalPageScrollHost.current
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        pageScroll?.scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+    LaunchedEffect(listState, pageScroll) {
+        snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+            .distinctUntilChanged()
+            .collect { pageScroll?.scrolled = it }
     }
 
     val carryOnItems = remember(gallery, episodes, places) {

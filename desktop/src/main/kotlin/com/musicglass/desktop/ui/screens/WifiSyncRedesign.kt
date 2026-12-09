@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Canvas
@@ -128,7 +129,8 @@ internal fun WifiSyncRedesignPage(
 ) {
     val gallery = LocalWifiSyncGalleryOverride.current
     val scroll = rememberScrollState()
-    ReportPageScrolled(scroll.value > 0)
+    val pageScrolled by remember(scroll) { derivedStateOf { scroll.value > 0 } }
+    ReportPageScrolled(pageScrolled)
 
     LaunchedEffect(state.enabled) {
         if (state.enabled) dispatch(DesktopCommand.WifiSync(WifiSyncAction.RefreshNetwork))
