@@ -66,9 +66,11 @@ internal class QueueCommands(private val host: HostContext) {
                     val from = snapshot.queueEntries.indexOfFirst { it.queueId == command.entryId }
                     move(from, from + if (command.moveUp) -1 else 1)
                 }
+                // A drop made while the queue changed under it (radio appending, say) is still refused, as an index
+                // from an older queue can name the wrong place; but it now says so instead of silently doing nothing.
                 is DesktopCommand.MoveQueueEntryToPosition -> if (command.expectedRevision == null || command.expectedRevision == snapshot.queueRevision) {
                     move(snapshot.queueEntries.indexOfFirst { it.queueId == command.entryId }, command.targetIndex)
-                }
+                } else mutableState.value = snapshot.copy(notificationMessage = QUEUE_MOVE_STALE)
                 is DesktopCommand.RemoveFromQueue -> remove(snapshot.queueEntries.indexOfFirst { it.song.id == command.trackId })
                 is DesktopCommand.RemoveQueueEntry -> remove(snapshot.queueEntries.indexOfFirst { it.queueId == command.queueId })
                 DesktopCommand.UndoQueueAction -> snapshot.lastRemovedQueueItem?.let { (at, entry) ->
@@ -186,3 +188,5 @@ internal class QueueCommands(private val host: HostContext) {
         mutableState.value = snapshot.copy(lastRemovedQueueItem = index to entry, notificationMessage = REMOVED_FROM_QUEUE, undoMessage = REMOVED_FROM_QUEUE, clearedSearches = null)
     }
 }
+
+internal const val QUEUE_MOVE_STALE = "The queue changed while you dragged; drag the song again"
