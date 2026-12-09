@@ -134,20 +134,21 @@ class NavigationControllerTest {
     }
 
     @Test
-    fun desktopHistoryTraversesSidebarPlaylistAndNestedSettingsInBothDirections() {
+    fun desktopHistoryTraversesSidebarPlaylistAndSettingsInBothDirections() {
         val host = hosts.create()
         val expected = mutableListOf(host.snapshot.navigationEntry)
         listOf(
             DesktopCommand.SetRoute(WorkspaceRoute.Library),
             DesktopCommand.OpenPlaylistDetail("playlist"),
             DesktopCommand.SetRoute(WorkspaceRoute.Settings),
-            DesktopCommand.SetSettingsSection(SettingsSection.Downloads),
-            DesktopCommand.SetSettingsSection(SettingsSection.WifiSync),
         ).forEach { command ->
             host.dispatch(command)
             expected += host.snapshot.navigationEntry
         }
+        // Section tiles update the Settings entry in place; they are not history steps.
+        host.dispatch(DesktopCommand.SetSettingsSection(SettingsSection.Downloads))
         host.dispatch(DesktopCommand.SetSettingsSection(SettingsSection.WifiSync))
+        expected[expected.lastIndex] = host.snapshot.navigationEntry
         fun checkEntry(entry: NavEntry) {
             val shown = host.snapshot.navigationEntry
             assertEquals(entry.route, shown.route)
@@ -277,4 +278,26 @@ class NavigationControllerTest {
         assertEquals(WorkspaceRoute.VideoPlayer, host.snapshot.currentRoute)
     }
 
+    @Test
+    fun settingsSectionTilesUpdateTheCurrentEntryWithoutPushing() {
+        val host = hosts.create()
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings))
+        val settings = host.snapshot.navigationEntry
+        host.dispatch(DesktopCommand.SetSettingsSection(SettingsSection.Downloads))
+        host.dispatch(DesktopCommand.SetSettingsSection(SettingsSection.WifiSync))
+        val shown = host.snapshot.navigationEntry
+        assertEquals(WorkspaceRoute.Settings, shown.route)
+        assertEquals(SettingsSection.WifiSync, shown.args.settingsSection)
+        assertEquals(settings.scrollKey, shown.scrollKey, "the same entry, so the page keeps its scroll")
+        assertFalse(host.snapshot.canNavigateForward)
+        host.dispatch(DesktopCommand.NavigateBack)
+        assertEquals(WorkspaceRoute.Library, host.snapshot.currentRoute, "one Back leaves Settings, not one per tile")
+    }
+
+    @Test
+    fun theShellBackIsNotDrawnOnSignInSoItCannotCancelASignIn() {
+        assertFalse(WorkspaceRoute.SignIn in BACK_BUTTON_ROUTES)
+        assertTrue(WorkspaceRoute.Discover in BACK_BUTTON_ROUTES)
+    }
 }
