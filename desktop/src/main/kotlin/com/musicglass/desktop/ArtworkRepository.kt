@@ -106,6 +106,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             val json=buildJsonObject{put("version",1);put("width",result.width);put("height",result.height);put("dominant",result.dominant);put("mesh",JsonArray(result.mesh.map(::JsonPrimitive)))}
             val metaTemp=File(directory,"$digest.meta.tmp")
             try{metaTemp.writeText(json.toString());Files.move(metaTemp.toPath(),File(directory,"$digest.json").toPath(),ATOMIC_MOVE,REPLACE_EXISTING)}finally{metaTemp.delete()}
+            forgetMetadata(digest)
             evictDisk(digest);result
         }finally{mutex.unlock()}
     }
@@ -121,8 +122,23 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         return key.takeIf { it.matches(Regex("[0-9a-f]{64}")) && metadata(it) != null }
     }
 
+    /**
+     * The colour lookup on a track change (`rememberArtworkColour`) reads this during composition: a small in-memory
+     * cache keeps it to a file check instead of a JSON read and parse each time. Deletions below drop their entries.
+     */
+    private val metadataCache=object:LinkedHashMap<String,CachedArtwork>(64,.75f,true){
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,CachedArtwork>?)=size>METADATA_CACHE_ENTRIES
+    }
+    private fun forgetMetadata(key:String){synchronized(metadataCache){metadataCache.remove(key)}}
     fun metadata(key:String):CachedArtwork? {
         require(key.matches(Regex("[0-9a-f]{64}")))
+        synchronized(metadataCache){metadataCache[key]}?.let{cached->
+            if(File(cached.path).isFile)return cached
+            forgetMetadata(key)
+        }
+        return readMetadata(key)?.also{found->synchronized(metadataCache){metadataCache[key]=found}}
+    }
+    private fun readMetadata(key:String):CachedArtwork? {
         // Covers saved before the lag audit are PNG; newer ones are JPEG.
         val image=File(directory,"$key.jpg").takeIf{it.isFile}?:File(directory,"$key.png");val metadata=File(directory,"$key.json")
         if(!image.isFile||!metadata.isFile||metadata.length()>8192)return null
@@ -228,7 +244,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         if(!key.matches(Regex("[0-9a-f]{64}")))return@withContext false
         val images=listOf(File(directory,"$key.png"),File(directory,"$key.jpg")).filter{it.isFile};if(images.isEmpty())return@withContext false
         synchronized(bitmaps){bitmaps.keys.filter{it==key||it.startsWith("$key@")}.forEach{memoryBytes-=bitmaps.remove(it)!!.second}}
-        images.forEach{it.delete()};File(directory,"$key.json").delete();true
+        images.forEach{it.delete()};File(directory,"$key.json").delete();forgetMetadata(key);true
     }
     /** Audit W13: a cached cover's width, read on the artwork threads rather than the UI's. */
     suspend fun width(key:String):Int?=withContext(dispatcher){metadata(key)?.width}
@@ -255,11 +271,12 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     @Synchronized private fun evictDisk(keep:String){
         val images=oldestFirst(directory.listFiles{file->file.name.matches(Regex("[0-9a-f]{64}\\.(png|jpg)"))}.orEmpty())
         var total=images.sumOf{it.length()}
-        for(image in images){if(total<=ARTWORK_DISK_LIMIT_BYTES)break;if(image.nameWithoutExtension==keep)continue;val size=image.length();if(image.delete()){total-=size;File(directory,image.nameWithoutExtension+".json").delete()}}
+        for(image in images){if(total<=ARTWORK_DISK_LIMIT_BYTES)break;if(image.nameWithoutExtension==keep)continue;val size=image.length();if(image.delete()){total-=size;File(directory,image.nameWithoutExtension+".json").delete();forgetMetadata(image.nameWithoutExtension)}}
     }
     /** Task 13.6 (stage 5 & 6): clears cached artwork files and in-memory bitmaps. */
     @Synchronized fun clear(){
         synchronized(bitmaps){bitmaps.clear();memoryBytes=0L}
+        synchronized(metadataCache){metadataCache.clear()}
         urlKeys.clear()
         directory.listFiles().orEmpty().forEach{file->
             if(file.isFile&&(file.name.endsWith(".png")||file.name.endsWith(".jpg")||file.name.endsWith(".json")||file.name.endsWith(".ref")))file.delete()
@@ -268,6 +285,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
 }
 private const val ARTWORK_MEMORY_LIMIT_BYTES=64L*1024*1024
 private const val MAX_URL_REFS=4096
+private const val METADATA_CACHE_ENTRIES=512
 /** UI-14: the three sizes a decoded cover is kept at; a request snaps up to the smallest bucket that fits. */
 internal val ARTWORK_SIZE_BUCKETS=intArrayOf(128,512,1200)
 internal fun artworkBucketPixels(pixels:Int):Int=ARTWORK_SIZE_BUCKETS.firstOrNull{it>=pixels}?:ARTWORK_SIZE_BUCKETS.last()
