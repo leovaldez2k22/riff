@@ -175,6 +175,16 @@ internal fun CollectionPage(
     }
 
     val isAlbum = effectiveModel.kind == "album"
+    // Owner, 9 December 2026 (item 6): an album with an animated cover plays it on its page too, as on the phone. The
+    // lookup is keyed by the album's first song; the setting and its Wi-Fi rule are the full player's.
+    val animatedPolicy = collectHostSlice(false to false) { it.animatedCovers to it.animatedCoversWifiOnly }
+    val albumLead = effectiveModel.tracks.firstOrNull()?.takeIf { isAlbum }
+    val animatedCover = rememberAnimatedCoverView(
+        albumLead ?: EmptyDesktopTrack,
+        enabled = animatedPolicy.first && albumLead != null && albumLead.id.isNotBlank(),
+        wifiOnly = animatedPolicy.second,
+        playing = albumLead != null,
+    )
     var search by remember(effectiveModel.kind, effectiveModel.title, initialSearch) { mutableStateOf(initialSearch) }
     var sortOption by remember(effectiveModel.kind, effectiveModel.title) { mutableStateOf(CollectionSortOption.Manual) }
     var sortOpen by remember { mutableStateOf(false) }
@@ -281,6 +291,7 @@ internal fun CollectionPage(
                 CollectionCoverPane(
                     model = effectiveModel,
                     cover = cover,
+                    animatedCover = animatedCover,
                     mosaicSongs = mosaicSongs,
                     tone = tone,
                     line1 = line1,
@@ -363,6 +374,7 @@ internal fun CollectionPage(
                         CollectionCoverPane(
                             model = effectiveModel,
                             cover = cover,
+                            animatedCover = animatedCover,
                             mosaicSongs = mosaicSongs,
                             tone = tone,
                             line1 = line1,
@@ -646,6 +658,7 @@ internal fun CollectionPage(
 private fun CollectionCoverPane(
     model: CollectionPageModel,
     cover: SongItem,
+    animatedCover: AnimatedCoverView? = null,
     mosaicSongs: List<SongItem>,
     tone: Color,
     line1: String,
@@ -685,7 +698,8 @@ private fun CollectionCoverPane(
                 }
             }
         } else {
-            Box(Modifier.fillMaxSize().trackArtwork(cover, requestPixels = 2048))
+            Box(Modifier.fillMaxSize().trackArtwork(cover, requestPixels = 2048)
+                .then(animatedCover?.let { Modifier.animatedCoverFrame(it.frame, it.alpha) } ?: Modifier))
         }
 
         // Two-layer shade fading into tone on right & bottom (06-album.html .cover .shade).
