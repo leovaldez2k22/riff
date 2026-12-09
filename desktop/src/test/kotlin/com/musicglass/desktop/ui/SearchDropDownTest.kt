@@ -216,4 +216,53 @@ class SearchDropDownTest {
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
+    /** Ctrl+K on a scrolled page must bring the floating field back into view, never focus it off-screen. */
+    @Test fun ctrlKOnAScrolledPageBringsTheFieldBackIntoView() = withOffscreenUi { ui ->
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+        val focus = FocusRequester()
+        val generation = mutableStateOf(0)
+        val moods = (1..12).map { ExploreMoodTile(title = "Mood $it", browseId = "FEmood$it", params = null, kind = "mood") }
+        val releases = (1..8).map { ProviderHomeCard("Album $it", "Artist", null, browseId = "MPREb$it", kind = CatalogKind.Album) }
+        val scene = ImageComposeScene(1280, 600, Density(1f), ui) {
+            RiffTheme(true) {
+                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
+                    SearchPage(
+                        state = SearchScreenState(
+                            query = "",
+                            catalog = LocalDesktopCatalog.current,
+                            suggestions = SearchSuggestions(emptyList(), emptyList()),
+                            recent = (1..6).map { "past $it" },
+                            status = null,
+                            top = null,
+                            cards = emptyList(),
+                            mode = SearchMode.Catalog,
+                            exploreMoods = moods,
+                            newReleases = releases,
+                        ),
+                        dispatch = {},
+                        searchFocus = focus,
+                        focusGeneration = generation.value,
+                    )
+                }
+            }
+        }
+        val r = Rig(scene)
+        try {
+            r.settle()
+            fun fieldNode() = r.nodes().first { it.config.getOrNull(SemanticsProperties.EditableText) != null }
+            val restingTop = fieldNode().boundsInRoot.top
+            repeat(12) {
+                scene.sendPointerEvent(PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(640f, 450f),
+                    scrollDelta = androidx.compose.ui.geometry.Offset(0f, 3f))
+                r.settle(4)
+            }
+            r.settle(40)
+            assertTrue(fieldNode().boundsInRoot.bottom <= 0f, "precondition: the page scrolled the field away (${fieldNode().boundsInRoot})")
+            generation.value = 1
+            r.settle(40)
+            assertEquals(true, fieldNode().config.getOrNull(SemanticsProperties.Focused), "Ctrl+K focuses the field")
+            assertEquals(restingTop, fieldNode().boundsInRoot.top, 1f, "the focused field is back where it rests")
+        } finally { scene.close() }
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
 }
