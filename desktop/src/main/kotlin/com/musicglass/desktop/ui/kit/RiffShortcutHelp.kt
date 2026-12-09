@@ -15,10 +15,10 @@ internal fun shortcutGroups(): Pair<List<Pair<String,String>>,List<Pair<String,S
 }
 
 /** R4.20: the keyboard shortcut panel, centred over a veil, in two columns. */
-@Composable internal fun RiffShortcutHelp(onDismiss:()->Unit) {
-    val (playback,moving)=remember{shortcutGroups()}
-    RiffGlassPopup(true,onDismiss,anchor=null,veil=true,width=RiffDesktop.shortcutHelpWidth,
+@Composable internal fun RiffShortcutHelp(expanded:Boolean=true,onDismiss:()->Unit) {
+    RiffGlassPopup(expanded,onDismiss,anchor=null,veil=true,width=RiffDesktop.shortcutHelpWidth,
         paneTitle="Keyboard shortcuts") {
+        val (playback,moving)=remember{shortcutGroups()}
         RiffGlassMenuTitle("Keyboard shortcuts")
         Row(Modifier.fillMaxWidth().padding(horizontal=RiffMenu.edge),horizontalArrangement=Arrangement.spacedBy(RiffSpace.section)) {
             ShortcutColumn("Playback",playback,Modifier.weight(1f))

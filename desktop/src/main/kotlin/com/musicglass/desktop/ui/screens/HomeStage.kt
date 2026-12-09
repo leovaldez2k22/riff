@@ -253,18 +253,17 @@ internal fun HomeStage(
     LaunchedEffect(activeMood, moodCover) {
         activeMood?.let { mood -> moodCover?.artworkUrl?.let { moodCovers[mood.title] = it } }
     }
-    if (moodsOpen) {
-        HomeMoodsSheet(
-            moods = categories,
-            mood = activeMood,
-            covers = moodCovers,
-            onPick = { picked ->
-                moodsOpen = false
-                if (picked != state.mood) dispatch(DesktopCommand.SelectHomeMood(picked))
-            },
-            onDismiss = { moodsOpen = false },
-        )
-    }
+    HomeMoodsSheet(
+        moods = categories,
+        mood = activeMood,
+        covers = moodCovers,
+        onPick = { picked ->
+            moodsOpen = false
+            if (picked != state.mood) dispatch(DesktopCommand.SelectHomeMood(picked))
+        },
+        onDismiss = { moodsOpen = false },
+        expanded = moodsOpen,
+    )
 
     val showTopBand = activeMood == null && (speed.isNotEmpty() || topBandMixes.isNotEmpty())
 
@@ -403,20 +402,8 @@ internal fun HomeStage(
                 }
             }
 
-            if (state.localTracks.isNotEmpty()) {
-                item(key = "home-local:$feedKey") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(top = RiffRedesignHome.shelfGap).then(feedFade),
-                        verticalArrangement = Arrangement.spacedBy(RiffSpace.item),
-                    ) {
-                        ShelfHeading("On this device")
-                        val songs = state.localTracks.take(12)
-                        songs.forEach { song ->
-                            TrackListRow(song) { dispatch(DesktopCommand.PlayTrack(song)) }
-                        }
-                    }
-                }
-            } else if (shelves.isEmpty() && speed.isEmpty()) {
+            // Owner, 9 December 2026: Home has no "On this device" shelf; local files live in Library and This PC.
+            if (state.localTracks.isEmpty() && shelves.isEmpty() && speed.isEmpty()) {
                 item(key = "home-local-hint:$feedKey") {
                     Box(Modifier.padding(top = RiffRedesignHome.shelfGap).then(feedFade)) {
                         RiffText("Use Ctrl+O to import audio, or Ctrl+K to search.", color = RiffColors.muted, tracked = false)

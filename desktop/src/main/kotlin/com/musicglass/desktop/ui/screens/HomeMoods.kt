@@ -26,8 +26,8 @@ import androidx.compose.ui.text.style.TextOverflow
  */
 @Composable
 internal fun HomeMoodsSheet(moods: List<HomeMood>, mood: HomeMood?, covers: Map<String, String>,
-    onPick: (HomeMood?) -> Unit, onDismiss: () -> Unit) {
-    RiffGlassPopup(expanded = true, onDismissRequest = onDismiss, anchor = null, veil = true,
+    onPick: (HomeMood?) -> Unit, onDismiss: () -> Unit, expanded: Boolean = true) {
+    RiffGlassPopup(expanded = expanded, onDismissRequest = onDismiss, anchor = null, veil = true,
         width = RiffDesktop.dialogWidth, paneTitle = "Moods") {
         Column(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.block, vertical = RiffSpace.item),
             verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {

@@ -59,7 +59,7 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
     var chosenKind by remember { mutableStateOf(EncoreKind.ALBUM) }
     val keeper = remember { HeapKeeper() }
     val firstDay = remember { EncorePeriod.firstDayOfWeek() }
-    if (settingsOpen) EncoreSettingsSheet(goalHours, onGoalHours, genresOn, genreProgress) { settingsOpen = false }
+    EncoreSettingsSheet(goalHours, onGoalHours, genresOn, genreProgress, expanded = settingsOpen) { settingsOpen = false }
     RiffLazyColumn(modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = RiffSpace.screenEdge, end = pageEnd, top = RiffSpace.screenEdge,
             bottom = RiffPlayerBar.clearance),
@@ -637,8 +637,8 @@ private fun SourceBars(sources: Map<String, Int>) {
 /** Encore's own settings: the weekly goal, and where the optional genre lookup has got to. */
 @Composable
 internal fun EncoreSettingsSheet(goalHours: Int, onGoalHours: (Int) -> Unit, genresOn: Boolean, genreProgress: String?,
-    onExportCsv: (() -> Unit)? = null, onDismiss: () -> Unit) {
-    RiffGlassPopup(expanded = true, onDismissRequest = onDismiss, anchor = null, veil = true,
+    onExportCsv: (() -> Unit)? = null, expanded: Boolean = true, onDismiss: () -> Unit) {
+    RiffGlassPopup(expanded = expanded, onDismissRequest = onDismiss, anchor = null, veil = true,
         width = Riff050.EncorePage.settingsWidth, paneTitle = "Encore settings", clearPlayerBar = false) {
         Column(Modifier.fillMaxWidth().padding(horizontal = RiffDialog.pad, vertical = RiffSpace.block)
             .testTag("encore_settings_sheet"), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
