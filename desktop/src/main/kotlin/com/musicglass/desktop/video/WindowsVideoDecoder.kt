@@ -134,7 +134,7 @@ internal class WindowsVideoDecoder(
         @Volatile private var closed = false
         @Volatile private var anchorPts = NO_ANCHOR
         private var anchorNanos = 0L
-        private val worker = Thread(::decodeLoop, "RiffVideoFrame").apply { isDaemon = true; start() }
+        private val worker = Thread(null, ::decodeLoop, "RiffVideoFrame", NATIVE_THREAD_STACK).apply { isDaemon = true; start() }
 
         override fun play() = setPlaying(true)
 
@@ -297,7 +297,7 @@ internal class LiveSegmentStream private constructor(
     private val ready = java.util.concurrent.LinkedBlockingQueue<NativeVideoStream>(LIVE_READY_SEGMENTS)
     @Volatile private var current: NativeVideoStream? = first
     @Volatile private var closed = false
-    private val opener = Thread(::openAhead, "RiffLiveSegments").apply { isDaemon = true; start() }
+    private val opener = Thread(null, ::openAhead, "RiffLiveSegments", NATIVE_THREAD_STACK).apply { isDaemon = true; start() }
 
     private fun openAhead() {
         try {
@@ -472,7 +472,7 @@ private interface VideoApi : Library {
 
 /** Owner, 9 December 2026: one finished live segment opened from memory; a DLL that predates it has none. */
 private interface SegmentVideoApi : Library {
-    fun rw_video_open_memory(bytes: ByteArray, count: Int, kind: Int, maxSize: Int, handle: LongByReference, width: IntByReference,
+    fun rw_video_open_memory(bytes: Pointer, count: Int, kind: Int, maxSize: Int, handle: LongByReference, width: IntByReference,
         height: IntByReference, durationMs: LongByReference): Int
 }
 
@@ -494,7 +494,7 @@ private class JnaVideoBridge private constructor(private val api: VideoApi, priv
             } ?: return null
             val api = runCatching { Native.load(file.absolutePath, VideoApi::class.java) }.getOrNull() ?: return null
             val live = runCatching { Native.load(file.absolutePath, SegmentVideoApi::class.java) }.getOrNull()?.takeIf { segment ->
-                runCatching { segment.rw_video_open_memory(ByteArray(1), 0, 0, MIN_VIDEO_SIZE, LongByReference(), IntByReference(), IntByReference(), LongByReference()) < 0 }
+                runCatching { segment.rw_video_open_memory(Memory(1), 0, 0, MIN_VIDEO_SIZE, LongByReference(), IntByReference(), IntByReference(), LongByReference()) < 0 }
                     .getOrDefault(false)
             }
             return JnaVideoBridge(api, live).takeIf { it.probe() }
@@ -545,9 +545,15 @@ private class JnaVideoBridge private constructor(private val api: VideoApi, priv
         val width = IntByReference()
         val height = IntByReference()
         val duration = LongByReference()
-        val result = runCatching {
-            segment.rw_video_open_memory(bytes, bytes.size, if (fragmented) 1 else 0, maxSize, handle, width, height, duration)
-        }.getOrDefault(HRESULT_INVALID_ARGUMENT)
+        if (bytes.isEmpty()) return null
+        // A segment is handed over in native memory: JNA copies a Java array argument onto the calling thread's stack,
+        // and a live segment of a few megabytes overflowed it (the app died with 0xC00000FD on 9 December).
+        val native = runCatching { Memory(bytes.size.toLong()) }.getOrNull() ?: return null
+        val result = try {
+            native.write(0, bytes, 0, bytes.size)
+            runCatching { segment.rw_video_open_memory(native, bytes.size, if (fragmented) 1 else 0, maxSize, handle, width, height, duration) }
+                .getOrDefault(HRESULT_INVALID_ARGUMENT)
+        } finally { native.close() }
         if (result < 0 || handle.value == 0L || width.value <= 0 || height.value <= 0) {
             if (handle.value != 0L) runCatching { api.rw_video_close(handle.value) }
             return null
@@ -644,6 +650,8 @@ private const val SYNC_EARLY_MS = 8L
 private const val SYNC_JUMP_MS = 2_500L
 private const val SYNC_POLL_NANOS = 4_000_000L
 private const val NO_ANCHOR = Long.MIN_VALUE
+/** Threads that call into Media Foundation get room for its decoders' deep calls (the JVM's default is 1 MiB). */
+private const val NATIVE_THREAD_STACK = 8L * 1024 * 1024
 private const val LIVE_FIRST_SEGMENT_MS = 30_000L
 private const val LIVE_POLL_MS = 500L
 private const val LIVE_READY_SEGMENTS = 2
