@@ -1,0 +1,48 @@
+package com.musicglass.desktop
+
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.delay
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Owner, 9 December 2026: an episode plays in its own player, as on the phone: back 15, forward 30, Listen | Watch. */
+class EpisodePlayerUiTest {
+    // Not an 11-character id, so the film store asks nothing of the network.
+    private val episode = SongItem("yt:episode-test", "An episode", "A host", "A show", 3_600_000L, Color.Black, IntArray(0), emptyList(),
+        scope = "guest", isEpisode = true)
+
+    @Test fun skipsPlayAndCloseDispatchTheirCommands() = withOffscreenUi { ui ->
+        val sent = mutableListOf<DesktopCommand>()
+        val position = mutableLongStateOf(600_000L)
+        val snapshot = HostSnapshot(currentTrack = episode, isPlaying = true)
+        val scene = ImageComposeScene(1280, 900, Density(1f), ui) {
+            RiffTheme(true) { EpisodePlayerRedesign(snapshot, position, { 1f }, { sent += it }) }
+        }
+        var frame = 0L
+        suspend fun frames() { repeat(6) { Snapshot.sendApplyNotifications(); scene.render(frame++ * 16_000_000L).close(); delay(10) } }
+        fun nodes(): List<SemanticsNode> { fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::all)
+            return scene.semanticsOwners.flatMap { all(it.rootSemanticsNode) } }
+        fun tagged(tag: String) = nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+        suspend fun click(tag: String) { val at = tagged(tag).boundsInRoot.center
+            scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons()); frames() }
+        try {
+            frames()
+            for (tag in listOf("episode_player", "episode_film", "episode_mode", "episode_speed", "episode_queue")) tagged(tag)
+            assertTrue(scene.renderedText().any { it.contains("10:00") }, "the clock says where the episode is")
+            click("episode_back"); click("episode_forward"); click("episode_play"); click("episode_close")
+            assertEquals(listOf(DesktopCommand.SeekTo(585_000L), DesktopCommand.SeekTo(630_000L), DesktopCommand.TogglePlayPause,
+                DesktopCommand.CloseFocusedPlayer), sent)
+        } finally { scene.close() }
+    }
+}

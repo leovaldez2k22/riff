@@ -102,6 +102,49 @@ internal data class RadioWindowEntry(
     val station: RadioStation? = null,
 )
 
+/**
+ * Owner, 9 December 2026 ("radio should function exactly like the phone"): a live station is played in its room, as
+ * the phone's `RadioRoomHost` does for every live track, wherever it was started. The station is read from the playing
+ * track; Next and Previous step through `Your rooms`, the only stations the player knows outside the building.
+ */
+@Composable
+internal fun LiveRadioPlayer(snapshot: HostSnapshot, dispatch: HostCommandSink, modifier: Modifier = Modifier) {
+    val track = snapshot.currentTrack
+    val owner = snapshot.accountToken?.scope ?: Scopes.GUEST
+    val id = track.id.removePrefix("youtube:").removePrefix("yt:")
+    val station = remember(id, track.title, track.artist, track.album) {
+        RadioStation(id, track.title, track.artist, id, track.album)
+    }
+    val rooms = snapshot.radioRooms
+    val kept = rooms.any { it.handle == id }
+    val state = RadioRoomViewState(
+        station = station,
+        artworkUrl = track.artworkUrl ?: station.large,
+        listenersLabel = "Live",
+        floorName = track.album,
+        kept = kept,
+        playing = snapshot.isPlaying,
+    )
+    RadioRedesignRoom(
+        state = state,
+        owner = owner,
+        liveOffsetMs = 0L,
+        onClose = { dispatch(DesktopCommand.CloseFocusedPlayer) },
+        onKeep = { if (kept) dispatch(DesktopCommand.RemoveRadioRoom(id)) else dispatch(DesktopCommand.KeepRadioRoom(station)) },
+        onStepStation = { delta ->
+            val playable = rooms.filter { PLAYABLE_ID.matches(it.handle) }
+            if (playable.isNotEmpty()) {
+                val at = playable.indexOfFirst { it.handle == id }
+                val next = playable[(if (at < 0) (if (delta > 0) 0 else -1) else at + delta).mod(playable.size)]
+                if (next.handle != id) dispatch(DesktopCommand.PlayTrack(
+                    RadioStation(next.handle, next.title, "", next.handle, "").card.song(owner).copy(isLive = true)))
+            }
+        },
+        dispatch = dispatch,
+        modifier = modifier,
+    )
+}
+
 /** One floor of the Radio building. */
 internal data class RadioBuildingFloorData(
     val name: String,
@@ -1006,7 +1049,7 @@ private fun RadioStreetShop(
  * Player bar is suppressed while this view is active because the room IS the player.
  */
 @Composable
-private fun RadioRedesignRoom(
+internal fun RadioRedesignRoom(
     state: RadioRoomViewState,
     owner: String,
     liveOffsetMs: Long,
