@@ -619,6 +619,7 @@ internal fun FullPlayerRedesignLyricsPanel(
                                                     line = line,
                                                     style = nowStyle,
                                                     position = activeSweepClock,
+                                                    glowRadiusPx = glowRadiusPx,
                                                 )
                                             } else {
                                                 RiffText(
@@ -693,10 +694,19 @@ private fun RedesignActiveSweptLyric(
     line: LyricLine,
     style: TextStyle,
     position: () -> Long,
+    glowRadiusPx: Float,
     modifier: Modifier = Modifier,
 ) {
     val dimColor = RiffColors.white.copy(alpha = RiffRedesignPlayer.lyricsNowDimAlpha)
     val litColor = RiffColors.white
+    // The same soft glow as [RedesignSweptNowLyric] on the sung text.
+    val glow = remember(glowRadiusPx) {
+        Shadow(
+            color = RiffColors.white.copy(alpha = RiffRedesignPlayer.lyricsGlowAlpha),
+            offset = Offset.Zero,
+            blurRadius = glowRadiusPx,
+        )
+    }
     var layout by remember(line.text, style) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val parts = line.parts
     val wordClips = remember(layout, parts) {
@@ -732,7 +742,7 @@ private fun RedesignActiveSweptLyric(
                 }
                 if (anySung) {
                     clipPath(sungPath) {
-                        drawText(measured, color = litColor)
+                        drawText(measured, color = litColor, shadow = glow)
                     }
                 }
                 for ((part, path, bounds) in wordClips) {
@@ -745,7 +755,7 @@ private fun RedesignActiveSweptLyric(
                         endX = edge + soft / 2f,
                     )
                     clipPath(path) {
-                        drawText(measured, brush = brush)
+                        drawText(measured, brush = brush, shadow = glow)
                     }
                 }
             } else {
@@ -764,7 +774,7 @@ private fun RedesignActiveSweptLyric(
                     val right = measured.getLineRight(i)
                     if (targetChar >= lineEnd) {
                         clipRect(left, top, right, bottom) {
-                            drawText(measured, color = litColor)
+                            drawText(measured, color = litColor, shadow = glow)
                         }
                     } else if (targetChar > lineStart) {
                         val subFrac = ((targetChar - lineStart) / (lineEnd - lineStart).toFloat()).coerceIn(0f, 1f)
@@ -775,7 +785,7 @@ private fun RedesignActiveSweptLyric(
                             endX = edge + soft / 2f,
                         )
                         clipRect(left, top, (edge + soft).coerceAtMost(right), bottom) {
-                            drawText(measured, brush = brush)
+                            drawText(measured, brush = brush, shadow = glow)
                         }
                     }
                 }
