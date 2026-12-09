@@ -1348,7 +1348,12 @@ internal fun RiffPlayerHost(
             }
             val clock = LocalDesktopHost.current?.clock?.collectAsState()
             val partnerPosition = remember(clock) { derivedStateOf { clock?.value?.secondaryPositionMs ?: 0L } }
-            RiffFullPlayer(
+            // Owner, 9 December 2026: as on the phone (RiffApp's inRoom / inEpisode), a live station plays in its
+            // room and an episode in the episode player; a phone's output keeps the song player.
+            val ownTrack = snapshot.currentTrack.takeIf { output == null && projected == null }
+            if (ownTrack?.isLive == true) LiveRadioPlayer(snapshot, dispatch, modifier.graphicsLayer { alpha = progress.value })
+            else if (ownTrack?.isEpisode == true) EpisodePlayerRedesign(snapshot, playerPosition, { progress.value }, dispatch, modifier)
+            else RiffFullPlayer(
                 state = fullPlayerState(snapshot, null, includeProjected = true).copy(shape = shape, partner = partner), position = playerPosition,
                 partnerPosition = partnerPosition, progress = 1f, progressState = progress.asState(),
                 onClose = { dispatch(DesktopCommand.CloseFocusedPlayer) }, dispatch = dispatch,

@@ -1,0 +1,519 @@
+package com.musicglass.desktop
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.min
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
+
+/**
+ * Owner, 9 December 2026 ("podcasts should function exactly like how the phone version behaves"): an episode's
+ * player, in the song player's place, ported from the phone's `EpisodePlayer.kt`. The show's cover or the moving
+ * picture, the episode's film as its seek bar, back 15 and forward 30, its chapters and the words under it. Lyrics,
+ * Sing and Automix have no place here.
+ */
+internal object EpisodeWatch {
+    /** Listen or Watch, as the phone's `PlaybackModes.watch`: chosen in the player, or by an episode's Watch button. */
+    var watch by mutableStateOf(false)
+}
+
+@Composable
+internal fun EpisodePlayerRedesign(
+    snapshot: HostSnapshot,
+    position: State<Long>,
+    progress: () -> Float,
+    dispatch: HostCommandSink,
+    modifier: Modifier = Modifier,
+) {
+    val track = snapshot.currentTrack
+    val id = track.id.removePrefix("youtube:").removePrefix("yt:")
+    val length = track.durationMs.coerceAtLeast(0L)
+    val showName = track.album.ifBlank { track.artist }
+    val showId = track.albumId?.takeIf(::showId)
+    val film by produceState(EpisodeFilmStore.known(id), id, length) { value = EpisodeFilmStore.film(id, length) }
+    val about by produceState(EpisodeFilmStore.knownAbout(id).orEmpty(), id, length) { value = EpisodeFilmStore.about(id, length) }
+    val parts = remember(about, length) { chapters(about, length) }
+    val still = film?.still == true
+    val watch = EpisodeWatch.watch && !still
+    LaunchedEffect(still) { if (still && EpisodeWatch.watch) EpisodeWatch.watch = false }
+
+    // A hand on the film decides where it stands until it lets go.
+    var held by remember(id) { mutableStateOf(false) }
+    var moment by remember(id) { mutableLongStateOf(0L) }
+    val at: () -> Long = { if (held) moment else position.value }
+    fun seek(to: Long) = dispatch(DesktopCommand.SeekTo(to.coerceIn(0L, (length - 1000L).coerceAtLeast(0L))))
+
+    val tone by rememberArtworkTone(track)
+    val scroll = rememberScrollState()
+    var queueOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var sheet by remember { mutableStateOf<String?>(null) }
+    val soundClock = rememberSoundClock(position)
+    val picture = rememberVideoPicture(id, enabled = watch, playing = snapshot.isPlaying,
+        maxHeight = VideoQuality.of(snapshot.videoQuality).maxHeight, positionMs = soundClock)
+
+    Box(
+        modifier.fillMaxSize()
+            .graphicsLayer { alpha = progress().coerceIn(0f, 1f) }
+            .background(RiffEpisodePlayer.ground)
+            .drawBehind {
+                drawRect(Brush.verticalGradient(0f to tone, RiffEpisodePlayer.toneMid to lerp(RiffEpisodePlayer.ground, tone, RiffEpisodePlayer.toneMix), 1f to RiffEpisodePlayer.ground))
+            }
+            .testTag("episode_player"),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val high = maxHeight
+            val wide = min(maxWidth, RiffEpisodePlayer.pageWidest)
+            val cover = minOf(RiffEpisodePlayer.cover, wide - RiffEpisodePlayer.edge * 2, (high * RiffEpisodePlayer.coverShare).coerceAtLeast(RiffEpisodePlayer.coverLeast))
+            Column(Modifier.fillMaxSize().riffVerticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(RiffEpisodePlayer.playerTop))
+                EpisodeFront(
+                    track = track, film = film, length = length, watch = watch, held = held, at = at, picture = picture,
+                    size = if (watch) Modifier.width(min(wide, high * RiffEpisodePlayer.watchShare * RiffEpisodePlayer.wide)).aspectRatio(RiffEpisodePlayer.wide)
+                        else Modifier.size(cover),
+                    onFull = { dispatch(DesktopCommand.OpenVideoPlayer) },
+                )
+                Column(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = RiffEpisodePlayer.edge).padding(top = RiffEpisodePlayer.findPad)) {
+                    RiffText(track.title, style = RiffEpisodePlayer.episode, color = RiffColors.white, maxLines = 3,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("episode_title"))
+                    Row(
+                        Modifier.heightIn(min = RiffEpisodePlayer.touch)
+                            .riffClickable(enabled = showId != null, role = Role.Button, label = showName, hover = HoverKind.None) {
+                                showId?.let { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.BrowseProvider(it)) }
+                            }
+                            .testTag("episode_show"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RiffText(showName, style = RiffEpisodePlayer.show, color = RiffColors.white.copy(alpha = RiffEpisodePlayer.dim),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (showId != null) RiffIcon(RiffIcons.ChevronRight, tint = RiffColors.white.copy(alpha = RiffEpisodePlayer.dim),
+                            modifier = Modifier.size(RiffEpisodePlayer.iconSize))
+                    }
+                }
+                EpisodeFilmStrip(film, length, parts, at, Modifier.padding(top = RiffEpisodePlayer.filmTop),
+                    onStart = { moment = position.value; held = true },
+                    onEnd = { seek(moment); held = false },
+                    onMove = { moment = it })
+                EpisodeClocks(length, parts, at, Modifier.widthIn(max = wide))
+                EpisodeControls(
+                    playing = snapshot.isPlaying, speed = snapshot.episodePlaybackRate, length = length, modifier = Modifier.widthIn(max = wide),
+                    onSpeed = { sheet = "speed" },
+                    onSkip = { seek(position.value + it * 1000L) },
+                    onPlay = { dispatch(DesktopCommand.TogglePlayPause) },
+                    onQueue = { queueOpen = !queueOpen },
+                )
+                Column(Modifier.widthIn(max = wide).fillMaxWidth()) {
+                    if (parts.isNotEmpty()) EpisodeChapters(parts, length, at) { seek(it); if (!snapshot.isPlaying) dispatch(DesktopCommand.TogglePlayPause) }
+                    aboutWithout(about, parts).takeIf { it.isNotBlank() }?.let {
+                        RiffText(it, style = RiffEpisodePlayer.about, color = RiffColors.white.copy(alpha = RiffEpisodePlayer.aboutAlpha),
+                            modifier = Modifier.padding(RiffEpisodePlayer.edge).testTag("episode_about"))
+                    }
+                    Spacer(Modifier.height(RiffEpisodePlayer.between))
+                }
+            }
+            EpisodeTopBar(
+                still = still, watch = watch, scrolled = { scroll.value > 0 }, tone = tone,
+                onMode = { EpisodeWatch.watch = it },
+                onClose = { dispatch(DesktopCommand.CloseFocusedPlayer) },
+                onMore = { anchor -> menuAnchor = anchor; menuOpen = true },
+            )
+        }
+        AnimatedVisibility(queueOpen, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current)),
+            exit = fadeOut(GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current)), modifier = Modifier.align(Alignment.CenterEnd)) {
+            Box(Modifier.width(RiffEpisodePlayer.queueWidth).fillMaxHeight().background(RiffEpisodePlayer.ground).testTag("episode_queue_panel")) {
+                FullPlayerRedesignQueuePanel(fullPlayerState(snapshot, null), position, dispatch, compact = true, modifier = Modifier.fillMaxSize())
+            }
+        }
+        EpisodeMenu(
+            open = menuOpen, anchor = menuAnchor, showId = showId, track = track,
+            onDismiss = { menuOpen = false },
+            onSheet = { menuOpen = false; sheet = it },
+            dispatch = dispatch,
+        )
+        val which = sheet
+        RiffGlassPopup(
+            expanded = which != null, onDismissRequest = { sheet = null }, anchor = null, veil = true,
+            width = RiffToolDialog.compactWidth, paneTitle = if (which == "sleep") "Sleep timer" else "Playback speed",
+        ) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
+                if (which == "sleep") SleepTimerTools() else PlaybackSpeedControls()
+            }
+        }
+    }
+}
+
+/** The show's cover, or the moving picture with its full-screen button; the film's own picture until it moves. */
+@Composable
+private fun EpisodeFront(
+    track: SongItem, film: EpisodeFilm?, length: Long, watch: Boolean, held: Boolean, at: () -> Long,
+    picture: VideoPictureState, size: Modifier, onFull: () -> Unit,
+) {
+    val shape = RoundedCornerShape(if (watch) RiffEpisodePlayer.pictureCorner else RiffEpisodePlayer.coverCorner)
+    Box(size.clip(shape).background(Color.Black).testTag("episode_picture")) {
+        if (!watch) {
+            Box(Modifier.fillMaxSize().trackArtwork(track))
+            return@Box
+        }
+        val frame = picture.frame.value
+        if (frame != null) Image(frame, contentDescription = track.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        else Box(Modifier.fillMaxSize().trackArtwork(track))
+        // While a hand looks for a place, or until the picture comes, the film's own picture of that moment.
+        val seen by animateFloatAsState(if (held || frame == null) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "film over the picture")
+        if (seen > 0f && film != null && !film.still) Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen }) { EpisodeFilmPicture(film, length, at) }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(RiffEpisodePlayer.fullButtonInset).size(RiffEpisodePlayer.touch).clip(CircleShape)
+                .background(Color.Black.copy(alpha = RiffEpisodePlayer.fullButtonGround))
+                .riffClickable(role = Role.Button, label = "Full screen", hover = HoverKind.None, onClick = onFull)
+                .testTag("episode_full_open"),
+            contentAlignment = Alignment.Center,
+        ) { RiffIcon(RiffIcons.Fullscreen, tint = RiffColors.white, modifier = Modifier.size(RiffEpisodePlayer.iconSize)) }
+    }
+}
+
+/** The large picture of the moment [at], from the film's largest level. */
+@Composable
+private fun EpisodeFilmPicture(film: EpisodeFilm, length: Long, at: () -> Long) {
+    val now by rememberUpdatedState(at)
+    val k by remember(film) { derivedStateOf { frameAt(now(), length) } }
+    val level = film.levels.last()
+    val spot = remember(film, k) { level.at(frameMs(k, length), length) }
+    val sheet by produceState<ImageBitmap?>(null, spot.sheet) { value = EpisodeFilmStore.sheet(spot.sheet) }
+    val image = sheet ?: return
+    Box(Modifier.fillMaxSize().drawBehind {
+        drawImage(image, srcOffset = IntOffset(spot.x, spot.y), srcSize = IntSize(level.width, level.height),
+            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium)
+    })
+}
+
+/**
+ * The episode's film as its seek bar, as on the phone: its pictures from start to end run under a fixed needle, the
+ * holes run with it, and the chapters are marks. Dragging looks inside; letting go goes there.
+ */
+@Composable
+private fun EpisodeFilmStrip(
+    film: EpisodeFilm?, lengthMs: Long, chapters: List<Chapter>, at: () -> Long, modifier: Modifier,
+    onStart: () -> Unit, onEnd: () -> Unit, onMove: (Long) -> Unit,
+) {
+    val density = LocalDensity.current
+    val frame = with(density) { RiffEpisodePlayer.frame.toPx() }
+    val whole = frame * FILM_FRAMES
+    val pictures = remember(film) { mutableStateMapOf<Int, ImageBitmap>() }
+    val now by rememberUpdatedState(at)
+    val move by rememberUpdatedState(onMove)
+    val accent = LocalAccent.current
+    if (film != null) LaunchedEffect(film) {
+        snapshotFlow { frameAt(now(), lengthMs) }.collectLatest { middle ->
+            // From the middle out: what is on screen first.
+            (0..FILM_AROUND).flatMap { listOf(middle + it, middle - it) }.distinct()
+                .filter { it in 0 until FILM_FRAMES && it !in pictures }
+                .forEach { k ->
+                    val spot = film.small.at(frameMs(k, lengthMs), lengthMs)
+                    EpisodeFilmStore.sheet(spot.sheet)?.let { pictures[k] = cropFrame(it, spot, film.small) }
+                }
+        }
+    }
+    val held = remember { longArrayOf(0L) }
+    val rest = remember { floatArrayOf(0f) }
+    Box(
+        modifier.fillMaxWidth().height(RiffEpisodePlayer.film).clipToBounds()
+            .draggable(
+                rememberDraggableState { dx -> rest[0] -= dx / whole * lengthMs; move((held[0] + rest[0].toLong()).coerceIn(0, (lengthMs - 1000).coerceAtLeast(0))) },
+                Orientation.Horizontal, enabled = lengthMs > 0,
+                onDragStarted = { onStart(); held[0] = now(); rest[0] = 0f }, onDragStopped = { onEnd() },
+            )
+            .drawBehind { drawFilm(pictures, if (lengthMs > 0) now().toFloat() / lengthMs else 0f, frame, film?.still == true, chapters, lengthMs, accent) }
+            .testTag("episode_film"),
+    )
+}
+
+/** One frame of a storyboard sheet, cut out once so the strip draws it like any picture. */
+private fun cropFrame(sheet: ImageBitmap, spot: FrameSpot, level: FrameLevel): ImageBitmap {
+    val out = ImageBitmap(level.width, level.height)
+    androidx.compose.ui.graphics.Canvas(out).drawImageRect(sheet, IntOffset(spot.x, spot.y), IntSize(level.width, level.height),
+        IntOffset.Zero, IntSize(level.width, level.height), androidx.compose.ui.graphics.Paint())
+    return out
+}
+
+private fun DrawScope.drawFilm(pictures: Map<Int, ImageBitmap>, part: Float, frame: Float, still: Boolean, chapters: List<Chapter>, lengthMs: Long, accent: Color) {
+    drawRect(RiffEpisodePlayer.celluloid)
+    val start = size.width / 2 - part * frame * FILM_FRAMES
+    val top = RiffEpisodePlayer.holes.toPx()
+    val high = size.height - 2 * top
+    val gap = RiffEpisodePlayer.frameGap.toPx()
+    for (k in 0 until FILM_FRAMES) {
+        val x = start + k * frame
+        if (x > size.width || x + frame < 0) continue
+        val place = IntOffset((x + gap).roundToInt(), top.roundToInt())
+        val room = IntSize((frame - 2 * gap).roundToInt(), high.roundToInt())
+        val picture = pictures[k]
+        if (picture != null) drawImage(picture, dstOffset = place, dstSize = room, alpha = if (still) RiffEpisodePlayer.stillLight else 1f, filterQuality = FilterQuality.Medium)
+        else drawRect(RiffPageColour.slot, Offset(place.x.toFloat(), place.y.toFloat()), Size(room.width.toFloat(), room.height.toFloat()))
+    }
+    // The holes run with the film.
+    val step = RiffEpisodePlayer.holeStep.toPx()
+    val hole = Size(RiffEpisodePlayer.hole.toPx(), RiffEpisodePlayer.holeHigh.toPx())
+    val edge = RiffEpisodePlayer.holeEdge.toPx()
+    val holeColour = Color.White.copy(alpha = RiffEpisodePlayer.holeAlpha)
+    var x = (start % step + step) % step - step
+    while (x < size.width) {
+        if (x + hole.width > start && x < start + frame * FILM_FRAMES) {
+            drawRect(holeColour, Offset(x, edge), hole)
+            drawRect(holeColour, Offset(x, size.height - edge - hole.height), hole)
+        }
+        x += step
+    }
+    if (lengthMs > 0) chapters.forEach { c ->
+        if (c.startMs > 0) {
+            val mark = start + c.startMs.toFloat() / lengthMs * frame * FILM_FRAMES
+            val wide = RiffEpisodePlayer.mark.toPx()
+            drawRect(Color.Black.copy(alpha = RiffEpisodePlayer.chapterShade), Offset(mark - wide, 0f), Size(wide * 2, size.height))
+            drawRect(Color.White.copy(alpha = RiffEpisodePlayer.chapterLine), Offset(mark - wide / 2, 0f), Size(wide, size.height))
+        }
+    }
+    val needle = RiffEpisodePlayer.needle.toPx()
+    val middle = size.width / 2
+    drawRect(accent.copy(alpha = RiffEpisodePlayer.needleGlow), Offset(middle - needle * 1.5f, 0f), Size(needle * 3, size.height))
+    drawRoundRect(accent, Offset(middle - needle / 2, 0f), Size(needle, size.height), CornerRadius(needle / 2))
+}
+
+/** Where it is, the chapter that is in, and what is left. */
+@Composable
+private fun EpisodeClocks(length: Long, chapters: List<Chapter>, at: () -> Long, modifier: Modifier) {
+    val now by rememberUpdatedState(at)
+    val second by remember { derivedStateOf { now() / 1000 } }
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = RiffEpisodePlayer.edge).padding(top = RiffSpace.item),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap),
+    ) {
+        RiffText(episodeClock(second * 1000), style = RiffEpisodePlayer.line, color = RiffColors.white, maxLines = 1, modifier = Modifier.testTag("episode_at"))
+        RiffText(chapters.getOrNull(chapterAt(chapters, second * 1000))?.title.orEmpty(), style = RiffEpisodePlayer.moment, color = RiffColors.white,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).testTag("episode_chapter"))
+        RiffText(if (length > 0) "-" + episodeClock(length - second * 1000) else "", style = RiffEpisodePlayer.line, color = RiffColors.white,
+            maxLines = 1, modifier = Modifier.testTag("episode_left"))
+    }
+}
+
+@Composable
+private fun EpisodeControls(
+    playing: Boolean, speed: Float, length: Long, modifier: Modifier,
+    onSpeed: () -> Unit, onSkip: (Int) -> Unit, onPlay: () -> Unit, onQueue: () -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = RiffEpisodePlayer.edge, vertical = RiffEpisodePlayer.gap),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(Modifier.size(RiffEpisodePlayer.control).clip(CircleShape)
+            .riffClickable(role = Role.Button, label = "Playback speed", hover = HoverKind.None, onClick = onSpeed).testTag("episode_speed"),
+            contentAlignment = Alignment.Center) {
+            RiffText(speedLabel(speed), style = RiffEpisodePlayer.button, color = RiffColors.white, maxLines = 1)
+        }
+        EpisodeSkip(-RiffEpisodePlayer.backSeconds, length > 0, onSkip)
+        Box(Modifier.size(RiffEpisodePlayer.play).clip(CircleShape).background(RiffColors.white)
+            .riffClickable(role = Role.Button, label = if (playing) "Pause" else "Play", hover = HoverKind.None, onClick = onPlay).testTag("episode_play"),
+            contentAlignment = Alignment.Center) {
+            RiffIcon(if (playing) RiffIcons.Pause else RiffIcons.Play, tint = Color.Black, modifier = Modifier.size(RiffEpisodePlayer.playIcon))
+        }
+        EpisodeSkip(RiffEpisodePlayer.forwardSeconds, length > 0, onSkip)
+        Box(Modifier.size(RiffEpisodePlayer.control).clip(CircleShape)
+            .riffClickable(role = Role.Button, label = "Queue", hover = HoverKind.None, onClick = onQueue).testTag("episode_queue"),
+            contentAlignment = Alignment.Center) {
+            RiffIcon(RiffIcons.Queue, tint = RiffColors.white, modifier = Modifier.size(RiffEpisodePlayer.iconSize))
+        }
+    }
+}
+
+@Composable
+private fun EpisodeSkip(seconds: Int, enabled: Boolean, onSkip: (Int) -> Unit) {
+    val back = seconds < 0
+    val n = kotlin.math.abs(seconds)
+    Box(Modifier.size(RiffEpisodePlayer.control).clip(CircleShape)
+        .riffClickable(enabled = enabled, role = Role.Button, label = if (back) "Back $n seconds" else "Forward $n seconds", hover = HoverKind.None) { onSkip(seconds) }
+        .testTag(if (back) "episode_back" else "episode_forward"),
+        contentAlignment = Alignment.Center) {
+        RiffIcon(RiffIcons.Replay, tint = RiffColors.white, modifier = Modifier.size(RiffEpisodePlayer.skipIcon).graphicsLayer { if (!back) scaleX = -1f })
+        RiffText(n.toString(), style = RiffEpisodePlayer.skip, color = RiffColors.white, modifier = Modifier.padding(top = RiffEpisodePlayer.skipNumberTop))
+    }
+}
+
+/** Every chapter as long as its bar, the one playing filled as far as it was heard. */
+@Composable
+private fun EpisodeChapters(chapters: List<Chapter>, length: Long, at: () -> Long, onSeek: (Long) -> Unit) {
+    val now by rememberUpdatedState(at)
+    val here by remember(chapters) { derivedStateOf { chapterAt(chapters, now()) } }
+    fun end(i: Int) = chapterEnd(chapters, i, length)
+    val longest = remember(chapters, length) { chapters.indices.maxOf { end(it) - chapters[it].startMs }.coerceAtLeast(1) }
+    RiffText("Chapters", style = RiffEpisodePlayer.head, color = RiffColors.white,
+        modifier = Modifier.padding(horizontal = RiffEpisodePlayer.edge, vertical = RiffEpisodePlayer.gap))
+    chapters.forEachIndexed { i, chapter ->
+        val share = ((end(i) - chapter.startMs).toFloat() / longest).coerceIn(RiffEpisodePlayer.leastBar, 1f)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = RiffEpisodePlayer.chapterRowMin)
+                .drawBehind {
+                    val edge = RiffEpisodePlayer.chapterEdge.toPx()
+                    val wide = size.width * share
+                    val tall = size.height - 2 * edge
+                    drawRect(Color.White.copy(alpha = RiffEpisodePlayer.chapterBar), Offset(0f, edge), Size(wide, tall))
+                    val heard = if (i < here) 1f else if (i > here) 0f
+                        else ((now() - chapter.startMs).toFloat() / (end(i) - chapter.startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+                    if (heard > 0f) drawRect(Color.White.copy(alpha = RiffEpisodePlayer.chapterHeard), Offset(0f, edge), Size(wide * heard, tall))
+                }
+                .riffClickable(role = Role.Button, label = chapter.title, hover = HoverKind.None) { onSeek(chapter.startMs) }
+                .padding(horizontal = RiffEpisodePlayer.edge, vertical = RiffEpisodePlayer.chapterRowPadY)
+                .testTag("episode_chapter_row"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RiffText(episodeClock(chapter.startMs), style = RiffEpisodePlayer.line, color = RiffColors.white.copy(alpha = RiffEpisodePlayer.chapterTimeAlpha),
+                modifier = Modifier.widthIn(min = RiffEpisodePlayer.chapterTime))
+            RiffText(chapter.title, style = if (i == here) RiffEpisodePlayer.title else RiffEpisodePlayer.chapter, color = RiffColors.white,
+                modifier = Modifier.weight(1f).padding(start = RiffSpace.item))
+        }
+    }
+}
+
+/** Close, Listen | Watch (or "Sound only" for a cover with sound), and More; shaded once the page scrolls. */
+@Composable
+private fun EpisodeTopBar(still: Boolean, watch: Boolean, scrolled: () -> Boolean, tone: Color, onMode: (Boolean) -> Unit, onClose: () -> Unit, onMore: (Rect) -> Unit) {
+    val away by remember { derivedStateOf(scrolled) }
+    val shade by animateFloatAsState(if (away) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "episode bar")
+    var moreAt by remember { mutableStateOf(Rect.Zero) }
+    Row(
+        Modifier.fillMaxWidth()
+            .drawBehind { if (shade > 0f) drawRect(Brush.verticalGradient(0f to tone, RiffEpisodePlayer.barShade to tone, 1f to Color.Transparent), alpha = shade) }
+            .padding(horizontal = RiffEpisodePlayer.barPadX, vertical = RiffEpisodePlayer.barPadY),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        EpisodeRoundButton(RiffIcons.ArrowDown, "Close player", "episode_close", onClose)
+        if (still) Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = RiffEpisodePlayer.soundOnlyGround))
+            .heightIn(min = RiffEpisodePlayer.pillHeight).padding(horizontal = RiffEpisodePlayer.findPad), contentAlignment = Alignment.Center) {
+            RiffText("Sound only", style = RiffEpisodePlayer.button, color = RiffColors.white)
+        } else EpisodeListenWatch(watch, onMode)
+        Box(Modifier.onGloballyPositioned { moreAt = it.boundsInRoot() }) {
+            EpisodeRoundButton(RiffIcons.More, "More episode options", "episode_more") { onMore(moreAt) }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, onClick: () -> Unit) {
+    Box(Modifier.size(RiffEpisodePlayer.touch).clip(CircleShape).background(Color.Black.copy(alpha = RiffEpisodePlayer.darkButton))
+        .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick).testTag(tag),
+        contentAlignment = Alignment.Center) {
+        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffEpisodePlayer.iconSize))
+    }
+}
+
+/** The phone's Listen | Watch switch. */
+@Composable
+private fun EpisodeListenWatch(watch: Boolean, onMode: (Boolean) -> Unit) {
+    Row(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = RiffEpisodePlayer.darkButton)).testTag("episode_mode"),
+        verticalAlignment = Alignment.CenterVertically) {
+        listOf(false to ("Listen" to RiffIcons.Headphones), true to ("Watch" to RiffIcons.TwoToneTv)).forEach { (mode, words) ->
+            val chosen = watch == mode
+            Row(
+                Modifier.heightIn(min = RiffEpisodePlayer.pillHeight).clip(CircleShape)
+                    .background(if (chosen) RiffColors.white else Color.Transparent)
+                    .riffClickable(role = Role.Tab, label = words.first, hover = HoverKind.None) { if (!chosen) onMode(mode) }
+                    .padding(horizontal = RiffEpisodePlayer.pillPadX)
+                    .testTag("episode_mode_${words.first.lowercase()}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffEpisodePlayer.pillGap),
+            ) {
+                val ink = if (chosen) Color.Black else RiffColors.white
+                RiffIcon(words.second, tint = ink, modifier = Modifier.size(RiffEpisodePlayer.pillIcon))
+                RiffText(words.first, style = RiffEpisodePlayer.button, color = ink)
+            }
+        }
+    }
+}
+
+/** The phone's episode sheet: sleep timer, equalizer, the show, and Play as a song for an episode with no show. */
+@Composable
+private fun EpisodeMenu(open: Boolean, anchor: Rect?, showId: String?, track: SongItem, onDismiss: () -> Unit, onSheet: (String) -> Unit, dispatch: HostCommandSink) {
+    RiffGlassPopup(expanded = open, onDismissRequest = onDismiss, anchor = anchor, width = RiffToolDialog.compactWidth, paneTitle = track.title) {
+        EpisodeMenuRow("Sleep timer") { onSheet("sleep") }
+        EpisodeMenuRow("Equalizer") { onDismiss(); dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.SetSettingsSection(SettingsSection.Sound)) }
+        if (showId != null) EpisodeMenuRow("Go to show") { onDismiss(); dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.BrowseProvider(showId)) }
+        else EpisodeMenuRow("Play as a song") { onDismiss(); EpisodeWatch.watch = false; dispatch(DesktopCommand.PlayTrack(track.copy(isEpisode = false, isVideo = false))) }
+    }
+}
+
+@Composable
+private fun EpisodeMenuRow(label: String, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().heightIn(min = RiffEpisodePlayer.touch)
+        .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
+        .padding(horizontal = RiffEpisodePlayer.edge), contentAlignment = Alignment.CenterStart) {
+        RiffText(label, style = RiffEpisodePlayer.button, color = RiffColors.white)
+    }
+}
+
+/** Pictures to each side of the middle that are fetched: what a window shows. */
+private const val FILM_AROUND = 6
