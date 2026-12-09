@@ -10,6 +10,8 @@ internal data class ProviderHomeCard(val title: String, val subtitle: String,
     val notInterestedToken:String?=null,
     /** The row's stated length (Q18-093); null when YouTube shows none. */
     val durationMs:Long?=null,val trackNumber:Int?=null,
+    /** The audio track of a row that points at the music video, see [albumAudioTracks]. */
+    val songId:String?=null,
     /**
      * e2d95348: a music video is not music until `Play as a song` copies it with `isMusic=true`; every other song is.
      * A constructor value (defaulted from the two flags above) so `copy(isMusic=...)` can carry the handoff choice.
@@ -115,6 +117,7 @@ internal fun parseCatalogCards(root: JsonElement,albumTracks:Boolean=false): Lis
                             catalogValue(item,"musicVideoType")=="MUSIC_VIDEO_TYPE_OMV",
                             catalogValue(item["playlistItemData"],"playlistSetVideoId")?:catalogValue(item,"setVideoId"),playlistEntryAddedAt(item),
                             notInterestedToken(item["menu"]),catalogDurationMs(item),(if(albumTracks)catalogText(item["index"]).toIntOrNull()?.takeIf{it in 1..1000000}else null)?:(item["trackNumber"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..1000000 },
+                            songId=video?.takeIf{catalogValue(item,"musicVideoType")=="MUSIC_VIDEO_TYPE_OMV"}?.let{v->creditsSongId(item["menu"])?.takeIf{it!=v}},
                             facts=cardFacts(item))
                         result[card.key()] = card
                     }
@@ -334,6 +337,7 @@ internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):Desk
     }.map{if(artistPage&&it.videoId!=null&&it.subtitle.isBlank())it.copy(subtitle=headerTitle)else it}
     return DesktopCatalogPage(parsedCards,catalogContinuation(collection?:root),headerTitle,raw=root.toString(),sections=parseHomeSectionsWithStraplines(root).map{section->section.copy(cards=section.cards.map{it.withLikedMusicArt()})},moods=parseHomeMoods(root),artworkUrl=headerArtwork,subtitle=headerSubtitle,editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null,headerSongCount=collectionHeaderSongCount(root),artistName=headerArtistName,artistId=headerArtistId,
         albumTracks=if(albumId!=null)parsedCards.filter{it.kind in setOf(CatalogKind.Song,CatalogKind.Episode)}else emptyList(),artist=artistHeader(root))
+        .let{if(albumId!=null)it.albumAudioTracks() else it}
 }
 
 /** Full search and quick results share renderer semantics, never collection-menu video identities. */
@@ -358,4 +362,23 @@ internal fun parseDesktopSearchResult(root: JsonElement): DesktopSearchResult {
     val named=if(artist==null)cards else cards.map{card->
         if(card.videoId!=null&&card.subtitle.isBlank()&&card.key() in inCard)card.copy(subtitle=artist.title,artistId=card.artistId?:artist.browseId)else card}
     return DesktopSearchResult(named,top)
+}
+
+/** A row's "Song credits" link is MPTC plus the id of the song's audio track, whichever id the row plays (as the phone's). */
+internal fun creditsSongId(menu:JsonElement?):String? = when(menu) {
+    is JsonObject -> (menu["browseId"] as? JsonPrimitive)?.contentOrNull?.let {Regex("MPTC([A-Za-z0-9_-]{11})").matchEntire(it)?.groupValues?.get(1)}
+        ?: menu.values.firstNotNullOfOrNull(::creditsSongId)
+    is JsonArray -> menu.firstNotNullOfOrNull(::creditsSongId)
+    else -> null
+}
+
+/**
+ * Owner, 9 December 2026 ("sometimes songs play the audio of the music video instead of the actual song"), as the
+ * phone's MusicVideoPairing: an album page lists most songs by their music video's id, and every client answers that
+ * id with the video's audio (its own intro, skits, a longer length), so an album's songs are played by their audio
+ * tracks' ids. Lists that are not albums keep their ids: a video someone put in a playlist is meant as that video.
+ */
+internal fun DesktopCatalogPage.albumAudioTracks():DesktopCatalogPage {
+    fun song(card:ProviderHomeCard)=card.songId?.let{card.copy(videoId=it,musicVideo=false,officialMusicVideo=false,isMusic=true)}?:card
+    return copy(cards=cards.map(::song),albumTracks=albumTracks.map(::song),sections=sections.map{it.copy(cards=it.cards.map(::song))})
 }
