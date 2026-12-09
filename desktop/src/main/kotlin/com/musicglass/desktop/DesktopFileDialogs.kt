@@ -4,6 +4,8 @@ import java.awt.*
 import java.io.File
 
 internal val LocalDesktopWindow=staticCompositionLocalOf<Window?>{null}
+/** Owner, 10 December 2026: a picture's full screen fills the screen with the window itself, as YouTube and the phone do. */
+internal val LocalWindowFullScreen=staticCompositionLocalOf<(Boolean)->Unit>{{}}
 /** A real native save dialog owned by this Compose window, not Swing's unrelated shared hidden frame. */
 internal fun chooseDesktopSaveFile(owner:Window?,title:String,filename:String):File?{
     check(EventQueue.isDispatchThread()){"File picker must run on the AWT event thread"}

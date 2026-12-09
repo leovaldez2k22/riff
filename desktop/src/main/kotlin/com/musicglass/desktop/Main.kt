@@ -363,6 +363,12 @@ fun main(rawArgs: Array<String>) {
                     }
                     onDispose { disposed = true; chrome?.close(); nativeChrome = null }
                 }
+                // A picture's full screen: the window fills the screen, and returns to where it was.
+                val placeBeforeFull = remember { java.util.concurrent.atomic.AtomicReference<WindowPlacement?>(null) }
+                val setWindowFullScreen: (Boolean) -> Unit = remember(windowState) { { on ->
+                    if (on) { if (windowState.placement != WindowPlacement.Fullscreen) { placeBeforeFull.set(windowState.placement); windowState.placement = WindowPlacement.Fullscreen } }
+                    else if (windowState.placement == WindowPlacement.Fullscreen) windowState.placement = placeBeforeFull.getAndSet(null) ?: WindowPlacement.Floating
+                } }
                 LaunchedEffect(nativeChrome, windowState.placement) {
                     nativeChrome?.isMaximizedHint = windowState.placement == WindowPlacement.Maximized
                 }
@@ -481,6 +487,7 @@ fun main(rawArgs: Array<String>) {
                     LocalTypingState provides typing,
                     LocalDesktopHost provides host,
                     LocalDesktopWindow provides window,
+                    LocalWindowFullScreen provides setWindowFullScreen,
                     LocalArtworkRepository provides host.artworkRepository,
                     LocalDesktopCatalog provides desktopCatalog,
                     LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=hostSnapshot.frostedGlass,frost=hostSnapshot.frostIntensity),

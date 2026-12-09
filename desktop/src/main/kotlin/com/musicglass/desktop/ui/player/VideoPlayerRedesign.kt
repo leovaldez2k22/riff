@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
@@ -166,6 +167,10 @@ internal fun VideoPlayerRedesignPage(
     var tick by remember { mutableIntStateOf(0) }
     var volume by remember(snapshot.volume) { mutableFloatStateOf(snapshot.volume.coerceIn(0f, 1f)) }
 
+    // Owner, 10 December 2026: full screen fills the screen, as YouTube does; leaving the player leaves it too.
+    val setWindowFull = LocalWindowFullScreen.current
+    LaunchedEffect(mode) { setWindowFull(mode == VideoPlayerMode.Theater) }
+    DisposableEffect(Unit) { onDispose { setWindowFull(false) } }
     val cleanMode = gallery?.cleanMode ?: (mode == VideoPlayerMode.Theater && !autohide.visible && !motion.reduced && !settingsOpen)
     val durationMs = track.durationMs.coerceAtLeast(1L)
     // The clock ticks ten times a second: the page reads it only through a whole-second derived state (the time

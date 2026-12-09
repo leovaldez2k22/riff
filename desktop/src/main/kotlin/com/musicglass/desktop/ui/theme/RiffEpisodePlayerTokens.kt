@@ -58,6 +58,16 @@ internal object RiffEpisodePlayer {
     val outputTop = 8.dp
     val sleepIcon = 13.dp
     val sleepGap = 5.dp
+    /**
+     * Owner, 10 December 2026 (chapters hidden below the fold): from [besideFrom] wide the chapters and notes stand
+     * beside the player, [beside] wide, [besideGap] from it, each column scrolling on its own.
+     */
+    val besideFrom = 1080.dp
+    val beside = 420.dp
+    val besideGap = 40.dp
+    /** Full screen in place (owner, 10 December 2026): the bar along the picture's foot. */
+    val fullBarPad = 24.dp
+    val fullBarGap = 16.dp
 
     const val coverShare = .38f
     const val watchShare = .62f
@@ -67,6 +77,7 @@ internal object RiffEpisodePlayer {
     const val darkButton = .28f
     const val soundOnlyGround = .34f
     const val fullButtonGround = .5f
+    const val fullShade = .6f
     const val chapterBar = .1f
     const val chapterHeard = .17f
     const val leastBar = .03f

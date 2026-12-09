@@ -158,6 +158,7 @@ internal object RiffIcons {
     /** Owner, 9 December 2026: the episode player's back 15 / forward 30 (the phone's Material rounded replay). */
     val Replay:ImageVector by lazy { icon("Replay","M12 5V2.21c0-.45-.54-.67-.85-.35l-3.8 3.79c-.2.2-.2.51 0 .71l3.79 3.79c.32.31.86.09.86-.36V7c3.73 0 6.68 3.42 5.86 7.29-.47 2.27-2.31 4.1-4.57 4.57-3.57.75-6.75-1.7-7.23-5.01-.07-.48-.49-.85-.98-.85-.6 0-1.08.53-1 1.13.62 4.39 4.8 7.64 9.53 6.72 3.12-.61 5.63-3.12 6.24-6.24C20.84 9.48 16.94 5 12 5z") }
     /** Owner, 9 December 2026: the episode picture's full-screen button (Material rounded fullscreen). */
+    val FullscreenExit:ImageVector by lazy { icon("FullscreenExit","M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z") }
     val Fullscreen:ImageVector by lazy { icon("Fullscreen","M6 14c-.55 0-1 .45-1 1v3c0 .55.45 1 1 1h3c.55 0 1-.45 1-1s-.45-1-1-1H7v-2c0-.55-.45-1-1-1zm0-4c.55 0 1-.45 1-1V7h2c.55 0 1-.45 1-1s-.45-1-1-1H6c-.55 0-1 .45-1 1v3c0 .55.45 1 1 1zm11 7h-2c-.55 0-1 .45-1 1s.45 1 1 1h3c.55 0 1-.45 1-1v-3c0-.55-.45-1-1-1s-1 .45-1 1v2zM14 6c0 .55.45 1 1 1h2v2c0 .55.45 1 1 1s1-.45 1-1V6c0-.55-.45-1-1-1h-3c-.55 0-1 .45-1 1z") }
     val Sort:ImageVector by lazy { icon("Sort","M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z") }
     /** R4.8 owner fix: Sing has its own glyph, separate from Lyrics (Material rounded mic). */

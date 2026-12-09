@@ -114,6 +114,7 @@ internal fun EpisodePlayerRedesign(
     var menuOpen by remember { mutableStateOf(false) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
     var sheet by remember { mutableStateOf<String?>(null) }
+    var full by remember(id) { mutableStateOf(false) }
     val soundClock = rememberSoundClock(position)
     val picture = rememberVideoPicture(id, enabled = watch, playing = snapshot.isPlaying,
         maxHeight = VideoQuality.of(snapshot.videoQuality).maxHeight, positionMs = soundClock)
@@ -131,13 +132,26 @@ internal fun EpisodePlayerRedesign(
             val high = maxHeight
             val wide = min(maxWidth, RiffEpisodePlayer.pageWidest)
             val cover = minOf(RiffEpisodePlayer.cover, wide - RiffEpisodePlayer.edge * 2, (high * RiffEpisodePlayer.coverShare).coerceAtLeast(RiffEpisodePlayer.coverLeast))
-            Column(Modifier.fillMaxSize().riffVerticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Owner, 10 December 2026: chapters stayed below the fold; on a wide window they stand beside the player.
+            val notes = aboutWithout(about, parts)
+            val besides = maxWidth >= RiffEpisodePlayer.besideFrom && (parts.isNotEmpty() || notes.isNotBlank())
+            val sideScroll = rememberScrollState()
+            val chaptersAndNotes: @Composable () -> Unit = {
+                if (parts.isNotEmpty()) EpisodeChapters(parts, length, at) { seek(it); if (!snapshot.isPlaying) dispatch(DesktopCommand.TogglePlayPause) }
+                notes.takeIf { it.isNotBlank() }?.let {
+                    RiffText(it, style = RiffEpisodePlayer.about, color = RiffColors.white.copy(alpha = RiffEpisodePlayer.aboutAlpha),
+                        modifier = Modifier.padding(RiffEpisodePlayer.edge).testTag("episode_about"))
+                }
+                Spacer(Modifier.height(RiffEpisodePlayer.between))
+            }
+            Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight().riffVerticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(RiffEpisodePlayer.playerTop))
                 EpisodeFront(
                     track = track, film = film, length = length, watch = watch, held = held, at = at, picture = picture,
                     size = if (watch) Modifier.width(min(wide, high * RiffEpisodePlayer.watchShare * RiffEpisodePlayer.wide)).aspectRatio(RiffEpisodePlayer.wide)
                         else Modifier.size(cover),
-                    onFull = { dispatch(DesktopCommand.OpenVideoPlayer) },
+                    onFull = { full = true },
                 )
                 Column(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = RiffEpisodePlayer.edge).padding(top = RiffEpisodePlayer.findPad)) {
                     RiffText(track.title, style = RiffEpisodePlayer.episode, color = RiffColors.white, maxLines = 3,
@@ -171,14 +185,18 @@ internal fun EpisodePlayerRedesign(
                 PlayerOutputRow(dispatch, Modifier.widthIn(max = wide).padding(horizontal = RiffEpisodePlayer.edge).padding(top = RiffEpisodePlayer.outputTop)
                     .testTag("episode_output"))
                 EpisodeSleepCountdown(Modifier.widthIn(max = wide).padding(top = RiffEpisodePlayer.outputTop)) { sheet = "sleep" }
-                Column(Modifier.widthIn(max = wide).fillMaxWidth()) {
-                    if (parts.isNotEmpty()) EpisodeChapters(parts, length, at) { seek(it); if (!snapshot.isPlaying) dispatch(DesktopCommand.TogglePlayPause) }
-                    aboutWithout(about, parts).takeIf { it.isNotBlank() }?.let {
-                        RiffText(it, style = RiffEpisodePlayer.about, color = RiffColors.white.copy(alpha = RiffEpisodePlayer.aboutAlpha),
-                            modifier = Modifier.padding(RiffEpisodePlayer.edge).testTag("episode_about"))
-                    }
-                    Spacer(Modifier.height(RiffEpisodePlayer.between))
+                if (!besides) Column(Modifier.widthIn(max = wide).fillMaxWidth()) { chaptersAndNotes() }
+                else Spacer(Modifier.height(RiffEpisodePlayer.between))
+            }
+            if (besides) {
+                Column(
+                    Modifier.width(RiffEpisodePlayer.beside).fillMaxHeight().padding(end = RiffEpisodePlayer.besideGap)
+                        .riffVerticalScroll(sideScroll).testTag("episode_beside"),
+                ) {
+                    Spacer(Modifier.height(RiffEpisodePlayer.playerTop))
+                    chaptersAndNotes()
                 }
+            }
             }
             EpisodeTopBar(
                 still = still, watch = watch, scrolled = { scroll.value > 0 }, tone = tone,
@@ -198,6 +216,11 @@ internal fun EpisodePlayerRedesign(
             onDismiss = { menuOpen = false },
             onSheet = { menuOpen = false; sheet = it },
             dispatch = dispatch,
+        )
+        if (full && watch) PictureFullScreen(
+            picture = picture.frame.value, title = track.title, playing = snapshot.isPlaying,
+            onPlay = { dispatch(DesktopCommand.TogglePlayPause) }, onClose = { full = false },
+            fallback = { val f = film; if (f != null && !f.still) EpisodeFilmPicture(f, length, at) else Box(Modifier.fillMaxSize().trackArtwork(track)) },
         )
         val which = sheet
         RiffGlassPopup(
