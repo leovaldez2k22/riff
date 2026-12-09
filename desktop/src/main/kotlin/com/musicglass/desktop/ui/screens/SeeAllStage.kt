@@ -445,7 +445,11 @@ internal fun SeeAllStage(
                     onDismiss = { liftedRecord = null },
                 )
             }
-        } else {
+        } else BoxWithConstraints(Modifier.fillMaxSize()) {
+            // Fix 17: the grids are one list item per row, so only the rows on screen are composed; the column count
+            // follows the list's own width, as the old whole-grid BoxWithConstraints did.
+            val coverCols = seeAllCoverCols(maxWidth)
+            val videoCols = seeAllVideoCols(maxWidth)
             RiffLazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -515,15 +519,9 @@ internal fun SeeAllStage(
                         )
                     }
                     else -> when (state.kind) {
-                        SeeAllKind.Albums -> item(key = "see-all-albums-grid") {
-                            Spacer(Modifier.height(RiffRedesignSeeAll.gridTop))
-                            SeeAllCoverGrid(
-                                entries = filteredItems,
-                                owner = state.owner,
-                                hoveredIndex = state.hoveredIndex,
-                                onOpen = openEntry,
-                                onPlay = playEntry,
-                            )
+                        SeeAllKind.Albums -> {
+                            item(key = "see-all-albums-top") { Spacer(Modifier.height(RiffRedesignSeeAll.gridTop)) }
+                            seeAllCoverRows("see-all-albums", filteredItems, coverCols, state.owner, state.hoveredIndex, openEntry, playEntry)
                         }
                         SeeAllKind.Songs -> item(key = "see-all-songs-cols") {
                             Spacer(Modifier.height(RiffRedesignSeeAll.songsTop))
@@ -542,17 +540,21 @@ internal fun SeeAllStage(
                                 onOpenMenu = { song, rect -> songMenuTarget = song to rect },
                             )
                         }
-                        SeeAllKind.Videos -> item(key = "see-all-videos-grid") {
-                            Spacer(Modifier.height(RiffRedesignSeeAll.vgridTop))
-                            SeeAllVideoGrid(
-                                entries = filteredItems,
-                                owner = state.owner,
-                                hoveredIndex = state.hoveredIndex,
-                                onPlay = playEntry,
-                            )
+                        SeeAllKind.Videos -> {
+                            item(key = "see-all-videos-top") { Spacer(Modifier.height(RiffRedesignSeeAll.vgridTop)) }
+                            val rows = (filteredItems.size + videoCols - 1) / videoCols
+                            items(rows, key = { "see-all-videos-row-$it" }) { r ->
+                                if (r > 0) Spacer(Modifier.height(RiffRedesignSeeAll.vgridGapY))
+                                SeeAllGridRow(r, videoCols, filteredItems, RiffRedesignSeeAll.vgridGapX,
+                                    if (r == 0) "see_all_video_grid" else null) { idx, entry, cell ->
+                                    SeeAllVideoCard(entry = entry, owner = state.owner, forceHovered = idx == state.hoveredIndex,
+                                        onPlay = { playEntry(entry) }, modifier = cell)
+                                }
+                            }
                         }
                         SeeAllKind.ArtistRecords -> {
                             val grouped = groupArtistRecordsByYear(filteredItems, sort)
+                            var baseIndex = 0
                             grouped.forEachIndexed { groupIdx, (yearLabel, groupEntries) ->
                                 item(key = "see-all-year-$groupIdx-$yearLabel") {
                                     if (yearLabel != null) {
@@ -561,20 +563,14 @@ internal fun SeeAllStage(
                                     } else {
                                         Spacer(Modifier.height(RiffRedesignSeeAll.gridTop))
                                     }
-                                    val baseIndex = grouped.take(groupIdx).sumOf { it.second.size }
-                                    val localHover = if (state.hoveredIndex in baseIndex until (baseIndex + groupEntries.size)) {
-                                        state.hoveredIndex - baseIndex
-                                    } else {
-                                        -1
-                                    }
-                                    SeeAllCoverGrid(
-                                        entries = groupEntries,
-                                        owner = state.owner,
-                                        hoveredIndex = localHover,
-                                        onOpen = openEntry,
-                                        onPlay = playEntry,
-                                    )
                                 }
+                                val localHover = if (state.hoveredIndex in baseIndex until (baseIndex + groupEntries.size)) {
+                                    state.hoveredIndex - baseIndex
+                                } else {
+                                    -1
+                                }
+                                seeAllCoverRows("see-all-year-$groupIdx-$yearLabel", groupEntries, coverCols, state.owner, localHover, openEntry, playEntry)
+                                baseIndex += groupEntries.size
                             }
                         }
                     }
@@ -1001,48 +997,56 @@ private fun SeeAllYearDivider(year: String, count: Int) {
     }
 }
 
-@Composable
-private fun SeeAllCoverGrid(
+internal fun seeAllCoverCols(width: androidx.compose.ui.unit.Dp): Int = when {
+    width < RiffRedesignSeeAll.gridNarrowBreakpoint -> RiffRedesignSeeAll.gridColsNarrow
+    width < RiffRedesignSeeAll.gridMediumBreakpoint -> RiffRedesignSeeAll.gridColsMedium
+    else -> RiffRedesignSeeAll.gridColsWide
+}
+
+internal fun seeAllVideoCols(width: androidx.compose.ui.unit.Dp): Int = when {
+    width < RiffRedesignSeeAll.vgridNarrowBreakpoint -> RiffRedesignSeeAll.vgridColsNarrow
+    width < RiffRedesignSeeAll.vgridMediumBreakpoint -> RiffRedesignSeeAll.vgridColsMedium
+    else -> RiffRedesignSeeAll.vgridColsWide
+}
+
+/** One row of covers per list item; [prefix] keeps keys apart between year groups. */
+private fun androidx.compose.foundation.lazy.LazyListScope.seeAllCoverRows(
+    prefix: String,
     entries: List<SeeAllEntry>,
+    cols: Int,
     owner: String,
     hoveredIndex: Int,
     onOpen: (SeeAllEntry) -> Unit,
     onPlay: (SeeAllEntry) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().testTag("see_all_cover_grid")) {
-        val cols = when {
-            maxWidth < RiffRedesignSeeAll.gridNarrowBreakpoint -> RiffRedesignSeeAll.gridColsNarrow
-            maxWidth < RiffRedesignSeeAll.gridMediumBreakpoint -> RiffRedesignSeeAll.gridColsMedium
-            else -> RiffRedesignSeeAll.gridColsWide
+    val rows = (entries.size + cols - 1) / cols
+    items(rows, key = { "$prefix-row-$it" }) { r ->
+        if (r > 0) Spacer(Modifier.height(RiffRedesignSeeAll.gridGapY))
+        SeeAllGridRow(r, cols, entries, RiffRedesignSeeAll.gridGapX, if (r == 0) "see_all_cover_grid" else null) { idx, entry, cell ->
+            SeeAllCoverCard(entry = entry, owner = owner, forceHovered = idx == hoveredIndex,
+                onOpen = { onOpen(entry) }, onPlay = { onPlay(entry) }, modifier = cell)
         }
-        val rows = (entries.size + cols - 1) / cols
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(RiffRedesignSeeAll.gridGapY),
-        ) {
-            repeat(rows) { r ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignSeeAll.gridGapX),
-                ) {
-                    repeat(cols) { c ->
-                        val idx = r * cols + c
-                        val entry = entries.getOrNull(idx)
-                        if (entry != null) {
-                            SeeAllCoverCard(
-                                entry = entry,
-                                owner = owner,
-                                forceHovered = idx == hoveredIndex,
-                                onOpen = { onOpen(entry) },
-                                onPlay = { onPlay(entry) },
-                                modifier = Modifier.weight(RiffRedesignShell.fullFraction),
-                            )
-                        } else {
-                            Spacer(Modifier.weight(RiffRedesignShell.fullFraction))
-                        }
-                    }
-                }
-            }
+    }
+}
+
+@Composable
+private fun SeeAllGridRow(
+    row: Int,
+    cols: Int,
+    entries: List<SeeAllEntry>,
+    gap: androidx.compose.ui.unit.Dp,
+    tag: String?,
+    cell: @Composable (Int, SeeAllEntry, Modifier) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        repeat(cols) { c ->
+            val idx = row * cols + c
+            val entry = entries.getOrNull(idx)
+            if (entry != null) cell(idx, entry, Modifier.weight(RiffRedesignShell.fullFraction))
+            else Spacer(Modifier.weight(RiffRedesignShell.fullFraction))
         }
     }
 }
@@ -1120,50 +1124,6 @@ private fun SeeAllCoverCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
-    }
-}
-
-@Composable
-private fun SeeAllVideoGrid(
-    entries: List<SeeAllEntry>,
-    owner: String,
-    hoveredIndex: Int,
-    onPlay: (SeeAllEntry) -> Unit,
-) {
-    BoxWithConstraints(Modifier.fillMaxWidth().testTag("see_all_video_grid")) {
-        val cols = when {
-            maxWidth < RiffRedesignSeeAll.vgridNarrowBreakpoint -> RiffRedesignSeeAll.vgridColsNarrow
-            maxWidth < RiffRedesignSeeAll.vgridMediumBreakpoint -> RiffRedesignSeeAll.vgridColsMedium
-            else -> RiffRedesignSeeAll.vgridColsWide
-        }
-        val rows = (entries.size + cols - 1) / cols
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(RiffRedesignSeeAll.vgridGapY),
-        ) {
-            repeat(rows) { r ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(RiffRedesignSeeAll.vgridGapX),
-                ) {
-                    repeat(cols) { c ->
-                        val idx = r * cols + c
-                        val entry = entries.getOrNull(idx)
-                        if (entry != null) {
-                            SeeAllVideoCard(
-                                entry = entry,
-                                owner = owner,
-                                forceHovered = idx == hoveredIndex,
-                                onPlay = { onPlay(entry) },
-                                modifier = Modifier.weight(RiffRedesignShell.fullFraction),
-                            )
-                        } else {
-                            Spacer(Modifier.weight(RiffRedesignShell.fullFraction))
-                        }
-                    }
-                }
-            }
         }
     }
 }
