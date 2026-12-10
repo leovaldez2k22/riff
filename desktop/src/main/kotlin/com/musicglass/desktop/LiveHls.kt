@@ -821,3 +821,18 @@ internal class LiveAudioRefusals(
         const val PREFIX = "refused."
     }
 }
+
+/**
+ * Owner's bug round, 10 December 2026 (RA1): a station's solved manifest address, kept for half an hour so starting it
+ * again, or opening its picture after its sound, skips the two-step lookup (about six seconds). In memory only.
+ */
+internal class LiveManifestMemory(private val keepMs: Long = 30 * 60_000L, private val now: () -> Long = System::currentTimeMillis) {
+    private val kept = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Pair<String, Map<String, String>>>>()
+    fun get(id: String): Pair<String, Map<String, String>>? {
+        val (at, value) = kept[id] ?: return null
+        if (now() - at > keepMs) { kept.remove(id); return null }
+        return value
+    }
+    fun put(id: String, value: Pair<String, Map<String, String>>) { if (kept.size > 64) kept.clear(); kept[id] = now() to value }
+    fun forget(id: String) { kept.remove(id) }
+}
