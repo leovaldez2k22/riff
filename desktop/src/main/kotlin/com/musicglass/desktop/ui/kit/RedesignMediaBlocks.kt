@@ -57,7 +57,7 @@ internal fun PlayingBars(
 ) {
     val motion = LocalMotionPolicy.current
     val accent = LocalAccent.current
-    val phase = if (motion.reduced) {
+    val phase = if (motion.reduced || LocalPageHidden.current) {
         RiffOpacity.transparent
     } else {
         val transition = rememberInfiniteTransition(label = "playing bars")

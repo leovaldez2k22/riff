@@ -64,7 +64,7 @@ internal fun RiffPlaceholder(shape: Shape = RoundedCornerShape(RiffRadius.artwor
 @Composable
 private fun rememberShimmerPhase(): State<Float> {
     val motion = LocalMotionPolicy.current
-    if (motion.reduced) return remember { mutableStateOf(0f) }
+    if (motion.reduced || LocalPageHidden.current) return remember { mutableStateOf(0f) }
     val transition = rememberInfiniteTransition(label = "shimmer")
     return transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs, easing = GlassMotion.calmEasing),
         RepeatMode.Restart), label = "shimmer phase")
@@ -140,7 +140,7 @@ internal fun Modifier.riffLoading(label: String) = clearAndSetSemantics {
 /** A page skeleton's one shimmer phase: still under reduced motion, as the single placeholder's and the phone's are. */
 @Composable
 private fun rememberPagePhase(label: String): State<Float> {
-    if (LocalMotionPolicy.current.reduced) return remember { mutableStateOf(0f) }
+    if (LocalMotionPolicy.current.reduced || LocalPageHidden.current) return remember { mutableStateOf(0f) }
     return rememberInfiniteTransition(label = "shimmer")
         .animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart), label = label)
 }

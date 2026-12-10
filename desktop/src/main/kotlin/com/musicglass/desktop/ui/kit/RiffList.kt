@@ -52,12 +52,14 @@ private val RIFF_ROW_CACHE_WINDOW = LazyLayoutCacheWindow(ahead = RiffScrolling.
     // Owner, 21 November 2026: a page's list ends at least the player bar's height above the window's bottom, so its last
     // rows can scroll clear of the bar. The lists inside it (and their pop-ups) get no clearance of their own.
     val clearance=LocalPageBottomClearance.current
+    // Owner, 10 December 2026: on a page's first visit its rows are drawn one per frame (RevealStage.kt).
+    val revealed=LocalRevealedRows.current
     val direction=androidx.compose.ui.platform.LocalLayoutDirection.current
     val padding=if(clearance>RiffDesktop.zero&&contentPadding.calculateBottomPadding()<clearance)PaddingValues(
         start=contentPadding.calculateStartPadding(direction),top=contentPadding.calculateTopPadding(),
         end=contentPadding.calculateEndPadding(direction),bottom=clearance) else contentPadding
     Box(modifier) {
-        CompositionLocalProvider(LocalPageBottomClearance provides RiffDesktop.zero) {
+        CompositionLocalProvider(LocalPageBottomClearance provides RiffDesktop.zero,LocalRevealedRows provides Int.MAX_VALUE) {
         LazyColumn(
             (if(wrapHeight)Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                 .then(if(edgeFade)Modifier.riffEdgeFade()else Modifier)
@@ -69,7 +71,7 @@ private val RIFF_ROW_CACHE_WINDOW = LazyLayoutCacheWindow(ahead = RiffScrolling.
                     canScrollBackward = { state.canScrollBackward },
                     onUserScroll = onUserScroll,
                 ),
-            state,padding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content=content)
+            state,padding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content={RevealingListScope(this,revealed).content()})
         }
     }
 }

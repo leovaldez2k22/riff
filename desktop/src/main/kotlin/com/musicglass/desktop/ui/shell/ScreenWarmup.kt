@@ -71,7 +71,7 @@ internal fun startScreenWarmup(
     heightPx: Int,
     density: Density,
     routes: List<WorkspaceRoute> = WARM_ROUTES,
-): Thread = Thread({
+): Thread = Thread({ try {
     fun warm(name: String, frames: Int = WARM_FRAMES, content: @androidx.compose.runtime.Composable (HostSnapshot) -> Unit) {
         val started = System.nanoTime()
         val outcome = runCatching {
@@ -112,7 +112,7 @@ internal fun startScreenWarmup(
         RiffPlayerHost(warmPlayerSnapshot(live), playbackPosition, {}, overlayBackdrop = rememberRiffBackdrop()) {}
     }
     warm("album") { CatalogBrowserStage(warmAlbumState(), {}) }
-}, "RiffScreenWarmup").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+} finally { screenWarmupFinished.value = true } }, "RiffScreenWarmup").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
 
 /** Paused and without the animated cover, which would fetch and decode a video for the song. */
 internal fun warmPlayerSnapshot(live: HostSnapshot): HostSnapshot = live.copy(
@@ -131,3 +131,12 @@ internal fun warmAlbumState(): CatalogScreenState = CatalogScreenState(
 
 /** Started this long after the startup animation ends, so it never competes with the first frames of Home. */
 internal const val SCREEN_WARMUP_DELAY_MS = 1_500L
+
+/** The sidebar's main sections are built and kept this long after the window opens (RouteHost.kt), one every [KEEP_PREBUILD_GAP_MS]. */
+internal const val KEEP_PREBUILD_DELAY_MS = 4_000L
+/** The kept sections wait for the off-screen warm-up (so the code they run is warm), but no longer than this. */
+internal const val KEEP_PREBUILD_WAIT_MS = 45_000L
+
+/** Set when [startScreenWarmup]'s thread is done, however it ended. */
+internal val screenWarmupFinished = kotlinx.coroutines.flow.MutableStateFlow(false)
+internal const val KEEP_PREBUILD_GAP_MS = 1_500L
