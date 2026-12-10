@@ -36,7 +36,11 @@ internal class ProviderLibraryController(private val host:HostContext):AutoClose
                 val service=ProviderLibrary(token,revision,{command->catalogGateway?.invoke(command)?:musicCatalog.client(lease).readLibrary(command)},::current)
                 reader=service
                 val results=coroutineScope{AccountLibraryKind.entries.map{kind->async{
-                    kind to service.all(kind){cards,next->publish{view->view.copy(pages=view.pages+(kind to if(cards.isEmpty())PageState.Empty else PageState.Ready(cards,next)))}}
+                    // Owner, 11 December 2026 (start-up lag): a kind with a saved copy keeps it until its refresh is complete,
+                    // instead of swapping the whole list for its first page and then growing it page by page. Each of those
+                    // steps was an app-state change that rebuilt the window, about fifteen in the first seconds after launch.
+                    val partial=cached?.get(kind).isNullOrEmpty()
+                    kind to service.all(kind){cards,next->if(partial)publish{view->view.copy(pages=view.pages+(kind to if(cards.isEmpty())PageState.Empty else PageState.Ready(cards,next)))}}
                 }}.awaitAll().toMap()}
                 if(!current())return@launch
                 val rows=results.flatMap{(kind,cards)->cards.mapIndexed{position,card->ProviderLibraryRow(kind.name,card.key(),position.toLong(),encodeLibraryCard(card))}}
