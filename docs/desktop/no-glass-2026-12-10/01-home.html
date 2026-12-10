@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Riff for Windows redesign v2: Home</title>
+<style>
+@font-face { font-family: "SF Pro Display"; font-weight: 400; src: url("../../../app/src/main/res/font/sf_pro_display_regular.otf"); }
+@font-face { font-family: "SF Pro Display"; font-weight: 500 600; src: url("../../../app/src/main/res/font/sf_pro_display_medium.otf"); }
+@font-face { font-family: "SF Pro Display"; font-weight: 700 800; src: url("../../../app/src/main/res/font/sf_pro_display_bold.otf"); }
+:root {
+  --ink: #000; --raised: #181A22; --white: #F9F8FC; --muted: #ADB0BF; --pink: #FF5EAC;
+  --button: rgba(0,0,0,.2); --slot: rgba(255,255,255,.08);
+  --edge: 40px; --rail-left: 24px; --rail-w: 76px; --content-left: 140px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+body { font-family: "SF Pro Display", sans-serif; color: var(--white); -webkit-font-smoothing: antialiased; }
+
+/* Dark glow: AmbientBackdrop's maths, palette 1 (#271044 / #123653 / #742A69), measured on the window. */
+#ground { position: absolute; inset: 0; background: #000; transition: background .5s; }
+#ground::before { content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(circle 389px at 8% 10%, rgba(116,42,105,.62), transparent),
+    radial-gradient(circle 389px at 92% 3%, rgba(18,54,83,.58), transparent),
+    radial-gradient(circle 335px at 55% 22%, rgba(39,16,68,.36), transparent),
+    linear-gradient(to bottom, rgba(39,16,68,.74) 0%, rgba(18,54,83,.42) 18%, transparent 53%);
+}
+body.mood #ground { background: linear-gradient(to bottom, #17505a 0%, #123f47 55%, #0d2d33 100%); }
+body.mood #ground::before { background: linear-gradient(to bottom, transparent, rgba(0,0,0,.3)); }
+
+/* The page scrolls under the glass. */
+#page { position: absolute; left: var(--content-left); top: 0; width: calc(1920px - var(--content-left) - var(--edge)); transition: transform .42s; }
+body.scroll #page { transform: translateY(-770px); }
+
+/* Top and bottom fades (RiffEdgeFade: 72 % and 62 % at the edge). */
+.fade-top { position: absolute; left: 0; right: 0; top: 0; height: 96px; background: linear-gradient(to bottom, rgba(0,0,0,.72), transparent); pointer-events: none; display: none; }
+body.scroll .fade-top { display: block; }
+.fade-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; background: linear-gradient(to top, rgba(0,0,0,.62), transparent); pointer-events: none; }
+
+/* Header: title, avatar, greeting and the moods button. */
+.top { display: flex; align-items: center; height: 64px; margin-top: 34px; }
+.title { font-size: 44px; font-weight: 700; letter-spacing: -1.2px; flex: 1; }
+.avatar { width: 48px; height: 48px; border-radius: 50%; background: linear-gradient(135deg,#ff9a6b,#c44f8a); display: grid; place-items: center; font-weight: 700; font-size: 19px; color: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,.14); }
+.greet { display: flex; align-items: center; gap: 12px; margin: 4px 0 22px; }
+.greet h2 { font-size: 26px; font-weight: 700; letter-spacing: -.5px; }
+.moods { height: 40px; border-radius: 20px; background: var(--button); display: flex; align-items: center; gap: 4px; padding: 0 10px 0 16px; font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.moods svg { width: 22px; height: 22px; }
+body.mood .moods { background: var(--white); color: #000; }
+
+/* First band: speed dial (one 3x3 page at a time, pages scroll vertically) and the mixes. */
+.band { display: flex; gap: 48px; align-items: flex-start; }
+.dial { width: 444px; }
+.dial-body { display: flex; align-items: center; gap: 18px; }
+.dial-grid { display: grid; grid-template-columns: repeat(3, 128px); grid-auto-rows: 128px; gap: 14px; }
+.tile { position: relative; border-radius: 13px; overflow: hidden; background: var(--slot); }
+.tile .art { position: absolute; inset: 0; }
+.tile::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 52px; background: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.62) 45%, rgba(0,0,0,.9) 100%); }
+.tile span { position: absolute; left: 10px; right: 10px; bottom: 9px; z-index: 1; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pin { position: absolute; right: 6px; top: 6px; z-index: 1; width: 26px; height: 26px; border-radius: 50%; background: rgba(0,0,0,.55); display: grid; place-items: center; }
+.pin svg { width: 15px; height: 15px; }
+.dots { display: flex; justify-content: center; gap: 6px; margin-top: 14px; }
+.dots.v { flex-direction: column; margin-top: 0; gap: 8px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.28); }
+.dots i.on { background: var(--white); }
+
+.mixes { flex: 1; }
+.head { display: flex; align-items: center; justify-content: space-between; height: 48px; margin-bottom: 8px; }
+.head h3 { font-size: 24px; font-weight: 700; letter-spacing: -.6px; }
+.playall { height: 40px; border-radius: 20px; background: var(--button); display: flex; align-items: center; gap: 4px; padding: 0 16px 0 12px; font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.playall svg { width: 22px; height: 22px; }
+.mix-row { display: flex; gap: 16px; }
+.mix { position: relative; width: 406px; height: 410px; border-radius: 26px; overflow: hidden; }
+.mix .sheen { position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(255,255,255,.1), rgba(0,0,0,.18)); }
+.mix .fan { position: absolute; width: 156px; height: 156px; top: 58px; border-radius: 10px; overflow: hidden; }
+.mix .fan.l { left: 16px; transform: rotate(-9deg); }
+.mix .fan.r { right: 16px; transform: rotate(9deg); }
+.mix .front { position: absolute; left: 50%; top: 30px; width: 220px; height: 220px; margin-left: -110px; border-radius: 10px; overflow: hidden; box-shadow: 0 14px 30px rgba(0,0,0,.45); }
+.mix .words { position: absolute; left: 20px; right: 20px; bottom: 18px; }
+.mix .words b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.6px; }
+.mix .words em { font-style: normal; font-size: 13px; color: rgba(255,255,255,.86); }
+
+/* Shelves */
+.shelf { margin-top: 34px; }
+.songs { display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 24px; }
+.song { height: 60px; display: flex; align-items: center; gap: 12px; border-radius: 12px; padding: 0 8px; margin: 0 -8px; }
+.song .c { width: 48px; height: 48px; border-radius: 8px; overflow: hidden; flex: none; position: relative; }
+.song .t { min-width: 0; }
+.song b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song em { display: block; font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-feature-settings: "tnum"; }
+.song.now { background: rgba(255,255,255,.07); }
+.song.now b { color: var(--pink); }
+.bars { position: absolute; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding-bottom: 14px; }
+.bars i { width: 3px; background: var(--pink); border-radius: 2px; }
+
+.covers { display: flex; gap: 16px; overflow: hidden; }
+.card { flex: none; }
+.card .c { border-radius: 12px; overflow: hidden; position: relative; }
+.card b { display: block; margin-top: 12px; font-size: 15px; font-weight: 600; letter-spacing: -.25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card em { display: block; font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.card.round .c { border-radius: 50%; }
+.card.round b, .card.round em { text-align: center; }
+.card.grey .c { filter: saturate(0) brightness(.8); }
+
+/* Glass: rail, search button, mini player. */
+.glass { background: rgba(38,40,48,.42); backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.10), inset 0 1px 0 rgba(255,255,255,.16), 0 18px 40px rgba(0,0,0,.35); }
+.rail { position: absolute; left: var(--rail-left); top: 50%; transform: translateY(-50%); width: var(--rail-w); border-radius: 38px; padding: 4px; display: flex; flex-direction: column; gap: 2px; margin-top: -42px; }
+.tab { height: 68px; border-radius: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: rgba(249,248,252,.78); font-size: 11px; font-weight: 600; }
+.tab svg { width: 24px; height: 24px; }
+.tab.on { background: rgba(255,255,255,.14); color: var(--pink); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+.search { position: absolute; left: var(--rail-left); top: 50%; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; margin-top: 118px; }
+.search svg { width: 26px; height: 26px; }
+
+.mini { position: absolute; left: calc(var(--content-left) + (1920px - var(--content-left) - var(--edge)) / 2 - 360px); bottom: 24px; width: 720px; height: 68px; border-radius: 34px; display: flex; align-items: center; padding: 0 12px 0 12px; gap: 12px; overflow: hidden; }
+.mini .c { width: 44px; height: 44px; border-radius: 10px; overflow: hidden; flex: none; }
+.mini .t { flex: 1; min-width: 0; }
+.mini b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.25px; }
+.mini em { display: block; font-style: normal; font-size: 13px; color: var(--muted); }
+.mini .ctl { width: 44px; height: 44px; display: grid; place-items: center; }
+.mini .ctl svg { width: 26px; height: 26px; }
+.mini .ctl.big svg { width: 32px; height: 32px; }
+.mini .prog { position: absolute; left: 34px; right: 34px; bottom: 0; height: 2px; background: rgba(255,255,255,.12); }
+.mini .prog i { display: block; width: 38%; height: 100%; background: var(--pink); border-radius: 1px; }
+
+.hide { display: none !important; }
+</style>
+<link rel="stylesheet" href="no-glass.css">
+</head>
+<body>
+<div id="ground"></div>
+<div id="page"></div>
+<div class="fade-top"></div>
+<div class="fade-bottom"></div>
+
+<nav class="rail glass" id="rail"></nav>
+<div class="search glass"><svg viewBox="0 0 24 24" fill="none" stroke="#F9F8FC" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg></div>
+
+
+
+<script src="../redesign-v2/bar.js"></script>
+<script>
+const state = new URLSearchParams(location.search).get("s") || "top";
+document.body.classList.add(state);
+
+// Covers: drawn, not borrowed. Two colours, a shape, deterministic by seed.
+const hues = [[330,265],[200,250],[20,340],[160,210],[45,10],[280,200],[100,170],[350,30],[220,300],[180,120],[10,280],[260,330],[50,190],[140,80],[300,240],[190,20]];
+function art(seed) {
+  const [a,b] = hues[seed % hues.length]; const k = seed % 5;
+  const c1 = `hsl(${a} 70% ${38 + (seed*7)%18}%)`, c2 = `hsl(${b} 65% ${18 + (seed*5)%14}%)`, c3 = `hsl(${(a+40)%360} 85% 70%)`;
+  const shape = [
+    `radial-gradient(circle at 30% 35%, ${c3} 0 18%, transparent 19%)`,
+    `repeating-linear-gradient(${(seed*37)%180}deg, rgba(255,255,255,.14) 0 6%, transparent 6% 14%)`,
+    `radial-gradient(ellipse 60% 40% at 70% 70%, ${c3}, transparent 70%)`,
+    `conic-gradient(from ${(seed*53)%360}deg at 50% 55%, ${c3}, transparent 25%, transparent 75%, ${c3})`,
+    `linear-gradient(${(seed*29)%360}deg, transparent 45%, rgba(255,255,255,.22) 46% 52%, transparent 53%)`][k];
+  return `${shape}, linear-gradient(${(seed*41)%360}deg, ${c1}, ${c2})`;
+}
+const paint = root => root.querySelectorAll("[data-art]").forEach(e => { e.style.background = art(+e.dataset.art); e.style.backgroundSize = "cover"; });
+
+const ICON = {
+  home: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.2 3 10.4V20a1 1 0 0 0 1 1h5v-6h6v6h5a1 1 0 0 0 1-1v-9.6z"/></svg>',
+  podcasts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+  radio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg>',
+  library: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3.5" y="4" width="3.5" height="16" rx="1.2"/><rect x="9" y="4" width="3.5" height="16" rx="1.2"/><rect x="14" y="5" width="3.5" height="15.5" rx="1.2" transform="rotate(-14 15.75 12.75)"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="#F9F8FC"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="#F9F8FC"><path d="M15 3l6 6-2 1-3 3 .5 5-1.5 1.5-4-4-5 5-1-1 5-5-4-4L7.5 9l5 .5 3-3z"/></svg>'
+};
+
+document.getElementById("rail").innerHTML = [["home","Home"],["podcasts","Podcasts"],["radio","Radio"],["library","Library"]]
+  .map(([k,n],i) => `<div class="tab${i==0?" on":""}">${ICON[k]}${n}</div>`).join("");
+
+const dial = ["Night Drive","Velvet Room","Paper Moons","Low Tide","Static Bloom","Neon Psalms","Coastline","Afterglow Club","Soft Machines","Lantern","Glass Harbour","Midnight Run","Orchard","Cinder","Halflight","Northbound","Tidal","Mirrorball"];
+const mixes = [["My Supermix","Nova Ferreira, Kito Mae and more"],["Discover Mix","New to you, picked from your week"],["Replay Mix","The songs you keep coming back to"]];
+const songs = [["Glass Harbour","Nova Ferreira · 4.1M plays"],["Paper Lanterns","The Quiet Hours · 812K plays"],["Run the Static","Kito Mae · 2.3M plays"],["Cold Water Gospel","Ines Arca · 310K plays"],
+  ["Halfway Home","Low Orbit · 1.2M plays"],["Saint Avenue","Maru & the Lights · 96K plays"],["Velvet Engine","Dax Okoro · 5.7M plays"],["Small Hours","Lune Park · 440K plays"],
+  ["Overpass","Teo Varga · 2.0M plays"],["Sugar Static","Mina Sol · 7.4M plays"],["Northern Line","The Quiet Hours · 1.1M plays"],["Honey, Slowly","Ines Arca · 650K plays"],
+  ["Last Light Bus","Kito Mae · 3.3M plays"],["Fever Garden","Rue Akari · 210K plays"],["Weather Song","Low Orbit · 980K plays"],["Silver Mouth","Nova Ferreira · 1.6M plays"]];
+const again = [["Tidal","Mina Sol"],["Northbound","Teo Varga"],["Halflight","Album · Lune Park"],["Orchard","Ines Arca"],["Cinder","Rue Akari"],["Mirrorball","Dax Okoro"],["Lantern","The Quiet Hours"],["Static Bloom","Kito Mae"]];
+const forgot = [["Rooftop Weather","Maru & the Lights"],["Apricot","Lune Park"],["Second Sun","Teo Varga"],["Undertow","Low Orbit"],["Glow Worms","Mina Sol"],["Copper","Rue Akari"]];
+const albums = [["Soft Machines","Album · Dax Okoro"],["Paper Moons","EP · Ines Arca"],["Coastline","Album · Nova Ferreira"],["Neon Psalms","Album · Kito Mae"],["After the Rain","Album · The Quiet Hours"],["Low Tide","Single · Mina Sol"],["Night Drive","Album · Teo Varga"]];
+const videos = [["Glass Harbour (Official Video)","Nova Ferreira · 12M views"],["Run the Static (Live at Halle)","Kito Mae · 3.1M views"],["Velvet Engine","Dax Okoro · 22M views"],["Small Hours (Visualizer)","Lune Park · 880K views"]];
+
+const songRow = (s,i,now) => `<div class="song${now?" now":""}"><div class="c" data-art="${i+20}">${now?'<div class="bars"><i style="height:12px"></i><i style="height:20px"></i><i style="height:9px"></i><i style="height:16px"></i></div>':""}</div><div class="t"><b>${s[0]}</b><em>${s[1]}</em></div></div>`;
+const songsGrid = (list, off, nowAt=-1) => { // pages of four rows, read down then across
+  let cells = ""; for (let r=0;r<4;r++) for (let c=0;c<4;c++) { const i = c*4+r; if (list[i]) cells += songRow(list[i], i+off, i===nowAt); } return `<div class="songs">${cells}</div>`; };
+const head = (t, play) => `<div class="head"><h3>${t}</h3>${play?`<div class="playall">${ICON.play}Play all</div>`:""}</div>`;
+const cards = (list, off, w, h, cls="") => `<div class="covers">${list.map((x,i)=>`<div class="card ${typeof cls=="function"?cls(i):cls}" style="width:${w}px"><div class="c" data-art="${i+off}" style="width:${w}px;height:${h}px"></div><b>${x[0]}</b><em>${x[1]}</em></div>`).join("")}</div>`;
+
+const moodName = "Chill";
+let html = `
+<div class="top"><div class="title">Home</div><div class="avatar">L</div></div>
+<div class="greet"><h2>${state==="mood"?moodName:"Good evening"}</h2><div class="moods">${state==="mood"?"Moods"+ICON.close:"Moods"+ICON.down}</div></div>`;
+
+if (state !== "mood") {
+  html += `<div class="band">
+    <div class="dial">${head("Speed dial")}<div class="dial-body"><div class="dial-grid">${dial.slice(0,9).map((t,i)=>`<div class="tile"><div class="art" data-art="${i}"></div>${[0,4].includes(i)?`<div class="pin">${ICON.pin}</div>`:""}<span>${t}</span></div>`).join("")}</div>
+      <div class="dots v"><i class="on"></i><i></i><i></i></div></div></div>
+    <div class="mixes">${head("Mixed for you")}<div class="mix-row">${mixes.map((m,i)=>`<div class="mix" style="background:${["#6a2a5c","#1f4d6a","#5a3a1c"][i]}"><div class="sheen"></div><div class="fan l" data-art="${i*3+31}"></div><div class="fan r" data-art="${i*3+32}"></div><div class="front" data-art="${i*3+30}"></div><div class="words"><b>${m[0]}</b><em>${m[1]}</em></div></div>`).join("")}</div></div>
+  </div>
+  <div class="shelf">${head("Quick picks", true)}${songsGrid(songs, 0, 0)}</div>
+  <div class="shelf">${head("Listen again")}${cards(again, 40, 203, 203)}</div>
+  <div class="shelf">${head("Forgotten favourites", true)}${cards(forgot, 50, 260, 260, i=>i?"grey":"")}</div>
+  <div class="shelf">${head("Albums for you")}${cards(albums, 60, 232, 232)}</div>
+  <div class="shelf">${head("Music videos for you")}${cards(videos, 70, 400, 225)}</div>`;
+} else {
+  html += `
+  <div class="shelf" style="margin-top:8px">${head("Chill hits", true)}${songsGrid(songs.slice(4).concat(songs.slice(0,4)), 80)}</div>
+  <div class="shelf">${head("Late-night lo-fi")}${cards(albums, 90, 232, 232)}</div>
+  <div class="shelf">${head("Slow mornings")}${cards(again, 100, 203, 203)}</div>`;
+}
+const page = document.getElementById("page"); page.innerHTML = html;
+playerBar({ art: 20, title: "Glass Harbour", artist: "Nova Ferreira", album: "Coastline" }); paint(document);
+</script>
+</body>
+</html>
