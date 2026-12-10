@@ -1593,12 +1593,12 @@ internal fun SearchStage(
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
     }
+    // Owner's bug round, 10 December 2026 (SE2): the field and the category pills stay put and only the results
+    // scroll, so the floating field above this page is never moved by the list.
     val latestHeaderScroll by rememberUpdatedState(onHeaderScrollPx)
-    LaunchedEffect(listState) {
-        snapshotFlow { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 2000f }
-            .distinctUntilChanged()
-            .collect { latestHeaderScroll(it) }
-    }
+    LaunchedEffect(Unit) { latestHeaderScroll(0f) }
+    // SE1: a category with nothing in these results says so and leaves the results as they are.
+    var missingKind by remember(query) { mutableStateOf<String?>(null) }
     val pageScrolled by remember(listState) {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
     }
@@ -1609,15 +1609,22 @@ internal fun SearchStage(
             dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))
             return
         }
-        if (!narrow && filter == "All" && label != "All" && ordered.top != null) {
+        missingKind = null
+        if (!narrow && filter == "All" && label != "All" && hasResults) {
             val target = searchShelfItemIndex(ordered.top != null, also.isNotEmpty(), ordered.songs.isNotEmpty(), blocks.map { it.label }, label)
             if (target != null) {
                 activeTag = label
+                // The head no longer sits in the list (SE2), so the list's items are one fewer than the helper counts.
+                val at = target - 1
                 scope.launch {
-                    if (motion.reduced) listState.scrollToItem(target) else listState.animateScrollToItem(target)
+                    if (motion.reduced) listState.scrollToItem(at) else listState.animateScrollToItem(at)
                 }
                 return
             }
+            // Owner's bug round, 10 December 2026 (SE1): an empty category used to narrow the page to nothing, and every
+            // pill after it narrowed too instead of bringing its shelf to the top.
+            missingKind = label
+            return
         }
         if (filter == "All" && label == "All") {
             activeTag = "All"
@@ -1630,13 +1637,8 @@ internal fun SearchStage(
         activeTag = label
     }
 
-    RiffLazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = LocalPageBottomClearance.current),
-    ) {
-        item(key = "search-header") {
-            Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxWidth().testTag("search_fixed_header")) {
                 PageTitleRow(
                     title = "Search",
                     account = state.account,
@@ -1663,12 +1665,17 @@ internal fun SearchStage(
                     onSelectKind = { pickFilter(it) },
                     onSelectLyrics = { dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics)) },
                 )
-                state.status?.let { message ->
+                (missingKind?.let { "No ${it.lowercase()} for \"$query\"" } ?: state.status)?.let { message ->
                     Spacer(Modifier.height(RiffRedesignShell.shelfHeadBottom))
-                    RiffText(message, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false)
+                    RiffText(message, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false,
+                        modifier = Modifier.testTag("search_notice"))
                 }
             }
-        }
+    RiffLazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        contentPadding = PaddingValues(bottom = LocalPageBottomClearance.current),
+    ) {
 
         when {
             filter == "All" && hasResults -> {
@@ -1777,6 +1784,7 @@ internal fun SearchStage(
             }
         }
     }
+}
 }
 
 @Composable

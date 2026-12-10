@@ -141,6 +141,24 @@ class SearchResultsTest {
         assertTrue(r.text("Levitating").isEmpty(), "the top card scrolled out of view")
     }
 
+    /** Owner's bug round, 10 December 2026: SE1 (an empty category says so and narrows nothing) and SE2 (the field
+     *  and the pills stay put while the results scroll). */
+    @Test fun anEmptyCategoryLeavesTheResultsAndTheHeaderStaysPut() = withResults { r ->
+        r.settle()
+        val pillsTop = r.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == "redesign_search_pills" }.boundsInRoot.top
+        val videos = r.text("Videos").first()
+        r.click(videos)
+        r.settle(24)
+        assertTrue(r.text("No videos for \"dua\"").isNotEmpty(), "the notice: ${r.scene.renderedText()}")
+        assertTrue(r.text("Levitating").isNotEmpty(), "the results stay")
+        r.click(r.text("Albums").first())
+        r.settle(24)
+        assertTrue(r.text("Future Nostalgia").isNotEmpty(), "Albums still comes to the top")
+        assertTrue(r.text("Sort: Relevance").isEmpty(), "the page was not narrowed to one kind: ${r.scene.renderedText()}")
+        val after = r.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == "redesign_search_pills" }.boundsInRoot.top
+        assertEquals(pillsTop, after, "the pills did not scroll")
+    }
+
     /** Redesign v2 (T3.3): song lines drop the kind prefix, Songs sit beside Best match, and Lyrics in downloads switches mode. */
     @Test fun songLinesDropTheKindAndLyricsInDownloadsSwitchesMode() = withResults { r ->
         r.settle()
