@@ -130,8 +130,8 @@ class ActorNonBlockingTest {
             "AudioWorkerMain.kt" to 3,
             // A 403 renews the stream URL inside a synchronous byte-source read (worker decoder or download thread, never the actor),
             // a song opened from disk asks for its first address the same way (startup plan Phase 3: the decoder's read or the
-            // whole-song fill thread), and the provider's command-line probe.
-            "DesktopProvider.kt" to 3,
+            // whole-song fill thread), and the provider's two command-line probes (audio, and video since 9 December 2026).
+            "DesktopProvider.kt" to 4,
             // Startup plan Phase 0: the timing probe's command-line entry point only.
             "DesktopStartupTimings.kt" to 1,
             // Shutdown joins in close(), bounded by a timeout.
@@ -140,6 +140,9 @@ class ActorNonBlockingTest {
             // Wi-Fi sync's Ktor WebSocket FrameLink send/close run on dedicated RiffSyncConnection worker threads,
             // and bindAll runs when starting the listener; never on the host actor.
             "SyncListener.kt" to 3,
+            // 10 December 2026: the off-screen first-visit warm-up renders on its own low-priority thread, confined to
+            // that thread's event loop; never on the host actor or the UI thread.
+            "ScreenWarmup.kt" to 1,
         )
         // Task 3.8 moved the harnesses to src/acceptance, so every file in main counts.
         val found = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
