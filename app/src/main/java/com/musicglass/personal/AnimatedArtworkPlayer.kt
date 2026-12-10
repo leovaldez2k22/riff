@@ -206,6 +206,7 @@ private fun AnimatedCoverSurface(
     onPermanentFailure: () -> Unit,
 ) {
     val context = LocalContext.current
+    val sideways = LocalCoverFadeSideways.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var resumed by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
@@ -326,6 +327,7 @@ private fun AnimatedCoverSurface(
         },
         update = { frame ->
             frame.applyCrop(videoWidth, videoHeight)
+            frame.sideways = sideways
             frame.updateFade(blend())
         },
         modifier = Modifier.fillMaxSize(),
@@ -395,6 +397,9 @@ internal class FadingVideoFrame(context: Context) : FrameLayout(context) {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
     private var lastFade = -1f
+    /** Dissolve towards the right edge (the player turned sideways) instead of the bottom. */
+    var sideways = false
+        set(value) { if (field != value) { field = value; lastWidth = -1 } }
     private var lastWidth = -1
     private var lastHeight = -1
     private var lastVideoWidth = 0
@@ -433,7 +438,7 @@ internal class FadingVideoFrame(context: Context) : FrameLayout(context) {
             return
         }
         val gradient = LinearGradient(
-            0f, 0f, 0f, height.toFloat(),
+            0f, 0f, if (sideways) width.toFloat() else 0f, if (sideways) 0f else height.toFloat(),
             heroDissolveColors(fade),
             HERO_FADE_STOPS,
             Shader.TileMode.CLAMP,

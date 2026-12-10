@@ -16,7 +16,7 @@ import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
-// Feature 4 (Riff+): the most-replayed lookup, apart from the seek bar that shows it (a screen file builds no HTTP client).
+// Feature 4 (both editions since 10 Dec 2026): the most-replayed lookup, apart from the seek bar that shows it (a screen file builds no HTTP client).
 private const val REPLAY_RESPONSE_LIMIT = 4_000_000L
 private const val REPLAY_MISS_RETRY_MS = 10 * 60_000L
 /** What is known for a song: its peak, or a miss that may be asked again after [REPLAY_MISS_RETRY_MS] (null peak). */

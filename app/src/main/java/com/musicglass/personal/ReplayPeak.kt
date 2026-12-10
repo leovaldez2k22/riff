@@ -34,7 +34,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * Feature 4 (Riff+; owner, 8 Nov 2026): where a song is replayed most, from the heatmap YouTube's web player gets
+ * Feature 4 (owner, 8 Nov 2026; in both editions since 10 Dec 2026): where a song is replayed most, from the heatmap YouTube's web player gets
  * with a video (YouTube Music's own answers carry none). Asked once per song, without cookies or account, only after
  * the current song has played [REPLAY_LOOKUP_AFTER_MS], so it never competes with the start of playback. The answer
  * puts a mark on the seek bar and a button that jumps there.

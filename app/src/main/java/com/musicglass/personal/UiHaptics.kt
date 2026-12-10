@@ -164,7 +164,7 @@ internal class SliderHapticTracker(private val mode: SliderHaptics) {
         val previous=last;last=value
         if(!dragging) {dragging=true;return HapticCue.Selection}
         return when(mode) {
-            // Owner, 10 November 2026: a tick where the drag passes the Most replayed mark (Riff+), nothing else.
+            // Owner, 10 November 2026: a tick where the drag passes the Most replayed mark, nothing else.
             SliderHaptics.Seek -> if(mark!=null && previous!=null && (previous-mark)*(value-mark)<=0f && previous!=value && previous!=mark) HapticCue.Mark else null
             SliderHaptics.Volume -> if(previous?.roundToInt()!=value.roundToInt()) if(value==range.start || value==range.endInclusive) HapticCue.Threshold else HapticCue.Selection else null
             SliderHaptics.Intensity -> previous?.let {markCrossed(it,value,range.start,.25f) {HapticCue.TickMedium}}

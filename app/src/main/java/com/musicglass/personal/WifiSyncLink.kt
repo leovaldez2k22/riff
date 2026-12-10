@@ -83,6 +83,9 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
         if (controllingLaptop && playback.state.wantsPlayback) playback.pause()
     }
 
+    /** Whether this phone is playing now; the Wi-Fi sync page picks its main action by it. */
+    val phonePlaying: Boolean get() = playback.state.playing
+
     fun clearProjectedLyrics() { projectedLyrics = false }
 
     fun openProjectedLyrics() {

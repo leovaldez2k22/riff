@@ -474,7 +474,7 @@ internal object RiffSelection {
     val action = 64.dp
 }
 
-/** Feature 4 (Riff+): the most-replayed mark on the seek bar. */
+/** Feature 4: the most-replayed mark on the seek bar. */
 internal object RiffReplayPeak {
     val mark = androidx.compose.ui.unit.DpSize(2.dp, 10.dp)
     val markCorner = 1.dp

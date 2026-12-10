@@ -27,9 +27,6 @@ internal interface EditionFeatures {
     @androidx.compose.runtime.Composable
     /** [playback] is null where no player is at hand (previews and tests); Riff+ then leaves out the key control. */
     fun EqualizerPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, playback: PlaybackGateway?)
-    /** Feature 4: the player's seek bar, with Riff+'s most-replayed mark and button around it; Riff shows the bar alone. */
-    @androidx.compose.runtime.Composable
-    fun ReplayPeakSeek(playback: PlaybackGateway, mediaId: String, durationMs: Long, slider: @androidx.compose.runtime.Composable () -> Unit)
     /**
      * Feature 15: Riff+'s "Export as M4A" host owned above the Downloads list so scrolling a row off screen never
      * disposes an in-flight export (AND-UI-PLAYER-4-01). Riff offers nothing: null.
@@ -99,10 +96,6 @@ internal interface EditionFeatures {
     @androidx.compose.runtime.Composable
     fun RingtoneEditor(track: ProviderTrack, scopeKey: String, durationMs: Long, onDismiss: () -> Unit, onNotice: (String) -> Unit) =
         RingtoneDialog(track, scopeKey, durationMs, onDismiss, onNotice)
-    /** Riff+ exposes the in-app CameraX QR scanner for One-Tap Wi-Fi Sync; Riff keeps zero camera permission. */
-    val hasQrScanner: Boolean get() = false
-    @androidx.compose.runtime.Composable
-    fun QrScannerView(modifier: androidx.compose.ui.Modifier, onCode: (String) -> Unit) = Unit
     /** Phase 5 (Riff+): starts a "Sounds like this" queue from analysed songs on the phone; no-op in Riff. */
     fun playSimilarSongs(context: Context, track: ProviderTrack, playback: PlaybackGateway, onNotice: (String) -> Unit) = Unit
     /** Phase 4 (Riff+): [doc] (plain lyrics) with times worked out on the phone, or null; Riff times none. */
