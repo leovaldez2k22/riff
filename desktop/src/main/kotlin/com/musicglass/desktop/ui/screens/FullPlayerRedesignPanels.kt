@@ -624,7 +624,11 @@ internal fun FullPlayerRedesignLyricsPanel(
                                                     active = isActive,
                                                     position = activeSweepClock,
                                                     motion = motion,
-                                                    style = if (isActive) nowStyle else lineStyle,
+                                                    // Owner's bug round, 10 December 2026 (FP1): swapping to a
+                                                    // bigger style re-wrapped the line and made the list jump; every
+                                                    // line keeps one size and the sung one grows smoothly, as on the phone.
+                                                    style = lineStyle,
+                                                    grow = RiffLyricsPage.activeGrow,
                                                     inactiveAlpha = lineAlpha,
                                                 )
                                             } else {
