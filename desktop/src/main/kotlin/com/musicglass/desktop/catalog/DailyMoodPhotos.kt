@@ -19,7 +19,8 @@ internal data class MoodPhoto(val mood:String,val id:String,val day:String,val f
 internal class DailyMoodPhotos(private val directory:File,private val today:()->String={photoDay()},private val nowMillis:()->Long=System::currentTimeMillis,private val fetch:((URI,Boolean)->ByteArray)?=null,private val beforeMetadataCommit:()->Unit={}) {
     private val gate=Mutex()
     private val attempted=mutableMapOf<String,Long>()
-    private val http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(12)).followRedirects(HttpClient.Redirect.NEVER).build()
+    // Owner, 10 December 2026 (start-up lag): built by the first fetch, not while Home is first composed (TLS set-up took ~1 s on the UI thread).
+    private val http by lazy{HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(12)).followRedirects(HttpClient.Redirect.NEVER).build()}
     private fun key(mood:String)=com.musicglass.data.SqliteLibraryRepository.digest(mood)
     private fun allowedImage(uri:URI)=uri.scheme=="https"&&uri.userInfo==null&&(uri.port==-1||uri.port==443)&&
         (uri.host.orEmpty().endsWith(".staticflickr.com")||uri.host in setOf("upload.wikimedia.org","thumb.wikimedia.org","images.unsplash.com"))
