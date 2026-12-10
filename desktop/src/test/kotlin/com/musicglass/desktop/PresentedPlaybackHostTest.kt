@@ -96,6 +96,19 @@ class PresentedPlaybackHostTest {
             rig.await("previous before incoming"){rig.bridge.clockAnchor.value?.currentEntryId=="q0"&&rig.host.clock.value.positionMs==0L}
             assertEquals("q0",rig.host.snapshot.currentEntryId)}
     }
+    /** Owner, 10 December 2026: Previous goes back a song before 10 s in, and restarts the song from 10 s on. */
+    @Test fun previousGoesBackBeforeTenSecondsAndRestartsTheSongFromTen() {
+        withRig{rig->rig.incoming();rig.host.dispatch(DesktopCommand.SeekTo(9_000));rig.idle()
+            rig.await("at 9 s"){rig.bridge.clockAnchor.value?.currentEntryId=="q1"&&rig.host.clock.value.positionMs>=9_000}
+            rig.host.dispatch(DesktopCommand.PreviousTrack);rig.idle()
+            rig.await("back a song"){rig.bridge.clockAnchor.value?.currentEntryId=="q0"}
+            assertEquals("q0",rig.host.snapshot.currentEntryId)}
+        withRig{rig->rig.incoming();rig.host.dispatch(DesktopCommand.SeekTo(PREVIOUS_RESTARTS_FROM_MS));rig.idle()
+            rig.await("at 10 s"){rig.bridge.clockAnchor.value?.currentEntryId=="q1"&&rig.host.clock.value.positionMs>=PREVIOUS_RESTARTS_FROM_MS}
+            rig.host.dispatch(DesktopCommand.PreviousTrack);rig.idle()
+            rig.await("the same song from the start"){rig.bridge.clockAnchor.value?.currentEntryId=="q1"&&rig.host.clock.value.positionMs<PREVIOUS_RESTARTS_FROM_MS}
+            assertEquals("q1",rig.host.snapshot.currentEntryId)}
+    }
     @Test fun seekingAndChangingSpeedTargetIncomingWithoutReturningToTheOutgoingSong() {
         withRig{rig->rig.incoming();rig.host.dispatch(DesktopCommand.SeekTo(30000));rig.idle()
             rig.await("seek on incoming"){rig.bridge.clockAnchor.value?.currentEntryId=="q1"&&rig.host.clock.value.positionMs>=30000}
