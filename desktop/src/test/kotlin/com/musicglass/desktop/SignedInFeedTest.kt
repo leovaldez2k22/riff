@@ -30,15 +30,18 @@ class SignedInFeedTest {
         fun podcastTitle()=(host.snapshot.podcastFeed as? PageState.Ready)?.items?.firstOrNull()?.title
         override fun close(){host.close()}
     }
-    @Test fun signInAndOutUseSeparateCachesAndReturnToCachedAnonymousShelves():Unit=runBlocking {
+    @Test fun signInAndOutUseSeparateCachesAndRefreshTheAnonymousShelves():Unit=runBlocking {
         val calls=ConcurrentHashMap<String,AtomicInteger>()
         Fixture{owner,request->calls.computeIfAbsent("$owner:${request.id}"){AtomicInteger()}.incrementAndGet();parseDesktopCatalogPage(Json.parseToJsonElement(payload("$owner:${request.id}")))}.use{f->
             f.host.dispatch(DesktopCommand.LoadHome());f.host.dispatch(DesktopCommand.LoadPublicFeed(true));waitFor{f.homeTitle()=="guest:FEmusic_home"&&f.podcastTitle()=="guest:public-podcasts"}
             f.signIn("account-A");val owner=musicScopeFor("account-A");waitFor{f.homeTitle()=="$owner:FEmusic_home"&&f.podcastTitle()=="$owner:public-podcasts"}
             assertEquals(owner,f.host.snapshot.homeFeedScope);assertEquals(1,calls["guest:FEmusic_home"]!!.get());assertEquals(1,calls["guest:public-podcasts"]!!.get())
-            f.runtime.signOut(f.host.accounts.token.value).join();waitFor{f.homeTitle()=="guest:FEmusic_home"&&f.podcastTitle()=="guest:public-podcasts"}
-            assertTrue((f.host.snapshot.homeFeed as PageState.Ready).cached);assertTrue((f.host.snapshot.podcastFeed as PageState.Ready).cached)
-            assertEquals(1,calls["guest:FEmusic_home"]!!.get());assertEquals(1,calls["guest:public-podcasts"]!!.get());assertFalse(f.host.snapshot.toString().contains("invented-token"))
+            // Owner bug HO1, 10 December 2026: an account change (also each start, once the saved session is accepted) showed
+            // the saved copy and never refreshed, so Home said "Showing cached Home" for good. The saved copy still shows at
+            // once; a fresh one then replaces it.
+            f.runtime.signOut(f.host.accounts.token.value).join()
+            waitFor{f.homeTitle()=="guest:FEmusic_home"&&f.podcastTitle()=="guest:public-podcasts"&&(f.host.snapshot.homeFeed as PageState.Ready).cached.not()&&(f.host.snapshot.podcastFeed as PageState.Ready).cached.not()}
+            assertEquals(2,calls["guest:FEmusic_home"]!!.get());assertEquals(2,calls["guest:public-podcasts"]!!.get());assertFalse(f.host.snapshot.toString().contains("invented-token"))
         }
     }
     /** Android podcastSections(genre), audited 23 November 2026: each chip is its own feed, and an account change keeps it. */
@@ -74,7 +77,9 @@ class SignedInFeedTest {
                 parseDesktopCatalogPage(Json.parseToJsonElement(payload("$owner:${request.id}")))}.use{f->
                 f.host.dispatch(DesktopCommand.LoadHome());f.host.dispatch(DesktopCommand.LoadPublicFeed(true));waitFor{f.homeTitle()!=null&&f.podcastTitle()!=null};val before=guestCalls.get()
                 f.signIn("account-expired");waitFor{f.host.snapshot.accountState is AccountState.Expired&&f.homeTitle()=="guest:FEmusic_home"&&f.podcastTitle()=="guest:public-podcasts"}
-                assertEquals(musicScopeFor("account-expired"),f.host.accounts.token.value.scope);assertNull(f.runtime.sessions.lease());assertFalse(f.host.snapshot.sessionBannerDismissed);assertEquals(before,guestCalls.get())
+                assertEquals(musicScopeFor("account-expired"),f.host.accounts.token.value.scope);assertNull(f.runtime.sessions.lease());assertFalse(f.host.snapshot.sessionBannerDismissed)
+                // HO1 (10 December 2026): the anonymous Home and Podcasts each refresh once after the saved copy, no more.
+                waitFor{guestCalls.get()>=before+2};delay(300);assertEquals(before+2,guestCalls.get())
             }
         }
     }

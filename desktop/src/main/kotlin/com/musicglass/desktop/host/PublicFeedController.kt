@@ -10,8 +10,8 @@ internal class PublicFeedController(private val host:HostContext) {
     private var podcastsRequested=false
     /** The genre chip last loaded; an account change reloads it, not the first chip. */
     private var podcastGenre="For you"
-    fun accountChanged()=with(host){jobs.remove(true)?.cancel();tickets[true]=(tickets[true]?:0)+1;mutableState.value=snapshot.copy(podcastFeed=PageState.Empty,podcastFeedScope=Scopes.GUEST);if(podcastsRequested)load(DesktopCommand.LoadPublicFeed(true,podcastGenre),true)}
-    fun load(command:DesktopCommand.LoadPublicFeed,preferCache:Boolean=false)=with(host) {
+    fun accountChanged()=with(host){jobs.remove(true)?.cancel();tickets[true]=(tickets[true]?:0)+1;mutableState.value=snapshot.copy(podcastFeed=PageState.Empty,podcastFeedScope=Scopes.GUEST);if(podcastsRequested)load(DesktopCommand.LoadPublicFeed(true,podcastGenre))}
+    fun load(command:DesktopCommand.LoadPublicFeed)=with(host) {
         // A podcast request names one of the phone's chips; anything else (the command's default) is "For you".
         val genre=command.category.takeIf{command.podcasts&&it in podcastChips}?:"For you"
         if(command.podcasts){podcastsRequested=true;podcastGenre=genre}
@@ -28,7 +28,6 @@ internal class PublicFeedController(private val host:HostContext) {
             fun saved():List<ProviderHomeSection>?=memory.get(key)?:runCatching{cache?.get(key.scope,key.request,null)?.payload?.let{decodePublicFeed(Json.parseToJsonElement(it))}}.getOrNull()
             val cachedSections=saved()
             try {
-                if(preferCache){cachedSections?.let{publish(if(it.isEmpty())PageState.Empty else PageState.Ready(it,cached=true));return@launch}}
                 // Lag audit Fix 4: show the saved copy at once and refresh in the background.
                 if(!cachedSections.isNullOrEmpty()&&current())publish(PageState.Ready(cachedSections,cached=true))
                 if(!current())return@launch

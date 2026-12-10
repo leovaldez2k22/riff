@@ -26,7 +26,7 @@ internal class HomeFeedController(private val host:HostContext) {
             enqueue{if(snapshot.running&&snapshot.currentRoute!=WorkspaceRoute.Home)shown()}
         }}
     }
-    fun accountChanged()=with(host){job?.cancel();generation++;mutableState.value=snapshot.copy(homeFeed=PageState.Empty,homeMood=null,homeMoods=emptyList());if(requested)load(null,true)}
+    fun accountChanged()=with(host){job?.cancel();generation++;mutableState.value=snapshot.copy(homeFeed=PageState.Empty,homeMood=null,homeMoods=emptyList());if(requested)load(null)}
     /**
      * Owner, 22 November 2026: when speed dial has taken Quick picks' songs, the shelf is topped up from the radio of
      * its first song (read-only, the same request the queue's radio uses). One request per seed; a failure leaves the
@@ -57,7 +57,7 @@ internal class HomeFeedController(private val host:HostContext) {
             parseDesktopCatalogPage(Json.parseToJsonElement(row.payload))
         }}.getOrNull()
     }
-    fun load(cursor:String?,preferCache:Boolean=false)=with(host) {
+    fun load(cursor:String?)=with(host) {
         requested=true
         if(cursor==null){loadedWindow=feedWindow(clock());watchWindow()}
         require((cursor?.length?:0)<=32768)
@@ -83,7 +83,6 @@ internal class HomeFeedController(private val host:HostContext) {
             }}.getOrNull()
             val cachedPage=if(cursor==null)saved() else null
             try {
-                if(preferCache){cachedPage?.let{publish(it,true);return@launch}}
                 // Lag audit Fix 4: show the saved Home copy immediately and refresh in the background.
                 if(cachedPage!=null&&current())publish(cachedPage,true)
                 if(!current())return@launch
