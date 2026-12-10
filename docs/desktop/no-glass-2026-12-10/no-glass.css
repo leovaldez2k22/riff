@@ -1,0 +1,31 @@
+/* No glass (owner, 10 Dec 2026): solid layered surfaces with a faint tint from the playing cover.
+   Nothing reads the page behind it, so nothing is re-blurred while the page moves. Loaded after the locked mockup's own styles. */
+:root {
+  --tint: 214,150,40;                 /* taken from the playing cover (Glass Harbour, amber) */
+  --surface-1: color-mix(in srgb, rgb(var(--tint)) 6%, #15161B);   /* rail, Search button, player bar */
+  --surface-2: color-mix(in srgb, rgb(var(--tint)) 7%, #202128);   /* menus, sheets */
+  --edge-line: inset 0 0 0 1px rgba(255,255,255,.07), inset 0 1px 0 rgba(255,255,255,.07);
+  --lift: 0 10px 28px rgba(0,0,0,.45);
+}
+body .glass, body .pbar {
+  background: var(--surface-1) !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: var(--edge-line), var(--lift) !important;
+}
+body .menu, body .sheet {
+  background: var(--surface-2) !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: var(--edge-line), 0 18px 44px rgba(0,0,0,.55) !important;
+}
+/* Over the player's picture the small round buttons are a plain dark disc: no blur needed there either. */
+body .corner.glass, body .strip.glass, body .where.glass {
+  background: rgba(10,10,12,.42) !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08) !important;
+}
+body .tab.on { background: rgba(255,255,255,.09); box-shadow: none; }
+/* Home's glow follows the playing cover instead of fixed purple and blue. */
+body #ground::before {
+  background: radial-gradient(circle 420px at 8% 8%, rgba(var(--tint),.30), transparent),
+    radial-gradient(circle 420px at 92% 3%, rgba(var(--tint),.16), transparent),
+    linear-gradient(to bottom, rgba(var(--tint),.20) 0%, rgba(var(--tint),.07) 22%, transparent 55%) !important;
+}
