@@ -14,7 +14,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -125,9 +124,9 @@ fun main(rawArgs: Array<String>) {
                         !(initialSettings?.reducedMotion ?: false),
                 )
             }
+            // Owner, 11 December 2026: on a cold launch the shell composes once the startup wave has played
+            // (DesktopStartupOverlay), beneath the finished logo; shellLaidOut is its first layout.
             var shellReady by remember { mutableStateOf(!showStartupOverlay) }
-            // T1.1: the shell composes beneath the opaque overlay from the first frame, so this is the real layout
-            // signal rather than a composition gate.
             var shellLaidOut by remember { mutableStateOf(false) }
             // BOOT-07: the cold-start end marker is printed once, after the overlay has finished and the shell is laid out.
             var startupOverlayFinished by remember { mutableStateOf(!showStartupOverlay) }
@@ -275,6 +274,9 @@ fun main(rawArgs: Array<String>) {
                     val images = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         AppIcon.windowImages(iconDesign, iconPreset)
                     }
+                    // Owner, 11 December 2026: Windows scales each of these on the UI thread (0.1-0.2 s), so the larger
+                    // set waits until the startup animation is over.
+                    snapshotFlow { startupOverlayFinished }.first { it }
                     window.iconImages = images
                 }
                 // BOOT-04: the tray (a JAXP parse, a 32 px raster and TrayIcon) and the global shortcuts are set up
@@ -538,14 +540,10 @@ fun main(rawArgs: Array<String>) {
                     val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
                     CompositionLocalProvider(LocalSurfaceTint provides rememberSurfaceTint(hostSnapshot.currentTrack.dominantColor)) {
                     Box(Modifier.fillMaxSize().background(RiffStartup.backdrop)) {
-                    // T1.1: the shell composes from the first frame, beneath the opaque startup overlay. The overlay
-                    // hides it and blocks input, so the wave no longer waits for a shell that starts composing at 740 ms.
-                    // Owner, 10 December 2026 (start-up lag): the first frame drew the whole shell beneath the opaque
-                    // overlay, so the window stayed blank while the GPU set up everything the shell draws. The shell is
-                    // composed and laid out at once as before, but drawn from the frame after the overlay's first one.
-                    var shellDrawn by remember { mutableStateOf(!showStartupOverlay) }
-                    LaunchedEffect(Unit) { if (!shellDrawn) { withFrameNanos { }; withFrameNanos { }; shellDrawn = true } }
-                    Box(Modifier.fillMaxSize().drawWithContent { if (shellDrawn) drawContent() }) {
+                    // Owner, 11 December 2026 (start-up wave and time): on a cold launch the startup overlay is first the
+                    // window's only content, so the window shows sooner and the wave plays on an idle UI thread; the shell
+                    // composes beneath the finished logo (shellReady) and is drawn before the dissolve.
+                    if (shellReady) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
                         rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
                             rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality),
@@ -630,6 +628,9 @@ fun main(rawArgs: Array<String>) {
                         waitForShell = !shellReady,
                         shellLaidOut = shellLaidOut,
                         onPrepareShell = { shellReady = true },
+                        // Home counts as ready once it shows a feed (the saved copy included) or has given up loading one.
+                        shellSettled = hostSnapshot.currentRoute != WorkspaceRoute.Home ||
+                            (hostSnapshot.homeFeed !is com.musicglass.data.PageState.Loading && hostSnapshot.homeFeed != com.musicglass.data.PageState.Empty),
                         onFinished = {
                             shellReady = true
                             startupOverlayFinished = true

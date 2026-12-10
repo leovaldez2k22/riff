@@ -32,7 +32,21 @@ private const val WAVE_ARRIVAL_REVEAL = 740f / 1150f
 private const val STARTUP_MAX_FRAME_STEP_NANOS = 25_000_000L
 private const val STARTUP_SMOOTH_GAP_NANOS = 25_000_000L
 private const val STARTUP_SMOOTH_FRAMES = 4
-private const val STARTUP_SETTLE_LIMIT_NANOS = 3_000_000_000L
+private const val STARTUP_SETTLE_LIMIT_NANOS = 1_000_000_000L
+/** How long the finished logo waits for the shell beneath it to be laid out before it dissolves anyway. */
+private const val STARTUP_READY_LIMIT_NANOS = 4_000_000_000L
+/**
+ * Owner, 11 December 2026 ("as fast as possible"): how much longer it waits for Home's content once the shell is laid
+ * out. Home's feed comes after the saved account is checked over the network, often seconds later; a Home still loading
+ * is revealed with its loading page and fills in when the feed arrives.
+ */
+private const val STARTUP_CONTENT_LIMIT_NANOS = 1_000_000_000L
+/**
+ * The wave's later frames, drawn all but invisibly (1/255) while its first frame holds: the GPU prepares each new shape
+ * the first time it is drawn, which stalled the wave for up to 0.44 s just as the glows and ribbons appeared.
+ */
+private val STARTUP_WARM_PROGRESS = floatArrayOf(.25f, .5f, .75f, 1f)
+private const val STARTUP_WARM_ALPHA = 1f / 255f
 
 /** Keep the wave visible across delayed paints while preserving its timing at ordinary refresh rates. */
 internal suspend fun animateDesktopStartupPhase(durationMs: Int, onProgress: (Float) -> Unit) {
@@ -47,10 +61,16 @@ internal suspend fun animateDesktopStartupPhase(durationMs: Int, onProgress: (Fl
     }
 }
 
+/** Returns on the first frame where [ready] holds, or after [limitNanos] of frames at most. */
+internal suspend fun awaitStartupReady(limitNanos: Long = STARTUP_READY_LIMIT_NANOS, ready: () -> Boolean) {
+    val began = withFrameNanos { it }
+    var frame = began
+    while (!ready() && frame - began < limitNanos) frame = withFrameNanos { it }
+}
+
 /**
  * ST1: returns once [ready] holds and [STARTUP_SMOOTH_FRAMES] frames in a row have come within
- * [STARTUP_SMOOTH_GAP_NANOS], or after [STARTUP_SETTLE_LIMIT_NANOS] at most, so a slow machine, or a shell that is slow
- * to lay out, still sees the wave.
+ * [STARTUP_SMOOTH_GAP_NANOS], or after [STARTUP_SETTLE_LIMIT_NANOS] at most, so a slow machine still sees the wave.
  */
 internal suspend fun awaitSmoothStartupFrames(ready: () -> Boolean) {
     val began = withFrameNanos { it }
@@ -219,9 +239,12 @@ private fun desktopStartupEaseOutCubic(progress: Float): Float {
  * Riff's signature traveling-wave startup overlay for Desktop, adapting its ambient glows, tile choreography,
  * and wave ribbons to the user's chosen icon design and accent colour.
  *
- * T1.1: on a cold launch the workspace composes beneath this opaque overlay from the first frame, so [onPrepareShell]
- * only records that the shell is ready; the dissolve begins as soon as [shellLaidOut] is true. A shell that is not on
- * screen yet gets one frame to paint before the handoff.
+ * Owner, 11 December 2026 (start-up wave and time): the window used to compose and draw the whole workspace beneath
+ * this opaque overlay before and while the wave played, so the window appeared late and the wave stopped and started.
+ * On a cold launch ([waitForShell]) the overlay is now the window's only content: its wave plays on an idle UI thread
+ * as soon as frames run smoothly. Then [onPrepareShell] lets the workspace compose beneath the finished logo, which
+ * holds still until the shell is laid out ([shellLaidOut]), up to a second more for its Home content ([shellSettled]),
+ * and until it has been drawn once; the dissolve follows.
  */
 @Composable
 internal fun DesktopStartupOverlay(
@@ -232,6 +255,7 @@ internal fun DesktopStartupOverlay(
     waitForShell: Boolean = false,
     shellLaidOut: Boolean = true,
     onPrepareShell: () -> Unit = {},
+    shellSettled: Boolean = true,
 ) {
     if (!visible) return
     val reveal = remember { mutableFloatStateOf(0f) }
@@ -239,21 +263,28 @@ internal fun DesktopStartupOverlay(
     val latestOnPrepareShell by rememberUpdatedState(onPrepareShell)
     val latestWaitForShell by rememberUpdatedState(waitForShell)
     val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
+    val latestShellSettled = rememberUpdatedState(shellSettled)
+    val warming = remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val needsShell = latestWaitForShell
-        // Owner's bug round, 10 December 2026 (ST1): the workspace composes beneath this overlay, and its first frames
-        // stalled for 2.6 s, then 0.6 s and several 0.1-0.2 s, so the 0.74 s wave played over 4.7 s in jerks. On a
-        // cold launch the wave now waits, on its first frame, until the shell is laid out and frames run smoothly.
-        if (needsShell) awaitSmoothStartupFrames { latestShellLaidOut.value }
+        // ST1 (owner's bug round, 10 December 2026): the window's first frames stall while it is shown, so the wave
+        // holds its first frame until a few frames in a row run smoothly, meanwhile preparing its later shapes.
+        if (needsShell) {
+            // The first frame stays the plain backdrop (c00f2f8b: the window shows sooner); preparing starts after it.
+            withFrameNanos { }
+            warming.value = true
+            awaitSmoothStartupFrames { true }
+            warming.value = false
+        }
         animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS) { progress ->
             reveal.floatValue = progress * WAVE_ARRIVAL_REVEAL
         }
         if (needsShell) {
-            // T1.1: with the workspace already composed and painted beneath this overlay, the frame that used to let
-            // a just-created shell paint is only needed when its first layout has not happened yet.
-            if (!latestShellLaidOut.value) withFrameNanos { }
             latestOnPrepareShell()
-            snapshotFlow { latestShellLaidOut.value }.first { it }
+            awaitStartupReady { latestShellLaidOut.value }
+            awaitStartupReady(STARTUP_CONTENT_LIMIT_NANOS) { latestShellSettled.value }
+            // The shell's first frames set up everything it draws; they pass beneath the still logo, not the dissolve.
+            awaitSmoothStartupFrames { latestShellLaidOut.value }
         }
         // This is the original visible fade. Start it immediately after the handoff.
         animateDesktopStartupPhase(DESKTOP_DISSOLVE_MS) { progress ->
@@ -286,9 +317,7 @@ internal fun DesktopStartupOverlay(
                 val clipTilePath = Path()
                 val tempShapePath = Path()
                 val ribbonPaths = List(desktopStartupRibbons.size) { Path() }
-                onDrawBehind {
-                    val t = reveal.floatValue
-                    drawRect(RiffStartup.backdrop)
+                fun DrawScope.drawWave(t: Float) {
                     val glowAlpha = sin(t * PI).toFloat().coerceAtLeast(0f)
                     if (glowAlpha > 0f) {
                         val bloom = .36f + 1.6f * t
@@ -307,6 +336,16 @@ internal fun DesktopStartupOverlay(
                     drawDesktopStartupMark(look,
                         (t / WAVE_ARRIVAL_REVEAL).coerceIn(0f, 1f),
                         markSizePx, clipTilePath, tempShapePath, ribbonPaths)
+                }
+                val warmPaint = Paint().apply { alpha = STARTUP_WARM_ALPHA }
+                onDrawBehind {
+                    drawRect(RiffStartup.backdrop)
+                    if (warming.value) {
+                        drawContext.canvas.saveLayer(Rect(Offset.Zero, size), warmPaint)
+                        STARTUP_WARM_PROGRESS.forEach { drawWave(it * WAVE_ARRIVAL_REVEAL) }
+                        drawContext.canvas.restore()
+                    }
+                    drawWave(reveal.floatValue)
                 }
             }
     )

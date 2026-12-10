@@ -265,22 +265,33 @@ class ScreenAcceptanceRound2Test {
             }
         }
         try {
-            // ST1 (10 December 2026): the wave holds its first frame until the shell is laid out and frames are smooth.
+            // Owner, 11 December 2026: the wave plays first, with the window to itself; the shell composes beneath the
+            // finished logo, which holds until the shell is laid out, and then dissolves.
+            renderFrames(STARTUP_TEST_HOLD_FRAMES + 30)
+            assertFalse(shellReady.value, "The workspace waits while the wave plays")
+            renderFrames(30)
+            assertTrue(shellReady.value, "The workspace composes once the wave has played")
             renderFrames(60)
-            assertFalse(shellReady.value, "The wave must hold while the workspace is not laid out")
-            assertFalse(finished, "The overlay must wait for the workspace layout")
-
-            shellLaidOut.value = true
-            renderFrames(STARTUP_TEST_HOLD_FRAMES + 40)
-            assertFalse(shellReady.value, "The workspace handoff waits for the wave's last moving frames")
-            renderFrames(10)
-            assertTrue(shellReady.value, "The handoff follows the settled wave")
+            assertFalse(finished, "The logo holds until the workspace is laid out")
             scene.render(frame++ * 16_000_000L).use { image ->
                 org.jetbrains.skia.Bitmap.makeFromImage(image).use { bitmap ->
-                    assertTrue(bitmap.getColor(10, 10) ushr 24 in 1..254, "The overlay starts fading as soon as layout is ready")
+                    assertEquals(255, bitmap.getColor(10, 10) ushr 24, "The finished logo stays opaque while it holds")
                 }
             }
-            renderFrames(15)
+            shellLaidOut.value = true
+            var fading = false
+            repeat(20) {
+                if (!fading) {
+                    renderFrames(1)
+                    scene.render(frame++ * 16_000_000L).use { image ->
+                        org.jetbrains.skia.Bitmap.makeFromImage(image).use { bitmap ->
+                            fading = bitmap.getColor(10, 10) ushr 24 in 1..254
+                        }
+                    }
+                }
+            }
+            assertTrue(fading, "The overlay fades once the workspace is laid out")
+            renderFrames(25)
             assertTrue(finished, "Phase 2 must dissolve and finish after shell lays out")
         } finally {
             scene.close()

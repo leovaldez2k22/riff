@@ -64,7 +64,7 @@ class DesktopStartupAndArtworkTest {
                     assertTrue((bitmap.getColor(380, 300) and 0xff0000) > (ink and 0xff0000), "ambient light reaches the sides")
                 }
             }
-            // The wave's last frame: with the shell laid out, the dissolve starts right after it.
+            // The wave's last frame: the finished logo then holds while the shell is prepared beneath it.
             for (frame in 27 + hold..45 + hold) render(frame)
             scene.render((46 + hold) * 16_000_000L).use { image ->
                 Bitmap.makeFromImage(image).use { bitmap ->
