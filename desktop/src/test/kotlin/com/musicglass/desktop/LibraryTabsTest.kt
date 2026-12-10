@@ -229,6 +229,48 @@ class LibraryTabsTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
+    // Owner, 11 December 2026: albums, artists and songs that were not from the account filled the Library; they were
+    // the files of a folder added on this PC. With an account they stay behind On this PC, as on the phone.
+    @Test fun withAnAccountThisPcsFilesStayOutOfTheLibraryKinds() = withOffscreenUi { ui ->
+        val owner = "account_" + "b".repeat(64)
+        val accountView = AccountLibraryView(
+            owner = owner,
+            pages = mapOf(
+                AccountLibraryKind.Albums to PageState.Ready(listOf(
+                    ProviderHomeCard("Blue Hour", "Indie Band", artworkUrl = null, browseId = "MPREb_album1", kind = CatalogKind.Album),
+                )),
+                AccountLibraryKind.Artists to PageState.Ready(listOf(
+                    ProviderHomeCard("Nora Vale", "Artist", artworkUrl = null, browseId = "UC_artist1", kind = CatalogKind.Artist),
+                )),
+                AccountLibraryKind.Favorites to PageState.Ready(listOf(
+                    ProviderHomeCard("Liked One", "Some Artist", artworkUrl = null, videoId = "abcdefghijk", kind = CatalogKind.Song),
+                )),
+            ),
+            connected = true,
+        )
+        val local = FixtureTracks.cinnamonGirl
+        val screenState = LibraryScreenState(catalog, emptyList(), null, table, null, accountView, accountAvailable = true, initialViewList = true)
+        val scene = ImageComposeScene(1280, 900, Density(1f), ui) {
+            RiffTheme(true) { LibraryStage(screenState, {}, {}, modifier = Modifier.fillMaxSize()) }
+        }
+        val r = Rig(scene, mutableStateOf(screenState))
+        try {
+            r.settle()
+            assertTrue(r.textNode("Blue Hour") != null, "account album on All: ${r.text()}")
+            assertTrue(r.textNode(local.title) == null, "a file of this PC is not on All: ${r.text()}")
+            r.clickChip("Albums")
+            assertNotNull(r.tagged("library_list_row:Blue Hour"), "account album row: ${r.text()}")
+            assertTrue(r.tagged("library_list_row:${local.album}") == null, "no album of this PC's files: ${r.text()}")
+            r.clickChip("Artists")
+            assertNotNull(r.tagged("library_list_row:Nora Vale"), "account artist row: ${r.text()}")
+            assertTrue(r.tagged("library_list_row:${local.artist}") == null, "no artist of this PC's files: ${r.text()}")
+            r.clickChip("Songs")
+            assertNotNull(r.tagged("library_list_row:Liked One"), "the account's songs: ${r.text()}")
+            assertTrue(r.tagged("library_list_row:${local.title}") == null, "no song of this PC's files: ${r.text()}")
+        } finally { scene.close() }
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
     @Test fun theNewPlaylistPopOutOpensBlendImportAndCreate() = withOffscreenUi { ui ->
         val sent = mutableListOf<DesktopCommand>()
         val scene = ImageComposeScene(1280, 800, Density(1f), ui) {
