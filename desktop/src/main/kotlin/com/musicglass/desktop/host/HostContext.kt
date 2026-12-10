@@ -497,6 +497,10 @@ internal class HostContext(
             // permanently uninitialised, refusing every command for the life of the process. Open the shell anyway and
             // say what failed; the next launch retries with the notice already on screen.
             try {
+            // Owner, 11 December 2026 (start-up time): the saved account's check (a network request) used to start only
+            // once everything below had run, about 7 s after launch, and Home waited for it. It starts first now and runs
+            // alongside; what it changes still reaches this actor after this block, as before.
+            authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
             repository = DesktopSessionRepository(directory)
             val saved=repository?.load()
             saved?.let { restore(it) }
@@ -724,7 +728,6 @@ internal class HostContext(
                     saveOwnerQueue(owner)
                 }
             }}
-            authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false,notInterestedEntries=notInterested.entries())
             } catch (t: Throwable) {
                 // DESK-HOST-01: keep the shell usable and say what stopped start-up. Nothing here is re-run, so a
