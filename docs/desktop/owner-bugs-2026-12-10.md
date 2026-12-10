@@ -6,7 +6,7 @@ Order (owner): the glass change first, then re-measure the lag, then the rest.
 
 | ID | Area | Finding | Sev | Status |
 |---|---|---|---|---|
-| ST1 | Startup | The launch/opening animation is extremely laggy. | S3 | open |
+| ST1 | Startup | The launch/opening animation is extremely laggy. | S3 | improved 42fe4f28: the 0.74 s wave played over 4.7 s because the workspace's first frames stalled beneath it (2.6 s, 0.6 s, …). It now holds its first frame until the shell is laid out and frames are smooth (3 s at most), and the tray waits until it ends. Worst wave frame 226 ms (was 2,611). Left: class loading and GPU flushes still cost 0.1–0.2 s hitches; skipping the shell's drawing under the wave was tried and dropped (its first redraw then stalled the fade for 1.5 s). Covers already decode off the UI thread |
 | AO1 | Audio output | Songs do not play over Bluetooth. | S1 | not a Riff bug: the dev build was muted in Windows' own volume mixer (owner, 10 Dec). Checked 10 Dec at 15 % Riff volume: steady signal on the Noise headphones, none on the speakers, also after a skip |
 | AO2 | Audio output | After switching to Bluetooth, the UI still shows the Windows default device as selected. | S2 | fixed d4c609be (pickers mark the endpoint Riff plays on); not checked on the laptop |
 | FP1 | Full player | Lyrics: lines jump abruptly; the active line snaps larger instead of scaling up gradually as on the phone. | S3 | fixed 9b397612 (one style, the sung line grows by scale) |
