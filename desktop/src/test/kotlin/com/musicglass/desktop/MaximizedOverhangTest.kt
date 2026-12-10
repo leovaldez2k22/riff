@@ -16,6 +16,13 @@ class MaximizedOverhangTest {
         assertEquals(7.dp, padding.calculateBottomPadding())
     }
 
+    /** Owner's bug round, 10 December 2026 (MI1): full screen fills the monitor's bounds, taskbar strip included. */
+    @Test fun fullScreenFillsTheMonitorNotTheWorkArea() {
+        val (at, size) = screenFill(Rectangle(1536, 0, 1920, 1080))
+        assertEquals(androidx.compose.ui.window.WindowPosition(1536.dp, 0.dp), at)
+        assertEquals(androidx.compose.ui.unit.DpSize(1920.dp, 1080.dp), size)
+    }
+
     @Test fun aWindowInsideTheWorkAreaIsNotPadded() {
         val padding = overhangPadding(Rectangle(100, 50, 900, 600), Rectangle(0, 0, 1536, 816))
         assertEquals(0.dp, padding.calculateLeftPadding(LayoutDirection.Ltr))
