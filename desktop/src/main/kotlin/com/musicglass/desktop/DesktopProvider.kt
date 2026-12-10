@@ -512,7 +512,7 @@ internal class DesktopProvider(
     private val liveManifests=LiveManifestMemory()
     private suspend fun liveManifest(videoId:String):Pair<String,Map<String,String>> = try{withTimeout(60_000){coroutineScope{
         // RA1: the player's config is fetched while the station is looked up, not after it (about a second sooner).
-        val configAhead=async(Dispatchers.IO){runCatching{try{configParser.fetchConfig(videoId,false)}catch(_:IllegalStateException){configParser.fetchEmbeddedConfig(videoId,false)}}}
+        val configAhead=async(Dispatchers.IO){runCatching{configParser.fetchConfig(videoId,false)}}
         val hints=com.metrolist.innertubex.extraction.ContentHints(wantVideo=true,isLive=true)
             .withStreamCapabilities(allowHls=true,allowSabr=false,allowBoundedRange=false)
         prepareCipher()
@@ -524,11 +524,13 @@ internal class DesktopProvider(
         System.err.println("RIFF_LIVE_LOOKUP client=${stream.clientName} hls=$hls")
         if(!hls)throw java.io.IOException("This station is not live right now")
         prepareLiveManifest(stream.audioUrl){challenge->
-            val config=configAhead.await().getOrThrow()
             val challengeUrl="https://manifest.googlevideo.com/videoplayback?n=$challenge"
             fun n(url:String?)=url?.let{u->java.net.URI(u).rawQuery?.split('&')?.firstOrNull{it.startsWith("n=")}?.removePrefix("n=")}
-            n(cipher.processFormats(config.playerUrl,listOf(com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format(itag=0,url=challengeUrl,mimeType="application/x-mpegURL"))).firstOrNull()?.url)
-                ?.takeIf{it!=challenge}?:n(cipher.processNParameter(config.playerUrl,challengeUrl))
+            // The phone's tcl fix, part 2 (ae64d0ef): the page's player first, then the embedded page's.
+            solveWithPlayers(listOf({configAhead.await().getOrThrow().playerUrl},{configParser.fetchEmbeddedConfig(videoId,false).playerUrl})){player->
+                n(cipher.processFormats(player,listOf(com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format(itag=0,url=challengeUrl,mimeType="application/x-mpegURL"))).firstOrNull()?.url)
+                    ?.takeIf{it!=challenge}?:n(cipher.processNParameter(player,challengeUrl))?.takeIf{it!=challenge}
+            }
         }.also{configAhead.cancel()} to stream.headers
     }.also{liveManifests.put(videoId,it)}}}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(60_000)}
     catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}

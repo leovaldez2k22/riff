@@ -155,4 +155,13 @@ class LiveHlsTest {
             out.write(data, at, n); at += n; first = false
         }
     }
+
+    /** Ported from the phone (ae64d0ef): a challenge one player does not solve is asked of the next. */
+    @Test fun aChallengeThatOnePlayerDoesNotSolveIsAskedOfTheNext() = kotlinx.coroutines.runBlocking {
+        val asked = mutableListOf<String>()
+        kotlin.test.assertEquals("n", solveWithPlayers(listOf({ "a" }, { error("no page") }, { "b" }, { "c" })) { asked += it; if (it == "b") "n" else null })
+        kotlin.test.assertEquals(listOf("a", "b"), asked)
+        kotlin.test.assertNull(solveWithPlayers(listOf({ "a" }, { "b" })) { null })
+        kotlin.test.assertEquals("no page", runCatching { solveWithPlayers(listOf({ error("no page") })) { "n" } }.exceptionOrNull()?.message)
+    }
 }
