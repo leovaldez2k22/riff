@@ -1077,6 +1077,10 @@ internal fun RadioRedesignRoom(
         maxHeight = RiffRedesignRadio.livePictureHeight)
 
     val loaded = collectHostSlice(false) { it.currentTrack.isLive && it.currentTrack.id.removePrefix("youtube:").removePrefix("yt:") == state.station.id }
+    // Owner's bug round, 10 December 2026 (RA3): the room's Go live shows once a pause has put the station behind.
+    val heardId = collectHostSlice("") { it.currentTrack.id }
+    val pausedBehind by rememberLiveOffset(heardId)
+    val behindMs = if (loaded) maxOf(liveOffsetMs, pausedBehind) else liveOffsetMs
     val roomTrack = remember(state.station, state.artworkUrl, owner) {
         state.station.card.song(owner).copy(artworkUrl = state.artworkUrl ?: state.station.large, isLive = true)
     }
@@ -1215,12 +1219,13 @@ internal fun RadioRedesignRoom(
                     tracked = false,
                     maxLines = 1,
                 )
-                if (shouldGoLive(liveOffsetMs)) {
+                if (shouldGoLive(behindMs)) {
                     Spacer(Modifier.width(RiffRedesignRadio.roomNowGap))
                     RoundPillButton(
                         label = "Go live",
                         variant = RoundPillVariant.Pink,
-                        onClick = { dispatch(DesktopCommand.SeekTo(0L)) },
+                        // A seek on the live stream timed the audio engine out; the station starts again instead.
+                        onClick = { goLive(roomTrack, dispatch, heardId) },
                         modifier = Modifier.testTag("radio_go_live"),
                     )
                 }

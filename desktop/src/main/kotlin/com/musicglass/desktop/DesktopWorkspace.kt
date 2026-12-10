@@ -473,6 +473,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         val replay = output.replay
         val connected = hostSnapshot.wifiSync.connectedPhoneIds
         val linkedPlayback = remoteOutput != null || connected.any { hostSnapshot.wifiSync.nowPlayingFor(it)?.playing == true }
+        // RA3: how far behind the broadcast a paused live station is heard, for its Go live buttons.
+        TrackLiveEdge(hostSnapshot.currentTrack.id, hostSnapshot.currentTrack.isLive, hostSnapshot.isPlaying, hostSnapshot.isBuffering)
         if (showPlayerBar) {
         if (hostSnapshot.currentRoute != WorkspaceRoute.WifiSync) {
             RemotePhoneBanner(hostSnapshot, host::dispatch,
