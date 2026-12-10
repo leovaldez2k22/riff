@@ -28,7 +28,8 @@ internal class PlaybackController(private val host: HostContext) {
                 is DesktopCommand.SeekTo -> seek(command.positionMs)
                 DesktopCommand.NextTrack -> advance(true)
                 // Owner, 27 November 2026, as the phone (Q18-063): on the first song Previous starts it again instead of stopping.
-                DesktopCommand.PreviousTrack -> if (liveSnapshot.asPresented().currentTrack.isLive) { if (hasPreviousEntry()) advance(false) } else if (liveSnapshot.asPresented().playbackPositionMs > 3000 || !hasPreviousEntry()) handle(DesktopCommand.SeekTo(0)) else advance(false)
+                // Owner, 10 December 2026: it goes back a song only in the first 10 s; from 10 s on it restarts the song.
+                DesktopCommand.PreviousTrack -> if (liveSnapshot.asPresented().currentTrack.isLive) { if (hasPreviousEntry()) advance(false) } else if (liveSnapshot.asPresented().playbackPositionMs >= PREVIOUS_RESTARTS_FROM_MS || !hasPreviousEntry()) handle(DesktopCommand.SeekTo(0)) else advance(false)
                 is DesktopCommand.PlayPlaylist -> {
                     val data = checkNotNull(library) { "Library unavailable" }
                     val owner=snapshot.libraryPlaylists.firstOrNull{it.id==command.id}?.scope?:Scopes.LOCAL
@@ -330,3 +331,6 @@ internal class PlaybackController(private val host: HostContext) {
         }
     }
 }
+
+/** From this far into a song, Previous starts it again instead of going back a song (owner, 10 December 2026). */
+internal const val PREVIOUS_RESTARTS_FROM_MS = 10_000L
