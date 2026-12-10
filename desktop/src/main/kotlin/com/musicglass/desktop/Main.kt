@@ -278,7 +278,8 @@ fun main(rawArgs: Array<String>) {
                 }
                 // BOOT-04: the tray (a JAXP parse, a 32 px raster and TrayIcon) and the global shortcuts are set up
                 // once the first frame is on screen, never in the composition that prepares it.
-                LaunchedEffect(Unit) { withFrameNanos { }; osCoordinator.startDeferredOsHooks() }
+                // ST1: on a cold launch they wait until the startup animation has finished, not to stall its frames.
+                LaunchedEffect(Unit) { withFrameNanos { }; snapshotFlow { startupOverlayFinished }.first { it }; osCoordinator.startDeferredOsHooks() }
                 LaunchedEffect(restoreGeneration) {
                     if(restoreGeneration>0) {withFrameNanos { };window.toFront();window.requestFocus()}
                 }

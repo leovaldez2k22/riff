@@ -30,6 +30,9 @@ private const val DESKTOP_WAVE_ARRIVAL_MS = 740
 private const val DESKTOP_DISSOLVE_MS = 253
 private const val WAVE_ARRIVAL_REVEAL = 740f / 1150f
 private const val STARTUP_MAX_FRAME_STEP_NANOS = 25_000_000L
+private const val STARTUP_SMOOTH_GAP_NANOS = 25_000_000L
+private const val STARTUP_SMOOTH_FRAMES = 4
+private const val STARTUP_SETTLE_LIMIT_NANOS = 3_000_000_000L
 
 /** Keep the wave visible across delayed paints while preserving its timing at ordinary refresh rates. */
 internal suspend fun animateDesktopStartupPhase(durationMs: Int, onProgress: (Float) -> Unit) {
@@ -41,6 +44,22 @@ internal suspend fun animateDesktopStartupPhase(durationMs: Int, onProgress: (Fl
         elapsed += (frame - previous).coerceIn(0L, STARTUP_MAX_FRAME_STEP_NANOS)
         previous = frame
         onProgress((elapsed.toFloat() / durationNanos).coerceAtMost(1f))
+    }
+}
+
+/**
+ * ST1: returns once [ready] holds and [STARTUP_SMOOTH_FRAMES] frames in a row have come within
+ * [STARTUP_SMOOTH_GAP_NANOS], or after [STARTUP_SETTLE_LIMIT_NANOS] at most, so a slow machine, or a shell that is slow
+ * to lay out, still sees the wave.
+ */
+internal suspend fun awaitSmoothStartupFrames(ready: () -> Boolean) {
+    val began = withFrameNanos { it }
+    var previous = began
+    var smooth = 0
+    while (smooth < STARTUP_SMOOTH_FRAMES && previous - began < STARTUP_SETTLE_LIMIT_NANOS) {
+        val frame = withFrameNanos { it }
+        smooth = if (ready() && frame - previous <= STARTUP_SMOOTH_GAP_NANOS) smooth + 1 else 0
+        previous = frame
     }
 }
 
@@ -222,6 +241,10 @@ internal fun DesktopStartupOverlay(
     val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
     LaunchedEffect(Unit) {
         val needsShell = latestWaitForShell
+        // Owner's bug round, 10 December 2026 (ST1): the workspace composes beneath this overlay, and its first frames
+        // stalled for 2.6 s, then 0.6 s and several 0.1-0.2 s, so the 0.74 s wave played over 4.7 s in jerks. On a
+        // cold launch the wave now waits, on its first frame, until the shell is laid out and frames run smoothly.
+        if (needsShell) awaitSmoothStartupFrames { latestShellLaidOut.value }
         animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS) { progress ->
             reveal.floatValue = progress * WAVE_ARRIVAL_REVEAL
         }

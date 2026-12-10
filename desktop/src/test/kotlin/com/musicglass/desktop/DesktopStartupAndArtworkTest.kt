@@ -40,7 +40,7 @@ class DesktopStartupAndArtworkTest {
     @Test fun wideStartupStartsOutsideTheWindowAndLightsTheSidesAsTheWavesApproach() = withOffscreenUi { ui ->
         val scene = ImageComposeScene(1600, 600, Density(1f), ui) {
             DesktopStartupOverlay(true, desktopStartupLook(IconDesign.A.key, AccentPreset.Rose.key), onFinished = {},
-                waitForShell = true, shellLaidOut = false)
+                waitForShell = true, shellLaidOut = true)
         }
         val ink = 0xFF080A12.toInt()
         val rose = AccentPreset.Rose.icon.toInt()
@@ -56,14 +56,17 @@ class DesktopStartupAndArtworkTest {
                     }
                 }
             }
-            for (frame in 1..25) render(frame)
-            scene.render(26 * 16_000_000L).use { image ->
+            // ST1: the wave holds its first frame for a few smooth frames once the shell is laid out.
+            val hold = STARTUP_TEST_HOLD_FRAMES
+            for (frame in 1..25 + hold) render(frame)
+            scene.render((26 + hold) * 16_000_000L).use { image ->
                 Bitmap.makeFromImage(image).use { bitmap ->
                     assertTrue((bitmap.getColor(380, 300) and 0xff0000) > (ink and 0xff0000), "ambient light reaches the sides")
                 }
             }
-            for (frame in 27..52) render(frame)
-            scene.render(53 * 16_000_000L).use { image ->
+            // The wave's last frame: with the shell laid out, the dissolve starts right after it.
+            for (frame in 27 + hold..45 + hold) render(frame)
+            scene.render((46 + hold) * 16_000_000L).use { image ->
                 Bitmap.makeFromImage(image).use { bitmap ->
                     val ribbonColumns = (600..1000).filter { x -> (220..380).any { y -> bitmap.getColor(x, y) == rose } }
                     assertTrue(ribbonColumns.last() - ribbonColumns.first() > 145, "the centered mark fills the larger icon footprint")
@@ -111,3 +114,6 @@ class DesktopStartupAndArtworkTest {
         }
     }
 }
+
+/** ST1: frames the startup wave holds on a smooth machine before it plays (the first, then four smooth ones). */
+internal const val STARTUP_TEST_HOLD_FRAMES = 5
