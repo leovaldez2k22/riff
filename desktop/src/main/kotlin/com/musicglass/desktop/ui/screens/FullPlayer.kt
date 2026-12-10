@@ -801,10 +801,9 @@ private fun PlayerColumn(
 }
 
 /**
- * Option A "Device Bridge" sheet + Windows sound outputs (owner, 24 November 2026):
- * 1) Sliding device switcher (This PC <-> paired phone) for remote control
- * 2) Tactile "Slide to move / pull music" transfer slider for explicit handoff
- * 3) Project lyrics shortcut + local Windows audio output endpoints
+ * Devices and Windows sound outputs: one-tap rows for This PC and each linked phone (Gemini's Wi-Fi sync concept,
+ * owner, 10 December 2026, replacing the 24 November switcher and slide-to-move bar), Project lyrics, and the local
+ * Windows audio endpoints.
  */
 private data class OutputChooserSlice(
     val wifiSync: com.musicglass.desktop.sync.WifiSyncUiState,
@@ -829,85 +828,44 @@ internal fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: (
         val wifi = snapshot?.wifiSync
         val phones = wifi?.pairedPhones.orEmpty().filter { it.id in wifi?.connectedPhoneIds.orEmpty() }
         if (phones.isNotEmpty()) {
-            val remoteIndex = snapshot?.remoteTargetPeerId?.let { id -> phones.indexOfFirst { it.id == id } } ?: -1
-            var selectedTab by remember(phones.map { it.id }, remoteIndex) {
-                mutableIntStateOf(if (remoteIndex >= 0) remoteIndex + 1 else 0)
-            }
-            val focusedPhone = if (selectedTab > 0) phones.getOrNull(selectedTab - 1) ?: phones.first() else phones.first()
-            val focusedNow = wifi?.nowPlayingFor(focusedPhone.id)
+            // Gemini concept, change 4 (owner, 10 December 2026): one tap on a device moves the music there or takes
+            // control of it, in place of the device switcher and the slide-to-move bar.
+            val remote = snapshot?.remoteTargetPeerId?.takeIf { id -> phones.any { it.id == id } }
+            val remoteNow = remote?.let { wifi?.nowPlayingFor(it) }
             val pcSong = snapshot?.currentTrack?.takeIf { it.id.isNotBlank() }
             val pcCanMove = pcSong?.toSyncSong() != null
-            val labels = remember(phones) { listOf("This PC") + phones.map { it.name } }
-            RiffMenuGroupLabel("Device bridge", compact = true)
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = RiffCompactMenu.edge, vertical = RiffSpace.tight),
-                verticalArrangement = Arrangement.spacedBy(RiffSpace.tight),
-            ) {
-                RiffSegmented(
-                    labels = labels,
-                    selected = selectedTab.coerceIn(labels.indices),
-                    onSelect = { idx ->
-                        selectedTab = idx
-                        if (idx == 0) {
-                            dispatch(DesktopCommand.SetRemoteTarget(null))
-                        } else {
-                            val chosen = phones.getOrNull(idx - 1) ?: return@RiffSegmented
-                            if (wifi?.nowPlayingFor(chosen.id)?.phoneTrack() != null) {
-                                dispatch(DesktopCommand.SetRemoteTarget(chosen.id))
-                            }
-                        }
-                    },
-                    tag = "device-bridge-switcher",
-                )
-                val statusLine = if (selectedTab == 0) {
-                    when {
-                        pcSong == null -> "This PC \u00b7 Idle"
-                        snapshot.isPlaying || snapshot.playWhenReady ->
-                            "Playing \u00b7 ${pcSong.title}" + if (pcSong.artist.isNotBlank()) " \u2014 ${pcSong.artist}" else ""
-                        else -> "Paused \u00b7 ${pcSong.title}"
-                    }
+            RiffMenuGroupLabel("Listen on", compact = true)
+            RiffGlassMenuRow("This PC", if (remote == null) RiffIcons.Check else RiffIcons.Computer,
+                detail = if (remote != null && remoteNow != null) "Bring the music here" else null, compact = true) {
+                onDismiss()
+                if (remote != null && remoteNow != null) {
+                    dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(remote, RemoteCommand.RequestHandoff)))
                 } else {
-                    when {
-                        focusedNow == null -> "${focusedPhone.name} \u00b7 Linked"
-                        focusedNow.playing ->
-                            "Playing \u00b7 ${focusedNow.title}" + if (focusedNow.artist.isNotBlank()) " \u2014 ${focusedNow.artist}" else ""
-                        else -> "Paused \u00b7 ${focusedNow.title}"
-                    }
-                }
-                RiffText(statusLine, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
-                if (selectedTab == 0 && pcCanMove) {
-                    SlideToMoveBar(
-                        label = "Slide to move to ${focusedPhone.name}",
-                        pull = false,
-                        onTrigger = {
-                            onDismiss()
-                            dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(focusedPhone.id)))
-                        },
-                    )
-                } else if (selectedTab > 0 && focusedNow != null) {
-                    SlideToMoveBar(
-                        label = "Slide to pull to This PC",
-                        pull = true,
-                        onTrigger = {
-                            onDismiss()
-                            dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(focusedPhone.id, RemoteCommand.RequestHandoff)))
-                        },
-                    )
-                } else if (pcCanMove) {
-                    SlideToMoveBar(
-                        label = "Slide to move to ${focusedPhone.name}",
-                        pull = false,
-                        onTrigger = {
-                            onDismiss()
-                            dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(focusedPhone.id)))
-                        },
-                    )
+                    dispatch(DesktopCommand.SetRemoteTarget(null))
                 }
             }
-            if (pcCanMove && snapshot.remoteTargetPeerId == null) {
-                RiffGlassMenuRow("Project lyrics", RiffIcons.Lyrics, detail = focusedPhone.name, compact = true) {
+            phones.forEach { phone ->
+                val now = wifi?.nowPlayingFor(phone.id)
+                val controlling = remote == phone.id
+                val moves = remote == null && pcCanMove
+                val detail = when {
+                    moves -> "Move the music there"
+                    controlling -> "Controlling"
+                    now != null -> (if (now.playing) "Playing \u00b7 " else "Paused \u00b7 ") + now.title
+                    else -> "Linked"
+                }
+                RiffGlassMenuRow(phone.name, if (controlling) RiffIcons.Check else RiffIcons.Phone, detail = detail,
+                    enabled = moves || controlling || now?.phoneTrack() != null, compact = true) {
                     onDismiss()
-                    dispatch(DesktopCommand.WifiSync(WifiSyncAction.ProjectLyricsToPhone(focusedPhone.id)))
+                    if (moves) dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id)))
+                    else dispatch(DesktopCommand.SetRemoteTarget(phone.id))
+                }
+            }
+            val lyricsPhone = phones.first()
+            if (pcCanMove && remote == null) {
+                RiffGlassMenuRow("Project lyrics", RiffIcons.Lyrics, detail = lyricsPhone.name, compact = true) {
+                    onDismiss()
+                    dispatch(DesktopCommand.WifiSync(WifiSyncAction.ProjectLyricsToPhone(lyricsPhone.id)))
                 }
             }
             RiffGlassMenuDivider()
@@ -926,98 +884,6 @@ internal fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: (
                 dispatch(DesktopCommand.SetRemoteTarget(null))
                 dispatch(DesktopCommand.SetOutputDevice(endpoint.id))
             }
-        }
-    }
-}
-
-/** Tactile horizontal glass transfer slider: drag past the threshold to hand off music to/from the paired device. */
-@Composable
-private fun SlideToMoveBar(
-    label: String,
-    pull: Boolean,
-    onTrigger: () -> Unit,
-) {
-    val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
-    val motion = LocalMotionPolicy.current
-    val fraction = remember { Animatable(0f) }
-    var dragging by remember { mutableStateOf(false) }
-    val latestTrigger by rememberUpdatedState(onTrigger)
-    val trackShape = RoundedCornerShape(RiffRadius.pill)
-    val thumbShape = RoundedCornerShape(RiffRadius.pill)
-    val accent = LocalAccent.current
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().height(RiffBridgeTokens.trackHeight)
-            .clip(trackShape)
-            .riffGlass(RiffGlassRole.Field, trackShape)
-            .semantics {
-                this.contentDescription = label
-                this.role = Role.Button
-                this.onClick(label = label) { latestTrigger(); true }
-            }
-            .pointerInput(label) {
-                val thumbPx = with(density) { (RiffBridgeTokens.thumbWidth + RiffBridgeTokens.thumbInset * 2).toPx() }
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val travel = (size.width - thumbPx).coerceAtLeast(1f)
-                    down.consume()
-                    dragging = true
-                    var f = ((down.position.x - thumbPx / 2f) / travel).coerceIn(0f, 1f)
-                    scope.launch { fraction.snapTo(f) }
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        f = ((change.position.x - thumbPx / 2f) / travel).coerceIn(0f, 1f)
-                        scope.launch { fraction.snapTo(f) }
-                        change.consume()
-                    }
-                    dragging = false
-                    if (f >= RiffBridgeTokens.TRIGGER_FRACTION) {
-                        latestTrigger()
-                    } else {
-                        scope.launch {
-                            if (motion.reduced) fraction.snapTo(0f)
-                            else fraction.animateTo(0f, GlassMotion.settle(motion))
-                        }
-                    }
-                }
-            },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        val progress = fraction.value.coerceIn(0f, 1f)
-        val travelDp = (maxWidth - RiffBridgeTokens.thumbWidth - RiffBridgeTokens.thumbInset * 2).coerceAtLeast(RiffDesktop.zero)
-        val ready = progress >= RiffBridgeTokens.TRIGGER_FRACTION
-        // Growing accent wash behind the sliding thumb
-        Box(
-            Modifier.fillMaxHeight()
-                .width(RiffBridgeTokens.thumbWidth + RiffBridgeTokens.thumbInset * 2 + travelDp * progress)
-                .clip(trackShape)
-                .background(accent.copy(alpha = if (ready) RiffBridgeTokens.READY_ALPHA else RiffBridgeTokens.FILL_ALPHA)),
-        )
-        // Centered instruction label, fading softly as the thumb approaches it
-        Box(Modifier.fillMaxSize().padding(start = RiffBridgeTokens.thumbWidth + RiffBridgeTokens.thumbInset * 2, end = RiffSpace.item),
-            contentAlignment = Alignment.Center) {
-            RiffText(
-                label,
-                style = RiffText.subtitle,
-                color = RiffColors.white.copy(alpha = (RiffOpacity.opaque - progress).coerceIn(RiffOpacity.disabledIcon, RiffOpacity.opaque)),
-                maxLines = 1,
-            )
-        }
-        // Sliding liquid-glass thumb
-        Box(
-            Modifier.offset(x = RiffBridgeTokens.thumbInset + travelDp * progress)
-                .size(RiffBridgeTokens.thumbWidth, RiffBridgeTokens.thumbHeight)
-                .clip(thumbShape)
-                .riffGlass(RiffGlassRole.Control, thumbShape, tint = if (ready || dragging) accent else null),
-            contentAlignment = Alignment.Center,
-        ) {
-            RiffIcon(
-                if (pull) RiffIcons.Computer else RiffIcons.ChevronRight,
-                tint = if (ready || dragging) RiffColors.ink else RiffColors.white,
-                modifier = Modifier.size(RiffBridgeTokens.thumbIcon),
-            )
         }
     }
 }
