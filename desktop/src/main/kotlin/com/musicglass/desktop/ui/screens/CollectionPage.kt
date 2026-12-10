@@ -144,11 +144,14 @@ internal fun CollectionPage(
     val galleryOverride = LocalCollectionGalleryOverride.current
     val effectiveModel = galleryOverride?.model ?: model
     val effectivePlayCounts = galleryOverride?.playCounts ?: playCounts
-    val counts: Map<String, String> = playCountEnricher?.counts ?: effectivePlayCounts
-    val showPlays = playCountEnricher != null || effectivePlayCounts.isNotEmpty()
+    // Owner, 10 December 2026: play counts on every song row; the app-wide lookup when no caller brings its own.
+    val shared = LocalPlayCounts.current.takeIf { playCountEnricher == null && effectivePlayCounts.isEmpty() }
+    val counts: Map<String, String> = playCountEnricher?.counts ?: shared?.counts ?: effectivePlayCounts
+    val showPlays = playCountEnricher != null || shared != null || effectivePlayCounts.isNotEmpty()
 
-    LaunchedEffect(effectiveModel.tracks, playCountEnricher) {
+    LaunchedEffect(effectiveModel.tracks, playCountEnricher, shared) {
         playCountEnricher?.enqueue(effectiveModel.tracks.map { it.playCountCard() }, dataSaver = false)
+        shared?.let { lookup -> effectiveModel.tracks.forEach { lookup.want(it.playCountCard()) } }
     }
 
     val cover = effectiveModel.artwork ?: effectiveModel.tracks.firstOrNull() ?: EmptyDesktopTrack.copy(dominantColor = effectiveModel.color)

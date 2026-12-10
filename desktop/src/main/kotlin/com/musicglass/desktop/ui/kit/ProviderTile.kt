@@ -47,6 +47,8 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                 token,host?.snapshot?.accountToken)))}})
     RiffProviderCardContextMenu(card,extraActions=extra,owner=owner) {
         val density=androidx.compose.ui.platform.LocalDensity.current
+        // Owner, 10 December 2026: a song shows its play count under its name.
+        val line=withPlayCount(card.subtitle,rememberPlayCount(card))
         val action={if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song(owner)))else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it,accountScope=owner.takeIf{scope->scope.startsWith("account_")}))};Unit}
         // Owner, 21 November 2026 (Home markup, change 6): Quick picks as the phone's rows, artwork beside two lines.
         if(pick)Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffHome.pickArtCorner)).riffClickable(label=card.title,onClick=action)
@@ -57,13 +59,13 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                 .background(RiffColors.white.copy(alpha=RiffHome.placeholder)).trackArtwork(card.song(owner),pickPixels,card.collectionFallbackKey()))
             Column(Modifier.weight(1f)){
                 RiffText(card.title)
-                RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted)
+                RiffText(line,style=RiffText.subtitle,color=RiffColors.muted)
             }
         }
         else if(compact)Row(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).riffClickable(label=card.title,onClick=action).padding(RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
             val listPixels=remember(density.density){artworkRequestPixels(with(density){RiffSpace.listArtwork.toPx()})}
             Box(Modifier.size(RiffSpace.listArtwork).clip(RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song(owner),listPixels,card.collectionFallbackKey()))
-            Column(Modifier.weight(1f)){RiffText(card.title);RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted)}
+            Column(Modifier.weight(1f)){RiffText(card.title);RiffText(line,style=RiffText.subtitle,color=RiffColors.muted)}
         }else {
             val tilePixels=remember(density.density,size){artworkRequestPixels(with(density){size.toPx()})}
             val interaction=remember{MutableInteractionSource()}
@@ -110,7 +112,7 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                     color=RiffColors.white, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null,
                     modifier=if(round) Modifier.fillMaxWidth() else Modifier)
-                RiffText(card.subtitle, style=RiffText.subtitle.copy(fontSize=RiffHome.shelfArtist),
+                RiffText(line, style=RiffText.subtitle.copy(fontSize=RiffHome.shelfArtist),
                     color=RiffColors.muted, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null,
                     modifier=if(round) Modifier.fillMaxWidth() else Modifier)
