@@ -260,28 +260,6 @@ internal object RiffRedesignPlayer {
     val sheetDividerPadY = 8.dp
     val sheetSurface = Color(0xFF30323A).copy(alpha = 0.84f)
     const val sheetDimmerAlpha = 0.30f
-    val sheetSwpHeight = 44.dp
-    val sheetSwpPad = 4.dp
-    val sheetSwpOuterCorner = 22.dp
-    val sheetSwpInnerCorner = 18.dp
-    val sheetSwpGap = 8.dp
-    val sheetSwpIcon = 20.dp
-    const val sheetSwpBgAlpha = 0.30f
-    const val sheetSwpOffAlpha = 0.75f
-    val sheetSlideTop = 14.dp
-    val sheetSlideHeight = 60.dp
-    val sheetSlideCorner = 30.dp
-    const val sheetSlideStartAlpha = 0.32f
-    const val sheetSlideMidAlpha = 0.08f
-    const val sheetSlideEndAlpha = 0.06f
-    const val sheetSlideRimAlpha = 0.35f
-    const val sheetSlideTextAlpha = 0.85f
-    const val sheetSlideChevAlpha = 0.45f
-    val sheetSlideChevGap = 10.dp
-    val sheetKnobSize = 48.dp
-    val sheetKnobInset = 6.dp
-    val sheetKnobIcon = 22.dp
-    val sheetKnobShadow = 10.dp
     val sheetRowHeight = 52.dp
     val sheetRowCorner = 14.dp
     val sheetRowPadX = 10.dp
@@ -483,18 +461,6 @@ internal object RiffRedesignPlayer {
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = mockSp(13f),
-        letterSpacing = 0.em,
-    )
-    val sheetSwpStyle = TextStyle(
-        fontFamily = SfProDisplayFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = mockSp(15f),
-        letterSpacing = 0.em,
-    )
-    val sheetSlideStyle = TextStyle(
-        fontFamily = SfProDisplayFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = mockSp(15f),
         letterSpacing = 0.em,
     )
 }
