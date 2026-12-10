@@ -29,6 +29,10 @@ internal fun opaqueArtworkBitmap(values: IntArray, width: Int, height: Int): Ima
             org.jetbrains.skia.ColorAlphaType.OPAQUE)
         val bitmap = org.jetbrains.skia.Bitmap()
         check(bitmap.installPixels(info, rgba, width * 4))
+        // Lag (10 December 2026): Compose turns the bitmap into a Skia image on every draw. A mutable bitmap is copied
+        // each time, and the copy is a new texture for the GPU; an immutable one shares its pixels and its texture.
+        // installPixels copied the scratch array, and nothing writes to a cover's pixels afterwards.
+        bitmap.setImmutable()
         return bitmap.asComposeImageBitmap()
     } finally {
         returnArtworkPixelScratch(rgba)
