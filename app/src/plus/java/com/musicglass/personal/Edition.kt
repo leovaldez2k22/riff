@@ -38,9 +38,6 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun EqualizerPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, playback: PlaybackGateway?) = EqualizerScreen(model, bottom, playback)
     @androidx.compose.runtime.Composable
-    override fun ReplayPeakSeek(playback: PlaybackGateway, mediaId: String, durationMs: Long, slider: @androidx.compose.runtime.Composable () -> Unit) =
-        ReplayPeakBar(playback, mediaId, durationMs, slider = slider)
-    @androidx.compose.runtime.Composable
     override fun downloadExport(onNotice: (String) -> Unit): ((ProviderTrack, String, Long) -> Unit)? =
         rememberM4aExport(onNotice)
     override fun visualizerShown(context: Context): Boolean? { VisualizerSettings.revision; return VisualizerSettings.shown(context) }
@@ -109,9 +106,6 @@ internal object Edition : EditionFeatures {
     override fun beatAnalysis(context: Context): BeatAnalysis? = BeatModel.get(context)?.let { model ->
         BeatAnalysis { mono, rate, startMs -> modelBeats(mono, rate, startMs, model) }
     }
-    override val hasQrScanner: Boolean = true
-    @androidx.compose.runtime.Composable
-    override fun QrScannerView(modifier: androidx.compose.ui.Modifier, onCode: (String) -> Unit) = BlendScan(modifier, onCode)
     @androidx.compose.runtime.Composable
     override fun rememberArtworkPulse(active: Boolean, remote: Boolean): () -> Float = rememberPlusArtworkPulse(active, remote)
 }

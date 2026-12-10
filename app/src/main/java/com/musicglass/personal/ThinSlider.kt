@@ -67,5 +67,5 @@ internal fun ThinSlider(value: Float, onValueChange: (Float) -> Unit, valueRange
         }, modifier = modifier.heightIn(min = RiffSpace.touch))
 }
 
-/** Where on the bar a drag should tick (Riff+'s Most replayed), in the slider's own units; none in Riff. */
+/** Where on the bar a drag should tick (Most replayed), in the slider's own units. */
 internal val LocalSeekMark = androidx.compose.runtime.compositionLocalOf<Float?> { null }

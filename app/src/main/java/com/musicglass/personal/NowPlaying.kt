@@ -18,6 +18,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -179,7 +184,7 @@ internal fun SeekControl(playback: PlaybackGateway, mediaId: String, durationMs:
     val lyricAtThumb by remember(lyrics) { derivedStateOf { if (dragging) lyrics?.let { seekLyricLine(it, preview.toLong()) } else null } }
     Column {
         Edition.Visualizer(playback)
-        Edition.ReplayPeakSeek(playback, mediaId, durationMs) {
+        ReplayPeakBar(playback, mediaId, durationMs) {
             SeekSlider(playback, live, dragging, preview, duration, enabled = durationMs > 0 && !live,
                 description = if(live) LIVE_SEEK_EXPLANATION else string(R.string.position_x_of_x, elapsed, total),
                 onDrag = { dragging = true; preview = it }, onRelease = { if(dragging) playback.seekTo(preview.toLong()); dragging = false },
@@ -279,13 +284,16 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val fontScale = LocalDensity.current.fontScale
     val controlHeight = (viewportHeight.dp - navigationInset -
         heroHeight - 10.dp).coerceAtLeast((330f * fontScale.coerceIn(1f, 2f)).dp)
-    val allowScroll = viewportHeight < 730f || fontScale >= 1.3f
+    // Turned sideways the player is laid out like the desktop's: the cover on the left, the controls on the right,
+    // with no page to scroll (owner, 10 December 2026).
+    val wide = LocalWindowInfo.current.containerSize.let { it.width > it.height }
+    val allowScroll = !wide && (viewportHeight < 730f || fontScale >= 1.3f)
     val scrollState = rememberScrollState()
     // Q18-079: the open queue locks the player's scrolling, so it opens at the top, wherever Open queue was pressed.
     LaunchedEffect(queueOpen) { if (queueOpen) scrollState.scrollTo(0) }
     // Feature 33: how light the cover is under the status bar sets the status icons' colour and the close and
     // heading ink. The video, live radio and the open queue are on dark, so they ask for nothing.
-    val pictureLuminance = rememberTopLuminance(state.artworkUrl.takeUnless { state.video || state.live || queueOpen },
+    val pictureLuminance = rememberTopLuminance(state.artworkUrl.takeUnless { state.video || state.live || queueOpen || wide },
         LocalWindowInfo.current.containerSize.width.toFloat(), heroHeight.value * density, (statusInset + RiffSpace.touch).value * density)
     val lightPicture = rememberLightPicture(pictureLuminance) == true
     ReportStatusBar("player", if (interactive) lightPicture else null, STATUS_PRIORITY_PLAYER)
@@ -323,13 +331,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     Box(Modifier.fillMaxWidth().fillMaxHeight()) {
     val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
     if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living)
-    Column(Modifier.fillMaxWidth().fillMaxHeight().preferredFrameRate(LocalUiRefreshRate.current)
-        .drawBehind {if(state.video || state.live) drawRect(Color.Black)}
-        .then(if(queueOpen) Modifier else Modifier.nestedScroll(swipeConnection))
-        .verticalScroll(scrollState, enabled = (interactive || dragging) && allowScroll && !queueOpen)
-        .padding(bottom = bottomSpace),
-        verticalArrangement = Arrangement.Top) {
-        Box(Modifier.fillMaxWidth().height(playerHeroHeight(viewportHeight, bottomSpace, queueOpen))
+        val hero: @Composable (Modifier) -> Unit = { heroModifier -> Box(heroModifier
             .then(if ((interactive || dragging) && !allowScroll && !queueOpen) Modifier.pointerInput(state.mediaId,queueOpen) {
             var pull = 0f
             var lastTime = 0L
@@ -395,6 +397,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
             // No fade over the artwork (Q18-002, the owner's choice): the close button and the heading carry their own shadows.
             CompositionLocalProvider(LocalLightPicture provides lightPicture) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .then(if (wide) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier)
                 .padding(top = statusInset + 2.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = hapticClick(onClose),enabled=!queueOpen, modifier = Modifier.testTag("player_close")) {
@@ -408,11 +411,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
             }
             }
             }
-        // Where the page scrolls, the controls take the room they need: at a fixed height on a short screen the
-        // last rows were squeezed under the ones above them (Q13).
-        Column(Modifier.fillMaxWidth().then(if(allowScroll) Modifier.heightIn(min = controlHeight) else Modifier.height(controlHeight))
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.SpaceBetween) {
+        }
+        val controls: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().graphicsLayer {alpha=if(queueOpen) 0f else 1f}.then(if(queueOpen) Modifier.clearAndSetSemantics {} else Modifier), verticalAlignment = Alignment.CenterVertically) {
             songTransition.SongContentFade(Modifier.weight(1f)) {song->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -534,7 +534,40 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
             localPlaying = { !remotePlayer && playback.state.playing })
         PlayerStatus(playback, { uiHaptic(); sleepTimerVisible = true }, onFailureAction)
         }
-    }
+        if (wide) {
+            // Sideways, as on the desktop: the cover fills the left side from edge to edge and dissolves into the
+            // controls on the right, which always fit without scrolling (owner, 10 December 2026).
+            Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current)
+                .drawBehind {if(state.video || state.live) drawRect(Color.Black)}) {
+                if (queueOpen) hero(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing))
+                else {
+                    CompositionLocalProvider(LocalCoverFadeSideways provides true) {
+                        hero(Modifier.fillMaxHeight().fillMaxWidth(.56f).testTag("player_wide_artwork"))
+                    }
+                    FitHeight(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.5f)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+                        .padding(start = 8.dp, end = 24.dp, top = 8.dp, bottom = 8.dp).testTag("player_wide_controls")) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.SpaceEvenly) { controls() }
+                    }
+                }
+            }
+        } else {
+        Column(Modifier.fillMaxWidth().fillMaxHeight().preferredFrameRate(LocalUiRefreshRate.current)
+            .drawBehind {if(state.video || state.live) drawRect(Color.Black)}
+            .then(if(queueOpen) Modifier else Modifier.nestedScroll(swipeConnection))
+            .verticalScroll(scrollState, enabled = (interactive || dragging) && allowScroll && !queueOpen)
+            .padding(bottom = bottomSpace),
+            verticalArrangement = Arrangement.Top) {
+            hero(Modifier.fillMaxWidth().height(playerHeroHeight(viewportHeight, bottomSpace, queueOpen)))
+            // Where the page scrolls, the controls take the room they need: at a fixed height on a short screen the
+            // last rows were squeezed under the ones above them (Q13).
+            Column(Modifier.fillMaxWidth().then(if(allowScroll) Modifier.heightIn(min = controlHeight) else Modifier.height(controlHeight))
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.SpaceBetween) {
+                controls()
+            }
+        }
+        }
     }
     if (backgroundVisible) Edition.SongBackgroundPanel(state.title, state.artist) { backgroundVisible = false }
     if (singVisible) Edition.SingPanel(playback) { singVisible = false }
@@ -641,3 +674,29 @@ internal fun playerHeroHeight(viewportHeightDp: Float, bottomSpace: Dp, queueOpe
     val half = (viewportHeightDp / 2f).dp
     return if (queueOpen) (viewportHeightDp.dp - bottomSpace).coerceAtLeast(half) else half
 }
+
+/**
+ * Gives its content the whole height, so a column inside can spread itself out; content taller than that (the largest
+ * text sizes) is scaled down to fit instead of scrolling. The player turned sideways keeps every control in view.
+ */
+@Composable
+internal fun FitHeight(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+        val available = constraints.maxHeight
+        val child = measurables.first().measure(constraints.copy(minHeight = if (constraints.hasBoundedHeight) available else 0,
+            maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+        val width = child.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = if (constraints.hasBoundedHeight) available else child.height
+        val scale = fitScale(child.height, height)
+        layout(width, height) {
+            child.placeWithLayer(0, (height - child.height) / 2) {
+                scaleX = scale; scaleY = scale
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, .5f)
+            }
+        }
+    }
+}
+
+/** How much content [contentPx] tall must shrink to stand in [availablePx]: never grown, only shrunk. */
+internal fun fitScale(contentPx: Int, availablePx: Int): Float =
+    if (contentPx <= availablePx || contentPx <= 0) 1f else availablePx.toFloat() / contentPx

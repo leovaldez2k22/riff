@@ -116,8 +116,6 @@
     <string name="m4a_cancelled_left">Export cancelled. Riff couldn\'t remove the unfinished file where you chose to save it.</string>
     <string name="m4a_busy">Another export is still running.</string>
     <string name="m4a_no_picker">No app on this phone can choose where to save a file.</string>
-    <string name="replay_peak">Most replayed · %1$s</string>
-    <string name="replay_peak_jump">Jump to the most replayed part, at %1$s</string>
     <string name="eq_dynamic">Dynamic</string>
     <string name="eq_manual">Manual</string>
     <string name="eq_tone">Tone</string>
@@ -213,9 +211,6 @@
     <string name="blend_show_code">Show my code</string>
     <string name="blend_scan">Scan theirs</string>
     <string name="blend_code_description">Your blend code</string>
-    <string name="blend_camera_why">Scanning needs the camera. No picture is kept.</string>
-    <string name="blend_allow_camera">Allow camera</string>
-    <string name="blend_camera_denied">This phone cannot scan without the camera. Allow the camera in Android\'s settings.</string>
     <string name="blend_no_camera">This phone has no camera. Show your code and let your friend scan it.</string>
     <string name="blend_not_a_blend">That is not a Riff+ blend code.</string>
     <string name="blend_newer_version">That code is from a newer Riff+. Update Riff+ to read it.</string>

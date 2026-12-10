@@ -261,11 +261,12 @@ dependencies {
     // Automix stage 4: ONNX Runtime as published. Debug only at first; on 30 Oct the owner asked for it and the model
     // in the release too (0.20.0), without waiting for a reduced build of the runtime: about +34 MB on arm64.
     "plusImplementation"(libs.onnxruntime.android)
-    // Feature 24: Blend with a friend by QR, Riff+ only; Riff's APK does not change.
-    "plusImplementation"(libs.zxing.core)
-    "plusImplementation"(libs.camera.camera2)
-    "plusImplementation"(libs.camera.lifecycle)
-    "plusImplementation"(libs.camera.view)
+    // The QR scanner (feature 24's blend codes, Wi-Fi sync pairing): in both editions since 10 December 2026, when the
+    // owner asked for Riff to pair with a PC by its QR code too.
+    implementation(libs.zxing.core)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
     // Q14: installs the Baseline Profile packaged with a release; the profile comes from :benchmark.
     implementation(libs.profileinstaller)
     baselineProfile(project(":benchmark"))

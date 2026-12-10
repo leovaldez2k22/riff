@@ -3,16 +3,8 @@ package com.musicglass.personal
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
 import com.google.zxing.EncodeHintType
-import com.google.zxing.LuminanceSource
-import com.google.zxing.NotFoundException
-import com.google.zxing.ChecksumException
-import com.google.zxing.FormatException
 import com.google.zxing.common.BitMatrix
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.time.LocalDate
@@ -157,12 +149,6 @@ internal fun blendLists(a: List<String>, b: List<String>, limit: Int = BLEND_SON
 /** The code as squares: error correction M, a quiet zone of four, as ZXing writes it. */
 internal fun blendMatrix(text: String): BitMatrix =
     QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M, EncodeHintType.MARGIN to 4))
-
-/** A QR code's text in [source], or null when there is none (or it cannot be read). */
-internal fun readQr(source: LuminanceSource): String? = try {
-    QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)),
-        mapOf(DecodeHintType.TRY_HARDER to true, DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE))).text
-} catch (_: NotFoundException) { null } catch (_: ChecksumException) { null } catch (_: FormatException) { null }
 
 /** One of the songs a code would carry, with what the preview shows of it. */
 internal data class BlendEntry(val id: String, val title: String, val artist: String)
