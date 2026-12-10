@@ -39,6 +39,21 @@ internal fun liveTicket(videoId: String): String {
 internal fun liveTicketId(value: String): String? =
     value.takeIf { it.startsWith("riff-live:") }?.removePrefix("riff-live:")?.takeIf { it.matches(VIDEO_ID) }
 
+/**
+ * Port of the phone's solveWithPlayers (ae64d0ef, 5 December 2026): asks [players] one after the other until one's answer
+ * solves the challenge. The page and the embedded page can name different players, and one whose challenge is not solved
+ * is not the last word. One that cannot be fetched is passed over; when none could, its failure counts.
+ */
+internal suspend fun solveWithPlayers(players: List<suspend () -> String>, solve: suspend (String) -> String?): String? {
+    var failed: Exception? = null; var asked = false
+    for (player in players) {
+        val url = try { player() } catch (e: IllegalStateException) { if (e is kotlinx.coroutines.CancellationException) throw e; failed = e; continue }
+        asked = true; solve(url)?.let { return it }
+    }
+    if (!asked) failed?.let { throw it }
+    return null
+}
+
 /** Port of the phone's prepareYoutubeHlsManifest: the n challenge and the proof-of-origin token live in the path. */
 internal suspend fun prepareLiveManifest(raw: String, solveN: suspend (String) -> String?): String {
     val uri = URI(raw)
