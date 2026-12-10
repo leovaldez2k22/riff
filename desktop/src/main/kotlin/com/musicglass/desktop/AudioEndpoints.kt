@@ -11,6 +11,13 @@ import java.util.Locale
  * (0.50.0 Phase 2.2, T4.2/T8.3).
  */
 internal data class AudioEndpoint(val id:String,val name:String,val isDefault:Boolean=false,val formFactor:Int=0)
+/**
+ * Owner, 10 December 2026 (AO2): the output Riff is heard on. A pick becomes Windows' default and the saved choice goes
+ * back to "follow Windows" (owner, 27 November), so a picker must not read the saved choice alone: it marks the pick,
+ * else the device the audio worker reports it is playing on, else Windows' current default.
+ */
+internal fun heardOutputId(chosen:String?,route:String?,endpoints:List<AudioEndpoint>):String? =
+    chosen?:route?.takeIf{r->endpoints.any{it.id==r}}?:endpoints.firstOrNull{it.isDefault}?.id
 internal data class OutputDeviceState(val endpoints:List<AudioEndpoint> = emptyList(),val loading:Boolean=false,val error:String?=null,val enumerated:Boolean=false)
 
 /** The six output shapes the two-tone player family draws (0.50.0 Phase 2.2, T4.2). */

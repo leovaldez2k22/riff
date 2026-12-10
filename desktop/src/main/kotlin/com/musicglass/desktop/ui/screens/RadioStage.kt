@@ -1325,7 +1325,8 @@ internal fun PlayerOutputRow(dispatch: HostCommandSink, modifier: Modifier = Mod
     val hostVolume = collectHostSlice(0.64f) { it.volume }
     val volume = volumeOverride ?: hostVolume
     val hostOutput = collectHostSlice("Speakers (this PC)") { snap ->
-        snap.outputDevices.endpoints.firstOrNull { it.id == snap.outputDeviceId }?.name ?: "Speakers (this PC)"
+        heardOutputId(snap.outputDeviceId, snap.outputRouteState?.endpointId, snap.outputDevices.endpoints)
+            ?.let { id -> snap.outputDevices.endpoints.firstOrNull { it.id == id }?.name } ?: "Speakers (this PC)"
     }
     val name = outputName ?: hostOutput
     var devicesOpen by remember { mutableStateOf(false) }

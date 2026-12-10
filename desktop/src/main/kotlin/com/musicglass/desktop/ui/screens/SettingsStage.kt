@@ -658,8 +658,9 @@ private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleS
 @Composable internal fun OutputDeviceControls(selected:String?,devices:OutputDeviceState,dispatch:HostCommandSink) {
     SettingsCard("Audio output") {
         FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
-            RiffChip("Follow Windows default",selected==null,{dispatch(DesktopCommand.SetOutputDevice(null))})
-            devices.endpoints.forEach{endpoint->RiffChip(endpoint.name+if(endpoint.isDefault)" · Windows default"else "",selected==endpoint.id,{dispatch(DesktopCommand.SetOutputDevice(endpoint.id))})}
+            val heard=heardOutputId(selected,null,devices.endpoints)
+            RiffChip("Follow Windows default",heard==null,{dispatch(DesktopCommand.SetOutputDevice(null))})
+            devices.endpoints.forEach{endpoint->RiffChip(endpoint.name+if(endpoint.isDefault)" · Windows default"else "",heard==endpoint.id,{dispatch(DesktopCommand.SetOutputDevice(endpoint.id))})}
         }
         if(selected!=null&&devices.endpoints.none{it.id==selected})RiffText(
             if(devices.enumerated)"Selected device is unavailable. Riff will wait for it when you play."else "An audio output is saved. Refresh to see available devices.",color=RiffColors.muted,maxLines=3)

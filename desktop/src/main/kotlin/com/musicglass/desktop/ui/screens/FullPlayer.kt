@@ -147,7 +147,8 @@ internal fun sleepRemainingLabel(sleep: SleepPlan, now: Long = System.currentTim
 }
 
 internal fun outputDeviceName(snapshot: HostSnapshot): String =
-    snapshot.outputDevices.endpoints.firstOrNull { it.id == snapshot.outputDeviceId }?.name ?: "This PC"
+    heardOutputId(snapshot.outputDeviceId, snapshot.outputRouteState?.endpointId, snapshot.outputDevices.endpoints)
+        ?.let { id -> snapshot.outputDevices.endpoints.firstOrNull { it.id == id }?.name } ?: "This PC"
 
 internal data class FullPlayerArtwork(val image: ImageBitmap?, val backdrop: PreparedPlayerBackdrop?)
 
@@ -813,12 +814,13 @@ private data class OutputChooserSlice(
     val playWhenReady: Boolean,
     val outputDevices: OutputDeviceState,
     val outputDeviceId: String?,
+    val routeEndpointId: String? = null,
 )
 
 @Composable
 internal fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: () -> Unit) {
     val snapshot = collectHostSlice<OutputChooserSlice?>(null) {
-        OutputChooserSlice(it.wifiSync, it.remoteTargetPeerId, it.currentTrack, it.isPlaying, it.playWhenReady, it.outputDevices, it.outputDeviceId)
+        OutputChooserSlice(it.wifiSync, it.remoteTargetPeerId, it.currentTrack, it.isPlaying, it.playWhenReady, it.outputDevices, it.outputDeviceId, it.outputRouteState?.endpointId)
     }
     // Live audit (21 November 2026): at the 290 dp menu width "This PC (Windows default)" and device names such as
     // "Headphones (Google …)" were cut mid-word.
@@ -918,7 +920,7 @@ internal fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: (
             dispatch(DesktopCommand.SetOutputDevice(null))
         }
         snapshot?.outputDevices?.endpoints.orEmpty().forEach { endpoint ->
-            RiffGlassMenuRow(endpoint.name, if (endpoint.id == snapshot?.outputDeviceId && snapshot.remoteTargetPeerId == null) RiffIcons.Check else null,
+            RiffGlassMenuRow(endpoint.name, if (snapshot != null && endpoint.id == heardOutputId(snapshot.outputDeviceId, snapshot.routeEndpointId, snapshot.outputDevices.endpoints) && snapshot.remoteTargetPeerId == null) RiffIcons.Check else null,
                 reserveIcon = true, compact = true) {
                 onDismiss()
                 dispatch(DesktopCommand.SetRemoteTarget(null))
