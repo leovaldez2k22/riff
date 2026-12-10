@@ -23,7 +23,7 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
  * A draw result carries its content key, so an old asynchronous image cannot paint a new song. Recovery R4.11 (M38):
  * an image fades in over `artworkMs` on top of the dominant-colour placeholder, and snaps under reduced motion.
  */
-@Composable internal fun Modifier.trackArtwork(track:SongItem,requestPixels:Int?=null):Modifier {
+@Composable internal fun Modifier.trackArtwork(track:SongItem,requestPixels:Int?=null,fallbackKey:String?=null):Modifier {
     // Owner, 27 November 2026 ("the artwork keeps refreshing"): every tile, queue row and the dock asked for 2048 px, so each
     // fetched a 1200 px copy (5.8 MB decoded) and the 32 MB picture memory held about five; covers were dropped and faded
     // in again on every visit. Without a size, a surface now asks for the size it is drawn at, in steps.
@@ -33,7 +33,7 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
     // Before the first layout nothing is asked for. The opacity starts with the size, so a picture already in memory
     // then shows at once (bug 16) instead of fading in because it came a frame after the surface.
     if(pixels==0)return sized.paintTrackArtwork(null,NO_OPACITY,track.dominantColor)
-    val image=rememberTrackArtworkBitmap(track,pixels)
+    val image=rememberTrackArtworkBitmap(track,pixels,fallbackKey)
     return sized.paintTrackArtwork(image,rememberTrackArtworkOpacity(image),track.dominantColor)
 }
 private val NO_OPACITY:State<Float> = mutableStateOf(0f)
@@ -49,7 +49,8 @@ internal fun youtubeFallbackArtwork(track:SongItem):String? {
 }
 private val YOUTUBE_VIDEO_ID=Regex("[A-Za-z0-9_-]{11}")
 
-@Composable internal fun rememberTrackArtworkBitmap(given:SongItem,requestPixels:Int=2048):ImageBitmap? {
+/** [fallbackKey]: a collection's key; when its picture is missing or failed, one of the phone's stand-in covers shows. */
+@Composable internal fun rememberTrackArtworkBitmap(given:SongItem,requestPixels:Int=2048,fallbackKey:String?=null):ImageBitmap? {
     val track=remember(given){youtubeFallbackArtwork(given)?.let{given.copy(artworkUrl=it)}?:given}
     // UI-19: the Liked Music cover is a vector; drawing it is rasterization, so it runs on the artwork pool and not on
     // the event thread. An already-built cap-sized bitmap still shows on the first frame.
@@ -67,6 +68,7 @@ private val YOUTUBE_VIDEO_ID=Regex("[A-Za-z0-9_-]{11}")
     val cached=if(key!=null&&known!=null)repository?.cachedBitmap(known,requestPixels)?.let{key to it}else null
     val targetPixels=minOf(requestPixels,SHARP_ARTWORK_PIXELS)
     val cachedIsFinal=cached!=null&&(minOf(cached.second.width,cached.second.height)>=targetPixels||(sharp==null&&ytimgSharpUrls(track.artworkUrl,requestPixels).isEmpty()))
+    var failed by remember(key,repository){mutableStateOf(false)}
     val loaded by produceState<Pair<String,ImageBitmap>?>(cached,key,repository,requestPixels){
         value=cached
         if(cachedIsFinal)return@produceState
@@ -107,8 +109,11 @@ private val YOUTUBE_VIDEO_ID=Regex("[A-Za-z0-9_-]{11}")
             try{obtainDecoded(repository,track.record(),requestPixels)?.let{(_,image)->value=key to image}}
             catch(cancel:CancellationException){throw cancel}catch(_:Exception){}
         }
+        if(value==null)failed=true
     }
-    return loaded?.takeIf{it.first==key}?.second
+    val shown=loaded?.takeIf{it.first==key}?.second
+    val stand=rememberCoverFallback(fallbackKey?.takeIf{shown==null&&(key==null||repository==null||failed)})
+    return shown?:stand
 }
 private const val ARTWORK_RETRY_MS=2_500L
 

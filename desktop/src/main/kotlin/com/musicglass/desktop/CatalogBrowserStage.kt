@@ -78,7 +78,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
         state=listState,verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
         item(key="catalog-header") {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                state.artwork?.let{url->Box(Modifier.size(RiffDesktop.collectionArtwork).clip(RoundedCornerShape(RiffRadius.hero)).trackArtwork(EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=url)))}
+                Box(Modifier.size(RiffDesktop.collectionArtwork).clip(RoundedCornerShape(RiffRadius.hero)).trackArtwork(EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=state.artwork),fallbackKey=state.request.id))
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
                     RiffText(state.title,style=RiffText.largeTitle)
                     if(state.subtitle.isNotBlank())RiffText(state.subtitle,color=RiffColors.muted,maxLines=3)

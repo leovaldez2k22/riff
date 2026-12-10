@@ -210,7 +210,7 @@ private fun ArtistPoster(card: ProviderHomeCard, owner: String, onOpen: () -> Un
     Column(Modifier.fillMaxWidth().clipToBounds().testTag("artist_shelf_card")
         .riffClickable(label = card.title) { onOpen() }) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clipToBounds()) {
-            Box(Modifier.matchParentSize().trackArtwork(card.song(owner), requestPixels = 512))
+            Box(Modifier.matchParentSize().trackArtwork(card.song(owner), requestPixels = 512, fallbackKey = card.collectionFallbackKey()))
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                 .68f to Color.Transparent, 1f to tone)))
             Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.item).size(RiffDesktop.iconTarget)
@@ -244,7 +244,7 @@ internal fun ArtistShelfLift(card: ProviderHomeCard, details: RecordDetails?, ow
             verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                 Box(Modifier.size(RiffHome.tile).clip(RoundedCornerShape(RiffRadius.artwork))) {
-                    Box(Modifier.matchParentSize().trackArtwork(card.song(owner), requestPixels = 512))
+                    Box(Modifier.matchParentSize().trackArtwork(card.song(owner), requestPixels = 512, fallbackKey = card.collectionFallbackKey()))
                     SpinningDisc(card.title, true, Modifier.align(Alignment.CenterEnd).offset(x = RiffHome.tileGap))
                 }
                 Column(Modifier.weight(1f)) {

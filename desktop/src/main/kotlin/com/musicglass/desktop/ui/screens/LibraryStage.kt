@@ -1230,8 +1230,8 @@ private fun LibraryListItemRow(
                 .clip(coverShape)
                 .background(RiffPageColour.slot),
         ) {
-            item.artwork?.let { art ->
-                Box(Modifier.fillMaxSize().trackArtwork(art, requestPixels = 128))
+            (item.artwork ?: EmptyDesktopTrack.takeIf { item.collectionFallbackKey() != null })?.let { art ->
+                Box(Modifier.fillMaxSize().trackArtwork(art, requestPixels = 128, fallbackKey = item.collectionFallbackKey()))
             }
             if (item.playing) PlayingBars()
         }

@@ -54,7 +54,7 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
             horizontalArrangement=Arrangement.spacedBy(RiffHome.pickTextGap),verticalAlignment=Alignment.CenterVertically) {
             val pickPixels=remember(density.density){artworkRequestPixels(with(density){RiffHome.pickArt.toPx()})}
             Box(Modifier.size(RiffHome.pickArt).clip(RoundedCornerShape(RiffHome.pickArtCorner))
-                .background(RiffColors.white.copy(alpha=RiffHome.placeholder)).trackArtwork(card.song(owner),pickPixels))
+                .background(RiffColors.white.copy(alpha=RiffHome.placeholder)).trackArtwork(card.song(owner),pickPixels,card.collectionFallbackKey()))
             Column(Modifier.weight(1f)){
                 RiffText(card.title)
                 RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted)
@@ -62,7 +62,7 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
         }
         else if(compact)Row(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).riffClickable(label=card.title,onClick=action).padding(RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
             val listPixels=remember(density.density){artworkRequestPixels(with(density){RiffSpace.listArtwork.toPx()})}
-            Box(Modifier.size(RiffSpace.listArtwork).clip(RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song(owner),listPixels))
+            Box(Modifier.size(RiffSpace.listArtwork).clip(RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song(owner),listPixels,card.collectionFallbackKey()))
             Column(Modifier.weight(1f)){RiffText(card.title);RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted)}
         }else {
             val tilePixels=remember(density.density,size){artworkRequestPixels(with(density){size.toPx()})}
@@ -88,7 +88,7 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                     .testTag(if(round) "tile_artwork_round:${card.title}" else "tile_artwork:${card.title}")) {
                     Box(Modifier.matchParentSize().then(if(surfaces!=null)Modifier.kyantBackdropSource(surfaces.parts[0])else Modifier)) {
                         Box(Modifier.matchParentSize().background(RiffColors.white.copy(alpha=RiffHome.placeholder)))
-                        Box(Modifier.matchParentSize().trackArtwork(card.song(owner),tilePixels))
+                        Box(Modifier.matchParentSize().trackArtwork(card.song(owner),tilePixels,card.collectionFallbackKey()))
                         if(shown)Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=RiffHome.hoverDarken)))
                     }
                     // R4.13 (G25): a live station or video carries the phone's solid pink LIVE badge.

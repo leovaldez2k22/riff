@@ -179,6 +179,8 @@ private fun catalogLockupCreator(node: JsonElement?): Pair<String,String>? = whe
 
 
 internal fun ProviderHomeCard.key()=videoId?:browseId?:"$title:$subtitle"
+/** An album, playlist or other collection (not a song) gets a stand-in cover when its picture is missing (owner, 10 December 2026). */
+internal fun ProviderHomeCard.collectionFallbackKey():String?=if(videoId==null)key() else null
 internal fun providerArtworkUrl(id:String)="https://i.ytimg.com/vi/$id/hqdefault.jpg"
 /**
  * Owner, 20 November: a byline's first part, unless it is a count or an age ("259M plays", "3 years ago"), which on an

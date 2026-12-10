@@ -698,7 +698,7 @@ private fun CollectionCoverPane(
                 }
             }
         } else {
-            Box(Modifier.fillMaxSize().trackArtwork(cover, requestPixels = 2048)
+            Box(Modifier.fillMaxSize().trackArtwork(cover, requestPixels = 2048, fallbackKey = model.remoteBrowseId ?: model.playlistId ?: model.title)
                 .then(animatedCover?.let { Modifier.animatedCoverFrame(it.frame, it.alpha) } ?: Modifier))
         }
 
