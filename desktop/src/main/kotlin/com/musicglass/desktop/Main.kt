@@ -53,6 +53,7 @@ fun main(rawArgs: Array<String>) {
         println("RIFF_DESKTOP_IDENTITY ${version ?: "CONFIGURATION_ERROR"} UPDATES_DISABLED CONFIGURATION_ERROR")
         kotlin.system.exitProcess(if (version == null) 2 else 0)
     }
+    startGraphicsPrewarm()
     val dataArgument=args.indexOf("--data-dir")
     if(dataArgument>=0)System.setProperty("riff.data.dir",java.io.File(args.getOrElse(dataArgument+1){error("Missing data directory")}).canonicalPath)
     val launchValues=args.filterIndexed { index,value -> (dataArgument<0 || (index!=dataArgument && index!=dataArgument+1)) && !value.startsWith("--") }
@@ -69,7 +70,9 @@ fun main(rawArgs: Array<String>) {
     // BOOT-12: the recorder is installed before the instance wait, so a wait that fails leaves a crash record behind.
     DesktopCrashRecorder.install(DesktopProcessRole.App)
     // T8.5 (G1=A1): bind Windows Media Foundation video decoder for Animated Covers (T5.2) & Theater Watch (T7.3).
-    runCatching { installWindowsVideoDecoder() }
+    // Owner, 11 December 2026 (start-up time): loading the decoder's native library took the main thread 0.3-1 s before
+    // the window opened; nothing reads the decoder until a cover or a video is shown, so it binds on its own thread.
+    Thread({ runCatching { installWindowsVideoDecoder() } }, "RiffVideoDecoderInstall").apply { isDaemon = true; start() }
     val instance=try {
         SingleInstance.acquire(DesktopPaths.root,launchValues)
     } catch(error:Throwable) {

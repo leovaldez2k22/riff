@@ -91,8 +91,9 @@ internal class DpapiSyncKeySeal(directory: File) : SyncKeySeal {
 
 internal fun defaultLaptopDisplayName(): String {
     val env = System.getenv("COMPUTERNAME")?.trim().orEmpty()
-    val host = runCatching { InetAddress.getLocalHost().hostName?.trim().orEmpty() }.getOrDefault("")
-    val raw = env.ifBlank { host }.ifBlank { "Riff PC" }
+    // Owner, 11 December 2026 (start-up time): the host name is a name lookup (0.1 s or more on the UI thread at
+    // start-up); it is only needed when Windows gives no computer name.
+    val raw = env.ifBlank { runCatching { InetAddress.getLocalHost().hostName?.trim().orEmpty() }.getOrDefault("") }.ifBlank { "Riff PC" }
     return raw.filterNot(Char::isISOControl).trim().take(80).ifBlank { "Riff PC" }
 }
 
