@@ -70,6 +70,19 @@ internal interface DesktopVideoFrameDecoder : AutoCloseable {
         onFrame: (ImageBitmap) -> Unit,
         onError: (Throwable) -> Unit = {},
     ): DesktopVideoFrameSession? = null
+    /**
+     * Owner's bug round, 10 December 2026 (FP3): a watched MP4 picture, read segment by segment from the feed [feed]
+     * makes (each session owns and closes its feed), its frames shown as [clock] reaches them. Null where the decoder
+     * cannot read segments from memory.
+     */
+    fun openSegmented(
+        feed: () -> SegmentFeed,
+        maxSize: Int,
+        clock: () -> Long,
+        onFrame: (ImageBitmap) -> Unit,
+        onEnded: () -> Unit = {},
+        onError: (Throwable) -> Unit = {},
+    ): DesktopVideoFrameSession? = null
     override fun close() {}
 }
 
