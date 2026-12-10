@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+
 package com.musicglass.desktop
 
 import androidx.compose.runtime.mutableLongStateOf
@@ -54,5 +56,42 @@ class EpisodePlayerUiTest {
             assertEquals(listOf(DesktopCommand.SeekTo(585_000L), DesktopCommand.SeekTo(630_000L), DesktopCommand.TogglePlayPause,
                 DesktopCommand.CloseFocusedPlayer), sent)
         } finally { scene.close() }
+    }
+
+    /** Owner's bug round, 10 December 2026: FP2, a video opens in Watch; FP4, enlarging it opens the Theater with its controls. */
+    @Test fun aVideoOpensInWatchAndEnlargesIntoTheTheater() = withOffscreenUi { ui ->
+        EpisodeWatch.watch = false
+        val sent = mutableListOf<DesktopCommand>()
+        val video = episode.copy(isEpisode = false, isVideo = true)
+        val snapshot = HostSnapshot(currentTrack = video, isPlaying = true)
+        var full = false
+        val scene = ImageComposeScene(1280, 900, Density(1f), ui) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalWindowFullScreen provides { full = it }) {
+                RiffTheme(true) { EpisodePlayerRedesign(snapshot, mutableLongStateOf(600_000L), { 1f }, { sent += it }, watchFirst = true,
+                    onClose = { sent += DesktopCommand.NavigateBack }) }
+            }
+        }
+        var frame = 0L
+        suspend fun frames() { repeat(6) { Snapshot.sendApplyNotifications(); scene.render(frame++ * 16_000_000L).close(); delay(10) } }
+        fun nodes(): List<SemanticsNode> { fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::all)
+            return scene.semanticsOwners.flatMap { all(it.rootSemanticsNode) } }
+        fun has(tag: String) = nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+        fun tagged(tag: String) = nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+        suspend fun click(tag: String) { val at = tagged(tag).boundsInRoot.center
+            scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons()); frames() }
+        try {
+            frames()
+            assertTrue(EpisodeWatch.watch, "a video opens in Watch")
+            click("episode_full_open")
+            assertTrue(has("fs_player") && full, "the Theater fills the screen")
+            for (tag in listOf("fs_back15", "fs_fwd30", "fs_play", "fs_volume", "fs_speed")) assertTrue(has(tag), "Theater has $tag")
+            click("fs_fwd30")
+            assertEquals(DesktopCommand.SeekTo(630_000L), sent.last())
+            scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Escape, androidx.compose.ui.input.key.KeyEventType.KeyDown)); frames()
+            assertTrue(!has("fs_player") && !full, "Escape leaves the Theater")
+            click("episode_close")
+            assertEquals(DesktopCommand.NavigateBack, sent.last())
+        } finally { scene.close(); EpisodeWatch.watch = false }
     }
 }

@@ -441,10 +441,15 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                     dispatch = host::dispatch,
                                 )
                             }
-                            WorkspaceRoute.VideoPlayer -> VideoPlayerRedesignPage(
+                            // Owner's bug round, 10 December 2026 (FP2): one video player for music videos and episodes,
+                            // the episode player's layout (a picture with an enlarge button into the Theater).
+                            WorkspaceRoute.VideoPlayer -> EpisodePlayerRedesign(
                                 snapshot = hostSnapshot,
                                 position = playbackPosition,
+                                progress = { 1f },
                                 dispatch = host::dispatch,
+                                watchFirst = true,
+                                onClose = { host.dispatch(DesktopCommand.NavigateBack) },
                             )
                         }
                     }

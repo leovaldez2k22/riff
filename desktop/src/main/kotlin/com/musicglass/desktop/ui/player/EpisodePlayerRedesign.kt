@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -91,9 +92,13 @@ internal fun EpisodePlayerRedesign(
     progress: () -> Float,
     dispatch: HostCommandSink,
     modifier: Modifier = Modifier,
+    watchFirst: Boolean = false,
+    onClose: () -> Unit = { dispatch(DesktopCommand.CloseFocusedPlayer) },
 ) {
     val track = snapshot.currentTrack
     val id = track.id.removePrefix("youtube:").removePrefix("yt:")
+    // Owner's bug round, 10 December 2026 (FP2): music videos and an episode's Watch open this player, in Watch.
+    LaunchedEffect(id, watchFirst) { if (watchFirst) EpisodeWatch.watch = true }
     val length = track.durationMs.coerceAtLeast(0L)
     val showName = track.album.ifBlank { track.artist }
     val showId = track.albumId?.takeIf(::showId)
@@ -205,7 +210,7 @@ internal fun EpisodePlayerRedesign(
             EpisodeTopBar(
                 still = still, watch = watch, scrolled = { scroll.value > 0 }, tone = tone,
                 onMode = { EpisodeWatch.watch = it },
-                onClose = { dispatch(DesktopCommand.CloseFocusedPlayer) },
+                onClose = onClose,
                 onMore = { anchor -> menuAnchor = anchor; menuOpen = true },
             )
         }
@@ -227,11 +232,32 @@ internal fun EpisodePlayerRedesign(
             onSheet = { menuOpen = false; sheet = it },
             dispatch = dispatch,
         )
-        if (full && watch) PictureFullScreen(
-            picture = picture.frame.value, title = track.title, playing = snapshot.isPlaying,
-            onPlay = { dispatch(DesktopCommand.TogglePlayPause) }, onClose = { full = false },
-            fallback = { val f = film; if (f != null && !f.still) EpisodeFilmPicture(f, length, at) else Box(Modifier.fillMaxSize().trackArtwork(track)) },
-        )
+        // Owner's bug round, 10 December 2026 (FP4): the enlarged picture had only play and close. It now opens the
+        // Theater, the YouTube-style full player: seek bar with chapters, back 15 and on 30, speed, volume, keys.
+        if (full && watch) {
+            val setFull = LocalWindowFullScreen.current
+            DisposableEffect(Unit) { setFull(true); onDispose { setFull(false) } }
+            FullScreenPlayer(
+                title = track.title, subtitle = showName, isLive = false,
+                positionMs = position.value, durationMs = length, playing = snapshot.isPlaying, chapters = parts,
+                speed = snapshot.episodePlaybackRate, volume = snapshot.volume, quality = snapshot.videoQuality,
+                onPlayPause = { dispatch(DesktopCommand.TogglePlayPause) },
+                onSeek = { seek(it) },
+                onVolume = { dispatch(DesktopCommand.SetVolume(it)) },
+                onSpeed = { dispatch(DesktopCommand.SetPlaybackSpeed(it, snapshot.currentEntryId)) },
+                onQuality = { dispatch(DesktopCommand.SetVideoQuality(it)) },
+                onSleep = { minutes -> dispatch(DesktopCommand.SetSleepTimer(sleepIn(minutes))) },
+                onSoundOnly = { full = false; EpisodeWatch.watch = false },
+                onClose = { full = false },
+                cover = {
+                    val frame = picture.frame.value
+                    val f = film
+                    if (frame != null) Image(frame, contentDescription = track.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    else if (f != null && !f.still) EpisodeFilmPicture(f, length, at)
+                    else Box(Modifier.fillMaxSize().trackArtwork(track))
+                },
+            )
+        }
         val which = sheet
         RiffGlassPopup(
             expanded = which != null, onDismissRequest = { sheet = null }, anchor = null, veil = true,
@@ -581,3 +607,7 @@ private fun EpisodeMenuRow(label: String, onClick: () -> Unit) {
 
 /** Pictures to each side of the middle that are fetched: what a window shows. */
 private const val FILM_AROUND = 6
+
+/** The Theater's sleep presets as a timer: [minutes] from now, or off at 0. */
+internal fun sleepIn(minutes: Int, nowMs: Long = System.currentTimeMillis()): SleepPlan =
+    if (minutes <= 0) SleepPlan() else SleepPlan(SleepMode.Deadline, nowMs + minutes * 60_000L)
