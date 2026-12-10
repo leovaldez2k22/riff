@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -205,9 +207,15 @@ internal fun EpisodePlayerRedesign(
                 onMore = { anchor -> menuAnchor = anchor; menuOpen = true },
             )
         }
+        // Owner's bug round, 10 December 2026 (PC1): the queue was a bare black slab against the window's edge. It is
+        // now a rounded floating card below the window controls, and a click beside it closes it.
+        if (queueOpen) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { queueOpen = false } })
         AnimatedVisibility(queueOpen, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current)),
             exit = fadeOut(GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current)), modifier = Modifier.align(Alignment.CenterEnd)) {
-            Box(Modifier.width(RiffEpisodePlayer.queueWidth).fillMaxHeight().background(RiffEpisodePlayer.ground).testTag("episode_queue_panel")) {
+            val queueShape = RoundedCornerShape(RiffEpisodePlayer.queueCorner)
+            Box(Modifier.padding(top = RiffDesktop.captionRowHeight, end = RiffEpisodePlayer.queueInset, bottom = RiffEpisodePlayer.queueInset)
+                .width(RiffEpisodePlayer.queueWidth).fillMaxHeight()
+                .riffGlass(RiffGlassRole.Popup, queueShape).testTag("episode_queue_panel")) {
                 FullPlayerRedesignQueuePanel(fullPlayerState(snapshot, null), position, dispatch, compact = true, modifier = Modifier.fillMaxSize())
             }
         }
@@ -498,6 +506,9 @@ private fun EpisodeTopBar(still: Boolean, watch: Boolean, scrolled: () -> Boolea
     Row(
         Modifier.fillMaxWidth()
             .drawBehind { if (shade > 0f) drawRect(Brush.verticalGradient(0f to tone, RiffEpisodePlayer.barShade to tone, 1f to Color.Transparent), alpha = shade) }
+            // Owner's bug round, 10 December 2026 (PC2): the bar starts under the window controls' strip, so More
+            // no longer sits on top of Minimise / Maximise / Close.
+            .padding(top = RiffDesktop.captionRowHeight)
             .padding(horizontal = RiffEpisodePlayer.barPadX, vertical = RiffEpisodePlayer.barPadY),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,

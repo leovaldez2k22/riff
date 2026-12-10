@@ -54,6 +54,9 @@ internal object RiffEpisodePlayer {
     val filmTop = 22.dp
     val frame = 78.dp
     val queueWidth = 460.dp
+    /** Owner's bug round, 10 December 2026 (PC1): the queue floats as a rounded card inside the window's edge. */
+    val queueInset = 16.dp
+    val queueCorner = 24.dp
     /** The output row and the sleep countdown under the controls (the phone's AudioOutputControls, SleepTimerCountdown). */
     val outputTop = 8.dp
     val sleepIcon = 13.dp
