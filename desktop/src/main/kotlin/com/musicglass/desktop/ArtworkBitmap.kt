@@ -58,3 +58,10 @@ private fun returnArtworkPixelScratch(bytes: ByteArray) {
     // Keep the size last used: a page decodes many covers at the same size, so the next one usually matches exactly.
     if (bytes.size <= ARTWORK_PIXEL_SCRATCH_LIMIT) artworkPixelScratch.set(bytes)
 }
+
+/**
+ * Lag (10 December 2026): a decoded picture as an immutable [ImageBitmap], so Compose's per-draw Skia image shares its
+ * pixels and GPU texture instead of copying them on every draw (see [opaqueArtworkBitmap]).
+ */
+internal fun org.jetbrains.skia.Image.toImmutableImageBitmap(): ImageBitmap =
+    org.jetbrains.skia.Bitmap.makeFromImage(this).apply { setImmutable() }.asComposeImageBitmap()

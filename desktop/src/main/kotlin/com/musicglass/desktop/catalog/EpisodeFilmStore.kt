@@ -1,7 +1,6 @@
 package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -59,7 +58,7 @@ internal object EpisodeFilmStore {
     /** One storyboard sheet, decoded once and kept. Only i.ytimg.com sheets are fetched. */
     suspend fun sheet(url: String): ImageBitmap? = synchronized(sheets) { sheets[url] } ?: withContext(Dispatchers.IO) {
         val bytes = fetch(url) ?: return@withContext null
-        runCatching { Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()?.also { synchronized(sheets) { sheets[url] = it } }
+        runCatching { Image.makeFromEncoded(bytes).use { it.toImmutableImageBitmap() } }.getOrNull()?.also { synchronized(sheets) { sheets[url] = it } }
     }
 
     private suspend fun find(id: String, lengthMs: Long): EpisodeFilm? = withContext(Dispatchers.IO) {

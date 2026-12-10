@@ -1,7 +1,7 @@
 package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import com.sun.jna.Library
 import com.sun.jna.Memory
 import com.sun.jna.Native
@@ -17,7 +17,6 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
-import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 
 /**
@@ -438,7 +437,12 @@ internal fun bgraToImageBitmap(pixels: ByteArray, width: Int, height: Int): Imag
     val end = rowBytes * height
     while (at < end) { pixels[at] = OPAQUE_BYTE; at += 4 }
     val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
-    return Image.makeRaster(info, pixels, rowBytes).toComposeImageBitmap()
+    // Lag (10 December 2026): one copy into an immutable bitmap, which every draw shares, instead of a raster image
+    // copied again into a mutable bitmap and then once more on each draw.
+    val bitmap = org.jetbrains.skia.Bitmap()
+    if (!bitmap.installPixels(info, pixels, rowBytes)) { bitmap.close(); return null }
+    bitmap.setImmutable()
+    return bitmap.asComposeImageBitmap()
 }
 
 private val LOOPBACK_VIDEO = Regex("""^http://127\.0\.0\.1:\d{1,5}/v/[0-9a-f]{32}$""")
