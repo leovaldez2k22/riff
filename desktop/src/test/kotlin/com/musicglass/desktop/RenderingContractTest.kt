@@ -4,6 +4,7 @@ import java.io.File
 import java.security.MessageDigest
 import kotlin.test.*
 import androidx.compose.ui.graphics.skiaImageFilter
+import androidx.compose.ui.graphics.asSkiaBitmap
 import org.jetbrains.skia.*
 
 class RenderingContractTest {
@@ -30,6 +31,11 @@ class RenderingContractTest {
         image.readPixels(actual)
         assertContentEquals(pixels, actual)
         assertFailsWith<IllegalArgumentException> { opaqueArtworkBitmap(intArrayOf(0x12345678), 1, 1) }
+    }
+    /** Lag, 10 December 2026: an immutable cover shares its pixels (and its GPU texture) across draws instead of a copy each. */
+    @Test fun artworkBitmapIsImmutableSoDrawsShareItsPixels() {
+        val image = opaqueArtworkBitmap(IntArray(4) { 0xff336699.toInt() }, 2, 2)
+        assertTrue(image.asSkiaBitmap().isImmutable)
     }
     @Test fun artworkSeamAndLegibilityAreStable() {
         val cells=IntArray(36) { it }
