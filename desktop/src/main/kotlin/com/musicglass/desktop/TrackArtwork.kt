@@ -38,7 +38,19 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
 }
 private val NO_OPACITY:State<Float> = mutableStateOf(0f)
 
-@Composable internal fun rememberTrackArtworkBitmap(track:SongItem,requestPixels:Int=2048):ImageBitmap? {
+/**
+ * Owner's bug round, 10 December 2026 (HO1): a YouTube song saved without a cover address (the most played song on Home's
+ * On repeat card) drew nothing. Every YouTube video has a thumbnail at a fixed address, so such a song uses that.
+ */
+internal fun youtubeFallbackArtwork(track:SongItem):String? {
+    if(track.artworkUrl!=null||track.artworkKey!=null||track.sourcePath!=null||track.scope==com.musicglass.data.Scopes.LOCAL)return null
+    val id=track.id.removePrefix("youtube:").removePrefix("yt:")
+    return if(YOUTUBE_VIDEO_ID.matches(id))"https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
+}
+private val YOUTUBE_VIDEO_ID=Regex("[A-Za-z0-9_-]{11}")
+
+@Composable internal fun rememberTrackArtworkBitmap(given:SongItem,requestPixels:Int=2048):ImageBitmap? {
+    val track=remember(given){youtubeFallbackArtwork(given)?.let{given.copy(artworkUrl=it)}?:given}
     // UI-19: the Liked Music cover is a vector; drawing it is rasterization, so it runs on the artwork pool and not on
     // the event thread. An already-built cap-sized bitmap still shows on the first frame.
     if(track.artworkUrl==LIKED_MUSIC_ART){
