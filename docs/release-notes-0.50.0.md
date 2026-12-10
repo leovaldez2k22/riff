@@ -36,6 +36,13 @@
   - Stacks the top controls, 3D lead-in line and auto-sizing 3D title in one column so nothing overlaps on small screens, moves numbers into clean scene-tinted tickets, and displays large covers with title and artist on every song scene (and the most-played track on aggregate scenes).
   - Waits for your real year data instead of showing sample numbers, waits for fonts and covers before Share captures a card, steps back or forward on a short tap across all 212 scenes, and pauses timers and sound when you hold on empty space.
 
+## Wi-Fi sync, the sideways player and Riff
+
+- **Wi-Fi sync** is simpler to read: each PC is one card showing your phone, the link and the PC, with one main button (Sync now, Retry, Continue on the PC or Open remote) and a **⋯** sheet for copying settings, the connection check, diagnostics and Forget. Pairing is one sheet with three ways: **Nearby**, **Scan QR** and **Address**. A PC's own switch shows only when you have two or more PCs, or when it is off.
+- **Choosing where music plays** takes one tap: the player's output list moves playback to the phone or the PC directly (the slide-to-move bar is gone), and **Bluetooth and wired devices** opens the phone's own list.
+- **The player turned sideways** looks like Riff for Windows: the cover fills the left half edge to edge and fades into the controls on the right (animated covers too), and every control fits without scrolling.
+- **In Riff as well as Riff+:** **Most replayed** on the seek bar, and **pairing with a PC by scanning its QR code** (Riff asks for the camera only when you tap Scan QR). Riff is about 0.4 MB larger for it.
+
 ## Queue, widgets and output icons
 
 - **The queue** shows the next songs largest, each with the time it starts, and matches the main player's shuffle and repeat icons. Hold a song or its handle to move it, swipe to remove it, with Undo.
