@@ -236,6 +236,11 @@ compose.desktop {
                     add("-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge")
                 }
                 add("-Xmx768m")
+                // Owner's bug round, 10 December 2026 (LS2): the UI crashed three times with a native stack overflow
+                // (0xC00000FD, no hs_err), twice recorded by Windows inside skiko-windows-x64.dll. Skia draws on Java
+                // threads whose default stack is 1 MiB, already deep in Compose calls. Thread stacks are reserved, not
+                // committed, on Windows, so 4 MiB costs address space only.
+                add("-Xss4m")
                 add("-XX:+UseG1GC")
                 add("-XX:G1PeriodicGCInterval=30000")
             }.toTypedArray(),
