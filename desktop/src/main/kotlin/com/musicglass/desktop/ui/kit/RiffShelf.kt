@@ -71,6 +71,32 @@ import kotlinx.coroutines.launch
     }
 }
 
+/**
+ * Owner's bug round, 10 December 2026 (PC4): a plain scrolled row (a Podcasts category) ran off the window's edge with no
+ * way to reach its last tiles. These are the shelf's own arrows for such a row: they page by the row's visible width,
+ * are disabled at each end and disappear when the row fits.
+ */
+@Composable internal fun ScrollRowArrows(state:androidx.compose.foundation.ScrollState,title:String) {
+    val scope=rememberCoroutineScope()
+    val reduced=LocalMotionPolicy.current.reduced
+    if(!(state.canScrollBackward||state.canScrollForward))return
+    fun paged(next:Boolean) {
+        scope.launch {
+            val step=state.viewportSize.coerceAtLeast(1)
+            val target=(state.value+(if(next)step else -step)).coerceIn(0,state.maxValue)
+            if(reduced)state.scrollTo(target) else state.animateScrollTo(target)
+        }
+    }
+    Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        ShelfArrow(RiffIcons.ChevronLeft,"Previous page of $title",state.canScrollBackward){paged(false)}
+        ShelfArrow(RiffIcons.ChevronRight,"Next page of $title",state.canScrollForward){paged(true)}
+    }
+}
+
+/** The shelf's round arrow on its own, for a cover flow that steps one item at a time (owner's bug round, PC3). */
+@Composable internal fun RiffPageArrow(next:Boolean,label:String,enabled:Boolean=true,onClick:() -> Unit) =
+    ShelfArrow(if(next)RiffIcons.ChevronRight else RiffIcons.ChevronLeft,label,enabled,onClick)
+
 /** Owner's Home picture (19 November): a soft filled "More" pill beside a shelf's arrows. */
 @Composable internal fun RiffMorePill(title:String,onClick:() -> Unit) {
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill)
