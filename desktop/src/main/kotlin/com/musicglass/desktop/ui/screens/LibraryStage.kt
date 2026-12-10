@@ -1202,6 +1202,7 @@ private fun LibraryListItemRow(
     val coverShape = if (item.kind == LibraryFieldKind.Artist) CircleShape else RoundedCornerShape(RiffRedesignLibrary.rowCoverCorner)
     var menuOpen by remember { mutableStateOf(false) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    val menuAt = rememberPlacedBounds()
 
     Row(
         Modifier
@@ -1279,8 +1280,8 @@ private fun LibraryListItemRow(
             Modifier
                 .size(RiffRedesignLibrary.rowActionSize)
                 .clip(CircleShape)
-                .onGloballyPositioned { menuAnchor = it.boundsInWindow() }
-                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${item.title}") { menuOpen = true },
+                .placedBounds(menuAt)
+                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${item.title}") { menuAnchor = menuAt.inWindow(); menuOpen = true },
             contentAlignment = Alignment.Center,
         ) {
             RiffIcon(RiffIcons.More, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignLibrary.rowActionIcon))

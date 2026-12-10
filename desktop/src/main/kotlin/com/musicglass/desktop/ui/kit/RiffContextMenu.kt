@@ -11,6 +11,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -103,7 +104,8 @@ private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.W
     var built by remember {mutableStateOf(false)}
     MenuAnchor(true,openRequests,requestAnchor,content){offset,anchor,button,expanded,dismiss->
         val motion=LocalMotionPolicy.current
-        LaunchedEffect(expanded){
+        // Owner, 10 December 2026 (lag): no coroutine for a menu that is closed and folded away.
+        if(expanded||built)LaunchedEffect(expanded){
             if(expanded)built=true
             else if(built){kotlinx.coroutines.delay(if(motion.reduced)0L else GlassMotion.selectionMs.toLong()+MENU_FOLD_GRACE_MS+100L);built=false}
         }
@@ -121,16 +123,25 @@ private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.W
     val openable by rememberUpdatedState(canOpen)
     // A ⋮ button opens the same menu with a left click: each new request opens it at the button (audit S7), whose
     // rectangle the caller passes; a right click keeps the pointer's place.
-    LaunchedEffect(openRequests){if(openRequests>0&&openable){offset=IntOffset.Zero;button=latestRequestAnchor;expanded=true}}
-    Box(Modifier.onGloballyPositioned{anchor=it.boundsInWindow()}.onPointerEvent(PointerEventType.Press){event->
-        if(event.buttons.isSecondaryPressed && openable) {button=null;event.changes.firstOrNull()?.position?.let{offset=IntOffset(it.x.roundToInt(),it.y.roundToInt())};expanded=true;event.changes.forEach{it.consume()}}
+    // Owner, 10 December 2026 (lag): every song row and tile has one of these. A closed menu keeps only where it was
+    // placed (no state, no window lookup) and launches nothing; its bounds in the window are read as it opens, and
+    // followed only while it is open.
+    val placed=remember{PlacedHolder()}
+    fun placedBounds()=placed.coordinates?.takeIf{it.isAttached}?.boundsInWindow()
+    if(openRequests>0)LaunchedEffect(openRequests){if(openable){offset=IntOffset.Zero;anchor=placedBounds();button=latestRequestAnchor;expanded=true}}
+    Box(Modifier.onPlaced{placed.coordinates=it}.then(if(expanded)Modifier.onGloballyPositioned{anchor=it.boundsInWindow()} else Modifier)
+        .onPointerEvent(PointerEventType.Press){event->
+        if(event.buttons.isSecondaryPressed && openable) {button=null;anchor=placedBounds();event.changes.firstOrNull()?.position?.let{offset=IntOffset(it.x.roundToInt(),it.y.roundToInt())};expanded=true;event.changes.forEach{it.consume()}}
     }.onPreviewKeyEvent {event->
-        if(event.type==KeyEventType.KeyDown&&(event.key==Key.Menu||(event.key==Key.F10&&event.isShiftPressed))&&openable) {offset=IntOffset.Zero;button=anchor;expanded=true;true}else false
+        if(event.type==KeyEventType.KeyDown&&(event.key==Key.Menu||(event.key==Key.F10&&event.isShiftPressed))&&openable) {offset=IntOffset.Zero;anchor=placedBounds();button=anchor;expanded=true;true}else false
     }) {
         content()
         popup(offset,anchor,button,expanded){expanded=false}
     }
 }
+
+/** Where a closed menu's row was last placed; plain, so placing it again recomposes nothing. */
+private class PlacedHolder { var coordinates: androidx.compose.ui.layout.LayoutCoordinates? = null }
 
 /** Reused by card and player menus. Explicit token makes stale popup actions harmless. */
 internal fun neverPlayActions(song:SongItem,entries:List<com.musicglass.data.NeverPlayEntry>,token:AccountToken?,dispatch:HostCommandSink):List<MenuAction> {
