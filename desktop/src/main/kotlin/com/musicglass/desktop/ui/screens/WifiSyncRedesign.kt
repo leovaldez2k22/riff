@@ -1442,7 +1442,7 @@ internal fun BarRedesignDeviceSheetOverlay(
             },
             fixtureOutputs = gallery?.deviceSheetOutputs,
             outputDevices = snapshot.outputDevices,
-            chosenOutputId = snapshot.outputDeviceId,
+            chosenOutputId = heardOutputId(snapshot.outputDeviceId, snapshot.outputRouteState?.endpointId, snapshot.outputDevices.endpoints),
             onSelectOutput = { id ->
                 onDismiss()
                 dispatch(DesktopCommand.SetOutputDevice(id))

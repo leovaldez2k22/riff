@@ -1637,6 +1637,7 @@ private data class RedesignDeviceSheetSlice(
     val currentTrack: SongItem,
     val outputDevices: OutputDeviceState,
     val outputDeviceId: String?,
+    val routeEndpointId: String? = null,
 )
 
 /**
@@ -1657,7 +1658,7 @@ internal fun FullPlayerRedesignDeviceSheetOverlay(
     val accent = LocalAccent.current
     val density = LocalDensity.current
     val slice = collectHostSlice<RedesignDeviceSheetSlice?>(null) { s ->
-        RedesignDeviceSheetSlice(s.wifiSync, s.remoteTargetPeerId, s.currentTrack, s.outputDevices, s.outputDeviceId)
+        RedesignDeviceSheetSlice(s.wifiSync, s.remoteTargetPeerId, s.currentTrack, s.outputDevices, s.outputDeviceId, s.outputRouteState?.endpointId)
     }
 
     val connectedPhones = slice?.wifiSync?.pairedPhones.orEmpty()
@@ -1731,7 +1732,7 @@ internal fun FullPlayerRedesignDeviceSheetOverlay(
             },
             fixtureOutputs = gallery?.deviceSheetOutputs,
             outputDevices = slice?.outputDevices,
-            chosenOutputId = slice?.outputDeviceId,
+            chosenOutputId = slice?.let { heardOutputId(it.outputDeviceId, it.routeEndpointId, it.outputDevices.endpoints) },
             onSelectOutput = { id ->
                 onDismiss()
                 dispatch(DesktopCommand.SetOutputDevice(id))
