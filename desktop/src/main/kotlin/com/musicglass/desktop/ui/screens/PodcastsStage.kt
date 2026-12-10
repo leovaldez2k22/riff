@@ -388,6 +388,8 @@ internal fun PodcastsStage(
                 val heard = gallery?.stageHeardFraction ?: place?.part ?: 0f
                 val parts = remember(frontEpisode) { chapters(frontEpisode.about, frontEpisode.lengthMs) }
                 Column(Modifier.fillMaxWidth()) {
+                    // Owner's bug round, 10 December 2026 (PC3): arrows step the cover flow one episode at a time.
+                    Box(Modifier.fillMaxWidth()) {
                     PodcastEpisodeCarousel(
                         episodes = newest,
                         frontIndex = front,
@@ -398,6 +400,11 @@ internal fun PodcastsStage(
                         onFrontChange = { front = it },
                         onPlay = { startEpisode(frontEpisode, place?.resumeMs, asVideo = false) },
                     )
+                    if (newest.size > 1) {
+                        Box(Modifier.align(Alignment.CenterStart)) { RiffPageArrow(false, "Previous episode") { front = (front - 1).mod(newest.size) } }
+                        Box(Modifier.align(Alignment.CenterEnd)) { RiffPageArrow(true, "Next episode") { front = (front + 1).mod(newest.size) } }
+                    }
+                    }
                     PodcastFilmStrip(
                         episode = frontEpisode,
                         chapters = parts,
@@ -470,9 +477,13 @@ internal fun PodcastsStage(
                     shows = flowShows,
                     initialCenter = gallery?.flowCenterIndex ?: (flowShows.size / 2),
                     owner = owner,
+                    // Owner's bug round, 10 December 2026 (PC6): a recommended show has no episodes loaded here, so the
+                    // in-page show view found nothing and the click did nothing. Such a show opens its provider page, as
+                    // a podcast tile does everywhere else.
                     onOpenShow = { tile ->
-                        if (tile.id.isNotBlank()) activeShowId = tile.id
-                        else dispatch(DesktopCommand.BrowseProvider(tile.id))
+                        if (tile.id.isBlank()) return@PodcastShowsFlowSection
+                        if (episodes.any { it.showId == tile.id }) activeShowId = tile.id
+                        else dispatch(DesktopCommand.BrowseProvider(tile.id, accountScope = owner.takeIf { it.startsWith("account_") }))
                     },
                 )
             }
@@ -599,11 +610,12 @@ internal fun PodcastsStage(
 }
 
 @Composable
-private fun PodcastShelfHead(title: String) {
+private fun PodcastShelfHead(title: String, trailing: (@Composable () -> Unit)? = null) {
     Box(
         Modifier.fillMaxWidth().height(RiffRedesignPodcasts.headHeight),
         contentAlignment = Alignment.CenterStart,
     ) {
+        trailing?.let { Box(Modifier.align(Alignment.CenterEnd)) { it() } }
         RiffText(
             text = title,
             style = RiffRedesignPodcasts.headStyle,
@@ -1167,16 +1179,31 @@ private fun PodcastTimeRulerSection(
                 Modifier
                     .weight(RiffRedesignShell.fullFraction)
                     .height(RiffRedesignPodcasts.rulerHeight)
+                    // Owner's bug round, 10 December 2026 (PC5): a drag rounded each small move to whole minutes, so a slow
+                    // drag stuck; the needle now follows the pointer, and the mouse wheel steps it by five minutes.
                     .pointerInput(Unit) {
-                        detectHorizontalDragGestures { change, amount ->
+                        fun at(x: Float) = (x / size.width.coerceAtLeast(1) * 120f).roundToInt().coerceIn(5, 120)
+                        detectHorizontalDragGestures(onDragStart = { minutes = at(it.x) }) { change, _ ->
                             change.consume()
-                            val delta = (amount / size.width.coerceAtLeast(1) * 120f).roundToInt()
-                            minutes = (minutes + delta).coerceIn(5, 120)
+                            minutes = at(change.position.x)
                         }
                     }
                     .pointerInput(Unit) {
                         detectTapGestures { offset ->
                             minutes = (offset.x / size.width.coerceAtLeast(1) * 120f).roundToInt().coerceIn(5, 120)
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                if (event.type != androidx.compose.ui.input.pointer.PointerEventType.Scroll) continue
+                                val delta = event.changes.firstOrNull()?.scrollDelta ?: continue
+                                val step = if (delta.y != 0f) delta.y else delta.x
+                                if (step == 0f) continue
+                                minutes = (minutes + if (step > 0f) 5 else -5).coerceIn(5, 120)
+                                event.changes.forEach { it.consume() }
+                            }
                         }
                     }
                     .testTag("ruler"),
@@ -1267,7 +1294,12 @@ private fun PodcastShowsFlowSection(
     val active = shows[center.coerceIn(0, shows.lastIndex)]
 
     Column(Modifier.fillMaxWidth().padding(top = RiffRedesignPodcasts.shelfTop).testTag("podcasts_shows_flow")) {
-        PodcastShelfHead(heading)
+        PodcastShelfHead(heading) {
+            if (shows.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                RiffPageArrow(false, "Previous show") { center = (center - 1).mod(shows.size) }
+                RiffPageArrow(true, "Next show") { center = (center + 1).mod(shows.size) }
+            }
+        }
         Box(
             Modifier.fillMaxWidth().height(RiffRedesignPodcasts.flowHeight),
             contentAlignment = Alignment.TopCenter,
@@ -1351,9 +1383,10 @@ private fun PodcastWideShelfSection(
     val picShape = RoundedCornerShape(RiffRedesignPodcasts.wideCorner)
     val lenShape = RoundedCornerShape(RiffRedesignPodcasts.wideLenCorner)
     Column(Modifier.fillMaxWidth().padding(top = RiffRedesignPodcasts.shelfTop)) {
-        PodcastShelfHead(title)
+        val rowScroll = rememberScrollState()
+        PodcastShelfHead(title) { ScrollRowArrows(rowScroll, title) }
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().horizontalScroll(rowScroll),
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignPodcasts.widesGap),
         ) {
             items.forEach { item ->

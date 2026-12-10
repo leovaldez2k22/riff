@@ -95,6 +95,39 @@ class PodcastsStageTest {
         }
     }
 
+    /** Owner's bug round, 10 December 2026: PC3 (arrows between episodes and shows) and PC6 (a recommended show opens). */
+    @Test
+    fun coverFlowsHaveArrowsAndARecommendedShowOpensItsPage() {
+        val sent = mutableListOf<DesktopCommand>()
+        val episodes = listOf(
+            Episode("ep-1", "First Broadcast", "Signal Desk", showId = "show-1", seconds = 2700, age = "today"),
+            Episode("ep-2", "Second Broadcast", "Night Desk", showId = "show-2", seconds = 1800, age = "yesterday"),
+        )
+        val override = PodcastGalleryOverride(
+            stageEpisodes = episodes,
+            flowShows = listOf(PodcastShowTile("show-9", "Far Away", "Science"), PodcastShowTile("show-8", "Elsewhere", "History")),
+            flowCenterIndex = 0,
+        )
+        val scene = ImageComposeScene(width = 1600, height = 2400) {
+            RiffTheme(true) {
+                CompositionLocalProvider(LocalPodcastGalleryOverride provides override) {
+                    PodcastsStage(feed = PageState.Ready(emptyList()), dispatch = { sent += it })
+                }
+            }
+        }
+        try {
+            scene.render()
+            assertTrue(hasText(scene, "Next episode"))
+            assertTrue(hasText(scene, "Previous episode"))
+            assertTrue(hasText(scene, "Next show"))
+            sent.clear()
+            findTag(scene, "podcast_show_center")!!.config.getOrNull(SemanticsActions.OnClick)!!.action!!.invoke()
+            assertTrue(sent.toString(), sent.any { it is DesktopCommand.BrowseProvider && it.id == "show-9" })
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test
     fun podcastShowViewShowsHeaderNewestEpisodeAndEpisodeList() {
         val sent = mutableListOf<DesktopCommand>()
