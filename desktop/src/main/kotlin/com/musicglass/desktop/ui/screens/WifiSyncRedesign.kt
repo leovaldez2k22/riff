@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -137,7 +138,6 @@ internal fun WifiSyncRedesignPage(
     }
 
     var nowMs by remember { mutableLongStateOf(nowProvider()) }
-    var showAllAddresses by remember { mutableStateOf(false) }
     var confirmingForgetId by remember { mutableStateOf<String?>(null) }
     var confirmingCopyId by remember { mutableStateOf<String?>(null) }
     var copyChoices by remember { mutableStateOf(CopiedSettings.names) }
@@ -304,12 +304,16 @@ internal fun WifiSyncRedesignPage(
                         }
                     },
                     onCancelForget = { confirmingForgetId = null },
+                    onOpenPairing = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.OpenPairing)) },
+                    onTurnOn = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.SetEnabled(true))) },
+                    onRetry = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.RefreshNetwork)) },
+                    onCheckLink = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.RefreshNetwork)) },
                     modifier = cardMod,
                 )
             }
 
             @Composable
-            fun SideCards(sideMod: Modifier) {
+            fun SideCards(sideMod: Modifier, fill: Boolean) {
                 Column(sideMod, verticalArrangement = Arrangement.spacedBy(RiffRedesignWifiSync.rowGap)) {
                     WifiSyncPairAnotherCard(
                         hasPhones = state.pairedPhones.isNotEmpty(),
@@ -318,12 +322,16 @@ internal fun WifiSyncRedesignPage(
                         onOpenPairing = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.OpenPairing)) },
                     )
                     WifiSyncConnectionCard(
+                        syncEnabled = state.enabled,
+                        listening = addresses.isNotEmpty() && state.listenerError == null,
+                        address = addresses.firstOrNull()?.let { a -> state.boundPort?.let { "$a:$it" } ?: a },
+                        announce = state.announceState,
                         networkLabel = networkLabel,
-                        addresses = addresses,
-                        port = state.boundPort,
-                        showAll = showAllAddresses,
-                        onToggleShowAll = { showAllAddresses = !showAllAddresses },
+                        phoneName = primaryPhone?.name,
+                        phoneOnline = primaryOnline,
+                        syncedAgo = primarySyncAgo,
                         onDiagnostics = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics)) },
+                        modifier = if (fill) Modifier.weight(RiffRedesignShell.fullFraction) else Modifier.height(RiffRedesignWifiSync.sideCardHeight),
                     )
                 }
             }
@@ -334,7 +342,7 @@ internal fun WifiSyncRedesignPage(
                     horizontalArrangement = Arrangement.spacedBy(RiffRedesignWifiSync.rowGap),
                 ) {
                     PairHeroCard(Modifier.weight(RiffRedesignShell.fullFraction))
-                    SideCards(Modifier.width(RiffRedesignWifiSync.sideWidth))
+                    SideCards(Modifier.width(RiffRedesignWifiSync.sideWidth).height(RiffRedesignWifiSync.pairHeight), fill = true)
                 }
             } else {
                 Column(
@@ -342,7 +350,7 @@ internal fun WifiSyncRedesignPage(
                     verticalArrangement = Arrangement.spacedBy(RiffRedesignWifiSync.rowGap),
                 ) {
                     PairHeroCard(Modifier.fillMaxWidth())
-                    SideCards(Modifier.fillMaxWidth())
+                    SideCards(Modifier.fillMaxWidth(), fill = false)
                 }
             }
 
@@ -379,6 +387,9 @@ internal fun WifiSyncRedesignPage(
                         modifier = Modifier.padding(top = RiffRedesignWifiSync.panelSubTop),
                     )
                     Spacer(Modifier.height(RiffRedesignWifiSync.stepsListTop))
+                    // Gemini concept, change 3: with one phone, its switches repeat Sync over Wi-Fi; they show with two or
+                    // more phones, or while this phone's sync is off so it can be turned back on.
+                    val rowSwitches = state.pairedPhones.size >= 2 || primaryPhone?.syncEnabled == false
                     val togglePhoneSync: (Boolean) -> Unit = { on ->
                         if (primaryPhone != null) {
                             dispatch(DesktopCommand.WifiSync(WifiSyncAction.SetPhoneSyncEnabled(primaryPhone.id, on)))
@@ -395,6 +406,7 @@ internal fun WifiSyncRedesignPage(
                         muted = !phoneSyncOn,
                         checked = phoneSyncOn,
                         showTopDivider = false,
+                        showSwitch = rowSwitches,
                         onToggle = togglePhoneSync,
                     )
                     WifiSyncStepRow(
@@ -406,6 +418,7 @@ internal fun WifiSyncRedesignPage(
                         muted = !phoneSyncOn,
                         checked = phoneSyncOn,
                         showTopDivider = true,
+                        showSwitch = rowSwitches,
                         onToggle = togglePhoneSync,
                     )
                     WifiSyncStepRow(
@@ -417,6 +430,7 @@ internal fun WifiSyncRedesignPage(
                         muted = !phoneSyncOn,
                         checked = phoneSyncOn,
                         showTopDivider = true,
+                        showSwitch = rowSwitches,
                         onToggle = togglePhoneSync,
                     )
                     WifiSyncStepRow(
@@ -428,6 +442,7 @@ internal fun WifiSyncRedesignPage(
                         muted = !phoneSyncOn,
                         checked = phoneSyncOn,
                         showTopDivider = true,
+                        showSwitch = rowSwitches,
                         onToggle = togglePhoneSync,
                     )
                     WifiSyncStepRow(
@@ -439,6 +454,7 @@ internal fun WifiSyncRedesignPage(
                         muted = !syncDotLive,
                         checked = phoneSyncOn,
                         showTopDivider = true,
+                        showSwitch = rowSwitches,
                         onToggle = togglePhoneSync,
                     )
                 }
@@ -618,6 +634,10 @@ private fun WifiSyncPairCard(
     onRequestForget: () -> Unit,
     onConfirmForget: () -> Unit,
     onCancelForget: () -> Unit,
+    onOpenPairing: () -> Unit,
+    onTurnOn: () -> Unit,
+    onRetry: () -> Unit,
+    onCheckLink: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(RiffRedesignWifiSync.panelCorner)
@@ -753,8 +773,16 @@ private fun WifiSyncPairCard(
                         )
                     }
                 }
+                // Gemini concept, change 2: the link badge runs the connection check (shown in the Connection card).
+                val badgeShape = RoundedCornerShape(RiffRedesignWifiSync.linkBadgeCorner)
                 Row(
-                    Modifier.padding(top = RiffRedesignWifiSync.linkLabelTop),
+                    Modifier
+                        .padding(top = RiffRedesignWifiSync.linkLabelTop - RiffRedesignWifiSync.linkBadgePadY)
+                        .clip(badgeShape)
+                        .background(arcColor.copy(alpha = RiffRedesignWifiSync.linkBadgeBgAlpha), badgeShape)
+                        .riffClickable(focusShape = badgeShape, role = Role.Button, label = "Check the connection", hover = HoverKind.None, onClick = onCheckLink)
+                        .padding(horizontal = RiffRedesignWifiSync.linkBadgePadX, vertical = RiffRedesignWifiSync.linkBadgePadY)
+                        .testTag("wifi_sync_link_badge"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(RiffRedesignWifiSync.linkLabelGap),
                 ) {
@@ -880,39 +908,116 @@ private fun WifiSyncPairCard(
                     onClick = onCancelForget,
                 )
             } else {
-                WifiSyncActionPill(
-                    label = "Sync now",
-                    icon = RiffIcons.Refresh,
-                    style = WifiSyncPillStyle.White,
-                    enabled = phone != null && phoneOnline && syncEnabled,
-                    onClick = onSyncNow,
-                    modifier = Modifier.testTag(phone?.let { "wifi_sync_now:${it.id}" } ?: "wifi_sync_now"),
-                )
-                WifiSyncActionPill(
-                    label = "Copy settings",
-                    icon = RiffIcons.Copy,
-                    style = WifiSyncPillStyle.Glass,
-                    enabled = phone != null && phoneOnline,
-                    onClick = onCopySettings,
-                    modifier = Modifier.testTag(phone?.let { "wifi_sync_copy:${it.id}" } ?: "wifi_sync_copy"),
-                )
-                WifiSyncActionPill(
-                    label = "Control the phone",
-                    icon = RiffIcons.Phone,
-                    style = WifiSyncPillStyle.Glass,
-                    enabled = phone != null && phoneOnline,
-                    onClick = onControlPhone,
-                    modifier = Modifier.testTag("wifi_sync_control_phone"),
-                )
-                WifiSyncActionPill(
-                    label = "Forget",
-                    icon = null,
-                    style = WifiSyncPillStyle.Danger,
-                    enabled = phone != null,
-                    onClick = onRequestForget,
-                    modifier = Modifier.testTag(phone?.let { "wifi_sync_forget:${it.id}" } ?: "wifi_sync_forget"),
-                )
+                // Gemini concept, change 1: one primary action for the moment (pair, turn on, retry, control the phone
+                // while it plays, otherwise sync), Sync now beside it when it is not the primary, the rest under ⋯.
+                val canControl = phone != null && phoneOnline && phoneTrack != null
+                val primaryIsSync = phone != null && syncEnabled && phoneOnline && !canControl
+                when {
+                    phone == null -> WifiSyncActionPill(
+                        label = "Pair a phone",
+                        icon = RiffIcons.Add,
+                        style = WifiSyncPillStyle.White,
+                        enabled = syncEnabled,
+                        onClick = onOpenPairing,
+                        modifier = Modifier.testTag("wifi_sync_primary"),
+                    )
+                    !syncEnabled -> WifiSyncActionPill(
+                        label = "Turn on sync",
+                        icon = RiffIcons.Wifi,
+                        style = WifiSyncPillStyle.White,
+                        onClick = onTurnOn,
+                        modifier = Modifier.testTag("wifi_sync_primary"),
+                    )
+                    !phoneOnline -> WifiSyncActionPill(
+                        label = "Retry",
+                        icon = RiffIcons.Refresh,
+                        style = WifiSyncPillStyle.White,
+                        onClick = onRetry,
+                        modifier = Modifier.testTag("wifi_sync_primary"),
+                    )
+                    canControl -> WifiSyncActionPill(
+                        label = "Control the phone",
+                        icon = RiffIcons.Phone,
+                        style = WifiSyncPillStyle.White,
+                        onClick = onControlPhone,
+                        modifier = Modifier.testTag("wifi_sync_control_phone"),
+                    )
+                    else -> WifiSyncActionPill(
+                        label = "Sync now",
+                        icon = RiffIcons.Refresh,
+                        style = WifiSyncPillStyle.White,
+                        onClick = onSyncNow,
+                        modifier = Modifier.testTag("wifi_sync_now:${phone.id}"),
+                    )
+                }
+                if (canControl && syncEnabled) {
+                    WifiSyncActionPill(
+                        label = "Sync now",
+                        icon = RiffIcons.Refresh,
+                        style = WifiSyncPillStyle.Glass,
+                        onClick = onSyncNow,
+                        modifier = Modifier.testTag("wifi_sync_now:${phone.id}"),
+                    )
+                }
+                if (phone != null) {
+                    WifiSyncMoreButton(
+                        phone = phone,
+                        phoneOnline = phoneOnline,
+                        offerSync = !primaryIsSync && !(canControl && syncEnabled) && syncEnabled && phoneOnline,
+                        offerControl = phoneOnline && !canControl,
+                        onSyncNow = onSyncNow,
+                        onCopySettings = onCopySettings,
+                        onControlPhone = onControlPhone,
+                        onRequestForget = onRequestForget,
+                    )
+                }
             }
+        }
+    }
+}
+
+/** The hero card's ⋯ button: the actions it does not show (Gemini concept, change 1). */
+@Composable
+private fun WifiSyncMoreButton(
+    phone: PairedPhoneRecord,
+    phoneOnline: Boolean,
+    offerSync: Boolean,
+    offerControl: Boolean,
+    onSyncNow: () -> Unit,
+    onCopySettings: () -> Unit,
+    onControlPhone: () -> Unit,
+    onRequestForget: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf<Rect?>(null) }
+    val at = rememberPlacedBounds()
+    val shape = CircleShape
+    Box(
+        Modifier
+            .size(RiffRedesignWifiSync.moreButtonSize)
+            .placedBounds(at)
+            .riffGlass(RiffGlassRole.Pill, shape, tint = RiffColors.white.copy(alpha = RiffRedesignWifiSync.btnGlassBgAlpha))
+            .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignWifiSync.btnGlassRimAlpha), shape)
+            .riffClickable(focusShape = shape, role = Role.Button, label = "More for ${phone.name}") { anchor = at.inWindow(); open = true }
+            .testTag("wifi_sync_more:${phone.id}"),
+        contentAlignment = Alignment.Center,
+    ) {
+        RiffIcon(RiffIcons.MoreHoriz, tint = RiffColors.white, modifier = Modifier.size(RiffRedesignWifiSync.moreIcon))
+    }
+    if (open) {
+        RiffGlassPopup(
+            expanded = true,
+            onDismissRequest = { open = false },
+            anchor = anchor,
+            placement = PopupPlacement.Above,
+            width = RiffRedesignWifiSync.actionsMenuWidth,
+            paneTitle = "${phone.name} actions",
+        ) {
+            if (offerSync) RiffGlassMenuRow("Sync now", RiffIcons.Refresh, compact = true) { open = false; onSyncNow() }
+            if (offerControl) RiffGlassMenuRow("Control the phone", RiffIcons.Phone, compact = true) { open = false; onControlPhone() }
+            RiffGlassMenuRow("Copy settings from the phone", RiffIcons.Copy, enabled = phoneOnline, compact = true) { open = false; onCopySettings() }
+            RiffGlassMenuDivider()
+            RiffGlassMenuRow("Forget ${phone.name}", RiffIcons.Close, compact = true) { open = false; onRequestForget() }
         }
     }
 }
@@ -925,6 +1030,40 @@ private fun WifiSyncPairAnotherCard(
     onOpenPairing: () -> Unit,
 ) {
     val shape = RoundedCornerShape(RiffRedesignWifiSync.panelCorner)
+    // Gemini concept, change 5: once a phone is paired, pairing folds to one quiet button.
+    if (hasPhones) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(RiffRedesignWifiSync.pairCollapsedHeight)
+                .clip(shape)
+                .background(RiffColors.white.copy(alpha = RiffRedesignWifiSync.panelBgAlpha), shape)
+                .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignWifiSync.panelRimAlpha), shape)
+                .padding(horizontal = RiffRedesignWifiSync.panelPadX),
+            horizontalArrangement = Arrangement.spacedBy(RiffRedesignWifiSync.pnewGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RiffText(
+                text = "Scan a code with Riff on the phone.",
+                style = RiffRedesignWifiSync.panelSubStyle,
+                color = RiffColors.white.copy(alpha = RiffRedesignWifiSync.devSubAlpha),
+                tracked = false,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(RiffRedesignShell.fullFraction),
+            )
+            WifiSyncActionPill(
+                label = "Pair another phone",
+                icon = RiffIcons.Add,
+                style = WifiSyncPillStyle.Glass,
+                compact = true,
+                enabled = enabled,
+                onClick = onOpenPairing,
+                modifier = Modifier.testTag("wifi_sync_pair_button"),
+            )
+        }
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -944,7 +1083,7 @@ private fun WifiSyncPairAnotherCard(
         )
         Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
             RiffText(
-                text = if (hasPhones) "Pair another phone" else "Pair a phone",
+                text = "Pair a phone",
                 style = RiffRedesignWifiSync.panelTitleStyle,
                 color = RiffColors.white,
                 tracked = false,
@@ -972,75 +1111,60 @@ private fun WifiSyncPairAnotherCard(
 
 @Composable
 private fun WifiSyncConnectionCard(
+    syncEnabled: Boolean,
+    listening: Boolean,
+    address: String?,
+    announce: AnnounceState,
     networkLabel: String,
-    addresses: List<String>,
-    port: Int?,
-    showAll: Boolean,
-    onToggleShowAll: () -> Unit,
+    phoneName: String?,
+    phoneOnline: Boolean,
+    syncedAgo: String,
     onDiagnostics: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    WifiSyncPanel(
-        Modifier
-            .fillMaxWidth()
-            .height(RiffRedesignWifiSync.sideCardHeight)
-            .testTag("wifi_sync_connection"),
-    ) {
+    // Gemini concept, change 2: one connection check in three steps, in place of the address list; Diagnostics stays
+    // one click away for the details.
+    WifiSyncPanel(modifier.fillMaxWidth().testTag("wifi_sync_connection")) {
         RiffText("Connection", style = RiffRedesignWifiSync.panelTitleStyle, color = RiffColors.white, tracked = false)
-        Row(
-            Modifier.fillMaxWidth().padding(top = RiffRedesignWifiSync.kvTop),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.padding(top = RiffRedesignWifiSync.checkTop),
+            verticalArrangement = Arrangement.spacedBy(RiffRedesignWifiSync.checkRowGap),
         ) {
-            RiffText("Network", style = RiffRedesignWifiSync.kvStyle, color = RiffColors.white.copy(alpha = RiffRedesignWifiSync.devSubAlpha), tracked = false)
-            RiffText(networkLabel, style = RiffRedesignWifiSync.kvStyle.copy(fontWeight = FontWeight.SemiBold), color = RiffColors.white, tracked = false)
+            WifiSyncCheckRow(
+                ok = syncEnabled && listening,
+                failed = syncEnabled && !listening,
+                title = "Listening on this PC",
+                detail = when {
+                    !syncEnabled -> "Wi-Fi sync is off"
+                    address != null -> address
+                    else -> "Not listening"
+                },
+                detailTag = "wifi_sync_addresses",
+            )
+            WifiSyncCheckRow(
+                ok = syncEnabled && announce is AnnounceState.Active,
+                failed = syncEnabled && announce is AnnounceState.Failed,
+                title = "Visible on $networkLabel",
+                detail = when {
+                    !syncEnabled -> "Wi-Fi sync is off"
+                    announce is AnnounceState.Active -> "Phones nearby can find it"
+                    announce is AnnounceState.Failed -> "Not announced; pair with the code instead"
+                    else -> "Starting"
+                },
+            )
+            WifiSyncCheckRow(
+                ok = syncEnabled && phoneOnline,
+                failed = false,
+                title = phoneName?.let { "Linked to $it" } ?: "Linked to a phone",
+                detail = when {
+                    !syncEnabled -> "Wi-Fi sync is off"
+                    phoneName == null -> "No phone paired yet"
+                    phoneOnline -> "Synced $syncedAgo"
+                    else -> "Open Riff on the phone, on the same Wi-Fi"
+                },
+            )
         }
-        Row(
-            Modifier.fillMaxWidth().padding(top = RiffRedesignWifiSync.kvTop),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RiffText("This PC on it", style = RiffRedesignWifiSync.kvStyle, color = RiffColors.white.copy(alpha = RiffRedesignWifiSync.devSubAlpha), tracked = false)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val primaryText = when {
-                    addresses.isEmpty() -> "Not listening"
-                    showAll -> addresses.joinToString(", ") { if (port != null) "$it:$port" else it }
-                    else -> addresses.first()
-                }
-                RiffText(
-                    text = primaryText,
-                    style = RiffRedesignWifiSync.kvStyle.copy(fontWeight = FontWeight.SemiBold),
-                    color = RiffColors.white,
-                    tracked = false,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("wifi_sync_addresses"),
-                )
-                if (addresses.isNotEmpty()) {
-                    RiffText(
-                        text = " \u00b7 ",
-                        style = RiffRedesignWifiSync.kvStyle.copy(fontWeight = FontWeight.SemiBold),
-                        color = RiffColors.white,
-                        tracked = false,
-                    )
-                    RiffText(
-                        text = if (showAll) "Hide" else "Show all",
-                        style = RiffRedesignWifiSync.kvStyle.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            textDecoration = TextDecoration.Underline,
-                        ),
-                        color = RiffColors.white,
-                        tracked = false,
-                        modifier = Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClickLabel = if (showAll) "Hide addresses" else "Show all addresses",
-                            onClick = onToggleShowAll,
-                        ),
-                    )
-                }
-            }
-        }
+        Spacer(Modifier.weight(RiffRedesignShell.fullFraction))
         Row(
             Modifier.fillMaxWidth().padding(top = RiffRedesignWifiSync.kvTop),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1070,6 +1194,32 @@ private fun WifiSyncConnectionCard(
 }
 
 @Composable
+private fun WifiSyncCheckRow(ok: Boolean, failed: Boolean, title: String, detail: String, detailTag: String? = null) {
+    val dot = when {
+        ok -> RiffRedesignWifiSync.mint
+        failed -> RiffRedesignWifiSync.danger
+        else -> RiffColors.muted
+    }
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffRedesignWifiSync.checkDotGap),
+    ) {
+        Box(Modifier.size(RiffRedesignWifiSync.checkDot).clip(CircleShape).background(dot, CircleShape))
+        RiffText(title, style = RiffRedesignWifiSync.kvStyle.copy(fontWeight = FontWeight.SemiBold), color = RiffColors.white, tracked = false, maxLines = 1)
+        RiffText(
+            text = detail,
+            style = RiffRedesignWifiSync.kvStyle,
+            color = RiffColors.white.copy(alpha = RiffRedesignWifiSync.devSubAlpha),
+            tracked = false,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(RiffRedesignShell.fullFraction).let { m -> detailTag?.let { m.testTag(it) } ?: m },
+        )
+    }
+}
+
+@Composable
 private fun WifiSyncStepRow(
     icon: ImageVector,
     title: String,
@@ -1080,6 +1230,7 @@ private fun WifiSyncStepRow(
     checked: Boolean,
     showTopDivider: Boolean,
     onToggle: (Boolean) -> Unit,
+    showSwitch: Boolean = true,
 ) {
     val accent = LocalAccent.current
     Column(Modifier.fillMaxWidth()) {
@@ -1125,7 +1276,7 @@ private fun WifiSyncStepRow(
                 Box(Modifier.size(RiffRedesignWifiSync.stepDotSize).clip(CircleShape).background(dotColor, CircleShape))
                 RiffText(whenText, style = RiffRedesignWifiSync.stepWhenStyle, color = dotColor, tracked = false, maxLines = 1)
             }
-            WifiSyncPillSwitch(checked = checked, label = title, onToggle = onToggle)
+            if (showSwitch) WifiSyncPillSwitch(checked = checked, label = title, onToggle = onToggle)
         }
     }
 }
