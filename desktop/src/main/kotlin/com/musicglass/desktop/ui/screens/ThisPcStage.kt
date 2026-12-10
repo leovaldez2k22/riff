@@ -1125,7 +1125,7 @@ private fun ThisPcSongTableRow(
     val accent = LocalAccent.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    var moreAnchor by remember { mutableStateOf(Rect.Zero) }
+    val moreAt = rememberPlacedBounds()
     val compact = stageWidth < RiffRedesignThisPc.compactTableBreakpoint
     val hideYearPlays = stageWidth < RiffRedesignThisPc.hideYearBreakpoint
     val shape = RoundedCornerShape(RiffRedesignThisPc.rowCorner)
@@ -1232,12 +1232,12 @@ private fun ThisPcSongTableRow(
                 .size(RiffRedesignThisPc.moreButtonSize)
                 .clip(CircleShape)
                 .background(if (menuOpen) RiffColors.white.copy(alpha = RiffRedesignThisPc.moreButtonOpenAlpha) else Color.Transparent)
-                .onGloballyPositioned { moreAnchor = it.boundsInWindow() }
+                .placedBounds(moreAt)
                 .riffClickable(
                     focusShape = CircleShape,
                     role = Role.Button,
                     label = "More for ${song.title}",
-                ) { onOpenMenu(moreAnchor) }
+                ) { onOpenMenu(moreAt.inWindow()) }
                 .testTag("this_pc_row_more:$index"),
             contentAlignment = Alignment.Center,
         ) {

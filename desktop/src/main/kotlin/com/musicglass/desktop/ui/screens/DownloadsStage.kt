@@ -1285,7 +1285,7 @@ private fun DownloadsArrivingRow(
         animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion),
         label = "arriving ring",
     )
-    var moreAnchor by remember { mutableStateOf(Rect.Zero) }
+    val moreAt = rememberPlacedBounds()
 
     val isPaused = job.state == DownloadState.Paused
     val isFailed = job.state == DownloadState.Failed
@@ -1429,10 +1429,10 @@ private fun DownloadsArrivingRow(
         Box(
             Modifier
                 .size(RiffRedesignDownloads.iconBtnSize)
-                .onGloballyPositioned { moreAnchor = it.boundsInWindow() }
+                .placedBounds(moreAt)
                 .clip(CircleShape)
                 .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${song.title}") {
-                    onOpenMenu(moreAnchor)
+                    onOpenMenu(moreAt.inWindow())
                 },
             contentAlignment = Alignment.Center,
         ) {

@@ -1323,7 +1323,7 @@ private fun SeeAllSongRow(
     val hovered = forceHovered || pointerHovered
     val rowShape = RoundedCornerShape(RiffRedesignSeeAll.songRowCorner)
     val coverShape = RoundedCornerShape(RiffRedesignSeeAll.songCoverCorner)
-    var moreRect by remember { mutableStateOf(Rect.Zero) }
+    val moreAt = rememberPlacedBounds()
     val song = remember(entry, owner) {
         entry.song ?: entry.card?.song(owner) ?: EmptyDesktopTrack.copy(
             id = entry.id,
@@ -1430,12 +1430,12 @@ private fun SeeAllSongRow(
                 Modifier
                     .size(RiffRedesignSeeAll.songMoreSize)
                     .clip(CircleShape)
-                    .onGloballyPositioned { moreRect = it.boundsInWindow() }
+                    .placedBounds(moreAt)
                     .riffClickable(
                         focusShape = CircleShape,
                         role = Role.Button,
                         label = "More options for ${entry.title}",
-                    ) { onOpenMenu(song, moreRect) },
+                    ) { onOpenMenu(song, moreAt.inWindow()) },
                 contentAlignment = Alignment.Center,
             ) {
                 RiffIcon(

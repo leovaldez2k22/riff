@@ -1218,8 +1218,8 @@ private fun CollectionAlbumRow(
             (snapshot.currentTrack.id == song.id && snapshot.isCurrentTrackSaved)
     }
     val liked = likedFromHost || song.id in model.likedTrackIds
-    var rowRect by remember { mutableStateOf(Rect.Zero) }
-    var btnRect by remember { mutableStateOf(Rect.Zero) }
+    val rowAt = rememberPlacedBounds()
+    val btnAt = rememberPlacedBounds()
 
     val rowShape = RoundedCornerShape(RiffRedesignCollection.rowCorner)
     val rowBg = when {
@@ -1241,7 +1241,7 @@ private fun CollectionAlbumRow(
         Modifier
             .fillMaxWidth()
             .height(RiffRedesignCollection.albumRowHeight)
-            .onGloballyPositioned { rowRect = it.boundsInWindow() }
+            .placedBounds(rowAt)
             .drawBehind {
                 if (showTopDivider && !hovered) {
                     drawLine(
@@ -1319,10 +1319,10 @@ private fun CollectionAlbumRow(
         Box(
             Modifier
                 .size(RiffRedesignCollection.moreSize)
-                .onGloballyPositioned { btnRect = it.boundsInWindow() }
+                .placedBounds(btnAt)
                 .clip(CircleShape)
                 .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${song.title}") {
-                    onOpenMenu(rowRect, btnRect)
+                    onOpenMenu(rowAt.inWindow(), btnAt.inWindow())
                 }
                 .testTag("collection_row_more:$index"),
             contentAlignment = Alignment.Center,
@@ -1402,8 +1402,8 @@ private fun CollectionPlaylistRow(
     val accent = LocalAccent.current
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    var rowRect by remember { mutableStateOf(Rect.Zero) }
-    var btnRect by remember { mutableStateOf(Rect.Zero) }
+    val rowAt = rememberPlacedBounds()
+    val btnAt = rememberPlacedBounds()
 
     val rowShape = RoundedCornerShape(RiffRedesignCollection.rowCorner)
     val coverShape = RoundedCornerShape(RiffRedesignCollection.playlistCoverCorner)
@@ -1420,7 +1420,7 @@ private fun CollectionPlaylistRow(
         Modifier
             .fillMaxWidth()
             .height(RiffRedesignCollection.playlistRowHeight)
-            .onGloballyPositioned { rowRect = it.boundsInWindow() }
+            .placedBounds(rowAt)
             .drawBehind {
                 if (showTopDivider && !hovered) {
                     drawLine(
@@ -1502,10 +1502,10 @@ private fun CollectionPlaylistRow(
         Box(
             Modifier
                 .size(RiffRedesignCollection.moreSize)
-                .onGloballyPositioned { btnRect = it.boundsInWindow() }
+                .placedBounds(btnAt)
                 .clip(CircleShape)
                 .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${song.title}") {
-                    onOpenMenu(rowRect, btnRect)
+                    onOpenMenu(rowAt.inWindow(), btnAt.inWindow())
                 }
                 .testTag("collection_row_more:$index"),
             contentAlignment = Alignment.Center,
