@@ -491,6 +491,14 @@ fun main(rawArgs: Array<String>) {
                 }
 
 
+                // Owner, 10 December 2026: first visits froze the window; draw the main sections once off-screen first.
+                LaunchedEffect(Unit) {
+                    snapshotFlow { startupOverlayFinished }.first { it }
+                    kotlinx.coroutines.delay(SCREEN_WARMUP_DELAY_MS)
+                    val scale = window.graphicsConfiguration?.defaultTransform?.scaleX?.toFloat() ?: 1f
+                    startScreenWarmup(host, playbackPosition, constraints, (window.contentPane.width * scale).toInt().coerceAtLeast(1),
+                        (window.contentPane.height * scale).toInt().coerceAtLeast(1), androidx.compose.ui.unit.Density(scale))
+                }
                 val lyricsRefreshRate=remember(windowState.position){window.graphicsConfiguration?.device?.displayMode?.refreshRate?.toFloat()?.takeIf{it>0}?:60f}
                 val liveAccent = resolvedDesktopAccent(
                     accent = hostSnapshot.accent,
