@@ -72,16 +72,23 @@ internal fun interface PlayCountFetcher {
  * never logs a URL, body or header; [close] shuts the owned client down. Pass an existing client to share one.
  */
 internal class KtorPlayCountFetcher(
-    private val client: HttpClient = HttpClient(CIO) {
-        followRedirects = false
-        install(HttpTimeout) {
-            requestTimeoutMillis = 14_000
-            connectTimeoutMillis = 6_000
-            socketTimeoutMillis = 10_000
-        }
-    },
-    private val owned: Boolean = true,
+    shared: HttpClient? = null,
+    private val owned: Boolean = shared == null,
 ) : PlayCountFetcher, AutoCloseable {
+    // Owner, 10 December 2026 (start-up lag): the app-wide enricher is made while the window is first composed, and
+    // building the client there loaded the CIO engine on the UI thread; it is made by the first request instead.
+    private val made = lazy {
+        shared ?: HttpClient(CIO) {
+            followRedirects = false
+            install(HttpTimeout) {
+                requestTimeoutMillis = 14_000
+                connectTimeoutMillis = 6_000
+                socketTimeoutMillis = 10_000
+            }
+        }
+    }
+    private val client by made
+
     override suspend fun post(url: String, json: String): String? = try {
         val response = client.post(url) {
             contentType(ContentType.Application.Json)
@@ -96,7 +103,7 @@ internal class KtorPlayCountFetcher(
         null
     }
 
-    override fun close() { if (owned) client.close() }
+    override fun close() { if (owned && made.isInitialized()) client.close() }
 }
 
 /**
