@@ -636,6 +636,22 @@ tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDi
 tasks.withType<JavaExec>().configureEach {
     systemProperty("riff.native.dir", layout.buildDirectory.dir("native").get().asFile.absolutePath)
 }
+// Owner, 10 December 2026 (start-up lag): the window's first frame waited about 10 s, most of it the JVM loading and
+// verifying classes on the UI thread. The dev run keeps an application class-data archive: the first run writes it as
+// it exits, later runs map those classes ready-made.
+tasks.withType<JavaExec>().matching { it.name == "run" && !project.hasProperty("riffNoCds") }.configureEach {
+    val archive = layout.buildDirectory.file("cds/riff-app.jsa").get().asFile
+    // A JVM that finds the archive out of date runs without it but does not write a new one, so an archive older than
+    // any jar is deleted first (it is written read-only).
+    doFirst {
+        archive.parentFile.mkdirs()
+        if (archive.isFile && classpath.files.any { it.lastModified() > archive.lastModified() }) { archive.setWritable(true); archive.delete() }
+    }
+    // An argument provider, because the Compose plugin replaces the run task's jvmArgs after this block.
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=${archive.absolutePath}")
+    })
+}
 
 val prepareNativeCorpus=tasks.register<Exec>("prepareNativeCorpus") {
     workingDir(rootProject.projectDir)
