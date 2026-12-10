@@ -247,16 +247,19 @@ internal fun RadioStage(
         )
     }
 
-    LaunchedEffect(effectiveRoom != null) {
-        onRoomOpenChanged(effectiveRoom != null)
+    // The Radio section stays built while another one shows, and the shell forgets the room when it leaves Radio, so
+    // the room is reported again each time the page comes back on screen.
+    val pageHidden = LocalPageHidden.current
+    LaunchedEffect(effectiveRoom != null, pageHidden) {
+        if (!pageHidden) onRoomOpenChanged(effectiveRoom != null)
     }
     DisposableEffect(Unit) {
         onDispose { onRoomOpenChanged(false) }
     }
 
     val pageScroll = LocalPageScrollHost.current
-    LaunchedEffect(Unit) {
-        pageScroll?.scrolled = false
+    LaunchedEffect(pageHidden) {
+        if (!pageHidden) pageScroll?.scrolled = false
     }
     ProvidePageGround(PageGroundSpec.FixedTone(wallColor))
 

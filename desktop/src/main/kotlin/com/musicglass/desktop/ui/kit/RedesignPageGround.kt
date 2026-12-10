@@ -97,6 +97,9 @@ internal val LocalShellPageGround = staticCompositionLocalOf<ShellPageGroundHost
 @Composable
 internal fun ProvidePageGround(spec: PageGroundSpec) {
     val host = LocalShellPageGround.current ?: return
+    // Owner, 10 December 2026: the main sections stay built while another one shows; only the page on screen sets
+    // the ground (it composes again when it is shown, since it reads LocalPageHidden).
+    if (LocalPageHidden.current) return
     val latest by rememberUpdatedState(spec)
     SideEffect { host.spec = spec }
     DisposableEffect(host) {
@@ -204,6 +207,7 @@ internal val LocalPageScrollHost = staticCompositionLocalOf<PageScrollHost?> { n
 @Composable
 internal fun ReportPageScrolled(scrolled: Boolean) {
     val host = LocalPageScrollHost.current ?: return
+    if (LocalPageHidden.current) return // a kept section off screen keeps its scroll but does not report it
     SideEffect { host.scrolled = scrolled }
     DisposableEffect(host) {
         onDispose { host.scrolled = false }

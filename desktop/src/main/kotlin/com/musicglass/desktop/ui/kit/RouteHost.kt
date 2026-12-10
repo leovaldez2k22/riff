@@ -11,6 +11,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,7 +56,8 @@ internal val LocalPageHidden = androidx.compose.runtime.compositionLocalOf { fal
             CompositionLocalProvider(LocalPageHidden provides !shown,LocalPageTitleFocus provides if(shown)titleFocus else quietTitle,
                 LocalRevealedRows provides rememberRevealedRows(firstVisit=true)) {
                 Box(Modifier.fillMaxSize()
-                    .then(if(shown)Modifier else Modifier.clearAndSetSemantics{})
+                    // Hidden: no semantics, and Tab or arrow keys never move focus into it.
+                    .then(if(shown)Modifier else Modifier.clearAndSetSemantics{}.focusProperties{onEnter={cancelFocusChange()}}.focusGroup())
                     .drawWithContent{if(shown)drawContent()}
                     .graphicsLayer{alpha=fade.value}) {content(pageEntry)}
             }

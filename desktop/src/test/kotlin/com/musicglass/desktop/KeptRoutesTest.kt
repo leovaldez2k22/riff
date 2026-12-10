@@ -1,6 +1,8 @@
 package com.musicglass.desktop
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
@@ -44,6 +46,26 @@ class KeptRoutesTest {
             shown.value = NavEntry(WorkspaceRoute.Downloads, RouteArgs(), "nav-2"); frames(2)
             shown.value = NavEntry(WorkspaceRoute.Settings, RouteArgs(), "nav-3"); frames(2)
             assertEquals(2, builds["Settings"])
+        } finally { scene.close() }
+    }
+
+    @Test fun onlyTheSectionOnScreenSetsThePageGround() {
+        val ground = ShellPageGroundHost()
+        val tones = mapOf(WorkspaceRoute.Home to Color.Red, WorkspaceRoute.Podcasts to Color.Blue)
+        val shown = mutableStateOf(rootEntry(WorkspaceRoute.Home, 1))
+        val scene = ImageComposeScene(800, 600, Density(1f)) {
+            CompositionLocalProvider(LocalShellPageGround provides ground) {
+                RouteHost(shown.value) { entry -> ProvidePageGround(PageGroundSpec.FixedTone(tones.getValue(entry.route))) }
+            }
+        }
+        try {
+            var frame = 0L
+            fun frames(n: Int) = repeat(n) { scene.render(frame); frame += 16_666_667L }
+            frames(3)
+            shown.value = rootEntry(WorkspaceRoute.Podcasts, 2); frames(3)
+            assertEquals(PageGroundSpec.FixedTone(Color.Blue), ground.spec)
+            shown.value = rootEntry(WorkspaceRoute.Home, 3); frames(3)
+            assertEquals(PageGroundSpec.FixedTone(Color.Red), ground.spec, "the hidden Podcasts page must not keep its ground")
         } finally { scene.close() }
     }
 }
