@@ -40,6 +40,16 @@ class EpisodePlayerUiTest {
             frames()
             for (tag in listOf("episode_player", "episode_film", "episode_mode", "episode_speed", "episode_queue")) tagged(tag)
             assertTrue(scene.renderedText().any { it.contains("10:00") }, "the clock says where the episode is")
+            // Owner's bug round, 10 December 2026. FP5: Listen shows the episode's picture 16:9, not square.
+            val picture = tagged("episode_picture").boundsInRoot
+            assertEquals(16f / 9f, picture.width / picture.height, .02f, "Listen picture $picture")
+            // PC2: More sits below the window controls' strip, not under Close.
+            assertTrue(tagged("episode_more").boundsInRoot.top >= RiffDesktop.captionRowHeight.value, "More ${tagged("episode_more").boundsInRoot}")
+            // PC1: the queue is a card inside the window's edge, not a slab against it.
+            click("episode_queue")
+            val queue = tagged("episode_queue_panel").boundsInRoot
+            assertTrue(queue.right <= 1280f - RiffEpisodePlayer.queueInset.value + .5f && queue.top >= RiffDesktop.captionRowHeight.value, "queue $queue")
+            click("episode_queue")
             click("episode_back"); click("episode_forward"); click("episode_play"); click("episode_close")
             assertEquals(listOf(DesktopCommand.SeekTo(585_000L), DesktopCommand.SeekTo(630_000L), DesktopCommand.TogglePlayPause,
                 DesktopCommand.CloseFocusedPlayer), sent)

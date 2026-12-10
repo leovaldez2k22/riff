@@ -151,8 +151,10 @@ internal fun EpisodePlayerRedesign(
                 Spacer(Modifier.height(RiffEpisodePlayer.playerTop))
                 EpisodeFront(
                     track = track, film = film, length = length, watch = watch, held = held, at = at, picture = picture,
+                    // Owner's bug round, 10 December 2026 (FP5): an episode's picture is a 16:9 frame, so Listen shows it
+                    // 16:9 too, in the room the square cover had; Watch keeps its larger picture.
                     size = if (watch) Modifier.width(min(wide, high * RiffEpisodePlayer.watchShare * RiffEpisodePlayer.wide)).aspectRatio(RiffEpisodePlayer.wide)
-                        else Modifier.size(cover),
+                        else Modifier.width(min(wide, cover * RiffEpisodePlayer.wide)).aspectRatio(RiffEpisodePlayer.wide),
                     onFull = { full = true },
                 )
                 Column(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = RiffEpisodePlayer.edge).padding(top = RiffEpisodePlayer.findPad)) {
