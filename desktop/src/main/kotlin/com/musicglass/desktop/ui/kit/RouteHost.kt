@@ -1,7 +1,15 @@
 package com.musicglass.desktop
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
@@ -10,12 +18,65 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 
+/**
+ * Owner, 10 December 2026: "the initial lag is still there ... how about opening a template page and then loading all
+ * the stuff in the page?" A page was built from nothing on every visit (each visit is a new entry), and building one
+ * froze the window for 100–600 ms. The sidebar's main sections ([KEPT_ROUTES]) are now built once and kept: Home when
+ * it is first shown, the others in the background a few seconds after start ([KEEP_PREBUILD_DELAY_MS]), each filling
+ * its rows over several frames (RevealStage.kt). A kept page that is not shown stays laid out off the window, is not
+ * drawn, takes no clicks and runs no endless animations ([LocalPageHidden]); showing it is a fade, not a build.
+ * Every other page comes and goes as before.
+ */
+internal val KEPT_ROUTES = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library)
+
+/** True inside a kept page that is not on screen: endless animations hold still there. */
+internal val LocalPageHidden = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable internal fun RouteHost(entry:NavEntry,content:@Composable (NavEntry)->Unit) {
     val policy=LocalMotionPolicy.current
-    AnimatedContent(targetState=entry,contentKey={it.scrollKey},transitionSpec={
-        // R4.5: the phone's page transitions: a root change fades, a deeper page slides in from the end, Back mirrors it.
-        RiffTransitions.page(pageDirection(targetState.move), policy)
-    },label="route") {shown->content(shown)}
+    val shownKept=entry.route.takeIf{it in KEPT_ROUTES&&entry.args.copy(origin=null)==RouteArgs()}
+    val kept=remember{mutableStateListOf<WorkspaceRoute>()}
+    if(shownKept!=null&&shownKept !in kept)SideEffect{if(shownKept !in kept)kept+=shownKept}
+    LaunchedEffect(Unit){
+        delay(KEEP_PREBUILD_DELAY_MS)
+        kotlinx.coroutines.withTimeoutOrNull(KEEP_PREBUILD_WAIT_MS){screenWarmupFinished.first{it}}
+        for(route in KEPT_ROUTES){if(route !in kept){kept+=route;delay(KEEP_PREBUILD_GAP_MS)}}
+    }
+    val built=if(shownKept!=null&&shownKept !in kept)kept+shownKept else kept.toList()
+    val titleFocus=LocalPageTitleFocus.current
+    val quietTitle=remember{PageTitleFocusClaim(0)}
+    Layout(content={
+        for(route in built)key(route){
+            val shown=route==shownKept
+            val pageEntry=remember(route){NavEntry(route,RouteArgs(),"kept-${route.name}")}
+            val fade=remember(route){Animatable(1f)}
+            LaunchedEffect(shown){if(shown&&!policy.reduced){fade.snapTo(0f);fade.animateTo(1f,GlassMotion.timed(GlassMotion.screenMs,policy))}}
+            CompositionLocalProvider(LocalPageHidden provides !shown,LocalPageTitleFocus provides if(shown)titleFocus else quietTitle,
+                LocalRevealedRows provides rememberRevealedRows(firstVisit=true)) {
+                Box(Modifier.fillMaxSize()
+                    .then(if(shown)Modifier else Modifier.clearAndSetSemantics{})
+                    .drawWithContent{if(shown)drawContent()}
+                    .graphicsLayer{alpha=fade.value}) {content(pageEntry)}
+            }
+        }
+        // Every other page, with the phone's transitions; it is empty while a kept page shows, so going from a kept
+        // page to another page (or back) still fades or slides.
+        Box(Modifier.fillMaxSize()) {
+            AnimatedContent(targetState=entry.takeIf{shownKept==null},contentKey={it?.scrollKey},transitionSpec={
+                // R4.5: the phone's page transitions: a root change fades, a deeper page slides in from the end, Back mirrors it.
+                RiffTransitions.page(pageDirection((targetState?:entry).move), policy)
+            },label="route") {page->if(page!=null)content(page) else Box(Modifier.fillMaxSize())}
+        }
+    }) {measurables,constraints->
+        val placeables=measurables.map{it.measure(constraints)}
+        layout(constraints.maxWidth,constraints.maxHeight){
+            placeables.forEachIndexed{index,placeable->
+                // A kept page not on screen is laid out beside the window, so it is neither seen nor clicked.
+                val onScreen=index>=built.size||built[index]==shownKept
+                placeable.placeRelative(if(onScreen)0 else constraints.maxWidth+placeable.width,0)
+            }
+        }
+    }
 }
 
 /** The direction [RiffTransitions.page] takes: 0 fades, 1 arrives from the end, −1 from the start. */
