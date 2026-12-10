@@ -81,6 +81,10 @@ internal data class LibraryFieldItem(
     val song: SongItem? = null,
 )
 
+/** Owner, 10 December 2026: an album or playlist without a picture shows one of the phone's 20 stand-in covers. */
+internal fun LibraryFieldItem.collectionFallbackKey(): String? =
+    if (kind == LibraryFieldKind.Album || kind == LibraryFieldKind.Playlist) browseId ?: localId ?: key else null
+
 /**
  * Redesign v2 widened elliptical Drift field for Library (`05-library.html` `#field`, `.caption`, `.hint`):
  * - Every kind appears in its own shape (square Album/Song, circle Artist, stacked-tab Playlist, 24% squircle Podcast,
@@ -551,8 +555,8 @@ private fun BoxScope.LibraryFieldTile(
             }
             else -> {
                 Box(Modifier.fillMaxSize().background(RiffPageColour.slot))
-                item.artwork?.let { art ->
-                    Box(Modifier.fillMaxSize().trackArtwork(art, requestPixels = requestPx))
+                (item.artwork ?: EmptyDesktopTrack.takeIf { item.collectionFallbackKey() != null })?.let { art ->
+                    Box(Modifier.fillMaxSize().trackArtwork(art, requestPixels = requestPx, fallbackKey = item.collectionFallbackKey()))
                 }
             }
         }

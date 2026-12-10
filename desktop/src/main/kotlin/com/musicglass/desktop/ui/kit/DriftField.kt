@@ -250,7 +250,7 @@ internal fun DriftField(state: DriftState, cards: List<ProviderHomeCard>, modifi
                     .riffClickable(label = card.title) { if (anyOpens || i == state.middle) onTap(i) else state.go(i) }
                     .semantics { contentDescription = card.title }) {
                     Box(Modifier.matchParentSize().background(RiffColors.white.copy(alpha = RiffHome.placeholder))
-                        .trackArtwork(card.song(owner), pixels))
+                        .trackArtwork(card.song(owner), pixels, card.collectionFallbackKey()))
                 }
             }
         }
@@ -273,7 +273,7 @@ private fun DriftFieldList(cards: List<ProviderHomeCard>, modifier: Modifier, ow
                 .padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.tight),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
                 Box(Modifier.size(RiffDrift.fallbackArt).clip(RoundedCornerShape(RiffRadius.artwork))
-                    .background(RiffColors.white.copy(alpha = RiffHome.placeholder)).trackArtwork(card.song(owner), pixels))
+                    .background(RiffColors.white.copy(alpha = RiffHome.placeholder)).trackArtwork(card.song(owner), pixels, card.collectionFallbackKey()))
                 Column(Modifier.weight(1f)) {
                     RiffText(card.title, style = RiffText.rowTitle)
                     if (card.subtitle.isNotBlank()) RiffText(card.subtitle, style = RiffText.subtitle, color = RiffColors.muted)

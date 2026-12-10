@@ -306,7 +306,8 @@ private fun SidebarPlaylistRow(playlist: SidebarPlaylist, narrow: Boolean, label
 
 
 @Composable private fun SidebarCover(playlist: SidebarPlaylist) {
-    val picture = rememberArtworkBitmap(playlist.artwork, RiffSidebar.COVER_PIXELS)
+    // Owner, 10 December 2026: a playlist without a picture shows one of the phone's stand-in covers.
+    val picture = rememberArtworkBitmap(playlist.artwork, RiffSidebar.COVER_PIXELS) ?: rememberCoverFallback(playlist.id.takeIf { playlist.artwork == null })
     Box(Modifier.size(RiffSidebar.cover).clip(RoundedCornerShape(RiffSidebar.coverCorner)).background(playlist.cover),
         contentAlignment = Alignment.Center) {
         if (picture != null) androidx.compose.foundation.Image(picture, null,
