@@ -10,9 +10,9 @@ Order (owner): the glass change first, then re-measure the lag, then the rest.
 | AO1 | Audio output | Songs do not play over Bluetooth. | S1 | not a Riff bug: the dev build was muted in Windows' own volume mixer (owner, 10 Dec). Checked 10 Dec at 15 % Riff volume: steady signal on the Noise headphones, none on the speakers, also after a skip |
 | AO2 | Audio output | After switching to Bluetooth, the UI still shows the Windows default device as selected. | S2 | fixed d4c609be (pickers mark the endpoint Riff plays on); not checked on the laptop |
 | FP1 | Full player | Lyrics: lines jump abruptly; the active line snaps larger instead of scaling up gradually as on the phone. | S3 | fixed 9b397612 (one style, the sung line grows by scale) |
-| FP2 | Full player | One video player for Podcasts and Music videos (Radio stays as is), matching the current Podcast layout and the phone: a small embedded picture with an enlarge button that opens a full YouTube-style player. | S3 | open |
-| FP3 | Full player | The Podcast video player plays no videos. | S2 | open |
-| FP4 | Full player | The Podcast video player has no controls when enlarged. | S2 | open |
+| FP2 | Full player | One video player for Podcasts and Music videos (Radio stays as is), matching the current Podcast layout and the phone: a small embedded picture with an enlarge button that opens a full YouTube-style player. | S3 | fixed 25b93e7d (music videos and Watch use the episode player's layout) |
+| FP3 | Full player | The Podcast video player plays no videos. | S2 | probably fixed 25b93e7d: Watch now runs the episode player's picture, which decoded an episode headlessly (lmDavG4MGTA, 720p WebM, frames before and after a jump); not yet seen in the app |
+| FP4 | Full player | The Podcast video player has no controls when enlarged. | S2 | fixed 25b93e7d (enlarge opens the Theater) |
 | FP5 | Full player | Listen mode artwork should be 16:9, not 1:1. | S3 | fixed b97d70f4 |
 | PC1 | Podcasts | The queue opens in an odd black box at the side. | S3 | fixed e553cc11 (rounded floating card below the window controls; click beside it closes) |
 | PC2 | Podcasts | The three-dots button overlaps the window controls (minimise, maximise, close). | S2 | fixed e553cc11 (bar starts under the 32 dp window-controls strip) |
