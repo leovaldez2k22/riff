@@ -214,7 +214,9 @@ internal fun RadioStage(
     val owner = collectHostSlice(Scopes.GUEST) { it.accountToken?.scope ?: Scopes.GUEST }
     val rooms = collectHostSlice(emptyList<RadioRoomRecord>()) { it.radioRooms }
     val playing = collectHostSlice(RadioPlaying(false, "", false)) {
-        RadioPlaying(it.isPlaying, it.currentTrack.id.removePrefix("youtube:"), it.currentTrack.isLive)
+        // RA1 follow-up (10 December 2026): a station that is still starting counts as playing, as in the full player.
+        // The room showed Play during the lookup, and pressing it started the station a second time.
+        RadioPlaying(it.isPlaying || it.playWhenReady, it.currentTrack.id.removePrefix("youtube:"), it.currentTrack.isLive)
     }
     val hour = remember { LocalTime.now().hour }
     val sky = gallery?.sky ?: radioSky(hour)
