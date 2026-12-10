@@ -431,6 +431,12 @@ internal fun bgraToImageBitmap(pixels: ByteArray, width: Int, height: Int): Imag
     if (width !in 1..MAX_FRAME_DIMENSION || height !in 1..MAX_FRAME_DIMENSION) return null
     val rowBytes = width * 4
     if (pixels.size.toLong() < rowBytes.toLong() * height) return null
+    // Owner's bug round, 10 December 2026 (RA2): Media Foundation's RGB32 leaves the fourth byte at 0. Skia read that
+    // as a premultiplied clear pixel and added the frame to what lay under it, so the radio room's picture came out
+    // overexposed with its still showing through. Every pixel is made opaque.
+    var at = 3
+    val end = rowBytes * height
+    while (at < end) { pixels[at] = OPAQUE_BYTE; at += 4 }
     val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
     return Image.makeRaster(info, pixels, rowBytes).toComposeImageBitmap()
 }
@@ -680,3 +686,5 @@ private const val LIVE_POLL_MS = 500L
 private const val LIVE_READY_SEGMENTS = 2
 private const val DEFAULT_FRAME_STEP_MS = 33L
 private const val MAX_FRAME_STEP_MS = 200L
+
+private const val OPAQUE_BYTE: Byte = -1
