@@ -164,7 +164,9 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
     override fun byteLength()=byteSource?.byteLength()
     override val sourceChannelCount:Int get()=sourceChannels
     override val sourceSampleRate:Int get()=sourceRate
-    override val sourceKind:String get()=if(byteSource==null)"local"else"network"
+    // Owner's bug round, 10 December 2026: a station's live reader reports "live", so the mixer's live rules (no seek,
+    // no crossfade, no pitch, no Sing, go-live) apply; it used to report "network" and none of them did.
+    override val sourceKind:String get()=when(byteSource){null->"local";is LiveHlsByteSource->"live";else->"network"}
     override val loudnessDb:Double?=if(byteSource!=null)validLoudnessDb(byteSource.loudnessDb)else source?.let{DesktopLoudnessReceipt.read(File(if(it.startsWith("file:"))java.net.URI(it).path else it))}
     override val artworkBytes:ByteArray? get()=NativeAudio.decoderArtwork(handle)
     override val codecName=NativeAudio.decoderCodecName(handle)

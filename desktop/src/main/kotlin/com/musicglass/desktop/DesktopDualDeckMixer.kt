@@ -582,7 +582,7 @@ internal class DesktopDualDeckMixer(
             val opened=deck(id)
             try{
                 opened.durationMs
-                if(positionMs>0)opened.seekTo(positionMs*48)
+                if(positionMs>0&&!isLiveEntry(id))opened.seekTo(positionMs*48)
                 return control{
                     check(operation==operationGeneration.get()){"Select was superseded"}
                     if(revision<window.revision)return@control Selection(false,false)
@@ -856,11 +856,14 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
     fun loadQueue(trackIds: List<String>, startIndex: Int = 0, startPositionMs: Long = 0, secondaryPositionMs: Long = 0, crossfade: Boolean = false, repeat: RepeatMode = RepeatMode.Off, incomingPresented:Boolean=false) {
         require(startPositionMs in 0..86_400_000 && secondaryPositionMs in 0..86_400_000)
         require(trackIds.size <= 5000 && (trackIds.isEmpty() || startIndex in trackIds.indices))
+        // Owner's bug round, 10 December 2026: a restored live station starts at its edge. Seeking its live reader to the
+        // saved position waited out the engine's 30 s timeout (ENGINE_TIMEOUT in seekTo) and restarted the worker.
+        val startAt = if (trackIds.getOrNull(startIndex)?.let(::isLiveEntry) == true) 0L else startPositionMs
         val operation=operationGeneration.get()
         trackIds.getOrNull(startIndex)?.let{awaitSource(it,operation)}
         val a = trackIds.getOrNull(startIndex)?.let(::open)
         try {
-            if (startPositionMs > 0) a?.seekTo(startPositionMs * 48)
+            if (startAt > 0) a?.seekTo(startAt * 48)
             control {
                 check(operation==operationGeneration.get()){"Audio queue operation was superseded"}
                 startAck?.complete(Unit);startAck=null
@@ -869,8 +872,8 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
                 sources.keys.retainAll(trackIds.toSet());sourceParameters.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
                 privateSourcesSeen=sources.values.any{it.startsWith("riff-music:")}
                 applyPendingSettings();window=window.loaded(trackIds,startIndex);pendingPatch=null;awaitingSource=null;requestedSources.clear();cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0;primaryPresentedAtFrame=0; spans.clear();resetAllSilence()
-                currentId = trackIds.getOrNull(startIndex); anchorTrack = currentId; currentPosition = startPositionMs
-                epoch.incrementAndGet(); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();transitionUnderruns=output?.underrunFrames()?:0;starvedSinceTransition=false;silenceSoughtToMs=startPositionMs.takeIf{it>0}
+                currentId = trackIds.getOrNull(startIndex); anchorTrack = currentId; currentPosition = startAt
+                epoch.incrementAndGet(); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();transitionUnderruns=output?.underrunFrames()?:0;starvedSinceTransition=false;silenceSoughtToMs=startAt.takeIf{it>0}
             }
             isCrossfadeEnabled = crossfade
             prepareNext()
@@ -999,6 +1002,8 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
     fun getCurrentTrackId() = currentId
     /** T9.1/T9.6: whether the playing deck reads a live stream, so the live-edge jump knows an edge exists. */
     internal fun isLive():Boolean=deckA?.sourceKind=="live"
+    /** A live station's queue entry: its source is a `riff-live:` ticket, known before its decoder opens. */
+    private fun isLiveEntry(entry:String):Boolean=liveTicketId(sources[entry]?:entry)!=null
     fun getTimelineEpoch() = epoch.get()
     fun getDurationMs() = deckA?.durationMs ?: 0L
     fun getCodecName() = deckA?.codecName ?: "none"
