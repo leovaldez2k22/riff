@@ -349,14 +349,18 @@ class AudioEngineContractTest {
     }
 
     @Test
-    fun anUnpreparedPickKeepsTheOldAudioUntilItIsReady() = SelectRig(gated = "dc:0.25:60000").use { rig ->
+    fun anUnpreparedPickSilencesTheOldAudioUntilItIsReady() = SelectRig(gated = "dc:0.25:60000").use { rig ->
         rig.start(listOf(.5f, -.4f, .1f, .25f))
         val resets = rig.resets.size
         val pick = java.util.concurrent.CompletableFuture.supplyAsync { rig.runtime.execute(AudioCommand.SelectEntry(rig.id(), 0, "e4")) }
-        // While e4's decoder cannot open, e1 keeps playing: no reset, and its position keeps advancing.
-        val before = rig.anchor()!!.contentPositionMs
-        rig.await("e1 to keep advancing") { rig.anchor()!!.let { it.currentEntryId == "e1" && it.contentPositionMs > before + 1_000 } }
-        assertEquals(resets, rig.resets.size, "the old audio was cut before the pick was ready")
+        // Owner, 9 December 2026: a new pick silences the playing song at once. While e4's decoder cannot open, e1 is
+        // held (its output paused, its buffer kept, no reset), so a pick that fails could resume it cleanly.
+        Thread.sleep(300)
+        val held = rig.anchor()!!.contentPositionMs
+        Thread.sleep(1_000)
+        assertEquals("e1", rig.anchor()!!.currentEntryId)
+        assertTrue(rig.anchor()!!.contentPositionMs - held < 200, "e1 kept playing while the pick opened")
+        assertEquals(resets, rig.resets.size, "the old audio was reset before the pick was ready")
         assertFalse(pick.isDone)
         rig.gate.countDown()
         val result = pick.get(15, java.util.concurrent.TimeUnit.SECONDS)
