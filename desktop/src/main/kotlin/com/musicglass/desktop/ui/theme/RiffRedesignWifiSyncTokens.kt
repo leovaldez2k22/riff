@@ -122,6 +122,23 @@ internal object RiffRedesignWifiSync {
     val pnewDescBottom = 12.dp
     val kvTop = 10.dp
 
+    /**
+     * Streamlined controls (owner, 10 December 2026: Gemini's Wi-Fi sync concept): once a phone is paired the pair card
+     * folds to one button, and the connection card holds the three-step link check (listening, visible, linked).
+     */
+    val pairCollapsedHeight = 72.dp
+    val moreButtonSize = 44.dp
+    val moreIcon = 22.dp
+    val checkTop = 12.dp
+    val checkRowGap = 10.dp
+    val checkDot = 8.dp
+    val checkDotGap = 10.dp
+    val linkBadgePadX = 12.dp
+    val linkBadgePadY = 6.dp
+    val linkBadgeCorner = 16.dp
+    const val linkBadgeBgAlpha = 0.08f
+    val actionsMenuWidth = 240.dp
+
     /** Bottom row: What stays in step (`.steps`, `.st2`) & When the phone plays here (`.beh`, `.seg`, `.swrow`). */
     val stepsListTop = 10.dp
     val stepRowHeight = 58.dp
