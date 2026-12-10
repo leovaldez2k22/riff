@@ -162,7 +162,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         val schema=files.firstOrNull{it.name=="library-state.db"&&it.length()<=32L*1024*1024}?.bufferedReader()?.use{it.readLine()?.removePrefix("SCHEMA|")?.toIntOrNull()}
         files.forEach{file->val result=reader.importFile(file,expectedSchema=schema);progress("Legacy import: ${result.imported} adopted, ${result.quarantined} quarantined. Report: ${result.reportPath}")}
     }
-    fun start(){watcher.reconcileAll();scope.launch{refresh()}}
+    fun start(reconcileDelayMs:Long=0){watcher.reconcileAll(reconcileDelayMs);scope.launch{refresh()}}
     fun loadMore(){pageOffset=(pageOffset+limit).coerceAtMost(((store.count(Scopes.LOCAL)-1).coerceAtLeast(0)/limit)*limit);scope.launch{refresh()}}
     fun previousPage(){pageOffset=(pageOffset-limit).coerceAtLeast(0);scope.launch{refresh()}}
     fun register(directory:File){scope.launch{try{

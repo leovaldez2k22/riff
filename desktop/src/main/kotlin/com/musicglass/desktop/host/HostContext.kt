@@ -593,7 +593,7 @@ internal class HostContext(
                 mutableState.value=snapshot.copy(playWhenReady=false)
                 if(snapshot.neverPlayEntries.isEmpty())syncAudioQueue(false)else enforceNeverPlay()
             }
-            library?.start()
+            library?.start(LIBRARY_STARTUP_RECONCILE_DELAY_MS)
             playlistImports.restore()
             library?.let{data->
                 scrobbling=scrobbleFactory?.invoke(directory,data.store)?:DesktopScrobbling(directory,data.store);observeScrobbling(checkNotNull(scrobbling))
@@ -1967,6 +1967,8 @@ internal class HostContext(
     }
 }
 
+/** Owner, 11 December 2026 (start-up time): the library's folders are checked for changes made while Riff was closed once start-up is over. */
+internal const val LIBRARY_STARTUP_RECONCILE_DELAY_MS=20_000L
 /** T7.2: the phone's EpisodeKeeper cadence - a checkpoint at most every 10 s while playing. */
 private const val EPISODE_CHECKPOINT_MS=10_000L
 /** T7.2: an episode that has not reached 10 s leaves nothing to carry on with. */
