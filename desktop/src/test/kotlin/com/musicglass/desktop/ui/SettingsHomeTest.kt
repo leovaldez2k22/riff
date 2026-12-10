@@ -158,7 +158,7 @@ class SettingsHomeTest {
             r.click(r.tagged("settings_tile:Look & feel") ?: error("Look & feel tile"))
             r.settle()
             val lookText = r.scene.renderedText()
-            listOf("Background", "Glass quality", "Glass intensity", "Frosted glass", "Accent", "App icon", "Calm transitions", "Reduce motion", "High-contrast controls").forEach {
+            listOf("Background", "Accent", "App icon", "Calm transitions", "Reduce motion", "High-contrast controls").forEach {
                 assertTrue(it in lookText, "Look & feel control '$it' missing: $lookText")
             }
             // About controls
@@ -175,7 +175,7 @@ class SettingsHomeTest {
         val cases = listOf(
             "silence" to "Skip silence at the end of songs",
             "wi-fi" to "Wi-Fi sync",
-            "glass" to "Glass intensity",
+            "accent" to "Accent",
             "background" to "Background",
         )
         for ((query, expectedMatch) in cases) {
@@ -236,10 +236,10 @@ class SettingsHomeTest {
         r.click(r.tagged("settings_tile:Look & feel") ?: error("Look & feel tile"))
         r.settle()
         val bg = r.text("Background") ?: error("Background")
-        val glass = r.text("Glass intensity") ?: error("Glass intensity")
+        val accent = r.text("Accent") ?: error("Accent")
         val reduce = r.text("Reduce motion") ?: error("Reduce motion")
-        assertTrue(bg.boundsInRoot.top < glass.boundsInRoot.top && glass.boundsInRoot.top < reduce.boundsInRoot.top,
-            "Background sits above Glass intensity which sits above Reduce motion")
+        assertTrue(bg.boundsInRoot.top < accent.boundsInRoot.top && accent.boundsInRoot.top < reduce.boundsInRoot.top,
+            "Background sits above Accent which sits above Reduce motion (no glass rows since 10 December 2026)")
         r.click(r.tagged("settings_shell_background_2") ?: error("Gradient background segment"))
         r.settle()
         assertTrue(r.dispatched.any { it is DesktopCommand.SetShellBackground }, "Gradient segment dispatches SetShellBackground")

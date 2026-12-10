@@ -122,14 +122,14 @@ class RiffGlassPopupTest {
     @Test fun thePopupStaysUntilItHasFoldedThenLeaves() = rig(reduced = false) { scene, backdrop, expanded ->
         
         assertTrue(scene.renderedText().contains("Add to queue"), "the menu is on screen")
-        assertEquals(1, backdrop.pageReaders, "the pop-up reads the page's layer")
+        assertEquals(0, backdrop.pageReaders, "the pop-up is opaque and reads no layer (no glass, 10 December 2026)")
         expanded.value = false
         Snapshot.sendApplyNotifications()
         repeat(3) { Snapshot.sendApplyNotifications(); scene.render((100 + it) * 16_666_667L).close(); kotlinx.coroutines.delay(6) }
         assertTrue(scene.renderedText().contains("Add to queue"), "still composed while folding")
         repeat(30) { Snapshot.sendApplyNotifications(); scene.render((200 + it) * 16_666_667L).close(); kotlinx.coroutines.delay(6) }
         assertTrue(!scene.renderedText().contains("Add to queue"), "gone once the fold has finished")
-        assertEquals(0, backdrop.pageReaders, "the page reader count returns to 0")
+        assertEquals(0, backdrop.pageReaders, "still nothing reads the page")
     }
 
     @Test fun reducedMotionLeavesAtOnce() = rig(reduced = true) { scene, _, expanded ->

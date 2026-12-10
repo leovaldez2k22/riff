@@ -190,7 +190,8 @@ class LiquidControlsTest {
         }
     }
 
-    @Test fun theChipGroupReadsOneLensAndOneShaderPerChipAndSolidReadsNone() {
+    /** Owner, 10 December 2026: no glass on desktop, so chips read no backdrop at any quality. */
+    @Test fun theChipGroupReadsNoBackdropAtAnyQuality() {
         fun readers(quality: GlassQuality): Int {
             var backdrop: RiffBackdrop? = null
             val scene = ImageComposeScene(400, 120, Density(1f), kotlinx.coroutines.Dispatchers.Unconfined) {
@@ -209,8 +210,7 @@ class LiquidControlsTest {
                 scene.close()
             }
         }
-        assertEquals(4, readers(GlassQuality.Full), "three chips and one lens")
-        assertEquals(0, readers(GlassQuality.Solid), "Solid captures nothing")
+        for (quality in GlassQuality.entries) assertEquals(0, readers(quality), "$quality captures nothing")
     }
 
     @Test fun theTabLensGlidesFromOneItemToTheNextAndStretchesMidway() {

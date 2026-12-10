@@ -205,6 +205,22 @@ internal object RiffLiquidThumb {
     fun surfaceColor(press: Float) = Color.White.copy(alpha = (0.94f - 0.88f * press).coerceIn(0f, 1f))
 }
 
+/**
+ * Owner, 10 December 2026: no liquid glass on desktop (it lagged on integrated graphics). Floating surfaces are opaque,
+ * tinted a little by the playing cover, edged by a hairline and lifted by a soft shadow; nothing reads the page behind.
+ */
+internal object RiffSolidSurface {
+    /** How much of the playing cover's colour an opaque surface takes. */
+    const val COVER_TINT = .07f
+    /** The rail, the Search button, the player bar and the window's chrome. */
+    val floating = Color(0xFF15161B)
+    /** Menus, dialogs and other pop-ups: one step lighter than [floating]. */
+    val popup = Color(0xFF202128)
+    val rim = Color.White.copy(alpha = .07f)
+    val lift = 10.dp
+    val popupLift = 16.dp
+}
+
 internal object RiffGlassShadows {
     val dockRadius = 8.dp
     val dockColor = Color.Black.copy(alpha = 0.22f)

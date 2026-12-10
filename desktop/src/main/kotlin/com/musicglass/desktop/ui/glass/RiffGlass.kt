@@ -1,25 +1,21 @@
 package com.musicglass.desktop
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalDensity
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
+import androidx.compose.ui.graphics.lerp
 
 private val LIGHTWEIGHT_GLASS_ROLES = setOf(
     RiffGlassRole.Card,
@@ -29,10 +25,6 @@ private val LIGHTWEIGHT_GLASS_ROLES = setOf(
     RiffGlassRole.Control,
 )
 
-private val GLASS_HIGHLIGHT_PROVIDER: () -> Highlight = { Highlight.Default }
-private val DOCK_POPUP_SHADOW_PROVIDER: () -> Shadow = { Shadow(radius = RiffGlassShadows.dockRadius, color = RiffGlassShadows.dockColor) }
-private val CONTROL_SHADOW_PROVIDER: () -> Shadow = { Shadow(radius = RiffGlassShadows.controlRadius, color = RiffGlassShadows.controlColor) }
-private val CARD_INNER_SHADOW_PROVIDER: () -> InnerShadow = { InnerShadow(radius = RiffGlassShadows.cardInnerRadius, alpha = RiffGlassShadows.cardInnerAlpha) }
 
 /**
  * Lag fix #8: under Frost / Reduced, high-count cards, chips, pills, fields and controls use lightweight
@@ -42,11 +34,11 @@ internal fun usesLightweightGlass(role: RiffGlassRole, quality: GlassQuality): B
     (quality == GlassQuality.Frost || quality == GlassQuality.Reduced) && role in LIGHTWEIGHT_GLASS_ROLES
 
 /**
- * UI-16: the liquid switch/slider thumb keeps Kyant's lens only at Full. Frost and Reduced draw the cheap tinted face
- * instead; Solid keeps its opaque white thumb. Never changes Full's Kyant 2.0.1 drawing (D18).
+ * UI-16: the liquid switch/slider thumb's Kyant lens. Owner, 10 December 2026: no glass on desktop, so never; Solid
+ * keeps its opaque white thumb and every other quality the cheap tinted face.
  */
-internal fun liquidThumbUsesKyant(quality: GlassQuality): Boolean =
-    quality != GlassQuality.Solid && !usesLightweightGlass(RiffGlassRole.Control, quality)
+@Suppress("UNUSED_PARAMETER")
+internal fun liquidThumbUsesKyant(quality: GlassQuality): Boolean = false
 
 /**
  * The lightweight tinted + rimmed face of a glass role: the same fill, rim width and corner as [riffGlass] at Frost /
@@ -61,97 +53,46 @@ internal fun Modifier.riffLightweightGlass(role: RiffGlassRole, shape: Shape = R
 }
 
 /**
- * Recovery R4.2: the one glass family every surface uses. The role decides the lens, blur, tint, rim and corner (see
- * [RiffGlassRoles]); the user's quality decides how much of it is drawn:
- *
- * - Full: bend with the colour fringe, vibrancy, blur and Kyant's highlight on every role.
- * - Frost (and Reduced): backdrop blur on Dock, Popup and Chrome (only Popup records the live page); lightweight
- *   tinted + rimmed surfaces on high-count Cards, Chips, Pills, Fields and Controls.
- * - Solid: an opaque surface with the same rim and corner, and no Kyant reader at all.
- *
- * When there is no Kyant backdrop (a surface outside the shell, such as a bare test), it falls back to Solid.
- *
- * Faces are drawn ABOVE the glass by the caller: this modifier only paints the glass, so nothing of the surface itself
- * is inside the layer the lens bends (the phone's chip rule, ae82ee2).
+ * The playing cover's colour, animated, for the opaque surfaces. Read only while drawing, so a new song repaints the
+ * surfaces without recomposing them. Null outside the window (tests, the tray), where surfaces stay neutral.
  */
+internal val LocalSurfaceTint = staticCompositionLocalOf<State<Color>?> { null }
+
+/** The animated cover colour every opaque surface takes a little of (see [RiffSolidSurface.COVER_TINT]). */
+@Composable
+internal fun rememberSurfaceTint(cover: Color): State<Color> =
+    animateColorAsState(cover, GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "surface tint")
+
+/**
+ * The one surface family every former glass surface uses. Owner, 10 December 2026: no liquid glass on desktop, at any
+ * quality. Nothing here reads the page or the window behind it, so no backdrop layer is ever recorded.
+ *
+ * - Card, Chip, Pill, Field and Control: the lightweight tinted film with its rim (see [riffLightweightGlass]).
+ * - Dock, Chrome and Popup float over moving content, so they are opaque: [RiffSolidSurface.floating] (or
+ *   [RiffSolidSurface.popup]) tinted by the playing cover, with a hairline rim and a soft shadow.
+ *
+ * A caller's [tint] still shows: on the film it replaces the fill, on an opaque surface it is laid over it. [readPage]
+ * is kept for the callers' sake and no longer does anything.
+ *
+ * Faces are drawn ABOVE the surface by the caller: this modifier only paints the surface.
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRoles.shape(role), tint: Color? = null,
     readPage: Boolean = false): Modifier {
-    val style = LocalGlassStyle.current
-    val spec = RiffGlassRoles.of(role)
-    val backdrop = LocalRiffBackdrop.current
-    val density = LocalDensity.current.density
-    if (usesLightweightGlass(role, style.quality)) return this.riffLightweightGlass(role, shape, tint)
-    // At Full, any floating surface with readPage=true bends the live page; at Frost/Reduced only Popup records the
-    // live page so scrolling/hovering the main stage does not re-record a full-window offscreen layer every frame.
-    val allowPageRead = role == RiffGlassRole.Popup || (readPage && style.quality == GlassQuality.Full)
-    val page = backdrop?.page
-    val readsPage = allowPageRead && page != null
-    // Owner, 20 November 2026 ("make sure the background updates"): glass over the page bends the live page AND the
-    // window's background under it, both re-recorded every frame, so scrolling content and a new song's colour move
-    // through the glass. It used to read one layer or the other, so a pop-up lost the background and the sidebar the page.
-    val shell = backdrop?.kyant
-    val both = readsPage && shell != null
-    // Glass inside a page bends what the page draws right behind it (its cover, colour or photo) over the shell.
-    val surfaces = if (readsPage) null else LocalSurfaceBackdrops.current?.parts?.filter { it.kyant != null }?.takeIf { it.isNotEmpty() }
-    val surfaceLayers = remember(shell, surfaces) {
-        surfaces?.let { (listOfNotNull(shell) + it.map { part -> part.kyant!! }).toTypedArray() } }
-    val combined = when {
-        both -> com.kyant.backdrop.backdrops.rememberCombinedBackdrop(shell, page)
-        surfaceLayers != null -> com.kyant.backdrop.backdrops.rememberCombinedBackdrop(*surfaceLayers)
-        else -> null
+    if (role in LIGHTWEIGHT_GLASS_ROLES) {
+        // High contrast (Solid) keeps every surface opaque.
+        if (LocalGlassStyle.current.quality == GlassQuality.Solid) return this.clip(shape).background(tint ?: RiffGlassRoles.of(role).solid, shape)
+        return this.riffLightweightGlass(role, shape, tint)
     }
-    val layer: com.kyant.backdrop.Backdrop? = combined ?: if (readsPage) page else shell
-    if (style.quality == GlassQuality.Solid || backdrop == null || layer == null) {
-        // A caller's tint still shows at Solid (a selected chip stays white with dark text); otherwise the role's solid.
-        val fill = tint ?: spec.solid
-        return this.clip(shape).background(fill, shape)
-    }
-    DisposableEffect(backdrop, readsPage, both, surfaces) {
-        if (readsPage) backdrop.pageReaders++
-        if (!readsPage || both) backdrop.kyantReaders++
-        surfaces?.forEach { it.kyantReaders++ }
-        onDispose {
-            if (readsPage) backdrop.pageReaders--; if (!readsPage || both) backdrop.kyantReaders--
-            surfaces?.forEach { it.kyantReaders-- }
-        }
-    }
-    val lensSpec = glassLensFor(role, style)
-    val blurDp = glassBlurFor(role, style)
-    val overlay = tint ?: spec.tint?.copy(alpha = spec.tintAlpha)
-    val shapeProvider = remember(shape) { { shape } }
-    val shadowProvider = when (role) {
-        RiffGlassRole.Popup, RiffGlassRole.Dock -> DOCK_POPUP_SHADOW_PROVIDER
-        RiffGlassRole.Control -> CONTROL_SHADOW_PROVIDER
-        else -> null
-    }
-    val innerShadowProvider = when (role) {
-        RiffGlassRole.Card, RiffGlassRole.Chip, RiffGlassRole.Control -> CARD_INNER_SHADOW_PROVIDER
-        else -> null
-    }
-    // Track 13 perf: high-count roles (Card, Chip, Pill, Field, Control) reading only the already-smooth shell
-    // gradient skip the redundant multi-pass Gaussian blur (which cost ~80% of frame time across Settings, Home,
-    // Search and Library) while keeping Kyant's vibrancy, lens refraction, specular highlight, and inner depth shadow.
-    // Dock, Popup, Chrome, and any surface reading the live page or artwork stripes (surfaces != null) keep full blur.
-    val skipRedundantShellBlur = role in LIGHTWEIGHT_GLASS_ROLES && !readsPage && surfaces == null
-    // Start a fresh drawing modifier: using the extension receiver here repeats its padding/size chain.
-    val glass = Modifier.drawBackdrop(
-        backdrop = layer,
-        shape = shapeProvider,
-        highlight = GLASS_HIGHLIGHT_PROVIDER,
-        shadow = shadowProvider,
-        innerShadow = innerShadowProvider,
-        effects = {
-            vibrancy()
-            if (!skipRedundantShellBlur) blur(blurDp * density)
-            lensSpec?.let { (height, amount) ->
-                val fitted = kyantProofLens(height * density, amount * density, size.width, size.height)
-                lens(fitted.first, fitted.second, depthEffect = true, chromaticAberration = !skipRedundantShellBlur)
-            }
-        },
-    )
-    val tinted = if (overlay != null) glass.background(overlay, shape) else glass
-    return this.clip(shape).then(tinted)
+    val cover = LocalSurfaceTint.current
+    val base = if (role == RiffGlassRole.Popup) RiffSolidSurface.popup else RiffSolidSurface.floating
+    val lift = if (role == RiffGlassRole.Chrome) null else if (role == RiffGlassRole.Popup) RiffSolidSurface.popupLift else RiffSolidSurface.lift
+    val lifted = if (lift != null) this.shadow(lift, shape, clip = false) else this
+    return lifted.clip(shape).drawBehind {
+        drawRect(cover?.let { lerp(base, it.value, RiffSolidSurface.COVER_TINT) } ?: base)
+        if (tint != null) drawRect(tint)
+    }.border(RiffDesktop.hairline, RiffSolidSurface.rim, shape)
 }
 
 /**

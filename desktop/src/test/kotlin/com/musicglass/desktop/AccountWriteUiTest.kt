@@ -29,7 +29,8 @@ class AccountWriteUiTest {
         assertEquals(AccountWriteAction.ConfirmCopy(accountWriteUiToken),assertIs<DesktopCommand.AccountWrite>(commands.single()).action)
     }finally{scene.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
  }
- @Test fun sharedPopupsUseTheBackdropOfTheVisibleScreen() = withOffscreenUi { ui ->
+ /** Owner, 10 December 2026: no glass on desktop, so no pop-up reads either screen's layer. */
+ @Test fun sharedPopupsReadNoBackdrop() = withOffscreenUi { ui ->
     var snapshot by mutableStateOf(HostSnapshot(
         currentTrack = FixtureTracks.all.first(),
         accountWrite = accountWriteUiFixture(AccountWritePhase.Playlists),
@@ -47,13 +48,13 @@ class AccountWriteUiTest {
     }
     try {
         frames(scene)
-        assertEquals(1, workspace.pageReaders)
+        assertEquals(0, workspace.pageReaders)
         assertEquals(0, player.pageReaders)
 
         snapshot = snapshot.copy(playerOpen = true)
         frames(scene)
         assertEquals(0, workspace.pageReaders)
-        assertEquals(1, player.pageReaders)
+        assertEquals(0, player.pageReaders)
 
         val playerState = snapshot.copy(accountWrite = AccountWriteView())
         val popups = listOf(
@@ -68,11 +69,11 @@ class AccountWriteUiTest {
             snapshot = popup
             frames(scene)
             assertEquals(0, workspace.pageReaders, label)
-            assertEquals(1, player.pageReaders, label)
+            assertEquals(0, player.pageReaders, label)
 
             snapshot = popup.copy(playerOpen = false)
             frames(scene)
-            assertEquals(1, workspace.pageReaders, label)
+            assertEquals(0, workspace.pageReaders, label)
             assertEquals(0, player.pageReaders, label)
         }
     } finally {

@@ -21,9 +21,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Owner, 20 November 2026: "add Kyant's glass in every facet of the app, make sure the background updates". Glass that
- * floats over the page (the sidebar card, the player bar, pop-ups) reads the live page and the window's background
- * together, and both changes show through it on the next frame.
+ * Owner, 10 December 2026: no glass on desktop. A floating surface (the rail, the player bar, pop-ups) is opaque, so the
+ * page moving under it never shows through, and it takes a little of the playing cover's colour instead. A surface
+ * inside a page is a see-through film, so the cover behind it still shows, without reading any backdrop.
  */
 class GlassFollowsBackgroundTest {
     private fun song(argb: Int, key: String) = FixtureTracks.all.first().copy(artworkKey = key,
@@ -35,7 +35,7 @@ class GlassFollowsBackgroundTest {
         return Triple((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
     }
 
-    @Test fun floatingGlassBendsTheLivePageAndTheBackgroundUnderIt() {
+    @Test fun aFloatingSurfaceHidesThePageAndTakesTheCoversColour() {
         val blockX = mutableStateOf(0)
         val track = mutableStateOf(song(0xFF1E3CC8.toInt(), "blue"))
         var backdrop: RiffBackdrop? = null
@@ -44,13 +44,13 @@ class GlassFollowsBackgroundTest {
                 CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
                     RiffShellSurface({ track.value }, GlassQuality.Full, background = ShellBackground.Wash) {
                         val b = LocalRiffBackdrop.current!!; backdrop = b
-                        // The page: a white block that moves, as a scrolled row would.
-                        Box(Modifier.fillMaxSize().kyantPageSource(b)) {
-                            Box(Modifier.offset(blockX.value.dp, 100.dp).size(120.dp).background(Color.White))
+                        CompositionLocalProvider(LocalSurfaceTint provides rememberSurfaceTint(track.value.dominantColor)) {
+                            Box(Modifier.fillMaxSize().kyantPageSource(b)) {
+                                Box(Modifier.offset(blockX.value.dp, 100.dp).size(120.dp).background(Color.White))
+                            }
+                            Box(Modifier.offset(220.dp, 100.dp).size(140.dp, 120.dp)
+                                .riffGlass(RiffGlassRole.Chrome, readPage = true))
                         }
-                        // A floating surface over the page, like the player bar.
-                        Box(Modifier.offset(220.dp, 100.dp).size(140.dp, 120.dp)
-                            .riffGlass(RiffGlassRole.Chrome, readPage = true))
                     }
                 }
             }
@@ -67,27 +67,17 @@ class GlassFollowsBackgroundTest {
         }
         try {
             val empty = frame()
-            assertEquals(1, backdrop!!.pageReaders, "the glass reads the page")
-            assertEquals(1, backdrop!!.kyantReaders, "and the window's background with it")
-            val glassArea = { img: BufferedImage -> img.mean(250, 130, 330, 190) }
-
+            assertEquals(0, backdrop!!.pageReaders, "nothing reads the page")
+            assertEquals(0, backdrop!!.kyantReaders, "nothing reads the window's background")
+            val area = { img: BufferedImage -> img.mean(250, 130, 330, 190) }
             blockX.value = 230
-            val withBlock = frame()
-            val before = glassArea(empty); val after = glassArea(withBlock)
-            assertTrue(after.first > before.first + 40 && after.second > before.second + 40,
-                "the page's new content shows through the glass: $before -> $after")
-
-            blockX.value = 0
+            assertEquals(area(empty), area(frame()), "the page moving under an opaque surface never shows through")
             track.value = song(0xFFC83C1E.toInt(), "red")
-            val red = glassArea(frame())
-            assertTrue(red.first > before.first + 20 && red.third < before.third - 20,
-                "a new song's background shows through the glass: $before -> $red")
+            val red = area(frame())
+            assertTrue(red.first > area(empty).first + 8, "a red cover warms the surface: ${area(empty)} -> $red")
         } finally { scene.close() }
-        assertEquals(0, backdrop!!.pageReaders); assertEquals(0, backdrop!!.kyantReaders)
     }
-    @Test fun glassInsideAPageBendsTheCoverRightBehindIt() {
-        // Owner, 20 November 2026: a playlist's Shuffle, + and ⋮ circles and its search field showed the dark window
-        // behind the page, not the cover and colour they sit on.
+    @Test fun aSurfaceInsideAPageLetsTheCoverShowWithoutReadingIt() {
         val cover = mutableStateOf(Color(0xFFE8D020))
         var surfaces: SurfaceBackdrops? = null
         val scene = ImageComposeScene(300, 200, Density(1f), Dispatchers.Unconfined) {
@@ -106,7 +96,7 @@ class GlassFollowsBackgroundTest {
             }
         }
         var t = 0L
-        fun glass(): Triple<Int, Int, Int> {
+        fun surface(): Triple<Int, Int, Int> {
             var image: BufferedImage? = null
             repeat(10) {
                 Snapshot.sendApplyNotifications()
@@ -116,13 +106,11 @@ class GlassFollowsBackgroundTest {
             return image!!.mean(125, 85, 155, 115)
         }
         try {
-            val yellow = glass()
-            assertEquals(1, surfaces!!.parts[0].kyantReaders, "the glass reads the cover behind it")
-            assertTrue(yellow.first > 150 && yellow.second > 140 && yellow.third < 110, "the cover's yellow shows: $yellow")
+            val yellow = surface()
+            assertEquals(0, surfaces!!.parts[0].kyantReaders, "nothing reads the cover's layer")
             cover.value = Color(0xFF2040E0)
-            val blue = glass()
-            assertTrue(blue.third > blue.first + 60, "a new cover shows through on the next frame: $blue")
+            val blue = surface()
+            assertTrue(blue.third > yellow.third + 30, "the cover still shows through the film: $yellow -> $blue")
         } finally { scene.close() }
-        assertEquals(0, surfaces!!.parts[0].kyantReaders)
     }
 }

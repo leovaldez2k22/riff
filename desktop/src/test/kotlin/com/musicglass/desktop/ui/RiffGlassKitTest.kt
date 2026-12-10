@@ -61,26 +61,14 @@ class RiffGlassKitTest {
         }
     }
 
-    @Test fun everyRoleRegistersExactlyOneReaderAtFullAndNoneAtSolid() {
-        for (role in RiffGlassRole.entries) {
-            // A pop-up bends the page and the background under it, so it reads both layers.
-            assertEquals(if (role == RiffGlassRole.Popup) 1 to 1 else 1 to 0, readersAfterComposing(role, GlassQuality.Full),
-                "$role at Full reads its backdrop (a pop-up reads the page and the background, owner 20 November)")
-            assertEquals(0 to 0, readersAfterComposing(role, GlassQuality.Solid), "$role at Solid reads nothing")
+    /** Owner, 10 December 2026: no glass on desktop. No surface reads a backdrop, at any quality, so no layer records. */
+    @Test fun noRoleReadsABackdropAtAnyQuality() {
+        for (role in RiffGlassRole.entries) for (quality in GlassQuality.entries) for (readPage in listOf(false, true)) {
+            assertEquals(0 to 0, readersAfterComposing(role, quality, readPage = readPage), "$role at $quality (readPage=$readPage) reads nothing")
         }
-    }
-
-    @Test fun frostUsesLightweightSurfacesForHighCountRolesAndSkipsDockPageRecording() {
         for (role in listOf(RiffGlassRole.Card, RiffGlassRole.Chip, RiffGlassRole.Pill, RiffGlassRole.Field, RiffGlassRole.Control)) {
-            assertTrue(usesLightweightGlass(role, GlassQuality.Frost), "$role should use lightweight glass at Frost")
-            assertEquals(0 to 0, readersAfterComposing(role, GlassQuality.Frost), "$role at Frost registers zero backdrop readers")
+            assertTrue(usesLightweightGlass(role, GlassQuality.Frost), "$role keeps the lightweight film")
         }
-        assertEquals(1 to 0, readersAfterComposing(RiffGlassRole.Dock, GlassQuality.Frost, readPage = true),
-            "Dock at Frost reads shell backdrop only so the stage is not re-recorded every frame")
-        assertEquals(1 to 1, readersAfterComposing(RiffGlassRole.Dock, GlassQuality.Full, readPage = true),
-            "Dock at Full still reads both shell and live page")
-        assertEquals(1 to 1, readersAfterComposing(RiffGlassRole.Popup, GlassQuality.Frost),
-            "Popup at Frost still blurs the live page behind it")
     }
 
     @Test fun theLensFollowsTheRoleAndTheQuality() {
@@ -135,25 +123,22 @@ class RiffGlassKitTest {
         assertEquals(1.dp, RiffMenu.rimWidth)
     }
 
-    @Test fun aRoleWithoutABackdropFallsBackToSolid() {
-        var readers = -1
+    /** A floating surface (the rail, the player bar) is opaque, with or without a backdrop, and neutral outside the window. */
+    @Test fun aFloatingSurfaceIsOpaque() {
         var drawn = false
         val scene = ImageComposeScene(120, 120, Density(1f), Dispatchers.Unconfined) {
             RiffTheme(false) {
                 CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
-                    // No LocalRiffBackdrop: a surface outside the shell must still draw an opaque card.
-                    androidx.compose.foundation.layout.Box(Modifier.size(80.dp).riffGlass(RiffGlassRole.Card)) { drawn = true }
+                    androidx.compose.foundation.layout.Box(Modifier.size(80.dp).riffGlass(RiffGlassRole.Dock)) { drawn = true }
                 }
             }
         }
         try {
             scene.render(0L).use { image ->
                 val frame = javax.imageio.ImageIO.read(image.encodeToData()!!.use { it.bytes }.inputStream())
-                assertEquals(RiffColors.raised.toArgb(), frame.getRGB(40, 40),
-                    "the fallback is the role's solid colour")
+                assertEquals(RiffSolidSurface.floating.toArgb(), frame.getRGB(40, 40), "the dock is the opaque floating surface")
             }
         } finally { scene.close() }
         assertTrue(drawn, "the content composed")
-        assertEquals(-1, readers)
     }
 }
