@@ -88,6 +88,29 @@ internal class WindowsVideoDecoder(
         )
     }
 
+    override fun openSegmented(
+        feed: () -> SegmentFeed,
+        maxSize: Int,
+        clock: () -> Long,
+        onFrame: (ImageBitmap) -> Unit,
+        onEnded: () -> Unit,
+        onError: (Throwable) -> Unit,
+    ): DesktopVideoFrameSession? {
+        val decoder = bridge ?: return null
+        if (!decoder.available) return null
+        val size = maxSize.coerceIn(MIN_VIDEO_SIZE, MAX_VIDEO_SIZE)
+        return Session(
+            openStream = { val made = feed(); SegmentedVodStream.open(decoder, made, size) ?: run { made.close(); null } },
+            maxFps = MAX_VIDEO_FPS,
+            loopLimitMs = 0L,
+            closeJoinMs = closeJoinMs,
+            onFrame = onFrame,
+            onEnded = onEnded,
+            onError = onError,
+            clock = clock,
+        )
+    }
+
     override fun openLive(
         picture: LivePicture,
         maxSize: Int,

@@ -50,6 +50,10 @@ internal fun webmPicture(boot: com.metrolist.innertubex.sabr.SabrBootstrap): com
         selectedVideoContentLengthBytes = webm.contentLengthBytes, selectedVideoMimeType = webm.mimeType, selectedVideoBitrate = webm.bitrate)
 }
 
+/** FP3: the SABR picture to read segment by segment, when it is MP4 even after [webmPicture]; else null. */
+internal fun segmentedPicture(stream: ExtractedStream): com.metrolist.innertubex.sabr.SabrBootstrap? =
+    stream.sabrVideoBootstrap?.let(::webmPicture)?.takeIf { it.selectedVideoMimeType?.contains("mp4", ignoreCase = true) == true }
+
 /** Turns a resolved [ExtractedStream] into something Media Foundation can open. */
 internal fun openVideoPictureSource(provider: DesktopProvider, stream: ExtractedStream, directory: File): VideoPictureSource? {
     val boot = stream.sabrVideoBootstrap?.let(::webmPicture)
@@ -129,10 +133,15 @@ internal fun rememberVideoPicture(
         val job: Job = scope.launch {
             val directory = File(DesktopPaths.root, VIDEO_PICTURE_DIR)
             if (pictureFolderSwept.compareAndSet(false, true)) directory.listFiles()?.forEach { it.delete() }
+            var segments: (() -> SegmentFeed)? = null
             val opened = try {
                 val provider = host.videoProvider()
                 val stream = provider.resolveVideo(key, maxHeight, allowSabr = true)
-                openVideoPictureSource(provider, stream, directory)
+                val mp4 = segmentedPicture(stream)
+                if (mp4 != null) {
+                    segments = { SabrSegmentFeed({ from -> provider.sabrVideoChunks(mp4, from) { clock() } }, clock()) }
+                    VideoPictureSource("segments") {}
+                } else openVideoPictureSource(provider, stream, directory)
             } catch (cancel: CancellationException) { throw cancel } catch (error: Throwable) {
                 System.err.println("RIFF_VIDEO_PICTURE_FAILED lookup ${error.javaClass.simpleName}: ${error.message}"); null
             }
@@ -148,7 +157,9 @@ internal fun rememberVideoPicture(
                     System.err.println("RIFF_VIDEO_PICTURE_FAILED attempt=${attempt + 1} ${error.javaClass.simpleName}: ${error.message}")
                     failed.complete(Unit)
                 }
-                val started = decoder.openSynced(opened.url, size, clock = { clock() }, onFrame = onFrame, onEnded = {}, onError = onError)
+                val feed = segments
+                val started = (if (feed != null) decoder.openSegmented(feed, size, clock = { clock() }, onFrame = onFrame, onEnded = {}, onError = onError)
+                    else decoder.openSynced(opened.url, size, clock = { clock() }, onFrame = onFrame, onEnded = {}, onError = onError))
                     ?: run { state.status.value = VideoPictureStatus.Failed; return@launch }
                 // Riff for Windows has no Main dispatcher: the session is shared through an atomic and its play state is
                 // thread-safe, so it is handed over from here.

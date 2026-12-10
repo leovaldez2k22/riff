@@ -240,6 +240,10 @@ internal class DesktopProvider(
     /** The SABR picture as one progressive byte flow (init segment then media), as the phone's SabrAudioDataSource(video) reads it. */
     @OptIn(com.metrolist.innertubex.sabr.ExperimentalSabrApi::class)
     internal fun sabrVideoBytes(bootstrap:com.metrolist.innertubex.sabr.SabrBootstrap)=com.metrolist.innertubex.sabr.SabrVideoStream(client,bootstrap).bytes()
+    /** FP3: the SABR picture's chunks from [startMs], its read-ahead paced by the sound's [position]. */
+    @OptIn(com.metrolist.innertubex.sabr.ExperimentalSabrApi::class)
+    internal fun sabrVideoChunks(bootstrap:com.metrolist.innertubex.sabr.SabrBootstrap,startMs:Long,position:()->Long)=
+        com.metrolist.innertubex.sabr.SabrVideoStream(client,bootstrap,playbackPositionMs=position,initialPlayerTimeMs=startMs).chunks()
     /** Tests: a scripted video lookup instead of the network. */
     @Volatile internal var videoExtractOverride:((String,Int)->ExtractedStream?)?=null
     suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withinProviderDeadline(15000){
@@ -684,8 +688,29 @@ internal object DesktopVideoProbe {
                 return@use
             }
             println("RIFF_VIDEO_RESOLVED client=${stream.clientName} vitag=${stream.videoItag} vmime=${stream.videoMimeType} h=${stream.videoHeight} sabr=${stream.sabrVideoBootstrap != null}")
-            val source = openVideoPictureSource(provider, stream, File(args[0], "pictures")) ?: run { println("RIFF_VIDEO_NO_SOURCE"); return@use }
             val decoder = WindowsVideoDecoder()
+            val mp4 = segmentedPicture(stream)
+            if (mp4 != null) {
+                // FP3: an MP4 picture, segment by segment, from 24 minutes in; then a jump an hour on.
+                val base = java.util.concurrent.atomic.AtomicLong(24 * 60_000L)
+                val began = System.nanoTime()
+                val clock = { base.get() + (System.nanoTime() - began) / 1_000_000 }
+                val frames = java.util.concurrent.atomic.AtomicInteger()
+                val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+                val session = decoder.openSegmented({ SabrSegmentFeed({ from -> provider.sabrVideoChunks(mp4, from, clock) }, clock()) }, 640, clock,
+                    { frames.incrementAndGet() }, {}, { failure.set(it) })
+                println("RIFF_VIDEO_SEGMENTED opened=${session != null}")
+                session?.play()
+                Thread.sleep(15_000)
+                println("RIFF_VIDEO_PLAY frames=${frames.get()} clockMs=${clock()} error=${failure.get()?.message}")
+                val before = frames.get()
+                base.addAndGet(60 * 60_000L)
+                Thread.sleep(15_000)
+                println("RIFF_VIDEO_AFTER_JUMP frames=${frames.get() - before} clockMs=${clock()} error=${failure.get()?.message}")
+                session?.close()
+                return@use
+            }
+            val source = openVideoPictureSource(provider, stream, File(args[0], "pictures")) ?: run { println("RIFF_VIDEO_NO_SOURCE"); return@use }
             println("RIFF_VIDEO_DECODER available=${decoder.available} loopback=${source.url.startsWith("http://127.0.0.1")}")
             val frames = java.util.concurrent.atomic.AtomicInteger()
             val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
