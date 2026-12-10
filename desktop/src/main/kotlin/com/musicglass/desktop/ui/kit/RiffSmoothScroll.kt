@@ -34,6 +34,49 @@ private const val SMOOTH_SCROLL_SETTLE_PX = 0.35f
 private const val SMOOTH_SCROLL_STREAK_WINDOW_NS = 150_000_000L
 private const val SMOOTH_SCROLL_MAX_MOMENTUM = 1.45f
 
+/** Diagnostics: with RIFF_SCROLL_PROBE=1 each wheel scroll logs its frame gaps (ms) as RIFF_SCROLL_FRAMES. */
+private val SCROLL_PROBE = System.getenv("RIFF_SCROLL_PROBE") == "1"
+
+/** Diagnostics: with RIFF_SCROLL_PROBE=1 the UI thread is sampled every 5 ms; every 15 s its busiest frames are logged. */
+private val EDT_SAMPLER: Unit = if (SCROLL_PROBE) {
+    Thread({
+        val counts = HashMap<String, Int>(); val riff = HashMap<String, Int>(); var busy = 0; var total = 0
+        var last = System.nanoTime()
+        var found: Thread? = null
+        while (true) {
+            Thread.sleep(5)
+            if (found?.isAlive != true) found = Thread.getAllStackTraces().keys.firstOrNull { it.name.startsWith("AWT-EventQueue") }
+            val edt = found ?: continue
+            val st = edt.stackTrace
+            total++
+            val top = st.firstOrNull()
+            val idle = edt.state != Thread.State.RUNNABLE || top == null ||
+                (top.className.startsWith("jdk.internal.misc.Unsafe") || top.methodName == "park" || top.methodName == "wait")
+            if (idle && top != null && st.none { it.methodName == "getNextEvent" }) {
+                val key = "WAIT " + st.take(14).filterNot { it.className.startsWith("java.") || it.className.startsWith("jdk.") }
+                    .take(6).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName }
+                counts.merge(key, 1, Int::plus)
+            }
+            if (!idle) {
+                busy++
+                val key = st.take(4).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName }
+                counts.merge(key, 1, Int::plus)
+                st.firstOrNull { it.className.startsWith("com.musicglass") }?.let { f ->
+                    riff.merge(f.className.substringAfterLast('.') + "." + f.methodName + ":" + f.lineNumber, 1, Int::plus)
+                }
+            }
+            if (System.nanoTime() - last > 15_000_000_000L) {
+                last = System.nanoTime()
+                System.err.println("RIFF_EDT_SAMPLES busy=$busy of $total")
+                counts.entries.sortedByDescending { it.value }.take(16).forEach { System.err.println("RIFF_EDT_TOP ${it.value} ${it.key}") }
+                riff.entries.sortedByDescending { it.value }.take(12).forEach { System.err.println("RIFF_EDT_RIFF ${it.value} ${it.key}") }
+                counts.clear(); riff.clear(); busy = 0; total = 0
+            }
+        }
+    }, "RiffEdtSampler").apply { isDaemon = true; start() }
+    Unit
+} else Unit
+
 /**
  * Distinguishes notched discrete mouse-wheel events (whole-number wheel rotations) from continuous
  * high-precision trackpad / free-spin wheel events (fractional `preciseWheelRotation`).
@@ -99,8 +142,10 @@ internal class SmoothScrollController {
             try {
                 scrollable.scroll(MutatePriority.UserInput) {
                     var prevNanos = withFrameNanos { it }
+                    val gaps = if (SCROLL_PROBE) { EDT_SAMPLER; ArrayList<Long>() } else null
                     while (abs(remainingPx) > SMOOTH_SCROLL_SETTLE_PX) {
                         val now = withFrameNanos { it }
+                        gaps?.add((now - prevNanos) / 1_000_000L)
                         val dtSec = (now - prevNanos).coerceIn(1_000_000L, 50_000_000L) / 1_000_000_000f
                         prevNanos = now
                         val rem = remainingPx
@@ -112,6 +157,12 @@ internal class SmoothScrollController {
                             remainingPx = 0f
                             break
                         }
+                    }
+                    if (gaps != null && gaps.isNotEmpty()) {
+                        val sorted = gaps.sorted()
+                        System.err.println("RIFF_SCROLL_FRAMES n=${sorted.size} p50=${sorted[sorted.size / 2]} " +
+                            "p95=${sorted[(sorted.size * 95 / 100).coerceAtMost(sorted.size - 1)]} max=${sorted.last()} " +
+                            "over20=${sorted.count { it > 20 }} over34=${sorted.count { it > 34 }}")
                     }
                     if (abs(remainingPx) <= SMOOTH_SCROLL_SETTLE_PX && remainingPx != 0f) {
                         scrollBy(remainingPx)
