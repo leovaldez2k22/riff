@@ -443,10 +443,17 @@ internal class DesktopProvider(
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
         val scope=musicSession?.let{musicScopeFor(it.syncId)}?:"guest"
         var headers:Map<String,String> = emptyMap()
-        suspend fun choose():LiveChoice {
-            val (manifest,sent)=liveManifest(videoId);headers=sent
+        suspend fun choose(fresh:Boolean):LiveChoice {
+            // RA1: a station looked up in the last half hour starts from its remembered address; one that no longer
+            // answers is looked up again.
+            val remembered=if(fresh)null else liveManifests.get(videoId)
+            val (manifest,sent)=remembered?:liveManifest(videoId);headers=sent
             val master=java.net.URI(manifest)
-            val masterText=liveFetch(master,sent,2L*1024*1024).toString(Charsets.UTF_8)
+            val masterText=try{liveFetch(master,sent,2L*1024*1024).toString(Charsets.UTF_8)}catch(error:LiveHttpException){
+                if(remembered==null)throw error
+                liveManifests.forget(videoId)
+                return choose(true)
+            }
             val choices=chooseLivePlaylist(livePlaylistChoices(master,masterText),signedOut=musicSession==null,
                 audioOnlyRefused=liveAudioOnlyRefusals.refused(scope,videoId),saveData=policy().dataSaver)
             var last:Exception?=null;var recorded=false
@@ -465,13 +472,13 @@ internal class DesktopProvider(
             }
             throw last?:java.io.IOException("The live station listed no playable stream")
         }
-        val first=withContext(Dispatchers.IO){choose()}
+        val first=withContext(Dispatchers.IO){choose(false)}
         // A sound-only choice can also refuse a segment after its playlist was accepted; the reader reports that too.
         val onRefused: (suspend (java.net.URI) -> Unit)? = if (first.audioOnly && musicSession != null) {
             val handler: suspend (java.net.URI) -> Unit = { refused -> if (refused == first.uri) liveAudioOnlyRefusals.record(scope, videoId) }
             handler
         } else null
-        return LiveHlsByteSource(first.uri,{uri,max->liveFetch(uri,headers,max)},renew={choose().uri},initialText=first.text,onRefused=onRefused)
+        return LiveHlsByteSource(first.uri,{uri,max->liveFetch(uri,headers,max)},renew={choose(true).uri},initialText=first.text,onRefused=onRefused)
     }
     /**
      * Owner, 9 December 2026 ("do the live picture too"): a live station's picture, as whole HLS segments (MPEG-TS, or
@@ -480,10 +487,16 @@ internal class DesktopProvider(
      */
     suspend fun openLivePicture(videoId:String,maxHeight:Int):LivePicture {
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
-        val (manifest,sent)=liveManifest(videoId)
+        // RA1: the picture starts from the address the sound just looked up, when there is one that still answers.
+        val remembered=liveManifests.get(videoId)
+        val (manifest,sent)=remembered?:liveManifest(videoId)
         return withContext(Dispatchers.IO){
             val master=java.net.URI(manifest)
-            val masterText=liveFetch(master,sent,2L*1024*1024).toString(Charsets.UTF_8)
+            val masterText=try{liveFetch(master,sent,2L*1024*1024).toString(Charsets.UTF_8)}catch(error:LiveHttpException){
+                if(remembered==null)throw error
+                liveManifests.forget(videoId)
+                return@withContext null
+            }
             val chosen=pickLiveVideoPlaylist(master,masterText,maxHeight)?:throw java.io.IOException("The station sends no picture")
             val body=liveFetch(chosen,sent,2L*1024*1024).toString(Charsets.UTF_8)
             val fragmented=parseLiveMediaPlaylist(chosen,body).initSegment!=null
@@ -494,9 +507,12 @@ internal class DesktopProvider(
                 pickLiveVideoPlaylist(base,liveFetch(base,headers,2L*1024*1024).toString(Charsets.UTF_8),maxHeight)?:chosen
             },initialText=body,raw=true,onSegment=picture::add)
             picture
-        }
+        }?:openLivePicture(videoId,maxHeight)
     }
-    private suspend fun liveManifest(videoId:String):Pair<String,Map<String,String>> = try{withTimeout(60_000){
+    private val liveManifests=LiveManifestMemory()
+    private suspend fun liveManifest(videoId:String):Pair<String,Map<String,String>> = try{withTimeout(60_000){coroutineScope{
+        // RA1: the player's config is fetched while the station is looked up, not after it (about a second sooner).
+        val configAhead=async(Dispatchers.IO){runCatching{try{configParser.fetchConfig(videoId,false)}catch(_:IllegalStateException){configParser.fetchEmbeddedConfig(videoId,false)}}}
         val hints=com.metrolist.innertubex.extraction.ContentHints(wantVideo=true,isLive=true)
             .withStreamCapabilities(allowHls=true,allowSabr=false,allowBoundedRange=false)
         prepareCipher()
@@ -508,13 +524,13 @@ internal class DesktopProvider(
         System.err.println("RIFF_LIVE_LOOKUP client=${stream.clientName} hls=$hls")
         if(!hls)throw java.io.IOException("This station is not live right now")
         prepareLiveManifest(stream.audioUrl){challenge->
-            val config=try{configParser.fetchConfig(videoId,false)}catch(_:IllegalStateException){configParser.fetchEmbeddedConfig(videoId,false)}
+            val config=configAhead.await().getOrThrow()
             val challengeUrl="https://manifest.googlevideo.com/videoplayback?n=$challenge"
             fun n(url:String?)=url?.let{u->java.net.URI(u).rawQuery?.split('&')?.firstOrNull{it.startsWith("n=")}?.removePrefix("n=")}
             n(cipher.processFormats(config.playerUrl,listOf(com.metrolist.innertubex.models.response.PlayerResponse.StreamingData.Format(itag=0,url=challengeUrl,mimeType="application/x-mpegURL"))).firstOrNull()?.url)
                 ?.takeIf{it!=challenge}?:n(cipher.processNParameter(config.playerUrl,challengeUrl))
-        } to stream.headers
-    }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(60_000)}
+        }.also{configAhead.cancel()} to stream.headers
+    }.also{liveManifests.put(videoId,it)}}}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(60_000)}
     catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     private fun streamIndex(directory:File)=DesktopCachedStreamIndex.at(File(directory,"stream-index-v1.tsv"))
     /**
