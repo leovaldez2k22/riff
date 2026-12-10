@@ -160,12 +160,15 @@ fun main(rawArgs: Array<String>) {
                 size = DpSize(restoredState.mainWidth.dp, restoredState.mainHeight.dp)
             )
 
+            // Where the window goes back to when a picture leaves full screen (see setWindowFullScreen).
+            val fullReturn = remember { java.util.concurrent.atomic.AtomicReference<WindowReturn?>(null) }
             val saveWindowState: () -> Unit = {
-                val size = windowState.size
-                val pos = if(hostSnapshot.windowMode==WindowMode.Main)windowState.position else savedMainWindowPosition
+                val back = fullReturn.get()
+                val size = back?.size ?: windowState.size
+                val pos = back?.position ?: if(hostSnapshot.windowMode==WindowMode.Main)windowState.position else savedMainWindowPosition
                 val x = if (pos is WindowPosition.Absolute) pos.x.value else null
                 val y = if (pos is WindowPosition.Absolute) pos.y.value else null
-                val isMax = (if(hostSnapshot.windowMode==WindowMode.Main)windowState.placement else savedMainWindowPlacement) == WindowPlacement.Maximized
+                val isMax = (back?.placement ?: if(hostSnapshot.windowMode==WindowMode.Main)windowState.placement else savedMainWindowPlacement) == WindowPlacement.Maximized
                 val mini = if (hostSnapshot.windowMode != WindowMode.Main) {
                     val at = windowState.position as? WindowPosition.Absolute
                     miniGeometry.withMini(hostSnapshot.windowMode, at?.x?.value, at?.y?.value, size.width.value, size.height.value)
@@ -364,10 +367,24 @@ fun main(rawArgs: Array<String>) {
                     onDispose { disposed = true; chrome?.close(); nativeChrome = null }
                 }
                 // A picture's full screen: the window fills the screen, and returns to where it was.
-                val placeBeforeFull = remember { java.util.concurrent.atomic.AtomicReference<WindowPlacement?>(null) }
+                // Owner's bug round, 10 December 2026 (MI1): WindowPlacement.Fullscreen is AWT's exclusive full screen
+                // on Windows, which minimises the window whenever it loses focus and fills the screen again when it gets
+                // focus back, so Riff flipped between minimised and covering the taskbar. Full screen is now an ordinary
+                // borderless window the size of its monitor.
                 val setWindowFullScreen: (Boolean) -> Unit = remember(windowState) { { on ->
-                    if (on) { if (windowState.placement != WindowPlacement.Fullscreen) { placeBeforeFull.set(windowState.placement); windowState.placement = WindowPlacement.Fullscreen } }
-                    else if (windowState.placement == WindowPlacement.Fullscreen) windowState.placement = placeBeforeFull.getAndSet(null) ?: WindowPlacement.Floating
+                    if (on) {
+                        if (fullReturn.get() == null) {
+                            fullReturn.set(WindowReturn(windowState.placement, windowState.position, windowState.size))
+                            val (at, size) = screenFill(window.graphicsConfiguration.bounds)
+                            windowState.placement = WindowPlacement.Floating
+                            windowState.position = at
+                            windowState.size = size
+                        }
+                    } else fullReturn.getAndSet(null)?.let { back ->
+                        windowState.position = back.position
+                        windowState.size = back.size
+                        windowState.placement = back.placement
+                    }
                 } }
                 LaunchedEffect(nativeChrome, windowState.placement) {
                     nativeChrome?.isMaximizedHint = windowState.placement == WindowPlacement.Maximized
@@ -616,6 +633,13 @@ fun main(rawArgs: Array<String>) {
  * past the work area on every side (7 units at 125 %) and the bottom of the full player's panels sat under the taskbar.
  * The background still fills the window; the content keeps to the work area. AWT units are Compose dp.
  */
+/** Where the main window stood before a picture filled the screen. */
+internal data class WindowReturn(val placement: WindowPlacement, val position: WindowPosition, val size: DpSize)
+
+/** A borderless full screen: the monitor's whole bounds, in the window's own (dp) units. */
+internal fun screenFill(screen: java.awt.Rectangle): Pair<WindowPosition, DpSize> =
+    WindowPosition(screen.x.dp, screen.y.dp) to DpSize(screen.width.dp, screen.height.dp)
+
 internal fun maximizedOverhang(window: java.awt.Frame, maximized: Boolean): androidx.compose.foundation.layout.PaddingValues {
     if (!maximized) return androidx.compose.foundation.layout.PaddingValues()
     val config = window.graphicsConfiguration ?: return androidx.compose.foundation.layout.PaddingValues()
