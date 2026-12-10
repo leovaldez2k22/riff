@@ -146,7 +146,9 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
                 break
             }
         }
-        primeSeek.getAndSet(null)?.completeExceptionally(SeekSuperseded())
+        // A fast decoder thread may already have taken this request and parked its own future here to be primed; only
+        // an older seek's future is superseded (it used to fail this call with SEEK_SUPERSEDED now and then).
+        primeSeek.getAndUpdate{if(it===done)it else null}?.takeIf{it!==done}?.completeExceptionally(SeekSuperseded())
         synchronized(fillLock){fillLock.notifyAll()}
         // Close may race the initial guard, before the request was visible to its cleanup.
         if(closed)seek.getAndSet(null)?.second?.completeExceptionally(java.nio.channels.ClosedChannelException())
