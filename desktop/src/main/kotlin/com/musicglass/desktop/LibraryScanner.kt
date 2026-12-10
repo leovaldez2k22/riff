@@ -89,7 +89,7 @@ internal class DirectoryWatchCoordinator(private val roots:()->List<LocalRoot>,p
         if(root!=null){key.pollEvents();pending[root.id]?.cancel();pending[root.id]=launch{delay(350);reconcile(root);register(root)}}
         if(!key.reset())keys.remove(key)
     }}
-        scope.launch{while(isActive){delay(5000);roots().forEach{root->
+        scope.launch{while(isActive){delay(5000);if(System.nanoTime()-periodicAfter<0)continue;roots().forEach{root->
             if(keys.values.none{it.id==root.id}&&Files.isDirectory(File(root.path).toPath(),NOFOLLOW_LINKS)){register(root);reconcile(root)}
         }}}
     }
@@ -99,6 +99,16 @@ internal class DirectoryWatchCoordinator(private val roots:()->List<LocalRoot>,p
             if(keys.keys.none{it.watchable()==path})keys[path.register(watcher,ENTRY_CREATE,ENTRY_DELETE,ENTRY_MODIFY)]=root
         }}
     }
-    fun reconcileAll(){roots().forEach{root->scope.launch{register(root);reconcile(root);register(root)}}}
+    /** Until then the periodic check above does not reconcile either; see [reconcileAll]. */
+    @Volatile private var periodicAfter=System.nanoTime()
+    /**
+     * Owner, 11 December 2026 (start-up time): the start-up reconciliation of every folder (2 s of CPU for 421 files)
+     * ran while the window was being built; [delayMs] lets it wait until start-up is over. Changes made while the app
+     * runs are still seen at once through the watch service.
+     */
+    fun reconcileAll(delayMs:Long=0){
+        if(delayMs>0)periodicAfter=System.nanoTime()+delayMs*1_000_000
+        roots().forEach{root->scope.launch{delay(delayMs);register(root);reconcile(root);register(root)}}
+    }
     override fun close(){watcher.close();scope.cancel();keys.keys.forEach{it.cancel()};keys.clear()}
 }
