@@ -123,14 +123,20 @@ internal fun LibraryStage(
     val playlists = remember(localPlaylists, accountPlaylists) {
         mergedLibraryTiles(accountPlaylists, localPlaylists)
     }
-    val albums = remember(catalog, state.account) {
-        mergedLibraryTiles(accountLibraryTiles(state.account, AccountLibraryKind.Albums), albumTiles(catalog))
+    // Owner, 11 December 2026: with an account, Library's albums, artists and songs are the account's, as on the
+    // phone; the files of this PC's folders stay behind the On this PC shortcut instead of filling the field.
+    val accountShown = state.accountAvailable
+    val albums = remember(catalog, state.account, accountShown) {
+        val account = accountLibraryTiles(state.account, AccountLibraryKind.Albums)
+        if (accountShown) account else mergedLibraryTiles(account, albumTiles(catalog))
     }
-    val artists = remember(catalog, state.account) {
-        mergedLibraryTiles(accountLibraryTiles(state.account, AccountLibraryKind.Artists, round = true), artistTiles(catalog))
+    val artists = remember(catalog, state.account, accountShown) {
+        val account = accountLibraryTiles(state.account, AccountLibraryKind.Artists, round = true)
+        if (accountShown) account else mergedLibraryTiles(account, artistTiles(catalog))
     }
     val podcasts = state.podcasts
-    val songs = catalog.all
+    val localSongs = catalog.all
+    val songs = if (accountShown) likedSongs else localSongs
 
     val fieldAlbums = remember(albums, state.playingFromTitle, state.pinnedKeys) {
         albums.map { tile ->
@@ -317,10 +323,10 @@ internal fun LibraryStage(
         if (resolvedDownloadedBytes > 0L) "$countPart \u00b7 ${formatCompactBytes(resolvedDownloadedBytes)}"
         else countPart
     }
-    val thisPcDetail = remember(songs.size, state.primaryFolderName) {
+    val thisPcDetail = remember(localSongs.size, state.primaryFolderName) {
         val folder = state.primaryFolderName?.takeIf { it.isNotBlank() }
-        if (folder != null && songs.isNotEmpty()) "${formatIntComma(songs.size)} files in $folder"
-        else counted(songs.size, "song")
+        if (folder != null && localSongs.isNotEmpty()) "${formatIntComma(localSongs.size)} files in $folder"
+        else counted(localSongs.size, "song")
     }
     val encoreDetail = remember(state.encoreWeekMs) {
         if (state.encoreWeekMs > 0L) "${formatHoursMinutes(state.encoreWeekMs)} this week"
@@ -413,7 +419,7 @@ internal fun LibraryStage(
                 likedSongs = likedSongs,
                 downloadedTracks = (completedDownloads.ifEmpty { downloadRows }).map { it.song },
                 localPlaylistsCount = localPlaylists.size,
-                localSongs = songs,
+                localSongs = localSongs,
                 headerContent = headerContent,
                 empty = libraryEmptyFor(selectedCategory, searchAction, dispatch),
                 onOpen = ::openFieldItem,
@@ -430,7 +436,7 @@ internal fun LibraryStage(
                     if (tracks.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(tracks, 0))
                 },
                 onOpenThisPc = { dispatch(DesktopCommand.OpenThisPc) },
-                onPlayThisPc = { if (songs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(songs, 0)) },
+                onPlayThisPc = { if (localSongs.isNotEmpty()) dispatch(DesktopCommand.PlayCollection(localSongs, 0)) },
             )
         }
 
