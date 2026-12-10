@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -539,6 +540,12 @@ fun main(rawArgs: Array<String>) {
                     Box(Modifier.fillMaxSize().background(RiffStartup.backdrop)) {
                     // T1.1: the shell composes from the first frame, beneath the opaque startup overlay. The overlay
                     // hides it and blocks input, so the wave no longer waits for a shell that starts composing at 740 ms.
+                    // Owner, 10 December 2026 (start-up lag): the first frame drew the whole shell beneath the opaque
+                    // overlay, so the window stayed blank while the GPU set up everything the shell draws. The shell is
+                    // composed and laid out at once as before, but drawn from the frame after the overlay's first one.
+                    var shellDrawn by remember { mutableStateOf(!showStartupOverlay) }
+                    LaunchedEffect(Unit) { if (!shellDrawn) { withFrameNanos { }; withFrameNanos { }; shellDrawn = true } }
+                    Box(Modifier.fillMaxSize().drawWithContent { if (shellDrawn) drawContent() }) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
                         rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
                             rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality),
@@ -614,6 +621,7 @@ fun main(rawArgs: Array<String>) {
                             else Modifier.align(Alignment.BottomCenter).padding(
                                 bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, hostSnapshot.windowMode == WindowMode.Main) + RiffDesktop.rowInset))
                         }
+                    }
                     }
                     }
                     DesktopStartupOverlay(
