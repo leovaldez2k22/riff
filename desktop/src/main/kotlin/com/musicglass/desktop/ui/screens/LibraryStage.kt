@@ -1243,7 +1243,8 @@ private fun LibraryListItemRow(
                 tracked = false,
                 maxLines = 1,
             )
-            if (item.subtitle.isNotBlank()) {
+            val subtitle = item.song?.let { withPlayCount(item.subtitle, rememberSongPlayCount(it)) } ?: item.subtitle
+            if (subtitle.isNotBlank()) {
                 Spacer(Modifier.height(RiffRedesignLibrary.rowSubTop))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (item.pinned) {
@@ -1256,7 +1257,7 @@ private fun LibraryListItemRow(
                         )
                     }
                     RiffText(
-                        text = item.subtitle,
+                        text = subtitle,
                         style = RiffRedesignShell.rowSubStyle,
                         color = RiffColors.muted,
                         tracked = false,

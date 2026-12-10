@@ -491,7 +491,10 @@ fun main(rawArgs: Array<String>) {
                 }
 
 
-                // Owner, 10 December 2026: first visits froze the window; draw the main sections once off-screen first.
+                // Owner, 10 December 2026: play counts on every song row, from one lookup for the whole window.
+    val playCounts = remember { PlayCounts(dataSaver = { host.snapshot.dataSaver }) }
+    DisposableEffect(playCounts) { onDispose { playCounts.close() } }
+    // Owner, 10 December 2026: first visits froze the window; draw the main sections once off-screen first.
                 LaunchedEffect(Unit) {
                     snapshotFlow { startupOverlayFinished }.first { it }
                     kotlinx.coroutines.delay(SCREEN_WARMUP_DELAY_MS)
@@ -515,6 +518,7 @@ fun main(rawArgs: Array<String>) {
                     LocalDesktopWindow provides window,
                     LocalWindowFullScreen provides setWindowFullScreen,
                     LocalArtworkRepository provides host.artworkRepository,
+                    LocalPlayCounts provides playCounts,
                     LocalDesktopCatalog provides desktopCatalog,
                     LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=hostSnapshot.frostedGlass,frost=hostSnapshot.frostIntensity),
                     LocalAccent provides liveAccent,

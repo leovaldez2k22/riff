@@ -276,7 +276,8 @@ private fun DriftFieldList(cards: List<ProviderHomeCard>, modifier: Modifier, ow
                     .background(RiffColors.white.copy(alpha = RiffHome.placeholder)).trackArtwork(card.song(owner), pixels, card.collectionFallbackKey()))
                 Column(Modifier.weight(1f)) {
                     RiffText(card.title, style = RiffText.rowTitle)
-                    if (card.subtitle.isNotBlank()) RiffText(card.subtitle, style = RiffText.subtitle, color = RiffColors.muted)
+                    val line = withPlayCount(card.subtitle, rememberPlayCount(card))
+                    if (line.isNotBlank()) RiffText(line, style = RiffText.subtitle, color = RiffColors.muted)
                 }
             }
         }

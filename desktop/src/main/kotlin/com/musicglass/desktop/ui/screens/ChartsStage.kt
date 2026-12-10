@@ -684,8 +684,9 @@ private fun ChartsSongRow(
         }
         Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
             RiffText(entry.card.title, style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
-            if (entry.card.subtitle.isNotBlank()) {
-                RiffText(entry.card.subtitle, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
+            val line = withPlayCount(entry.card.subtitle, rememberPlayCount(entry.card))
+            if (line.isNotBlank()) {
+                RiffText(line, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
             }
         }
         entry.statText?.takeIf { it.isNotBlank() }?.let { stat ->
@@ -778,8 +779,9 @@ private fun ChartsTopVideosSection(
                     }
                     Spacer(Modifier.height(RiffRedesignCharts.videoTitleTop))
                     RiffText(entry.card.title, style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
-                    if (entry.card.subtitle.isNotBlank()) {
-                        RiffText(entry.card.subtitle, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
+                    val line = withPlayCount(entry.card.subtitle, rememberPlayCount(entry.card))
+                    if (line.isNotBlank()) {
+                        RiffText(line, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
                     }
                 }
             }

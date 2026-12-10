@@ -1963,9 +1963,10 @@ private fun SearchVideoResultCard(
         }
         Spacer(Modifier.height(RiffRedesignShell.coverTitleTop))
         RiffText(card.title, style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)
-        if (card.subtitle.isNotBlank()) {
+        val line = withPlayCount(card.subtitle, rememberPlayCount(card))
+        if (line.isNotBlank()) {
             Spacer(Modifier.height(RiffRedesignShell.coverSubTop))
-            RiffText(card.subtitle, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
+            RiffText(line, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
         }
     }
 }
@@ -2027,7 +2028,7 @@ private fun AlsoCalledBlock(
                     val artist = remember(card.subtitle) { playerArtistLabel(card.subtitle) }
                     if (artist.isNotBlank()) {
                         SearchArtistLine(
-                            searchSongLine(card.subtitle),
+                            withPlayCount(searchSongLine(card.subtitle), rememberPlayCount(card)),
                             artist,
                             card.artistId,
                             onArtist,
@@ -2405,7 +2406,7 @@ private fun SearchResultSongRow(
                     maxLines = 1,
                 )
                 SearchArtistLine(
-                    text = searchSongLine(song.artist),
+                    text = withPlayCount(searchSongLine(song.artist), rememberSongPlayCount(song)),
                     artistName = playerArtistLabel(song.artist),
                     artistId = song.artistId,
                     onArtist = onArtist,

@@ -682,7 +682,7 @@ private fun QueueRowContent(
                 color = if(away<=0) RiffColors.muted else RiffColors.white,
                 maxLines = if(away in 1..3) 2 else 1)
             Spacer(Modifier.height(RiffDesktop.detailGap))
-            RiffText(listOfNotNull(timeLabel,track.artist.takeIf(String::isNotBlank)).joinToString(" · "),
+            RiffText(withPlayCount(listOfNotNull(timeLabel,track.artist.takeIf(String::isNotBlank)).joinToString(" · "),rememberSongPlayCount(track)),
                 style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
         }
 
