@@ -163,10 +163,6 @@ private val redesignSearchEntries = listOf(
     SettingsSearchEntry("Artwork wash", SettingsTile.Look),
     SettingsSearchEntry("Dark glow", SettingsTile.Look),
     SettingsSearchEntry("Gradient", SettingsTile.Look),
-    SettingsSearchEntry("Glass quality", SettingsTile.Look),
-    SettingsSearchEntry("Glass intensity", SettingsTile.Look),
-    SettingsSearchEntry("Frosted glass", SettingsTile.Look),
-    SettingsSearchEntry("Frost intensity", SettingsTile.Look),
     SettingsSearchEntry("Accent", SettingsTile.Look),
     SettingsSearchEntry("App icon", SettingsTile.Look),
     SettingsSearchEntry("Show visualizer", SettingsTile.Look),
@@ -242,7 +238,7 @@ private fun liveSectionSummary(
             else -> "Not linked"
         }
     }
-    SettingsTile.Look -> "${ShellBackground.of(state.shellBackground).label} \u00b7 Glass ${(state.glassIntensity * 100f).roundToInt().coerceIn(0, 150)}%"
+    SettingsTile.Look -> "${ShellBackground.of(state.shellBackground).label} \u00b7 ${accentDisplayName(resolvedDesktopIconPreset(state.accent, state.accentMode, state.customAccentColor))}"
     SettingsTile.Lyrics -> if (state.playerLyricLine) "Line in the player" else if (state.lyricsBlur) "Blur on" else "Default"
     SettingsTile.Downloads -> if (state.dataSaver) "Data saver on" else "${state.unmeteredQuality.name} quality"
     SettingsTile.Library -> if (neverPlayCount > 0) "$neverPlayCount blocked" else "History & privacy"
@@ -1007,63 +1003,7 @@ internal fun SettingsRedesignPage(
                                     }
                                 }
 
-                                // 2. Glass quality + live GlassPreview + Intensity + Frosted glass
-                                val qualityChoices = listOf(GlassQuality.Full, GlassQuality.Frost, GlassQuality.Solid)
-                                val qualityIndex = qualityChoices.indexOf(
-                                    if (state.glassQuality == GlassQuality.Reduced) GlassQuality.Frost else state.glassQuality,
-                                ).coerceAtLeast(0)
-                                SettingsGlassTile(modifier = Modifier.fillMaxWidth()) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffRedesignSettings.secGap)) {
-                                        SettingsIconBadge(RiffIcons.Palette, on = state.glassQuality != GlassQuality.Solid, tint = tileTint)
-                                        Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
-                                            RiffText(highlightMatch("Glass quality", trimmedQuery, accent), style = RiffRedesignSettings.tileTitleStyle, color = RiffColors.white, tracked = false)
-                                            Spacer(Modifier.height(RiffRedesignSettings.helpTop))
-                                            RiffText("Full uses Kyant liquid glass lenses everywhere", style = RiffRedesignSettings.tileHelpStyle, color = RiffColors.muted, tracked = false)
-                                        }
-                                    }
-                                    Spacer(Modifier.height(RiffRedesignSettings.segTop))
-                                    RiffSegmented(
-                                        labels = listOf("Full", "Frost", "Solid"),
-                                        selected = qualityIndex,
-                                        onSelect = { idx -> dispatch(DesktopCommand.SetGlassQuality(qualityChoices[idx])) },
-                                        tag = "settings_glass_quality",
-                                    )
-                                    Spacer(Modifier.height(RiffRedesignSettings.segTop))
-                                    GlassPreview()
-                                }
-
-                                SettingsBentoRow(compact = compactBento, gap = gap) {
-                                    SettingsSliderTile(
-                                        title = "Glass intensity",
-                                        icon = RiffIcons.Opacity,
-                                        valueLabel = "$glassPct%",
-                                        fraction = (glassPct / 150f).coerceIn(0f, 1f),
-                                        ticks = listOf("0%", "75%", "150%"),
-                                        onFractionChange = { frac -> dispatch(DesktopCommand.SetGlassIntensity(frac * 1.5f)) },
-                                        modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(2f).fillMaxHeight(),
-                                    )
-                                    SettingsToggleTile(
-                                        title = "Frosted glass",
-                                        help = "Blur behind the glass",
-                                        icon = RiffIcons.BlurOn,
-                                        checked = frostedOn,
-                                        query = trimmedQuery,
-                                        onCheckedChange = { on -> dispatch(DesktopCommand.SetFrostedGlass(on)) },
-                                        modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
-                                    )
-                                }
-
-                                if (frostedOn) {
-                                    SettingsSliderTile(
-                                        title = "Frost intensity",
-                                        icon = RiffIcons.BlurOn,
-                                        valueLabel = "$frostPct%",
-                                        fraction = (state.frostIntensity / 0.30f).coerceIn(0f, 1f),
-                                        ticks = listOf("0%", "15%", "30%"),
-                                        onFractionChange = { frac -> dispatch(DesktopCommand.SetFrostIntensity(frac * 0.30f)) },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
+                                // 2. Owner, 10 December 2026: no glass on desktop, so no glass quality, intensity or frost.
 
                                 // 3. Accent & App icon (phone parity)
                                 val accentMode = AccentMode.of(state.accentMode)

@@ -202,13 +202,13 @@ class WaveBUiSmoothnessTest {
             "different mesh pixels are a different song")
     }
 
-    /** UI-16: Full keeps Kyant's thumb; Frost, Reduced and Solid draw the lightweight face. */
-    @Test fun theLiquidThumbUsesKyantOnlyAtFull() {
+    /** UI-16, then owner 10 December 2026 (no glass on desktop): the thumb never uses Kyant's lens. */
+    @Test fun theLiquidThumbNeverUsesKyant() {
         assertFalse(usesLightweightGlass(RiffGlassRole.Control, GlassQuality.Full))
         assertTrue(usesLightweightGlass(RiffGlassRole.Control, GlassQuality.Frost))
         assertTrue(usesLightweightGlass(RiffGlassRole.Control, GlassQuality.Reduced))
         assertFalse(usesLightweightGlass(RiffGlassRole.Control, GlassQuality.Solid))
-        assertTrue(liquidThumbUsesKyant(GlassQuality.Full))
+        assertFalse(liquidThumbUsesKyant(GlassQuality.Full))
         assertFalse(liquidThumbUsesKyant(GlassQuality.Frost))
         assertFalse(liquidThumbUsesKyant(GlassQuality.Reduced))
         assertFalse(liquidThumbUsesKyant(GlassQuality.Solid))

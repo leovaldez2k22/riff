@@ -505,6 +505,7 @@ fun main(rawArgs: Array<String>) {
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
                     val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
+                    CompositionLocalProvider(LocalSurfaceTint provides rememberSurfaceTint(hostSnapshot.currentTrack.dominantColor)) {
                     Box(Modifier.fillMaxSize().background(RiffStartup.backdrop)) {
                     // T1.1: the shell composes from the first frame, beneath the opaque startup overlay. The overlay
                     // hides it and blocks input, so the wave no longer waits for a shell that starts composing at 740 ms.
@@ -599,6 +600,7 @@ fun main(rawArgs: Array<String>) {
                         },
                         modifier = Modifier.padding(overhang),
                     )
+                    }
                     }
                     }
                 }

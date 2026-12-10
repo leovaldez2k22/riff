@@ -41,8 +41,6 @@ internal data class SettingsTerm(val name: String, val tile: SettingsTile)
 
 /** The terms the search finds, mapped to the tile that holds them (Task 13.17: Playback and Devices moves). */
 internal val settingsTerms = listOf(
-    SettingsTerm("Glass quality", SettingsTile.Look),
-    SettingsTerm("Glass strength", SettingsTile.Look),
     SettingsTerm("Accent colour", SettingsTile.Look), SettingsTerm("App icon", SettingsTile.Look),
     SettingsTerm("Reduce motion", SettingsTile.Look),
     SettingsTerm("Motion pace", SettingsTile.Look), SettingsTerm("Visualizer", SettingsTile.Look),
@@ -274,7 +272,7 @@ internal fun settingsTileSummary(tile:SettingsTile,state:DesktopSettings,wifiSyn
         state.resumeOutput->"Resume when output returns"
         else->"Wi-Fi sync & pair a phone"
     }
-    SettingsTile.Look->"Glass ${(state.glassIntensity*100).toInt()}% · ${accentDisplayName(resolvedDesktopIconPreset(state.accent,state.accentMode,state.customAccentColor))}"
+    SettingsTile.Look->"${accentDisplayName(resolvedDesktopIconPreset(state.accent,state.accentMode,state.customAccentColor))}"
     SettingsTile.Lyrics->"${if(state.lyricsBlur)"Blur on"else "Blur off"} · Translation ${if(state.lyricsTranslation)"on"else "off"}"
     SettingsTile.Downloads->"${if(state.dataSaver)"Data saver on"else "Data saver off"} · Whole songs load ahead"
     SettingsTile.Library->"History, Never play & scrobbling"
