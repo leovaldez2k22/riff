@@ -265,15 +265,16 @@ class ScreenAcceptanceRound2Test {
             }
         }
         try {
-            renderFrames(46)
-            assertFalse(shellReady.value, "The workspace must stay unmounted through the wave's last moving frames")
-            renderFrames(6)
-            assertTrue(shellReady.value, "The workspace mounts as soon as the settled wave has drawn")
-            renderFrames(23)
+            // ST1 (10 December 2026): the wave holds its first frame until the shell is laid out and frames are smooth.
+            renderFrames(60)
+            assertFalse(shellReady.value, "The wave must hold while the workspace is not laid out")
             assertFalse(finished, "The overlay must wait for the workspace layout")
 
             shellLaidOut.value = true
-            renderFrames(4)
+            renderFrames(STARTUP_TEST_HOLD_FRAMES + 40)
+            assertFalse(shellReady.value, "The workspace handoff waits for the wave's last moving frames")
+            renderFrames(10)
+            assertTrue(shellReady.value, "The handoff follows the settled wave")
             scene.render(frame++ * 16_000_000L).use { image ->
                 org.jetbrains.skia.Bitmap.makeFromImage(image).use { bitmap ->
                     assertTrue(bitmap.getColor(10, 10) ushr 24 in 1..254, "The overlay starts fading as soon as layout is ready")
