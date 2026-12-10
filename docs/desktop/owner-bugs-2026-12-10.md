@@ -8,26 +8,28 @@ Order (owner): the glass change first, then re-measure the lag, then the rest.
 |---|---|---|---|---|
 | ST1 | Startup | The launch/opening animation is extremely laggy. | S3 | open |
 | AO1 | Audio output | Songs do not play over Bluetooth. | S1 | open |
-| AO2 | Audio output | After switching to Bluetooth, the UI still shows the Windows default device as selected. | S2 | open |
+| AO2 | Audio output | After switching to Bluetooth, the UI still shows the Windows default device as selected. | S2 | fixed d4c609be (pickers mark the endpoint Riff plays on); not checked on the laptop |
 | FP1 | Full player | Lyrics: lines jump abruptly; the active line snaps larger instead of scaling up gradually as on the phone. | S3 | open |
 | FP2 | Full player | One video player for Podcasts and Music videos (Radio stays as is), matching the current Podcast layout and the phone: a small embedded picture with an enlarge button that opens a full YouTube-style player. | S3 | open |
 | FP3 | Full player | The Podcast video player plays no videos. | S2 | open |
 | FP4 | Full player | The Podcast video player has no controls when enlarged. | S2 | open |
 | FP5 | Full player | Listen mode artwork should be 16:9, not 1:1. | S3 | open |
-| PC1 | Podcasts | The queue opens in an odd black box at the side. | S3 | open |
-| PC2 | Podcasts | The three-dots button overlaps the window controls (minimise, maximise, close). | S2 | open |
-| PC3 | Podcasts | No buttons to move between shows on the Podcast page. | S3 | open |
-| PC4 | Podcasts | In the other categories the last item of each row is cut off, with no way to scroll sideways. | S2 | open |
-| PC5 | Podcasts | "How long have you got": clicks are unreliable and the bar can't be scrolled. | S2 | open |
-| PC6 | Podcasts | Clicking a recommended show does nothing. | S2 | open |
+| PC1 | Podcasts | The queue opens in an odd black box at the side. | S3 | fixed e553cc11 (rounded floating card below the window controls; click beside it closes) |
+| PC2 | Podcasts | The three-dots button overlaps the window controls (minimise, maximise, close). | S2 | fixed e553cc11 (bar starts under the 32 dp window-controls strip) |
+| PC3 | Podcasts | No buttons to move between shows on the Podcast page. | S3 | fixed 6020bc4c (arrows on the episode and show cover flows) |
+| PC4 | Podcasts | In the other categories the last item of each row is cut off, with no way to scroll sideways. | S2 | fixed 6020bc4c (category rows page with the shelf arrows) |
+| PC5 | Podcasts | "How long have you got": clicks are unreliable and the bar can't be scrolled. | S2 | fixed 6020bc4c (needle follows the pointer; wheel steps 5 min) |
+| PC6 | Podcasts | Clicking a recommended show does nothing. | S2 | fixed 6020bc4c (a show with no local episodes opens its provider page) |
 | RA1 | Radio | Playback takes a few seconds to start. | S3 | open |
 | RA2 | Radio | Watch mode shows an overexposed video with the still image left on top of it. | S2 | open |
 | RA3 | Radio | No way to go back to live after pausing (resume-where-you-left-off stays; add a jump to the live point). | S2 | open |
 | HO1 | Home | Some icons never load, and the page always shows a cached Home. | S2 | open |
 | SE1 | Search | Clicking an empty category breaks the "brought to the top" behaviour and shows only that category. | S2 | open |
 | SE2 | Search | Clicking a category scrolls the search bar and category bar off screen; keep both fixed, scroll only the content. | S3 | open |
-| MI1 | Misc | The window keeps toggling between maximised and minimised, and resizes over the whole screen including the taskbar. | S2 | open |
-| LS1 | Lag | Lag is still a major problem: do the glass change first (owner approved the cover-tinted solid mockup, `docs/desktop/no-glass-2026-12-10/`), then re-measure. | S2 | open |
+| MI1 | Misc | The window keeps toggling between maximised and minimised, and resizes over the whole screen including the taskbar. | S2 | fixed 46c69a7d (cause: Compose Fullscreen = AWT exclusive full screen, minimised on focus loss; now a borderless monitor-sized window); theater mode not checked on the laptop (needs sound) |
+| LS1 | Lag | Lag is still a major problem: do the glass change first (owner approved the cover-tinted solid mockup, `docs/desktop/no-glass-2026-12-10/`), then re-measure. | S2 | glass removed 513cdd24; Home scroll re-measured p50 16 ms, p95 18–25 ms (was up to 190); first pass still stutters while covers decode on the UI thread (next lag fix) |
 | LS2 | Stability | The app crashed while playing a music video (10 Dec 11:15, native stack overflow 0xC00000FD just as a 1080p WebM picture opened; no hs_err; a 1080p probe did not reproduce it). | S1 | open |
 
 Also in the same log (found by Claude): the audio engine timed out on `LoadQueue` and restarted six times before the crash (`ENGINE_TIMEOUT` in `BufferedAudioDeck.seekTo`).
+
+Focused-test note (Claude, 10 Dec): `OutputDeviceContractTest` failed intermittently (a different single case on each rerun: an unavailable choice giving way to Windows, pause during a device change). Timing-flaky; unrelated to the UI-only AO2 change.
