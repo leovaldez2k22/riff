@@ -42,8 +42,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /*
  * The streamlined Wi-Fi sync page (owner, 10 December 2026, after Gemini's concept in
@@ -64,12 +62,12 @@ private val pill = RoundedCornerShape(RiffRadius.pill)
             .then(if (onLinkTap != null) Modifier.clickable(role = Role.Button, onClick = hapticClick(onLinkTap)) else Modifier)
             .padding(vertical = RiffSpace.tight).testTag(tag),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            LinkArc(online, Modifier.fillMaxWidth().height(30.dp))
+            LinkArc(online, Modifier.fillMaxWidth().height(WifiSyncStage.arcHeight))
             Text(badge, color = if (online) Mint else Muted, fontSize = RiffType.detail, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clip(pill).background(White.copy(alpha = .1f)).padding(horizontal = 8.dp, vertical = 2.dp))
-            if (onLinkTap != null) Text(string(R.string.wifi_sync_tap_to_check), color = White.copy(alpha = .4f), fontSize = 10.sp,
-                modifier = Modifier.padding(top = 2.dp))
+                modifier = Modifier.clip(pill).background(White.copy(alpha = .1f)).padding(horizontal = WifiSyncStage.badgePadH, vertical = WifiSyncStage.badgePadV))
+            if (onLinkTap != null) Text(string(R.string.wifi_sync_tap_to_check), color = White.copy(alpha = .4f), fontSize = WifiSyncStage.hint,
+                modifier = Modifier.padding(top = WifiSyncStage.badgePadV))
         }
         SyncDevice(PlayerIcons.Laptop, laptopName, laptopState, online)
     }
@@ -77,11 +75,11 @@ private val pill = RoundedCornerShape(RiffRadius.pill)
 
 @Composable private fun RowScope.SyncDevice(icon: ImageVector, name: String, state: String, lit: Boolean) {
     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(RiffRadius.card))
+        Box(Modifier.size(WifiSyncStage.device).clip(RoundedCornerShape(RiffRadius.card))
             .background(if (lit) Mint.copy(alpha = .16f) else White.copy(alpha = .07f))
             .border(RiffSettings.hairline, if (lit) Mint.copy(alpha = .45f) else White.copy(alpha = .18f), RoundedCornerShape(RiffRadius.card)),
             contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = if (lit) Mint else White, modifier = Modifier.size(26.dp))
+            Icon(icon, null, tint = if (lit) Mint else White, modifier = Modifier.size(WifiSyncStage.deviceIcon))
         }
         Text(name, color = White, fontSize = RiffType.detail, fontWeight = FontWeight.SemiBold, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = RiffSpace.tight))
@@ -94,16 +92,16 @@ private val pill = RoundedCornerShape(RiffRadius.pill)
 @Composable private fun LinkArc(online: Boolean, modifier: Modifier) {
     val motion = LocalMotionPolicy.current
     val breathe = if (online && !motion.reduced) rememberInfiniteTransition(label = "link dot")
-        .animateFloat(1f, .45f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "link dot alpha").value else 1f
+        .animateFloat(1f, .45f, infiniteRepeatable(tween(GlassMotion.linkBreatheMs), RepeatMode.Reverse), label = "link dot alpha").value else 1f
     Canvas(modifier) {
         val colour = if (online) Mint else White.copy(alpha = .35f)
         val path = Path().apply {
             moveTo(size.width * .04f, size.height * .8f)
             quadraticTo(size.width / 2f, -size.height * .1f, size.width * .96f, size.height * .8f)
         }
-        drawPath(path, colour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
-        if (online) drawCircle(Mint.copy(alpha = breathe), 3.5.dp.toPx(), Offset(size.width / 2f, size.height * .35f))
+        drawPath(path, colour, style = Stroke(WifiSyncStage.arcStroke.toPx(), cap = StrokeCap.Round,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(WifiSyncStage.arcDash.toPx(), WifiSyncStage.arcDash.toPx()))))
+        if (online) drawCircle(Mint.copy(alpha = breathe), WifiSyncStage.arcDot.toPx(), Offset(size.width / 2f, size.height * .35f))
     }
 }
 
@@ -117,7 +115,7 @@ private val pill = RoundedCornerShape(RiffRadius.pill)
             Text(string(R.string.wifi_sync_check_title), color = White, fontSize = RiffType.detail, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f))
             Text(string(R.string.wifi_sync_hide), color = Muted, fontSize = RiffType.detail,
-                modifier = Modifier.clip(pill).clickable(onClick = hapticClick(onHide)).padding(horizontal = 6.dp, vertical = 2.dp))
+                modifier = Modifier.clip(pill).clickable(onClick = hapticClick(onHide)).padding(horizontal = WifiSyncStage.linkPadH, vertical = WifiSyncStage.badgePadV))
         }
         if (result == null) {
             Text(string(R.string.wifi_sync_checking), color = Muted, fontSize = RiffType.detail)
@@ -138,14 +136,14 @@ private val pill = RoundedCornerShape(RiffRadius.pill)
                 color = Muted, fontSize = RiffType.caption, modifier = Modifier.weight(1f))
             Text(string(R.string.diagnostics), color = if (ok) White.copy(alpha = .8f) else Sky, fontSize = RiffType.detail,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(pill).clickable(onClick = hapticClick(onDiagnostics)).padding(horizontal = 6.dp, vertical = 2.dp)
+                modifier = Modifier.clip(pill).clickable(onClick = hapticClick(onDiagnostics)).padding(horizontal = WifiSyncStage.linkPadH, vertical = WifiSyncStage.badgePadV)
                     .testTag("wifi_sync_diagnostics"))
         }
     }
 }
 
 @Composable private fun RowScope.CheckCell(name: String, passed: Boolean, detail: String, skipped: Boolean = false) {
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(RiffRadius.artwork)).background(White.copy(alpha = .05f)).padding(6.dp),
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(RiffRadius.artwork)).background(White.copy(alpha = .05f)).padding(WifiSyncStage.cellPad),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text((if (skipped) "– " else if (passed) "✓ " else "× ") + name, fontWeight = FontWeight.Bold, fontSize = RiffType.detail,
             color = if (skipped) Muted else if (passed) Mint else Pink)
@@ -171,7 +169,7 @@ private val pill = RoundedCornerShape(RiffRadius.pill)
         .clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = hapticClick(onClick)).testTag(tag),
         contentAlignment = Alignment.Center) {
         val tint = White.copy(alpha = if (enabled) 1f else .35f)
-        if (icon != null) Icon(icon, description, tint = tint, modifier = Modifier.size(18.dp))
+        if (icon != null) Icon(icon, description, tint = tint, modifier = Modifier.size(WifiSyncStage.pillIcon))
         if (label != null) Text(label, color = tint, fontSize = RiffType.detail, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = RiffSpace.item))
     }
@@ -179,7 +177,7 @@ private val pill = RoundedCornerShape(RiffRadius.pill)
 
 /** A row of the ⋯ sheet: what it does and a line under it. */
 @Composable internal fun SyncSheetRow(title: String, detail: String?, tag: String, danger: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.block, vertical = 3.dp).clip(RoundedCornerShape(RiffRadius.card))
+    Row(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.block, vertical = WifiSyncStage.sheetRowGap).clip(RoundedCornerShape(RiffRadius.card))
         .background(if (danger) Pink.copy(alpha = .16f) else White.copy(alpha = .06f))
         .then(if (danger) Modifier.border(RiffSettings.hairline, Pink.copy(alpha = .42f), RoundedCornerShape(RiffRadius.card)) else Modifier)
         .clickable(role = Role.Button, onClick = hapticClick(onClick)).heightIn(min = RiffSpace.touch)

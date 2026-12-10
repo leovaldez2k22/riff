@@ -82,6 +82,8 @@ internal object GlassMotion {
             stiffness = Spring.StiffnessLow / (policy.scale * policy.scale).coerceAtLeast(.01f))
     const val artworkMs = 520
     const val ambientMs = 1200
+    /** The dot on Wi-Fi sync's link arc breathes once each way in this time. */
+    const val linkBreatheMs = 900
 
     /** Material 3 "standard": starts promptly and spends longer settling, which is what reads as calm. */
     val calmEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)

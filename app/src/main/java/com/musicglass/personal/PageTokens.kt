@@ -571,3 +571,26 @@ internal object RiffFullPlayer {
     val panelTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 18.sp.scaled(), lineHeight = 22.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp.scaled())
     val panelRow = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 19.sp.scaled(), fontWeight = FontWeight.Medium)
 }
+
+/** Wi-Fi sync's device stage, link arc, check cells and sheet rows (10 December, after Gemini's concept). */
+internal object WifiSyncStage {
+    val device = 52.dp
+    val deviceIcon = 26.dp
+    val arcHeight = 30.dp
+    val arcStroke = 2.dp
+    val arcDash = 4.dp
+    val arcDot = 3.5.dp
+    val badgePadH = 8.dp
+    val badgePadV = 2.dp
+    val linkPadH = 6.dp
+    val cellPad = 6.dp
+    val pillIcon = 18.dp
+    val sheetRowGap = 3.dp
+    val hint = 10.sp
+}
+
+/** The player turned sideways: the room around its controls, beside the cover. */
+internal object WidePlayer {
+    val controlsGap = 8.dp
+    val controlsEnd = 24.dp
+}

@@ -329,8 +329,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     var videoCoverAlpha by remember(state.mediaId) { mutableFloatStateOf(0f) }
     val living = rememberLivingBackdropState(panelPlaying && interactive, remotePlayer, dragging, queueOpen) { videoCoverAlpha }
     Box(Modifier.fillMaxWidth().fillMaxHeight()) {
-    val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
-    if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living)
+        val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
+        if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living)
         val hero: @Composable (Modifier) -> Unit = { heroModifier -> Box(heroModifier
             .then(if ((interactive || dragging) && !allowScroll && !queueOpen) Modifier.pointerInput(state.mediaId,queueOpen) {
             var pull = 0f
@@ -544,11 +544,10 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                     CompositionLocalProvider(LocalCoverFadeSideways provides true) {
                         hero(Modifier.fillMaxHeight().fillMaxWidth(.56f).testTag("player_wide_artwork"))
                     }
-                    FitHeight(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.5f)
+                    WideControls(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.5f)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
-                        .padding(start = 8.dp, end = 24.dp, top = 8.dp, bottom = 8.dp).testTag("player_wide_controls")) {
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.SpaceEvenly) { controls() }
-                    }
+                        .padding(start = WidePlayer.controlsGap, end = WidePlayer.controlsEnd, top = WidePlayer.controlsGap,
+                            bottom = WidePlayer.controlsGap).testTag("player_wide_controls"), controls)
                 }
             }
         } else {
@@ -674,29 +673,3 @@ internal fun playerHeroHeight(viewportHeightDp: Float, bottomSpace: Dp, queueOpe
     val half = (viewportHeightDp / 2f).dp
     return if (queueOpen) (viewportHeightDp.dp - bottomSpace).coerceAtLeast(half) else half
 }
-
-/**
- * Gives its content the whole height, so a column inside can spread itself out; content taller than that (the largest
- * text sizes) is scaled down to fit instead of scrolling. The player turned sideways keeps every control in view.
- */
-@Composable
-internal fun FitHeight(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
-        val available = constraints.maxHeight
-        val child = measurables.first().measure(constraints.copy(minHeight = if (constraints.hasBoundedHeight) available else 0,
-            maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-        val width = child.width.coerceIn(constraints.minWidth, constraints.maxWidth)
-        val height = if (constraints.hasBoundedHeight) available else child.height
-        val scale = fitScale(child.height, height)
-        layout(width, height) {
-            child.placeWithLayer(0, (height - child.height) / 2) {
-                scaleX = scale; scaleY = scale
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, .5f)
-            }
-        }
-    }
-}
-
-/** How much content [contentPx] tall must shrink to stand in [availablePx]: never grown, only shrunk. */
-internal fun fitScale(contentPx: Int, availablePx: Int): Float =
-    if (contentPx <= availablePx || contentPx <= 0) 1f else availablePx.toFloat() / contentPx
