@@ -281,7 +281,7 @@ internal fun LibraryDriftField(
                     },
                     layer = {
                         val spot = scaleNow()
-                        if (spot == null) { alpha = 0f; return@LibraryFieldTile }
+                        if (spot == null) { scaleX = 0f; scaleY = 0f; return@LibraryFieldTile } // gone past the rim until the next rest
                         val scale = (spot.scale * state.zoom).coerceAtLeast(RiffRedesignLibrary.fieldMinSide / DriftLayout.SIDE)
                         translationX = centerX + (spot.x * state.zoom).dp.toPx() - sidePx / 2f
                         translationY = centerYPx + (spot.y * state.zoom).dp.toPx() - sidePx / 2f
