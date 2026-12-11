@@ -13,7 +13,15 @@ internal data class ActionContext(
     val copyText:((String)->Unit)?=null,
     val accountConnected:Boolean=false,val accountLiked:Boolean?=null,val downloaded:Boolean=false,
     val connectedPhones:List<com.musicglass.desktop.sync.PairedPhoneRecord> = emptyList(),
+    /** The speed dial's card keys; null where the menu can't pin (owner, 11 December 2026: the phone's menu can). */
+    val speedDialKeys:Set<String>?=null,
 )
+
+/** A YouTube song as a speed-dial card, as the full player pins it; null for a song with no YouTube ID. */
+internal fun songPinCard(song:SongItem):ProviderHomeCard? = publicSongId(song)?.let { id ->
+    ProviderHomeCard(song.title,song.artist,song.artworkUrl,videoId=id,kind=CatalogKind.Song,artistId=song.artistId,
+        albumId=song.albumId,album=song.album,durationMs=song.durationMs.takeIf{it>0})
+}
 
 /**
  * Only actions backed by a real, scoped host operation are offered. "Add to queue" plays next, as
@@ -68,6 +76,11 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     if(!song.isEpisode&&!song.isLive&&(context.downloaded||song.sourcePath!=null)){
         add(MenuAction("sounds-like","Sounds like this",RiffIcons.GraphicEq){context.dispatch(DesktopCommand.SoundsLikeThis(song))})
     }
+    // Owner, 11 December 2026: the phone's song menu pins to the speed dial; so does this one.
+    context.speedDialKeys?.let { keys -> songPinCard(song)?.takeIf { !song.isLive && !song.isEpisode }?.let { card ->
+        val pinned = card.key() in keys
+        add(MenuAction("pin",if(pinned)"Unpin from speed dial" else "Pin to speed dial",RiffIcons.Pin){context.dispatch(DesktopCommand.PinHomeCard(card,!pinned))})
+    } }
     if(song.album.isNotBlank())add(MenuAction("album","View album",RiffIcons.Library){context.dispatch(DesktopCommand.OpenSongAlbum(song))})
     if(song.artist.isNotBlank())add(MenuAction("artist","View artist",RiffIcons.Podcasts){context.dispatch(DesktopCommand.OpenSongArtist(song))})
     if(song.title.isNotBlank() && song.artist.isNotBlank())add(MenuAction("background","About this song",RiffIcons.Open){context.dispatch(DesktopCommand.OpenSongBackground(song))})
@@ -108,6 +121,7 @@ private data class SongMenuSlice(
     val downloaded:Boolean,
     val saved:Boolean?,
     val connectedPhones:List<com.musicglass.desktop.sync.PairedPhoneRecord>,
+    val speedDialKeys:Set<String>,
 )
 
 @Composable private fun songMenuActions(host:DesktopHost,song:SongItem,extraActions:List<MenuAction>,selectionKey:String,choose:()->Unit):List<MenuAction> {
@@ -124,12 +138,13 @@ private data class SongMenuSlice(
             downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},
             saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null,
             connectedPhones=snapshot.wifiSync.pairedPhones.filter{it.id in snapshot.wifiSync.connectedPhoneIds},
+            speedDialKeys=snapshot.speedDialPins.mapTo(HashSet()){it.key()},
         )
     }
     val token=menuSlice.accountToken?:observedToken
     val copy=rememberSongLinkCopy(host::dispatch)
     return songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=menuSlice.neverPlay,accountToken=token,accountConnected=menuSlice.accountConnected,accountLiked=menuSlice.accountLiked,
-        downloaded=menuSlice.downloaded,copyText=copy,saved=menuSlice.saved,connectedPhones=menuSlice.connectedPhones))+selectionActions+extraActions
+        downloaded=menuSlice.downloaded,copyText=copy,saved=menuSlice.saved,connectedPhones=menuSlice.connectedPhones,speedDialKeys=menuSlice.speedDialKeys))+selectionActions+extraActions
 }
 
 /** Provider collections offer only their working browse operation; tracks use the song menu. */
