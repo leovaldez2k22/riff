@@ -267,13 +267,13 @@ class ScreenAcceptanceRound2Test {
             }
         }
         try {
-            // Owner, 11 December 2026 ("held for way too long after the animation ended"): the shell composes after the
-            // first frame, beneath the plain backdrop; the wave waits until it is laid out and then runs straight into
-            // the dissolve.
+            // Owner, 11 December 2026 ("the app loads in the background DURING the time when the animation plays"): the
+            // shell composes after the first frame while the wave starts at once; the logo holds after the wave only
+            // until the shell is laid out, then dissolves.
             renderFrames(2)
             assertTrue(shellReady.value, "The workspace composes after the window's first frame")
+            assertTrue(waveStarted, "The wave plays while the workspace loads")
             renderFrames(60)
-            assertFalse(waveStarted, "The wave waits until the workspace is laid out")
             assertFalse(finished, "The overlay holds until the workspace is laid out")
             scene.render(frame++ * 16_000_000L).use { image ->
                 org.jetbrains.skia.Bitmap.makeFromImage(image).use { bitmap ->
@@ -282,7 +282,6 @@ class ScreenAcceptanceRound2Test {
             }
             shellLaidOut.value = true
             renderFrames(STARTUP_TEST_HOLD_FRAMES + 10)
-            assertTrue(waveStarted, "The wave starts once the workspace is laid out and frames are smooth")
             var fading = false
             repeat(70) {
                 if (!fading) {

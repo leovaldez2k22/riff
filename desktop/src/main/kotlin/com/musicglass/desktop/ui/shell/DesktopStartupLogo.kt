@@ -239,10 +239,9 @@ private fun desktopStartupEaseOutCubic(progress: Float): Float {
  * Owner, 11 December 2026 (start-up wave and time): the wave used to play while the workspace was still being built
  * beneath it, and stopped and started; then it played first, but the finished logo held for seconds afterwards while
  * the workspace was built ("held for way too long after the animation ended"). On a cold launch ([waitForShell]) the
- * window's first frame is the plain backdrop; then [onPrepareShell] lets the workspace compose beneath it. The wave
- * starts once the shell is laid out ([shellLaidOut]), has its Home content or a second has passed ([shellSettled]),
- * and frames run smoothly; [onWaveStart] lets the caller keep the workspace still while it plays. The dissolve follows
- * the wave at once.
+ * window's first frame is the plain backdrop; then the wave starts ([onWaveStart]) and [onPrepareShell] lets the
+ * workspace compose and load beneath it while it plays (owner, later on 11 December). The dissolve follows once the
+ * shell is laid out ([shellLaidOut]) and has its Home content or a second has passed ([shellSettled]).
  */
 @Composable
 internal fun DesktopStartupOverlay(
@@ -270,20 +269,21 @@ internal fun DesktopStartupOverlay(
     LaunchedEffect(Unit) {
         val needsShell = latestWaitForShell
         if (needsShell) {
-            // The first frame stays the plain backdrop (c00f2f8b: the window shows sooner); the shell composes after it.
+            // Owner, 11 December 2026 ("the app loads in the background DURING the time when the animation plays"): the
+            // first frame stays the plain backdrop (c00f2f8b: the window shows sooner); then the wave starts at once and
+            // the workspace composes and loads beneath it while it plays, instead of before it.
             withFrameNanos { }
-            latestOnPrepareShell()
-            awaitStartupReady { latestShellLaidOut.value }
-            awaitStartupReady(STARTUP_CONTENT_LIMIT_NANOS) { latestShellSettled.value }
-            // ST1 (owner's bug round, 10 December 2026): the shell's first frames stall while they set up everything it
-            // draws, so the wave waits until a few frames in a row run smoothly. (Lag audit, 11 December 2026: the wave's
-            // later shapes used to be drawn at 1/255 in a full-window layer on every one of these frames, five waves a
-            // frame, which itself kept frames over the smoothness limit; removed.)
-            awaitSmoothStartupFrames { latestShellLaidOut.value }
             latestOnWaveStart()
+            latestOnPrepareShell()
         }
         animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS) { progress ->
             reveal.floatValue = progress * WAVE_ARRIVAL_REVEAL
+        }
+        if (needsShell) {
+            // What the wave did not cover: the logo holds only until the shell is laid out and has its Home content
+            // (or a second has passed).
+            awaitStartupReady { latestShellLaidOut.value }
+            awaitStartupReady(STARTUP_CONTENT_LIMIT_NANOS) { latestShellSettled.value }
         }
         // This is the original visible fade. Start it immediately after the handoff.
         latestOnDissolveStart()
