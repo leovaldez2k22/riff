@@ -507,15 +507,17 @@ private fun RadioSkyHeader(
     onAccount: () -> Unit,
 ) {
     val motion = LocalMotionPolicy.current
-    val lampAlpha = if (motion.reduced) 1f else {
-        val anim = remember { Animatable(1f) }
-        LaunchedEffect(Unit) {
-            while (true) {
-                anim.animateTo(0.35f, tween(1400)) // motion: loop
-                anim.animateTo(1f, tween(1400)) // motion: loop
-            }
+    // Lag audit (11 December 2026): the beacon's pulse is read only where the sky is drawn, so it redraws the canvas
+    // instead of recomposing the header every frame, and it stops while Radio is kept off screen (it ran for good once
+    // Radio had been built, at the display's refresh rate).
+    val lamp = remember { Animatable(1f) }
+    val pageHidden = LocalPageHidden.current
+    if (!motion.reduced) LaunchedEffect(pageHidden) {
+        if (pageHidden) return@LaunchedEffect
+        while (true) {
+            lamp.animateTo(0.35f, tween(1400)) // motion: loop
+            lamp.animateTo(1f, tween(1400)) // motion: loop
         }
-        anim.value
     }
     val topColor = when (sky) {
         RadioSky.Dusk -> RiffRedesignRadio.skyDuskTop
@@ -541,6 +543,7 @@ private fun RadioSkyHeader(
     Box(Modifier.fillMaxWidth().height(RiffRedesignRadio.skyHeight)) {
         // Sky gradient, stars, sun/moon, roof silhouette, and tower beacon lamp.
         Canvas(Modifier.fillMaxSize()) {
+            val lampAlpha = if (motion.reduced) 1f else lamp.value
             drawRect(
                 Brush.verticalGradient(
                     0f to topColor,
