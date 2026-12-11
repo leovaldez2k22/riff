@@ -30,7 +30,7 @@ internal fun albumTiles(catalog: DesktopCatalog) = catalog.albums.map { album ->
         album.year.takeIf { it > 0 }?.toString()).joinToString(" · "), album.tracks.firstOrNull(), tracks = album.tracks)
 }
 internal fun artistTiles(catalog: DesktopCatalog) = catalog.artists.map { artist ->
-    LibraryTile(artist.id, artist.name, songCount(catalog.all.count { it.artist == artist.name }),
+    LibraryTile(artist.id, artist.name, songCount(artist.topTracks.size) /* the artist's tracks, grouped by DesktopCatalog (lag audit) */,
         artist.topTracks.firstOrNull(), round = true, tracks = artist.topTracks)
 }
 internal fun accountLibraryTiles(account: AccountLibraryView, kind: AccountLibraryKind, round: Boolean = false): List<LibraryTile> {

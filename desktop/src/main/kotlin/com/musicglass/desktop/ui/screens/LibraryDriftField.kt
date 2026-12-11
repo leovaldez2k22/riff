@@ -246,32 +246,47 @@ internal fun LibraryDriftField(
             }
         }
 
+        // Lag audit (11 December 2026): every tile is laid out once at the field's full side, and its place, size and
+        // fade are set where it is drawn (as DriftField does). Reading the pan and the entrance in composition rebuilt,
+        // re-measured and re-shadowed every visible tile on each frame, and changed each cover's requested size as it
+        // grew, so its load was cancelled and restarted. The size, badge and stacking order a tile has at rest are
+        // worked out from its place, which changes only when the middle tile does.
         val centerX = size.width / 2f
+        val here = state.places.getOrNull(middle) ?: Offset.Zero
+        val sidePx = with(density) { DriftLayout.SIDE.dp.toPx() }
+        val requestPx = remember(sidePx, effectiveScale) { artworkRequestPixels(sidePx * effectiveScale.coerceAtLeast(1f)) }
         shown.forEach { index ->
             val item = placedItems.getOrNull(index) ?: return@forEach
             val place = state.places.getOrNull(index) ?: return@forEach
-            val to = place - state.at
-            val spot = DriftLayout.spot(
-                dx = to.x,
-                dy = to.y,
-                grown = grown.value,
-                reachX = reachX,
-                reachY = reachY,
-                scaleFactor = effectiveScale,
-                minSide = RiffRedesignLibrary.fieldMinSide,
-            ) ?: return@forEach
-            val sideDp = (DriftLayout.SIDE * spot.scale * state.zoom).coerceAtLeast(RiffRedesignLibrary.fieldMinSide)
+            val rest = DriftLayout.spot(place.x - here.x, place.y - here.y, 1f, reachX, reachY, effectiveScale, RiffRedesignLibrary.fieldMinSide)
+            val restSideDp = rest?.let { DriftLayout.SIDE * it.scale * state.zoom } ?: RiffRedesignLibrary.fieldMinSide
             val isFront = index == middle
             key(item.key) {
+                val scaleNow = remember(place) {
+                    {
+                        val to = place - state.at
+                        DriftLayout.spot(to.x, to.y, grown.value, reachX, reachY, effectiveScale, RiffRedesignLibrary.fieldMinSide)
+                    }
+                }
                 LibraryFieldTile(
                     item = item,
-                    sideDp = sideDp,
+                    restSideDp = restSideDp,
+                    requestPx = requestPx,
                     isFront = isFront,
                     showBadge = showBadges,
-                    xPx = centerX + with(density) { (spot.x * state.zoom).dp.toPx() },
-                    yPx = centerYPx + with(density) { (spot.y * state.zoom).dp.toPx() },
-                    alpha = spot.alpha,
-                    zOrder = if (isFront) (RiffRedesignLibrary.fieldMaxTiles + 200).toFloat() else (spot.scale * 100f),
+                    zOrder = if (isFront) (RiffRedesignLibrary.fieldMaxTiles + 200).toFloat() else ((rest?.scale ?: 0f) * 100f),
+                    tileScale = {
+                        val spot = scaleNow()
+                        if (spot == null) 0f else (spot.scale * state.zoom).coerceAtLeast(RiffRedesignLibrary.fieldMinSide / DriftLayout.SIDE)
+                    },
+                    layer = {
+                        val spot = scaleNow()
+                        if (spot == null) { alpha = 0f; return@LibraryFieldTile }
+                        val scale = (spot.scale * state.zoom).coerceAtLeast(RiffRedesignLibrary.fieldMinSide / DriftLayout.SIDE)
+                        translationX = centerX + (spot.x * state.zoom).dp.toPx() - sidePx / 2f
+                        translationY = centerYPx + (spot.y * state.zoom).dp.toPx() - sidePx / 2f
+                        scaleX = scale; scaleY = scale; alpha = spot.alpha
+                    },
                     onClick = {
                         if (isFront) onOpen(item) else state.go(index)
                     },
@@ -438,25 +453,24 @@ private fun HintKbd(label: String) {
 @Composable
 private fun BoxScope.LibraryFieldTile(
     item: LibraryFieldItem,
-    sideDp: Float,
+    restSideDp: Float,
+    requestPx: Int,
     isFront: Boolean,
     showBadge: Boolean,
-    xPx: Float,
-    yPx: Float,
-    alpha: Float,
     zOrder: Float,
+    tileScale: () -> Float,
+    layer: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit,
     onClick: () -> Unit,
 ) {
+    // Laid out at the field's full side and scaled where drawn ([layer]); sizes inside are in that full-side frame.
+    val sideDp = DriftLayout.SIDE
     val shape: Shape = when (item.kind) {
         LibraryFieldKind.Artist -> CircleShape
         LibraryFieldKind.Podcast -> RoundedCornerShape(percent = RiffRedesignLibrary.podcastCornerPercent)
         else -> RoundedCornerShape(RiffRedesignLibrary.tileCorner)
     }
-    val density = LocalDensity.current
-    val sidePx = with(density) { sideDp.dp.toPx() }
-    val requestPx = remember(sidePx) { artworkRequestPixels(sidePx) }
     val badgeShape = RoundedCornerShape(RiffRedesignLibrary.badgeCorner)
-    val badgeSpec: Pair<ImageVector, String>? = if (showBadge && sideDp > RiffRedesignLibrary.badgeMinTileSide) {
+    val badgeSpec: Pair<ImageVector, String>? = if (showBadge && restSideDp > RiffRedesignLibrary.badgeMinTileSide) {
         when (item.kind) {
             LibraryFieldKind.Song -> RiffIcons.MusicNote to "Song"
             LibraryFieldKind.Playlist -> RiffIcons.LibraryList to "Playlist"
@@ -471,9 +485,7 @@ private fun BoxScope.LibraryFieldTile(
             .align(Alignment.TopStart)
             .requiredSize(sideDp.dp)
             .graphicsLayer {
-                translationX = xPx - sidePx / 2f
-                translationY = yPx - sidePx / 2f
-                this.alpha = alpha
+                layer()
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             // Stacked tabs behind playlist tiles (05-library.html #field .fc.playlist::before/::after).
@@ -563,13 +575,20 @@ private fun BoxScope.LibraryFieldTile(
 
         if (badgeSpec != null) {
             val (badgeIcon, badgeLabel) = badgeSpec
-            val showWord = sideDp > RiffRedesignLibrary.badgeLabelMinTileSide
+            val showWord = restSideDp > RiffRedesignLibrary.badgeLabelMinTileSide
             val inset = (sideDp * RiffRedesignLibrary.badgeInsetFraction).dp
+            // The badge keeps its own size however the tile is scaled.
+            val badgeLayer = Modifier.graphicsLayer {
+                val scale = tileScale().takeIf { it > 0f } ?: 1f
+                scaleX = 1f / scale; scaleY = 1f / scale
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
+            }
             if (showWord) {
                 Row(
                     Modifier
                         .align(Alignment.BottomStart)
                         .padding(start = inset, bottom = inset)
+                        .then(badgeLayer)
                         .height(RiffRedesignLibrary.badgeHeight)
                         .clip(badgeShape)
                         .background(Color.Black.copy(alpha = RiffRedesignLibrary.badgeBgAlpha))
@@ -588,6 +607,7 @@ private fun BoxScope.LibraryFieldTile(
                     Modifier
                         .align(Alignment.BottomStart)
                         .padding(start = inset, bottom = inset)
+                        .then(badgeLayer)
                         .size(RiffRedesignLibrary.badgeHeight)
                         .clip(badgeShape)
                         .background(Color.Black.copy(alpha = RiffRedesignLibrary.badgeBgAlpha)),
