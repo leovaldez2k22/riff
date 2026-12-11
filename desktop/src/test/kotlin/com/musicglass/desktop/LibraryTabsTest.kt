@@ -245,6 +245,9 @@ class LibraryTabsTest {
                 AccountLibraryKind.Favorites to PageState.Ready(listOf(
                     ProviderHomeCard("Liked One", "Some Artist", artworkUrl = null, videoId = "abcdefghijk", kind = CatalogKind.Song),
                 )),
+                AccountLibraryKind.Songs to PageState.Ready(listOf(
+                    ProviderHomeCard("Saved One", "Some Artist", artworkUrl = null, videoId = "bcdefghijkl", kind = CatalogKind.Song),
+                )),
             ),
             connected = true,
         )
@@ -265,7 +268,9 @@ class LibraryTabsTest {
             assertNotNull(r.tagged("library_list_row:Nora Vale"), "account artist row: ${r.text()}")
             assertTrue(r.tagged("library_list_row:${local.artist}") == null, "no artist of this PC's files: ${r.text()}")
             r.clickChip("Songs")
-            assertNotNull(r.tagged("library_list_row:Liked One"), "the account's songs: ${r.text()}")
+            // As on the phone, Songs are the account's saved library songs; a song only liked stays under Liked songs.
+            assertNotNull(r.tagged("library_list_row:Saved One"), "the account's songs: ${r.text()}")
+            assertTrue(r.tagged("library_list_row:Liked One") == null, "a liked song that is not saved is not in Songs: ${r.text()}")
             assertTrue(r.tagged("library_list_row:${local.title}") == null, "no song of this PC's files: ${r.text()}")
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
