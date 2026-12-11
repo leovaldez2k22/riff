@@ -42,6 +42,23 @@ internal fun ProviderHomeCard.episode(): Episode? = videoId?.takeIf { kind == Ca
         facts?.count, facts?.date, facts?.description.orEmpty())
 }
 
+/**
+ * Owner, 11 December 2026 (episodes all said 0:00): an episode row (`musicMultiRowListItemRenderer`) carries its length
+ * in its playback progress, its show in its second title, and its views, date and description; the phone reads them
+ * here and the desktop did not.
+ */
+internal fun episodeCard(card: ProviderHomeCard, row: JsonObject): ProviderHomeCard {
+    val show = runs(row["secondTitle"]).firstOrNull(); val id = catalogValue(show, "browseId")?.takeIf(::showId)
+    val line = runs(row["subtitle"]).map { it["text"]?.textOrNull.orEmpty().trim() }.filter { it.any(Char::isLetterOrDigit) }
+    val length = catalogText((row["playbackProgress"] as? JsonObject)?.let { catalogRenderer(it, "musicPlaybackProgressRenderer") }?.get("durationText"))
+    // "873K views • 1d ago": what can be counted in full is the views, the rest is the age.
+    val views = line.firstOrNull { countNumber(it) != null }; val byline = show == null && card.artistId != null
+    val name = if (byline) card.subtitle else show?.get("text")?.textOrNull.orEmpty()
+    return card.copy(subtitle = name, kind = CatalogKind.Episode, albumId = id, album = name, artistId = card.artistId.takeIf { byline },
+        durationMs = lengthSeconds(length)?.let { it * 1000L } ?: card.durationMs,
+        facts = CardFacts(views, views?.let(::countNumber), wide = true, description = catalogText(row["description"]).trim().takeIf { it.isNotEmpty() }, date = line.firstOrNull { it != views }))
+}
+
 /** A show's own id starts with `MPSP`, as YouTube Music mints them. */
 internal fun showId(id: String) = id.startsWith("MPSP")
 

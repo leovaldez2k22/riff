@@ -165,7 +165,8 @@ internal fun parseCatalogCards(root: JsonElement,albumTracks:Boolean=false): Lis
                             notInterestedToken(item["menu"]),catalogDurationMs(item),(if(albumTracks)catalogText(item["index"]).toIntOrNull()?.takeIf{it in 1..1000000}else null)?:(item["trackNumber"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..1000000 },
                             songId=video?.takeIf{catalogValue(item,"musicVideoType")=="MUSIC_VIDEO_TYPE_OMV"}?.let{v->creditsSongId(item["menu"])?.takeIf{it!=v}},
                             facts=cardFacts(item))
-                        result[card.key()] = card
+                        // An episode's own kind of row names its length and show (the phone's episodeCard).
+                        result[card.key()] = if (item === node["musicMultiRowListItemRenderer"]) episodeCard(card, item) else card
                     }
                 }
                 node.entries.filterNot {it.key=="counterpart"}.forEach {visit(it.value)}
