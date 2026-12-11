@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -1383,13 +1385,17 @@ private fun PodcastWideShelfSection(
     val picShape = RoundedCornerShape(RiffRedesignPodcasts.wideCorner)
     val lenShape = RoundedCornerShape(RiffRedesignPodcasts.wideLenCorner)
     Column(Modifier.fillMaxWidth().padding(top = RiffRedesignPodcasts.shelfTop)) {
-        val rowScroll = rememberScrollState()
+        // Lag audit (11 December 2026): a lazy row, so episodes off to the side are neither built nor their covers
+        // fetched on Podcasts' first visit.
+        val rowScroll = rememberLazyListState()
         PodcastShelfHead(title) { ScrollRowArrows(rowScroll, title) }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rowScroll),
+        RiffLazyRow(
+            Modifier.fillMaxWidth(),
+            state = rowScroll,
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignPodcasts.widesGap),
+            scrollbar = false,
         ) {
-            items.forEach { item ->
+            items(items) { item ->
                 val track = remember(item, owner) { EmptyDesktopTrack.copy(id = item.id, title = item.title, artworkUrl = item.artworkUrl, scope = owner) }
                 Column(
                     Modifier
