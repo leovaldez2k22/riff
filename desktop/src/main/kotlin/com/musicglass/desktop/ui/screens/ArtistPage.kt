@@ -1107,7 +1107,7 @@ internal fun ArtistRecordShelf(
                                     activeIndex = idx
                                 },
                         ) {
-                            Box(Modifier.fillMaxSize().trackArtwork(sideSong, requestPixels = 384))
+                            Box(Modifier.fillMaxSize().trackArtwork(sideSong, requestPixels = 384, fallbackKey = card.collectionFallbackKey()))
                             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimAlpha)))
                         }
                     }
@@ -1136,7 +1136,7 @@ internal fun ArtistRecordShelf(
                         }
                         .testTag("record_card:${activeCard.title}"),
                 ) {
-                    Box(Modifier.fillMaxSize().trackArtwork(activeSongItem, requestPixels = 512))
+                    Box(Modifier.fillMaxSize().trackArtwork(activeSongItem, requestPixels = 512, fallbackKey = activeCard.collectionFallbackKey()))
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -1296,7 +1296,7 @@ private fun ArtistRecordTurnedPanel(
             Modifier
                 .matchParentSize()
                 .blur(RiffRedesignArtist.turnedBlur)
-                .trackArtwork(coverTrack, requestPixels = 256),
+                .trackArtwork(coverTrack, requestPixels = 256, fallbackKey = card.collectionFallbackKey()),
         )
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = RiffRedesignArtist.turnedScrimAlpha)))
         Column(Modifier.fillMaxWidth().padding(vertical = RiffRedesignArtist.turnedPadY)) {
