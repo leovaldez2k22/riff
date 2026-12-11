@@ -1135,7 +1135,9 @@ private fun HomeForgottenShelf(
                         pixels = pixels,
                         owner = owner,
                         dispatch = dispatch,
-                        greyAmount = if (index == 0) ({ frontTone }) else ({ RiffOpacity.opaque }),
+                        // Owner, 11 December 2026: a stand-in cover (no picture of its own) stays black and white, like
+                        // the rest of the shelf; only a real cover blooms into colour.
+                        greyAmount = if (index == 0 && !card.artworkUrl.isNullOrBlank()) ({ frontTone }) else ({ RiffOpacity.opaque }),
                     )
                 }
             }
