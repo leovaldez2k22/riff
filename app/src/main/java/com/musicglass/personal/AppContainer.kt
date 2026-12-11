@@ -119,8 +119,9 @@ internal data class RuntimeDependencies(
                     app.getSystemService(BatteryManager::class.java)
                         .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                 },
-                httpCalls = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)
-                    .readTimeout(15, TimeUnit.SECONDS).build(),
+                // On the artwork client's connections and threads, not a third pool and dispatcher for the process.
+                httpCalls = OkHttpClient.Builder().connectionPool(artworkHttpClient.connectionPool).dispatcher(artworkHttpClient.dispatcher)
+                    .connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build(),
             )
         }
     }

@@ -76,6 +76,33 @@ class LivingBackdropTest {
         assertTrue("Lower deck stays alive while animated cover plays on top", livingBackdropShouldRun(true, false, false, true, false, false, 0.995f))
     }
 
+    /** The clock's loop on a panel of [hz]: frames it is woken for per step drawn, and the steps' spacing in ms. */
+    private fun livingClock(hz: Double, steps: Int = 30): Pair<Double, List<Double>> {
+        val period = 1000.0 / hz
+        fun nextFrameAtOrAfter(t: Double) = kotlin.math.ceil(t / period - 1e-9) * period
+        var t = 0.0; var last = -1.0; var wakes = 0; val spacing = mutableListOf<Double>()
+        while (spacing.size < steps) {
+            wakes++
+            val dt = if (last < 0) 0.0 else t - last
+            if (last >= 0 && dt < LIVING_BACKDROP_FRAME_MS) { t += period; continue }
+            if (last >= 0) spacing += dt
+            last = t
+            t = nextFrameAtOrAfter(t + LIVING_BACKDROP_SLEEP_MS)
+        }
+        return wakes.toDouble() / steps to spacing
+    }
+
+    @Test fun livingClockSleepsBetweenStepsInsteadOfWakingEveryFrame() {
+        for (hz in listOf(60.0, 90.0, 120.0, 144.0)) {
+            val (wakesPerStep, spacing) = livingClock(hz)
+            assertTrue("$hz Hz: at most two wakes a step, was $wakesPerStep", wakesPerStep <= 2.05)
+            assertTrue("$hz Hz: about 30 fps, spacing $spacing", spacing.all { it >= LIVING_BACKDROP_FRAME_MS && it < 42.0 })
+        }
+        // 60 and 90 Hz: the frame after the sleep is the one drawn on.
+        assertEquals(1.0, livingClock(60.0).first, .05)
+        assertEquals(1.0, livingClock(90.0).first, .05)
+    }
+
     @Test fun livingPaletteEasesBetweenCoversAndDoesNotJumpBack() {
         val first = intArrayOf(0xFFE02020.toInt(), 0xFF20E020.toInt(), 0xFF2020E0.toInt(), 0xFFE0E020.toInt())
         val second = intArrayOf(0xFF402020.toInt(), 0xFF204020.toInt(), 0xFF202040.toInt(), 0xFF404020.toInt())

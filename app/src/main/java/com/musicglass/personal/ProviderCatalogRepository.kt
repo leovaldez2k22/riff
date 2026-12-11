@@ -57,6 +57,8 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     fun checkFeedWindow()=feedCache.checkWindow()
     /** After an edit or a library change, both of a collection's entries are stale. */ fun dropCollection(id:String) {collectionCache.invalidate(feedKey(collectionPageKey(id)));collectionCache.invalidate(feedKey(collectionAllKey(id)))}
     fun discardPageMemory() {cachedHome=emptyList();podcastEndpoint=null;feedCache.clear();collectionCache.clear();homeMoods=emptyList()}
+    /** Memory pressure: pages and searches that are not on show are dropped; Home, Podcasts and Radio stay (no reload). */
+    fun trimPageMemory():Int {val dropped=feedCache.trim()+collectionCache.trim();synchronized(cacheLock) {searchCache.clear()};return dropped}
     private val searchCache = object : LinkedHashMap<String, Pair<Long, ProviderSearchPage>>(24, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, ProviderSearchPage>>?) =
             size > 24

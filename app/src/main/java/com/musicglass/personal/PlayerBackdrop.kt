@@ -190,6 +190,8 @@ private val backdropCache = android.util.LruCache<String, PlayerBackdropImages>(
 
 internal fun cachedPlayerBackdrop(key: String): PlayerBackdropImages? = backdropCache.get(key)
 internal fun cachePlayerBackdrop(key: String, images: PlayerBackdropImages) { backdropCache.put(key, images) }
+/** Memory pressure ([trimProcessMemory]): the cached backdrops are made again from the cover when next shown. */
+internal fun trimPlayerBackdrops() = backdropCache.evictAll()
 
 /** Average relative luminance of [bitmap], used to skip blank/black fade-in frames from animated covers. */
 internal fun bitmapMeanLuminance(bitmap: Bitmap): Float {

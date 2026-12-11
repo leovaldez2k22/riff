@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -29,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -219,9 +221,13 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
     val headFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (blank && !lyricsMode && model.searchFocusRequest == 0) runCatching { headFocus.requestFocus() } }
 
+    // The single-kind grid is laid out one row per list item, so its width is the list's, less the edges.
+    var listWidthPx by remember { mutableIntStateOf(0) }
+    val gridWidth = (if (listWidthPx > 0) with(LocalDensity.current) { listWidthPx.toDp() } else width) - RiffArtist.edge * 2
+
     Column(Modifier.fillMaxSize().testTag("search")) {
         Box(Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize().testTag("search_list"), state = list, contentPadding = PaddingValues(top = if (hero) Dp.Hairline else status + RiffSpace.tight, bottom = RiffSpace.screenEdge)) {
+            LazyColumn(Modifier.fillMaxSize().testTag("search_list").onSizeChanged { listWidthPx = it.width }, state = list, contentPadding = PaddingValues(top = if (hero) Dp.Hairline else status + RiffSpace.tight, bottom = RiffSpace.screenEdge)) {
                 val inset = Modifier.padding(horizontal = RiffArtist.edge)
                 when {
                     lyricsMode -> lyrics(blank, lyricHits, model.searchQuery, ::openArtist) { hit -> settle(); scope.launch { playRealTrack(provider, playback, hit.track, onNotice) } }
@@ -230,14 +236,14 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
                         if (finds.isNotEmpty()) item("finds") {
                             SearchFinds(finds, if (typing) min(RiffSearch.foundTyping, height * RiffSearch.FOUND_SHARE_TYPING) else min(RiffSearch.found, height * RiffSearch.FOUND_SHARE), {}, ::open, history::remove, ::openArtist) }
                         val texts = if (everything) history.entries.filter { t -> history.finds.none { it.text.equals(t, true) } } else emptyList()
-                        items(texts, key = { "text:$it" }) { text -> SearchTextRow(text, { model.searchQuery = text; settle() }) { history.remove(text) } }
+                        items(texts, key = { "text:$it" }, contentType = { "text" }) { text -> SearchTextRow(text, { model.searchQuery = text; settle() }) { history.remove(text) } }
                         if (finds.isEmpty() && texts.isEmpty()) item("state:empty") { ContentEmpty(string(R.string.find_your_next_listen), inset) }
                     }
                     error != null -> item("state:problem") { ContentProblem(error, onRetry = { retry++ }, inset, onSignIn = { model.push(Route.Account) }) }
                     shown.isEmpty() && (updating || answered != model.searchQuery) -> item("state:loading") { ListSkeleton(string(R.string.searching), inset) }
                     shown.isEmpty() -> item("state:empty") { SearchNothing(if (everything) null else ({ model.searchFilter = "All" })) }
                     everything -> all(view, stale, playingId, playing, ::openArtist, ::open, { model.searchFilter = it.filter }) { best -> SearchBest(best, !typing, beside, status, actions(best), ::openArtist) { open(best) } }
-                    else -> one(model, shown, stale, playingId, playing, ::openArtist, ::open)
+                    else -> one(model, shown, gridWidth, stale, playingId, playing, ::openArtist, ::open)
                 }
                 if (!blank && !lyricsMode && error == null) {
                     moreError?.let { item("state:more") { Text(it, color = White, style = RiffArtist.body, modifier = inset.testTag("load_more_problem")) } }
@@ -280,7 +286,7 @@ internal fun searchShelfItemIndex(view: SearchView, target: SearchShelf): Int? {
 private fun LazyListScope.lyrics(blank: Boolean, hits: List<LyricsSearchHit>?, query: String, onArtist: (String, String?) -> Unit, onPlay: (LyricsSearchHit) -> Unit) {
     if (blank) item("lyrics:state") { PageHeading(string(R.string.remember_a_line)) }
     else if (hits.isNullOrEmpty()) item("lyrics:state") { ContentEmpty(string(if (hits == null) R.string.searching else R.string.search_lyrics_none), Modifier.padding(horizontal = RiffArtist.edge)) }
-    else items(hits, key = { "lyrics:${it.track.videoId}" }) { hit -> LyricsHitRow(hit, query, onArtist) { onPlay(hit) } }
+    else items(hits, key = { "lyrics:${it.track.videoId}" }, contentType = { "lyric" }) { hit -> LyricsHitRow(hit, query, onArtist) { onPlay(hit) } }
 }
 
 /** Every kind: the best match, what shares its name, the other songs, and a shelf for each of the rest. */
@@ -289,18 +295,18 @@ private fun LazyListScope.all(view: SearchView, stale: (ProviderHomeCard) -> Boo
     item("best") { best(first) }
     if (view.sameName.isNotEmpty()) {
         item("same") { PageHeading(string(R.string.also_called_x, bareName(first.title)), Modifier.padding(top = RiffSpace.item), onAll = if (view.sameName.size > SAME_NAME_ROWS) ({ onAll(SearchShelf.Songs) }) else null) }
-        items(view.sameName.take(SAME_NAME_ROWS), key = { "same:" + it.key() }) { card -> SearchSongRow(card, playerArtistLabel(card.subtitle), sameNameLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } }
+        items(view.sameName.take(SAME_NAME_ROWS), key = { "same:" + it.key() }, contentType = { "song" }) { card -> SearchSongRow(card, playerArtistLabel(card.subtitle), sameNameLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } }
     }
     view.shelves.forEach { (shelf, cards) ->
         val songs = shelf == SearchShelf.Songs
-        item("shelf:${shelf.name}") { PageHeading(string(if (songs && view.sameName.isNotEmpty()) R.string.other_songs else shelf.label), Modifier.padding(top = RiffSpace.item), onAll = { onAll(shelf) }) }
-        if (songs) items(cards.take(SONG_ROWS), key = { "song:" + it.key() }) { card -> SearchSongRow(card, card.title, songLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } }
-        else item("tiles:${shelf.name}") { SearchTiles(cards.take(SHELF_TILES), stale, onArtist, onOpen) }
+        item("shelf:${shelf.name}", contentType = "heading") { PageHeading(string(if (songs && view.sameName.isNotEmpty()) R.string.other_songs else shelf.label), Modifier.padding(top = RiffSpace.item), onAll = { onAll(shelf) }) }
+        if (songs) items(cards.take(SONG_ROWS), key = { "song:" + it.key() }, contentType = { "song" }) { card -> SearchSongRow(card, card.title, songLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } }
+        else item("tiles:${shelf.name}", contentType = "tiles") { SearchTiles(cards.take(SHELF_TILES), stale, onArtist, onOpen) }
     }
 }
 
 /** One kind, with its order: songs as rows, the rest as a grid. */
-private fun LazyListScope.one(model: ShellModel, cards: List<ProviderHomeCard>, stale: (ProviderHomeCard) -> Boolean, playingId: String, playing: Boolean, onArtist: (String, String?) -> Unit, onOpen: (ProviderHomeCard) -> Unit) {
+private fun LazyListScope.one(model: ShellModel, cards: List<ProviderHomeCard>, gridWidth: Dp, stale: (ProviderHomeCard) -> Boolean, playingId: String, playing: Boolean, onArtist: (String, String?) -> Unit, onOpen: (ProviderHomeCard) -> Unit) {
     val byName = model.searchSort == "Title"; val shown = if (byName) searchByName(cards) else cards
     val shelf = SearchShelf.entries.firstOrNull { it.filter == model.searchFilter } ?: SearchShelf.Songs
     item("kind") { Row(Modifier.fillMaxWidth().padding(start = RiffArtist.edge, end = RiffSpace.rowGap, bottom = RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
@@ -309,14 +315,20 @@ private fun LazyListScope.one(model: ShellModel, cards: List<ProviderHomeCard>, 
         Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(PageColour.button).clickable(role = Role.Button) { uiHaptic(HapticCue.Selection); model.searchSort = if (byName) "Relevance" else "Title" }
             .padding(horizontal = RiffSpace.block).testTag("search_sort"), contentAlignment = Alignment.Center) { Text(order, color = White, style = RiffArtist.title, modifier = Modifier.semantics { contentDescription = string(R.string.sort_x, order) }) }
     } }
-    if (shelf == SearchShelf.Songs) items(shown, key = { it.key() }) { card -> SearchSongRow(card, card.title, songLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } }
-    else item("grid") { BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = RiffArtist.edge)) {
-        val across = if (shelf == SearchShelf.Videos) (maxWidth / RiffSearch.tileWide).toInt().coerceAtLeast(1) else (maxWidth / RiffSearch.gridTile).toInt().coerceAtLeast(2)
-        Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.screenEdge)) { shown.chunked(across).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap)) {
-            row.forEach { card -> key(card.key()) { SearchTile(card, stale(card), Modifier.weight(1f), onArtist = onArtist) { onOpen(card) } } }
-            repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
-        } } }
-    } }
+    if (shelf == SearchShelf.Songs) items(shown, key = { it.key() }, contentType = { "song" }) { card -> SearchSongRow(card, card.title, songLine(card), card.videoId == playingId, playing, stale(card), onArtist = onArtist) { onOpen(card) } }
+    else {
+        // One list item per row of tiles: the whole grid in one item composed, measured and fetched every tile of
+        // every page loaded at once, and recomposed them all for any change.
+        val across = if (shelf == SearchShelf.Videos) (gridWidth / RiffSearch.tileWide).toInt().coerceAtLeast(1) else (gridWidth / RiffSearch.gridTile).toInt().coerceAtLeast(2)
+        val rows = shown.chunked(across)
+        itemsIndexed(rows, key = { _, row -> "grid:" + row.first().key() }, contentType = { _, _ -> "grid_row" }) { at, row ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = RiffArtist.edge).padding(top = if (at > 0) RiffSpace.screenEdge else Dp.Hairline),
+                horizontalArrangement = Arrangement.spacedBy(RiffLibrary.coverGap)) {
+                row.forEach { card -> key(card.key()) { SearchTile(card, stale(card), Modifier.weight(1f), onArtist = onArtist) { onOpen(card) } } }
+                repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
 }
 
 @Composable private fun SearchHead(focus: FocusRequester, canClear: Boolean, onClear: () -> Unit) {

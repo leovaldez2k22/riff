@@ -24,8 +24,10 @@ private data class ReplayAnswer(val peakMs: Long?, val atMs: Long)
 
 internal object ReplayPeaks {
     private val client by lazy {
-        // Its own client: no cookie jar, so no YouTube account cookie is ever sent with this request.
-        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
+        // Its own client: no cookie jar, so no YouTube account cookie is ever sent with this request. Connections and
+        // threads are the artwork client's (cookies are a client's own, never the pool's).
+        OkHttpClient.Builder().connectionPool(artworkHttpClient.connectionPool).dispatcher(artworkHttpClient.dispatcher)
+            .connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS).cookieJar(CookieJar.NO_COOKIES).build()
     }
     private val answers = object : LinkedHashMap<String, ReplayAnswer>(16, .75f, true) {
