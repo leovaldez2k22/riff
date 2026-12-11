@@ -50,14 +50,21 @@ class SettingsSliderDragTest {
                 frames()
             }
             assertTrue(thumb() > 0.9f, "the held thumb is at the mouse: ${thumb()} (sent ${sent.lastOrNull()})")
-            assertEquals(sent.last(), thumb(), 0.001f)
             val texts = walkAll().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } }
-            assertTrue("${boostPercentAt(sent.last())}%" in texts, "the percentage follows the thumb: $texts")
+            assertTrue("${boostPercentAt(thumb())}%" in texts, "the percentage follows the thumb: $texts")
             scene.sendPointerEvent(PointerEventType.Release, Offset(right, y), buttons = PointerButtons())
+            frames()
+            val last = sent.last()
+            assertEquals(last, thumb(), 0.001f, "the value under the thumb is sent when it is let go")
+            assertTrue(sent.size < 10, "a drag sends a few values, not every step: ${sent.size}")
+            saved.floatValue = 0.3f
+            frames()
+            assertEquals(last, thumb(), 0.001f, "a stale saved value doesn't pull the thumb back after release")
+            saved.floatValue = last
             frames()
             saved.floatValue = 0.25f
             frames()
-            assertEquals(0.25f, thumb(), 0.001f, "a saved change shows once the thumb is let go")
+            assertEquals(0.25f, thumb(), 0.001f, "once the last value is saved, saved changes show again")
         } finally { scene.close() }
     }
 }

@@ -11,6 +11,13 @@ import androidx.compose.ui.unit.em
  * `LOCKED.md` "Settings").
  */
 internal object RiffRedesignSettings {
+    /**
+     * Owner, 11 December 2026 (the boost slider ran back after a drag): a held slider sends its value at most this
+     * often, and once more when let go; each send changes the sound and writes the settings.
+     */
+    const val sliderSendEveryMs = 120L
+    /** How near a saved value must come to the one last sent before the slider takes it again (one boost step is 0.005). */
+    const val sliderSavedSlack = 0.004f
     /** Section colours (`09-settings.html :root`). */
     val lavender = Color(0xFFAFA9EC)
     val mint = Color(0xFF5DCAA5)

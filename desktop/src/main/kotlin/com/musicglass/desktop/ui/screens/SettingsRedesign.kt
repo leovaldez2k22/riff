@@ -2017,8 +2017,23 @@ internal fun SettingsSliderTile(
     // on the saved value, it was replaced on every saved step while the drag kept writing to the first one, so the thumb
     // moved only as fast as the setting was saved. The saved value now comes in only while the thumb is not held.
     var localFrac by remember { mutableFloatStateOf(fraction.coerceIn(0f, 1f)) }
-    LaunchedEffect(fraction) { if (!held) localFrac = fraction.coerceIn(0f, 1f) }
     val currentOnFractionChange by rememberUpdatedState(onFractionChange)
+    // Owner, later the same day (after a drag the thumb ran back and crept forward): every step was saved, and the
+    // saves came back one by one after the hand let go. Sends are spaced, the last one goes on release, and saved
+    // values are taken again only once the last one sent has come back.
+    val sent = remember { object { var at = 0L; var value = Float.NaN } }
+    fun send(next: Float, now: Boolean) {
+        val time = System.nanoTime()
+        if (!now && time - sent.at < RiffRedesignSettings.sliderSendEveryMs * 1_000_000L) return
+        sent.at = time; sent.value = next
+        currentOnFractionChange(next)
+    }
+    LaunchedEffect(fraction) {
+        if (held) return@LaunchedEffect
+        if (!sent.value.isNaN() && kotlin.math.abs(fraction - sent.value) > RiffRedesignSettings.sliderSavedSlack) return@LaunchedEffect
+        sent.value = Float.NaN
+        localFrac = fraction.coerceIn(0f, 1f)
+    }
 
     SettingsGlassTile(modifier = modifier) {
         Row(
@@ -2048,7 +2063,7 @@ internal fun SettingsSliderTile(
                         val step = if (dy < 0f) 0.05f else -0.05f
                         val next = (localFrac + step).coerceIn(0f, 1f)
                         localFrac = next
-                        currentOnFractionChange(next)
+                        send(next, now = true)
                         event.changes.forEach { it.consume() }
                     }
                 }
@@ -2060,7 +2075,7 @@ internal fun SettingsSliderTile(
                         fun updateAt(x: Float) {
                             val next = liquidFractionAt(x, size.width.toFloat(), RiffLiquidSlider.thumb.width.toPx())
                             localFrac = next
-                            currentOnFractionChange(next)
+                            send(next, now = false)
                         }
                         updateAt(down.position.x)
                         try {
@@ -2072,6 +2087,7 @@ internal fun SettingsSliderTile(
                             }
                         } finally {
                             held = false
+                            send(localFrac, now = true)
                         }
                     }
                 }
