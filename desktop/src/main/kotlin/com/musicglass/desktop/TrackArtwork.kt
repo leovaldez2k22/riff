@@ -48,6 +48,10 @@ internal fun youtubeFallbackArtwork(track:SongItem):String? {
     return if(YOUTUBE_VIDEO_ID.matches(id))"https://i.ytimg.com/vi/$id/hqdefault.jpg" else null
 }
 private val YOUTUBE_VIDEO_ID=Regex("[A-Za-z0-9_-]{11}")
+/** A collection card's id (its browse id: an album's MPRE, a playlist's VL/PL/RD/OLAK…), else null. */
+internal fun collectionFallbackId(id:String):String?=id.takeIf{
+    it.isNotBlank()&&':' !in it&&!YOUTUBE_VIDEO_ID.matches(it)&&!it.startsWith("UC")&&!it.startsWith("FE")&&!it.startsWith("MPSP")&&!it.startsWith("MPED")
+}
 
 /** [fallbackKey]: a collection's key; when its picture is missing or failed, one of the phone's stand-in covers shows. */
 @Composable internal fun rememberTrackArtworkBitmap(given:SongItem,requestPixels:Int=2048,fallbackKey:String?=null):ImageBitmap? {
@@ -112,7 +116,9 @@ private val YOUTUBE_VIDEO_ID=Regex("[A-Za-z0-9_-]{11}")
         if(value==null)failed=true
     }
     val shown=loaded?.takeIf{it.first==key}?.second
-    val stand=rememberCoverFallback(fallbackKey?.takeIf{shown==null&&(key==null||repository==null||failed)})
+    // Owner, 11 December 2026 (Home's Replay Mix and Archive mix stayed blank): any album or playlist card without a
+    // picture takes a stand-in cover, not only where a caller passed a key; songs and artists never do.
+    val stand=rememberCoverFallback((fallbackKey?:collectionFallbackId(given.id))?.takeIf{shown==null&&(key==null||repository==null||failed)})
     return shown?:stand
 }
 private const val ARTWORK_RETRY_MS=2_500L
