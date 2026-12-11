@@ -63,7 +63,8 @@ class StateFanOutMeasurement {
             val scene = ImageComposeScene(1440, 900, Density(1f), ui) {
                 CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository,
                     LocalDesktopCatalog provides host.catalog.collectAsState().value) {
-                    val snapshot by remember(host) { host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b } }.collectAsState(host.snapshot)
+                    // As main() does since the state split: the workspace is given the collected State, not its value.
+                    val snapshot = remember(host) { host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b } }.collectAsState(host.snapshot)
                     Column(Modifier.fillMaxSize()) {
                         DesktopWorkspace(host, snapshot, rememberPlaybackPosition(clock), constraints, remember { FocusRequester() }, 0)
                     }

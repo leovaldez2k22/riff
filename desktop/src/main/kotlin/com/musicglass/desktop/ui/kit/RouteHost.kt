@@ -51,7 +51,16 @@ internal fun keptPageContent(route:WorkspaceRoute,snapshot:HostSnapshot):Any? = 
 private val NO_SNAPSHOT=HostSnapshot()
 @Composable internal fun RouteHost(entry:NavEntry,content:@Composable (NavEntry)->Unit)=RouteHost(entry,NO_SNAPSHOT){page,_->content(page)}
 
-@Composable internal fun RouteHost(entry:NavEntry,snapshot:HostSnapshot,content:@Composable (NavEntry,HostSnapshot)->Unit) {
+/** [RouteHost] given the state as a plain value (tests and galleries). */
+@Composable internal fun RouteHost(entry:NavEntry,snapshot:HostSnapshot,content:@Composable (NavEntry,HostSnapshot)->Unit)=
+    RouteHost(entry,rememberUpdatedState(snapshot)){page,state->content(page,state.value)}
+
+/**
+ * State split step 1 (11 December 2026): the host state arrives as a [State], so a change does not rerun this host; each
+ * page gets a [State] of its own and reruns only where it reads it. A hidden kept page's [State] keeps its last value
+ * until its own content changes ([keptPageContent]).
+ */
+@Composable internal fun RouteHost(entry:NavEntry,snapshot:State<HostSnapshot>,content:@Composable (NavEntry,State<HostSnapshot>)->Unit) {
     val policy=LocalMotionPolicy.current
     val shownKept=entry.route.takeIf{it in KEPT_ROUTES&&entry.args.copy(origin=null)==RouteArgs()}
     val kept=remember{mutableStateListOf<WorkspaceRoute>()}
@@ -75,9 +84,15 @@ private val NO_SNAPSHOT=HostSnapshot()
         for(route in built)key(route){
             val shown=route==shownKept
             val pageEntry=remember(route){NavEntry(route,RouteArgs(),"kept-${route.name}")}
-            val held=remember(route){arrayOfNulls<HostSnapshot>(1)}
-            val pageSnapshot=held[0].let{last->
-                if(shown||last==null||keptPageContent(route,last)!=keptPageContent(route,snapshot))snapshot.also{held[0]=it} else last
+            val shownNow=rememberUpdatedState(shown)
+            val pageSnapshot=remember(route,snapshot){
+                val held=arrayOfNulls<HostSnapshot>(1)
+                derivedStateOf(referentialEqualityPolicy()){
+                    val live=snapshot.value
+                    held[0].let{last->
+                        if(shownNow.value||last==null||keptPageContent(route,last)!=keptPageContent(route,live))live.also{held[0]=it} else last
+                    }
+                }
             }
             val fade=remember(route){Animatable(1f)}
             LaunchedEffect(shown){if(shown&&!policy.reduced){fade.snapTo(0f);fade.animateTo(1f,GlassMotion.timed(GlassMotion.screenMs,policy))}}
