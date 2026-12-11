@@ -116,6 +116,7 @@ internal fun LibraryStage(
 
     val owner = state.account.owner ?: Scopes.GUEST
     val likedSongs = remember(state.account) { deduplicatedLikedSongs(state.account) }
+    val accountSongs = remember(state.account) { deduplicatedLikedSongs(state.account, AccountLibraryKind.Songs) }
     val localPlaylists = remember(catalog) { libraryPlaylistTiles(playlistTiles(catalog)) }
     val accountPlaylists = remember(state.account) {
         libraryPlaylistTiles(accountLibraryTiles(state.account, AccountLibraryKind.Playlists))
@@ -124,7 +125,8 @@ internal fun LibraryStage(
         mergedLibraryTiles(accountPlaylists, localPlaylists)
     }
     // Owner, 11 December 2026: with an account, Library's albums, artists and songs are the account's, as on the
-    // phone; the files of this PC's folders stay behind the On this PC shortcut instead of filling the field.
+    // phone; the files of this PC's folders stay behind the On this PC shortcut instead of filling the field. Songs are
+    // the account's saved library songs, as on the phone, not Liked songs (which has its own chip).
     val accountShown = state.accountAvailable
     val albums = remember(catalog, state.account, accountShown) {
         val account = accountLibraryTiles(state.account, AccountLibraryKind.Albums)
@@ -136,7 +138,7 @@ internal fun LibraryStage(
     }
     val podcasts = state.podcasts
     val localSongs = catalog.all
-    val songs = if (accountShown) likedSongs else localSongs
+    val songs = if (accountShown) accountSongs else localSongs
 
     val fieldAlbums = remember(albums, state.playingFromTitle, state.pinnedKeys) {
         albums.map { tile ->
@@ -1459,8 +1461,8 @@ internal fun libraryDriftCard(song: SongItem) = ProviderHomeCard(
 internal const val LIBRARY_DRIFT_LIMIT = 2_000
 
 /** T6.6: "Liked songs" holds each song once, whatever the provider's page repeats. */
-internal fun deduplicatedLikedSongs(account: AccountLibraryView): List<SongItem> {
-    val page = account.pages[AccountLibraryKind.Favorites] as? PageState.Ready ?: return emptyList()
+internal fun deduplicatedLikedSongs(account: AccountLibraryView, kind: AccountLibraryKind = AccountLibraryKind.Favorites): List<SongItem> {
+    val page = account.pages[kind] as? PageState.Ready ?: return emptyList()
     val owner = account.owner ?: Scopes.GUEST
     return page.items.filter { it.kind == CatalogKind.Song && it.videoId != null }.map { it.song(owner) }
         .distinctBy { it.scope to it.id }

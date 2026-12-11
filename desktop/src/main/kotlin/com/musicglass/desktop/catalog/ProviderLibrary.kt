@@ -8,7 +8,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal enum class AccountLibraryKind(val label:String,val browseId:String) {
-    Playlists("Playlists","FEmusic_liked_playlists"),Favorites("Liked songs","VLLM"),Albums("Albums","FEmusic_liked_albums"),Artists("Artists","FEmusic_library_corpus_track_artists")
+    Playlists("Playlists","FEmusic_liked_playlists"),Favorites("Liked songs","VLLM"),Albums("Albums","FEmusic_liked_albums"),Artists("Artists","FEmusic_library_corpus_track_artists"),
+    /** Owner, 11 December 2026: the account's saved library songs, as the phone's Songs list reads them; Liked songs (VLLM) also holds songs only given a thumbs up. */
+    Songs("Songs","FEmusic_liked_videos")
 }
 internal data class AccountLibraryView(val owner:String?=null,val pages:Map<AccountLibraryKind,PageState<ProviderHomeCard>> = emptyMap(),val refreshing:Boolean=false,val message:String?=null,val connected:Boolean=false)
 /** Android ProviderLibraryRepository read facade. The stable owner and content revision are part of this cache's identity. */
@@ -22,7 +24,7 @@ internal class ProviderLibrary(val token:AccountToken,val revision:Long,private 
         val key=kind to cursor;cache[key]?.let{return it}
         val response=request(DesktopCommand.BrowseProvider(kind.browseId,cursor,accountScope=token.scope));checkOwner()
         val cards=response.cards.filter{card->when(kind){
-            AccountLibraryKind.Favorites->card.videoId!=null&&card.kind in setOf(CatalogKind.Song,CatalogKind.Episode)
+            AccountLibraryKind.Favorites,AccountLibraryKind.Songs->card.videoId!=null&&card.kind in setOf(CatalogKind.Song,CatalogKind.Episode)
             AccountLibraryKind.Playlists->card.kind==CatalogKind.Playlist&&card.browseId!=null
             AccountLibraryKind.Albums->card.kind==CatalogKind.Album&&card.browseId!=null
             AccountLibraryKind.Artists->card.kind==CatalogKind.Artist&&card.browseId!=null

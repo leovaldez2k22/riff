@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.*
 
 internal fun libraryCard(kind:AccountLibraryKind,title:String)=when(kind){
-    AccountLibraryKind.Favorites->ProviderHomeCard(title,"Fixture artist",null,videoId="fx000000001",durationMs=120000)
+    AccountLibraryKind.Favorites,AccountLibraryKind.Songs->ProviderHomeCard(title,"Fixture artist",null,videoId="fx000000001",durationMs=120000)
     AccountLibraryKind.Playlists->ProviderHomeCard(title,"Fixture",null,browseId="VLfixtureList",kind=CatalogKind.Playlist)
     AccountLibraryKind.Albums->ProviderHomeCard(title,"Fixture",null,browseId="MPREb_fixtureAlbum",kind=CatalogKind.Album)
     AccountLibraryKind.Artists->ProviderHomeCard(title,"Fixture",null,browseId="UCfixtureArtist",kind=CatalogKind.Artist)
@@ -24,7 +24,7 @@ class ProviderLibraryHostTest {
         accountRuntimeFactory={d,a,s->runtime=DesktopAccountRuntime(d,a,s,FakeMusicBrowser(),vault,probe,healthWait={});runtime})
     suspend fun signIn(id:String){assertTrue(runtime.sessions.accept(fakeMusicSession(id)))}
     fun page(kind:AccountLibraryKind)=host.snapshot.accountLibrary.pages[kind] as? PageState.Ready
-    suspend fun complete(owner:String){waitFor{host.snapshot.accountLibrary.owner==owner&&!host.snapshot.accountLibrary.refreshing&&host.snapshot.accountLibrary.pages.size==4}}
+    suspend fun complete(owner:String){waitFor{host.snapshot.accountLibrary.owner==owner&&!host.snapshot.accountLibrary.refreshing&&host.snapshot.accountLibrary.pages.size==AccountLibraryKind.entries.size}}
     fun saved(owner:String)=SqliteLibraryRepository(File(directory,"library")).use{ProviderLibraryCache(it).load(owner)}
     override fun close(){host.close()}
  }
@@ -33,11 +33,11 @@ class ProviderLibraryHostTest {
     val version=AtomicReference("before");val gate=AtomicReference<CompletableDeferred<Unit>?>(null);val calls=AtomicInteger()
     val reply = AtomicReference<MusicProbeResult>(MusicProbeResult.Accepted(fakeMusicProfile))
     Fixture(probe = MusicSessionProbe { reply.get() }){request->calls.incrementAndGet();gate.get()?.await();DesktopCatalogPage(listOf(libraryCard(kind(request),version.get())),null)}.use{f->
-        f.signIn("owner-A");val owner=musicScopeFor("owner-A");f.host.dispatch(DesktopCommand.LoadAccountLibrary);f.complete(owner);assertEquals(4,f.saved(owner)!!.rows.size)
-        f.runtime.signOut(f.host.accounts.token.value).join();waitFor{f.host.snapshot.accountLibrary.owner==null};assertEquals(4,f.saved(owner)!!.rows.size)
+        f.signIn("owner-A");val owner=musicScopeFor("owner-A");f.host.dispatch(DesktopCommand.LoadAccountLibrary);f.complete(owner);assertEquals(AccountLibraryKind.entries.size,f.saved(owner)!!.rows.size)
+        f.runtime.signOut(f.host.accounts.token.value).join();waitFor{f.host.snapshot.accountLibrary.owner==null};assertEquals(AccountLibraryKind.entries.size,f.saved(owner)!!.rows.size)
         val resume=CompletableDeferred<Unit>();gate.set(resume);version.set("after");f.signIn("owner-A")
         waitFor{f.page(AccountLibraryKind.Playlists)?.cached==true};assertEquals("before",f.page(AccountLibraryKind.Playlists)!!.items.single().title)
-        resume.complete(Unit);f.complete(owner);assertEquals("after",f.page(AccountLibraryKind.Playlists)!!.items.single().title);assertEquals(4,f.saved(owner)!!.rows.size)
+        resume.complete(Unit);f.complete(owner);assertEquals("after",f.page(AccountLibraryKind.Playlists)!!.items.single().title);assertEquals(AccountLibraryKind.entries.size,f.saved(owner)!!.rows.size)
         val beforeExpiry=calls.get();reply.set(MusicProbeResult.Refused);f.runtime.checkSession(f.host.accounts.token.value, forced = true).await();waitFor{!f.host.snapshot.accountLibrary.connected&&f.page(AccountLibraryKind.Playlists)?.cached==true&&!f.host.snapshot.accountLibrary.refreshing}
         assertEquals(owner,f.host.snapshot.accountLibrary.owner);assertEquals(beforeExpiry,calls.get())
     }
@@ -48,7 +48,7 @@ class ProviderLibraryHostTest {
         if(request.cursor==null)DesktopCatalogPage(listOf(libraryCard(k,"A first")),"next")else{entered.complete(Unit);withContext(NonCancellable){release.await()};DesktopCatalogPage(listOf(libraryCard(k,"A late").copy(videoId="fx000000002")),null)}
     }else DesktopCatalogPage(listOf(libraryCard(k,"${request.accountScope} item")),null)}.use{f->
         f.signIn("A");f.host.dispatch(DesktopCommand.LoadAccountLibrary);entered.await();waitFor{f.page(AccountLibraryKind.Favorites)?.items?.singleOrNull()?.title=="A first"};f.host.snapshot.accountLibrary.let{assertTrue(it.refreshing,"refreshing ended early: message=${it.message} pages=${it.pages}")}
-        f.signIn("B");val b=musicScopeFor("B");f.complete(b);release.complete(Unit);delay(100);assertEquals(b,f.host.snapshot.accountLibrary.owner);assertNull(f.saved(a));assertEquals(4,f.saved(b)!!.rows.size)
+        f.signIn("B");val b=musicScopeFor("B");f.complete(b);release.complete(Unit);delay(100);assertEquals(b,f.host.snapshot.accountLibrary.owner);assertNull(f.saved(a));assertEquals(AccountLibraryKind.entries.size,f.saved(b)!!.rows.size)
     }
  }
  @Test fun failedRefreshKeepsTheLastCompleteSnapshot():Unit=runBlocking {

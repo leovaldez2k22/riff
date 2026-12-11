@@ -17,7 +17,8 @@ class ProviderLibraryCache(private val store:SqliteLibraryRepository) {
     }
     fun replace(scope:String,revision:Long,rows:List<ProviderLibraryRow>,accept:()->Boolean={true}) {
         owner(scope);require(revision>=0&&rows.size<=100000)
-        require(rows.all{it.kind in setOf("Playlists","Favorites","Albums","Artists")&&it.id.matches(Regex("[A-Za-z0-9_-]{1,300}"))&&it.position>=0&&it.payload.toByteArray().size<=32768})
+        // Songs: the account's saved library songs, as the phone's Songs list (owner, 11 December 2026).
+        require(rows.all{it.kind in setOf("Playlists","Favorites","Albums","Artists","Songs")&&it.id.matches(Regex("[A-Za-z0-9_-]{1,300}"))&&it.position>=0&&it.payload.toByteArray().size<=32768})
         require(rows.map{it.kind to it.id}.distinct().size==rows.size)
         store.transaction(durable=true){
             if(!accept())throw CancellationException("Account changed while caching library")
