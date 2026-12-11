@@ -218,3 +218,69 @@ Fixes (this change):
 Not changed, with the reason: the window is not opened before the host (about 50 ms to gain, measured above); the
 warm-up still waits for the processor to go quiet (5-20 s after start in the logs), as the start-up profile asked; the
 overlay's own durations are the owner's design.
+
+## The real window, and the catalog parser (late evening, 11 December 2026)
+
+The owner allowed one visible launch to read `RIFF_STARTUP_TRACE`. Two dev runs (`:desktop:run -PriffDesktop=true`,
+the owner's own profile, nothing played) from the worktree `riff-windows-perf-bottlenecks-9bd3ce`: run 1 with no class
+archive yet (it wrote the 97 MB `build/cds/riff-app.jsa` as it closed), run 2 mapping it, with `-PriffJfr`. Another
+session's Gradle build kept the machine at 98-100 % CPU throughout (JFR `jdk.CPULoad`; Riff itself 44-65 %), so these
+are loaded-machine numbers. Milliseconds since the JVM started:
+
+| Phase | Run 1 (no archive) | Run 2 (archive) |
+|---|---|---|
+| `main` | 1,259 | 1,272 |
+| `instance` (single-instance lock) | 6,609 | 1,622 |
+| `bootstrap` | 8,253 | 1,785 |
+| `app` (Compose's `application {}`) | 17,471 | 1,885 |
+| `host` built / `host-joined` | 11,741 / 17,471 | 1,903 / 1,903 |
+| `window-frame` (first frame, the wave starts) | 42,758 | 3,104 |
+| `library` / `initialized` | 17,338 / 42,194 | 3,358 / 4,279 |
+| `shell-composed` (workspace laid out under the wave) | 54,295 | 4,244 |
+| `home-feed` (Home has its feed) | 58,317 | 5,613 |
+| `dissolve` (the logo starts to fade) | 62,022 | 8,766 |
+| `overlay-done` / shell ready | 67,064 / 67,520 | 10,545 / 10,698 |
+
+What this says:
+
+- **The class archive is most of a cold launch.** Without it, every phase that loads code took 5-25 times longer:
+  the window's first frame came at 42.8 s instead of 3.1 s. The packaged app had no such archive until this week's
+  change (`Riff.cfg`, `PackagedClassArchive`), so an installed Riff's launches looked like run 1, not run 2.
+- **The window still does not wait for the host** (`host-joined` = `app` + 18 ms in run 2), as the 14:31 recording said.
+- **What is left is the start-up overlay, not loading.** In run 2 Home had its content at 5.6 s, but the logo began
+  to fade only at 8.8 s and was gone at 10.5 s. The wave is 740 ms and the fade 253 ms by design; they took 5.66 s and
+  1.78 s because each frame may advance them by at most 25 ms (`STARTUP_MAX_FRAME_STEP_NANOS`, kept on purpose so a stall
+  never skips the wave), and frames on this saturated machine came about every 170-190 ms while the workspace composed
+  and loaded beneath the wave. On a quiet machine the frames are faster and the overlay shorter, but the clamp means the
+  overlay always lasts at least 30 frames + 11 frames, however slow each is. Whether to loosen it is the owner's call.
+- **The page warm-up runs in the real app:** the quiet wait ended after 8.3 s, then the ten pages took 8.0 s off screen
+  (Search 538 ms, Settings 773, This PC 683, Wi-Fi sync 515, Charts 359, Encore 1,048, Downloads 1,645, History 1,074,
+  Account 540, Diagnostics 654), then the player (807) and album (1,175).
+- **While the wave played (3.1-10.6 s) Riff's busiest background work was parsing YouTube Music's JSON:**
+  `parseCatalogCards`, `RendererIndex`, and writing JSON back out as text (`JsonObject.toString`, `StringBuilder.append`,
+  `joinToString`) were about a third of the background threads' samples, competing with the UI thread for the processor.
+
+### The catalog parser
+
+`CatalogParseMeasurement` (`-PriffBench=parser -PriffBenchProfile=<folder>`) parses saved pages with
+`parseDesktopCatalogPage` and `parseCatalogCards` and prints a digest of every result. Over the 67 pages of the owner's
+`catalog_page` cache (32 MB; copied to a scratch folder, never committed), a JFR profile of the parser found three costs,
+all fixed without changing any answer (the digest is the same before and after):
+
+- The renderer index remembered one large tree per thread. A page parse asks about the response, then a large shelf
+  inside it, then the response again, so each return walked the whole response once more and rebuilt its index. Four
+  trees are remembered now.
+- `parseDesktopCatalogPage` wrote the whole response out as text (up to 1.3 MB) to run the country-restriction pattern
+  over it, before writing it out again for `raw`. The response's strings are searched instead (`jsonHasString`).
+- Every list row was written out as text (`item.toString()`) to look for the LIVE and podcast markers, for every row of
+  every page. The row's strings are searched instead, and only for a row that can become a card. The lockup's live badge
+  likewise. A row's `musicVideoType` is looked up once, not three times, and the 11-character id pattern is compiled once.
+
+| 67 saved pages, 10 passes | Before | After |
+|---|---|---|
+| median | 10,619 ms | 5,858 ms |
+| fastest | 8,626 ms | 4,633 ms |
+| result digest | `1811735a…` | `1811735a…` (same) |
+
+`CatalogParserSpeedTest` holds that the string search answers as the text did (escaped quotes, keys, nested arrays),
+that a country notice inside the response still stops the page, and that the remembered indexes answer as a full search.

@@ -49,19 +49,29 @@ internal fun catalogValue(node: JsonElement?, key: String): String? = when(node)
  */
 internal fun catalogRenderer(node: JsonElement?, key: String): JsonObject? {
     if (node == null) return null
-    val slot = rendererSlot.get()
-    if (slot.node.get() === node) {
-        val index = slot.index.get()?.takeIf { it.root === node } ?: RendererIndex(node).also { slot.index = WeakReference(it) }
+    val slots = rendererSlots.get()
+    slots.firstOrNull { it.node.get() === node }?.let { slot ->
+        val index = slot.index.get()?.takeIf { it.root === node } ?: RendererIndex(node).also { slot.index = WeakReference(it); rendererIndexBuilds.incrementAndGet() }
         return index.first[key]
     }
     // Only a tree whose search was long is remembered, so the many small lookups on one row's fields between two
     // questions about the whole response neither displace it nor build indexes of their own.
     val visited = IntArray(1)
     val found = countedSearch(node, key, visited)
-    if (visited[0] >= INDEX_AFTER_NODES) { slot.node = WeakReference(node); slot.index = WeakReference(null) }
+    if (visited[0] >= INDEX_AFTER_NODES) {
+        // Parser profile (11 December 2026, CatalogParseMeasurement over 67 saved pages): with one remembered tree, a page
+        // parse that asked about the response, then a large shelf inside it, then the response again walked the whole
+        // response and rebuilt its index each time it came back. A few trees are remembered now, the oldest dropped first.
+        slots.removeAll { it.node.get() == null }
+        if (slots.size >= RENDERER_SLOTS) slots.removeAt(slots.size - 1)
+        slots.add(0, RendererSlot().apply { this.node = WeakReference(node) })
+    }
     return found
 }
 private const val INDEX_AFTER_NODES = 2_000
+private const val RENDERER_SLOTS = 4
+/** How many renderer indexes were built, for the parser measurement. */
+internal val rendererIndexBuilds = java.util.concurrent.atomic.AtomicLong()
 private fun countedSearch(node: JsonElement, key: String, visited: IntArray): JsonObject? {
     visited[0]++
     return when(node) {
@@ -86,9 +96,19 @@ private class RendererIndex(val root: JsonElement) {
         }
     }
 }
-/** Per thread, weakly held: the last large tree asked about, and its index once a second question is asked of it. */
+/** Per thread, weakly held: the last few large trees asked about, each with its index once a second question is asked of it. */
 private class RendererSlot { var node: WeakReference<JsonElement> = WeakReference(null); var index: WeakReference<RendererIndex> = WeakReference(null) }
-private val rendererSlot = ThreadLocal.withInitial { RendererSlot() }
+private val rendererSlots = ThreadLocal.withInitial { ArrayList<RendererSlot>(RENDERER_SLOTS) }
+/**
+ * True when a key or a string value anywhere in [node] passes [test]. It answers what `node.toString().contains(...)` did
+ * for the parser's markers (plain words and ids, which JSON writes unescaped) without writing the tree out as text.
+ */
+internal fun jsonHasString(node: JsonElement?, test: (String) -> Boolean): Boolean = when (node) {
+    is JsonObject -> node.entries.any { (k, v) -> test(k) || jsonHasString(v, test) }
+    is JsonArray -> node.any { jsonHasString(it, test) }
+    is JsonPrimitive -> node.isString && test(node.content)
+    else -> false
+}
 internal fun catalogContinuation(node: JsonElement): String? {
     val next = catalogRenderer(node,"nextRadioContinuationData") ?: catalogRenderer(node,"nextContinuationData") ?: catalogRenderer(node,"continuationCommand")
     return next?.get("continuation")?.textOrNull ?: next?.get("token")?.textOrNull
@@ -113,9 +133,9 @@ internal fun parseCatalogCards(root: JsonElement,albumTracks:Boolean=false): Lis
                     val meta = catalogRenderer(lockup["metadata"],"lockupMetadataViewModel")
                     val title = (meta?.get("title") as? JsonObject)?.get("content")?.textOrNull.orEmpty()
                     val image = lockup["contentImage"]
-                    val live = image.toString().contains("THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE")
+                    val live = jsonHasString(image) { it.contains("THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE") }
                         || catalogValue(image,"text") == "LIVE"
-                    if(id?.matches(Regex("[A-Za-z0-9_-]{11}")) == true && title.isNotBlank()) {
+                    if(id?.matches(PLAYABLE_ID) == true && title.isNotBlank()) {
                         val creator = catalogLockupCreator(meta)
                         val card = ProviderHomeCard(title,creator?.first.orEmpty(),providerThumbnail(image),videoId=id,artistId=creator?.second,
                             kind=if(live) CatalogKind.Live else CatalogKind.Song)
@@ -137,9 +157,12 @@ internal fun parseCatalogCards(root: JsonElement,albumTracks:Boolean=false): Lis
                     val candidateVideo = (catalogValue(navigation,"videoId") ?: catalogValue(item["playlistItemData"],"videoId")
                         ?: (item["videoId"] as? JsonPrimitive)?.contentOrNull
                         ?: catalogValue(item["playNavigationEndpoint"],"videoId")
-                        ?: catalogValue(catalogRenderer(item["overlay"],"musicPlayButtonRenderer")?.get("playNavigationEndpoint"),"videoId"))?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
-                    val whole = item.toString()
-                    val live = whole.contains("\"LIVE\"") || whole.contains("BADGE_STYLE_TYPE_LIVE_NOW")
+                        ?: catalogValue(catalogRenderer(item["overlay"],"musicPlayButtonRenderer")?.get("playNavigationEndpoint"),"videoId"))?.takeIf { it.matches(PLAYABLE_ID) }
+                    // Parser profile (11 December 2026): these markers were found by writing each row out as text
+                    // (item.toString()), for every row of every page; the row's strings are searched instead, and only
+                    // for a row that can become a card (it needs a title and a video or a browse id).
+                    val live = title.isNotBlank() && (candidateVideo != null || browse != null) &&
+                        jsonHasString(item) { it == "LIVE" || it.contains("BADGE_STYLE_TYPE_LIVE_NOW") }
                     val bylines = listOf(item["longBylineText"], item["shortBylineText"], item["ownerText"], subtitleNode, column(1), column(2))
                     val artistRun = bylines.firstNotNullOfOrNull(::catalogArtistRun)
                     // c273fcb3: YouTube Music says the same of a song that its label also put into a podcast. An episode
@@ -147,23 +170,24 @@ internal fun parseCatalogCards(root: JsonElement,albumTracks:Boolean=false): Lis
                     val rawKind = catalogKind(page,browse,subtitle,live).let {
                         if (it == CatalogKind.Song && (catalogValue(navigation,"musicVideoType") ?: catalogValue(item["playNavigationEndpoint"],"musicVideoType")) == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE") CatalogKind.Episode else it
                     }
-                    val kind = if (rawKind == CatalogKind.Episode && catalogValue(artistRun,"pageType")?.contains("PAGE_TYPE_ARTIST") == true && !whole.contains("\"MPSP") && !whole.contains("PODCAST_SHOW")) CatalogKind.Song else rawKind
+                    val kind = if (rawKind == CatalogKind.Episode && catalogValue(artistRun,"pageType")?.contains("PAGE_TYPE_ARTIST") == true && !jsonHasString(item) { it.startsWith("MPSP") || it.contains("\"MPSP") || it.contains("PODCAST_SHOW") }) CatalogKind.Song else rawKind
                     val video = candidateVideo.takeIf { kind in setOf(CatalogKind.Song,CatalogKind.Episode,CatalogKind.Live) }
                     // A collection's menu can contain playable video IDs. Only the main endpoint defines its kind.
                     if (title.isNotBlank() && (video != null || browse != null)) {
                         val albumRun = (subtitleNode as? JsonObject)?.get("runs")?.let {it as? JsonArray}?.firstOrNull {
                             catalogValue(it,"browseId")?.startsWith("MPRE") == true }
                         val artistName = catalogText(artistRun).ifBlank { (artistRun as? JsonObject)?.get("text")?.textOrNull.orEmpty() }
+                        val videoType = catalogValue(item,"musicVideoType")
                         val art = providerThumbnail(item["thumbnail"]) ?: providerThumbnail(item["thumbnailRenderer"]) ?: providerThumbnail(item["thumbnails"])
                         val card = ProviderHomeCard(title, if (video != null) artistName.ifBlank { bylines.firstNotNullOfOrNull { playerArtistLabel(catalogText(it)).takeIf(String::isNotBlank) }.orEmpty() } else subtitle,
                             art ?: video?.let(::providerArtworkUrl), video,browse.takeUnless {kind == CatalogKind.Song && it?.startsWith("MPED") == true},kind,
                             catalogValue(artistRun,"browseId"),catalogValue(albumRun,"browseId"),
                             (albumRun as? JsonObject)?.get("text")?.textOrNull.orEmpty(),
-                            catalogValue(item,"musicVideoType") in setOf("MUSIC_VIDEO_TYPE_OMV","MUSIC_VIDEO_TYPE_UGC"),
-                            catalogValue(item,"musicVideoType")=="MUSIC_VIDEO_TYPE_OMV",
+                            videoType in setOf("MUSIC_VIDEO_TYPE_OMV","MUSIC_VIDEO_TYPE_UGC"),
+                            videoType=="MUSIC_VIDEO_TYPE_OMV",
                             catalogValue(item["playlistItemData"],"playlistSetVideoId")?:catalogValue(item,"setVideoId"),playlistEntryAddedAt(item),
                             notInterestedToken(item["menu"]),catalogDurationMs(item),(if(albumTracks)catalogText(item["index"]).toIntOrNull()?.takeIf{it in 1..1000000}else null)?:(item["trackNumber"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 1..1000000 },
-                            songId=video?.takeIf{catalogValue(item,"musicVideoType")=="MUSIC_VIDEO_TYPE_OMV"}?.let{v->creditsSongId(item["menu"])?.takeIf{it!=v}},
+                            songId=video?.takeIf{videoType=="MUSIC_VIDEO_TYPE_OMV"}?.let{v->creditsSongId(item["menu"])?.takeIf{it!=v}},
                             facts=cardFacts(item))
                         // An episode's own kind of row names its length and show (the phone's episodeCard).
                         result[card.key()] = if (item === node["musicMultiRowListItemRenderer"]) episodeCard(card, item) else card
@@ -367,9 +391,13 @@ internal fun parseHomeSectionsWithStraplines(root:JsonElement):List<ProviderHome
     if(lines.isEmpty())return sections
     return sections.map{section->lines[section.title]?.let{section.copy(strapline=it)}?:section}
 }
+private val COUNTRY_RESTRICTION=Regex("YouTube Music isn.t available in your country",RegexOption.IGNORE_CASE)
+private const val COUNTRY_RESTRICTION_MIN_LENGTH=45
 internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):DesktopCatalogPage {
     val notice=catalogRenderer(root,"musicTastebuilderRenderer")?.let{catalogText(it["message"])}
-    val restriction=Regex("YouTube Music isn.t available in your country",RegexOption.IGNORE_CASE).containsMatchIn(root.toString())
+    // Parser profile (11 December 2026): this wrote the whole response out as text (up to 1.3 MB) and ran the pattern over
+    // all of it, before the text was written out again for [DesktopCatalogPage.raw]; the response's strings are searched.
+    val restriction=jsonHasString(root) { it.length>=COUNTRY_RESTRICTION_MIN_LENGTH && COUNTRY_RESTRICTION.containsMatchIn(it) }
     if(restriction)throw ProviderUnavailableException("YouTube Music reports it is unavailable in this network’s country. Local music and public YouTube search remain available.")
     check(catalogRenderer(root,"error")==null){"Provider returned an error envelope"}
     // Android ProviderCatalog.catalogPage's order (owner, 27 November 2026): an owned playlist's editable header wraps a
