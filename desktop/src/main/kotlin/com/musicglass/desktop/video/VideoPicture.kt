@@ -115,6 +115,8 @@ internal fun rememberVideoPicture(
     playing: Boolean,
     maxHeight: Int,
     positionMs: () -> Long,
+    /** Long pictures that start anywhere (episodes) are read segment by segment from the sound's place. */
+    fromAnywhere: Boolean = false,
 ): VideoPictureState {
     val host = LocalDesktopHost.current
     val state = remember { VideoPictureState() }
@@ -138,8 +140,15 @@ internal fun rememberVideoPicture(
                 val provider = host.videoProvider()
                 val stream = provider.resolveVideo(key, maxHeight, allowSabr = true)
                 val mp4 = segmentedPicture(stream)
+                // Owner, 11 December 2026 (episodes' pictures never came): a WebM picture downloaded from its start showed
+                // nothing for an episode resumed far in; an episode's WebM picture is read segment by segment instead.
+                val webm = stream.sabrVideoBootstrap?.takeIf { fromAnywhere && mp4 == null }?.let(::webmPicture)
+                    ?.takeIf { it.selectedVideoMimeType?.contains("webm", ignoreCase = true) == true }
                 if (mp4 != null) {
                     segments = { SabrSegmentFeed({ from -> provider.sabrVideoChunks(mp4, from) { clock() } }, clock()) }
+                    VideoPictureSource("segments") {}
+                } else if (webm != null) {
+                    segments = { SabrSegmentFeed({ from -> provider.sabrVideoChunks(webm, from) { clock() } }, clock(), ::webmSegment) }
                     VideoPictureSource("segments") {}
                 } else openVideoPictureSource(provider, stream, directory)
             } catch (cancel: CancellationException) { throw cancel } catch (error: Throwable) {
