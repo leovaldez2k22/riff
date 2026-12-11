@@ -68,3 +68,13 @@ start-up (12.8 s there against 5.9 s) and the JVM's CPU share cannot be compared
 Garbage collection did not change (94 collections, 687 ms of pauses in 42 s), so most of the garbage comes from
 elsewhere. The next largest costs are now YouTube JSON parsing (`catalogRenderer`, `parseCatalogCards`, `HashMap`
 lookups) and the `RiffScreenWarmup` thread.
+
+## After the renderer index (same day)
+
+`catalogRenderer` searched the whole response for each renderer a parse asks for, and most of them are absent. The
+second question about the same large tree (2,000+ nodes searched) now builds an index of every key's first match in one
+walk; `CatalogRendererIndexTest` checks the index gives exactly the search's answer. In the ten seconds after the window
+was ready, parser frames went from 56 of 227 CPU samples (25 %) to 43 of 288 (15 %); what remains is mostly
+`parseCatalogCards`' own walk and building the index. The laptop was again busy (48 % CPU from the phone sessions), so
+wall-clock start-up is not compared. Garbage collection again did not change (96 collections, 738 ms in 43 s): the
+remaining garbage is most likely the JSON trees themselves and Compose, not these searches.
