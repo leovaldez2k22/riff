@@ -340,3 +340,17 @@ internal fun readRadioBuilding(text: String, channels: List<RadioChannel> = radi
     }
     return answer to at
 }
+
+/** What a channel has under "Live", from YouTube itself: the list alone, as its page has it (phone YouTubeLyricsRequest.kt). */
+internal fun channelStreamsBody(channelId: String): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.buildJsonObject {
+    put("browseId", kotlinx.serialization.json.JsonPrimitive(channelId))
+    put("params", kotlinx.serialization.json.JsonPrimitive("EgdzdHJlYW1z8gYECgJ6AA%3D%3D"))
+    put("context", kotlinx.serialization.json.buildJsonObject {
+        put("client", kotlinx.serialization.json.buildJsonObject {
+            put("clientName", kotlinx.serialization.json.JsonPrimitive("WEB"))
+            put("clientVersion", kotlinx.serialization.json.JsonPrimitive("2.20251201.00.00"))
+            put("hl", kotlinx.serialization.json.JsonPrimitive("en"))
+            put("gl", kotlinx.serialization.json.JsonPrimitive("US"))
+        })
+    })
+}
