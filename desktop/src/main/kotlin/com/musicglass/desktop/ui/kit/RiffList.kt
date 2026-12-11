@@ -24,23 +24,43 @@ import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 
 /*
  * Owner, 20 November 2026: no scrollbars anywhere. Lists and pages scroll with the wheel, the touchpad and the keyboard;
  * nothing is drawn at their edge and no edge strip takes a press.
  */
 
-private val RIFF_LIST_CACHE_WINDOW = LazyLayoutCacheWindow(ahead = RiffScrolling.listCacheAhead, behind = RiffScrolling.listCacheBehind)
 private val RIFF_ROW_CACHE_WINDOW = LazyLayoutCacheWindow(ahead = RiffScrolling.rowCacheAhead, behind = RiffScrolling.rowCacheBehind)
+
+/**
+ * Lag audit (11 December 2026): a page's list builds nothing below the window until it is first scrolled; building
+ * 400 dp of rows ahead on a page's first open added to the work of showing it. Once scrolled, it looks ahead as before.
+ */
+private class UntilScrolledCacheWindow : LazyLayoutCacheWindow {
+    @Volatile var scrolled = false
+    override fun androidx.compose.ui.unit.Density.calculateAheadWindow(viewport: Int): Int =
+        if (scrolled) RiffScrolling.listCacheAhead.roundToPx() else 0
+    override fun androidx.compose.ui.unit.Density.calculateBehindWindow(viewport: Int): Int =
+        RiffScrolling.listCacheBehind.roundToPx()
+}
 
 @Composable internal fun rememberRiffLazyListState(
     initialFirstVisibleItemIndex: Int = 0,
     initialFirstVisibleItemScrollOffset: Int = 0,
-): LazyListState = rememberLazyListState(
-    cacheWindow = RIFF_LIST_CACHE_WINDOW,
-    initialFirstVisibleItemIndex = initialFirstVisibleItemIndex,
-    initialFirstVisibleItemScrollOffset = initialFirstVisibleItemScrollOffset,
-)
+): LazyListState {
+    val window = androidx.compose.runtime.remember { UntilScrolledCacheWindow() }
+    val state = rememberLazyListState(
+        cacheWindow = window,
+        initialFirstVisibleItemIndex = initialFirstVisibleItemIndex,
+        initialFirstVisibleItemScrollOffset = initialFirstVisibleItemScrollOffset,
+    )
+    androidx.compose.runtime.LaunchedEffect(state) {
+        androidx.compose.runtime.snapshotFlow { state.isScrollInProgress }.first { it }
+        window.scrolled = true
+    }
+    return state
+}
 
 @Composable internal fun RiffLazyColumn(
     modifier:Modifier=Modifier,state:LazyListState=rememberRiffLazyListState(),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
