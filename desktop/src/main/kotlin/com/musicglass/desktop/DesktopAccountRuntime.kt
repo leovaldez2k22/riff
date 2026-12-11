@@ -26,7 +26,16 @@ internal class DesktopAccountRuntime(directory:File,private val accounts:Account
                 check.start()
             }
         }
-    private val mutable=MutableStateFlow(MusicSignInView(available=browser.available));val state:StateFlow<MusicSignInView> = mutable
+    // Lag audit (11 December 2026): finding the WebView2 runtime loads a native library and reads the registry, which held
+    // up the host's construction at launch. The view starts hopeful and is corrected as soon as the check is done; sign-in
+    // itself still checks again before it opens anything.
+    private val mutable=MutableStateFlow(MusicSignInView(available=true));val state:StateFlow<MusicSignInView> = mutable
+    init {
+        scope.launch(Dispatchers.IO) {
+            val found = runCatching { browser.available }.getOrDefault(false)
+            if (!found) mutable.update { if (it.phase == MusicSignInPhase.Idle) it.copy(available = false) else it }
+        }
+    }
     val savedAccounts: StateFlow<List<SavedDesktopAccount>> get() = sessions.savedAccounts
     private val generation=AtomicLong();private var active:MusicBrowserAttempt?=null
     var authenticationJob:Job?=null;private set
