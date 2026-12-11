@@ -48,7 +48,8 @@ internal object RiffRedesignLibrary {
     const val fieldReachX = 860f
     const val fieldReachY = 352f
     const val fieldScaleFactor = 1.08f
-    const val fieldMinSide = 14f
+    /** Lag audit (11 December 2026): was 14; dozens of dots at the field's rim each carried a full clickable tile. */
+    const val fieldMinSide = 28f
     const val fieldWidthReachFraction = 0.494f
     const val fieldHeightReachFraction = 0.451f
     const val fieldMinReachY = 220f
