@@ -139,5 +139,5 @@ internal fun Modifier.riffEdgeFade():Modifier=this
  * its 24 frames recomposed every kept page's wrapper, not just the one being built.
  */
 @Composable private fun RevealedRowsScope(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalRevealedRows provides rememberRevealedRows(firstVisit = true), content = content)
+    CompositionLocalProvider(LocalRevealedRows provides rememberRevealedRows(firstVisit = remember { !startupCovering }), content = content)
 }
