@@ -57,3 +57,14 @@ Player warm-up logged 7.8 s and album warm-up 3.2 s in the same run.
 - The single-snapshot state is a real structural cost (section 1) and the cause of the recurring "change here, lag there"
   fixes, but it is not the largest measured cost today.
 - The time before the window appears is mostly the Java cold start; only a runtime-level change moves it.
+
+## After the cover-pixel fix (same day)
+
+Covers are now read straight from an INT_RGB copy's array (`opaquePixels`, `withoutLetterboxPixels`) instead of through
+`getRGB`. In the ~10 s after the window was ready, the artwork pixel code fell from about 150 of 581 CPU samples (26 %)
+to about 9 of 230 (4 %). The laptop was at 100 % CPU from the phone sessions during the second run, so wall-clock
+start-up (12.8 s there against 5.9 s) and the JVM's CPU share cannot be compared between the runs.
+
+Garbage collection did not change (94 collections, 687 ms of pauses in 42 s), so most of the garbage comes from
+elsewhere. The next largest costs are now YouTube JSON parsing (`catalogRenderer`, `parseCatalogCards`, `HashMap`
+lookups) and the `RiffScreenWarmup` thread.
