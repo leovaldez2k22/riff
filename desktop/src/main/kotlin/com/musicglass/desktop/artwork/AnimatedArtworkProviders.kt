@@ -205,6 +205,11 @@ internal class AnimatedArtworkHttp(
 }
 
 internal const val MAX_ANIMATED_MEDIA_BYTES = 64L * 1024 * 1024
+/**
+ * Owner, 11 December 2026 (animated covers never showed): Apple's web player script, which carries the token, is 3.3 MB
+ * now, past the reader's 2 MB default, so no token was found and every lookup came back empty.
+ */
+internal const val APPLE_SCRIPT_MAX_BYTES = 12_000_000
 
 private fun defaultHttpClient(): HttpClient = HttpClient.newBuilder()
     .followRedirects(HttpClient.Redirect.NEVER)
@@ -416,7 +421,7 @@ internal class AppleMusicArtworkProvider(
             .take(MAX_APPLE_SCRIPTS)
             .toList()
         for (scriptPath in scripts) {
-            val js = http.getText("$base$scriptPath") ?: continue
+            val js = http.getText("$base$scriptPath", maxBytes = APPLE_SCRIPT_MAX_BYTES) ?: continue
             for (match in JWT_REGEX.findAll(js)) {
                 val candidate = match.value
                 if (candidate in rejectedTokens) continue

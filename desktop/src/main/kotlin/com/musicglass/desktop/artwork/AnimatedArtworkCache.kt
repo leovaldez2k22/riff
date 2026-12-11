@@ -217,7 +217,7 @@ internal class AnimatedArtworkCache(
 
     fun mediaFile(cover: AnimatedCover): File {
         val name = index.mediaName(cover.videoId)
-        return if (name.isNullOrBlank()) File(mediaDir(), "${digest(cover.primaryUrl)}.media")
+        return if (name.isNullOrBlank()) File(mediaDir(), "${digest(cover.primaryUrl)}.mp4")
         else File(mediaDir(), name)
     }
 
