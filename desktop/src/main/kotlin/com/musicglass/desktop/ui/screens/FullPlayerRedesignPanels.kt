@@ -414,7 +414,7 @@ internal fun FullPlayerRedesignLyricsPanel(
                     RedesignChipSep()
                     RedesignPanelChip(
                         label = "Back to ${localTitle ?: "This PC"}",
-                        icon = RiffIcons.Computer,
+                        icon = RiffIcons.TwoToneLaptop,
                         onClick = { onReturnToLocal?.invoke() },
                     )
                 }
@@ -1496,7 +1496,7 @@ internal fun FullPlayerRedesignSlimStrip(
                             horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.stripOnGap),
                         ) {
                             val hintColor = RiffColors.white.copy(alpha = RiffRedesignPlayer.stripLocalHintAlpha)
-                            RiffIcon(RiffIcons.Computer, tint = hintColor, modifier = Modifier.size(RiffRedesignPlayer.stripOnIcon))
+                            RiffIcon(RiffIcons.TwoToneLaptop, tint = hintColor, modifier = Modifier.size(RiffRedesignPlayer.stripOnIcon))
                             RiffText(
                                 "Here: $localTitle",
                                 style = RiffRedesignPlayer.stripTimeStyle.copy(fontWeight = FontWeight.SemiBold),
@@ -1524,13 +1524,13 @@ internal fun FullPlayerRedesignSlimStrip(
 
                 // Lyrics & Queue toggles (clicking the active toggle returns to Controls).
                 RedesignStripPanelToggle(
-                    icon = RiffIcons.SpeakerNotes,
+                    icon = RiffIcons.TwoToneLyrics,
                     label = if (panel == PlayerPanel.Lyrics) "Back to the controls" else "Lyrics",
                     active = panel == PlayerPanel.Lyrics,
                     onClick = { onPanel(if (panel == PlayerPanel.Lyrics) PlayerPanel.Controls else PlayerPanel.Lyrics) },
                 )
                 RedesignStripPanelToggle(
-                    icon = RiffIcons.ListBulleted,
+                    icon = RiffIcons.TwoToneQueue,
                     label = if (panel == PlayerPanel.Queue) "Back to the controls" else "Queue",
                     active = panel == PlayerPanel.Queue,
                     onClick = { onPanel(if (panel == PlayerPanel.Queue) PlayerPanel.Controls else PlayerPanel.Queue) },
@@ -1622,7 +1622,7 @@ internal fun FullPlayerRemoteControlPill(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.whereBtnGap),
             ) {
-                RiffIcon(RiffIcons.Computer, tint = accent, modifier = Modifier.size(RiffRedesignPlayer.whereBtnIcon))
+                RiffIcon(RiffIcons.TwoToneLaptop, tint = accent, modifier = Modifier.size(RiffRedesignPlayer.whereBtnIcon))
                 RiffText(
                     text = "Play here instead",
                     style = RiffRedesignPlayer.whereStyle.copy(fontWeight = FontWeight.Bold),
@@ -1801,7 +1801,7 @@ internal fun RedesignDeviceSheetCard(
             RedesignDeviceOutputRow(
                 label = "This PC",
                 detail = if (selectedPhoneTab && phoneCanPull) "Bring the music here" else "",
-                icon = RiffIcons.Computer,
+                icon = RiffIcons.TwoToneLaptop,
                 selected = !selectedPhoneTab,
                 tag = "device-bridge-pc",
             ) { if (selectedPhoneTab && phoneCanPull) onPullToPc() else onSelectPhoneTab(false) }
@@ -1821,7 +1821,7 @@ internal fun RedesignDeviceSheetCard(
             if (projectLyricsAsSwitch) {
                 RedesignDeviceSwitchRow(
                     label = "Project lyrics to $phoneName",
-                    icon = RiffIcons.SpeakerNotes,
+                    icon = RiffIcons.TwoToneLyrics,
                     checked = projectLyricsOn,
                     onClick = onProjectLyrics,
                 )
@@ -1829,7 +1829,7 @@ internal fun RedesignDeviceSheetCard(
                 RedesignDeviceOutputRow(
                     label = "Project lyrics",
                     detail = phoneName,
-                    icon = RiffIcons.SpeakerNotes,
+                    icon = RiffIcons.TwoToneLyrics,
                     selected = false,
                     onClick = onProjectLyrics,
                 )
@@ -1852,9 +1852,9 @@ internal fun RedesignDeviceSheetCard(
         if (fixtureOutputs != null) {
             fixtureOutputs.forEach { out ->
                 val icon = when (out.iconKind) {
-                    "headphones" -> RiffIcons.Headphones
-                    "cast" -> RiffIcons.Cast
-                    else -> RiffIcons.Volume
+                    "headphones" -> RiffIcons.TwoToneHeadphones
+                    "cast" -> RiffIcons.TwoToneCast
+                    else -> RiffIcons.TwoToneSpeaker
                 }
                 RedesignDeviceOutputRow(
                     label = out.name,
@@ -1869,7 +1869,7 @@ internal fun RedesignDeviceSheetCard(
             RedesignDeviceOutputRow(
                 label = "This PC (Windows default)",
                 detail = "This PC",
-                icon = RiffIcons.Computer,
+                icon = RiffIcons.TwoToneLaptop,
                 selected = chosenOutputId == null,
             ) { onSelectOutput(null) }
             endpoints.forEach { ep ->

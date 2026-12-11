@@ -472,7 +472,7 @@ private fun EpisodeControls(
         Box(Modifier.size(RiffEpisodePlayer.control).clip(CircleShape)
             .riffClickable(role = Role.Button, label = "Queue", hover = HoverKind.None, onClick = onQueue).testTag("episode_queue"),
             contentAlignment = Alignment.Center) {
-            RiffIcon(RiffIcons.Queue, tint = RiffColors.white, modifier = Modifier.size(RiffEpisodePlayer.iconSize))
+            RiffIcon(RiffIcons.TwoToneQueue, tint = RiffColors.white, modifier = Modifier.size(RiffEpisodePlayer.iconSize))
         }
     }
 }

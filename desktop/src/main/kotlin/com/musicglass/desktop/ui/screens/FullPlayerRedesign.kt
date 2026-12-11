@@ -558,7 +558,7 @@ internal fun FullPlayerRedesignControlsColumn(
                 verticalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.cellsGap, Alignment.CenterVertically),
             ) {
                 RiffIcon(
-                    RiffIcons.SpeakerNotes,
+                    RiffIcons.TwoToneLyrics,
                     tint = RiffColors.white.copy(alpha = RiffRedesignPlayer.cellsIconAlpha),
                     modifier = Modifier.size(RiffRedesignPlayer.cellsIcon),
                 )
@@ -601,8 +601,10 @@ internal fun FullPlayerRedesignControlsColumn(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.cellsGap, Alignment.CenterVertically),
             ) {
+                // Owner, 11 December 2026: the phone's two-tone icons, the output's showing what plays the sound.
+                val outputKind = collectHostSlice(OutputDeviceKind.Laptop) { snap -> activeOutputKind(snap) }
                 RiffIcon(
-                    if (remoteName != null) RiffIcons.Phone else RiffIcons.Computer,
+                    if (remoteName != null) RiffIcons.TwoTonePhone else outputKind.outputIcon(),
                     tint = outputTint,
                     modifier = Modifier.size(RiffRedesignPlayer.cellsIcon),
                 )
@@ -634,7 +636,7 @@ internal fun FullPlayerRedesignControlsColumn(
                 verticalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.cellsGap, Alignment.CenterVertically),
             ) {
                 RiffIcon(
-                    RiffIcons.ListBulleted,
+                    RiffIcons.TwoToneQueue,
                     tint = if (queueEnabled) RiffColors.white.copy(alpha = RiffRedesignPlayer.cellsIconAlpha) else RiffColors.muted,
                     modifier = Modifier.size(RiffRedesignPlayer.cellsIcon),
                 )
