@@ -127,7 +127,7 @@ class ActorNonBlockingTest {
         val allowed = mapOf(
             // The worker process opens anonymous or account provider streams for a decoder, and (since 27 November 2026) a live
             // station's HLS route the same way. It runs on the worker's long-operation thread, not in the app.
-            "AudioWorkerMain.kt" to 3,
+            "AudioWorkerMain.kt" to 4, // + the signed-out retry of a failed account lookup (owner, 11 December 2026), on the decoder thread
             // A 403 renews the stream URL inside a synchronous byte-source read (worker decoder or download thread, never the actor),
             // a song opened from disk asks for its first address the same way (startup plan Phase 3: the decoder's read or the
             // whole-song fill thread), and the provider's two command-line probes (audio, and video since 9 December 2026).
