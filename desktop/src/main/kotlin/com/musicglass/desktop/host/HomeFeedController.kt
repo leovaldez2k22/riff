@@ -80,7 +80,16 @@ internal class HomeFeedController(private val host:HostContext) {
         val key=homeFeedKey(owner,command)
         // A quiet refresh keeps the shown feed of the same owner and mood until the new one arrives.
         val inPlace=quiet&&cursor==null&&snapshot.homeFeedScope==owner&&snapshot.homeFeed is PageState.Ready
-        if(cursor==null&&!inPlace)mutableState.value=snapshot.copy(homeFeed=PageState.Loading,homeFeedScope=owner,homeMoods=if(snapshot.homeFeedScope==owner)snapshot.homeMoods else emptyList())
+        // Lag audit (11 December 2026): a feed this run already holds (a mood chip visited before) is shown at once.
+        val remembered=if(cursor==null&&!inPlace)memory.get(key)?.takeIf{it.sections.isNotEmpty()}else null
+        if(cursor==null&&!inPlace)mutableState.value=snapshot.copy(homeFeedScope=owner,
+            homeFeed=remembered?.let{PageState.Ready(mergeHomeSections(emptyList(),it.sections),it.next,true)}?:PageState.Loading,
+            homeMoods=when {
+                snapshot.homeFeedScope!=owner->remembered?.moods.orEmpty()
+                remembered==null||remembered.moods.isEmpty()->snapshot.homeMoods
+                mood!=null->(snapshot.homeMoods+remembered.moods).distinctBy{it.title}
+                else->remembered.moods
+            })
         job=scope.launch(Dispatchers.IO) {
             val cache=library?.store?.let(::CatalogCacheRepository)
             fun current()=ticket==generation&&accounts.isCurrent(token)&&snapshot.running&&snapshot.homeMood==mood&&accounts.state.value==accountState&&!(accountState is AccountState.SignedIn&&lease==null)&&(lease==null||musicSessions.accepts(lease))

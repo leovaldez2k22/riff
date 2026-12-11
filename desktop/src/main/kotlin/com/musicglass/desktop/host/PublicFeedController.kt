@@ -20,7 +20,9 @@ internal class PublicFeedController(private val host:HostContext) {
         jobs.remove(kind)?.cancel();val token=accounts.token.value;val accountState=accounts.state.value
         val lease=if(kind)musicSessions.lease(token)else null
         val key=publicFeedKey(lease?.token?.scope?:Scopes.GUEST,kind,if(kind)genre else command.category)
-        mutableState.value=if(kind)snapshot.copy(podcastFeed=PageState.Loading,podcastFeedScope=key.scope,podcastGenre=genre)else snapshot.copy(radioFeed=PageState.Loading,radioCategory=command.category)
+        // Lag audit (11 December 2026): a feed this run already holds is shown at once, not after a loading page.
+        val first:PageState<ProviderHomeSection> = memory.get(key)?.takeIf{it.isNotEmpty()}?.let{PageState.Ready(it,cached=true)}?:PageState.Loading
+        mutableState.value=if(kind)snapshot.copy(podcastFeed=first,podcastFeedScope=key.scope,podcastGenre=genre)else snapshot.copy(radioFeed=first,radioCategory=command.category)
         fun current()=snapshot.running&&(!kind||accounts.isCurrent(token)&&accounts.state.value==accountState&&!(accountState is AccountState.SignedIn&&lease==null))&&tickets[kind]==ticket&&(lease==null||musicSessions.accepts(lease))
         fun publish(state:PageState<ProviderHomeSection>) {enqueue{if(current())mutableState.value=if(kind)snapshot.copy(podcastFeed=state,podcastFeedScope=key.scope)else snapshot.copy(radioFeed=state)}}
         jobs[kind]=scope.launch(Dispatchers.IO) {
