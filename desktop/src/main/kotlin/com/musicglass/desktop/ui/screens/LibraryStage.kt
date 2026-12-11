@@ -63,8 +63,13 @@ internal data class LibraryScreenState(
     val initialViewList: Boolean = false,
 )
 
-/** Redesign v2 locked Library kinds (`LOCKED.md` "Library", `05-library.html`). */
-internal val libraryChips = listOf("All", "Albums", "Artists", "Playlists", "Liked songs", "Songs", "Podcasts")
+/**
+ * Redesign v2 locked Library kinds (`LOCKED.md` "Library", `05-library.html`). Owner, 11 December 2026: the Library
+ * shows only albums, artists and playlists; songs and podcasts left it. Liked songs is still reached from its auto
+ * playlist card ([LIKED_SONGS_VIEW]).
+ */
+internal val libraryChips = listOf("All", "Albums", "Artists", "Playlists")
+internal const val LIKED_SONGS_VIEW = "Liked songs"
 
 /**
  * T6.6 / T4.2: the local library's three ways to look at this PC's songs (used on On this PC / LibraryTable).
@@ -107,7 +112,7 @@ internal fun LibraryStage(
         downloadRows.filter { it.job.state == DownloadState.Complete }
     }
     var selectedCategory by rememberSaveable(initialTab) {
-        mutableStateOf(if (initialTab in libraryChips) initialTab else "All")
+        mutableStateOf(if (initialTab in libraryChips || initialTab == LIKED_SONGS_VIEW) initialTab else "All")
     }
     var listMode by rememberSaveable(initialListMode) { mutableStateOf(initialListMode) }
     var newPlaylistMenuOpen by remember { mutableStateOf(false) }
@@ -233,7 +238,7 @@ internal fun LibraryStage(
     }
 
     val allMixed = remember(fieldAlbums, fieldSongs, fieldArtists, fieldPlaylists, fieldPodcasts) {
-        interleaveLibraryField(fieldAlbums, fieldSongs, fieldArtists, fieldPlaylists, fieldPodcasts)
+        interleaveLibraryField(fieldAlbums, emptyList(), fieldArtists, fieldPlaylists, emptyList())
     }
 
     val likedAutoItem = remember(likedSongs.size) {
@@ -341,9 +346,6 @@ internal fun LibraryStage(
             KindPillOption("Albums", "Albums", albums.size.takeIf { it > 0 }),
             KindPillOption("Artists", "Artists", artists.size.takeIf { it > 0 }),
             KindPillOption("Playlists", "Playlists", playlists.size.takeIf { it > 0 }),
-            KindPillOption("Liked songs", "Liked songs", likedSongs.size.takeIf { it > 0 }),
-            KindPillOption("Songs", "Songs", songs.size.takeIf { it > 0 }),
-            KindPillOption("Podcasts", "Podcasts", podcasts.size.takeIf { it > 0 }),
         )
     }
 
