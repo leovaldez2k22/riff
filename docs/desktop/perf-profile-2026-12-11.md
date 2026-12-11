@@ -91,3 +91,130 @@ Riff's CPU share in the 12 s after the window opened barely changed (34 % to 32 
 what kept it busy. What does is the JIT compiler (52 s of compiler-thread time over the run) and parsing the feeds on the
 worker threads. Only a runtime that keeps compiled code between launches (JDK 25's ahead-of-time cache) removes the
 compiler's share.
+
+## First visits and the start-up path (evening, 11 December 2026)
+
+Two pasted audits asked why a page's first visit freezes and a second does not, and where start-up time goes. Everything
+below was measured without opening a window: `NavigationFirstVisitMeasurement` and `StartupPathMeasurement` (both in
+`desktop/src/test`, run on demand), the 14:31 real-window recording (`start5.jfr`) read again, and two JDK 21 experiments.
+Other sessions kept the laptop at 70-77 % CPU throughout, so read the absolute numbers as loaded-machine numbers; each
+comparison is inside one run.
+
+How to repeat (each is a fresh JVM; reports in `desktop/build/`):
+
+- `:desktop:test -PriffDesktop=true -PriffBench=cold --tests "com.musicglass.desktop.NavigationFirstVisitMeasurement"` (`nav-bench-cold.txt`)
+- the same with `-PriffBench=warm`: the page warm-up runs first (`nav-bench-warm.txt`)
+- `:desktop:test -PriffDesktop=true -PriffBench=startup -PriffBenchProfile=<data folder> --tests "com.musicglass.desktop.StartupPathMeasurement"`
+  (`startup-bench.txt`; copies only `settings.json`, `session.sqlite` and `library/library.sqlite`, never account files)
+- a real launch now prints `RIFF_STARTUP_TRACE` with the shell-ready line: each phase in ms since the JVM started
+  (`main instance bootstrap host app host-joined window-frame actor-settings audio-handshake library initialized
+  shell-composed home-feed wave dissolve overlay-done shell-ready`); `-Driff.startupTrace=true` prints each as it happens.
+
+### Why the first visit freezes and the second does not
+
+The workspace is composed off screen as `main()` feeds it (1440 x 900, the player host included), Home is shown for 11 s
+so the kept sections are built, then each page is opened with the rail's or a card's command and 30 frames are drawn
+through its transition; then the same again. Worst frame of the visit:
+
+| Page | Visit 1 | Visit 2 | Visit 1 after the warm-up | Composables (both visits) | Classes loaded on visit 1 | Class loading on the UI thread, visit 1 |
+|---|---|---|---|---|---|---|
+| Settings | 952 ms | 254 ms | 186 ms | 4,188 | 315 | 323 ms |
+| Search | 673 | 539* | 92 | 2,449 | 953 | 553 |
+| ThisPc | 335 | 112 | 166 | 3,171 | 119 | 69 |
+| WifiSync | 285 | 115 | 148 | 2,639 | 279 | 133 |
+| Diagnostics | 199 | 112 | 98 | 2,139 | 35 | 29 |
+| Charts | 171 | 81 | 146 | 2,375 | 69 | 46 |
+| Encore | 149 | 42 | 60 | 1,369 | 139 | 66 |
+| Downloads | 143 | 80 | 75 | 1,536 | 57 | 51 |
+| History | 104 | 69 | 55 | 2,174 | 66 | 38 |
+| Account | 74 | 30 | 41 | 1,954 | 26 | 15 |
+| Podcasts, Radio, Library (kept) | 85-110 | 51-58 | 64-160 | 2,700-3,500 | 5-11 on the UI thread | 10-17 |
+
+\* Search's second visit drew more (3,513 composables: its moods and recent searches had arrived).
+
+An earlier run of the same measurement without the player host gave the same picture (Album 838 against 188 ms, ThisPc
+743 against 155, Settings 615 against 207, Search 577 against 172). Sum of the visits' worst frames: 4,219 ms on visit 1,
+2,135 ms on visit 2, 2,118 ms on visit 1 after the warm-up; class loading on the UI thread during the visits: 1,667 ms,
+13 ms, 483 ms (what is left is Album and the full player, which the measurement does not warm; the app warms both).
+
+What this shows:
+
+- **The tree is not the cause.** A page that is not kept is composed from nothing on every visit, and both visits compose
+  exactly the same number of composables. Settings' 4,188 took 611 ms to compose the first time and 89 ms the second.
+- **The cause is cold code.** On the first visit the page's classes are loaded and verified on the UI thread (up to
+  0.55 s, Search: 953 classes) and its code runs in the interpreter until the JIT has compiled it (1-2 s of compiler time
+  per heavy page, on other threads, competing for the processor). The second visit finds the classes loaded and the hot
+  code compiled.
+- **The kept sections have no first-visit cost:** they are built a few seconds after start (`KEEP_PREBUILD_DELAY_MS`).
+  Measuring hidden kept pages costs nothing while the window keeps its size: Compose skips a page whose constraints are
+  unchanged and that nothing invalidated. A window resize measures all of them, which the visits above do not include.
+- **The old warm-up could not help.** It drew only the full player (1 frame) and an album page, and it gave up entirely
+  as soon as the listener opened any page before the processor went quiet (5-20 s after start in the logs), which is
+  exactly when people click around.
+- **GPU work cannot be seen off screen.** Skia here draws on the processor, so Direct3D pipeline and shader compiles are
+  not in these numbers. Liquid glass is being removed from the Windows app (owner, 10 December), which removes the
+  runtime shaders the old audit suspected; a `-PriffJfr` run of the real window measures the rest.
+
+Fix (this change): once the app is quiet, `warmPages` (ScreenWarmup.kt) draws the ten pages that are not kept (Search,
+Settings, ThisPc, Wi-Fi sync, Charts, Encore, Downloads, History, Account, Diagnostics) off screen in the real
+`DesktopWorkspace`, three frames each, one page held at a time, on the warm-up's low-priority thread (6.1 s of
+background work off screen in the test, 0.3-1.2 s per page). Every command those off-screen pages send is dropped
+(`ScreenWarmupGate`, checked in `DesktopHost.dispatch`, carried to other threads with the warm-up's coroutines), so the
+warm-up cannot navigate, load or change anything. Navigating no longer cancels the warm-up.
+
+### Start-up: what blocks the window and what follows it
+
+Headless cold path (`StartupPathMeasurement`, the owner's 49 MB library copied, three runs):
+
+| Step | Time | Classes |
+|---|---|---|
+| `readDesktopBootstrap` (overlaps the instance wait) | 305-458 ms | 306 |
+| `DesktopHost(...)` constructor (the window's composition waits for it at `hostLoad.join()`) | 0.9-1.4 s | ~700 |
+| its actor until `initialized` (settings, audio handshake, library database: 0.7 s of it) | 1.6-1.9 s | ~1,100 |
+| the rest of the actor's start-up wiring | 0.84-0.86 s | ~500 |
+| Home's first workspace frame off screen (scene set-up, then the frame) | 2.7-3.5 s + 2.3-3.2 s | ~3,800 |
+
+The constructor's time is class loading (578 class loads inside it) and building the 205-field `HostSnapshot`; no single
+Riff call stands out. In the real 14:31 launch (dev run, which maps the class archive) the host thread ran from 1.70 to
+1.96 s and the UI thread started at 1.91 s, so **the window waited at most about 50 ms for the host**: opening the window
+before the host exists would save almost nothing in a dev run, and was not done. The same recording shows, on the UI
+thread, Direct3D choosing an adapter and creating its device from 2.47 to 2.81 s, the window shown at 3.19 s and Home
+composed from 3.25 s; on the host's actor, sqlite-jdbc extracting and comparing its DLL (2.70-2.79 s) and the Wi-Fi sync
+mDNS registration holding the actor from 4.48 to at least 5.09 s, with every queued command (Home's load among them)
+behind it.
+
+The packaged app was the real gap: its runtime carried only the JDK's own class archive (BOOT-03), so it loaded every
+one of Riff's classes from the jars on every launch, the constructor above included, where the dev run maps them.
+
+Fixes (this change):
+
+- **Packaged class archive.** The installed launcher (`Riff.cfg`, not the soaked worker's) asks for
+  `-XX:+AutoCreateSharedArchive -XX:SharedArchiveFile=$APPDIR/riff-app.jsa`: the first whole session writes it as it exits
+  (about 90 MB, the dev run's size; written once, not on every exit), later launches map it. Tested with JDK 21.0.12: the
+  JVM maps an archive after the app folder has moved, but never replaces one gone out of date after an update (it is
+  read-only), and any early exit (a second launch, `--desktop-build-identity`, even `Runtime.halt`) writes one holding only
+  its few classes. `PackagedClassArchive.check`, first thing in `main()`, removes an archive made for other jars or
+  smaller than 20 MB; the next whole session writes a good one. Windows lets a mapped archive be deleted. An archive a
+  smoke run leaves in the build image is removed before the MSI is made. Not yet done: the MSI does not remove the
+  archive on uninstall (it is not an installed file), so it stays behind in `Riff App\app`; that needs a WiX change and the
+  owner's install, upgrade and uninstall test.
+- **sqlite-jdbc's DLL** is extracted from its own jar into `app/native` when the image is built, and `Riff.cfg` points
+  sqlite-jdbc at it (`org.sqlite.lib.path`), so a launch no longer extracts and compares a copy in the temp folder.
+- **Wi-Fi sync starts on its own thread** (`wifiSyncIo`), not on the host's actor, so commands are not queued behind the
+  mDNS registration.
+- Checked without installing anything: the 7 December 0.50.0 MSI unpacked with `msiexec /a` (an administrative extract,
+  which registers nothing), its `Riff.cfg` given the new options, and `Riff.exe --desktop-build-identity` run twice (it
+  prints and exits before any window or data access). The JDK's own archive still maps after the MSI round trip (which
+  rounds file times to two seconds), the launcher expands `$APPDIR` in the new options, the first run wrote a 3.4 MB
+  archive (the early-exit case the check removes), and on the second run every Riff class loaded came from it
+  (`MainKt` included; 297 from the application archive, 932 from the JDK's, none from the jars). The installed 0.45.0 has
+  no `classes.jsa` at all: BOOT-03 came on 7 December. Not checked: building the new image (the offline Gradle cache has
+  lost Compose's `gradle-plugin-internal-jdk-version-probe-1.12.2.jar`, needed by `checkRuntime`, and no local copy
+  exists), so the sqlite DLL extraction and the smoke-archive removal in `build.gradle.kts` have not run yet, and no whole
+  session has written an archive in an installed layout.
+- **`RIFF_STARTUP_TRACE`**, so the next real launches can say where the rest of the time goes (in particular `home-feed`
+  against `overlay-done`, how long the start-up overlay waits for Home).
+
+Not changed, with the reason: the window is not opened before the host (about 50 ms to gain, measured above); the
+warm-up still waits for the processor to go quiet (5-20 s after start in the logs), as the start-up profile asked; the
+overlay's own durations are the owner's design.

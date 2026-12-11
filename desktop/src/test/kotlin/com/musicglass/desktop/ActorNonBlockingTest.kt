@@ -141,8 +141,9 @@ class ActorNonBlockingTest {
             // and bindAll runs when starting the listener; never on the host actor.
             "SyncListener.kt" to 3,
             // 10 December 2026: the off-screen first-visit warm-up renders on its own low-priority thread, confined to
-            // that thread's event loop; never on the host actor or the UI thread.
-            "ScreenWarmup.kt" to 1,
+            // that thread's event loop; never on the host actor or the UI thread. 11 December 2026: + the page warm-up
+            // (warmPages), on the same thread, after the player and album warm-up's quiet wait.
+            "ScreenWarmup.kt" to 2,
         )
         // Task 3.8 moved the harnesses to src/acceptance, so every file in main counts.
         val found = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
