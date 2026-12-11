@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -135,6 +136,11 @@ fun main(rawArgs: Array<String>) {
             // Owner, 11 December 2026: while the startup wave plays the workspace is drawn from the state it had when
             // the wave began, so Home's feed or the account library arriving mid-wave cannot stall it.
             var shellStill by remember { mutableStateOf<HostSnapshot?>(null) }
+            // Lag audit (11 December 2026): the library list is held with it, and the shell is not drawn at all while the
+            // opaque overlay covers it during the wave (it has been drawn once before the wave, so nothing is cold).
+            var catalogStill by remember { mutableStateOf<DesktopCatalog?>(null) }
+            var shellUndrawn by remember { mutableStateOf(false) }
+            remember { startupCovering = showStartupOverlay }
             // BOOT-07: the cold-start end marker is printed once, after the overlay has finished and the shell is laid out.
             var startupOverlayFinished by remember { mutableStateOf(!showStartupOverlay) }
             val shellReadyMarkerPrinted = remember { java.util.concurrent.atomic.AtomicBoolean() }
@@ -530,7 +536,7 @@ fun main(rawArgs: Array<String>) {
                     LocalWindowFullScreen provides setWindowFullScreen,
                     LocalArtworkRepository provides host.artworkRepository,
                     LocalPlayCounts provides playCounts,
-                    LocalDesktopCatalog provides desktopCatalog,
+                    LocalDesktopCatalog provides (catalogStill ?: desktopCatalog),
                     LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=hostSnapshot.frostedGlass,frost=hostSnapshot.frostIntensity),
                     LocalAccent provides liveAccent,
                     LocalTopBarTone provides topBarTone,
@@ -551,22 +557,27 @@ fun main(rawArgs: Array<String>) {
                     // window's only content, so the window shows sooner and the wave plays on an idle UI thread; the shell
                     // composes beneath the finished logo (shellReady) and is drawn before the dissolve.
                     if (shellReady) {
-                    RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
-                        rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
-                            rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality),
-                        ShellBackground.of(hostSnapshot.shellBackground)) {
+                    val shellState = shellStill ?: hostSnapshot
+                    // Owner's Wi-Fi window drag: one callback for the window's life (a new lambda every recomposition
+                    // replaced this static local and recomposed everything beneath it; lag audit, 11 December 2026).
+                    val dragArea: @Composable (Modifier) -> Unit = remember { { m -> WindowDraggableArea(m) { Box(Modifier.fillMaxSize()) } } }
+                    Box(Modifier.fillMaxSize().drawWithContent { if (!shellUndrawn) drawContent() }) {
+                    RiffShellSurface({shellState.currentTrack},shellState.glassQuality,
+                        rememberLivingGlow(shellState.currentTrack,shellState.homeMood?.title,
+                            rememberPausedFor(shellState.playWhenReady),shellState.glassQuality),
+                        ShellBackground.of(shellState.shellBackground)) {
                     Box(Modifier.fillMaxSize().padding(overhang).onGloballyPositioned { shellLaidOut = true }) {
                         val fullPlayerBackdrop = rememberRiffBackdrop()
                         // Tie titlebar/backdrop mode directly to playerOpen so Main never recomposes or swaps
                         // LocalRiffBackdrop mid-flight during the Full Player open/close animation.
-                        val playerOverlayActive = hostSnapshot.windowMode == WindowMode.Main && hostSnapshot.playerOpen
+                        val playerOverlayActive = shellState.windowMode == WindowMode.Main && shellState.playerOpen
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
                         // R4.8: the full player is an overlay inside this host, below the gradient and the caption buttons.
-                        CompositionLocalProvider(LocalWindowDragArea provides { m -> WindowDraggableArea(m) { Box(Modifier.fillMaxSize()) } }) {
-                        RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop) {
+                        CompositionLocalProvider(LocalWindowDragArea provides dragArea) {
+                        RiffPlayerHost(shellState, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop) {
                         Column(Modifier.fillMaxSize()) {
                             // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
-                            DesktopWorkspace(host, shellStill ?: hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
+                            DesktopWorkspace(host, shellState, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
                         }
                         }
                         }
@@ -629,6 +640,7 @@ fun main(rawArgs: Array<String>) {
                     }
                     }
                     }
+                    }
                     DesktopStartupOverlay(
                         visible = showStartupOverlay && hostSnapshot.windowMode == WindowMode.Main,
                         look = startupPreviewLook ?: initialStartupLook,
@@ -638,9 +650,13 @@ fun main(rawArgs: Array<String>) {
                         // Home counts as ready once it shows a feed (the saved copy included) or has given up loading one.
                         shellSettled = hostSnapshot.currentRoute != WorkspaceRoute.Home ||
                             (hostSnapshot.homeFeed !is com.musicglass.data.PageState.Loading && hostSnapshot.homeFeed != com.musicglass.data.PageState.Empty),
-                        onWaveStart = { shellStill = hostSnapshot },
+                        onWaveStart = { shellStill = hostSnapshot; catalogStill = desktopCatalog; shellUndrawn = true },
+                        onDissolveStart = { shellUndrawn = false; startupCovering = false },
                         onFinished = {
                             shellStill = null
+                            catalogStill = null
+                            shellUndrawn = false
+                            startupCovering = false
                             shellReady = true
                             startupOverlayFinished = true
                             showStartupOverlay = false

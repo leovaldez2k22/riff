@@ -172,6 +172,8 @@ internal fun desktopStartupLook(
     }
 }
 
+private const val RIBBON_CURVE_STEPS = 16
+
 private class DesktopStartupRibbon(
     start: Offset,
     curves: List<FloatArray>,
@@ -182,8 +184,9 @@ private class DesktopStartupRibbon(
         var last = start
         add(last)
         for (curve in curves) {
-            for (step in 1..40) {
-                val u = step / 40f
+            // Lag audit (11 December 2026): 16 points a curve, not 40; the paths are rebuilt every frame of the wave.
+            for (step in 1..RIBBON_CURVE_STEPS) {
+                val u = step / RIBBON_CURVE_STEPS.toFloat()
                 val v = 1f - u
                 add(Offset(
                     v * v * v * last.x + 3f * v * v * u * curve[0] + 3f * v * u * u * curve[2] + u * u * u * curve[4],
@@ -252,12 +255,15 @@ internal fun DesktopStartupOverlay(
     onPrepareShell: () -> Unit = {},
     shellSettled: Boolean = true,
     onWaveStart: () -> Unit = {},
+    /** Called as the logo starts to fade, the first moment the window beneath it can be seen. */
+    onDissolveStart: () -> Unit = {},
 ) {
     if (!visible) return
     val reveal = remember { mutableFloatStateOf(0f) }
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestOnPrepareShell by rememberUpdatedState(onPrepareShell)
     val latestOnWaveStart by rememberUpdatedState(onWaveStart)
+    val latestOnDissolveStart by rememberUpdatedState(onDissolveStart)
     val latestWaitForShell by rememberUpdatedState(waitForShell)
     val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
     val latestShellSettled = rememberUpdatedState(shellSettled)
@@ -280,6 +286,7 @@ internal fun DesktopStartupOverlay(
             reveal.floatValue = progress * WAVE_ARRIVAL_REVEAL
         }
         // This is the original visible fade. Start it immediately after the handoff.
+        latestOnDissolveStart()
         animateDesktopStartupPhase(DESKTOP_DISSOLVE_MS) { progress ->
             reveal.floatValue = WAVE_ARRIVAL_REVEAL + progress * (1f - WAVE_ARRIVAL_REVEAL)
         }

@@ -20,6 +20,12 @@ internal const val REVEAL_ROWS = 24
 /** How many of a page's list rows may be drawn now; [Int.MAX_VALUE] when nothing is held back. */
 internal val LocalRevealedRows = compositionLocalOf { Int.MAX_VALUE }
 
+/**
+ * True while the start-up logo covers the window. Lag audit (11 December 2026): a page first built beneath it shows all
+ * its rows at once; filling it row by row only kept the logo waiting for frames nobody could see.
+ */
+@Volatile internal var startupCovering = false
+
 /** The revealed-row count for a page being shown for the first time: 1, then one more each frame. */
 @Composable internal fun rememberRevealedRows(firstVisit: Boolean): Int {
     if (!firstVisit) return Int.MAX_VALUE
