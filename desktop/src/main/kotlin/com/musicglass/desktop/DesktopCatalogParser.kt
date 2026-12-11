@@ -289,6 +289,19 @@ private val ALBUM_YEAR=Regex("""\d{4}""")
 private fun albumSubtitleArtist(text:String):String=text.split('\u2022','\u00b7').map(String::trim)
     .filter{it.isNotBlank()&&it.lowercase() !in BYLINE_TYPES&&!BYLINE_COUNT.matches(it)&&!rowLength.matches(it)&&!ALBUM_YEAR.matches(it)}
     .firstOrNull().orEmpty()
+/**
+ * Owner, 11 December 2026: an album page's header says "Album • 2026" where its artist belongs. Splits YouTube's header
+ * subtitle into the artist (its parts that are neither a type, a year nor a count; else the artist most of the songs
+ * name) and the type and year line ("Album · 2026"), or null when it has neither.
+ */
+internal fun albumHeaderLines(subtitle:String,songArtists:List<String>):Pair<String,String?> {
+    val parts=subtitle.split('\u2022','\u00b7').map(String::trim).filter(String::isNotBlank)
+    val typeYear=parts.filter{it.lowercase() in BYLINE_TYPES||ALBUM_YEAR.matches(it)}
+    val artist=albumSubtitleArtist(subtitle).ifBlank{
+        songArtists.filter(String::isNotBlank).groupingBy{it}.eachCount().maxByOrNull{it.value}?.key.orEmpty()
+    }
+    return artist to typeYear.takeIf{it.isNotEmpty()}?.joinToString(" \u00b7 ")
+}
 private fun albumHeaderArtist(header:JsonObject?,headerSubtitle:String):Pair<String,String?> {
     if(header==null)return "" to null
     val strapline=header["straplineTextOne"]?:header["straplineText"]?:header["strapline"]

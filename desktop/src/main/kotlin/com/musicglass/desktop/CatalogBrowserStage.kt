@@ -56,8 +56,11 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
             val keys=tracks.mapIndexed{index,song->songSelectionKey(song)+":"+index}
             val remoteEditable = kind == "playlist" && state.request.id.startsWith("VL") && state.request.id !in setOf("VLLM", "VLSE") && state.request.accountScope?.startsWith("account_") == true
             RiffTrackSelectionScope(keys,keys.zip(tracks).toMap(),listKey=state.request.copy(cursor=null),dispatch=dispatch) {
-                CollectionPage(CollectionPageModel(kind!!,state.title,state.subtitle,tracks,"",artwork.dominantColor,
+                // Owner, 11 December 2026: the artist on the link line, the type and year on the line below it.
+                val (albumArtist,albumTypeLine)=if(kind=="album")albumHeaderLines(state.subtitle,tracks.map{it.artist}) else state.subtitle to null
+                CollectionPage(CollectionPageModel(kind!!,state.title,albumArtist,tracks,"",artwork.dominantColor,
                     tracks.size.toLong(),false,keys=keys,artwork=artwork,onLoadMore=more,headerSongCount=state.headerSongCount,
+                    summaryLine1Override=albumTypeLine,
                     remoteBrowseId=state.request.id,remoteEditable=remoteEditable,notice=state.truncation,
                     remoteEntries=all.filter{it.videoId!=null}.map{it.setVideoId}),dispatch,
                     onPlay={dispatch(DesktopCommand.PlayTrack(it))},
