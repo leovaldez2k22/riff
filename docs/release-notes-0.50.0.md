@@ -65,27 +65,31 @@
 
 ## Known limits
 
-- Verified on Android 12 (API 31, Riff 80/80) and Android 16 (API 36, Riff 81/81 and Riff+ 81/81) emulators, plus full Riff (2,384) and Riff+ (2,578) unit suites and the PR lane (`PASS_LOCAL` on both editions). Living Background, SF Pro player stats, and Wrapped were also verified on the owner's physical phone.
+- Verified on Android 12 (API 31: Riff 80/80, Riff+ 80/80) and Android 16 (API 36: Riff 81/81; Riff+ 81/81 over two runs, see Candidate) emulators, plus full Riff (2,392) and Riff+ (2,581) unit suites and the PR lane (`PASS_LOCAL` on both editions). Living Background, SF Pro player stats, and Wrapped were also verified on the owner's physical phone; the 10 December Wi-Fi sync restyle, sideways player, Most replayed and QR pairing in Riff were checked by tests and emulators only.
 - On the Android 11 (API 30) emulator, `SeekTimingDeviceTest#aDownloadedSongPlaysAgainAtOnceAfterEverySeek` failed in both editions and 3/3 standalone repeat runs on Riff (medians 502–541 ms vs 500 ms limit; `moving` always under 1,000 ms); `0.45.0` shows the same API 30 emulator timing result.
-- The Riff+ instrumentation lane was not run on API 31 (arm64-v8a release APKs of both `0.45.0` and `0.50.0` Riff+ also hit an x86_64 `libndk_translation` segfault on that emulator; ARM64 phones are unaffected, and x86_64 debug Riff+ passes on API 36).
+- The Android 11 (API 30) emulator image is no longer on the build laptop, so rc3's lanes ran on API 31 and 36 only. Release (arm64-v8a) Riff+ still hits an x86_64 `libndk_translation` segfault on the API 31 emulator when launched, as 0.45.0 Riff+ does; it installs in place there, and the x86_64 debug Riff+ passes the API 31 lane (ARM64 phones are unaffected).
 - Signed-in pages, landscape phone checks of the new full-screen player and review fixes, notification cover delay on that Android 12 phone, and approval of the 9 updated screenshots (`output/baselines-0.50.0/`) still need the owner's look.
 - The limits listed for [0.45.0](release-notes-0.45.0.md) still apply, except where this page changes them.
 
 ## Candidate
 
-Built on 6 December 2026 from commit `7b083ba4` (branch `phone-0.50.0-rc2`), in a clean worktree checkout (`sourceState = clean`, removed after verification; APK output kept in `artifacts/release/0.50.0-rc2/`). Checks run across `55e38ff7` / `687cb468` / `7b083ba4`:
+**0.50.0-rc3**, built on 11 December 2026 from commit `faea004b` (local branch `phone-0.50.0-rc3`, not pushed), in a clean worktree checkout (`sourceState = clean`, removed after verification; APK output kept in `artifacts/release/0.50.0-rc3/`). It replaces rc2 (`7b083ba4`, 6 December) and adds the 10 December work: the Wi-Fi sync restyle, the sideways player, Most replayed and QR pairing in Riff, and the PR lane fixes for them.
 
-- PR lane (`verify.py --lane pr` on `55e38ff7`): **PASS_LOCAL** on all 9 gates across both editions (`pr-20261206T123506Z`: Riff `2,384` tests, Riff+ `2,578` tests, 0 lint errors).
-- Toybox checks: `test_toybox.mjs` **PASS** (212 scenes, Share gate, hold-pause); `check_scenes.py` **PASS** (188 scenes, all 4 sizes, 0 BAD).
-- Emulator lanes (`687cb468`, headless): Riff on Android 12 (API 31, `80/80`, `emulator-20261206T141325Z`) **PASS_LOCAL**; Riff on Android 16 (API 36, `81/81`, `emulator-20261206T143104Z`) **PASS_LOCAL**; Riff+ on Android 16 (API 36, `81/81`, `emulator-20261206T144340Z`) **PASS_LOCAL**.
-- Clean worktree candidate build (`7b083ba4`, `build-release-candidate.ps1`): Riff unit suite (`2,384` tests) & release lint (`0` errors) **PASS**, Riff+ unit suite (`2,578` tests) & release lint (`0` errors) **PASS**, release content check & license audit (`257` / `267` deps) **PASS**, `apksigner` pinned certificate (`e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) verified, `aapt2` confirms `com.musicglass.personal`, `0.50.0` (39).
-- In-place `0.45.0 -> 0.50.0-rc2` upgrade on API 31 emulator (`riff-glass-31`): `riff-0.45.0.apk -> riff-0.50.0.apk -> riff-plus-0.50.0.apk` installed in place keeping `firstInstallTime`, version upgraded `38 -> 39` (`0.45.0 -> 0.50.0`), on-device `base.apk` SHA-256 digests matched `SHA256SUMS.txt`, and Riff cold-launched cleanly (`868 ms`).
+- PR lane (`verify.py --lane pr` on `faea004b`): **PASS_LOCAL** on all 9 gates across both editions (`pr-20261210T204138Z`: Riff `2,392` tests, Riff+ `2,581` tests, 0 lint errors). The first lane (`pr-20261210T185436Z`) failed and was fixed in `faea004b`: two files over the static-check limits, a lint indentation error, sideways-player touch targets under 48 dp at large text (the controls now scroll when text is enlarged), a test still looking for the QR guard in its Riff+ file, and the release-content check not yet expecting the camera permission in Riff.
+- Emulator lanes (`faea004b`, headless, network off):
+  - Riff on Android 12 (API 31): `80/80` **PASS_LOCAL** (`emulator-20261210T221114Z`).
+  - Riff+ on Android 12 (API 31): `80/80` **PASS_LOCAL** (`emulator-20261210T234212Z`). Its first run (`emulator-20261210T223722Z`) failed 4 timing tests (three crossfades ran at about half real time, one screen capture timed out) on an emulator started straight after another; rerun alone after a settle, it passed.
+  - Riff on Android 16 (API 36): `81/81` **PASS_LOCAL** (`emulator-20261211T000055Z`). Its first run crashed at test 2 waiting 15 s for the media controller, right after boot.
+  - Riff+ on Android 16 (API 36): **not a clean single run.** Run 1 (`emulator-20261210T231527Z`) failed only `DownloadTimeLimitDeviceTest` (Android's time limit never came); run 2 (`emulator-20261211T001608Z`) failed only `OwnerFeaturesDeviceTest#theBackupWritesReadsAndRemovesItsFilesInDocuments` (`Failed(files=1)`). Every test passed in at least one of the two runs, and the backup test then passed 4/4 alone on the same emulator and build (both files written, `failed=0`). Treated as emulator flakes, not fixed.
+- Clean worktree candidate build (`faea004b`, `build-release-candidate.ps1 -Offline`): Riff unit suite (`2,392` tests) & release lint **PASS**, Riff+ unit suite (`2,581` tests) & release lint **PASS**, release content check (Riff and Riff+ both ask for the camera, never requiring one; only Riff+ asks for physical activity) & license audit (`267` deps) **PASS**, `apksigner` pinned certificate (`e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) verified, `aapt2` confirms `com.musicglass.personal`, `0.50.0` (39), minSdk 30.
+- In-place `0.45.0 -> 0.50.0-rc3` upgrade on API 31 emulator (`riff-glass-31`), from a device with no earlier record of the package: `riff-0.45.0.apk -> riff-0.50.0.apk -> riff-plus-0.50.0.apk` installed in place keeping `firstInstallTime`, version upgraded `38 -> 39` (`0.45.0 -> 0.50.0`), on-device `base.apk` SHA-256 digests matched `SHA256SUMS.txt`, and Riff cold-launched with no crash (`2,121 ms` on the translated x86_64 emulator; 0.45.0 took `3,206 ms` on the same run).
+- Toybox checks were not rerun for rc3: nothing under Toybox changed after rc2.
 
 | File | Package, version | Size | SHA-256 |
 |---|---|---:|---|
-| `riff-0.50.0.apk` (Riff) | `com.musicglass.personal`, 0.50.0 (39) | 12.2 MiB (`12,780,415 B`) | `b5056a9012c75f9e2103594dd6685c3238a16478303d16a62a308df29abb9596` |
-| `riff-plus-0.50.0.apk` (Riff+) | `com.musicglass.personal`, 0.50.0 (39) | 130.6 MiB (`136,963,575 B`) | `6be8e380df51d9073a6c0976fe65005d452a1b231c09b5a81ff7e64507563e81` |
+| `riff-0.50.0.apk` (Riff) | `com.musicglass.personal`, 0.50.0 (39) | 12.6 MiB (`13,254,882 B`) | `dad9f7a63ad805b6d5c8d4f9885c337bd869eac892ee3173a665e30f33a81fb0` |
+| `riff-plus-0.50.0.apk` (Riff+) | `com.musicglass.personal`, 0.50.0 (39) | 130.6 MiB (`136,996,595 B`) | `347e1d625e2fbf07004dec370a1d524000c8ddf871074b73fd47fd3eeb1a1623` |
 
 ## Verifying a package
 
-Check the files against `artifacts/release/0.50.0-rc2/SHA256SUMS.txt`, and check each APK's signature with `apksigner verify --print-certs` against the pinned SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`.
+Check the files against `artifacts/release/0.50.0-rc3/SHA256SUMS.txt`, and check each APK's signature with `apksigner verify --print-certs` against the pinned SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`.

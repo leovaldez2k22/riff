@@ -13,6 +13,7 @@ Draft release notes: `docs/release-notes-0.50.0.md`. Built as 0.46.0 and renamed
 - Fixed: the low-tick vibration closed Riff on Android 11 (pause, select, refuse); songs that YouTube Music marks as podcast episodes are songs when they name an artist and no show.
 - Fixed: live stations failed on about half of the starts (YouTube's `tcl` player build). Opening Radio loads about 2 MB instead of 11.
 - Wi-Fi sync restyled (one card per PC, ⋯ sheet, one Pair sheet with Nearby / Scan QR / Address) and one-tap output rows instead of slide-to-move; the sideways player puts a full-bleed cover on the left that fades into controls that always fit; **Most replayed** and QR pairing (CameraX + ZXing scanner) are in Riff too (10 December, `e60f0696`).
+- Release candidate **0.50.0-rc3** (11 December, `faea004b`, local branch `phone-0.50.0-rc3`, not pushed): signed with the pinned certificate, in `artifacts/release/0.50.0-rc3/`; PR lane, clean-build suites (Riff 2,392, Riff+ 2,581) and the 0.45.0 in-place upgrade pass; emulator lanes pass on API 31 and 36 except Riff+ on API 36, which needed two runs between them (details in the release notes).
 - Verification and logs: `docs/implementation-plan-0.46.0-2026-12-04.md`, `docs/review-fixes-plan-0.46.0-2026-12-05.md`, `docs/animated-artwork-plan.md`, and `reports/overnight-0.50.0-report.md`.
 
 ## 0.45.0 (code 38) — published 1 December 2026
