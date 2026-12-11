@@ -17,8 +17,15 @@ import androidx.compose.runtime.withFrameNanos
  */
 internal const val REVEAL_ROWS = 24
 
-/** How many of a page's list rows may be drawn now; [Int.MAX_VALUE] when nothing is held back. */
-internal val LocalRevealedRows = compositionLocalOf { Int.MAX_VALUE }
+/**
+ * How many of a page's list rows may be drawn now; [Int.MAX_VALUE] when nothing is held back.
+ *
+ * State split (11 December 2026): provided as a [State] that keeps its identity while its count rises. Provided as the
+ * count itself it changed every frame of the ramp, and a changed provided value turns off skipping for everything below
+ * the provider: each kept page was rebuilt whole on each of its first 24 frames. Only the lists read the count now.
+ */
+internal val LocalRevealedRows = compositionLocalOf<androidx.compose.runtime.State<Int>> { ALL_ROWS_REVEALED }
+internal val ALL_ROWS_REVEALED: androidx.compose.runtime.State<Int> = object : androidx.compose.runtime.State<Int> { override val value = Int.MAX_VALUE }
 
 /**
  * True while the start-up logo covers the window. Lag audit (11 December 2026): a page first built beneath it shows all
@@ -27,14 +34,14 @@ internal val LocalRevealedRows = compositionLocalOf { Int.MAX_VALUE }
 @Volatile internal var startupCovering = false
 
 /** The revealed-row count for a page being shown for the first time: 1, then one more each frame. */
-@Composable internal fun rememberRevealedRows(firstVisit: Boolean): Int {
-    if (!firstVisit) return Int.MAX_VALUE
+@Composable internal fun rememberRevealedRows(firstVisit: Boolean): androidx.compose.runtime.State<Int> {
+    if (!firstVisit) return ALL_ROWS_REVEALED
     val shown = remember { mutableIntStateOf(1) }
     LaunchedEffect(Unit) {
         while (shown.intValue < REVEAL_ROWS) { withFrameNanos { }; shown.intValue++ }
         shown.intValue = Int.MAX_VALUE
     }
-    return shown.intValue
+    return shown
 }
 
 /**
