@@ -121,8 +121,8 @@ internal fun startScreenWarmup(
                         RiffTheme(live.reducedMotion, motionPaceFrom(live.motionPace)) { content(live) }
                     }
                 }
-                try { repeat(frames) { frame ->
-                    if (host.snapshot.navigationEntry != startEntry) return@runBlocking
+                try { for (frame in 0 until frames) {
+                    if (host.snapshot.navigationEntry != startEntry) break
                     scene.render(frame * WARM_FRAME_NANOS).close(); delay(WARM_FRAME_PAUSE_MS)
                 } } finally { scene.close() }
             }
