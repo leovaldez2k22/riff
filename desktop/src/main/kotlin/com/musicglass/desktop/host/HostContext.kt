@@ -63,6 +63,19 @@ internal class HostContext(
     internal val transferStop=java.util.concurrent.atomic.AtomicBoolean()
     internal val backgroundService=lazy { DesktopSongBackground(File(directory,"song-background")) }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * State split (11 December 2026): the library scan reports each file, about 40 times a second for the first 10 s
+     * after start, and every report was a new snapshot that reran the window's top level. The latest report is kept
+     * and published at most every [SCAN_STATUS_EVERY_MS]; the last one always arrives.
+     */
+    private val scanStatusUpdates = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.CONFLATED).also { updates ->
+        scope.launch {
+            for (message in updates) {
+                enqueue { if (snapshot.running) mutableState.value = snapshot.copy(scanStatus = message) }
+                kotlinx.coroutines.delay(SCAN_STATUS_EVERY_MS)
+            }
+        }
+    }
     internal val mutableState = MutableStateFlow(initialState)
     private var neverPlayRepeatSuppressed=false
     internal val outputResume=OutputResume()
@@ -522,7 +535,7 @@ internal class HostContext(
                         mutableState.value=snapshot.copy(libraryTracks=tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=scanIssues,downloads=downloads)
                         if(mixSettingsChanged&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
-                }}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})},kotlinx.coroutines.Dispatchers.IO.asExecutor())
+                }}},{message->scanStatusUpdates.trySend(message)})},kotlinx.coroutines.Dispatchers.IO.asExecutor())
             else null
             sing.syncPolicy()
             audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
@@ -1970,6 +1983,8 @@ internal class HostContext(
 /** Owner, 11 December 2026 (start-up time): the library's folders are checked for changes made while Riff was closed once start-up is over. */
 internal const val LIBRARY_STARTUP_RECONCILE_DELAY_MS=20_000L
 /** T7.2: the phone's EpisodeKeeper cadence - a checkpoint at most every 10 s while playing. */
+/** At most four scan reports a second reach the snapshot (see scanStatusUpdates). */
+internal const val SCAN_STATUS_EVERY_MS=250L
 private const val EPISODE_CHECKPOINT_MS=10_000L
 /** T7.2: an episode that has not reached 10 s leaves nothing to carry on with. */
 private const val EPISODE_SAVE_FLOOR_MS=10_000L
