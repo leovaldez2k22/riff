@@ -10,7 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.Density
 import com.musicglass.data.PageState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 
@@ -47,14 +50,18 @@ internal const val WARM_QUIET_CHECKS = 3
 private const val WARM_QUIET_POLL_MS = 500L
 internal const val WARM_QUIET_MAX_WAIT_MS = 30_000L
 
-/** Waits until this process's CPU use is low; returns false if the window moved elsewhere or closed meanwhile. */
-private fun awaitProcessQuiet(host: DesktopHost, startEntry: NavEntry): Boolean {
+/**
+ * Waits until this process's CPU use is low; returns false if the app closed meanwhile. First-visit measurement
+ * (11 December 2026): it used to give up as soon as the listener opened another page, so whoever clicked around in the
+ * first seconds (the usual case) got no warm-up at all and every page's first visit stayed cold.
+ */
+private fun awaitProcessQuiet(host: DesktopHost): Boolean {
     val bean = java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean
     val deadline = System.currentTimeMillis() + WARM_QUIET_MAX_WAIT_MS
     var quiet = 0
     while (quiet < WARM_QUIET_CHECKS && System.currentTimeMillis() < deadline) {
         Thread.sleep(WARM_QUIET_POLL_MS)
-        if (!host.snapshot.running || host.snapshot.navigationEntry != startEntry) return false
+        if (!host.snapshot.running) return false
         val load = bean?.processCpuLoad ?: 0.0
         quiet = if (load in 0.0..WARM_QUIET_PROCESS_LOAD) quiet + 1 else 0
     }
@@ -101,7 +108,7 @@ internal fun startScreenWarmup(
     density: Density,
     routes: List<WorkspaceRoute> = WARM_ROUTES,
 ): Thread = Thread({ try {
-    val startEntry = host.snapshot.navigationEntry
+    ScreenWarmupGate.enter()
     fun warm(name: String, frames: Int = WARM_FRAMES, content: @androidx.compose.runtime.Composable (HostSnapshot) -> Unit) {
         val started = System.nanoTime()
         val outcome = runCatching {
@@ -110,7 +117,7 @@ internal fun startScreenWarmup(
             // The scene's own work (effects, recomposition after a state change) runs on this thread's event loop only.
             // With the default unconfined dispatcher a state change made on the UI thread resumed it there, alongside
             // this thread ("multithreaded access to SnapshotStateObserver", 10 December 2026).
-            runBlocking {
+            runBlocking(ScreenWarmupGate.element()) {
                 val confined = coroutineContext.minusKey(Job)
                 val scene = ImageComposeScene(widthPx, heightPx, density, coroutineContext = confined) {
                     CompositionLocalProvider(
@@ -122,7 +129,7 @@ internal fun startScreenWarmup(
                     }
                 }
                 try { for (frame in 0 until frames) {
-                    if (host.snapshot.navigationEntry != startEntry) break
+                    if (!host.snapshot.running) break
                     scene.render(frame * WARM_FRAME_NANOS).close(); delay(WARM_FRAME_PAUSE_MS)
                 } } finally { scene.close() }
             }
@@ -138,10 +145,11 @@ internal fun startScreenWarmup(
         runCatching { awaitWarmFeed(host, route) }
         if (!host.snapshot.running) return@Thread
     }
-    if (host.snapshot.navigationEntry != startEntry) return@Thread
     val waitStarted = System.nanoTime()
-    if (!awaitProcessQuiet(host, startEntry)) return@Thread
+    if (!awaitProcessQuiet(host)) return@Thread
     System.err.println("RIFF_WARMUP quiet-wait ms=${(System.nanoTime() - waitStarted) / 1_000_000}")
+    // First-visit measurement (11 December 2026): every page that is not kept, drawn off screen in the real workspace.
+    warmPages(host, playbackPosition, constraints, widthPx, heightPx, density)
     // The music player over a plain song (never the episode, video or radio players, which would open a picture), and
     // an album page from made-up rows: drawn only, with a dispatch that does nothing.
     if (host.snapshot.currentTrack.id.isNotBlank()) warm("player", WARM_PLAYER_FRAMES) { live ->
@@ -172,3 +180,83 @@ internal const val SCREEN_WARMUP_DELAY_MS = 1_500L
 internal const val KEEP_PREBUILD_DELAY_MS = 4_000L
 
 internal const val KEEP_PREBUILD_GAP_MS = 1_500L
+
+/**
+ * First-visit measurement (11 December 2026, NavigationFirstVisitMeasurement, cold JVM, off screen): the first visit to a
+ * page that is not kept took 3-8 times the second visit's worst frame (Album 838 against 188 ms, ThisPc 743 against 155,
+ * Settings 615 against 207, Search 577 against 172) while composing the same number of composables both times: the cost is
+ * the page's code being loaded (up to 1,067 classes and 0.5 s of class loading on the UI thread for Search) and run
+ * uncompiled, not the size of its tree. These pages are drawn here, off screen, in the real workspace, so their classes
+ * are loaded and their code starts compiling before the first click. Kept pages are built in the window (RouteHost).
+ */
+internal val WARM_PAGE_ROUTES = listOf(
+    WorkspaceRoute.Search, WorkspaceRoute.Settings, WorkspaceRoute.ThisPc, WorkspaceRoute.WifiSync, WorkspaceRoute.Charts,
+    WorkspaceRoute.Encore, WorkspaceRoute.Downloads, WorkspaceRoute.History, WorkspaceRoute.Account, WorkspaceRoute.Diagnostics,
+)
+/** Frames each warmed page is drawn: the first builds it, the next two run its first effects and lazy rows. */
+internal const val WARM_PAGE_FRAMES = 3
+/** Long enough for the page transition to finish, so the page before is disposed and only one page is held at a time. */
+private const val WARM_PAGE_SETTLE_NANOS = 2_000_000_000L
+
+/**
+ * While the warm-up draws, a command its off-screen pages send (a page loading its data, a focus or scroll report) is
+ * dropped: the warm-up must never change what the listener has. The flag follows the warm-up's coroutines to any thread
+ * they move to (`asContextElement`), and [DesktopHost.dispatch] checks it.
+ */
+internal object ScreenWarmupGate {
+    private val warming = ThreadLocal<Boolean>()
+    val active: Boolean get() = warming.get() == true
+    fun enter() = warming.set(true)
+    fun element() = warming.asContextElement(true)
+}
+
+/**
+ * Draws each of [routes] off screen in the real workspace ([DesktopWorkspace]), from the live state with only the route
+ * changed ([warmSnapshot]), [WARM_PAGE_FRAMES] frames each, on the calling thread. Returns the milliseconds it took.
+ */
+internal fun warmPages(
+    host: DesktopHost,
+    playbackPosition: State<Long>,
+    constraints: WorkspaceConstraints,
+    widthPx: Int,
+    heightPx: Int,
+    density: Density,
+    routes: List<WorkspaceRoute> = WARM_PAGE_ROUTES,
+): Long {
+    if (routes.isEmpty() || !host.snapshot.running) return 0L
+    val started = System.nanoTime()
+    val outcome = runCatching { runBlocking(ScreenWarmupGate.element()) {
+        val live = host.snapshot
+        val confined = coroutineContext.minusKey(Job)
+        val shown = mutableStateOf(warmSnapshot(live, routes.first()))
+        val scene = ImageComposeScene(widthPx, heightPx, density, coroutineContext = confined) {
+            CompositionLocalProvider(
+                LocalDesktopHost provides host,
+                LocalArtworkRepository provides host.artworkRepository,
+                LocalDesktopCatalog provides host.catalog.value,
+            ) {
+                RiffTheme(live.reducedMotion, motionPaceFrom(live.motionPace)) {
+                    Column(Modifier.fillMaxSize()) {
+                        DesktopWorkspace(host, shown, playbackPosition, constraints, remember { FocusRequester() }, 0)
+                    }
+                }
+            }
+        }
+        try {
+            var time = 0L
+            for (route in routes) {
+                if (!host.snapshot.running) break
+                val routeStarted = System.nanoTime()
+                shown.value = warmSnapshot(host.snapshot, route)
+                Snapshot.sendApplyNotifications()
+                repeat(WARM_PAGE_FRAMES) { scene.render(time).close(); time += WARM_FRAME_NANOS; delay(WARM_FRAME_PAUSE_MS) }
+                time += WARM_PAGE_SETTLE_NANOS
+                scene.render(time).close()
+                System.err.println("RIFF_WARMUP page=${route.name} ms=${(System.nanoTime() - routeStarted) / 1_000_000}")
+            }
+        } finally { scene.close() }
+    } }
+    val ms = (System.nanoTime() - started) / 1_000_000
+    System.err.println("RIFF_WARMUP pages ms=$ms" + (outcome.exceptionOrNull()?.let { " failed=${it.javaClass.simpleName}: ${it.message?.take(160)}" } ?: ""))
+    return ms
+}

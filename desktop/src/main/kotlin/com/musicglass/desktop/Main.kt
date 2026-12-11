@@ -49,11 +49,18 @@ private const val SMOKE_TEST_EXIT_GRACE_MS = 1_000L
 fun main(rawArgs: Array<String>) {
     // BOOT-07: the JVM's own start, so every start-up marker can say how far into the process it happened.
     val startMs = java.lang.management.ManagementFactory.getRuntimeMXBean().startTime
+    StartupTrace.mark("main")
     val args=WindowsLaunchArguments.recover(rawArgs)
     if (args.contentEquals(arrayOf("--desktop-build-identity"))) {
         val version = DesktopBuildIdentity.version()
         println("RIFF_DESKTOP_IDENTITY ${version ?: "CONFIGURATION_ERROR"} UPDATES_DISABLED CONFIGURATION_ERROR")
         kotlin.system.exitProcess(if (version == null) 2 else 0)
+    }
+    // Start-up audit (11 December 2026): an application class archive made for other jars, or by a process that exited
+    // early, is removed so the next whole session writes a good one (packaged builds only; PackagedClassArchive.kt).
+    PackagedClassArchive.configured()?.let { archive ->
+        val outcome = PackagedClassArchive.check(archive)
+        if (outcome != PackagedClassArchive.Outcome.Kept) System.err.println("RIFF_CDS ${outcome.name.lowercase()} ${archive.name}")
     }
     ScreenReaderBridge.configure()
     RecompositionLog.installIfRequested()
@@ -70,7 +77,7 @@ fun main(rawArgs: Array<String>) {
     }
     // BOOT-02: one background read of the two files cold start needs, overlapping the instance wait and the UI
     // toolkit's own initialisation, so neither file is read again on the UI thread.
-    val bootstrapLoad = java.util.concurrent.CompletableFuture.supplyAsync { readDesktopBootstrap() }
+    val bootstrapLoad = java.util.concurrent.CompletableFuture.supplyAsync { readDesktopBootstrap().also { StartupTrace.mark("bootstrap") } }
     // BOOT-12: the recorder is installed before the instance wait, so a wait that fails leaves a crash record behind.
     DesktopCrashRecorder.install(DesktopProcessRole.App)
     // T8.5 (G1=A1): bind Windows Media Foundation video decoder for Animated Covers (T5.2) & Theater Watch (T7.3).
@@ -84,18 +91,22 @@ fun main(rawArgs: Array<String>) {
         reportStartupInstanceFailure(error)
         return
     } ?: return
+    StartupTrace.mark("instance")
     // Lag audit (11 December 2026): the host (its databases, the audio engine, the account runtime) is built on its own
     // thread from here, while the UI toolkit starts, instead of on the UI thread inside the first composition. Only the
     // primary instance builds one.
     val hostLoad = java.util.concurrent.CompletableFuture.supplyAsync({
         DesktopHost(replayPeaks = ReplayPeaks(), preloadedSettings = bootstrapLoad.join().settings).apply { useWindowsDefaultOutput() }
+            .also { StartupTrace.mark("host") }
     }, { task -> Thread(task, "RiffHostStart").apply { isDaemon = true; start() } })
     try {
         application {
+            remember { StartupTrace.mark("app") }
             val bootstrap = remember { bootstrapLoad.join() }
             val preloadedSettingsLoad = bootstrap.settings
             val host = remember {
                 try { hostLoad.join() } catch (failed: java.util.concurrent.CompletionException) { throw failed.cause ?: failed }
+                    .also { StartupTrace.mark("host-joined") }
             }
             val launchPrompts = remember { DesktopLaunchPrompts(DesktopPaths.root) }
             var releaseCards by remember { mutableStateOf(emptyList<ReleaseNotes>()) }
@@ -158,7 +169,9 @@ fun main(rawArgs: Array<String>) {
             val shellReadyMarkerPrinted = remember { java.util.concurrent.atomic.AtomicBoolean() }
             LaunchedEffect(shellLaidOut, startupOverlayFinished) {
                 if (shellLaidOut && startupOverlayFinished && shellReadyMarkerPrinted.compareAndSet(false, true)) {
+                    StartupTrace.mark("shell-ready")
                     println(formatShellReadyMarker(System.currentTimeMillis(), startMs))
+                    StartupTrace.printOnce()
                 }
             }
             var startupPreviewLook by remember { mutableStateOf<DesktopStartupLook?>(null) }
@@ -249,6 +262,7 @@ fun main(rawArgs: Array<String>) {
             DisposableEffect(Unit) { onDispose { osCoordinator.close() } }
             LaunchedEffect(host) {
                 host.state.first { it.initialized }
+                StartupTrace.mark("initialized")
                 fun acceptLaunch(values:List<String>) {
                     values.forEach { value -> if(parseYouTubeLink(value)!=null)host.dispatch(DesktopCommand.OpenYouTubeLink(value)) else host.dispatch(DesktopCommand.AddFileToQueue(java.io.File(value))) }
                 }
@@ -307,7 +321,12 @@ fun main(rawArgs: Array<String>) {
                 // BOOT-04: the tray (a JAXP parse, a 32 px raster and TrayIcon) and the global shortcuts are set up
                 // once the first frame is on screen, never in the composition that prepares it.
                 // ST1: on a cold launch they wait until the startup animation has finished, not to stall its frames.
-                LaunchedEffect(Unit) { withFrameNanos { }; snapshotFlow { startupOverlayFinished }.first { it }; osCoordinator.startDeferredOsHooks() }
+                LaunchedEffect(Unit) { withFrameNanos { }; StartupTrace.mark("window-frame"); snapshotFlow { startupOverlayFinished }.first { it }; osCoordinator.startDeferredOsHooks() }
+                // Start-up timeline: when Home first has something to show (the saved copy, the network's, or a failure).
+                LaunchedEffect(host) {
+                    host.state.first { it.homeFeed !is com.musicglass.data.PageState.Loading && it.homeFeed != com.musicglass.data.PageState.Empty }
+                    StartupTrace.mark("home-feed")
+                }
                 LaunchedEffect(restoreGeneration) {
                     if(restoreGeneration>0) {withFrameNanos { };window.toFront();window.requestFocus()}
                 }
@@ -442,6 +461,7 @@ fun main(rawArgs: Array<String>) {
                         println(formatFirstComposeFrameMarker(System.currentTimeMillis(), startMs,
                             window.graphicsConfiguration.defaultTransform.scaleX.toFloat(),
                             Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()))
+                        StartupTrace.printOnce()
                         kotlinx.coroutines.delay(SMOKE_TEST_EXIT_GRACE_MS)
                         quit()
                     }
@@ -580,7 +600,7 @@ fun main(rawArgs: Array<String>) {
                         rememberLivingGlow(shellState.currentTrack,shellState.homeMood?.title,
                             rememberPausedFor(shellState.playWhenReady),shellState.glassQuality),
                         ShellBackground.of(shellState.shellBackground)) {
-                    Box(Modifier.fillMaxSize().padding(overhang).onGloballyPositioned { shellLaidOut = true }) {
+                    Box(Modifier.fillMaxSize().padding(overhang).onGloballyPositioned { if (!shellLaidOut) StartupTrace.mark("shell-composed"); shellLaidOut = true }) {
                         val fullPlayerBackdrop = rememberRiffBackdrop()
                         // Tie titlebar/backdrop mode directly to playerOpen so Main never recomposes or swaps
                         // LocalRiffBackdrop mid-flight during the Full Player open/close animation.
@@ -671,9 +691,10 @@ fun main(rawArgs: Array<String>) {
                             (hostSnapshot.homeFeed !is com.musicglass.data.PageState.Loading && hostSnapshot.homeFeed != com.musicglass.data.PageState.Empty),
                         // Owner, 11 December 2026: the workspace now loads while the wave plays, so it is not held still; it
                         // is only left undrawn beneath the opaque overlay until the logo starts to fade.
-                        onWaveStart = { shellUndrawn = true },
-                        onDissolveStart = { shellUndrawn = false; startupCovering = false },
+                        onWaveStart = { StartupTrace.mark("wave"); shellUndrawn = true },
+                        onDissolveStart = { StartupTrace.mark("dissolve"); shellUndrawn = false; startupCovering = false },
                         onFinished = {
+                            StartupTrace.mark("overlay-done")
                             shellStill = null
                             catalogStill = null
                             shellUndrawn = false

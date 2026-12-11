@@ -116,6 +116,9 @@ val generateDesktopBuildIdentity = tasks.register("generateDesktopBuildIdentity"
 sourceSets.main { resources.srcDir(desktopIdentityResources) }
 tasks.processResources { dependsOn(generateDesktopBuildIdentity) }
 tasks.test { systemProperty("riff.test.desktopVersion", riffDesktopVersion) }
+// -PriffBench=cold|warm runs the first-visit navigation measurement (NavigationFirstVisitMeasurement), -PriffBench=startup the
+// start-up path one (StartupPathMeasurement, -PriffBenchProfile=<data folder> to copy a library); both are skipped otherwise.
+tasks.test { (findProperty("riffBench") as String?)?.let { systemProperty("riff.bench", it); outputs.upToDateWhen { false } }; (findProperty("riffBenchProfile") as String?)?.let { systemProperty("riff.bench.profile", it) } }
 
 // PLAN.md Task 1.5: the design tokens are generated from Android's DesignTokens.kt at build time, so they cannot
 // drift. The canonical part is everything from RiffSpace up to the doc comment of RiffTheme (a MaterialTheme, which
@@ -306,6 +309,8 @@ val packageRiffMsi = tasks.register<Exec>("packageRiffMsi") {
     doFirst {
         val root = image.get().asFile
         check(!root.resolve("RiffAcceptance.exe").exists()) { "The app image is an acceptance image; rebuild it without -PriffAcceptanceImage" }
+        // A class archive left by a smoke run of the image belongs to that folder's session; the installed app writes its own.
+        listOf("app/riff-app.jsa", "app/riff-app.jsa.key").map(root::resolve).forEach { if (it.exists()) { it.setWritable(true); check(it.delete()) { "Could not remove ${it.name}" } } }
         check(root.resolve("RiffAudioWorker.exe").isFile && root.resolve("app/native/riff_audio.dll").isFile) { "The app image is incomplete" }
         val stagedDir = wixStaged.get().asFile
         stagedDir.deleteRecursively()
@@ -540,6 +545,14 @@ tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDi
                 val entries = z.entries()
                 while (entries.hasMoreElements()) {
                     val name = entries.nextElement().name
+                    // Start-up audit (11 December 2026): sqlite-jdbc copied its DLL out of the jar into the temp folder and
+                    // compared the two byte for byte on every launch, before the library could open. The app's own copy is
+                    // taken from the same jar here, and Riff.cfg points sqlite-jdbc at it (org.sqlite.lib.path).
+                    if (name == "org/sqlite/native/Windows/x86_64/sqlitejdbc.dll") {
+                        z.getInputStream(z.getEntry(name)).use { input ->
+                            nativeDir.resolve("sqlitejdbc.dll").outputStream().use { input.copyTo(it) }
+                        }
+                    }
                     if (name == "com/sun/jna/win32-x86-64/jnidispatch.dll") {
                         z.getInputStream(z.getEntry(name)).use { input ->
                             nativeDir.resolve("jnidispatch.dll").outputStream().use { input.copyTo(it) }
@@ -585,6 +598,7 @@ tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDi
         appJars.forEach(::filterJar)
         check(verifiedOnnxWin) { "Expected win-x64 onnxruntime.dll missing from packaged JARs" }
         check(verifiedSqliteWin) { "Expected Windows/x86_64 sqlitejdbc.dll missing from packaged JARs" }
+        check(nativeDir.resolve("sqlitejdbc.dll").isFile) { "Expected sqlitejdbc.dll was not pre-extracted into app/native" }
         check(extractedJna && nativeDir.resolve("jnidispatch.dll").isFile) { "Expected jnidispatch.dll was not pre-extracted into app/native (BOOT-09)" }
         check(verifiedIcuTranslit) { "Expected ICU4J translit data missing after icudata stripping (SIZE-03)" }
         // Guard against ever stripping JNA's com/sun/jna/win32/*.class package needed by Native.initIDs().
@@ -615,6 +629,21 @@ tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDi
                 || it.startsWith("java-options=-XX:+ExitOnOutOfMemoryError") }
             .joinToString("\n") + "\njava-options=-XX:+ExitOnOutOfMemoryError\n"
         appDir.resolve("RiffAudioWorker.cfg").writeText(workerContent.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.AudioWorkerMain"))
+        // Start-up audit (11 December 2026), the UI launcher only (the soaked worker's launcher is left as it was):
+        // - an application class-data archive beside the jars, written by the first whole session as it exits and mapped by
+        //   later launches; main() removes one made for other jars or by an early exit (PackagedClassArchive.kt);
+        // - sqlite-jdbc loads the DLL extracted above instead of extracting and comparing its own copy on every launch.
+        // A smoke run of this image may leave an archive behind; it is made for this folder's jars, never shipped
+        // (packageRiffMsi removes it), and the installed app writes its own.
+        appDir.resolve("riff-app.jsa").let { if (it.exists()) { it.setWritable(true); it.delete() } }
+        appDir.resolve("riff-app.jsa.key").delete()
+        cfg.writeText(content + listOf(
+            "-XX:+AutoCreateSharedArchive",
+            "-XX:SharedArchiveFile=$" + "APPDIR/riff-app.jsa",
+            "-Driff.cds.archive=$" + "APPDIR/riff-app.jsa",
+            "-Dorg.sqlite.lib.path=$" + "APPDIR/native",
+            "-Dorg.sqlite.lib.name=sqlitejdbc.dll",
+        ).joinToString("") { "java-options=$it\n" })
         // G5a = (i) (owner, 7 December 2026), NEW-01: the release image must not carry YAMNet (4.75 MiB, no caller).
         appJars.forEach { jar ->
             ZipFile(jar).use { z -> check(z.getEntry("models/yamnet-int8.onnx") == null) { "YAMNet must not be bundled in the release image (G5a)" } }

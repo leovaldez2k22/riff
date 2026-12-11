@@ -126,7 +126,9 @@ internal class DesktopHost(
         runCatching { data.playlists.playlistsContaining(scopes, track.id) }.getOrDefault(emptySet())
     }
 
-    fun dispatch(command: DesktopCommand): HostSnapshot = context.dispatch(command).asPresented()
+    /** A command sent by the off-screen warm-up's pages is dropped ([ScreenWarmupGate]): it must never change the app. */
+    fun dispatch(command: DesktopCommand): HostSnapshot =
+        if (ScreenWarmupGate.active) snapshot else context.dispatch(command).asPresented()
     fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> = context.awaitIdle().thenApply(HostSnapshot::asPresented)
     /** Tests whose audio lane is held: the actor has run what was queued, worker calls may still be out. */
     internal fun awaitActor(): java.util.concurrent.CompletableFuture<HostSnapshot> = context.awaitActor().thenApply(HostSnapshot::asPresented)

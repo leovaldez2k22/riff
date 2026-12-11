@@ -518,6 +518,7 @@ internal class HostContext(
             val saved=repository?.load()
             saved?.let { restore(it) }
             loadSettings()
+            StartupTrace.mark("actor-settings")
             // BOOT-08: opening the library's SQLite file, migrating its schema and rebuilding the trigram FTS index are the
             // slowest start-up steps and do not need the actor thread. They run on Dispatchers.IO while the worker's
             // handshake and audio settings round-trip below; the actor joins the controller before any library-dependent
@@ -539,6 +540,7 @@ internal class HostContext(
             else null
             sing.syncPolicy()
             audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
+            StartupTrace.mark("audio-handshake")
             audio(AudioCommand.SetBlend(audioBridge.nextId(),snapshot.blendMode,snapshot.blendLengthMs,snapshot.crossfadeEnabled))
             audio(AudioCommand.SetSkipAllSilence(audioBridge.nextId(),snapshot.skipAllSilence))
             audio(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),snapshot.skipEndSilence))
@@ -549,6 +551,7 @@ internal class HostContext(
             sendDsp()
             if(enableDataLayer){
                 library=try{checkNotNull(libraryFuture).join()}catch(error:java.util.concurrent.CompletionException){throw error.cause?:error}
+                StartupTrace.mark("library")
                 // The shell is usable now: the library exists, so collection pages and artwork resolve. The remaining
                 // wiring (downloads, lyrics, legacy imports, the first refresh) continues in this same actor task, so a
                 // command can never observe a half-built data layer.
@@ -720,7 +723,16 @@ internal class HostContext(
                 }
             }
             if(enableDataLayer){
-                wifiSync.startIfEnabled()
+                // Start-up profile (11 December 2026): registering the Wi-Fi sync service with Windows' mDNS held this
+                // actor for 0.6 s and more at launch, and every command queued behind it (Home's load among them). It runs
+                // on the Wi-Fi sync thread instead, as every other Wi-Fi sync action does. A host closed meanwhile (close()
+                // clears `running` before it closes Wi-Fi sync) is closed again here, so no listener outlives it.
+                wifiSyncIo.execute {
+                    if (snapshot.running) {
+                        runCatching { wifiSync.startIfEnabled() }
+                        if (!snapshot.running) runCatching { wifiSync.close() }
+                    }
+                }
                 scope.launch(Dispatchers.IO){
                     var tick=0
                     while(snapshot.running){
