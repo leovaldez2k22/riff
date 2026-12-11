@@ -188,7 +188,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 if (!immediate) delay(450)
                 local = library?.search(query).orEmpty()
                 enqueue { if (current()) mutableState.value = snapshot.copy(searchResults = local) }
-                val response = if (searchProvider == null) publicCatalogProvider.value.searchResults(query) else null
+                val response = if (searchProvider == null) publicCatalogProvider.value.searchResults(query, knownSearchSongs(), snapshot.searchSuggestionsEnabled) else null
                 val remote = response?.tracks ?: checkNotNull(searchProvider).invoke(query)
                 if (!current()) return@launch
                 val results = library?.saveProvider(remote) { current() } ?: remote
@@ -423,3 +423,22 @@ internal const val COLLECTION_PAGE_LIMIT = 64
 /** Android CollectionTruncation's two labels, word for word. */
 internal const val COLLECTION_LIMIT_NOTICE = "Showing the first 2,000 songs. This collection has more than Riff can load."
 internal const val COLLECTION_REPEATED_NOTICE = "YouTube Music stopped sending new songs. This list may be incomplete."
+
+/**
+ * Owner, 11 December 2026: the songs this PC knows, ranked first among a search's title matches (SearchTitleRescue.kt):
+ * played here, liked on the account, downloaded. Read on the device only; nothing of it is sent anywhere.
+ */
+internal fun HostContext.knownSearchSongs(): Set<String> {
+    val ids = HashSet<String>()
+    fun add(id: String?) { id?.removePrefix("youtube:")?.takeIf { it.matches(PLAYABLE_ID) }?.let(ids::add) }
+    snapshot.downloads.forEach { add(it.job.trackId) }
+    snapshot.accountLikes.forEach { (id, liked) -> if (liked) add(id) }
+    (snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items?.forEach { add(it.videoId) }
+    library?.store?.let { store ->
+        try {
+            val history = com.musicglass.data.HistoryRepository(store)
+            history.recentOccurrences(history.scopes(), limit = 2000).forEach { add(it.track.id) }
+        } catch (_: Exception) {}
+    }
+    return ids
+}

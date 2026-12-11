@@ -255,16 +255,21 @@ internal class DesktopProvider(
         parseSearchSuggestions(json.parseToJsonElement(bytes.toString(Charsets.UTF_8)),query)
     }}
     suspend fun search(query: String): List<SongItem> = searchResults(query).tracks
-    suspend fun searchResults(query: String): DesktopSearchResult = withinProviderDeadline(45_000) { kotlinx.coroutines.coroutineScope {
+    /** One filtered YouTube Music search's first page; null when it failed. */
+    private suspend fun filteredSearch(query:String,params:String):List<ProviderHomeCard>?=try{
+        val filtered=tube.search(YouTubeClient.WEB_REMIX,query,params=params,setLogin=false)
+        if(filtered.status.value==200)parseDesktopCatalogPage(json.parseToJsonElement(filtered.bodyAsText())).cards else null
+    }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}
+
+    /**
+     * [known]: video ids this PC knows (played, liked, downloaded), ranked first among title matches; [suggestionsOn]:
+     * whether the search box may ask YouTube Music's suggestions (SearchTitleRescue.kt asks them only then).
+     */
+    suspend fun searchResults(query: String, known: Set<String> = emptySet(), suggestionsOn: Boolean = true): DesktopSearchResult = withinProviderDeadline(45_000) { kotlinx.coroutines.coroutineScope {
         require(query.length in 1..200)
         // Owner, 21 November 2026 (search was slow): the Songs-filtered search starts alongside the main one instead of
         // after it, and is dropped when the main one already has a strong song match.
-        val filteredSongs = async {
-            try {
-                val filtered=tube.search(YouTubeClient.WEB_REMIX,query,params="EgWKAQIIAWoMEA4QChADEAQQCRAF",setLogin=false)
-                if(filtered.status.value==200)parseDesktopCatalogPage(json.parseToJsonElement(filtered.bodyAsText())).cards else emptyList()
-            }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){emptyList()}
-        }
+        val filteredSongs = async { filteredSearch(query,SONGS_FILTER).orEmpty() }
         // Android also falls back to mixed search when the provider retires a static Songs filter.
         val response = tube.search(YouTubeClient.WEB_REMIX, query, setLogin = false)
         if (response.status.value != 200) throw ProviderHttpException(response.status.value, "Provider search")
@@ -273,7 +278,13 @@ internal class DesktopProvider(
         val music = try { parseDesktopSearchResult(root) }
             catch (_: ProviderUnavailableException) { DesktopSearchResult(emptyList()) }
         val songs=if(hasStrongSongMatch(music.cards,query)){filteredSongs.cancel();emptyList()} else filteredSongs.await()
-        val best=searchWithBestSong(music.cards,songs,query)
+        // Owner, 11 December 2026: a title alone can miss the song meant; see SearchTitleRescue.kt. A failed request
+        // leaves the answer as it was.
+        val best=try{
+            rescueTitleSearch(query,searchWithBestSong(music.cards,songs,query),known,
+                suggest=if(suggestionsOn&&query.length<=100){words->try{suggestions(words).queries}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}}else null,
+                songs={words->filteredSearch(words,SONGS_FILTER)},videos={words->filteredSearch(words,VIDEOS_FILTER)})
+        }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){searchWithBestSong(music.cards,songs,query)}
         val merged=music.copy(cards=best,topResult=music.topResult?.takeIf{best.firstOrNull()?.key()==it.key()})
         if (merged.tracks.isNotEmpty()) merged else merged.copy(cards=(merged.cards+searchPage(query).cards).distinctBy{it.key()})
     } }
@@ -775,3 +786,7 @@ internal const val LOOKUP_UNDATED_REUSE_MS=5*60_000L
  * passes on silently, so a lookup that hung offline left the song loading for good.
  */
 internal class StreamLookupTimeoutException(ms:Long):java.io.IOException("Stream lookup took longer than $ms ms")
+
+/** YouTube Music's Songs and Videos search filters (the `params` its own chips send). */
+private const val SONGS_FILTER = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
+private const val VIDEOS_FILTER = "EgWKAQIQAWoMEA4QChADEAQQCRAF"
