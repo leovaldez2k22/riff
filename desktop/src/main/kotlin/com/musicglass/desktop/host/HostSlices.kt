@@ -28,3 +28,18 @@ internal data class WorkspaceFrame(
 
 internal fun workspaceFrame(s: HostSnapshot) = WorkspaceFrame(s.windowMode, s.navigationEntry, s.currentRoute, s.playerOpen,
     s.navigationKeys, s.initialized, s.accountState is AccountState.SignedIn)
+
+/**
+ * State split step 2: one page's branch of the workspace, rerun only when one of [fields] changes (compared with `equals`,
+ * which checks identity first, so unchanged lists cost nothing). With [fields] null the page follows every change, as before,
+ * for the few pages that hand the whole state to a helper.
+ */
+@Composable
+internal fun HostSlice(state: State<HostSnapshot>, fields: ((HostSnapshot) -> List<Any?>)?, content: @Composable (HostSnapshot) -> Unit) {
+    val sliced = remember(state) {
+        derivedStateOf(object : androidx.compose.runtime.SnapshotMutationPolicy<HostSnapshot> {
+            override fun equivalent(a: HostSnapshot, b: HostSnapshot) = a === b || (fields != null && fields(a) == fields(b))
+        }) { state.value }
+    }
+    content(sliced.value)
+}

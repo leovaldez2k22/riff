@@ -73,7 +73,10 @@ class StateFanOutMeasurement {
             try {
                 var frame = 0L
                 fun render() { Snapshot.sendApplyNotifications(); scene.render(frame++ * 16_000_000L).close() }
+                // Past the kept sections' background build (4 s, then one every 1.5 s), so it is not counted as fan-out.
                 repeat(60) { render(); yield() }
+                val settleUntil = System.nanoTime() + 12_000_000_000L
+                while (System.nanoTime() < settleUntil) { render(); yield(); Thread.sleep(10) }
                 counter.on = true; counter.calls.clear()
                 repeat(5) { render(); yield() }
                 val idle = counter.calls.values.sum()
