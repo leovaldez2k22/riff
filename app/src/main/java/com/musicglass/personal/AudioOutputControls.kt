@@ -225,7 +225,8 @@ internal fun AudioOutputControls(onLyrics: (() -> Unit)?, onQueue: (() -> Unit)?
 }
 
 /** Compact output pill + volume slider for the full-screen video player's top bar, reusing the system audio/Cast controls. */
-@Composable internal fun FullScreenAudioControls(onNotice: (String) -> Unit, localPlaying: () -> Boolean, onInteraction: () -> Unit = {}) {
+@Composable internal fun FullScreenAudioControls(onNotice: (String) -> Unit, localPlaying: () -> Boolean, onInteraction: () -> Unit = {},
+    onPickerOpenChange: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val router = remember(context) { MediaRouter2.getInstance(context) }
@@ -238,6 +239,8 @@ internal fun AudioOutputControls(onLyrics: (() -> Unit)?, onQueue: (() -> Unit)?
     var castName by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     var outputBounds by remember { mutableStateOf<androidx.compose.ui.unit.IntRect?>(null) }
+    LaunchedEffect(picking) { onPickerOpenChange(picking) }
+    DisposableEffect(Unit) { onDispose { onPickerOpenChange(false) } }
     val link = wifiSyncLink; val laptop = link?.connected
     val phoneOutputs: () -> Unit = {
         if (Build.VERSION.SDK_INT >= 34) router.showSystemOutputSwitcher()
@@ -278,6 +281,6 @@ internal fun AudioOutputControls(onLyrics: (() -> Unit)?, onQueue: (() -> Unit)?
                 })
         }
     }
-    CastPicker(picking, outputBounds, castName, onPhoneOutputs = phoneOutputs, onDismiss = { picking = false },
+    CastPicker(picking, outputBounds, castName, onPhoneOutputs = phoneOutputs, onDismiss = { picking = false; onInteraction() },
         canCast = canCast, link = link, localPlaying = localPlaying, onNotice = onNotice)
 }

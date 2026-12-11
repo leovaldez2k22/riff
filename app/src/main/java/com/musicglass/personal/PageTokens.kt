@@ -124,6 +124,8 @@ internal object RiffLibrary {
     val cover = 58.dp
     val coverCorner = 9.dp
     val coverGap = 14.dp
+    /** Widescreen thumbnail width for video list rows (Artist → Videos → See all). */
+    val videoThumb = 96.dp
     /** The list sinks into the page under the head over this far. */
     val soft = 18.dp
     val ground = Color.Black.copy(alpha = .27f)

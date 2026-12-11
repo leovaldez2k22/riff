@@ -32,6 +32,8 @@ import kotlin.math.ceil
 internal class FrostedBackdrop(val layer:GraphicsLayer) {
     var origin by mutableStateOf(Offset.Zero)
     var readers by mutableIntStateOf(0)
+    /** Active video SurfaceViews underneath: never record a SurfaceView into an offscreen GraphicsLayer (breaks hole-punch). */
+    var surfaceViews by mutableIntStateOf(0)
     /** The app's window, whose frames the popups follow (phone checks 29 Oct, bug 11). */
     var view:android.view.View?=null
 }
@@ -40,7 +42,7 @@ internal val LocalFrostedIntensity = compositionLocalOf {1f}
 
 internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     onGloballyPositioned {backdrop.origin=it.positionOnScreen()}.drawWithContent {
-        if(backdrop.readers>0) {
+        if(backdrop.readers>0 && backdrop.surfaceViews==0) {
             backdrop.layer.record {this@drawWithContent.drawContent()}
             drawLayer(backdrop.layer)
         } else drawContent()
@@ -62,28 +64,29 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     // as it is. The listener is on the app's window whatever LocalView says: inside a dialog LocalView is the app's own
     // view, so the earlier "same window, nothing to follow" check left every dialog without it (found on the phone).
     // Only the popup's window draws again; with nothing changing beneath, nothing does.
+    val activeBackdrop = backdrop?.takeIf { it.surfaceViews == 0 }
     var appFrame by remember {mutableIntStateOf(0)}
-    DisposableEffect(backdrop) {
-        backdrop?.let {it.readers++}
-        val app=backdrop?.view
+    DisposableEffect(activeBackdrop) {
+        activeBackdrop?.let {it.readers++}
+        val app=activeBackdrop?.view
         val refresh=android.view.ViewTreeObserver.OnPreDrawListener {appFrame++; true}
         app?.viewTreeObserver?.addOnPreDrawListener(refresh)
         onDispose {
-            backdrop?.let {it.readers--}
+            activeBackdrop?.let {it.readers--}
             app?.viewTreeObserver?.takeIf {it.isAlive}?.removeOnPreDrawListener(refresh)
         }
     }
     // Phase 8.2: every pop-out is Kyant glass over the app beneath, lined up by screen positions (RiffKyantPopup.kt).
-    // Solid controls and a pop-out with nothing to read keep the opaque drawing below.
-    if(backdrop!=null && intensity>=0f && style.quality!=GlassQuality.Solid) {
-        val screen=remember(backdrop) {ScreenBackdrop(backdrop) {appFrame}}
+    // Solid controls and a pop-out with nothing to read (or over a live SurfaceView) keep the opaque drawing below.
+    if(activeBackdrop!=null && intensity>=0f && style.quality!=GlassQuality.Solid) {
+        val screen=remember(activeBackdrop) {ScreenBackdrop(activeBackdrop) {appFrame}}
         return kyantPopupGlass(screen,cornerRadius,intensity,style)
     }
     return onGloballyPositioned {origin=it.positionOnScreen()}.drawWithContent {
         appFrame // read so that the app's next frame draws this again
         if(intensity<0f) drawRect(Color(0xFF2A2B32)) else {
             // Android 11 cannot blur (RenderEffect is API 31): it draws the opaque tint, never the page unblurred.
-            if(backdrop!=null && android.os.Build.VERSION.SDK_INT>=31) {
+            if(activeBackdrop!=null && android.os.Build.VERSION.SDK_INT>=31) {
                 // The owner's frosted-glass blur, bent at the rim by the Menu lens.
                 val blur=RiffMenu.blur.value*density*intensity.coerceAtLeast(0f)
                 val reach=glassReach(blur)
@@ -91,8 +94,8 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
                 blurred.renderEffect=glassEffect(piece,spec,blur,reach,size.width,size.height,radius,density,1f)
                 val area=IntSize(ceil(size.width+2*reach).toInt(),ceil(size.height+2*reach).toInt())
                 val at=androidx.compose.ui.unit.Density(density,fontScale)
-                val offset=backdrop.origin-origin
-                blurred.record(at,androidx.compose.ui.unit.LayoutDirection.Ltr,area) {translate(offset.x+reach,offset.y+reach) {drawLayer(backdrop.layer)}}
+                val offset=activeBackdrop.origin-origin
+                blurred.record(at,androidx.compose.ui.unit.LayoutDirection.Ltr,area) {translate(offset.x+reach,offset.y+reach) {drawLayer(activeBackdrop.layer)}}
                 translate(-reach,-reach) {drawLayer(blurred)}
             } else drawRect(RiffMenu.tint.copy(alpha=.94f)) // Q18-046: nothing to blur, so the words beneath would show through.
             // A translucent tint keeps controls readable over bright covers, including at zero blur. Neutral grey, after

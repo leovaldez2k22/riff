@@ -14,14 +14,22 @@ import kotlinx.coroutines.flow.first
 
 @Composable internal fun NativeSongVideo(playback:PlaybackGateway,modifier:Modifier,fill:Boolean=false) {
     val context=LocalContext.current
+    val frosted=LocalFrostedBackdrop.current
     val surface=remember(context) {SurfaceView(context).apply {
         layoutParams=android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,android.view.ViewGroup.LayoutParams.MATCH_PARENT)
     }}
-    DisposableEffect(playback,surface) {onDispose {playback.detachVideo(surface)}}
+    DisposableEffect(frosted) {
+        frosted?.let {it.surfaceViews++}
+        onDispose {frosted?.let {it.surfaceViews--}}
+    }
+    DisposableEffect(playback,surface) {
+        playback.attachVideo(surface)
+        onDispose {playback.detachVideo(surface)}
+    }
     BoxWithConstraints(modifier.background(Color.Black).clipToBounds(),contentAlignment=Alignment.Center) {
         val ratio=playback.state.videoAspectRatio.coerceIn(.3f,4f)
         val width=if (fill) maxOf(maxWidth,maxHeight*ratio) else minOf(maxWidth,maxHeight*ratio)
-        AndroidView(factory={surface.also(playback::attachVideo)},modifier=Modifier.requiredSize(width,width/ratio),update={playback.attachVideo(it)})
+        AndroidView(factory={surface},modifier=Modifier.requiredSize(width,width/ratio))
     }
 }
 

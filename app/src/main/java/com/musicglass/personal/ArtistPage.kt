@@ -63,7 +63,9 @@ import kotlinx.coroutines.launch
         model.sheet = "mini"
         scope.launch { playRealTrack(provider, playback, track.copy(isMusic = false, artistId = track.artistId ?: id), onNotice, video = true) }
     }
-    fun all(section: ProviderHomeSection) { section.more?.let { uiHaptic(); model.openArtistShelf(it, artistShelfTitle(section.title, data.title)) } }
+    fun all(section: ProviderHomeSection, videos: Boolean = false) {
+        section.more?.let { uiHaptic(); model.openArtistShelf(it, artistShelfTitle(section.title, data.title), videos = videos) }
+    }
     /** The whole list behind "See all" where there is one: the five shown start at once and the rest follow. */
     fun play(shuffle: Boolean) {
         if (ours && !shuffle) { playback.toggle(); return }
@@ -130,7 +132,7 @@ import kotlinx.coroutines.launch
                 }
             } }
             if (sections.albums != null || sections.singles != null) item("records") { Records(id, sections, details, tone, playingId, playing, ::all, ::playRecord, ::open) }
-            if (sections.videos != null || sections.live != null) item("screen") { OnScreen(id, sections, ::all, ::watchVideo, ::open) }
+            if (sections.videos != null || sections.live != null) item("screen") { OnScreen(id, sections, { all(it, videos = true) }, ::watchVideo, ::open) }
             sections.others.forEachIndexed { i, shelf -> item("other:$i") { Box(Modifier.padding(top = RiffArtist.section)) {
                 HomeCardShelf(shelf.title, shelf.cards, RiffArtist.other, onMore = shelf.more?.takeUnless { it.browseId.startsWith("UC") }?.let { { all(shelf) } }, onOpen = ::open) } } }
             sections.similar?.let { shelf -> item("similar") { Column(Modifier.padding(top = RiffArtist.section)) {

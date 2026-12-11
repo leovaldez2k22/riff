@@ -48,11 +48,21 @@ private object ShelfMemory { var artist = ""; var posters: Boolean? = null; var 
 internal fun ArtistShelfScreen(model: ShellModel, bottom: Dp, route: Route.ArtistShelf, provider: YouTubeMusicProvider,
     playback: PlaybackGateway, onNotice: (String) -> Unit) {
     val more = remember(route) { ProviderMoreEndpoint(route.browseId, route.params) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val details = remember(route, provider.authRevision) { RecordDetails { provider.completeCollection(it) } }
     val now by remember(playback) { derivedStateOf { playback.state.mediaId.removePrefix("yt:") to playback.state.playing } }
     RecordWallPage(route, bottom, provider.authRevision, details, now.first, now.second, loadPage = { provider.artistShelfPage(more, it) }, onBack = model::back,
-        onOpen = { card -> openCatalogCard(model, card) { scope.launch { playRealTrack(provider, playback, it, onNotice) } } },
+        onOpen = { card ->
+            openCatalogCard(model, card) { track ->
+                val watchVideo = card.musicVideo && !track.isLive
+                if (watchVideo) {
+                    PlaybackModes.choose(context, station = false, watching = true)
+                    model.sheet = "mini"
+                }
+                scope.launch { playRealTrack(provider, playback, if (watchVideo) track.copy(isMusic = false) else track, onNotice, video = watchVideo) }
+            }
+        },
         onPlay = { card, at -> scope.launch { details.play(card, at, playback, onNotice) } }, onSignIn = { model.push(Route.Account) })
 }
 
