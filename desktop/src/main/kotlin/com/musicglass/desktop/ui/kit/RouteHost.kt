@@ -53,13 +53,14 @@ internal val LocalPageHidden = androidx.compose.runtime.compositionLocalOf { fal
             val pageEntry=remember(route){NavEntry(route,RouteArgs(),"kept-${route.name}")}
             val fade=remember(route){Animatable(1f)}
             LaunchedEffect(shown){if(shown&&!policy.reduced){fade.snapTo(0f);fade.animateTo(1f,GlassMotion.timed(GlassMotion.screenMs,policy))}}
-            CompositionLocalProvider(LocalPageHidden provides !shown,LocalPageTitleFocus provides if(shown)titleFocus else quietTitle,
-                LocalRevealedRows provides rememberRevealedRows(firstVisit=true)) {
+            CompositionLocalProvider(LocalPageHidden provides !shown,LocalPageTitleFocus provides if(shown)titleFocus else quietTitle) {
+                RevealedRowsScope {
                 Box(Modifier.fillMaxSize()
                     // Hidden: no semantics, and Tab or arrow keys never move focus into it.
                     .then(if(shown)Modifier else Modifier.clearAndSetSemantics{}.focusProperties{onEnter={cancelFocusChange()}}.focusGroup())
                     .drawWithContent{if(shown)drawContent()}
                     .graphicsLayer{alpha=fade.value}) {content(pageEntry)}
+                }
             }
         }
         // Every other page, with the phone's transitions; it is empty while a kept page shows, so going from a kept
@@ -104,3 +105,11 @@ private val BOTTOM_EDGE_FADE_STOPS: Array<Pair<Float, Color>> =
  * backdrop without offscreen-buffer churn.
  */
 internal fun Modifier.riffEdgeFade():Modifier=this
+
+/**
+ * Lag audit (11 December 2026): a kept page's first-visit row ramp, read in its own scope. Read in [RouteHost]'s content,
+ * its 24 frames recomposed every kept page's wrapper, not just the one being built.
+ */
+@Composable private fun RevealedRowsScope(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalRevealedRows provides rememberRevealedRows(firstVisit = true), content = content)
+}
