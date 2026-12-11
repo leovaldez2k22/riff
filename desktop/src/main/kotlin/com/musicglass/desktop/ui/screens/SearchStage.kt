@@ -2230,9 +2230,7 @@ internal fun SearchTopCard(
                                 saved = if (snapshot.currentTrack.id == track.id && snapshot.currentTrack.scope == track.scope) {
                                     snapshot.isCurrentTrackSaved
                                 } else null,
-                                downloaded = snapshot.downloads.any {
-                                    it.job.state == com.musicglass.data.DownloadState.Complete && it.song.id == track.id
-                                },
+                                downloaded = isSongDownloaded(snapshot, track),
                             ),
                         )
                         if (actions.isNotEmpty()) RiffMenuPopup(actions, expanded = true, onDismiss = { menuOpen = false })
@@ -2455,9 +2453,7 @@ private fun SearchResultSongRow(
                             saved = if (snapshot.currentTrack.id == song.id && snapshot.currentTrack.scope == song.scope) {
                                 snapshot.isCurrentTrackSaved
                             } else null,
-                            downloaded = snapshot.downloads.any {
-                                it.job.state == com.musicglass.data.DownloadState.Complete && it.song.id == song.id
-                            },
+                            downloaded = isSongDownloaded(snapshot, song),
                         ),
                     )
                     if (actions.isNotEmpty()) RiffMenuPopup(actions, expanded = true, onDismiss = { menu = false })
