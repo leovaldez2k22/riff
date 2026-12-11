@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.URI
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** The settle wait before a YouTube Music song is looked up; skipping through a queue makes no requests. */
@@ -44,6 +45,7 @@ internal class AnimatedArtworkRepository(
     private val downloadMedia: suspend (String, File) -> Boolean = { url, file ->
         animatedArtworkHttpClient.download(url, file)
     },
+    private val resolveHls: suspend (String) -> String? = { url -> singleFileHlsMedia(url, animatedArtworkHttpClient) },
 ) {
     private data class MemoryEntry(val cover: AnimatedCover?, val withAlbum: Boolean)
 
@@ -122,18 +124,23 @@ internal class AnimatedArtworkRepository(
 
     /** The local cached file when present, else the provider URL the native decoder should stream. */
     suspend fun playbackSource(cover: AnimatedCover): String = withContext(Dispatchers.IO) {
-        cache.mediaFor(cover.videoId)?.absolutePath ?: cover.primaryUrl
+        cache.mediaFor(cover.videoId)?.absolutePath
+            // The Windows decoder can't open an HLS playlist, so such a cover plays only from its downloaded file.
+            ?: if (cover.mimeType == ANIMATED_MIME_HLS && ensureMedia(cover)) cache.mediaFor(cover.videoId)?.absolutePath ?: cover.primaryUrl
+            else cover.primaryUrl
     }
 
     /** Downloads the cover once when the drive has headroom; a failure leaves the stream URL usable. */
     suspend fun ensureMedia(cover: AnimatedCover): Boolean = withContext(Dispatchers.IO) {
         if (cache.mediaFor(cover.videoId) != null) return@withContext true
-        // An HLS playlist is not the media; only a progressive MP4 can be replayed from disk.
-        if (cover.mimeType == ANIMATED_MIME_HLS) return@withContext false
         if (!cache.canStore()) return@withContext false
         val target = cache.mediaFile(cover)
-        val downloaded = downloadMedia(cover.primaryUrl, target) ||
-            (cover.fallbackUrl?.let { downloadMedia(it, target) } ?: false)
+        // Owner, 11 December 2026 (animated covers never showed): Apple's covers are HLS playlists over one fragmented
+        // MP4 file. That file is what is downloaded, since the Windows decoder plays it but not the playlist.
+        suspend fun fetch(url: String): Boolean =
+            if (cover.mimeType == ANIMATED_MIME_HLS) resolveHls(url)?.let { downloadMedia(it, target) } ?: false
+            else downloadMedia(url, target)
+        val downloaded = fetch(cover.primaryUrl) || (cover.fallbackUrl?.let { fetch(it) } ?: false)
         if (downloaded && target.isFile && target.length() > 0L) {
             cache.registerMedia(cover, target)
             true
@@ -290,3 +297,52 @@ internal object DesktopAnimatedArtwork {
         runCatching { root.deleteRecursively() }
     }
 }
+
+/**
+ * The one file an HLS cover's H.264 variant (up to [maxHeight]) is cut from, when its init segment and every segment
+ * are byte ranges of the same file; null for any other playlist. HEVC variants are skipped: Windows may lack its decoder.
+ */
+internal suspend fun singleFileHlsMedia(url: String, http: AnimatedArtworkHttp, maxHeight: Int = ANIMATED_HLS_MAX_HEIGHT): String? {
+    val master = URI(url)
+    val masterText = http.getText(url) ?: return null
+    val variant = pickH264Variant(master, masterText, maxHeight) ?: return null
+    if (!isAllowedAnimatedArtworkUri(variant)) return null
+    val mediaText = if (variant == master) masterText else http.getText(variant.toString()) ?: return null
+    return singleFileOf(variant, mediaText)?.toString()
+}
+
+internal fun pickH264Variant(base: URI, text: String, maxHeight: Int): URI? {
+    val lines = text.lines().map(String::trim)
+    if (lines.firstOrNull()?.startsWith("#EXTM3U") != true) return null
+    if (lines.any { it.startsWith("#EXTINF") }) return base
+    data class Variant(val uri: URI, val height: Int, val bandwidth: Long)
+    val variants = lines.mapIndexedNotNull { index, line ->
+        if (!line.startsWith("#EXT-X-STREAM-INF:")) return@mapIndexedNotNull null
+        val codecs = Regex("CODECS=\"([^\"]*)\"").find(line)?.groupValues?.get(1).orEmpty()
+        if (!codecs.startsWith("avc1")) return@mapIndexedNotNull null
+        val height = Regex("RESOLUTION=\\d+x(\\d+)").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapIndexedNotNull null
+        val bandwidth = Regex("(?<![-_A-Z])BANDWIDTH=(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull() ?: Long.MAX_VALUE
+        val target = lines.drop(index + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: return@mapIndexedNotNull null
+        runCatching { Variant(base.resolve(target), height, bandwidth) }.getOrNull()
+    }
+    val fitting = variants.filter { it.height <= maxHeight }
+    return (fitting.maxWithOrNull(compareBy<Variant>({ it.height }, { -it.bandwidth })) ?: variants.minByOrNull { it.height })?.uri
+}
+
+internal fun singleFileOf(base: URI, mediaText: String): URI? {
+    val lines = mediaText.lines().map(String::trim)
+    if (lines.firstOrNull()?.startsWith("#EXTM3U") != true) return null
+    val files = mutableSetOf<String>()
+    lines.firstOrNull { it.startsWith("#EXT-X-MAP:") }?.let { map ->
+        Regex("URI=\"([^\"]+)\"").find(map)?.groupValues?.get(1)?.let(files::add) ?: return null
+    }
+    var expectSegment = false
+    for (line in lines) when {
+        line.startsWith("#EXTINF") -> expectSegment = true
+        line.isNotEmpty() && !line.startsWith("#") && expectSegment -> { files += line; expectSegment = false }
+    }
+    if (files.size != 1 || lines.none { it.startsWith("#EXT-X-ENDLIST") }) return null
+    return runCatching { base.resolve(files.single()) }.getOrNull()
+}
+
+internal const val ANIMATED_HLS_MAX_HEIGHT = 1080
