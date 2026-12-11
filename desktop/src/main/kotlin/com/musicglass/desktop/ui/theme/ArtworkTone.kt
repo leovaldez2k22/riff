@@ -109,8 +109,9 @@ internal val LocalPageTint = androidx.compose.runtime.compositionLocalOf { RiffC
 @Composable internal fun rememberArtworkColour(track:SongItem):State<Color> {
     val repository=LocalArtworkRepository.current
     val initial=androidx.compose.runtime.remember(track.artworkKey,track.artworkUrl,track.dominantColor,repository) {
-        val key=track.artworkKey?:track.artworkUrl?.let{repository?.cachedKeyForUrl(it)?:repository?.knownKey(it)}
-        key?.let{repository?.metadata(it)?.dominant}?.let{Color(it or 0xFF000000.toInt())}?:track.dominantColor
+        // Lag audit (11 December 2026): memory only while composing; the cache files are read below, off the UI thread.
+        val key=track.artworkKey?:track.artworkUrl?.let{repository?.knownKey(it)}
+        key?.takeIf{it.matches(ARTWORK_KEY)}?.let{repository?.metadataInMemory(it)?.dominant}?.let{Color(it or 0xFF000000.toInt())}?:track.dominantColor
     }
     return produceState(initial,track.artworkKey,track.artworkUrl,track.dominantColor,repository) {
         value=initial
@@ -136,3 +137,5 @@ internal val LocalTopBarTone = androidx.compose.runtime.staticCompositionLocalOf
     androidx.compose.runtime.SideEffect { bar.color = tone }
     androidx.compose.runtime.DisposableEffect(bar) { onDispose { if (bar.color == latest) bar.color = null } }
 }
+
+private val ARTWORK_KEY=Regex("[0-9a-f]{64}")

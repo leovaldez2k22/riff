@@ -130,6 +130,8 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,CachedArtwork>?)=size>METADATA_CACHE_ENTRIES
     }
     private fun forgetMetadata(key:String){synchronized(metadataCache){metadataCache.remove(key)}}
+    /** What [metadata] already holds in memory for [key]; never touches the disk, so it may be read while composing. */
+    fun metadataInMemory(key:String):CachedArtwork?=synchronized(metadataCache){metadataCache[key]}
     fun metadata(key:String):CachedArtwork? {
         require(key.matches(Regex("[0-9a-f]{64}")))
         synchronized(metadataCache){metadataCache[key]}?.let{cached->
