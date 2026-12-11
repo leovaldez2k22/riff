@@ -143,7 +143,7 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
         val minute by remember(playback) { derivedStateOf { playback.positionMs / 60_000 } }
         val left = remember(state.queue, state.index, state.durationMs, minute) { queueTimeLeft(state.queue, state.index, state.durationMs, minute * 60_000) }
         val ends = remember(rows, playingAt, end, speed, state.repeat) { queueEndsAt(rows.drop(playingAt + 1).map { it.value }, end, speed, state.repeat != 0) }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().blockTouchesBelow()
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .navigationBarsPadding().padding(start = RiffQueuePage.barEdge, end = RiffQueuePage.barEdge, bottom = RiffQueuePage.barBottom),
             contentAlignment = Alignment.Center) {
             Row(Modifier.widthIn(max = RiffQueuePage.barWidest).fillMaxWidth()
