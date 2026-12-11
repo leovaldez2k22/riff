@@ -54,6 +54,7 @@ fun main(rawArgs: Array<String>) {
         println("RIFF_DESKTOP_IDENTITY ${version ?: "CONFIGURATION_ERROR"} UPDATES_DISABLED CONFIGURATION_ERROR")
         kotlin.system.exitProcess(if (version == null) 2 else 0)
     }
+    ScreenReaderBridge.configure()
     startGraphicsPrewarm()
     val dataArgument=args.indexOf("--data-dir")
     if(dataArgument>=0)System.setProperty("riff.data.dir",java.io.File(args.getOrElse(dataArgument+1){error("Missing data directory")}).canonicalPath)
