@@ -131,7 +131,9 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     }
                     val titleFocusClaim = remember(titleFocusGen) { PageTitleFocusClaim(titleFocusGen) }
                     CompositionLocalProvider(LocalPageTitleFocus provides titleFocusClaim) {
-                    RouteHost(hostSnapshot.navigationEntry) {shownEntry->
+                    // Lag audit (11 December 2026): each page reads the state RouteHost gives it (held while a kept page
+                    // is hidden), which shadows the workspace's own.
+                    RouteHost(hostSnapshot.navigationEntry,hostSnapshot) {shownEntry,hostSnapshot->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
                     val bannerShown=hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library)
                     // Redesign v2 (G2, §6): pages start at y = 0 under the transparent 32 dp strip, content from 140 (124 narrow) to edge 40.

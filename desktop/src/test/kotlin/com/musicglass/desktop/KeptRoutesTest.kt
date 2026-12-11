@@ -68,4 +68,14 @@ class KeptRoutesTest {
             assertEquals(PageGroundSpec.FixedTone(Color.Red), ground.spec, "the hidden Podcasts page must not keep its ground")
         } finally { scene.close() }
     }
+
+    /** Lag audit (11 December 2026): a hidden kept page takes new state only when its own content changes. */
+    @org.junit.Test fun aHiddenKeptPageFollowsOnlyItsOwnContent() {
+        val base = HostSnapshot()
+        val playing = base.copy(isPlaying = !base.isPlaying)
+        val podcasts = base.copy(podcastFeed = com.musicglass.data.PageState.Loading)
+        kotlin.test.assertEquals(keptPageContent(WorkspaceRoute.Home, base), keptPageContent(WorkspaceRoute.Home, playing))
+        kotlin.test.assertEquals(keptPageContent(WorkspaceRoute.Home, base), keptPageContent(WorkspaceRoute.Home, podcasts))
+        kotlin.test.assertNotEquals(keptPageContent(WorkspaceRoute.Podcasts, base), keptPageContent(WorkspaceRoute.Podcasts, podcasts))
+    }
 }
