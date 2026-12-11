@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +77,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -1990,7 +1993,7 @@ private fun SettingsLinkTile(
 
 /** Kyant 2.0.1 liquid slider inside a phone-style glass bento tile. */
 @Composable
-private fun SettingsSliderTile(
+internal fun SettingsSliderTile(
     title: String,
     icon: ImageVector,
     valueLabel: String,
@@ -2001,7 +2004,12 @@ private fun SettingsSliderTile(
 ) {
     val accent = LocalAccent.current
     var held by remember { mutableStateOf(false) }
-    var localFrac by remember(fraction) { mutableFloatStateOf(fraction.coerceIn(0f, 1f)) }
+    // Owner, 11 December 2026 (the boost slider trailed the cursor): one state for the whole life of the tile. Keyed
+    // on the saved value, it was replaced on every saved step while the drag kept writing to the first one, so the thumb
+    // moved only as fast as the setting was saved. The saved value now comes in only while the thumb is not held.
+    var localFrac by remember { mutableFloatStateOf(fraction.coerceIn(0f, 1f)) }
+    LaunchedEffect(fraction) { if (!held) localFrac = fraction.coerceIn(0f, 1f) }
+    val currentOnFractionChange by rememberUpdatedState(onFractionChange)
 
     SettingsGlassTile(modifier = modifier) {
         Row(
@@ -2031,7 +2039,7 @@ private fun SettingsSliderTile(
                         val step = if (dy < 0f) 0.05f else -0.05f
                         val next = (localFrac + step).coerceIn(0f, 1f)
                         localFrac = next
-                        onFractionChange(next)
+                        currentOnFractionChange(next)
                         event.changes.forEach { it.consume() }
                     }
                 }
@@ -2043,7 +2051,7 @@ private fun SettingsSliderTile(
                         fun updateAt(x: Float) {
                             val next = liquidFractionAt(x, size.width.toFloat(), RiffLiquidSlider.thumb.width.toPx())
                             localFrac = next
-                            onFractionChange(next)
+                            currentOnFractionChange(next)
                         }
                         updateAt(down.position.x)
                         try {
@@ -2058,7 +2066,7 @@ private fun SettingsSliderTile(
                         }
                     }
                 }
-                .semantics { contentDescription = title },
+                .semantics { contentDescription = title; progressBarRangeInfo = ProgressBarRangeInfo(localFrac, 0f..1f) },
             contentAlignment = Alignment.CenterStart,
         ) {
             LiquidSliderFace(
