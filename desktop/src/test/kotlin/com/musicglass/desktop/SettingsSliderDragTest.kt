@@ -27,12 +27,13 @@ class SettingsSliderDragTest {
                         // The saved value takes only the first step, as a slow save would during a drag.
                         SettingsSliderTile("Boost level", RiffIcons.Volume, "", saved.floatValue, emptyList(), { f ->
                             sent += f; if (sent.size == 1) saved.floatValue = f
-                        }, Modifier.fillMaxWidth())
+                        }, Modifier.fillMaxWidth(), labelAt = { "${boostPercentAt(it)}%" })
                     }
                 }
             }
         }
         fun walk(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
+        fun walkAll() = scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
         fun frames() = repeat(5) { Snapshot.sendApplyNotifications(); scene.render(it * 16_000_000L).close() }
         fun thumb(): Float = scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
             .firstNotNullOf { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) }.current
@@ -50,6 +51,8 @@ class SettingsSliderDragTest {
             }
             assertTrue(thumb() > 0.9f, "the held thumb is at the mouse: ${thumb()} (sent ${sent.lastOrNull()})")
             assertEquals(sent.last(), thumb(), 0.001f)
+            val texts = walkAll().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { t -> t.text } }
+            assertTrue("${boostPercentAt(sent.last())}%" in texts, "the percentage follows the thumb: $texts")
             scene.sendPointerEvent(PointerEventType.Release, Offset(right, y), buttons = PointerButtons())
             frames()
             saved.floatValue = 0.25f
