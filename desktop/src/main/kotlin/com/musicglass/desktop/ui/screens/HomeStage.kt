@@ -268,6 +268,10 @@ internal fun HomeStage(
     val showTopBand = activeMood == null && (speed.isNotEmpty() || topBandMixes.isNotEmpty())
 
     Box(modifier.fillMaxSize()) {
+        // Lag audit (11 December 2026): the shelves are as wide as this list; it is measured once here instead of by a
+        // subcomposition in every shelf.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalStageWidth provides maxWidth) {
         RiffLazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
@@ -427,6 +431,8 @@ internal fun HomeStage(
                 }
             }
         }
+        }
+        }
     }
 }
 
@@ -539,7 +545,7 @@ private fun HomeTopBand(
     owner: String,
     dispatch: HostCommandSink,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
         val sideBySide = maxWidth >= RiffRedesignShell.stackSideBySideBelow && speed.isNotEmpty() && mixes.isNotEmpty()
         if (sideBySide) {
             Row(
@@ -931,7 +937,7 @@ private fun HomePicksShelf(
                 }
             } else null,
         )
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
             val maxCols = shelfColumnCount(maxWidth, RiffRedesignHome.picksMinColumnWidth, RiffRedesignHome.picksColumnGap)
                 .coerceAtMost(RiffRedesignHome.picksMaxColumns)
             val visibleColumns = allColumns.take(maxCols)
@@ -1066,7 +1072,7 @@ private fun HomeCoversShelf(
                 }
             },
         )
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
             val count = shelfColumnCount(maxWidth, tileWidth, RiffRedesignHome.coverGap)
             Row(
                 Modifier.fillMaxWidth(),
@@ -1116,7 +1122,7 @@ private fun HomeForgottenShelf(
                 }
             } else null,
         )
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
             val count = shelfColumnCount(maxWidth, tileWidth, RiffRedesignHome.coverGap)
             Row(
                 Modifier.fillMaxWidth(),
@@ -1257,7 +1263,7 @@ private fun HomeVideoShelf(
                 }
             },
         )
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        ShelfWidthBox(Modifier.fillMaxWidth()) { maxWidth ->
             val count = shelfColumnCount(maxWidth, RiffRedesignHome.videoWidth, RiffRedesignHome.coverGap)
             Row(
                 Modifier.fillMaxWidth(),
@@ -1410,16 +1416,21 @@ internal fun homeTileCard(card: ProviderHomeCard): ProviderHomeCard =
  */
 internal fun Modifier.greyed(amount: () -> Float): Modifier {
     val paint = Paint()
+    // Lag audit (11 December 2026): the colour filter is made again only when the amount changes, not on every draw.
+    var filterFor = Float.NaN
     return drawWithContent {
         val grey = amount()
         if (grey <= RiffOpacity.transparent) {
             drawContent()
             return@drawWithContent
         }
-        val matrix = ColorMatrix().apply { setToSaturation(RiffOpacity.opaque - grey) }
-        val light = RiffOpacity.opaque - 0.2f * grey
-        for (line in 0..2) for (column in 0..2) matrix[line, column] *= light
-        paint.colorFilter = ColorFilter.colorMatrix(matrix)
+        if (grey != filterFor) {
+            val matrix = ColorMatrix().apply { setToSaturation(RiffOpacity.opaque - grey) }
+            val light = RiffOpacity.opaque - 0.2f * grey
+            for (line in 0..2) for (column in 0..2) matrix[line, column] *= light
+            paint.colorFilter = ColorFilter.colorMatrix(matrix)
+            filterFor = grey
+        }
         drawIntoCanvas { it.saveLayer(Rect(0f, 0f, size.width, size.height), paint); drawContent(); it.restore() }
     }
 }

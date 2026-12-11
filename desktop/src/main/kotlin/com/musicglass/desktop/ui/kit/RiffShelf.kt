@@ -156,3 +156,20 @@ private fun Modifier.railFade():Modifier=graphicsLayer{compositingStrategy=Compo
     drawRect(Brush.horizontalGradient(listOf(Color.Black,Color.Transparent),startX=size.width-width,endX=size.width),
         topLeft=Offset(size.width-width,0f),size=Size(width,size.height),blendMode=BlendMode.DstIn)
 }
+
+/**
+ * Lag audit (11 December 2026): the width of the list a page's shelves sit in, measured once by the page, so each shelf
+ * need not open a subcomposition (BoxWithConstraints) of its own to learn it. Unspecified outside such a page.
+ */
+internal val LocalStageWidth = androidx.compose.runtime.compositionLocalOf { androidx.compose.ui.unit.Dp.Unspecified }
+
+/** A shelf's box with the width it is laid out at: the page's measured width when known, else its own constraints. */
+@androidx.compose.runtime.Composable
+internal fun ShelfWidthBox(
+    modifier: androidx.compose.ui.Modifier,
+    content: @androidx.compose.runtime.Composable androidx.compose.foundation.layout.BoxScope.(maxWidth: androidx.compose.ui.unit.Dp) -> Unit,
+) {
+    val known = LocalStageWidth.current
+    if (known != androidx.compose.ui.unit.Dp.Unspecified) androidx.compose.foundation.layout.Box(modifier) { content(known) }
+    else androidx.compose.foundation.layout.BoxWithConstraints(modifier) { content(maxWidth) }
+}
