@@ -1140,6 +1140,30 @@ internal fun SettingsRedesignPage(
                                         modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
                                     )
                                 }
+                                // Owner, 11 December 2026 ("add options in the settings to turn on/off animated artwork"):
+                                // the switches stood under Downloads, beside Data saver; they belong with the look.
+                                SettingsBentoRow(compact = compactBento, gap = gap) {
+                                    SettingsToggleTile(
+                                        title = "Animated covers",
+                                        help = "Moving album art in the player and on album pages",
+                                        icon = RiffIcons.MotionPhotosOn,
+                                        checked = state.animatedCovers,
+                                        query = trimmedQuery,
+                                        onCheckedChange = { dispatch(DesktopCommand.SetAnimatedCovers(it)) },
+                                        modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
+                                    )
+                                    if (state.animatedCovers) {
+                                        SettingsToggleTile(
+                                            title = "Animated covers on Wi-Fi only",
+                                            help = "Skip animated covers on metered connections",
+                                            icon = RiffIcons.Wifi,
+                                            checked = state.animatedCoversWifiOnly,
+                                            query = trimmedQuery,
+                                            onCheckedChange = { dispatch(DesktopCommand.SetAnimatedCoversWifiOnly(it)) },
+                                            modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
+                                        )
+                                    }
+                                }
                             }
 
                             SettingsTile.Lyrics -> {
@@ -1243,7 +1267,7 @@ internal fun SettingsRedesignPage(
                                     )
                                 }
 
-                                // Data saver & Animated covers
+                                // Data saver (animated covers moved to Look, owner 11 December 2026)
                                 SettingsBentoRow(compact = compactBento, gap = gap) {
                                     SettingsToggleTile(
                                         title = "Data saver",
@@ -1254,26 +1278,6 @@ internal fun SettingsRedesignPage(
                                         onCheckedChange = { changePolicy(saver = it) },
                                         modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
                                     )
-                                    SettingsToggleTile(
-                                        title = "Animated covers",
-                                        help = "Looping sleeves from Apple Music and TIDAL",
-                                        icon = RiffIcons.MotionPhotosOn,
-                                        checked = state.animatedCovers,
-                                        query = trimmedQuery,
-                                        onCheckedChange = { dispatch(DesktopCommand.SetAnimatedCovers(it)) },
-                                        modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
-                                    )
-                                    if (state.animatedCovers) {
-                                        SettingsToggleTile(
-                                            title = "Animated covers on Wi-Fi only",
-                                            help = "Skip animated covers on metered connections",
-                                            icon = RiffIcons.Wifi,
-                                            checked = state.animatedCoversWifiOnly,
-                                            query = trimmedQuery,
-                                            onCheckedChange = { dispatch(DesktopCommand.SetAnimatedCoversWifiOnly(it)) },
-                                            modifier = if (compactBento) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight(),
-                                        )
-                                    }
                                 }
 
                                 // Storage & cache + Downloads + Backup
