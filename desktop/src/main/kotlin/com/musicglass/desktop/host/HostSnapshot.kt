@@ -207,6 +207,8 @@ internal sealed interface DesktopCommand {
     data class DownloadTrack(val track:SongItem): Library
     data class PauseDownload(val scope:String,val id:String,val paused:Boolean): Library
     data class RemoveDownload(val scope:String,val id:String): Library
+    /** Owner, 11 December 2026: Downloads' "Remove all downloads", after its confirmation. */
+    data object RemoveAllDownloads: Library
     data object UndoDownloadRemoval: Library
     data object LoadLyrics: Lyrics
     data class SetLyricsTranslation(val enabled:Boolean):Lyrics

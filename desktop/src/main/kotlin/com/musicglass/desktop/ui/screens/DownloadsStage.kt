@@ -181,6 +181,7 @@ internal fun DownloadsStage(
     var menuItem by remember(rows, effectiveExtra.initialMenuRowIndex) { mutableStateOf<DesktopDownloadItem?>(null) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
     var headerMoreOpen by remember { mutableStateOf(false) }
+    var confirmRemoveAll by remember { mutableStateOf(false) }
     var headerMoreAnchor by remember { mutableStateOf<Rect?>(null) }
 
     val base = remember(rows, pending) {
@@ -572,8 +573,20 @@ internal fun DownloadsStage(
                     )
                 }
                 add(MenuAction("open-folder", "Show folder in Explorer", RiffIcons.Folder) { openFolderInExplorer(folder) })
+                if (base.isNotEmpty()) add(MenuAction("remove-all", "Remove all downloads", RiffIcons.Trash) { confirmRemoveAll = true })
             }
             RiffMenuPopup(actions, buttonAnchor = headerMoreAnchor, expanded = true, onDismiss = { headerMoreOpen = false })
+        }
+        if (confirmRemoveAll) {
+            val count = base.size
+            RiffGlassDialog(
+                "Remove all downloads?",
+                "$count ${if (count == 1) "song" else "songs"} will be deleted from this PC. They stay in your library and can be downloaded again.",
+                "Remove all",
+                style = DialogStyle.Destructive,
+                onConfirm = { confirmRemoveAll = false; dispatch(DesktopCommand.RemoveAllDownloads) },
+                onDismiss = { confirmRemoveAll = false },
+            )
         }
     }
 }

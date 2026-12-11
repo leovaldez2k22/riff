@@ -151,6 +151,11 @@ internal class LibraryCommands(private val host: HostContext) {
                 }
                 is DesktopCommand.PauseDownload -> if (command.paused) downloads?.pause(command.scope, command.id) else downloads?.resume(command.scope, command.id)
                 is DesktopCommand.RemoveDownload -> removeDownload(command.scope, command.id)
+                DesktopCommand.RemoveAllDownloads -> downloads?.let { manager ->
+                    mutableState.value = snapshot.copy(pendingDownloadRemoval = null, notificationMessage = "All downloads removed", undoMessage = null)
+                    ++downloadRemovalGeneration
+                    manager.repository.list().forEach { manager.remove(it.scope, it.trackId) }
+                }
                 DesktopCommand.UndoDownloadRemoval -> {
                     downloadRemovalGeneration++
                     mutableState.value = snapshot.copy(pendingDownloadRemoval = null, notificationMessage = "Download kept")
