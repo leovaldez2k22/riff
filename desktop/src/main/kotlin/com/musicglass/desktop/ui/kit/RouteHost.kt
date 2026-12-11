@@ -34,23 +34,51 @@ internal val KEPT_ROUTES = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, 
 /** True inside a kept page that is not on screen: endless animations hold still there. */
 internal val LocalPageHidden = androidx.compose.runtime.compositionLocalOf { false }
 
-@Composable internal fun RouteHost(entry:NavEntry,content:@Composable (NavEntry)->Unit) {
+/**
+ * Lag audit (11 December 2026): what a hidden kept page is drawn from. A hidden page holds the state it last had and takes
+ * a new one only when its own content changes (its feed, the library), so playback, other pages' feeds and every other
+ * change no longer recompose the pages that are not on screen; it takes the live state again when shown.
+ */
+internal fun keptPageContent(route:WorkspaceRoute,snapshot:HostSnapshot):Any? = when(route){
+    WorkspaceRoute.Home -> listOf(snapshot.homeFeed,snapshot.homeMood,snapshot.homeMoods,snapshot.speedDialPins,snapshot.accountState,snapshot.notInterestedEntries)
+    WorkspaceRoute.Podcasts -> listOf(snapshot.podcastFeed,snapshot.podcastGenre,snapshot.accountState)
+    WorkspaceRoute.Radio -> listOf(snapshot.radioFeed,snapshot.radioCategory,snapshot.accountState)
+    WorkspaceRoute.Library -> listOf(snapshot.accountLibrary,snapshot.accountState,snapshot.initialized)
+    else -> snapshot
+}
+
+/** [RouteHost] for pages that read no host state (galleries and tests). */
+private val NO_SNAPSHOT=HostSnapshot()
+@Composable internal fun RouteHost(entry:NavEntry,content:@Composable (NavEntry)->Unit)=RouteHost(entry,NO_SNAPSHOT){page,_->content(page)}
+
+@Composable internal fun RouteHost(entry:NavEntry,snapshot:HostSnapshot,content:@Composable (NavEntry,HostSnapshot)->Unit) {
     val policy=LocalMotionPolicy.current
     val shownKept=entry.route.takeIf{it in KEPT_ROUTES&&entry.args.copy(origin=null)==RouteArgs()}
     val kept=remember{mutableStateListOf<WorkspaceRoute>()}
     if(shownKept!=null&&shownKept !in kept)SideEffect{if(shownKept !in kept)kept+=shownKept}
+    // Lag audit (11 December 2026): the others are built a few seconds after start, one at a time, no longer after a
+    // wait of up to 45 s for the off-screen warm-up (which no longer draws them).
     LaunchedEffect(Unit){
         delay(KEEP_PREBUILD_DELAY_MS)
-        kotlinx.coroutines.withTimeoutOrNull(KEEP_PREBUILD_WAIT_MS){screenWarmupFinished.first{it}}
         for(route in KEPT_ROUTES){if(route !in kept){kept+=route;delay(KEEP_PREBUILD_GAP_MS)}}
     }
-    val built=if(shownKept!=null&&shownKept !in kept)kept+shownKept else kept.toList()
+    // A section clicked before it was built shows its empty ground for one frame and is built on the next, so the rail
+    // answers the click at once (lag audit, 11 December 2026). The first page of all (on launch) is built at once.
+    var pending by remember{mutableStateOf<WorkspaceRoute?>(null)}
+    val deferred=shownKept!=null&&shownKept !in kept&&kept.isNotEmpty()
+    if(deferred&&pending!=shownKept)SideEffect{pending=shownKept}
+    LaunchedEffect(pending){val waiting=pending?:return@LaunchedEffect;withFrameNanos{};if(waiting !in kept)kept+=waiting;pending=null}
+    val built=if(shownKept!=null&&shownKept !in kept&&!deferred)kept+shownKept else kept.toList()
     val titleFocus=LocalPageTitleFocus.current
     val quietTitle=remember{PageTitleFocusClaim(0)}
     Layout(content={
         for(route in built)key(route){
             val shown=route==shownKept
             val pageEntry=remember(route){NavEntry(route,RouteArgs(),"kept-${route.name}")}
+            val held=remember(route){arrayOfNulls<HostSnapshot>(1)}
+            val pageSnapshot=held[0].let{last->
+                if(shown||last==null||keptPageContent(route,last)!=keptPageContent(route,snapshot))snapshot.also{held[0]=it} else last
+            }
             val fade=remember(route){Animatable(1f)}
             LaunchedEffect(shown){if(shown&&!policy.reduced){fade.snapTo(0f);fade.animateTo(1f,GlassMotion.timed(GlassMotion.screenMs,policy))}}
             CompositionLocalProvider(LocalPageHidden provides !shown,LocalPageTitleFocus provides if(shown)titleFocus else quietTitle) {
@@ -59,7 +87,7 @@ internal val LocalPageHidden = androidx.compose.runtime.compositionLocalOf { fal
                     // Hidden: no semantics, and Tab or arrow keys never move focus into it.
                     .then(if(shown)Modifier else Modifier.clearAndSetSemantics{}.focusProperties{onEnter={cancelFocusChange()}}.focusGroup())
                     .drawWithContent{if(shown)drawContent()}
-                    .graphicsLayer{alpha=fade.value}) {content(pageEntry)}
+                    .graphicsLayer{alpha=fade.value}) {content(pageEntry,pageSnapshot)}
                 }
             }
         }
@@ -69,7 +97,7 @@ internal val LocalPageHidden = androidx.compose.runtime.compositionLocalOf { fal
             AnimatedContent(targetState=entry.takeIf{shownKept==null},contentKey={it?.scrollKey},transitionSpec={
                 // R4.5: the phone's page transitions: a root change fades, a deeper page slides in from the end, Back mirrors it.
                 RiffTransitions.page(pageDirection((targetState?:entry).move), policy)
-            },label="route") {page->if(page!=null)content(page) else Box(Modifier.fillMaxSize())}
+            },label="route") {page->if(page!=null)content(page,snapshot) else Box(Modifier.fillMaxSize())}
         }
     }) {measurables,constraints->
         val placeables=measurables.map{it.measure(constraints)}
