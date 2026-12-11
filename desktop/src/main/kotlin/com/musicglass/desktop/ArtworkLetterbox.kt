@@ -1,6 +1,7 @@
 package com.musicglass.desktop
 
 import java.awt.image.BufferedImage
+import java.awt.image.DataBufferInt
 
 /** Left, top, right (exclusive) and bottom (exclusive) of the picture inside its black bars. */
 internal data class PictureBounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -45,10 +46,43 @@ internal fun letterboxBounds(pixels: IntArray, width: Int, height: Int): Picture
 }
 
 internal fun BufferedImage.withoutLetterbox(): BufferedImage {
-    val pixels = getRGB(0, 0, width, height, null, 0, width)
-    val bounds = letterboxBounds(pixels, width, height) ?: return this
+    val bounds = letterboxBounds(opaquePixels(), width, height) ?: return this
     return getSubimage(bounds.left, bounds.top, bounds.width, bounds.height)
 }
+
+/** Opaque ARGB pixels of a cover with its black bars trimmed, as one row-major array. */
+internal class ArtworkPixels(val pixels: IntArray, val width: Int, val height: Int)
+
+internal fun BufferedImage.withoutLetterboxPixels(): ArtworkPixels {
+    val all = opaquePixels()
+    val bounds = letterboxBounds(all, width, height) ?: return ArtworkPixels(all, width, height)
+    val trimmed = IntArray(bounds.width * bounds.height)
+    for (y in 0 until bounds.height) System.arraycopy(all, (bounds.top + y) * width + bounds.left, trimmed, y * bounds.width, bounds.width)
+    return ArtworkPixels(trimmed, bounds.width, bounds.height)
+}
+
+/**
+ * Profile (11 December 2026): `getRGB` on a decoded JPEG (3-byte BGR) converts every pixel through the colour model and
+ * allocates for each one; letterbox checks and cover decodes spent about 31 % of the CPU after start-up there, and drove
+ * most of its garbage collections. The picture is instead copied once into an INT_RGB image (Java2D's native blit) and
+ * that image's own array is read. With [owned], an image that is already a whole INT_RGB raster which the caller made
+ * and will not use again is read in place instead of copied.
+ */
+internal fun BufferedImage.opaquePixels(owned: Boolean = false): IntArray {
+    val direct = type == BufferedImage.TYPE_INT_RGB && raster.parent == null &&
+        (raster.dataBuffer as? DataBufferInt)?.let { it.numBanks == 1 && it.offset == 0 && it.data.size == width * height } == true
+    val values = if (direct) (raster.dataBuffer as DataBufferInt).data.let { if (owned) it else it.copyOf() }
+    else {
+        val copy = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        val graphics = copy.createGraphics()
+        try { graphics.drawImage(this, 0, 0, null) } finally { graphics.dispose() }
+        (copy.raster.dataBuffer as DataBufferInt).data
+    }
+    for (i in values.indices) values[i] = values[i] or OPAQUE
+    return values
+}
+
+private const val OPAQUE = 0xff000000.toInt()
 
 private const val SQUARE_TOLERANCE = .05f
 private const val BAR_LEVEL = 24

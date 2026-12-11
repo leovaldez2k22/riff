@@ -99,7 +99,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             opaque.createGraphics().useGraphics{g->g.color=RiffSurfaceColors.audioFallback;g.fillRect(0,0,opaque.width,opaque.height);g.drawImage(image,0,0,null)}
             val sample=BufferedImage(128,128,BufferedImage.TYPE_INT_RGB)
             sample.createGraphics().useGraphics{g->g.drawImage(opaque,0,0,128,128,null)}
-            val pixels=sample.getRGB(0,0,128,128,null,0,128)
+            val pixels=sample.opaquePixels(owned=true)
             val result=CachedArtwork(digest,File(directory,"$digest.jpg").path,opaque.width,opaque.height,dominantArtworkRgb(pixels),deckMesh(meshColors(pixels,128,128)))
             val temporary=File(directory,"$digest.${java.util.UUID.randomUUID()}.tmp")
             /*
@@ -185,9 +185,8 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         val image=ImageIO.createImageInputStream(File(metadata.path)).use{stream->
             val readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())return@withContext null
             val reader=readers.next();try{reader.input=stream;require(reader.getWidth(0)==metadata.width&&reader.getHeight(0)==metadata.height){"Cached cover dimensions changed"};reader.read(0)}finally{reader.dispose()}
-        }.let{read->require(read.width==metadata.width&&read.height==metadata.height);read.withoutLetterbox()}
-        val pixels=image.getRGB(0,0,image.width,image.height,null,0,image.width).also{values->values.indices.forEach{values[it]=values[it] or 0xff000000.toInt()}}
-        val bitmap=opaqueArtworkBitmap(pixels,image.width,image.height);val bytes=image.width.toLong()*image.height*4
+        }.let{read->require(read.width==metadata.width&&read.height==metadata.height);read.withoutLetterboxPixels()}
+        val bitmap=opaqueArtworkBitmap(image.pixels,image.width,image.height);val bytes=image.width.toLong()*image.height*4
         synchronized(bitmaps){while(memoryBytes+bytes>ARTWORK_MEMORY_LIMIT_BYTES&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(key,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
         File(metadata.path).setLastModified(System.currentTimeMillis());bitmap
     }
@@ -231,7 +230,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         val image=BufferedImage(width,height,BufferedImage.TYPE_INT_RGB)
         image.createGraphics().useGraphics{g->g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(decoded,0,0,width,height,null)}
         val cacheKey="$key@$bucket"
-        val bitmap=opaqueArtworkBitmap(image.getRGB(0,0,width,height,null,0,width),width,height);val bytes=width.toLong()*height*4
+        val bitmap=opaqueArtworkBitmap(image.opaquePixels(owned=true),width,height);val bytes=width.toLong()*height*4
         synchronized(bitmaps){while(memoryBytes+bytes>ARTWORK_MEMORY_LIMIT_BYTES&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(cacheKey,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
         bitmap
     }
