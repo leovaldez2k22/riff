@@ -343,6 +343,7 @@ fun main(rawArgs: Array<String>) {
                     val listener = object : java.awt.event.WindowAdapter() {
                         override fun windowGainedFocus(event: java.awt.event.WindowEvent) {
                             host.checkMusicSessionOnReturn()
+                            host.refreshHomeOnReturn()
                         }
                     }
                     window.addWindowFocusListener(listener)
