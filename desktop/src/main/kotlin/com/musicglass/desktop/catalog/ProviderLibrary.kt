@@ -10,7 +10,12 @@ import kotlinx.coroutines.sync.withLock
 internal enum class AccountLibraryKind(val label:String,val browseId:String) {
     Playlists("Playlists","FEmusic_liked_playlists"),Favorites("Liked songs","VLLM"),Albums("Albums","FEmusic_liked_albums"),Artists("Artists","FEmusic_library_corpus_track_artists"),
     /** Owner, 11 December 2026: the account's saved library songs, as the phone's Songs list reads them; Liked songs (VLLM) also holds songs only given a thumbs up. */
-    Songs("Songs","FEmusic_liked_videos")
+    Songs("Songs","FEmusic_liked_videos"),
+    /**
+     * Owner, 11 December 2026 ("please dont find artists from the artist page for the all page"): the library's main
+     * page, as YouTube Music shows it (the phone's "All"): the collections and artists the account keeps, in its order.
+     */
+    Landing("Library","FEmusic_library_landing")
 }
 internal data class AccountLibraryView(val owner:String?=null,val pages:Map<AccountLibraryKind,PageState<ProviderHomeCard>> = emptyMap(),val refreshing:Boolean=false,val message:String?=null,val connected:Boolean=false)
 /** Android ProviderLibraryRepository read facade. The stable owner and content revision are part of this cache's identity. */
@@ -28,6 +33,7 @@ internal class ProviderLibrary(val token:AccountToken,val revision:Long,private 
             AccountLibraryKind.Playlists->card.kind==CatalogKind.Playlist&&card.browseId!=null
             AccountLibraryKind.Albums->card.kind==CatalogKind.Album&&card.browseId!=null
             AccountLibraryKind.Artists->card.kind==CatalogKind.Artist&&card.browseId!=null
+            AccountLibraryKind.Landing->card.browseId!=null&&card.kind in setOf(CatalogKind.Album,CatalogKind.Artist,CatalogKind.Playlist,CatalogKind.Podcast)
         }}
         return response.copy(cards=cards).also{cache[key]=it}
     }

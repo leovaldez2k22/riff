@@ -239,9 +239,8 @@ internal fun LibraryStage(
         }
     }
 
-    val allMixed = remember(fieldAlbums, fieldSongs, fieldArtists, fieldPlaylists, fieldPodcasts) {
-        interleaveLibraryField(fieldAlbums, emptyList(), fieldArtists, fieldPlaylists, emptyList())
-    }
+    // Owner, 11 December 2026: signed in, All is YouTube Music's library main page as it is, in its order; the
+    // Artists pill keeps the artists of the library's songs. Its Liked music card opens Liked songs.
 
     val likedAutoItem = remember(likedSongs.size) {
         if (likedSongs.isEmpty()) null
@@ -263,6 +262,13 @@ internal fun LibraryStage(
             kind = LibraryFieldKind.DownloadedAuto,
             tracks = (completedDownloads.ifEmpty { downloadRows }).map { it.song },
         )
+    }
+    val landingItems = remember(state.account, owner, likedAutoItem, state.pinnedKeys) {
+        libraryLandingItems(state.account, owner, likedAutoItem, state.pinnedKeys)
+    }
+    val allMixed = remember(fieldAlbums, fieldArtists, fieldPlaylists, landingItems, state.accountAvailable) {
+        if (state.accountAvailable && landingItems.isNotEmpty()) landingItems
+        else interleaveLibraryField(fieldAlbums, emptyList(), fieldArtists, fieldPlaylists, emptyList())
     }
 
     val currentItems = remember(
@@ -1545,3 +1551,28 @@ internal fun artistRows(catalog: DesktopCatalog) = catalog.artists.map { artist 
 
 internal fun allRows(catalog: DesktopCatalog): List<LibraryRow> =
     catalog.all.map { songRow(it, type = "Song") } + playlistRows(catalog) + albumRows(catalog) + artistRows(catalog)
+
+/** The account's library main page as field items, in its order; null-free and without repeats. */
+internal fun libraryLandingItems(
+    account: AccountLibraryView,
+    owner: String,
+    likedAuto: LibraryFieldItem?,
+    pinnedKeys: Set<String> = emptySet(),
+): List<LibraryFieldItem> {
+    val page = account.pages[AccountLibraryKind.Landing] as? com.musicglass.data.PageState.Ready ?: return emptyList()
+    return page.items.mapNotNull { card ->
+        val id = card.browseId ?: return@mapNotNull null
+        if (id == "VLLM" || id == "LM") return@mapNotNull likedAuto
+        val (prefix, kind) = when (card.kind) {
+            CatalogKind.Album -> "alb" to LibraryFieldKind.Album
+            CatalogKind.Artist -> "art" to LibraryFieldKind.Artist
+            CatalogKind.Playlist -> "pl" to LibraryFieldKind.Playlist
+            CatalogKind.Podcast -> "pod" to LibraryFieldKind.Podcast
+            else -> return@mapNotNull null
+        }
+        LibraryFieldItem(
+            key = "$prefix:$id", title = card.title, subtitle = card.subtitle, kind = kind, artwork = card.song(owner),
+            pinned = id in pinnedKeys || card.title in pinnedKeys, browseId = id, accountScope = owner,
+        )
+    }.distinctBy { it.key }
+}
