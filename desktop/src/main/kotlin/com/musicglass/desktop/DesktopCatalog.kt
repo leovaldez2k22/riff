@@ -1,6 +1,6 @@
 package com.musicglass.desktop
 
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 
 /** Genuine imported metadata and provider search results; no built-in catalog records. */
 /**
@@ -48,4 +48,9 @@ internal class CatalogPageCache(private val max:Int = MAX_RECORD_PAGES) {
     @Synchronized fun clear() { pages.clear() }
     @Synchronized fun size():Int = pages.size
 }
-internal val LocalDesktopCatalog = staticCompositionLocalOf { DesktopCatalog() }
+/**
+ * State split (11 December 2026): an ordinary (not static) local. The catalog changes many times a second while the
+ * library syncs; as a static local each change rebuilt the whole window (every kept page and the player bar, about 20
+ * times a second after start). Now only the pages that read it rerun.
+ */
+internal val LocalDesktopCatalog = compositionLocalOf { DesktopCatalog() }

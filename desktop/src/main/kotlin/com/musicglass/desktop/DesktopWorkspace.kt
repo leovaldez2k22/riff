@@ -61,7 +61,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
     val frame by rememberSlice(hostState, select = ::workspaceFrame)
     val libraryPages=remember(host,frame.initialized){host.libraryPages}
     val collectionPages=remember(host,frame.initialized){host.collectionPages}
-    val catalog=LocalDesktopCatalog.current
+    // State split (11 December 2026): the catalog is read only by the pages that show it. Read here, each of its updates
+    // (many a second while the library syncs) reran the frame of every kept page.
     val navigationStateHolder = rememberNavigationStateHolder(frame.navigationKeys)
     val signedIn=frame.signedIn
     LaunchedEffect(signedIn){if(signedIn)host.dispatch(DesktopCommand.LoadAccountLibrary)}
@@ -301,10 +302,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                     onRoomOpenChanged = { radioRoomOpen = it },
                                 )
                             }
-                            WorkspaceRoute.AlbumDetail -> HostSlice(pageState, null) { hostSnapshot -> val album=collectionScreenState(hostSnapshot,catalog,"album",shownEntry.args.albumId.orEmpty())
+                            WorkspaceRoute.AlbumDetail -> HostSlice(pageState, null) { hostSnapshot -> val catalog=LocalDesktopCatalog.current; val album=collectionScreenState(hostSnapshot,catalog,"album",shownEntry.args.albumId.orEmpty())
                                 AlbumDetailStage(album,host::dispatch,moreBy=remember(catalog,album.subtitle,album.id){moreByArtist(catalog,album.subtitle,album.id,album.title)}) }
-                            WorkspaceRoute.ArtistDetail -> HostSlice(pageState, null) { hostSnapshot -> ArtistDetailStage(collectionScreenState(hostSnapshot,catalog,"artist",shownEntry.args.artistId.orEmpty()),catalog.albums.filter{it.id in catalog.artists.firstOrNull{artist->artist.id==shownEntry.args.artistId}?.albums.orEmpty()},collectionPages,host::dispatch) }
-                            WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(catalog.playlists.firstOrNull{it.id==shownEntry.args.playlistId},host::dispatch)
+                            WorkspaceRoute.ArtistDetail -> HostSlice(pageState, null) { hostSnapshot -> val catalog=LocalDesktopCatalog.current; ArtistDetailStage(collectionScreenState(hostSnapshot,catalog,"artist",shownEntry.args.artistId.orEmpty()),catalog.albums.filter{it.id in catalog.artists.firstOrNull{artist->artist.id==shownEntry.args.artistId}?.albums.orEmpty()},collectionPages,host::dispatch) }
+                            WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(LocalDesktopCatalog.current.playlists.firstOrNull{it.id==shownEntry.args.playlistId},host::dispatch)
                             WorkspaceRoute.FocusedPlayer -> HostSlice(pageState, null) { hostSnapshot -> NowPlayingStage(nowPlayingState(hostSnapshot),playbackPosition,host::dispatch) }
                             WorkspaceRoute.ImportPlaylist -> HostSlice(pageState, {s->listOf(s.playlistImport)}) { hostSnapshot -> ImportStage(hostSnapshot.playlistImport,host::dispatch) }
                             WorkspaceRoute.Account -> HostSlice(pageState, {s->listOf(s.accountState,s.accountToken,s.musicSignIn,s.savedAccounts)}) { hostSnapshot -> AccountStage(hostSnapshot.accountState,hostSnapshot.musicSignIn,hostSnapshot.accountToken?:host.accounts.token.value,host::dispatch,savedAccounts=hostSnapshot.savedAccounts) }
