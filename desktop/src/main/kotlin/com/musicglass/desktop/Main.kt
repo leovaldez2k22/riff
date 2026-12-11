@@ -127,10 +127,14 @@ fun main(rawArgs: Array<String>) {
                         !(initialSettings?.reducedMotion ?: false),
                 )
             }
-            // Owner, 11 December 2026: on a cold launch the shell composes once the startup wave has played
-            // (DesktopStartupOverlay), beneath the finished logo; shellLaidOut is its first layout.
+            // Owner, 11 December 2026: on a cold launch the shell composes after the window's first frame, beneath the
+            // startup overlay, which plays its wave once the shell is ready (DesktopStartupOverlay); shellLaidOut is its
+            // first layout.
             var shellReady by remember { mutableStateOf(!showStartupOverlay) }
             var shellLaidOut by remember { mutableStateOf(false) }
+            // Owner, 11 December 2026: while the startup wave plays the workspace is drawn from the state it had when
+            // the wave began, so Home's feed or the account library arriving mid-wave cannot stall it.
+            var shellStill by remember { mutableStateOf<HostSnapshot?>(null) }
             // BOOT-07: the cold-start end marker is printed once, after the overlay has finished and the shell is laid out.
             var startupOverlayFinished by remember { mutableStateOf(!showStartupOverlay) }
             val shellReadyMarkerPrinted = remember { java.util.concurrent.atomic.AtomicBoolean() }
@@ -562,7 +566,7 @@ fun main(rawArgs: Array<String>) {
                         RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop) {
                         Column(Modifier.fillMaxSize()) {
                             // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
-                            DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
+                            DesktopWorkspace(host, shellStill ?: hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
                         }
                         }
                         }
@@ -634,7 +638,9 @@ fun main(rawArgs: Array<String>) {
                         // Home counts as ready once it shows a feed (the saved copy included) or has given up loading one.
                         shellSettled = hostSnapshot.currentRoute != WorkspaceRoute.Home ||
                             (hostSnapshot.homeFeed !is com.musicglass.data.PageState.Loading && hostSnapshot.homeFeed != com.musicglass.data.PageState.Empty),
+                        onWaveStart = { shellStill = hostSnapshot },
                         onFinished = {
+                            shellStill = null
                             shellReady = true
                             startupOverlayFinished = true
                             showStartupOverlay = false
