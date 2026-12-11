@@ -120,9 +120,9 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         // Owner, 23 November 2026: the history settings reach every scope, signed-in accounts included, as on the phone.
         // Account scopes kept the defaults (save on, 90 days) before; they now take the choice made in Settings.
         applyChosenPrivacy()
-        retainAll()
         historyJob=scope.launch{for((song,span,epoch) in heardChannel){heardWritten.incrementAndGet();if(chosenPrivacy(song.scope).saveHistory){if(store.get(song.scope,song.id)==null)store.upsert(song.record());history.record(span,epoch)}}}
-        scope.launch{while(isActive){delay(HISTORY_RETAIN_EVERY_MS);runCatching{retainAll()}.onFailure{progress("History retention: ${it.message?.take(100)}")}}}
+        // Lag audit (11 December 2026): the start's retention pass runs here with the daily ones, off the host's start.
+        scope.launch{while(isActive){runCatching{retainAll()}.onFailure{progress("History retention: ${it.message?.take(100)}")};delay(HISTORY_RETAIN_EVERY_MS)}}
     }
     /** The choice made in Settings (kept on the local scope), copied onto [scope] first if that scope differs. */
     private fun chosenPrivacy(scope:String):PrivacyPreferences{
@@ -130,7 +130,9 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         if(store.privacy(scope)!=chosen)store.setPrivacy(scope,chosen)
         return chosen
     }
-    private fun applyChosenPrivacy(){val chosen=store.privacy(Scopes.LOCAL);store.transaction(durable=true){history.scopes().forEach{if(privacy(it)!=chosen)setPrivacy(it,chosen)}}}
+    /** Lag audit (11 December 2026): a durable (synced) write only when some scope's choice actually differs. */
+    private fun applyChosenPrivacy(){val chosen=store.privacy(Scopes.LOCAL);val differing=history.scopes().filter{store.privacy(it)!=chosen}
+        if(differing.isNotEmpty())store.transaction(durable=true){differing.forEach{if(privacy(it)!=chosen)setPrivacy(it,chosen)}}}
     /** Applies retention to every scope; at start, then once a day while the app runs. */
     private fun retainAll()=history.scopes().forEach(history::retain)
     fun stopped(){flushListening();priorAnchor=null;priorSong=null}
