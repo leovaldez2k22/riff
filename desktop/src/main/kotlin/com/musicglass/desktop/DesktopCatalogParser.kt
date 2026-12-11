@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 import kotlinx.serialization.json.*
+import java.lang.ref.WeakReference
 // Parser rules ported from Android ProviderCatalog; primary endpoints retain exact provider IDs.
 internal enum class CatalogKind {Song,Album,Artist,Playlist,Podcast,Episode,Live}
 /** A playable YouTube identity: eleven URL-safe characters (Android's `PLAYABLE_ID`). */
@@ -38,11 +39,56 @@ internal fun catalogValue(node: JsonElement?, key: String): String? = when(node)
     is JsonArray -> node.firstNotNullOfOrNull { catalogValue(it,key) }
     else -> null
 }
-internal fun catalogRenderer(node: JsonElement?, key: String): JsonObject? = when(node) {
-    is JsonObject -> (node[key] as? JsonObject) ?: node.values.firstNotNullOfOrNull { catalogRenderer(it,key) }
-    is JsonArray -> node.firstNotNullOfOrNull { catalogRenderer(it,key) }
+/**
+ * The first object, depth first, that holds [key] with an object value; that value.
+ *
+ * Profile (11 December 2026): a page parse asks one response for 15-20 renderers, most of them absent, and each absent
+ * one walked the whole tree (up to 1.3 MB of JSON); after the window opened this was the largest cost after covers. The
+ * second question about the same large tree now builds an index of every key's first match in one walk, and later questions
+ * read it. The index gives exactly the search's answer: both visit objects in the same order and keep the first match.
+ */
+internal fun catalogRenderer(node: JsonElement?, key: String): JsonObject? {
+    if (node == null) return null
+    val slot = rendererSlot.get()
+    if (slot.node.get() === node) {
+        val index = slot.index.get()?.takeIf { it.root === node } ?: RendererIndex(node).also { slot.index = WeakReference(it) }
+        return index.first[key]
+    }
+    // Only a tree whose search was long is remembered, so the many small lookups on one row's fields between two
+    // questions about the whole response neither displace it nor build indexes of their own.
+    val visited = IntArray(1)
+    val found = countedSearch(node, key, visited)
+    if (visited[0] >= INDEX_AFTER_NODES) { slot.node = WeakReference(node); slot.index = WeakReference(null) }
+    return found
+}
+private const val INDEX_AFTER_NODES = 2_000
+private fun countedSearch(node: JsonElement, key: String, visited: IntArray): JsonObject? {
+    visited[0]++
+    return when(node) {
+        is JsonObject -> (node[key] as? JsonObject) ?: node.values.firstNotNullOfOrNull { countedSearch(it, key, visited) }
+        is JsonArray -> node.firstNotNullOfOrNull { countedSearch(it, key, visited) }
+        else -> null
+    }
+}
+internal fun catalogRendererSearch(node: JsonElement?, key: String): JsonObject? = when(node) {
+    is JsonObject -> (node[key] as? JsonObject) ?: node.values.firstNotNullOfOrNull { catalogRendererSearch(it,key) }
+    is JsonArray -> node.firstNotNullOfOrNull { catalogRendererSearch(it,key) }
     else -> null
 }
+private class RendererIndex(val root: JsonElement) {
+    val first = HashMap<String, JsonObject>()
+    init { visit(root) }
+    private fun visit(node: JsonElement) {
+        when (node) {
+            is JsonObject -> { for ((k, v) in node) if (v is JsonObject) first.putIfAbsent(k, v); for (v in node.values) visit(v) }
+            is JsonArray -> for (v in node) visit(v)
+            else -> {}
+        }
+    }
+}
+/** Per thread, weakly held: the last large tree asked about, and its index once a second question is asked of it. */
+private class RendererSlot { var node: WeakReference<JsonElement> = WeakReference(null); var index: WeakReference<RendererIndex> = WeakReference(null) }
+private val rendererSlot = ThreadLocal.withInitial { RendererSlot() }
 internal fun catalogContinuation(node: JsonElement): String? {
     val next = catalogRenderer(node,"nextRadioContinuationData") ?: catalogRenderer(node,"nextContinuationData") ?: catalogRenderer(node,"continuationCommand")
     return next?.get("continuation")?.textOrNull ?: next?.get("token")?.textOrNull
