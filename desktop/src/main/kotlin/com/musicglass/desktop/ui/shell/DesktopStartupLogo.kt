@@ -29,7 +29,12 @@ import kotlin.math.sin
 private const val DESKTOP_WAVE_ARRIVAL_MS = 740
 private const val DESKTOP_DISSOLVE_MS = 253
 private const val WAVE_ARRIVAL_REVEAL = 740f / 1150f
-private const val STARTUP_MAX_FRAME_STEP_NANOS = 25_000_000L
+/**
+ * The most one frame may move the wave or the fade, so a stalled frame never jumps it to the end. Owner, 12 December
+ * 2026: 100 ms, up from 25. The real-window trace (perf-profile-2026-12-11.md) had Home ready at 5.6 s while the ~1 s
+ * animation took 7.4 s, its frames ~180 ms apart on a busy machine; at 25 ms a frame the overlay lasted 41 frames at least.
+ */
+internal const val STARTUP_MAX_FRAME_STEP_NANOS = 100_000_000L
 private const val STARTUP_SMOOTH_GAP_NANOS = 25_000_000L
 private const val STARTUP_SMOOTH_FRAMES = 4
 private const val STARTUP_SETTLE_LIMIT_NANOS = 1_000_000_000L

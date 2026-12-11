@@ -32,8 +32,11 @@ class DesktopStartupAndArtworkTest {
         withContext(frames) { animateDesktopStartupPhase(740) { steps += it } }
 
         assertEquals(16f / 740f, steps.first(), 0.001f)
-        assertTrue(steps.zipWithNext().all { (a, b) -> b > a && b - a <= .035f })
-        assertTrue(steps.size >= 40)
+        // The 500 ms stall moves the wave by at most one frame's limit (100 ms, owner 12 December 2026), never to its end.
+        val limit = STARTUP_MAX_FRAME_STEP_NANOS / 1_000_000f / 740f
+        assertTrue(steps.zipWithNext().all { (a, b) -> b > a && b - a <= limit + .001f })
+        assertTrue(steps.zipWithNext().any { (a, b) -> b - a > .03f })
+        assertTrue(steps.size >= 35)
         assertEquals(1f, steps.last())
     }
 
