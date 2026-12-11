@@ -22,6 +22,12 @@ private const val COLD_WAIT_MS = 30_000L
 /** A cold start shows its first window in about 2 s on the tier R phone; nothing after 8 s is the Q18-074 stall. */
 private const val LAUNCH_RESEND_MS = 8_000L
 
+/**
+ * A shelf of Home's feed: there only once the fixture feed has loaded. Until 0.46.0 this was the "Speed dial" heading,
+ * which item 7 removed (e1657888), so every journey stopped at "The first start did not reach Home" (12 Dec).
+ */
+private val HOME_FEED = By.res("home_shelf")
+
 /** Songs in the invented playlist the account owns, over its three pages. */
 internal const val PLAYLIST_SONGS = 4
 
@@ -44,10 +50,10 @@ internal fun cleanSlate() {
         // From version code 34 a cleared install counts as an update (it was installed before), so the release's
         // "What's new" opens instead of the tips; its Not now is below the fold, so the sheet is closed with Back.
         if (device.hasObject(By.res("whats_new"))) { device.pressBack(); Thread.sleep(500); continue }
-        if (device.hasObject(By.text("Speed dial"))) break
+        if (device.hasObject(HOME_FEED)) break
         Thread.sleep(250)
     }
-    check(device.wait(Until.hasObject(By.text("Speed dial")), 30_000)) { "The first start did not reach Home" }
+    check(device.wait(Until.hasObject(HOME_FEED), 30_000)) { "The first start did not reach Home" }
     device.executeShellCommand("am force-stop $TARGET")
     // E2: -e riff.glass off measures the same journeys with Solid controls (no glass); the default leaves glass on.
     if (InstrumentationRegistry.getArguments().getString("riff.glass") == "off") {
@@ -108,7 +114,7 @@ internal fun MacrobenchmarkScope.failed(message: String): String = "$message (in
 /** Home with the invented shelves on it: the first usable shell. */
 internal fun MacrobenchmarkScope.home() {
     checkNotNull(device.wait(Until.findObject(By.res("navigation")), COLD_WAIT_MS)) { failed("\"navigation\" did not appear") }
-    checkNotNull(device.wait(Until.findObject(By.text("Speed dial")), WAIT_MS)) { "Home did not show the fixture feed" }
+    checkNotNull(device.wait(Until.findObject(HOME_FEED), WAIT_MS)) { "Home did not show the fixture feed" }
 }
 
 internal fun MacrobenchmarkScope.coldHome() {
