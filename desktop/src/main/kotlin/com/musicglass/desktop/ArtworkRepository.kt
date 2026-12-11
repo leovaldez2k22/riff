@@ -24,6 +24,11 @@ internal class ArtworkRepository(private val directory:File,private val incoming
      * waiting about 20 s. Downloads already free their slot while they wait; four slots let preparing overlap too.
      */
     private val dispatcher=Dispatchers.IO.limitedParallelism(4)
+    /**
+     * Lag audit (11 December 2026): decoding a cover already saved for a surface on screen has its own slots, so it no
+     * longer waits behind new covers being prepared (palette, mesh, save) after a page full of them arrived.
+     */
+    private val decodeDispatcher=Dispatchers.IO.limitedParallelism(3)
     private val stripes=Array(32){kotlinx.coroutines.sync.Mutex()}
     private val bitmaps=LinkedHashMap<String,Pair<ImageBitmap,Long>>(16,.75f,true)
     private var memoryBytes=0L
@@ -174,7 +179,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     fun cachedBitmap(key:String):ImageBitmap?=synchronized(bitmaps){bitmaps[key]?.first}
     /** The cover at full size; a cached file that will not decode is removed (audit W12), so it can be fetched again. */
     suspend fun bitmap(key:String):ImageBitmap?=checkedDecode(key){decodeBitmap(key)}
-    private suspend fun decodeBitmap(key:String):ImageBitmap?=withContext(dispatcher){
+    private suspend fun decodeBitmap(key:String):ImageBitmap?=withContext(decodeDispatcher){
         synchronized(bitmaps){bitmaps[key]?.let{return@withContext it.first}}
         val metadata=metadata(key)?:return@withContext null
         val image=ImageIO.createImageInputStream(File(metadata.path)).use{stream->
@@ -197,7 +202,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         return synchronized(bitmaps){artworkMemoryKeys(key,pixels).firstNotNullOfOrNull{bitmaps[it]?.first}}
     }
     suspend fun bitmap(key:String,pixels:Int):ImageBitmap?=checkedDecode(key){decodeBitmap(key,pixels)}
-    private suspend fun decodeBitmap(key:String,pixels:Int):ImageBitmap?=withContext(dispatcher){
+    private suspend fun decodeBitmap(key:String,pixels:Int):ImageBitmap?=withContext(decodeDispatcher){
         require(pixels in 64..2048)
         val cacheKeys=artworkMemoryKeys(key,pixels)
         synchronized(bitmaps){cacheKeys.firstNotNullOfOrNull{bitmaps[it]?.first}}?.let{return@withContext it}
