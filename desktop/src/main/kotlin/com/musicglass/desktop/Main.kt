@@ -81,11 +81,19 @@ fun main(rawArgs: Array<String>) {
         reportStartupInstanceFailure(error)
         return
     } ?: return
+    // Lag audit (11 December 2026): the host (its databases, the audio engine, the account runtime) is built on its own
+    // thread from here, while the UI toolkit starts, instead of on the UI thread inside the first composition. Only the
+    // primary instance builds one.
+    val hostLoad = java.util.concurrent.CompletableFuture.supplyAsync({
+        DesktopHost(replayPeaks = ReplayPeaks(), preloadedSettings = bootstrapLoad.join().settings).apply { useWindowsDefaultOutput() }
+    }, { task -> Thread(task, "RiffHostStart").apply { isDaemon = true; start() } })
     try {
         application {
             val bootstrap = remember { bootstrapLoad.join() }
             val preloadedSettingsLoad = bootstrap.settings
-            val host = remember { DesktopHost(replayPeaks=ReplayPeaks(), preloadedSettings=preloadedSettingsLoad).apply { useWindowsDefaultOutput() } }
+            val host = remember {
+                try { hostLoad.join() } catch (failed: java.util.concurrent.CompletionException) { throw failed.cause ?: failed }
+            }
             val launchPrompts = remember { DesktopLaunchPrompts(DesktopPaths.root) }
             var releaseCards by remember { mutableStateOf(emptyList<ReleaseNotes>()) }
             var showLinksTip by remember { mutableStateOf(false) }
