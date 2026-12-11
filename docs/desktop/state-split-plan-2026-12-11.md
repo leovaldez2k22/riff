@@ -28,4 +28,20 @@ The old `HostSnapshot` overloads stay for tests and galleries.
 
 ## Log
 
-(filled in as steps land)
+Measured with `StateFanOutMeasurement` (composables rerun per change of a field the open page does not show; the kept
+sections are built before measuring).
+
+| Step | Home | Library | Settings |
+|---|---|---|---|
+| Before (be519248) | 189 | 202 | 492 |
+| 1: frame reads slices (a9d72278) | 15 | 28 | 325 |
+| 2: each page reads its own fields | 6 | 6 | 6 |
+
+After step 2 the 6 left are the player-bar layer (`WorkspaceDockLayer`), which still reads the whole state. A change a
+page does show still reruns that page: the cache size reruns all of Settings (318), because Settings builds one
+`DesktopSettings` for the whole page. A hidden kept section takes a change to its own content, as designed: a new
+Podcasts feed rebuilds the hidden Podcasts page (1,005 with this test's 8 x 14 feed), a new radio category the Radio page
+(158).
+
+Album, artist, now-playing and video pages still follow every change (`HostSlice(..., null)`): they hand the whole state
+to a helper (`collectionScreenState`, `nowPlayingState`, `EpisodePlayerRedesign`), as before.
