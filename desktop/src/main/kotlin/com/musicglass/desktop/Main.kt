@@ -534,15 +534,14 @@ fun main(rawArgs: Array<String>) {
                     LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=hostSnapshot.frostedGlass,frost=hostSnapshot.frostIntensity),
                     LocalAccent provides liveAccent,
                     LocalTopBarTone provides topBarTone,
-                    LocalStartupPreview provides {
-                        startupPreviewLook = desktopStartupLook(
-                            hostSnapshot.iconStyle,
-                            hostSnapshot.accent,
-                            hostSnapshot.accentMode,
-                            hostSnapshot.customAccentColor,
-                        )
+                    // Lag audit (11 December 2026): one callback for the window's life, reading the state when it is
+                    // pressed. A new lambda for every state change replaced this static local each time, which
+                    // recomposed the whole window on every change, mid-wave included.
+                    LocalStartupPreview provides remember(host) { {
+                        val live = host.snapshot
+                        startupPreviewLook = desktopStartupLook(live.iconStyle, live.accent, live.accentMode, live.customAccentColor)
                         showStartupOverlay = true
-                    },
+                    } },
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
                     val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
