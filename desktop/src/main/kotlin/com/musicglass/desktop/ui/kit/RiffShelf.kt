@@ -3,6 +3,7 @@ package com.musicglass.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
@@ -85,6 +86,23 @@ import kotlinx.coroutines.launch
             val step=state.viewportSize.coerceAtLeast(1)
             val target=(state.value+(if(next)step else -step)).coerceIn(0,state.maxValue)
             if(reduced)state.scrollTo(target) else state.animateScrollTo(target)
+        }
+    }
+    Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        ShelfArrow(RiffIcons.ChevronLeft,"Previous page of $title",state.canScrollBackward){paged(false)}
+        ShelfArrow(RiffIcons.ChevronRight,"Next page of $title",state.canScrollForward){paged(true)}
+    }
+}
+
+/** [ScrollRowArrows] for a lazy row: pages by the row's visible width (lag audit, 11 December 2026). */
+@Composable internal fun ScrollRowArrows(state:androidx.compose.foundation.lazy.LazyListState,title:String) {
+    val scope=rememberCoroutineScope()
+    val reduced=LocalMotionPolicy.current.reduced
+    if(!(state.canScrollBackward||state.canScrollForward))return
+    fun paged(next:Boolean) {
+        scope.launch {
+            val step=state.layoutInfo.viewportSize.width.coerceAtLeast(1).toFloat()*(if(next)1f else -1f)
+            if(reduced)state.scrollBy(step) else state.animateScrollBy(step)
         }
     }
     Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
