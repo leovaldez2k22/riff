@@ -6,12 +6,12 @@ import org.junit.Test
 import kotlin.test.*
 
 class RadioContinuationTest {
-    /** Android RADIO_QUEUE_AUTO_LIMIT (80), on-demand RADIO_QUEUE_LIMIT (200), and six-per-round batch (Task 13.12 / D34). */
+    /** Android RADIO_QUEUE_AUTO_LIMIT (80), on-demand RADIO_QUEUE_LIMIT (200), and a round of up to 25 (owner, 11 December 2026). */
     @Test fun automaticAndOnDemandLimitsMatchAndroid() {
-        assertEquals(6, radioAutoAdditions(1)); assertEquals(6, radioAutoAdditions(74))
+        assertEquals(25, radioAutoAdditions(1)); assertEquals(6, radioAutoAdditions(74))
         assertEquals(3, radioAutoAdditions(77)); assertEquals(0, radioAutoAdditions(80)); assertEquals(0, radioAutoAdditions(5000))
         // Q18-096 on-demand extension goes past 80 up to 200.
-        assertEquals(6, radioAdditions(80, onDemand = true))
+        assertEquals(25, radioAdditions(80, onDemand = true))
         assertEquals(4, radioAdditions(196, onDemand = true))
         assertEquals(0, radioAdditions(200, onDemand = true))
         assertTrue(radioShouldExtend(onDemand = true, ready = false, playing = false, remaining = 50, size = 199, busy = false))
