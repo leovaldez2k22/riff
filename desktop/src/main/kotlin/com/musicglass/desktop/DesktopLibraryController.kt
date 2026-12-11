@@ -293,7 +293,9 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
                 downloads=cachedDownloads
             }else{
                 downloadQueryCount++
-                val nextDownloads=DownloadRepository(store).list().mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}}
+                // Owner, 11 December 2026 ("downloaded songs aren't deleting"): a removed download leaves every list at
+                // once. Its files go when Windows lets them (a song playing from one holds it open); the worker retries.
+                val nextDownloads=DownloadRepository(store).list().filter{it.state!=DownloadState.Removing}.mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}}
                 downloads=if(nextDownloads==cachedDownloads)cachedDownloads else nextDownloads.also{cachedDownloads=it}
                 cachedDownloadRevision=dlRevision
             }
