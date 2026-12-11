@@ -55,7 +55,10 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     })
     if(remote)add(MenuAction("account-playlist","Add to playlist (account)",RiffIcons.Add){context.dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(song),checkNotNull(token))))})
     context.onChoosePlaylist?.takeIf{!song.scope.startsWith("account_")||context.accountToken?.scope==song.scope}?.let {choose->add(MenuAction("playlist","Add to playlist",RiffIcons.Add,run=choose))}
-    if(canDownloadSong(song))
+    // Owner, 11 December 2026: a song already downloaded offers to remove its download instead.
+    if(context.downloaded)
+        add(MenuAction("remove-download","Remove download",RiffIcons.Trash){context.dispatch(DesktopCommand.RemoveDownload(com.musicglass.data.Scopes.GUEST,song.id))})
+    else if(canDownloadSong(song))
         add(MenuAction("download","Download song",RiffIcons.Download){context.dispatch(DesktopCommand.DownloadTrack(song))})
     if(context.downloaded&&!song.isEpisode&&!song.isLive&&song.scope in setOf("local","guest")){
         add(MenuAction("m4a","Export as M4A",RiffIcons.Download){context.dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))})
@@ -135,7 +138,7 @@ private data class SongMenuSlice(
             neverPlay=snapshot.neverPlayEntries,
             accountConnected=canLikeOnAccount(song,snapshot),
             accountLiked=snapshot.accountLikes[videoId]?:if((snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items.orEmpty().any{it.videoId==videoId})true else null,
-            downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},
+            downloaded=isSongDownloaded(snapshot,song),
             saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null,
             connectedPhones=snapshot.wifiSync.pairedPhones.filter{it.id in snapshot.wifiSync.connectedPhoneIds},
             speedDialKeys=snapshot.speedDialPins.mapTo(HashSet()){it.key()},
@@ -156,3 +159,8 @@ private data class SongMenuSlice(
         MenuAction("open","Open collection",RiffIcons.Open){host.dispatch(DesktopCommand.BrowseProvider(id,accountScope=owner.takeIf{it.startsWith("account_")}))}
     })+extraActions,content=content)
 }
+
+/** Whether [song] has a finished download (the download store keys every YouTube song by its id), not one being removed. */
+internal fun isSongDownloaded(snapshot:HostSnapshot,song:SongItem):Boolean=
+    snapshot.pendingDownloadRemoval!=(com.musicglass.data.Scopes.GUEST to song.id)&&
+        snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.job.trackId==song.id}

@@ -495,16 +495,19 @@ internal fun CollectionPage(
                     }.firstOrNull()
                 } else null
                 val showRemoveLocal = !isAlbum && effectiveModel.ownPlaylist && !isSpecialNonEditable && effectiveModel.playlistId != null
+                val songDownloaded = host?.snapshot?.let { isSongDownloaded(it, song) } == true
                 CollectionMenuDimmer(onDismiss = { songMenuTarget = null })
                 CollectionSongMenuPopup(
                     song = song,
                     rowRect = rowRect,
                     btnRect = btnRect,
                     showRemove = removeRemote != null || showRemoveLocal,
+                    downloaded = songDownloaded,
                     onDismiss = { songMenuTarget = null },
                     onDownload = {
                         songMenuTarget = null
-                        dispatch(DesktopCommand.DownloadTrack(song))
+                        if (songDownloaded) dispatch(DesktopCommand.RemoveDownload(com.musicglass.data.Scopes.GUEST, song.id))
+                        else dispatch(DesktopCommand.DownloadTrack(song))
                     },
                     onAddToPlaylist = {
                         songMenuTarget = null
@@ -1612,6 +1615,7 @@ private fun CollectionSongMenuPopup(
     rowRect: Rect,
     btnRect: Rect,
     showRemove: Boolean,
+    downloaded: Boolean = false,
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
     onAddToPlaylist: () -> Unit,
@@ -1662,7 +1666,7 @@ private fun CollectionSongMenuPopup(
                 .padding(vertical = RiffRedesignCollection.menuPadY)
                 .testTag("collection_song_menu"),
         ) {
-            CollectionMenuRow(RiffIcons.Download, "Download song", onClick = onDownload)
+            CollectionMenuRow(if (downloaded) RiffIcons.Trash else RiffIcons.Download, if (downloaded) "Remove download" else "Download song", onClick = onDownload)
             CollectionMenuRow(RiffIcons.Library, "Add to playlist", onClick = onAddToPlaylist)
             CollectionMenuRow(RiffIcons.Queue, "Add to queue", onClick = onAddToQueue)
             CollectionMenuRow(RiffIcons.Radio, "Start radio", onClick = onStartRadio)

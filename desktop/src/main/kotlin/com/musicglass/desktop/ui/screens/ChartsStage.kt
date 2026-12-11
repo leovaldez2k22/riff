@@ -613,9 +613,7 @@ private fun ChartsNumberOneCard(
                                 saved = if (snapshot.currentTrack.id == track.id && snapshot.currentTrack.scope == track.scope) {
                                     snapshot.isCurrentTrackSaved
                                 } else null,
-                                downloaded = snapshot.downloads.any {
-                                    it.job.state == com.musicglass.data.DownloadState.Complete && it.song.id == track.id
-                                },
+                                downloaded = isSongDownloaded(snapshot, track),
                             ),
                         )
                         if (actions.isNotEmpty()) RiffMenuPopup(actions, expanded = true, onDismiss = { menuOpen = false })

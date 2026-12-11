@@ -340,7 +340,12 @@ internal fun VideoPlayerRedesignPage(
                     liked = snapshot.isCurrentTrackSaved,
                     onLike = { if (track.id.isNotBlank()) dispatch(DesktopCommand.ToggleSavedTrack(track)) },
                     onSave = { if (track.id.isNotBlank()) dispatch(DesktopCommand.ToggleSavedTrack(track)) },
-                    onDownload = { if (track.id.isNotBlank()) dispatch(DesktopCommand.DownloadTrack(track)) },
+                    downloaded = isSongDownloaded(snapshot, track),
+                    onDownload = {
+                        if (track.id.isBlank()) Unit
+                        else if (isSongDownloaded(snapshot, track)) dispatch(DesktopCommand.RemoveDownload(com.musicglass.data.Scopes.GUEST, track.id))
+                        else dispatch(DesktopCommand.DownloadTrack(track))
+                    },
                     onShare = {},
                     onMore = { settingsOpen = true },
                     modifier = Modifier
@@ -423,7 +428,12 @@ internal fun VideoPlayerRedesignPage(
                         liked = snapshot.isCurrentTrackSaved,
                         onLike = { if (track.id.isNotBlank()) dispatch(DesktopCommand.ToggleSavedTrack(track)) },
                         onSave = { if (track.id.isNotBlank()) dispatch(DesktopCommand.ToggleSavedTrack(track)) },
-                        onDownload = { if (track.id.isNotBlank()) dispatch(DesktopCommand.DownloadTrack(track)) },
+                        downloaded = isSongDownloaded(snapshot, track),
+                    onDownload = {
+                        if (track.id.isBlank()) Unit
+                        else if (isSongDownloaded(snapshot, track)) dispatch(DesktopCommand.RemoveDownload(com.musicglass.data.Scopes.GUEST, track.id))
+                        else dispatch(DesktopCommand.DownloadTrack(track))
+                    },
                         onShare = {},
                         onMore = { settingsOpen = true },
                         modifier = Modifier.fillMaxWidth(),
@@ -933,7 +943,7 @@ private fun VideoRightControls(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RiffRedesignVideo.ctlGap),
     ) {
-        VideoIconButton(RiffIcons.Lyrics, "Lyrics", onClick = onLyrics)
+        VideoIconButton(RiffIcons.TwoToneLyrics, "Lyrics", onClick = onLyrics)
         VideoIconButton(RiffIcons.Captions, "Captions", active = captionsOn, onClick = onCaptions)
         val qShape = RoundedCornerShape(RiffRedesignVideo.qualityCorner)
         Box(
@@ -989,6 +999,7 @@ private fun VideoInfoRow(
     onShare: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    downloaded: Boolean = false,
 ) {
     val accent = LocalAccent.current
     Row(
@@ -1031,7 +1042,7 @@ private fun VideoInfoRow(
                 onClick = onLike,
             )
             VideoActionPill(icon = RiffIcons.Add, label = "Save", onClick = onSave)
-            VideoActionPill(icon = RiffIcons.Download, label = "Download", onClick = onDownload)
+            VideoActionPill(icon = if (downloaded) RiffIcons.Trash else RiffIcons.Download, label = if (downloaded) "Remove download" else "Download", onClick = onDownload)
             VideoActionCircle(icon = RiffIcons.Share, label = "Share", onClick = onShare)
             VideoActionCircle(icon = RiffIcons.MoreHoriz, label = "More", onClick = onMore)
         }
