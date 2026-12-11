@@ -51,6 +51,20 @@ class PageMemoryCacheTest {
             assertNull(cache.peek<String>("home"));assertEquals("fresh",cache.get("home") {"fresh"})
         } finally {owner.cancel()}
     }
+    @Test fun trimDropsOnlyUnretainedPagesWithoutANewRevision()=runBlocking {
+        val owner=CoroutineScope(SupervisorJob()+Dispatchers.Default)
+        try {
+            val cache=PageMemoryCache(owner,false,retain={it.endsWith(":home")})
+            cache.put("1:home","feed");cache.put("1:artist:a","artist");cache.put("1:album:b","album")
+            val revision=cache.revision.value
+            assertEquals(2,cache.trim())
+            assertEquals("feed",cache.peek<String>("1:home"));assertNull(cache.peek<String>("1:artist:a"));assertNull(cache.peek<String>("1:album:b"))
+            assertEquals(revision,cache.revision.value)
+            assertEquals("again",cache.get("1:artist:a") {"again"})
+            val collections=PageMemoryCache(owner,false);collections.put("VL1","songs")
+            assertEquals(1,collections.trim());assertNull(collections.peek<String>("VL1"))
+        } finally {owner.cancel()}
+    }
     @Test fun invalidatingOnePlaylistKeepsTheOther()=runBlocking {
         val owner=CoroutineScope(SupervisorJob()+Dispatchers.Default)
         try {

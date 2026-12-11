@@ -27,6 +27,12 @@ internal class PageMemoryCache(private val scope:CoroutineScope,private val sche
     }
     @Synchronized fun clear() {values.clear();flights.values.forEach {it.cancel()};flights.clear();revision.value++}
     @Synchronized fun invalidate(prefix:String) {values.remove(prefix);flights.remove(prefix)?.cancel()}
+    /**
+     * Android asked for memory back (RiffApplication.onTrimMemory): drops every stored page that [retain] does not keep.
+     * Unlike [clear] it bumps no revision and cancels no request, so Home, Podcasts and Radio keep their feed and nothing
+     * on screen reloads; a dropped page is fetched again when it is next opened.
+     */
+    @Synchronized fun trim():Int {val before=values.size;values.keys.retainAll(retain);return before-values.size}
     @Synchronized fun put(key:String,value:Any) {values[key]=value;while(values.size>96) {val keyToEvict=values.keys.firstOrNull {it!=key && !retain(it)}?:break;values.remove(keyToEvict)}}
     @Suppress("UNCHECKED_CAST") @Synchronized fun <T> peek(key:String):T? {checkWindow();return values[key] as? T}
     @Suppress("UNCHECKED_CAST") suspend fun <T:Any> get(key:String,load:suspend ()->T):T {

@@ -120,6 +120,8 @@ internal class YouTubeMusicProvider(context: Context,
     fun cachedCollection(id:String)=catalog.cachedCollection(id)
     fun checkFeedWindow()=catalog.checkFeedWindow()
     fun discardPageMemory() {catalog.discardPageMemory();library.discardPageMemory()}
+    /** Android asked for memory back; see [ProviderCatalogRepository.trimPageMemory]. */
+    fun trimPageMemory()=catalog.trimPageMemory()
     suspend fun discover(query:String)=catalog.discover(query,null,"All")
     suspend fun discover(query:String,filter:String)=catalog.discover(query,null,filter)
     override suspend fun discover(query:String,token:String?,filter:String)=catalog.discover(query,token,filter)

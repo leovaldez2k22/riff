@@ -16,6 +16,8 @@ import kotlinx.coroutines.withContext
 internal const val ARTWORK_SAMPLE_PX = 128
 private val artworkSamples = android.util.LruCache<String, kotlinx.coroutines.Deferred<android.graphics.Bitmap?>>(6)
 private val artworkSampleScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+/** Memory pressure ([trimProcessMemory]): forgets the shared samples; a waiting reader still gets its bitmap. */
+internal fun trimArtworkSamples() = synchronized(artworkSamples) { artworkSamples.evictAll() }
 
 /**
  * A small software bitmap of [url], decoded once and shared by its three readers (5.5.1), not one request each at

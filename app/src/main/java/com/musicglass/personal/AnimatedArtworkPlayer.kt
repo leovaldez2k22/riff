@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -186,12 +188,16 @@ internal fun HeroArtwork(
     // Keep the live FadingVideoFrame across track switches: AndroidView reuses the same instance without re-running factory.
     var videoFrame by remember { mutableStateOf<FadingVideoFrame?>(null) }
     val targetAlpha = if (frameReady && !failedAll) 1f else 0f
-    val videoAlpha by animateFloatAsState(
+    // Read in the layer and in one collector, not in composition: each frame of the fade used to recompose the hero
+    // and start a new effect to report the value.
+    val videoAlpha = animateFloatAsState(
         targetValue = targetAlpha,
         animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion),
         label = "animated cover alpha",
     )
-    LaunchedEffect(videoAlpha) { onVideoAlphaChanged(videoAlpha) }
+    val latestVideoAlphaChanged by rememberUpdatedState(onVideoAlphaChanged)
+    LaunchedEffect(videoAlpha) { snapshotFlow { videoAlpha.value }.collect { latestVideoAlphaChanged(it) } }
+    val staticShown by remember(videoAlpha) { derivedStateOf { videoAlpha.value < .999f } }
     DisposableEffect(mediaId) {
         onDispose {
             onVideoAlphaChanged(0f)
@@ -234,11 +240,10 @@ internal fun HeroArtwork(
                 },
             )
         }
-        val staticAlpha = (1f - videoAlpha).coerceIn(0f, 1f)
-        if (staticAlpha > 0.001f) {
+        if (staticShown) {
             PlayerArtwork(
                 url = artworkUrl,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = staticAlpha },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (1f - videoAlpha.value).coerceIn(0f, 1f) },
                 blend = blend,
             )
         }
@@ -296,11 +301,12 @@ internal fun AlbumHeroArtwork(
     var failedAll by remember(activeCover.videoId, activeCover.primaryUrl, activeCover.tallUrl) { mutableStateOf(false) }
     var videoFrame by remember { mutableStateOf<FadingVideoFrame?>(null) }
     val targetAlpha = if (frameReady && !failedAll) 1f else 0f
-    val videoAlpha by animateFloatAsState(
+    val videoAlpha = animateFloatAsState(
         targetValue = targetAlpha,
         animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion),
         label = "album animated cover alpha",
     )
+    val staticShown by remember(videoAlpha) { derivedStateOf { videoAlpha.value < .999f } }
 
     DisposableEffect(collectionId) { onDispose { onAnimatedToneChanged(null) } }
     LaunchedEffect(activeCover.primaryUrl, activeCover.tallUrl, firstRendered, failedAll, videoFrame) {
@@ -332,12 +338,11 @@ internal fun AlbumHeroArtwork(
                 },
             )
         }
-        val staticAlpha = (1f - videoAlpha).coerceIn(0f, 1f)
-        if (staticAlpha > 0.001f) {
+        if (staticShown) {
             CatalogArtwork(
                 url = artworkUrl,
                 key = collectionId,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = staticAlpha },
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = (1f - videoAlpha.value).coerceIn(0f, 1f) },
             )
         }
     }

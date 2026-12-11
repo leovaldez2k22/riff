@@ -56,8 +56,9 @@ internal class LyricsRepository(private val directory: File,
         fun heard(mediaId: String): LyricsDocument? = synchronized(recent) { recent[mediaId] }
         private fun hear(mediaId: String, doc: LyricsDocument) { if (doc.timed) synchronized(recent) { recent[mediaId] = doc } }
     }
-    private val client = OkHttpClient.Builder().connectTimeout(5,TimeUnit.SECONDS)
-        .readTimeout(8,TimeUnit.SECONDS).callTimeout(10,TimeUnit.SECONDS).build()
+    // The artwork client's connections and threads (as PlayCountEnricher's), not a pool and dispatcher of its own.
+    private val client = OkHttpClient.Builder().connectionPool(artworkHttpClient.connectionPool).dispatcher(artworkHttpClient.dispatcher)
+        .connectTimeout(5,TimeUnit.SECONDS).readTimeout(8,TimeUnit.SECONDS).callTimeout(10,TimeUnit.SECONDS).build()
     private val gates = LyricsGates()
     private val missing = mutableMapOf<String,Long>()
     private val json = Json { ignoreUnknownKeys = true }
