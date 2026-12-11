@@ -212,7 +212,7 @@ internal class DesktopAudioRuntime(
         // Owner, 27 November 2026: "IllegalStateException: Check failed." reached the dock with nothing saying where.
         // A failure that is not one of our coded ones logs its type and code location only (no message: it may hold a URL).
         if(failure==null||code=="SOURCE_IO_FAILED")
-            System.err.println("RIFF_AUDIO_FAILURE command=${command.javaClass.simpleName} code=$code chain=${causes.joinToString(" > "){it.javaClass.simpleName}} at="+
+            System.err.println("RIFF_AUDIO_FAILURE command=${command.javaClass.simpleName} code=$code chain=${causes.joinToString(" > "){it.javaClass.simpleName}}${streamFailureDetail(causes)} at="+
                 cause.stackTrace.take(14).joinToString(" < "){"${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"})
         return AudioResult(command.requestId,false,mixer.getTimelineEpoch(),message,
             buildJsonObject{put("errorCode",code);put("retryable",code in setOf("AUDIO_DEVICE_LOST","SOURCE_IO_FAILED"))}.toString())
@@ -234,3 +234,16 @@ internal class DesktopAudioRuntime(
     // A monitor that will not stop must not keep the mixer and sessions open (audit revision, 30 November 2026).
     @Synchronized override fun close() {if(closed)return;closed=true;try{runCatching{routeMonitor?.close()};routeMonitor=null}finally{try{visualizer.close();mixer.close()}finally{musicSessions.close()}}}
 }
+
+/**
+ * Owner, 11 December 2026 (songs stopped playing): a stream lookup that failed says why: its reason (a fixed list) and,
+ * per client tried, its name and outcome. Never a message or an address.
+ */
+internal fun streamFailureDetail(causes: List<Throwable>): String {
+    val failure = causes.filterIsInstance<com.metrolist.innertubex.extraction.StreamResolveException>().firstOrNull() ?: return ""
+    val attempts = failure.diagnostics?.attempts.orEmpty().joinToString(",") { attempt ->
+        "${attempt.clientName}:${attempt.outcome.filter { it.isLetterOrDigit() || it == '_' || it == ' ' }.take(40)}"
+    }
+    return " reason=${failure.reason} authPage=${failure.diagnostics?.usedAuthenticatedWatchPage} attempts=[$attempts]"
+}
+

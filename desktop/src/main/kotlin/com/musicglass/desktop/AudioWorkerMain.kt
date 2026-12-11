@@ -136,7 +136,15 @@ internal object AudioWorkerMain {
                 val live=liveTicketId(source)
                 // Desktop live streams: their own HLS reader feeds the same decoder; the song branches below are unchanged.
                 if(live!=null) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openLive(live) })
-                else if(account!=null) timedDecoder(sessions.open(account.first,account.second))
+                else if(account!=null) timedDecoder(try { sessions.open(account.first,account.second) } catch(failure:AccountAudioSourceFailure) {
+                    // Owner, 11 December 2026 (songs and podcasts stopped playing): the signed-in lookup found no stream
+                    // while the same song played signed out. It is opened signed out once; a refused session still
+                    // reports as expired (AccountAudioExpired), and the reason is logged so the account path can be fixed.
+                    val chain=generateSequence<Throwable>(failure){it.cause}.toList()
+                    if(chain.none{it is com.metrolist.innertubex.extraction.StreamResolveException})throw failure
+                    System.err.println("RIFF_ACCOUNT_AUDIO_FALLBACK${streamFailureDetail(chain)}")
+                    kotlinx.coroutines.runBlocking { provider.openAudio(account.second) }
+                })
                 else if(source.startsWith("youtube:")) timedDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
                 else FfmpegPcmDecoder(source)
             },streamingPolicy=streamingPolicy,musicSessions=sessions,songShapes=shapes,lookAhead={ source ->
