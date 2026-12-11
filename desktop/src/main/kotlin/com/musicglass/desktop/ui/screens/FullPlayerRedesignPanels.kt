@@ -853,6 +853,18 @@ internal fun FullPlayerRedesignQueuePanel(
         else if (currentIndex < 0) entries
         else emptyList()
     }
+    // Owner, 11 December 2026: "Played" shows every song played before, not only those earlier in this queue (starting
+    // a song or a radio replaces the queue, so that list was mostly empty). History is read only while it is shown.
+    val historyHost = LocalDesktopHost.current
+    val playedHistory by androidx.compose.runtime.produceState(emptyList<HistorySelectionRow>(), showPlayed, slice?.currentEntryId, historyHost) {
+        value = if (!showPlayed || historyHost == null) emptyList()
+        else try { historyHost.selectionHistory(0).rows } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { emptyList() }
+    }
+    val playedBefore = remember(playedHistory, earlierEntries, slice?.currentTrack?.id) {
+        val inQueue = earlierEntries.mapTo(HashSet()) { it.song.id } + listOfNotNull(slice?.currentTrack?.id)
+        // Oldest at the top, the latest just above this queue's own played songs, as the History page reads in reverse.
+        playedHistory.take(QUEUE_PLAYED_HISTORY_ROWS).filterNot { it.song.id in inQueue }.reversed()
+    }
     val userUpcoming = remember(afterEntries) { afterEntries.filterNot { it.automatic } }
     val autoplayEntries = remember(afterEntries) { afterEntries.filter { it.automatic } }
 
@@ -1057,7 +1069,7 @@ internal fun FullPlayerRedesignQueuePanel(
                             RiffButton("Undo", { dispatch(DesktopCommand.UndoQueueAction) }, emphasis = ButtonEmphasis.Quiet)
                         }
                     }
-                    if (userUpcoming.isEmpty() && autoplayEntries.isEmpty() && (!showPlayed || earlierEntries.isEmpty())) {
+                    if (userUpcoming.isEmpty() && autoplayEntries.isEmpty() && (!showPlayed || (earlierEntries.isEmpty() && playedBefore.isEmpty()))) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
                             RiffText(
                                 "Nothing else in the queue.",
@@ -1068,7 +1080,7 @@ internal fun FullPlayerRedesignQueuePanel(
                         }
                     } else {
                         RiffLazyColumn(Modifier.weight(RiffRedesignShell.fullFraction).fillMaxWidth(), edgeFade = false) {
-                            if (showPlayed && earlierEntries.isNotEmpty()) {
+                            if (showPlayed && (earlierEntries.isNotEmpty() || playedBefore.isNotEmpty())) {
                                 item(key = "played_heading") {
                                     RiffText(
                                         "Played",
@@ -1079,6 +1091,21 @@ internal fun FullPlayerRedesignQueuePanel(
                                             horizontal = RiffRedesignPlayer.queueRowPadX,
                                             vertical = RiffRedesignPlayer.queueRowPadY,
                                         ),
+                                    )
+                                }
+                                itemsIndexed(playedBefore, key = { _, row -> "played:${row.key}" }) { _, row ->
+                                    RedesignQueueItemRow(
+                                        title = row.song.title,
+                                        artist = row.song.artist,
+                                        artworkUrl = row.song.artworkUrl,
+                                        coverSize = RiffRedesignPlayer.queueCoverSizes.last(),
+                                        startTime = "",
+                                        inLabel = null,
+                                        forceHovered = false,
+                                        // Plays it now without losing what is up next: it goes in next, then is skipped to.
+                                        onPlay = { dispatch(DesktopCommand.AddTrackToQueue(row.song)); dispatch(DesktopCommand.NextTrack) },
+                                        onRemove = null,
+                                        onDragSteps = {},
                                     )
                                 }
                                 itemsIndexed(earlierEntries, key = { _, e -> "earlier:${e.queueId}" }) { _, entry ->
@@ -1213,7 +1240,7 @@ private fun RedesignQueueItemRow(
     inLabel: String?,
     forceHovered: Boolean,
     onPlay: () -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (() -> Unit)?,
     onDragSteps: (Int) -> Unit,
 ) {
     var pointerHovered by remember { mutableStateOf(false) }
@@ -1314,7 +1341,7 @@ private fun RedesignQueueItemRow(
                 .size(RiffRedesignPlayer.queueIconSlot)
                 .clip(CircleShape)
                 .then(
-                    if (hovered) Modifier.riffClickable(
+                    if (hovered && onRemove != null) Modifier.riffClickable(
                         focusShape = CircleShape,
                         role = Role.Button,
                         label = "Remove $title from queue",
@@ -1323,7 +1350,7 @@ private fun RedesignQueueItemRow(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (hovered) {
+            if (hovered && onRemove != null) {
                 RiffIcon(
                     RiffIcons.Close,
                     tint = RiffColors.white.copy(alpha = RiffRedesignPlayer.cellsIconAlpha),
@@ -1978,3 +2005,6 @@ private fun RedesignSheetDivider() {
             .background(RiffRedesignPlayer.menuDividerColor),
     )
 }
+
+/** How many songs of the listening history the queue's Played section shows, the latest last. */
+private const val QUEUE_PLAYED_HISTORY_ROWS = 100
