@@ -168,14 +168,19 @@ internal fun ArtistPage(
     val recordCards = remember(albumShelf, singlesShelf) {
         albumShelf?.cards.orEmpty() + singlesShelf?.cards.orEmpty()
     }
-    val details = remember(gallery?.details, recordDetails, recordCards, effState.tracks, albums) {
+    val recordHost = LocalDesktopHost.current
+    val details = remember(gallery?.details, recordDetails, recordCards, effState.tracks, albums, recordHost) {
         gallery?.details ?: recordDetails ?: RecordDetails(load = { id ->
             val localAlb = albums.firstOrNull { it.id == id }
             if (localAlb != null) {
                 val cards = localAlb.tracks.map { it.recordCard() }
                 Result.success(DesktopCatalogPage(cards = cards, next = null, title = localAlb.title, albumTracks = cards, headerSongCount = cards.size))
             } else {
-                Result.success(localRecordPage(id, recordCards, effState.tracks))
+                // Owner, 11 December 2026: a YouTube album the library doesn't hold is asked for, as on the phone;
+                // the artist page's own songs answer only when it can't be had.
+                val local = localRecordPage(id, recordCards, effState.tracks)
+                val remote = if (recordHost != null && id.startsWith("MPRE")) recordHost.loadRecordPage(id).getOrNull() else null
+                Result.success(remote?.takeIf { it.albumTracks.isNotEmpty() || it.cards.any { card -> card.videoId != null } } ?: local)
             }
         })
     }

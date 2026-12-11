@@ -56,6 +56,14 @@ internal class DesktopHost(
     val clockAnchor get() = context.clockAnchor
     override val genreLookupState: StateFlow<GenreLookupState> get() = context.genreLookupState
     val artworkRepository get() = context.artworkRepository
+    /**
+     * Owner, 11 December 2026 (an artist's album preview listed no songs): one album's page from YouTube, signed out,
+     * for the artist page's record preview. Not shown as a page and not cached; [RecordDetails] keeps it.
+     */
+    suspend fun loadRecordPage(albumId: String): Result<DesktopCatalogPage> = runCatching {
+        val request = DesktopCommand.BrowseProvider(albumId)
+        context.catalogGateway?.invoke(request) ?: context.publicCatalogProvider.value.catalog(albumId)
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     /** Owner, 9 December 2026: pictures are looked up signed out, as SABR serves them without an account. */
     internal fun videoProvider(): DesktopProvider = context.publicCatalogProvider.value
     val collectionPages:CollectionPageSource? get()=context.library?.let(::SqliteCollectionPages)
