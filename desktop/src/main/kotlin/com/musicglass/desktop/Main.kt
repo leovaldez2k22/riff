@@ -40,6 +40,7 @@ import androidx.compose.foundation.window.WindowDraggableArea
 import java.awt.Dimension
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
@@ -55,6 +56,7 @@ fun main(rawArgs: Array<String>) {
         kotlin.system.exitProcess(if (version == null) 2 else 0)
     }
     ScreenReaderBridge.configure()
+    RecompositionLog.installIfRequested()
     startGraphicsPrewarm()
     val dataArgument=args.indexOf("--data-dir")
     if(dataArgument>=0)System.setProperty("riff.data.dir",java.io.File(args.getOrElse(dataArgument+1){error("Missing data directory")}).canonicalPath)
@@ -111,7 +113,7 @@ fun main(rawArgs: Array<String>) {
             // Lag audit Fix 6 (27 November 2026): HostSnapshot.encore is only read by acceptance checks (EncoreStage
             // observes host.observeEncore directly), so 1-second listening-history flushes must not recompose the window.
             val hostState = remember(host) {
-                host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b }
+                host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b }.onEach { RecompositionLog.noteSnapshot(it) }
             }.collectAsState(host.snapshot)
             val hostSnapshot by hostState
             // PLAN.md Task 3.2: the shell never reads the position; the composables that show time take this State.

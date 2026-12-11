@@ -652,7 +652,9 @@ tasks.withType<JavaExec>().matching { it.name == "run" && !project.hasProperty("
     jvmArgumentProviders.add(CommandLineArgumentProvider {
         listOf("-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=${archive.absolutePath}") +
             // Start-up profiling (11 December 2026): -PriffJfr=<file.jfr> records the dev run with Java Flight Recorder.
-            listOfNotNull((findProperty("riffJfr") as String?)?.let { "-XX:StartFlightRecording=filename=$it,settings=profile" })
+            listOfNotNull((findProperty("riffJfr") as String?)?.let { "-XX:StartFlightRecording=filename=$it,settings=profile" }) +
+            // -PriffRecomposeLog prints how many composables run every five seconds (RecompositionLog.kt).
+            listOfNotNull(if (findProperty("riffRecomposeLog") != null) "-Driff.recomposeLog=true" else null) + listOfNotNull((findProperty("riffRecomposeTop") as String?)?.let { "-Driff.recomposeTop=$it" })
     })
 }
 
