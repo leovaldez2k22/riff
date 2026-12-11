@@ -57,17 +57,17 @@ class TitleBarTest {
             assertEquals(32f, RiffDesktop.captionRowHeight.value)
             assertEquals(32f, RiffDesktop.titleBarHeight.value)
 
-            // Only window controls are present — no logo, history arrows, search, refresh, or account button.
+            // Window controls, and Refresh at the top left (owner, 11 December 2026); no logo, arrows, search or account.
             assertTrue(scene.renderedText().isEmpty(), "no wordmark or text in G2 title strip: ${scene.renderedText()}")
-            listOf("Back", "Forward", "Refresh", "Search", "Account and settings", "Riff, go to Home").forEach {
+            listOf("Back", "Forward", "Search", "Account and settings", "Riff, go to Home").forEach {
                 assertFalse(has(scene, it), "$it must not live in the G2 title strip")
             }
-            listOf("Minimize", "Maximize", "Close").forEach {
+            listOf("Refresh", "Minimize", "Maximize", "Close").forEach {
                 assertTrue(has(scene, it), "$it stays in the G2 title strip")
             }
 
-            // Exact geometry at 1920 wide: 3 × 46 dp = 138 dp at top-right, 1782 × 32 dp drag area at top-left.
-            assertEquals(Rectangle(0, 0, 1782, 32), caption, "empty left area drags the window")
+            // Exact geometry at 1920 wide: 3 × 46 dp = 138 dp at top-right, Refresh's 46 dp at top-left, 1736 × 32 dp drag area between.
+            assertEquals(Rectangle(46, 0, 1736, 32), caption, "the empty area between drags the window")
             assertEquals(Rectangle(1828, 0, 46, 32), maximize, "Maximize is 46 × 32 dp")
             assertEquals(1782, controls.x)
             assertEquals(0, controls.y)

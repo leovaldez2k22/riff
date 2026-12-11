@@ -27,7 +27,7 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
 
 /**
  * Redesign v2 (G2): transparent 32 dp top strip holding only Minimize, Maximize/Restore and Close (46 dp each = 138 dp
- * total) at the top right, plus Restore main in mini mode. The empty area drags the window via [WindowsChrome] and
+ * total) at the top right, plus Restore main in mini mode, and Refresh at the top left (owner, 11 December 2026). The empty area drags the window via [WindowsChrome] and
  * [dragArea]. Back/Forward live inside pages; Alt+Left, Alt+Right, mouse back/forward and F5 remain active.
  */
 @Composable
@@ -43,6 +43,8 @@ internal fun TitleBar(
         Modifier.fillMaxWidth().height(RiffDesktop.captionRowHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Owner, 11 December 2026: a Refresh button at the window's top-left corner (F5 does the same).
+        if (!state.mini) CaptionButton("Refresh", RiffIcons.Refresh) { onCaption(CaptionAction.Refresh) }
         dragArea(
             Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { at ->
                 val bounds = at.boundsInWindow()
