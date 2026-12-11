@@ -76,7 +76,7 @@ internal fun AlbumCard(album: AlbumItem, onClick: () -> Unit) {
             modifier = Modifier
                 .size(RiffDesktop.tileArtwork)
                 .clip(RoundedCornerShape(RiffRadius.artwork))
-                .trackArtwork(album.tracks.firstOrNull()?:EmptyDesktopTrack)
+                .trackArtwork(album.tracks.firstOrNull()?:EmptyDesktopTrack,fallbackKey=album.id)
         )
         Spacer(Modifier.height(RiffSpace.item))
         RiffText(album.title, style=RiffText.body, color=RiffColors.white)
@@ -127,7 +127,7 @@ internal fun PlaylistRow(playlist: PlaylistItem, onClick: () -> Unit) {
             modifier = Modifier
                 .size(RiffSpace.touch)
                 .clip(RoundedCornerShape(RiffDesktop.controlRadius))
-                .trackArtwork(playlist.tracks.firstOrNull()?:EmptyDesktopTrack)
+                .trackArtwork(playlist.tracks.firstOrNull()?:EmptyDesktopTrack,fallbackKey=playlist.id)
         )
         Spacer(Modifier.width(RiffSpace.block))
         Column(Modifier.weight(1f)) {

@@ -805,7 +805,8 @@ private fun BrowseCoverCard(
                 .clip(coverShape)
                 .background(RiffPageColour.slot),
         ) {
-            Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512))
+            // Owner, 11 December 2026: a missing cover shows one of the 20 stand-ins, as elsewhere (CoverFallback.kt).
+            Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512, fallbackKey = item.id.takeIf { !round }))
             if (hovered && !round) {
                 Box(
                     Modifier
