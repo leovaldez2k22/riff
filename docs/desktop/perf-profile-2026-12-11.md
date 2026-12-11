@@ -78,3 +78,16 @@ was ready, parser frames went from 56 of 227 CPU samples (25 %) to 43 of 288 (15
 `parseCatalogCards`' own walk and building the index. The laptop was again busy (48 % CPU from the phone sessions), so
 wall-clock start-up is not compared. Garbage collection again did not change (96 collections, 738 ms in 43 s): the
 remaining garbage is most likely the JSON trees themselves and Compose, not these searches.
+
+## After trimming the warm-up (same day)
+
+The warm-up's drawing now waits until Riff's own CPU use is under 10 % of the machine for three half-second checks
+(30 s at most), and draws 1 player frame instead of 4 and 12 album frames instead of 40. Feeds are still asked for at
+once. Measured launch: shell ready 8.0 s; the drawing waited 10.5 s for quiet, then the player took 0.3 s (was
+7.8-11.4 s) and the album 1.1 s (was 3.2-7.2 s). Garbage collection fell from 96 collections (738 ms) in 43 s to 80
+(587 ms) in 51 s.
+
+Riff's CPU share in the 12 s after the window opened barely changed (34 % to 32 % of the machine): the warm-up was not
+what kept it busy. What does is the JIT compiler (52 s of compiler-thread time over the run) and parsing the feeds on the
+worker threads. Only a runtime that keeps compiled code between launches (JDK 25's ahead-of-time cache) removes the
+compiler's share.
