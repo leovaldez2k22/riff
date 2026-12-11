@@ -86,6 +86,31 @@ class HomeParityTest {
         assertFalse(encoded.toString().contains("private"));assertFalse(encoded.toString().contains("account-entry"))
         assertEquals(listOf("aaaaaaaaaaa","VLactual"),decodeSpeedDialPins(encoded).map{it.key()})
     }
+    /** Owner, 11 December 2026: Home is fetched again in place when the window returns 30 minutes or more after its last fetch. */
+    @Test fun homeRefreshesInPlaceWhenTheWindowReturnsAfterHalfAnHour() {
+        val calls=java.util.concurrent.atomic.AtomicInteger();val fail=AtomicBoolean(false)
+        val entered=java.util.concurrent.CountDownLatch(1);val release=java.util.concurrent.CountDownLatch(1)
+        fun page(title:String)=DesktopCatalogPage(emptyList(),null,sections=listOf(ProviderHomeSection(title,listOf(ProviderHomeCard("Song","Artist",null,videoId="aaaaaaaaaaa")))))
+        val host=hosts.create(catalogGateway={
+            when(calls.incrementAndGet()){
+                1->page("First")
+                2->{entered.countDown();release.await(10,java.util.concurrent.TimeUnit.SECONDS);page("Second")}
+                else->if(fail.get())throw java.io.IOException("offline") else page("Third")
+            }
+        })
+        fun shown()=(host.state.value.homeFeed as? PageState.Ready)?.items?.firstOrNull()?.title
+        host.dispatch(DesktopCommand.LoadHome());waitFor{shown()=="First"}
+        val start=System.currentTimeMillis()
+        host.refreshHomeOnReturn(start+29*60_000L);Thread.sleep(200)
+        assertEquals(1,calls.get(),"Within half an hour of the last fetch Home is left as it is")
+        host.refreshHomeOnReturn(start+31*60_000L)
+        assertTrue(entered.await(10,java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals("First",shown(),"The shown feed stays while the new one is fetched")
+        release.countDown();waitFor{shown()=="Second"}
+        assertEquals(false,(host.state.value.homeFeed as PageState.Ready).cached)
+        fail.set(true);host.refreshHomeOnReturn(System.currentTimeMillis()+31*60_000L);waitFor{calls.get()==3};Thread.sleep(200)
+        assertEquals("Second",shown(),"A failed refresh keeps the shown feed");assertEquals(false,(host.state.value.homeFeed as PageState.Ready).cached)
+    }
     @Test fun homeFallsBackToItsActualCachedPayloadAndPinsSurviveRestart() {
         val directory=temporary.newFolder();val offline=AtomicBoolean(false)
         val host=hosts.create(directory,catalogGateway={if(offline.get())throw java.io.IOException("offline") else parseDesktopCatalogPage(Json.parseToJsonElement(payload))},enableDataLayer=true)

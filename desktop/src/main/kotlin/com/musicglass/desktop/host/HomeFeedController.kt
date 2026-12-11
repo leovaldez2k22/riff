@@ -17,6 +17,18 @@ internal class HomeFeedController(private val host:HostContext) {
     private var windowWatch:Job?=null
     /** Home is shown again: a feed from an earlier window is replaced, as the phone's cache is cleared at 06:00 and 18:00. */
     fun shown(){if(requested&&loadedWindow!=null&&loadedWindow!=feedWindow(clock()))load(null)}
+    /** When the shown feed's first page last came from the network, for [returned]. */
+    @Volatile private var fetchedAtMs=0L
+    /**
+     * Owner, 11 December 2026 ("the home page isn't getting regularly updated from YouTube Music"): Riff stays open in
+     * the tray for days, so Home was fetched at launch and then only when it was shown again after 06:00 or 18:00. The
+     * phone's Home is fetched each time the app is opened after its process ended. The window coming back into focus
+     * [HOME_RETURN_REFRESH_MS] or more after the last fetch, or in a later window, fetches Home again in place: the
+     * shown feed stays until the new one arrives, and stays if the fetch fails.
+     */
+    fun returned(nowMs:Long=System.currentTimeMillis()){
+        if(requested&&fetchedAtMs>0L&&job?.isActive!=true&&(loadedWindow!=feedWindow(clock())||nowMs-fetchedAtMs>=HOME_RETURN_REFRESH_MS))load(null,quiet=true)
+    }
     private fun watchWindow():Unit=with(host){
         if(windowWatch?.isActive==true)return@with
         windowWatch=scope.launch{while(isActive){
@@ -57,7 +69,7 @@ internal class HomeFeedController(private val host:HostContext) {
             parseDesktopCatalogPage(Json.parseToJsonElement(row.payload))
         }}.getOrNull()
     }
-    fun load(cursor:String?)=with(host) {
+    fun load(cursor:String?,quiet:Boolean=false)=with(host) {
         requested=true
         if(cursor==null){loadedWindow=feedWindow(clock());watchWindow()}
         require((cursor?.length?:0)<=32768)
@@ -66,7 +78,9 @@ internal class HomeFeedController(private val host:HostContext) {
         val previous=if(cursor!=null&&snapshot.homeFeedScope==owner)(snapshot.homeFeed as? PageState.Ready)?.items.orEmpty()else emptyList()
         val command=DesktopCommand.BrowseProvider(mood?.browseId?:"FEmusic_home",cursor,mood?.params,accountScope=lease?.token?.scope)
         val key=homeFeedKey(owner,command)
-        if(cursor==null)mutableState.value=snapshot.copy(homeFeed=PageState.Loading,homeFeedScope=owner,homeMoods=if(snapshot.homeFeedScope==owner)snapshot.homeMoods else emptyList())
+        // A quiet refresh keeps the shown feed of the same owner and mood until the new one arrives.
+        val inPlace=quiet&&cursor==null&&snapshot.homeFeedScope==owner&&snapshot.homeFeed is PageState.Ready
+        if(cursor==null&&!inPlace)mutableState.value=snapshot.copy(homeFeed=PageState.Loading,homeFeedScope=owner,homeMoods=if(snapshot.homeFeedScope==owner)snapshot.homeMoods else emptyList())
         job=scope.launch(Dispatchers.IO) {
             val cache=library?.store?.let(::CatalogCacheRepository)
             fun current()=ticket==generation&&accounts.isCurrent(token)&&snapshot.running&&snapshot.homeMood==mood&&accounts.state.value==accountState&&!(accountState is AccountState.SignedIn&&lease==null)&&(lease==null||musicSessions.accepts(lease))
@@ -81,7 +95,7 @@ internal class HomeFeedController(private val host:HostContext) {
             fun saved():DesktopCatalogPage?=memory.get(key)?:runCatching{cache?.get(key.scope,key.request,key.cursor)?.let{row->
                 parseDesktopCatalogPage(Json.parseToJsonElement(row.payload))
             }}.getOrNull()
-            val cachedPage=if(cursor==null)saved() else null
+            val cachedPage=if(cursor==null&&!inPlace)saved() else null
             try {
                 // Lag audit Fix 4: show the saved Home copy immediately and refresh in the background.
                 if(cachedPage!=null&&current())publish(cachedPage,true)
@@ -89,11 +103,13 @@ internal class HomeFeedController(private val host:HostContext) {
                 val page=catalogGateway?.invoke(command)?:musicCatalog.client(lease).readFeed(command)
                 if(!current())return@launch
                 memory.put(key,page);page.raw?.let{runCatching{cache?.put(key.scope,key.request,key.cursor,it,page.next)}}
-                publish(page,false)
+                if(cursor==null)fetchedAtMs=System.currentTimeMillis()
+                if(!(inPlace&&page.sections.isEmpty()))publish(page,false)
             }catch(cancel:CancellationException){throw cancel}
             catch(error:Exception) {
                 if(!current())return@launch
                 if(error is MusicSessionRefused&&lease!=null)accountRuntime.checkSession(token, forced = true)
+                if(inPlace)return@launch
                 val page=cachedPage?:saved()
                 if(page!=null)publish(page,true)
                 else enqueue{if(current())mutableState.value=snapshot.copy(homeOffline=isOfflineFailure(error),homeFeed=if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed(providerErrorMessage(error),true,offline=isOfflineFailure(error)))}
@@ -101,3 +117,6 @@ internal class HomeFeedController(private val host:HostContext) {
         }
     }
 }
+
+/** How long after Home's last fetch the window coming back into focus fetches it again ([HomeFeedController.returned]). */
+internal const val HOME_RETURN_REFRESH_MS=30L*60_000L
