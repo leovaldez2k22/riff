@@ -48,27 +48,37 @@ import kotlinx.coroutines.flow.first
  * region for that test.
  */
 @Composable
-internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostSnapshot, playbackPosition: State<Long>, constraints: WorkspaceConstraints, searchFocusRequester: FocusRequester, searchFocusGeneration: Int, loadedMs: State<Long?>? = null) {
+internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostSnapshot, playbackPosition: State<Long>, constraints: WorkspaceConstraints, searchFocusRequester: FocusRequester, searchFocusGeneration: Int, loadedMs: State<Long?>? = null) =
+    DesktopWorkspace(host, rememberUpdatedState(hostSnapshot), playbackPosition, constraints, searchFocusRequester, searchFocusGeneration, loadedMs)
+
+/**
+ * State split step 1 (11 December 2026): the window passes the host state as a [State], and each part of the frame reads
+ * only its own slice of it ([rememberSlice]), so a change to a field the frame does not show no longer reruns it.
+ */
+@Composable
+internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<HostSnapshot>, playbackPosition: State<Long>, constraints: WorkspaceConstraints, searchFocusRequester: FocusRequester, searchFocusGeneration: Int, loadedMs: State<Long?>? = null) {
     recompositionProbe("shell")
-    val libraryPages=remember(host,hostSnapshot.initialized){host.libraryPages}
-    val collectionPages=remember(host,hostSnapshot.initialized){host.collectionPages}
+    val frame by rememberSlice(hostState, select = ::workspaceFrame)
+    val libraryPages=remember(host,frame.initialized){host.libraryPages}
+    val collectionPages=remember(host,frame.initialized){host.collectionPages}
     val catalog=LocalDesktopCatalog.current
-    val navigationStateHolder = rememberNavigationStateHolder(hostSnapshot.navigationKeys)
-    val signedIn=hostSnapshot.accountState is AccountState.SignedIn
+    val navigationStateHolder = rememberNavigationStateHolder(frame.navigationKeys)
+    val signedIn=frame.signedIn
     LaunchedEffect(signedIn){if(signedIn)host.dispatch(DesktopCommand.LoadAccountLibrary)}
     val windowNarrow=WorkspaceLayoutCalculator.narrowWindow(constraints.windowWidth)
     // Main Workspace View vs Mini-Player Mode
-    if (hostSnapshot.windowMode == WindowMode.Main) {
+    if (frame.windowMode == WindowMode.Main) {
         val dockInset=RiffSidebar.dockInset
         val clearance=if(windowNarrow)RiffRedesignShell.narrowContentLeft else RiffRedesignShell.contentLeft
-        val activeRailSection=railSectionFor(hostSnapshot.navigationEntry)
-        val showChrome=hostSnapshot.currentRoute!=WorkspaceRoute.VideoPlayer
+        val activeRailSection=railSectionFor(frame.navigationEntry)
+        val showChrome=frame.currentRoute!=WorkspaceRoute.VideoPlayer
         var radioRoomOpen by remember { mutableStateOf(false) }
-        var encoreCloseup by remember { mutableStateOf<EncoreCloseupRequest?>(null) }
-        if (hostSnapshot.currentRoute != WorkspaceRoute.Radio && radioRoomOpen) {
+        val encoreCloseupState = remember { mutableStateOf<EncoreCloseupRequest?>(null) }
+        var encoreCloseup by encoreCloseupState
+        if (frame.currentRoute != WorkspaceRoute.Radio && radioRoomOpen) {
             radioRoomOpen = false
         }
-        if (hostSnapshot.currentRoute != WorkspaceRoute.Encore && encoreCloseup != null) {
+        if (frame.currentRoute != WorkspaceRoute.Encore && encoreCloseup != null) {
             encoreCloseup = null
         }
         val showPlayerBar = showChrome && !radioRoomOpen
@@ -81,15 +91,16 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 RiffRailAndSearch(
                     activeSection = activeRailSection,
                     onNavigate = { route ->
-                        if (hostSnapshot.blend.phase != BlendPhase.Idle) host.dispatch(DesktopCommand.Blend(BlendAction.Close))
-                        if (hostSnapshot.playerOpen) host.dispatch(DesktopCommand.CloseFocusedPlayer)
+                        val live = hostState.value
+                        if (live.blend.phase != BlendPhase.Idle) host.dispatch(DesktopCommand.Blend(BlendAction.Close))
+                        if (live.playerOpen) host.dispatch(DesktopCommand.CloseFocusedPlayer)
                         host.dispatch(DesktopCommand.SetRoute(route))
                     },
                     modifier = Modifier.zIndex(RiffRedesignShell.railZIndex),
                     readsPage = true,
                 )
             }
-            if (showChrome && hostSnapshot.currentRoute in BACK_BUTTON_ROUTES && !hostSnapshot.playerOpen && !radioRoomOpen) {
+            if (showChrome && frame.currentRoute in BACK_BUTTON_ROUTES && !frame.playerOpen && !radioRoomOpen) {
                 BackButton(
                     onClick = { host.dispatch(DesktopCommand.NavigateBack) },
                     icon = RiffIcons.Back,
@@ -117,15 +128,14 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                         .then(if(shellBackdrop!=null)Modifier.kyantPageSource(shellBackdrop) else Modifier)) {
                     PageGround(pageGroundHost.spec, Modifier.fillMaxSize())
                     Column(Modifier.fillMaxSize()) {
-                    if(hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library))
-                        Box(Modifier.padding(start=clearance,top=RiffDesktop.captionRowHeight)){SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)}
+                    SessionBannerSlot(host, hostState, clearance)
                     // Task 13.13 (D36a): move focus to the page title only on a route change, never on start, refresh, or while typing in Search.
-                    var lastFocusedRoute by remember { mutableStateOf(hostSnapshot.navigationEntry.route) }
+                    var lastFocusedRoute by remember { mutableStateOf(frame.navigationEntry.route) }
                     var titleFocusGen by remember { mutableIntStateOf(0) }
-                    val activeRoute = hostSnapshot.navigationEntry.route
+                    val activeRoute = frame.navigationEntry.route
                     if (activeRoute != lastFocusedRoute) {
                         lastFocusedRoute = activeRoute
-                        if (!(activeRoute == WorkspaceRoute.Search && hostSnapshot.searchQuery.isNotBlank())) {
+                        if (!(activeRoute == WorkspaceRoute.Search && androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { hostState.value.searchQuery }.isNotBlank())) {
                             titleFocusGen++
                         }
                     }
@@ -133,8 +143,9 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     CompositionLocalProvider(LocalPageTitleFocus provides titleFocusClaim) {
                     // Lag audit (11 December 2026): each page reads the state RouteHost gives it (held while a kept page
                     // is hidden), which shadows the workspace's own.
-                    RouteHost(hostSnapshot.navigationEntry,hostSnapshot) {shownEntry,hostSnapshot->
+                    RouteHost(frame.navigationEntry,hostState) {shownEntry,pageState->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
+                    val hostSnapshot = pageState.value
                     val bannerShown=hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library)
                     // Redesign v2 (G2, §6): pages start at y = 0 under the transparent 32 dp strip, content from 140 (124 narrow) to edge 40.
                     StagePageFrame(runsUnderDock(shownEntry.route,hostSnapshot.catalogRequest,hostSnapshot.catalogPage),clearance,
@@ -461,18 +472,32 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     }
                     PageEdgeFades(
                         scrolled = pageScrollHost.scrolled,
-                        showBottomFade = showPlayerBar && !hostSnapshot.playerOpen,
+                        showBottomFade = showPlayerBar && !frame.playerOpen,
                     )
                     }
                 }
 
                 Box(Modifier.fillMaxSize().padding(start=clearance,top=RiffDesktop.captionRowHeight)) {
-                    BlendStage(hostSnapshot.blend,host::dispatch)
+                    BlendSlot(host, hostState)
                 }
                 }
             }
             }
 
+        WorkspaceDockLayer(host, hostState, playbackPosition, loadedMs, showPlayerBar, dockInset, encoreCloseupState)
+        }
+    } else {
+        // Mini-Player Mode
+        MiniWorkspace(host, hostState, playbackPosition)
+    }
+}
+
+/** State split step 1: the player bar, phone banner and overlays over the stage, reading the host state in their own scope. */
+@Composable
+private fun BoxScope.WorkspaceDockLayer(host: DesktopHost, hostState: State<HostSnapshot>, playbackPosition: State<Long>, loadedMs: State<Long?>?,
+    showPlayerBar: Boolean, dockInset: androidx.compose.ui.unit.Dp, encoreCloseupState: MutableState<EncoreCloseupRequest?>) {
+        val hostSnapshot = hostState.value
+        var encoreCloseup by encoreCloseupState
         var barDeviceSheetOpen by remember { mutableStateOf(false) }
         val remoteOutput = hostSnapshot.remotePhoneOutput()
         val output = fullPlayerState(hostSnapshot, null)
@@ -553,9 +578,12 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         if (!hostSnapshot.playerOpen) {
             BarRedesignDeviceSheetOverlay(barDeviceSheetOpen, hostSnapshot, host::dispatch) { barDeviceSheetOpen = false }
         }
-        }
-    } else {
-        // Mini-Player Mode
+}
+
+/** State split step 1: the mini player, reading the host state in its own scope. */
+@Composable
+private fun MiniWorkspace(host: DesktopHost, hostState: State<HostSnapshot>, playbackPosition: State<Long>) {
+        val hostSnapshot = hostState.value
         MiniPlayerContent(currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady, isBuffering = hostSnapshot.isBuffering, position = playbackPosition, volume = hostSnapshot.volume, isExpanded = hostSnapshot.windowMode == WindowMode.MiniExpanded, isAlwaysOnTop = hostSnapshot.isAlwaysOnTop,
             isSaved = hostSnapshot.isCurrentTrackSaved, onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) }, onNext = { host.dispatch(DesktopCommand.NextTrack) }, onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, onVolumeChange = { host.dispatch(DesktopCommand.SetVolume(it)) }, onToggleAlwaysOnTop = { host.dispatch(DesktopCommand.SetAlwaysOnTop(!hostSnapshot.isAlwaysOnTop)) }, onToggleExpand = {
                 val nextMode = if (hostSnapshot.windowMode == WindowMode.MiniExpanded) {
@@ -576,7 +604,6 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                         DesktopCommand.AccountWrite(AccountWriteAction.Like(track, !hostSnapshot.isCurrentTrackSaved, token))
                     else DesktopCommand.ToggleSavedTrack(track))
             })
-    }
 }
 /** What the Search page and the top bar's field read. */
 internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCatalog):SearchScreenState {
@@ -702,3 +729,20 @@ internal fun dockToggleWidth(collapsed:Boolean,lastWide:androidx.compose.ui.unit
 /** Audit S4: the sidebar's width [progress] of the way from [wide] to the 72 dp rail. */
 internal fun sidebarWidthAt(wide:androidx.compose.ui.unit.Dp,progress:Float):androidx.compose.ui.unit.Dp=
     androidx.compose.ui.unit.lerp(maxOf(wide,RiffSidebar.narrowWidth),RiffSidebar.narrowWidth,progress.coerceIn(0f,1f))
+
+
+/** State split step 1: the expired-session banner over Home and Library, in its own scope. */
+@Composable
+private fun SessionBannerSlot(host: DesktopHost, hostState: State<HostSnapshot>, clearance: androidx.compose.ui.unit.Dp) {
+    val expired by rememberSlice(hostState) { s ->
+        (s.accountState as? AccountState.Expired)?.takeIf { !s.sessionBannerDismissed && s.currentRoute in setOf(WorkspaceRoute.Home, WorkspaceRoute.Library) }
+    }
+    expired?.let { Box(Modifier.padding(start=clearance,top=RiffDesktop.captionRowHeight)){SessionExpiredBanner(it.reason,host::dispatch)} }
+}
+
+/** State split step 1: the Blend layer, in its own scope. */
+@Composable
+private fun BlendSlot(host: DesktopHost, hostState: State<HostSnapshot>) {
+    val blend by rememberSlice(hostState) { it.blend }
+    BlendStage(blend, host::dispatch)
+}

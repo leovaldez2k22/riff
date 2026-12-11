@@ -110,9 +110,10 @@ fun main(rawArgs: Array<String>) {
             }
             // Lag audit Fix 6 (27 November 2026): HostSnapshot.encore is only read by acceptance checks (EncoreStage
             // observes host.observeEncore directly), so 1-second listening-history flushes must not recompose the window.
-            val hostSnapshot by remember(host) {
+            val hostState = remember(host) {
                 host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b }
             }.collectAsState(host.snapshot)
+            val hostSnapshot by hostState
             // PLAN.md Task 3.2: the shell never reads the position; the composables that show time take this State.
             val playbackPosition=rememberPlaybackPosition(host.clock)
             // PLAN.md Task 3.3: built off the UI thread by the host, not on each recomposition.
@@ -567,6 +568,8 @@ fun main(rawArgs: Array<String>) {
                     // composes beneath the finished logo (shellReady) and is drawn before the dissolve.
                     if (shellReady) {
                     val shellState = shellStill ?: hostSnapshot
+                    // State split step 1: the workspace is given the state itself and reads its own slices of it.
+                    val shellHostState = remember { derivedStateOf(referentialEqualityPolicy()) { shellStill ?: hostState.value } }
                     // Owner's Wi-Fi window drag: one callback for the window's life (a new lambda every recomposition
                     // replaced this static local and recomposed everything beneath it; lag audit, 11 December 2026).
                     val dragArea: @Composable (Modifier) -> Unit = remember { { m -> WindowDraggableArea(m) { Box(Modifier.fillMaxSize()) } } }
@@ -586,7 +589,7 @@ fun main(rawArgs: Array<String>) {
                         RiffPlayerHost(shellState, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop) {
                         Column(Modifier.fillMaxSize()) {
                             // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
-                            DesktopWorkspace(host, shellState, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
+                            DesktopWorkspace(host, shellHostState, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
                         }
                         }
                         }
