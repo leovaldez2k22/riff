@@ -715,7 +715,7 @@ internal fun SettingsRedesignPage(
                                     VolumeBoosterTile(state.volumeBoost, boostPct, { dispatch(DesktopCommand.SetVolumeBoost(it)) }, Modifier.fillMaxWidth())
                                     EqualizerTile(eqSummary, eqBars, { activeDialog = "eq" }, Modifier.fillMaxWidth())
                                     SettingsToggleTile("Normalize volume", "Every song at the same loudness", RiffIcons.Compress, state.normalizationEnabled, trimmedQuery, { dispatch(DesktopCommand.SetNormalization(it)) }, Modifier.fillMaxWidth())
-                                    SettingsSliderTile("Boost level", RiffIcons.Volume, "$boostPct%", ((boostPct - 100f) / 200f).coerceIn(0f, 1f), listOf("100%", "200%", "300%"), { frac -> dispatch(DesktopCommand.SetBoostPercent((100 + (frac * 200f).roundToInt()).coerceIn(100, 300))) }, Modifier.fillMaxWidth())
+                                    SettingsSliderTile("Boost level", RiffIcons.Volume, "$boostPct%", ((boostPct - 100f) / 200f).coerceIn(0f, 1f), listOf("100%", "200%", "300%"), { frac -> dispatch(DesktopCommand.SetBoostPercent(boostPercentAt(frac))) }, Modifier.fillMaxWidth(), labelAt = { "${boostPercentAt(it)}%" })
                                 } else {
                                     Row(
                                         Modifier.fillMaxWidth().height(IntrinsicSize.Max),
@@ -756,8 +756,9 @@ internal fun SettingsRedesignPage(
                                                     valueLabel = "$boostPct%",
                                                     fraction = ((boostPct - 100f) / 200f).coerceIn(0f, 1f),
                                                     ticks = listOf("100%", "200%", "300%"),
+                                                    labelAt = { "${boostPercentAt(it)}%" },
                                                     onFractionChange = { frac ->
-                                                        dispatch(DesktopCommand.SetBoostPercent((100 + (frac * 200f).roundToInt()).coerceIn(100, 300)))
+                                                        dispatch(DesktopCommand.SetBoostPercent(boostPercentAt(frac)))
                                                     },
                                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                                 )
@@ -1991,6 +1992,8 @@ private fun SettingsLinkTile(
     }
 }
 
+internal fun boostPercentAt(fraction: Float): Int = (100 + (fraction * 200f).roundToInt()).coerceIn(100, 300)
+
 /** Kyant 2.0.1 liquid slider inside a phone-style glass bento tile. */
 @Composable
 internal fun SettingsSliderTile(
@@ -2001,6 +2004,8 @@ internal fun SettingsSliderTile(
     ticks: List<String>,
     onFractionChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    /** Owner, 11 December 2026: the label read from the thumb, so it moves with it rather than with the saved value. */
+    labelAt: ((Float) -> String)? = null,
 ) {
     val accent = LocalAccent.current
     var held by remember { mutableStateOf(false) }
@@ -2026,7 +2031,7 @@ internal fun SettingsSliderTile(
                 maxLines = 1,
                 modifier = Modifier.weight(RiffRedesignShell.fullFraction),
             )
-            RiffText(valueLabel, style = RiffRedesignSettings.valueStyle, color = accent, tracked = false, maxLines = 1)
+            RiffText(labelAt?.invoke(localFrac) ?: valueLabel, style = RiffRedesignSettings.valueStyle, color = accent, tracked = false, maxLines = 1)
         }
         Spacer(Modifier.height(RiffRedesignSettings.sliderTop))
         Box(
