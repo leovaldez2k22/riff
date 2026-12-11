@@ -335,16 +335,31 @@ internal class DesktopProvider(
         val shelves=channelsForRadio(category).map{channel->async(Dispatchers.IO){
             radioGate.acquire()
             try{withTimeoutOrNull(18_000){
-                val response=client.get("https://www.youtube.com/@${channel.handle}/streams") {
-                    header("User-Agent","Mozilla/5.0");header("Accept-Language","en-US,en;q=0.9")
+                // Lag audit (11 December 2026), as the phone does: the channel's Live list is asked for by its id, about an
+                // eighth of the bytes of the channel's page (which some fifty channels made several hundred MB a visit to
+                // read and search). The page is still read when that fails or the channel has no id.
+                val listed=if(channel.id.isEmpty())null else runCatching{
+                    val reply=client.post("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false") {
+                        setBody(io.ktor.http.content.TextContent(channelStreamsBody(channel.id).toString(),io.ktor.http.ContentType.Application.Json))
+                    }
+                    if(reply.status.value>=400)null else {
+                        val bytes=reply.bodyAsChannel().toInputStream().use{it.readNBytes(5_000_001)}
+                        require(bytes.size<=5_000_000)
+                        json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).takeIf{catalogRenderer(it,"twoColumnBrowseResultsRenderer")!=null}
+                    }
+                }.getOrNull()
+                val root=listed?:run{
+                    val response=client.get("https://www.youtube.com/@${channel.handle}/streams") {
+                        header("User-Agent","Mozilla/5.0");header("Accept-Language","en-US,en;q=0.9")
+                    }
+                    if(response.status.value!=200)null else {
+                        val bytes=response.bodyAsChannel().toInputStream().use{it.readNBytes(5_000_001)}
+                        require(bytes.size<=5_000_000)
+                        youtubeInitialData(bytes.toString(Charsets.UTF_8))
+                    }
                 }
-                if(response.status.value!=200)null else {
-                    val bytes=response.bodyAsChannel().toInputStream().use{it.readNBytes(5_000_001)}
-                    require(bytes.size<=5_000_000)
-                    val root=youtubeInitialData(bytes.toString(Charsets.UTF_8))
-                    val cards=root?.let(::parseCatalogCards).orEmpty().filter{it.kind==CatalogKind.Live&&it.videoId!=null}.map{it.copy(subtitle=channel.name)}
-                    cards.takeIf{it.isNotEmpty()}?.let{ProviderHomeSection(channel.name,it)}
-                }
+                val cards=root?.let(::parseCatalogCards).orEmpty().filter{it.kind==CatalogKind.Live&&it.videoId!=null}.map{it.copy(subtitle=channel.name)}
+                cards.takeIf{it.isNotEmpty()}?.let{ProviderHomeSection(channel.name,it)}
             }}catch(cancel:CancellationException){throw cancel}catch(_:Exception){null}finally{radioGate.release()}
         }}.awaitAll().filterNotNull()
         uniqueRadioShelves(shelves).also{if(category=="Featured")check(it.isNotEmpty()){"No live stations could be reached"}}
