@@ -49,8 +49,11 @@ internal suspend fun resolveRadioPage(seed:String,cursor:String?,next:suspend (S
 internal const val RADIO_QUEUE_AUTO_LIMIT = 80
 /** Q18-096: on-demand extension when the listener scrolls to the end of the queue. */
 internal const val RADIO_QUEUE_LIMIT = 200
-/** And Android adds at most this many in one round. */
-internal const val RADIO_ROUND_SIZE = 6
+/**
+ * At most this many in one round. Owner, 11 December 2026 ("only a few songs are showing up" in the queue): a radio
+ * began with its song and six more (Android's round); it now takes up to a page of YouTube's recommendations.
+ */
+internal const val RADIO_ROUND_SIZE = 25
 internal const val NO_MORE_RECOMMENDATIONS = "No more playable recommendations right now"
 
 /** Android QueueCoordinator.radioShouldExtend (Task 13.12 / D34). */
