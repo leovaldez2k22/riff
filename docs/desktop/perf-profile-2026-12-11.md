@@ -284,3 +284,11 @@ all fixed without changing any answer (the digest is the same before and after):
 
 `CatalogParserSpeedTest` holds that the string search answers as the text did (escaped quotes, keys, nested arrays),
 that a country notice inside the response still stops the page, and that the remembered indexes answer as a full search.
+
+### After the 100 ms limit (12 December 2026, owner's yes to a launch)
+
+Not measured cleanly yet. Run 3 had no archive (the jars had changed), so it was cold: shell ready at 73.6 s. Run 4 mapped
+the new 82 MB archive: `window-frame` 3,662, `home-feed` 5,747, `dissolve` 9,042, `overlay-done` 19,013, shell ready
+19,253 ms. That fade (253 ms by design) took 10 s, but the machine was at 99-100 % CPU throughout (JFR `jdk.CPULoad`) from
+another session's test lane, Riff got 21-54 % of it, and the UI thread ran Java for under a second of those 10 s
+(48 samples): it was starved, not busy. The same comparison needs a quiet machine.
