@@ -85,6 +85,14 @@ class SqliteLibraryRepository(
             val ftsSql=statement.executeQuery("SELECT sql FROM sqlite_master WHERE name='track_fts'").use{if(it.next())it.getString(1).orEmpty() else ""}
             val trigramReady=ftsSql.contains("trigram",ignoreCase=true)&&ftsSql.contains("searchable",ignoreCase=true)
             val complete=trigramReady&&statement.executeQuery("SELECT count(*) FROM sqlite_master WHERE name IN('track_fts','track_ai','track_ad','track_au')").use{it.next();it.getInt(1)==4}
+            // Lag audit (11 December 2026): on an ordinary start everything below already exists; one look at the schema
+            // replaces sixteen statements and a write transaction.
+            val extras=listOf("library_sort_artist","library_sort_album","library_sort_duration","library_sort_added","album_scope_title",
+                "artist_scope_name","album_scope_artist","encore_repeat","track_album_order","track_artist_order","sync_seq",
+                "sync_account_alias","lyrics_phrase_fts")
+            val extrasReady=complete&&statement.executeQuery("SELECT count(*) FROM sqlite_master WHERE name IN(${extras.joinToString(","){"'$it'"}})").use{it.next();it.getInt(1)==extras.size}
+                &&statement.executeQuery("SELECT count(*) FROM sync_seq").use{it.next();it.getInt(1)>0}
+            if(!extrasReady){
             connection.autoCommit=false
             try{
             for ((name,column) in listOf("artist" to "artist COLLATE NOCASE","album" to "album COLLATE NOCASE","duration" to "duration_ms","added" to "added_ms"))
@@ -124,6 +132,7 @@ class SqliteLibraryRepository(
             connection.commit()
             }catch(error:Throwable){connection.rollback();connection.close();throw error}
             finally{if(!connection.isClosed)connection.autoCommit=true}
+            }
         }
     }
     @Synchronized fun <T> transaction(durable:Boolean=false,action:SqliteLibraryRepository.()->T):T {
