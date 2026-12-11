@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -892,24 +893,21 @@ private fun RadioWindowCell(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(RiffRedesignRadio.windowAspect)
-                .drawBehind {
-                    if (!entry.dark) {
-                        val glowColor = if (playing) accent.copy(alpha = RiffRedesignRadio.playingGlowAlpha)
-                        else RiffRedesignRadio.warmGlowColor.copy(alpha = RiffRedesignRadio.warmGlowAlpha)
-                        val spread = RiffRedesignRadio.glowSpread.toPx()
-                        val cx = size.width / 2f
-                        val cy = size.height / 2f
-                        drawRoundRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(glowColor, Color.Transparent),
-                                center = Offset(cx, cy),
-                                radius = max(size.width, size.height) * 0.65f + spread,
-                            ),
-                            topLeft = Offset(-spread, -spread),
-                            size = Size(size.width + spread * 2f, size.height + spread * 2f),
-                            cornerRadius = CornerRadius(spread),
-                        )
-                    }
+                // Lag audit (11 December 2026): the glow's gradient is made once per size and colour, not on every draw.
+                .drawWithCache {
+                    if (entry.dark) return@drawWithCache onDrawBehind {}
+                    val glowColor = if (playing) accent.copy(alpha = RiffRedesignRadio.playingGlowAlpha)
+                    else RiffRedesignRadio.warmGlowColor.copy(alpha = RiffRedesignRadio.warmGlowAlpha)
+                    val spread = RiffRedesignRadio.glowSpread.toPx()
+                    val glow = Brush.radialGradient(
+                        colors = listOf(glowColor, Color.Transparent),
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = max(size.width, size.height) * 0.65f + spread,
+                    )
+                    val glowTopLeft = Offset(-spread, -spread)
+                    val glowSize = Size(size.width + spread * 2f, size.height + spread * 2f)
+                    val glowCorner = CornerRadius(spread)
+                    onDrawBehind { drawRoundRect(brush = glow, topLeft = glowTopLeft, size = glowSize, cornerRadius = glowCorner) }
                 }
                 .clip(glassShape)
                 .background(if (entry.dark) RiffRedesignRadio.darkBg else RiffPageColour.slot)
