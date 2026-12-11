@@ -232,8 +232,9 @@ compose.desktop {
         jvmArgs(
             *buildList {
                 if (hostIsWindows) {
+                    // Lag audit (11 December 2026): the Java Access Bridge is no longer always loaded at start; main() asks
+                    // for it only when Windows reports a running screen reader (ScreenReaderBridge.kt).
                     add("--add-modules=jdk.accessibility")
-                    add("-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge")
                 }
                 add("-Xmx768m")
                 // Owner's bug round, 10 December 2026 (LS2): the UI crashed three times with a native stack overflow
