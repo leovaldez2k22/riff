@@ -85,6 +85,14 @@ internal fun playerCoverWidth(width: Float, height: Float): Float? {
 }
 
 /** The player bar's artwork rect in window coordinates, written by the bar and read by the overlay's morph. */
+/**
+ * State split (11 December 2026): the page beneath the player, in a function of its own so that it is skipped when only
+ * the player's state changed. Called directly, the content lambda ran again on every rerun of [RiffPlayerHost], which
+ * takes the whole snapshot: the workspace and every kept page were rebuilt about 30 times a second while the library
+ * synced after start.
+ */
+@Composable private fun PlayerHostContent(content: @Composable () -> Unit) { content() }
+
 internal val LocalPlayerBarArtwork = androidx.compose.runtime.compositionLocalOf { mutableStateOf<Rect?>(null) }
 
 /** The morph's progress (0 = the bar, 1 = the full player); read inside graphicsLayer so animating never recomposes the shell. */
@@ -1202,7 +1210,7 @@ internal fun RiffPlayerHost(
     // Keep the underlying workspace completely static during the player open/close flight (never wrap the entire
     // shell in an alpha<1f graphicsLayer, which forces a full-window offscreen FBO re-rasterization on every frame).
     CompositionLocalProvider(LocalPlayerBarArtwork provides barArtwork, LocalPlayerCover provides coverState) {
-        Box(Modifier.fillMaxSize()) { content() }
+        Box(Modifier.fillMaxSize()) { PlayerHostContent(content) }
         if (present && inMain) {
             // Part 2 (owner, 19 November): the song's shape, and the other song while Automix blends the two.
             val shape = rememberSongShape(snapshot.currentTrack.takeIf { output == null }, active = snapshot.isPlaying)

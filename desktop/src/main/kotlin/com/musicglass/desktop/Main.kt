@@ -588,12 +588,17 @@ fun main(rawArgs: Array<String>) {
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
                         // R4.8: the full player is an overlay inside this host, below the gradient and the caption buttons.
                         CompositionLocalProvider(LocalWindowDragArea provides dragArea) {
-                        RiffPlayerHost(shellState, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop) {
-                        Column(Modifier.fillMaxSize()) {
-                            // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
-                            DesktopWorkspace(host, shellHostState, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
-                        }
-                        }
+                        // State split (11 December 2026): the workspace is one lambda for as long as its inputs last. Written
+                        // inline here, in a scope that reads the whole snapshot, it was a new lambda on every state change,
+                        // and the workspace with every kept page beneath it was rebuilt each time (about 20 times a second
+                        // while the library synced after start).
+                        val workspace: @Composable () -> Unit = remember(host, shellHostState, playbackPosition, constraints, searchFocusRequester) { {
+                            Column(Modifier.fillMaxSize()) {
+                                // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
+                                DesktopWorkspace(host, shellHostState, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
+                            }
+                        } }
+                        RiffPlayerHost(shellState, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop, content = workspace)
                         }
                         val activeBackdrop = if (playerOverlayActive) {
                             fullPlayerBackdrop
