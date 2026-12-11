@@ -13,7 +13,7 @@ internal fun libraryCard(kind:AccountLibraryKind,title:String)=when(kind){
     AccountLibraryKind.Favorites,AccountLibraryKind.Songs->ProviderHomeCard(title,"Fixture artist",null,videoId="fx000000001",durationMs=120000)
     AccountLibraryKind.Playlists->ProviderHomeCard(title,"Fixture",null,browseId="VLfixtureList",kind=CatalogKind.Playlist)
     AccountLibraryKind.Albums->ProviderHomeCard(title,"Fixture",null,browseId="MPREb_fixtureAlbum",kind=CatalogKind.Album)
-    AccountLibraryKind.Artists->ProviderHomeCard(title,"Fixture",null,browseId="UCfixtureArtist",kind=CatalogKind.Artist)
+    AccountLibraryKind.Artists,AccountLibraryKind.Landing->ProviderHomeCard(title,"Fixture",null,browseId="UCfixtureArtist",kind=CatalogKind.Artist)
 }
 class ProviderLibraryHostTest {
  @get:Rule val temporary=TemporaryFolder()
