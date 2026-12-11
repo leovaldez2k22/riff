@@ -124,7 +124,7 @@ internal fun EpisodePlayerRedesign(
     var full by remember(id) { mutableStateOf(false) }
     val soundClock = rememberSoundClock(position)
     val picture = rememberVideoPicture(id, enabled = watch, playing = snapshot.isPlaying,
-        maxHeight = VideoQuality.of(snapshot.videoQuality).maxHeight, positionMs = soundClock)
+        maxHeight = VideoQuality.of(snapshot.videoQuality).maxHeight, positionMs = soundClock, fromAnywhere = true)
 
     Box(
         modifier.fillMaxSize()

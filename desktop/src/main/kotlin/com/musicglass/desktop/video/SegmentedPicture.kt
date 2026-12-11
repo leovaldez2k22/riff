@@ -35,7 +35,12 @@ internal interface SegmentFeed : AutoCloseable {
  * (by sequence number) after the init segment. Only a few finished segments wait at once: the download itself is paced
  * by the sound's position, which the caller hands to the SABR stream.
  */
-internal class SabrSegmentFeed(private val chunks: (startMs: Long) -> Flow<SabrChunk>, startMs: Long) : SegmentFeed {
+internal class SabrSegmentFeed(
+    private val chunks: (startMs: Long) -> Flow<SabrChunk>,
+    startMs: Long,
+    /** How one segment is made readable: MP4 fragments become plain MP4s; WebM clusters follow their header as they are. */
+    private val wrap: (init: ByteArray, media: ByteArray) -> ByteArray? = ::plainMp4,
+) : SegmentFeed {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val ready = LinkedBlockingQueue<Pair<Long, TimedSegment>>(FEED_READY_SEGMENTS)
     private val generation = AtomicLong()
@@ -57,7 +62,7 @@ internal class SabrSegmentFeed(private val chunks: (startMs: Long) -> Flow<SabrC
             suspend fun emit() {
                 if (media.size() == 0 || init.size() == 0) { media = ByteArrayOutputStream(); return }
                 // FP3: each fragment as a plain MP4, which Media Foundation reads; one it cannot is passed over.
-                val whole = plainMp4(init.toByteArray(), media.toByteArray()) ?: run { media = ByteArrayOutputStream(); return }
+                val whole = wrap(init.toByteArray(), media.toByteArray()) ?: run { media = ByteArrayOutputStream(); return }
                 val segment = TimedSegment(segmentStart.coerceAtLeast(0L), segmentLength, whole)
                 media = ByteArrayOutputStream()
                 runInterruptible {
@@ -202,3 +207,59 @@ private const val FIRST_SEGMENT_MS = 30_000L
 private const val TARGET_SLACK_MS = 1_000L
 private const val REFETCH_WINDOW_MS = 20_000L
 private const val SKIP_AHEAD_MS = 30_000L
+
+/**
+ * Owner, 11 December 2026 (episodes' pictures never came): a WebM segment is its header followed by that segment's
+ * clusters, which Media Foundation reads from memory, so a WebM picture can start anywhere. The header is rebuilt with
+ * only its Info and Tracks under a Segment of unknown size: its SeekHead and Cues point at places in the whole file
+ * that a segment from later on does not have.
+ */
+internal fun webmSegment(init: ByteArray, media: ByteArray): ByteArray? = runCatching {
+    if (init.isEmpty() || media.isEmpty()) return null
+    val ebml = ebmlElement(init, 0) ?: return null
+    if (ebml.id != EBML_HEADER) return null
+    val segment = ebmlElement(init, ebml.end) ?: return null
+    if (segment.id != EBML_SEGMENT) return null
+    val out = java.io.ByteArrayOutputStream()
+    out.write(init, 0, ebml.end)
+    out.write(byteArrayOf(0x18, 0x53, 0x80.toByte(), 0x67, 0x01, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()))
+    var at = segment.dataStart
+    var kept = 0
+    while (at < init.size) {
+        val child = ebmlElement(init, at) ?: break
+        if (child.id == EBML_INFO || child.id == EBML_TRACKS) { out.write(init, at, child.end - at); kept++ }
+        if (child.id == EBML_CLUSTER) break
+        at = child.end
+    }
+    if (kept < 2) return null
+    out.write(media)
+    out.toByteArray()
+}.getOrNull()
+
+private class EbmlElement(val id: Long, val dataStart: Int, val end: Int)
+
+/** The element at [at]: its id (with its length marker), where its data starts and where it ends (clipped to the bytes). */
+private fun ebmlElement(bytes: ByteArray, at: Int): EbmlElement? {
+    fun vint(from: Int, keepMarker: Boolean): Pair<Long, Int>? {
+        if (from >= bytes.size) return null
+        val first = bytes[from].toInt() and 0xFF
+        if (first == 0) return null
+        val length = Integer.numberOfLeadingZeros(first) - 23
+        if (from + length > bytes.size) return null
+        var value = (if (keepMarker) first else first and (0xFF shr length)).toLong()
+        for (i in 1 until length) value = (value shl 8) or (bytes[from + i].toLong() and 0xFF)
+        val unknown = !keepMarker && value == (1L shl (7 * length)) - 1
+        return (if (unknown) -1L else value) to length
+    }
+    val (id, idLength) = vint(at, true) ?: return null
+    val (size, sizeLength) = vint(at + idLength, false) ?: return null
+    val dataStart = at + idLength + sizeLength
+    val end = if (size < 0 || dataStart + size > bytes.size) bytes.size else (dataStart + size).toInt()
+    return EbmlElement(id, dataStart, end)
+}
+
+private const val EBML_HEADER = 0x1A45DFA3L
+private const val EBML_SEGMENT = 0x18538067L
+private const val EBML_INFO = 0x1549A966L
+private const val EBML_TRACKS = 0x1654AE6BL
+private const val EBML_CLUSTER = 0x1F43B675L
