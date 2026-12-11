@@ -107,7 +107,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             val metaTemp=File(directory,"$digest.meta.tmp")
             try{metaTemp.writeText(json.toString());Files.move(metaTemp.toPath(),File(directory,"$digest.json").toPath(),ATOMIC_MOVE,REPLACE_EXISTING)}finally{metaTemp.delete()}
             forgetMetadata(digest)
-            evictDisk(digest);result
+            evictDisk(digest,File(result.path).length());result
         }finally{mutex.unlock()}
     }
     /**
@@ -270,13 +270,22 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         }
         error("Cover redirect limit exceeded")
     }
-    @Synchronized private fun evictDisk(keep:String){
+    /**
+     * Lag audit (11 December 2026): every saved cover listed, sized and sorted the whole cache folder (thousands of
+     * files) while holding this lock. The folder's size is now kept as a running total from one scan, and the folder is
+     * scanned again only when that total passes the limit; [clear] resets it.
+     */
+    private var diskBytes=-1L
+    @Synchronized private fun evictDisk(keep:String,added:Long){
+        if(diskBytes>=0L){diskBytes+=added;if(diskBytes<=ARTWORK_DISK_LIMIT_BYTES)return}
         val images=oldestFirst(directory.listFiles{file->file.name.matches(Regex("[0-9a-f]{64}\\.(png|jpg)"))}.orEmpty())
         var total=images.sumOf{it.length()}
         for(image in images){if(total<=ARTWORK_DISK_LIMIT_BYTES)break;if(image.nameWithoutExtension==keep)continue;val size=image.length();if(image.delete()){total-=size;File(directory,image.nameWithoutExtension+".json").delete();forgetMetadata(image.nameWithoutExtension)}}
+        diskBytes=total
     }
     /** Task 13.6 (stage 5 & 6): clears cached artwork files and in-memory bitmaps. */
     @Synchronized fun clear(){
+        diskBytes=-1L
         synchronized(bitmaps){bitmaps.clear();memoryBytes=0L}
         synchronized(metadataCache){metadataCache.clear()}
         urlKeys.clear()
