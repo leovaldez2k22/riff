@@ -112,6 +112,7 @@ internal object AudioWorkerMain {
             // Audit W9: scratch files a killed worker left behind.
             runCatching{AudioScratch.reclaim(File(DesktopPaths.root,"audio-cache"))}
             val streamingPolicy=DesktopStreamingPolicyState()
+            val accountShortcut=AccountAudioShortcut()
             DesktopProvider(File(DesktopPaths.root, "provider"),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection).use { provider ->
             com.musicglass.desktop.automix.SongShapeRecorder(File(DesktopPaths.root,"song-shapes")).use { shapes ->
             WorkerMusicSessions({ secret, rotate ->
@@ -136,21 +137,16 @@ internal object AudioWorkerMain {
                 val live=liveTicketId(source)
                 // Desktop live streams: their own HLS reader feeds the same decoder; the song branches below are unchanged.
                 if(live!=null) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openLive(live) })
-                else if(account!=null) timedDecoder(try { sessions.open(account.first,account.second) } catch(failure:AccountAudioSourceFailure) {
-                    // Owner, 11 December 2026 (songs and podcasts stopped playing): the signed-in lookup found no stream
-                    // while the same song played signed out. It is opened signed out once; a refused session still
-                    // reports as expired (AccountAudioExpired), and the reason is logged so the account path can be fixed.
-                    val chain=generateSequence<Throwable>(failure){it.cause}.toList()
-                    if(chain.none{it is com.metrolist.innertubex.extraction.StreamResolveException})throw failure
-                    System.err.println("RIFF_ACCOUNT_AUDIO_FALLBACK${streamFailureDetail(chain)}")
-                    kotlinx.coroutines.runBlocking { provider.openAudio(account.second) }
-                })
+                else if(account!=null) timedDecoder(accountShortcut.open(
+                    signedIn={ sessions.open(account.first,account.second) },
+                    signedOut={ kotlinx.coroutines.runBlocking { provider.openAudio(account.second) } }))
                 else if(source.startsWith("youtube:")) timedDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
                 else FfmpegPcmDecoder(source)
             },streamingPolicy=streamingPolicy,musicSessions=sessions,songShapes=shapes,lookAhead={ source ->
                 // Startup plan Phase 5: the provider runs the lookup on its own threads.
                 val account=accountAudioTicket(source)
-                if(account!=null) sessions.lookAhead(account.first,account.second)
+                if(account!=null&&accountShortcut.signedOutFirst()) provider.lookAhead(account.second)
+                else if(account!=null) sessions.lookAhead(account.first,account.second)
                 else if(source.startsWith("youtube:")) provider.lookAhead(source.removePrefix("youtube:"))
             }).use { runtime ->
                 runtime.droppedEvents=reliable.droppedEvents
@@ -210,5 +206,29 @@ internal object AudioWorkerMain {
             }
         } catch (t: Throwable) { System.err.println("RIFF_WORKER_FAILED ${t.javaClass.simpleName}") }
         finally { configuration.shutdownNow();configuration.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS);transportIntents.shutdownNow();transportIntents.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS);activeOperation?.cancel(true);longOperations.shutdownNow();longOperations.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS);metadata.shutdownNow();metadata.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS);transportWaits.shutdownNow();running.set(false);reliable.wake();writer.join(3000);output.flush() }
+    }
+}
+
+/**
+ * Owner, 11 December 2026 (songs and podcasts stopped playing, then started slowly): the signed-in lookup finds no
+ * stream for any song (its clients want tokens the desktop can't make), and trying its ~30 clients took seconds
+ * before the signed-out lookup played the song at once. After such a failure, songs open (and are looked ahead)
+ * signed out first for [holdMs], and the account is tried only when that fails (age-limited or account-only songs).
+ * A refused session still reports as expired (AccountAudioExpired), and the reason is logged.
+ */
+internal class AccountAudioShortcut(private val holdMs:Long=30*60_000L,private val now:()->Long=System::currentTimeMillis) {
+    @Volatile private var signedOutUntil=0L
+    fun signedOutFirst()=now()<signedOutUntil
+    fun open(signedIn:()->CachedByteSource,signedOut:()->CachedByteSource):CachedByteSource {
+        var signedOutFailed=false
+        if(signedOutFirst()) try { return signedOut() } catch(failure:kotlinx.coroutines.CancellationException) { throw failure } catch(_:Exception) { signedOutFailed=true }
+        return try { signedIn().also { signedOutUntil=0L } } catch(failure:AccountAudioSourceFailure) {
+            val chain=generateSequence<Throwable>(failure){it.cause}.toList()
+            if(chain.none{it is com.metrolist.innertubex.extraction.StreamResolveException})throw failure
+            signedOutUntil=now()+holdMs
+            System.err.println("RIFF_ACCOUNT_AUDIO_FALLBACK${streamFailureDetail(chain)}")
+            if(signedOutFailed)throw failure
+            signedOut()
+        }
     }
 }
