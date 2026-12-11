@@ -45,3 +45,26 @@ Podcasts feed rebuilds the hidden Podcasts page (1,005 with this test's 8 x 14 f
 
 Album, artist, now-playing and video pages still follow every change (`HostSlice(..., null)`): they hand the whole state
 to a helper (`collectionScreenState`, `nowPlayingState`, `EpisodePlayerRedesign`), as before.
+
+### Step 3: the running app (11 December 2026)
+
+The offscreen measurement cannot see what the window does after start, so `:desktop:run -PriffRecomposeLog` (3e5dffbb)
+counts the composables Riff runs every five seconds and which snapshot fields changed. Composables run in the first
+50 s after start, warm launches of the developer's profile:
+
+| Launch | Composables run |
+|---|---|
+| After step 2 | 63,066 |
+| Row ramp as a `State` (6b257859) | 54,916 |
+| Catalog local not static (283b1da4) | 60,045 (noise; the storm was elsewhere) |
+| Workspace lambda remembered and skippable in `RiffPlayerHost` (f9747609) | 38,561 |
+| Scan reports at most every 250 ms (fc3651b6) | 22,124 |
+
+The storm was 20-30 s after start: the library scan published each file as a new snapshot (about 40 a second); each
+reran `main`'s window scopes, which gave `RiffPlayerHost` a new workspace lambda, which rebuilt the workspace and the
+four kept pages (about 400 page frames in 5 s). After the fixes no page frame reruns in that window, and from 35 s on
+the app runs nothing at rest.
+
+Left from step 3: `main` still reads the whole snapshot, so its own window scopes (theme, title bar, overlays: about 75
+composables) rerun on any change. With the storms gone that is a few times a second at most during start and
+nothing at rest; slicing it is the next step if a later profile shows it.
