@@ -252,7 +252,7 @@ What this says:
   1.78 s because each frame may advance them by at most 25 ms (`STARTUP_MAX_FRAME_STEP_NANOS`, kept on purpose so a stall
   never skips the wave), and frames on this saturated machine came about every 170-190 ms while the workspace composed
   and loaded beneath the wave. On a quiet machine the frames are faster and the overlay shorter, but the clamp means the
-  overlay always lasts at least 30 frames + 11 frames, however slow each is. Whether to loosen it is the owner's call.
+  overlay always lasts at least 30 frames + 11 frames, however slow each is. **Owner, 12 December 2026: allow 100 ms a frame.** The limit is now 100 ms (8 + 3 frames at least): at this run's ~180 ms frames the wave and fade would have taken about 2 s instead of 7.4 s, and a stall still moves them by at most 100 ms (`DesktopStartupAndArtworkTest`). Not yet re-measured in the window.
 - **The page warm-up runs in the real app:** the quiet wait ended after 8.3 s, then the ten pages took 8.0 s off screen
   (Search 538 ms, Settings 773, This PC 683, Wi-Fi sync 515, Charts 359, Encore 1,048, Downloads 1,645, History 1,074,
   Account 540, Diagnostics 654), then the player (807) and album (1,175).

@@ -72,7 +72,7 @@ New:
    - ~~One visible launch to read `RIFF_STARTUP_TRACE`~~ **Done** (owner's yes, 11 December, late evening): two dev runs,
      results in perf-profile-2026-12-11.md, "The real window, and the catalog parser". It led to the catalog parser fix.
      Open from it: the start-up overlay's 25 ms frame-step clamp stretches its ~1 s animation to 7.4 s on a loaded machine
-     (owner's decision whether to loosen it).
+     (owner, 12 December: loosened to 100 ms a frame; not yet re-measured in the window).
    - The image build (`:desktop:createDistributable`) fails offline at `:desktop:checkRuntime`: the toolchain Gradle cache lacks
      `gradle-plugin-internal-jdk-version-probe-1.12.2.jar` (only its .pom/.module). Needs one online fetch; then check `app/native/sqlitejdbc.dll`
      and the cfg lines in the built image.
