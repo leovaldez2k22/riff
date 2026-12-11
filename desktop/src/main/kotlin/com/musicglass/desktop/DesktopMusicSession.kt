@@ -175,6 +175,39 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
             val bytes=checkNotNull(vault.load(owner,"cookies"))
             val stored=try{musicSessionFromBytes(bytes)}finally{bytes.fill(0)}
             check(musicScopeFor(stored.syncId)==owner)
+            /*
+             * Lag audit (11 December 2026): the saved account is signed in at once from its saved profile, and the network
+             * check (up to 25 s on a slow connection) runs after, instead of everything signed-in waiting for it. A
+             * refused check expires the session exactly as before; a newer profile from the check is taken in.
+             */
+            val savedProfile=display
+            if(savedProfile!=null){
+                var committed:AccountToken?=null
+                gate.withLock {
+                    if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock
+                    val loadedList=loadSavedAccountsLocked()
+                    if(accounts.commitMusic(expected,owner,savedProfile){credential=stored;activeScope=owner;profile=savedProfile;mutableSavedAccounts.value=loadedList})
+                        committed=accounts.token.value
+                }
+                val signedIn=committed?:return
+                var rotatedSession=stored
+                val checked=verify(stored){rotation->rotatedSession=rotatedSession.rotated(rotation)?:rotatedSession}
+                gate.withLock {
+                    if(ticket!=operation.get()||!accounts.isCurrent(signedIn)||credential!==stored)return@withLock
+                    if(checked==MusicProbeResult.Refused){
+                        credential=null
+                        accounts.expireMusic(signedIn,owner,savedProfile,SessionProblem.Refused)
+                        return@withLock
+                    }
+                    if(rotatedSession!==stored)sealRotation(owner,stored,rotatedSession)
+                    val verifiedProfile=(checked as? MusicProbeResult.Accepted)?.profile?:savedProfile
+                    lastCheck=healthClock()
+                    if(verifiedProfile!=savedProfile)accounts.commitMusic(signedIn,owner,verifiedProfile){profile=verifiedProfile}
+                    recordSavedAccountLocked(owner,verifiedProfile,stored.accountIndex)
+                    runCatching{onVerifiedAccount(stored.syncId,owner)}
+                }
+                return
+            }
             var restoredSession = stored
             val result = verify(stored) { rotation ->
                 restoredSession = restoredSession.rotated(rotation) ?: restoredSession
