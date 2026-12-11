@@ -200,4 +200,27 @@ class FullScreenPlayerTest {
         compose.onNodeWithTag("fs_go_live").assertIsDisplayed().performClick()
         assertTrue("Tapping Go live jumps to normal live offset", "seekToLive()" in player.asked)
     }
+
+    @Test fun bottomUtilityControlsStayRightAlignedWithShortChapter() {
+        val player = RecordingGateway(PlaybackUiState(mediaId = "yt:ep1", title = "Deep Dive", artist = "The Show", playing = true, wantsPlayback = true, durationMs = 3_600_000L, positionMs = 300_000L))
+        compose.setContent {
+            CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context), LocalMotionPolicy provides MotionPolicy(true, 1f)) {
+                RiffTheme {
+                    FullScreenPlayer(
+                        title = "Deep Dive", subtitle = "The Show", isLive = false,
+                        playback = player.gateway, film = null, chapters = listOf(Chapter(0L, "Intro"), Chapter(600_000L, "Main")),
+                        metered = false, onSoundOnly = {}, onNotice = {}, onClose = {},
+                    ) { Box(Modifier.fillMaxSize()) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val timelineRight = compose.onNodeWithTag("fs_timeline").fetchSemanticsNode().boundsInRoot.right
+        val speedBounds = compose.onNodeWithTag("fs_speed").fetchSemanticsNode().boundsInRoot
+        val chaptersBounds = compose.onNodeWithTag("fs_chapters").fetchSemanticsNode().boundsInRoot
+        val lockBounds = compose.onNodeWithTag("fs_lock").fetchSemanticsNode().boundsInRoot
+        val minimizeBounds = compose.onNodeWithTag("room_full_close").fetchSemanticsNode().boundsInRoot
+        assertTrue("Speed < Chapters < Lock < Minimize left-to-right", speedBounds.left < chaptersBounds.left && chaptersBounds.left < lockBounds.left && lockBounds.left < minimizeBounds.left)
+        assertEquals("Minimize button must be flush with the rightmost timeline edge", timelineRight, minimizeBounds.right, 2f)
+    }
 }

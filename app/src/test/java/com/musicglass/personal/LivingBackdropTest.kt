@@ -113,4 +113,45 @@ class LivingBackdropTest {
             bmp.recycle()
         }
     }
+
+    @Test fun singleColorChromaticAndMonochromeCoversExpandIntoDistinctLivingAnchors() {
+        val solidGreen = IntArray(BACKDROP_GRID * BACKDROP_GRID) { 0xFF8ACE00.toInt() }
+        val greenAnchors = quadrantAnchors(solidGreen)
+        assertEquals(4, greenAnchors.toSet().size)
+        val greenMinChannelSpread = (0 until 4).flatMap { i -> (i + 1 until 4).map { j ->
+            val a = greenAnchors[i]; val b = greenAnchors[j]
+            kotlin.math.abs(((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)) +
+                kotlin.math.abs(((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)) +
+                kotlin.math.abs((a and 0xFF) - (b and 0xFF))
+        } }.max()
+        assertTrue("Single-colour chromatic cover should expand into visible analogous shades: $greenMinChannelSpread", greenMinChannelSpread >= 40)
+
+        val solidDark = IntArray(BACKDROP_GRID * BACKDROP_GRID) { 0xFF181818.toInt() }
+        val darkAnchors = quadrantAnchors(solidDark)
+        assertEquals(4, darkAnchors.toSet().size)
+        for (c in darkAnchors) {
+            val r = (c shr 16) and 0xFF; val g = (c shr 8) and 0xFF; val b = c and 0xFF
+            assertTrue("Monochrome cover stays monochrome without fake chroma", maxOf(r, g, b) - minOf(r, g, b) <= 6)
+        }
+    }
+
+    @Test fun animatedFrameBitmapExtractsMatchedBackdropAndLuminance() {
+        val black = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        val colored = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        try {
+            black.eraseColor(0xFF000000.toInt())
+            assertTrue("Blank black fade-in frame detected as dark", bitmapMeanLuminance(black) < 0.01f)
+
+            colored.eraseColor(0xFF2266CC.toInt())
+            assertTrue("Visible frame luminance above threshold", bitmapMeanLuminance(colored) > 0.05f)
+            val extracted = backdropImagesFromBitmap(colored)
+            assertEquals(4, extracted.anchors.size)
+            assertEquals(4, extracted.anchors.toSet().size)
+            val seam = bitmapBottomSeamTone(colored)
+            assertTrue("Seam tone reflects blue animated frame", seam.blue > seam.red)
+        } finally {
+            black.recycle()
+            colored.recycle()
+        }
+    }
 }

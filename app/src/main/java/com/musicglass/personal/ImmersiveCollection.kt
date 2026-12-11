@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import coil3.compose.AsyncImage
@@ -32,7 +33,10 @@ import kotlinx.coroutines.launch
     val shown=LocalCollectionRoute.current
     val collectionId=shown?.id?:model.selectedPlaylistId;val collectionTitle=shown?.title?:model.selectedCollectionTitle
     val playlist=collectionId.startsWith("VL")
-    val scope=rememberCoroutineScope();val tone=rememberArtworkColor(data.artworkUrl).readableArtworkTone()
+    val scope=rememberCoroutineScope()
+    val staticTone=rememberArtworkColor(data.artworkUrl).readableArtworkTone()
+    var animatedTone by remember(collectionId) { mutableStateOf<Color?>(null) }
+    val tone by androidx.compose.animation.animateColorAsState(animatedTone ?: staticTone, GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "collection tone")
     val context=LocalContext.current
     val playCounts = remember(context) { AppContainer.get(context).playCounts }
     val height=(LocalConfiguration.current.screenHeightDp*.57f).dp
@@ -129,7 +133,22 @@ import kotlinx.coroutines.launch
         contentPadding=PaddingValues(bottom=bottom)) {
         item {
             Box(Modifier.fillMaxWidth().height(height)) {
-                CatalogArtwork(data.artworkUrl,collectionId,Modifier.fillMaxSize().testTag("collection_artwork"))
+                if (!playlist) {
+                    val heroVisible by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+                    val albumArtist = data.artistName.ifBlank { tracks.firstOrNull()?.artist.orEmpty() }
+                    AlbumHeroArtwork(
+                        collectionId = collectionId,
+                        albumTitle = shownTitle,
+                        artistName = albumArtist,
+                        leadTrackTitle = tracks.firstOrNull()?.title,
+                        artworkUrl = data.artworkUrl,
+                        active = heroVisible && model.sheet.isEmpty(),
+                        modifier = Modifier.fillMaxSize().testTag("collection_artwork"),
+                        onAnimatedToneChanged = { animatedTone = it },
+                    )
+                } else {
+                    CatalogArtwork(data.artworkUrl,collectionId,Modifier.fillMaxSize().testTag("collection_artwork"))
+                }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha=.18f),.46f to Color.Transparent,1f to tone)))
                 Box(Modifier.statusBarsPadding().padding(horizontal=16.dp)) {BackHeading(string(R.string.back),model::back,overPicture=true)}
                 val canSendCollection = wifiSyncShown && tracks.isNotEmpty() && wifiSyncLink?.connected != null
@@ -148,14 +167,16 @@ import kotlinx.coroutines.launch
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),
                     horizontalAlignment=Alignment.CenterHorizontally) {
                     Text(shownTitle,color=White,fontSize=28.sp,
-                        fontWeight=FontWeight.SemiBold,maxLines=3,overflow=TextOverflow.Ellipsis)
+                        fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,
+                        modifier=Modifier.fillMaxWidth())
                     if(data.artistName.isNotBlank()) Text(data.artistName,color=White.copy(alpha=.8f),fontSize=22.sp,
+                        textAlign=TextAlign.Center,
                         modifier=Modifier.padding(top=6.dp).then(if(data.artistId!=null) Modifier.clickable { uiHaptic(); model.openCollection(data.artistId,data.artistName)} else Modifier))
                     if(data.subtitle.isNotBlank() && data.subtitle.length<200) Text(data.subtitle,color=White.copy(alpha=.76f),
-                        fontSize=RiffOverPicture.headerLine,modifier=Modifier.padding(top=RiffOverPicture.headerLineGap),maxLines=3)
+                        fontSize=RiffOverPicture.headerLine,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth().padding(top=RiffOverPicture.headerLineGap),maxLines=3)
                     collectionSummary(data.headerSongCount,songs,complete)?.let {
-                        Text(it,color=White.copy(alpha=.76f),fontSize=RiffOverPicture.headerLine,
-                            modifier=Modifier.padding(top=RiffOverPicture.headerLineGap).testTag("collection_summary"))
+                        Text(it,color=White.copy(alpha=.76f),fontSize=RiffOverPicture.headerLine,textAlign=TextAlign.Center,
+                            modifier=Modifier.fillMaxWidth().padding(top=RiffOverPicture.headerLineGap).testTag("collection_summary"))
                     }
                 }
             }

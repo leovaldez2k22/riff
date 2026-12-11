@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.LinearGradient
@@ -28,8 +29,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -45,6 +48,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -103,6 +107,26 @@ internal fun heroDissolveColors(blend: Float): IntArray {
     )
 }
 
+private suspend fun <T> sampleAnimatedFrame(
+    view: FadingVideoFrame,
+    extract: (Bitmap) -> T?,
+): T? {
+    var best: T? = null
+    for (attempt in 0 until 3) {
+        delay(when (attempt) { 0 -> 120L; 1 -> 450L; else -> 1_100L })
+        val sample = view.captureSampleBitmap(BACKDROP_SAMPLE_PX) ?: continue
+        val (lum, value) = withContext(Dispatchers.Default) {
+            try { bitmapMeanLuminance(sample) to try { extract(sample) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } }
+            finally { sample.recycle() }
+        }
+        if (value != null) {
+            best = value
+            if (lum >= 0.025f) return value
+        }
+    }
+    return best
+}
+
 /**
  * Drop-in hero artwork surface for Now Playing.
  * Renders static [PlayerArtwork] underneath until a silent looping cover latches a fresh video frame,
@@ -122,6 +146,7 @@ internal fun HeroArtwork(
     modifier: Modifier = Modifier,
     blend: () -> Float = { 1f },
     onVideoAlphaChanged: (Float) -> Unit = {},
+    onAnimatedBackdropChanged: (PlayerBackdropImages?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val preferences = LocalAccessibilitySettings.current
@@ -146,14 +171,20 @@ internal fun HeroArtwork(
     val cover by coverFlow.collectAsStateWithLifecycle(initialValue = null)
 
     if (!lookupEnabled || cover == null) {
-        LaunchedEffect(mediaId, lookupEnabled) { onVideoAlphaChanged(0f) }
+        LaunchedEffect(mediaId, lookupEnabled) {
+            onVideoAlphaChanged(0f)
+            onAnimatedBackdropChanged(null)
+        }
         PlayerArtwork(artworkUrl, modifier, blend)
         return
     }
 
     val activeCover = cover!!
     var frameReady by remember(activeCover.videoId, activeCover.primaryUrl) { mutableStateOf(false) }
+    var firstRendered by remember(activeCover.videoId, activeCover.primaryUrl) { mutableStateOf(false) }
     var failedAll by remember(activeCover.videoId, activeCover.primaryUrl) { mutableStateOf(false) }
+    // Keep the live FadingVideoFrame across track switches: AndroidView reuses the same instance without re-running factory.
+    var videoFrame by remember { mutableStateOf<FadingVideoFrame?>(null) }
     val targetAlpha = if (frameReady && !failedAll) 1f else 0f
     val videoAlpha by animateFloatAsState(
         targetValue = targetAlpha,
@@ -161,7 +192,25 @@ internal fun HeroArtwork(
         label = "animated cover alpha",
     )
     LaunchedEffect(videoAlpha) { onVideoAlphaChanged(videoAlpha) }
-    DisposableEffect(Unit) { onDispose { onVideoAlphaChanged(0f) } }
+    DisposableEffect(mediaId) {
+        onDispose {
+            onVideoAlphaChanged(0f)
+            onAnimatedBackdropChanged(null)
+        }
+    }
+
+    // Sample the live animated cover frame after onRenderedFirstFrame so track switches never sample the previous song's frame.
+    LaunchedEffect(mediaId, activeCover.videoId, activeCover.primaryUrl, firstRendered, failedAll, videoFrame) {
+        if (failedAll) { onAnimatedBackdropChanged(null); return@LaunchedEffect }
+        val cacheKey = "anim:${activeCover.primaryUrl}"
+        cachedPlayerBackdrop(cacheKey)?.let { onAnimatedBackdropChanged(it); return@LaunchedEffect }
+        if (!firstRendered) return@LaunchedEffect
+        val view = videoFrame ?: return@LaunchedEffect
+        sampleAnimatedFrame(view, ::backdropImagesFromBitmap)?.let {
+            cachePlayerBackdrop(cacheKey, it)
+            onAnimatedBackdropChanged(it)
+        }
+    }
 
     Box(modifier) {
         if (!failedAll) {
@@ -174,10 +223,14 @@ internal fun HeroArtwork(
                 queueOpen = queueOpen,
                 reducedMotion = motion.reduced,
                 blend = blend,
+                onFrameViewReady = { if (videoFrame !== it) videoFrame = it },
                 onFrameReadyChanged = { frameReady = it },
+                onFirstFrameRendered = { firstRendered = true },
                 onPermanentFailure = {
                     frameReady = false
+                    firstRendered = false
                     failedAll = true
+                    onAnimatedBackdropChanged(null)
                 },
             )
         }
@@ -187,6 +240,104 @@ internal fun HeroArtwork(
                 url = artworkUrl,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = staticAlpha },
                 blend = blend,
+            )
+        }
+    }
+}
+
+/**
+ * Drop-in hero artwork surface for Album pages (`ImmersiveCollectionDetail`).
+ * Resolves animated cover art via [AnimatedArtworkRepository] (preferring tall 3:4 motion art when available),
+ * pauses automatically when scrolled off-screen or covered by another sheet, and cross-fades cleanly over static art.
+ */
+@Composable
+internal fun AlbumHeroArtwork(
+    collectionId: String,
+    albumTitle: String,
+    artistName: String,
+    leadTrackTitle: String?,
+    artworkUrl: String?,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onAnimatedToneChanged: (Color?) -> Unit = {},
+) {
+    val context = LocalContext.current
+    val preferences = LocalAccessibilitySettings.current
+    val motion = LocalMotionPolicy.current
+    val queryTitle = leadTrackTitle?.takeIf { it.isNotBlank() } ?: albumTitle
+    val lookupEnabled = preferences.animatedCovers && !motion.reduced &&
+        collectionId.isNotBlank() && queryTitle.isNotBlank() && artistName.isNotBlank()
+
+    val coverFlow = remember(collectionId, queryTitle, artistName, albumTitle, lookupEnabled, preferences.animatedCoversWifiOnly) {
+        if (lookupEnabled) {
+            AppContainer.get(context).animatedArtwork.observe(
+                videoId = "album:$collectionId",
+                title = queryTitle,
+                artist = artistName,
+                album = albumTitle.takeIf { it.isNotBlank() },
+                enabled = true,
+                wifiOnly = preferences.animatedCoversWifiOnly,
+            )
+        } else {
+            emptyFlow()
+        }
+    }
+    val cover by coverFlow.collectAsStateWithLifecycle(initialValue = null)
+
+    if (!lookupEnabled || cover == null) {
+        LaunchedEffect(collectionId, lookupEnabled) { onAnimatedToneChanged(null) }
+        CatalogArtwork(artworkUrl, collectionId, modifier)
+        return
+    }
+
+    val activeCover = cover!!
+    var frameReady by remember(activeCover.videoId, activeCover.primaryUrl, activeCover.tallUrl) { mutableStateOf(false) }
+    var firstRendered by remember(activeCover.videoId, activeCover.primaryUrl, activeCover.tallUrl) { mutableStateOf(false) }
+    var failedAll by remember(activeCover.videoId, activeCover.primaryUrl, activeCover.tallUrl) { mutableStateOf(false) }
+    var videoFrame by remember { mutableStateOf<FadingVideoFrame?>(null) }
+    val targetAlpha = if (frameReady && !failedAll) 1f else 0f
+    val videoAlpha by animateFloatAsState(
+        targetValue = targetAlpha,
+        animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion),
+        label = "album animated cover alpha",
+    )
+
+    DisposableEffect(collectionId) { onDispose { onAnimatedToneChanged(null) } }
+    LaunchedEffect(activeCover.primaryUrl, activeCover.tallUrl, firstRendered, failedAll, videoFrame) {
+        if (failedAll) { onAnimatedToneChanged(null); return@LaunchedEffect }
+        if (!firstRendered) return@LaunchedEffect
+        val view = videoFrame ?: return@LaunchedEffect
+        sampleAnimatedFrame(view, ::bitmapBottomSeamTone)?.let(onAnimatedToneChanged)
+    }
+
+    Box(modifier) {
+        if (!failedAll) {
+            AnimatedCoverSurface(
+                cover = activeCover,
+                playing = active,
+                interactive = true,
+                dragging = false,
+                queueOpen = false,
+                reducedMotion = motion.reduced,
+                blend = { 0f },
+                preferTall = true,
+                onFrameViewReady = { if (videoFrame !== it) videoFrame = it },
+                onFrameReadyChanged = { frameReady = it },
+                onFirstFrameRendered = { firstRendered = true },
+                onPermanentFailure = {
+                    frameReady = false
+                    firstRendered = false
+                    failedAll = true
+                    onAnimatedToneChanged(null)
+                },
+            )
+        }
+        val staticAlpha = (1f - videoAlpha).coerceIn(0f, 1f)
+        if (staticAlpha > 0.001f) {
+            CatalogArtwork(
+                url = artworkUrl,
+                key = collectionId,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = staticAlpha },
             )
         }
     }
@@ -202,7 +353,10 @@ private fun AnimatedCoverSurface(
     queueOpen: Boolean,
     reducedMotion: Boolean,
     blend: () -> Float,
+    preferTall: Boolean = false,
+    onFrameViewReady: (FadingVideoFrame) -> Unit = {},
     onFrameReadyChanged: (Boolean) -> Unit,
+    onFirstFrameRendered: () -> Unit = {},
     onPermanentFailure: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -229,10 +383,17 @@ private fun AnimatedCoverSurface(
     }
     val factory = dataSourceFactory ?: return
 
-    var activeUrl by remember(cover) { mutableStateOf(cover.primaryUrl) }
+    val initialUrl = if (preferTall && !cover.tallUrl.isNullOrBlank()) cover.tallUrl else cover.primaryUrl
+    var activeUrl by remember(cover, preferTall) { mutableStateOf(initialUrl) }
     var videoWidth by remember(cover) { mutableIntStateOf(0) }
     var videoHeight by remember(cover) { mutableIntStateOf(0) }
     var firstFrameSeen by remember(cover) { mutableStateOf(false) }
+    val latestFrameReady by rememberUpdatedState(onFrameReadyChanged)
+    val latestFirstRendered by rememberUpdatedState(onFirstFrameRendered)
+    val latestFrameViewReady by rememberUpdatedState(onFrameViewReady)
+    val latestFirstFrameSeen by rememberUpdatedState(firstFrameSeen)
+    val latestVideoWidth by rememberUpdatedState(videoWidth)
+    val latestVideoHeight by rememberUpdatedState(videoHeight)
 
     val holder = remember(context, factory) { AnimatedCoverPlayerHolder(newAnimatedCoverPlayer(context, factory)) }
     val shouldPlay = animatedCoverShouldPlay(
@@ -255,14 +416,17 @@ private fun AnimatedCoverSurface(
 
             override fun onRenderedFirstFrame() {
                 firstFrameSeen = true
-                onFrameReadyChanged(true)
+                latestFrameReady(true)
+                latestFirstRendered()
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 firstFrameSeen = false
-                onFrameReadyChanged(false)
+                latestFrameReady(false)
                 val fallback = cover.fallbackUrl
-                if (activeUrl == cover.primaryUrl && !fallback.isNullOrBlank()) {
+                if (activeUrl == cover.tallUrl && cover.primaryUrl != activeUrl) {
+                    activeUrl = cover.primaryUrl
+                } else if (activeUrl == cover.primaryUrl && !fallback.isNullOrBlank()) {
                     activeUrl = fallback
                 } else {
                     onPermanentFailure()
@@ -273,13 +437,18 @@ private fun AnimatedCoverSurface(
         onDispose { holder.player.removeListener(listener) }
     }
 
-    LaunchedEffect(holder, activeUrl, cover.mimeType) {
+    var loadedUrl by remember(holder) { mutableStateOf<String?>(null) }
+    LaunchedEffect(holder, cover.videoId, activeUrl, cover.mimeType) {
+        if (loadedUrl == activeUrl && holder.player.playbackState == Player.STATE_READY && holder.player.videoSize.width > 0) {
+            firstFrameSeen = true
+            latestFrameReady(true)
+            latestFirstRendered()
+            return@LaunchedEffect
+        }
+        loadedUrl = activeUrl
         firstFrameSeen = false
-        onFrameReadyChanged(false)
-        val item = MediaItem.Builder()
-            .setUri(activeUrl)
-            .setMimeType(cover.mimeType)
-            .build()
+        latestFrameReady(false)
+        val item = MediaItem.Builder().setUri(activeUrl).setMimeType(cover.mimeType).build()
         holder.player.setMediaItem(item)
         holder.player.prepare()
     }
@@ -295,37 +464,37 @@ private fun AnimatedCoverSurface(
     AndroidView(
         factory = { ctx ->
             FadingVideoFrame(ctx).apply {
+                latestFrameViewReady(this)
                 textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-                        onFrameReadyChanged(false)
+                        latestFrameReady(false)
                         holder.attachSurface(surface)
-                        applyCrop(videoWidth, videoHeight)
+                        applyCrop(latestVideoWidth, latestVideoHeight)
                         if (holder.player.playbackState == Player.STATE_READY) {
                             holder.player.seekTo(holder.player.currentPosition)
                         }
                     }
 
                     override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-                        applyCrop(videoWidth, videoHeight)
+                        applyCrop(latestVideoWidth, latestVideoHeight)
                     }
 
                     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                        onFrameReadyChanged(false)
+                        latestFrameReady(false)
                         holder.detachSurfaceKeepingOrphan(surface)
                         return false
                     }
 
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                        val ready = firstFrameSeen ||
-                            (holder.player.playbackState == Player.STATE_READY && holder.player.videoSize.width > 0)
-                        if (ready && surface.timestamp != 0L) {
-                            onFrameReadyChanged(true)
+                        if (latestFirstFrameSeen && surface.timestamp != 0L) {
+                            latestFrameReady(true)
                         }
                     }
                 }
             }
         },
         update = { frame ->
+            latestFrameViewReady(frame)
             frame.applyCrop(videoWidth, videoHeight)
             frame.sideways = sideways
             frame.updateFade(blend())
@@ -419,6 +588,35 @@ internal class FadingVideoFrame(context: Context) : FrameLayout(context) {
         lastVideoHeight = videoHeight
         computeCoverCropMatrix(videoWidth, videoHeight, width, height, cropMatrix)
         textureView.setTransform(cropMatrix)
+    }
+
+    /**
+     * Captures a small [targetPx] × [targetPx] bitmap of the live animated video frame, center-cropped to match the
+     * visible viewport so the player backdrop seam matches the exact animated cover pixels on screen.
+     */
+    fun captureSampleBitmap(targetPx: Int): Bitmap? {
+        if (!textureView.isAvailable || width <= 0 || height <= 0 || targetPx <= 0) return null
+        val raw = runCatching { textureView.getBitmap(targetPx, targetPx) }.getOrNull() ?: return null
+        if (lastVideoWidth <= 0 || lastVideoHeight <= 0) return raw
+        val videoAspect = lastVideoWidth.toFloat() / lastVideoHeight.toFloat()
+        val viewAspect = width.toFloat() / height.toFloat()
+        if (abs(videoAspect - viewAspect) < 0.04f) return raw
+        val cropW: Int
+        val cropH: Int
+        if (videoAspect > viewAspect) {
+            cropH = raw.height
+            cropW = (raw.width * (viewAspect / videoAspect)).roundToInt().coerceIn(1, raw.width)
+        } else {
+            cropW = raw.width
+            cropH = (raw.height * (videoAspect / viewAspect)).roundToInt().coerceIn(1, raw.height)
+        }
+        val x0 = ((raw.width - cropW) / 2).coerceAtLeast(0)
+        val y0 = ((raw.height - cropH) / 2).coerceAtLeast(0)
+        return runCatching {
+            val cropped = Bitmap.createBitmap(raw, x0, y0, cropW, cropH)
+            if (cropped.width == targetPx && cropped.height == targetPx) cropped
+            else Bitmap.createScaledBitmap(cropped, targetPx, targetPx, true).also { cropped.recycle() }
+        }.getOrNull()?.also { raw.recycle() } ?: raw
     }
 
     fun updateFade(blend: Float) {

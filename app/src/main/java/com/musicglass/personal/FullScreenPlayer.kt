@@ -89,6 +89,7 @@ import kotlin.math.abs
     var unlockPrompt by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var chaptersOpen by remember { mutableStateOf(false) }
+    var outputOpen by remember { mutableStateOf(false) }
     var fill by remember { mutableStateOf(false) }
     var fitNotice by remember { mutableStateOf<String?>(null) }
     var interactionTick by remember { mutableIntStateOf(0) }
@@ -132,11 +133,18 @@ import kotlin.math.abs
         onDispose { activity.requestedOrientation = before; bars.show(WindowInsetsCompat.Type.systemBars()) }
     }
 
-    // Auto-hide controls after 3 s of playing unless paused, scrubbing, locked, TalkBack, or panel open.
-    LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, locked, talkBack, interactionTick) {
-        if (controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !locked && !talkBack) {
+    // Auto-hide controls after 3 s of playing unless paused, scrubbing, locked, TalkBack, or panel/output picker open.
+    LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, outputOpen, locked, talkBack, interactionTick) {
+        if (controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !outputOpen && !locked && !talkBack) {
             delay(FS_HIDE_DELAY_MS)
             commitOverlay { controlsVisible = false }
+        }
+    }
+    // Re-hide system bars cleanly after closing the audio output picker or system output switcher.
+    LaunchedEffect(activity, outputOpen) {
+        if (activity != null && !outputOpen) {
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .hide(WindowInsetsCompat.Type.systemBars())
         }
     }
     LaunchedEffect(unlockPrompt) {
@@ -164,6 +172,8 @@ import kotlin.math.abs
     }
 
     val dragClosePx = with(density) { RiffFullPlayer.dragClose.toPx() }
+    // Never let popups over full-screen video record the root SurfaceView into an offscreen frosted GraphicsLayer.
+    CompositionLocalProvider(LocalFrostedBackdrop provides null) {
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("fs_player")) {
         videoContent(fill)
 
@@ -283,7 +293,8 @@ import kotlin.math.abs
                         Text(title, color = White, style = RiffFullPlayer.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (subtitle.isNotBlank()) Text(subtitle, color = Muted, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    FullScreenAudioControls(onNotice, { playback.state.playing }) { interactionTick++ }
+                    FullScreenAudioControls(onNotice, { playback.state.playing }, onInteraction = { interactionTick++ },
+                        onPickerOpenChange = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } })
                     RoomButton(Icons.Rounded.Settings, string(R.string.fs_settings), "fs_settings", ground = RiffFullPlayer.pill, size = RiffSpace.touch) {
                         uiHaptic(); commitOverlay { interactionTick++; settingsOpen = true; chaptersOpen = false }
                     }
@@ -339,6 +350,7 @@ import kotlin.math.abs
             FullScreenChaptersPanel(chapters, at, onSeek = { seekClamped(it); playback.resume() }, onClose = { commitOverlay { chaptersOpen = false; interactionTick++ } })
         }
     }
+    }
 }
 
 private const val LOCKED_LINE_PX = 3f
@@ -350,23 +362,24 @@ private const val LOCKED_LINE_PX = 3f
     val now by rememberUpdatedState(at)
     val second by remember { derivedStateOf { now() / 1000L } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-        if (isLive) {
-            Box(Modifier.clip(CircleShape).background(RiffFullPlayer.liveBadge).padding(horizontal = RiffFullPlayer.badgePadH, vertical = RiffFullPlayer.badgePadV).testTag("fs_live_badge")) {
-                Text(string(R.string.fs_live_badge), color = White, style = RiffFullPlayer.badge)
-            }
-            if (shouldShowGoLive(liveOffsetMs)) {
-                Text(formatBehindLive(liveOffsetMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_behind_text"))
-                GoLiveButton(onGoLive)
-            }
-        } else {
-            Text(episodeClock(second * 1000L) + " / " + episodeClock(durationMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_clock"))
-            val currentChapter = chapters.getOrNull(chapterAt(chapters, second * 1000L))?.title.orEmpty()
-            if (currentChapter.isNotBlank()) {
-                Text(currentChapter, color = White, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).heightIn(min = RiffSpace.touch).wrapContentHeight().clickable(role = Role.Button, onClick = onChapters).testTag("fs_chapter_pill"))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            if (isLive) {
+                Box(Modifier.clip(CircleShape).background(RiffFullPlayer.liveBadge).padding(horizontal = RiffFullPlayer.badgePadH, vertical = RiffFullPlayer.badgePadV).testTag("fs_live_badge")) {
+                    Text(string(R.string.fs_live_badge), color = White, style = RiffFullPlayer.badge)
+                }
+                if (shouldShowGoLive(liveOffsetMs)) {
+                    Text(formatBehindLive(liveOffsetMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_behind_text"))
+                    GoLiveButton(onGoLive)
+                }
+            } else {
+                Text(episodeClock(second * 1000L) + " / " + episodeClock(durationMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_clock"))
+                val currentChapter = chapters.getOrNull(chapterAt(chapters, second * 1000L))?.title.orEmpty()
+                if (currentChapter.isNotBlank()) {
+                    Text(currentChapter, color = White, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).heightIn(min = RiffSpace.touch).wrapContentHeight().clickable(role = Role.Button, onClick = onChapters).testTag("fs_chapter_pill"))
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
         if (!isLive) {
             Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill).clickable(role = Role.Button, onClick = onSettings)
                 .padding(horizontal = RiffSpace.rowGap).testTag("fs_speed"), contentAlignment = Alignment.Center) {

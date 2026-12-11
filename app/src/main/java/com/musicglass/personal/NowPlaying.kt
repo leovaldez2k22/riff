@@ -327,10 +327,11 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val interactiveNow by rememberUpdatedState(interactive)
     val panelPlaying by remember(playback) { derivedStateOf { interactiveNow && playback.state.playing } }
     var videoCoverAlpha by remember(state.mediaId) { mutableFloatStateOf(0f) }
+    var animatedBackdrop by remember { mutableStateOf<Pair<String, PlayerBackdropImages>?>(null) }
     val living = rememberLivingBackdropState(panelPlaying && interactive, remotePlayer, dragging, queueOpen) { videoCoverAlpha }
     Box(Modifier.fillMaxWidth().fillMaxHeight()) {
         val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
-        if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living)
+        if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living, overrideImages = animatedBackdrop?.takeIf { it.first == state.mediaId }?.second)
         val hero: @Composable (Modifier) -> Unit = { heroModifier -> Box(heroModifier
             .then(if ((interactive || dragging) && !allowScroll && !queueOpen) Modifier.pointerInput(state.mediaId,queueOpen) {
             var pull = 0f
@@ -387,7 +388,11 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                         artworkUrl = itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
                         playing = panelPlaying, interactive = interactive, dragging = dragging, queueOpen = queueOpen,
                         modifier = Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility),
-                        onVideoAlphaChanged = { videoCoverAlpha = it }) else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                        onVideoAlphaChanged = { videoCoverAlpha = it },
+                        onAnimatedBackdropChanged = { imgs ->
+                            if (imgs != null) animatedBackdrop = itemId to imgs
+                            else if (animatedBackdrop?.first == itemId) animatedBackdrop = null
+                        }) else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
                         Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility))
                     SeekNudgeOverlay(seekNudge)
                 }
