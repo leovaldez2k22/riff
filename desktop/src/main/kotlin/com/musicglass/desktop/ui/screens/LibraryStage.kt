@@ -65,10 +65,10 @@ internal data class LibraryScreenState(
 
 /**
  * Redesign v2 locked Library kinds (`LOCKED.md` "Library", `05-library.html`). Owner, 11 December 2026: the Library
- * shows only albums, artists and playlists; songs and podcasts left it. Liked songs is still reached from its auto
- * playlist card ([LIKED_SONGS_VIEW]).
+ * shows only albums, artists and playlists; songs and podcasts left it. Liked songs keeps its own pill (owner, later
+ * the same day) but stays out of All.
  */
-internal val libraryChips = listOf("All", "Albums", "Artists", "Playlists")
+internal val libraryChips = listOf("All", "Albums", "Artists", "Playlists", "Liked songs")
 internal const val LIKED_SONGS_VIEW = "Liked songs"
 
 /**
@@ -126,8 +126,10 @@ internal fun LibraryStage(
     val accountPlaylists = remember(state.account) {
         libraryPlaylistTiles(accountLibraryTiles(state.account, AccountLibraryKind.Playlists))
     }
-    val playlists = remember(localPlaylists, accountPlaylists) {
-        mergedLibraryTiles(accountPlaylists, localPlaylists)
+    // Owner, 11 December 2026 ("just keep the youtube library"): signed in, the playlists are the account's alone;
+    // Riff's own playlists on this PC join them only without an account.
+    val playlists = remember(localPlaylists, accountPlaylists, state.accountAvailable) {
+        if (state.accountAvailable) accountPlaylists else mergedLibraryTiles(accountPlaylists, localPlaylists)
     }
     // Owner, 11 December 2026: with an account, Library's albums, artists and songs are the account's, as on the
     // phone; the files of this PC's folders stay behind the On this PC shortcut instead of filling the field. Songs are
@@ -346,6 +348,7 @@ internal fun LibraryStage(
             KindPillOption("Albums", "Albums", albums.size.takeIf { it > 0 }),
             KindPillOption("Artists", "Artists", artists.size.takeIf { it > 0 }),
             KindPillOption("Playlists", "Playlists", playlists.size.takeIf { it > 0 }),
+            KindPillOption("Liked songs", "Liked songs", likedSongs.size.takeIf { it > 0 }),
         )
     }
 
@@ -389,8 +392,9 @@ internal fun LibraryStage(
                 LibraryDriftField(
                     items = currentItems,
                     showBadges = selectedCategory == "All",
-                    likedTile = if (showAutoInField) likedAutoItem else null,
-                    downloadedTile = if (showAutoInField) downloadedAutoItem else null,
+                    // Owner, 11 December 2026: Liked songs has its own pill and stays out of All.
+                    likedTile = if (selectedCategory == "Playlists") likedAutoItem else null,
+                    downloadedTile = if (showAutoInField && !state.accountAvailable) downloadedAutoItem else null,
                     onOpen = ::openFieldItem,
                     onPlay = ::playFieldItem,
                     modifier = Modifier.fillMaxSize(),

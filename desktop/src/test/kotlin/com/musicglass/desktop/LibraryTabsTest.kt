@@ -86,7 +86,7 @@ class LibraryTabsTest {
 
     @Test fun theChipsAreThePhonesInItsOrder() = withRig { r ->
         r.settle()
-        assertEquals(listOf("All", "Albums", "Artists", "Playlists"), libraryChips)
+        assertEquals(listOf("All", "Albums", "Artists", "Playlists", "Liked songs"), libraryChips)
         val visible = libraryChips.mapNotNull { label -> r.textNode(label)?.let { label to it } }
         assertEquals(libraryChips.size, visible.size, "every kind pill is drawn: ${r.text()}")
         visible.zipWithNext().forEach { (a, b) ->
