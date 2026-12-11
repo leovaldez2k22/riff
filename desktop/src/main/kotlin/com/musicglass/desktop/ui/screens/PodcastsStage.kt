@@ -860,17 +860,52 @@ private fun PodcastFilmStrip(
     ) {
         // Film frames row.
         val frames = frameUrlsOverride?.takeIf { it.isNotEmpty() }
-        Row(
+        if (frames == null) {
+            // Lag audit (11 December 2026): with no chapter frames, all 18 frames are the episode's cover, so it is loaded
+            // once at the frame's size and drawn 18 times in one canvas instead of by 18 cover loaders.
+            val cover = rememberTrackArtworkBitmap(fallbackSong, requestPixels = RiffRedesignPodcasts.filmFallbackPixels)
+            Canvas(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .padding(top = RiffRedesignPodcasts.filmHolesBand)
+                    .height(RiffRedesignPodcasts.filmFrameHeight),
+            ) {
+                val frameW = RiffRedesignPodcasts.filmFrameWidth.toPx()
+                val frameH = RiffRedesignPodcasts.filmFrameHeight.toPx()
+                val step = frameW + RiffRedesignPodcasts.filmFrameGap.toPx()
+                val start = RiffRedesignPodcasts.filmFrameStartOffset.toPx()
+                val dim = Color.Black.copy(alpha = RiffRedesignPodcasts.filmFrameDimAlpha)
+                val image = cover
+                // The cover is cropped to the frame's shape from its centre, as trackArtwork does.
+                val srcSize = image?.let { img ->
+                    val scale = maxOf(frameW / img.width, frameH / img.height)
+                    androidx.compose.ui.unit.IntSize((frameW / scale).toInt().coerceIn(1, img.width), (frameH / scale).toInt().coerceIn(1, img.height))
+                }
+                val srcOffset = if (image != null && srcSize != null)
+                    androidx.compose.ui.unit.IntOffset((image.width - srcSize.width) / 2, (image.height - srcSize.height) / 2) else null
+                repeat(RiffRedesignPodcasts.filmFallbackFrames) { index ->
+                    val left = start + index * step
+                    if (left > size.width) return@repeat
+                    if (image != null && srcSize != null && srcOffset != null) {
+                        drawImage(image, srcOffset, srcSize, androidx.compose.ui.unit.IntOffset(left.toInt(), 0),
+                            androidx.compose.ui.unit.IntSize(frameW.toInt(), frameH.toInt()))
+                    } else {
+                        drawRect(RiffPageColour.slot, androidx.compose.ui.geometry.Offset(left, 0f), androidx.compose.ui.geometry.Size(frameW, frameH))
+                    }
+                    drawRect(dim, androidx.compose.ui.geometry.Offset(left, 0f), androidx.compose.ui.geometry.Size(frameW, frameH))
+                }
+            }
+        } else Row(
             Modifier
                 .align(Alignment.TopStart)
                 .wrapContentWidth(unbounded = true, align = Alignment.Start)
                 .offset(x = RiffRedesignPodcasts.filmFrameStartOffset, y = RiffRedesignPodcasts.filmHolesBand),
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignPodcasts.filmFrameGap),
         ) {
-            val count = frames?.size ?: 18
-            repeat(count) { i ->
+            repeat(frames.size) { i ->
                 val track = remember(frames, i, fallbackSong, owner) {
-                    val url = frames?.getOrNull(i)
+                    val url = frames.getOrNull(i)
                     if (url != null) EmptyDesktopTrack.copy(id = "film-$i", title = "Frame $i", artworkUrl = url, scope = owner)
                     else fallbackSong
                 }

@@ -80,6 +80,9 @@ internal object RiffRedesignPodcasts {
     val filmFrameGap = 1.5.dp
     val filmFrameStartOffset = (-40).dp
     const val filmFrameDimAlpha = 0.20f
+    /** Lag audit (11 December 2026): with no chapter frames, the cover drawn this many times, loaded at this size. */
+    const val filmFallbackFrames = 18
+    const val filmFallbackPixels = 256
     const val filmPastDimAlpha = 0.35f
     val filmChapterWidth = 2.dp
     val filmNeedleWidth = 3.dp
