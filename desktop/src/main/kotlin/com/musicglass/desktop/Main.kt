@@ -669,7 +669,9 @@ fun main(rawArgs: Array<String>) {
                         // Home counts as ready once it shows a feed (the saved copy included) or has given up loading one.
                         shellSettled = hostSnapshot.currentRoute != WorkspaceRoute.Home ||
                             (hostSnapshot.homeFeed !is com.musicglass.data.PageState.Loading && hostSnapshot.homeFeed != com.musicglass.data.PageState.Empty),
-                        onWaveStart = { shellStill = hostSnapshot; catalogStill = desktopCatalog; shellUndrawn = true },
+                        // Owner, 11 December 2026: the workspace now loads while the wave plays, so it is not held still; it
+                        // is only left undrawn beneath the opaque overlay until the logo starts to fade.
+                        onWaveStart = { shellUndrawn = true },
                         onDissolveStart = { shellUndrawn = false; startupCovering = false },
                         onFinished = {
                             shellStill = null
