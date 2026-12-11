@@ -41,12 +41,6 @@ private const val STARTUP_READY_LIMIT_NANOS = 4_000_000_000L
  * is revealed with its loading page and fills in when the feed arrives.
  */
 private const val STARTUP_CONTENT_LIMIT_NANOS = 1_000_000_000L
-/**
- * The wave's later frames, drawn all but invisibly (1/255) while its first frame holds: the GPU prepares each new shape
- * the first time it is drawn, which stalled the wave for up to 0.44 s just as the glows and ribbons appeared.
- */
-private val STARTUP_WARM_PROGRESS = floatArrayOf(.25f, .5f, .75f, 1f)
-private const val STARTUP_WARM_ALPHA = 1f / 255f
 
 /** Keep the wave visible across delayed paints while preserving its timing at ordinary refresh rates. */
 internal suspend fun animateDesktopStartupPhase(durationMs: Int, onProgress: (Float) -> Unit) {
@@ -267,7 +261,6 @@ internal fun DesktopStartupOverlay(
     val latestWaitForShell by rememberUpdatedState(waitForShell)
     val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
     val latestShellSettled = rememberUpdatedState(shellSettled)
-    val warming = remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val needsShell = latestWaitForShell
         if (needsShell) {
@@ -277,10 +270,10 @@ internal fun DesktopStartupOverlay(
             awaitStartupReady { latestShellLaidOut.value }
             awaitStartupReady(STARTUP_CONTENT_LIMIT_NANOS) { latestShellSettled.value }
             // ST1 (owner's bug round, 10 December 2026): the shell's first frames stall while they set up everything it
-            // draws, so the wave waits until a few frames in a row run smoothly, meanwhile preparing its later shapes.
-            warming.value = true
+            // draws, so the wave waits until a few frames in a row run smoothly. (Lag audit, 11 December 2026: the wave's
+            // later shapes used to be drawn at 1/255 in a full-window layer on every one of these frames, five waves a
+            // frame, which itself kept frames over the smoothness limit; removed.)
             awaitSmoothStartupFrames { latestShellLaidOut.value }
-            warming.value = false
             latestOnWaveStart()
         }
         animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS) { progress ->
@@ -337,14 +330,8 @@ internal fun DesktopStartupOverlay(
                         (t / WAVE_ARRIVAL_REVEAL).coerceIn(0f, 1f),
                         markSizePx, clipTilePath, tempShapePath, ribbonPaths)
                 }
-                val warmPaint = Paint().apply { alpha = STARTUP_WARM_ALPHA }
                 onDrawBehind {
                     drawRect(RiffStartup.backdrop)
-                    if (warming.value) {
-                        drawContext.canvas.saveLayer(Rect(Offset.Zero, size), warmPaint)
-                        STARTUP_WARM_PROGRESS.forEach { drawWave(it * WAVE_ARRIVAL_REVEAL) }
-                        drawContext.canvas.restore()
-                    }
                     drawWave(reveal.floatValue)
                 }
             }
