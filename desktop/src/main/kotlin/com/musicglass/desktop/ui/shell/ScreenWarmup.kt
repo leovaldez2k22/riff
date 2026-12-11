@@ -72,6 +72,7 @@ internal fun startScreenWarmup(
     density: Density,
     routes: List<WorkspaceRoute> = WARM_ROUTES,
 ): Thread = Thread({ try {
+    val startEntry = host.snapshot.navigationEntry
     fun warm(name: String, frames: Int = WARM_FRAMES, content: @androidx.compose.runtime.Composable (HostSnapshot) -> Unit) {
         val started = System.nanoTime()
         val outcome = runCatching {
@@ -91,28 +92,31 @@ internal fun startScreenWarmup(
                         RiffTheme(live.reducedMotion, motionPaceFrom(live.motionPace)) { content(live) }
                     }
                 }
-                try { repeat(frames) { frame -> scene.render(frame * WARM_FRAME_NANOS).close(); delay(WARM_FRAME_PAUSE_MS) } } finally { scene.close() }
+                try { repeat(frames) { frame ->
+                    if (host.snapshot.navigationEntry != startEntry) return@runBlocking
+                    scene.render(frame * WARM_FRAME_NANOS).close(); delay(WARM_FRAME_PAUSE_MS)
+                } } finally { scene.close() }
             }
         }
         System.err.println("RIFF_WARMUP $name ms=${(System.nanoTime() - started) / 1_000_000}" +
             (outcome.exceptionOrNull()?.let { " failed=${it.javaClass.simpleName}: ${it.message?.take(160)}" } ?: ""))
     }
+    // Lag audit (11 December 2026): the kept sections are no longer drawn here. Drawn in software off screen (164
+    // frames over 35-45 s) they could not prepare the window's own GPU drawing and competed with the window for the
+    // processor; RouteHost now builds them in the window itself a few seconds after start. Their feeds are still
+    // asked for here, so a first visit finds them loaded. The rest stops as soon as the listener moves elsewhere.
     for (route in routes) {
         runCatching { awaitWarmFeed(host, route) }
         if (!host.snapshot.running) return@Thread
-        warm("route=${route.name}") { live ->
-            Column(Modifier.fillMaxSize()) {
-                DesktopWorkspace(host, warmSnapshot(live, route), playbackPosition, constraints, remember { FocusRequester() }, 0)
-            }
-        }
     }
+    if (host.snapshot.navigationEntry != startEntry) return@Thread
     // The music player over a plain song (never the episode, video or radio players, which would open a picture), and
     // an album page from made-up rows: drawn only, with a dispatch that does nothing.
     if (host.snapshot.currentTrack.id.isNotBlank()) warm("player", WARM_PLAYER_FRAMES) { live ->
         RiffPlayerHost(warmPlayerSnapshot(live), playbackPosition, {}, overlayBackdrop = rememberRiffBackdrop()) {}
     }
     warm("album") { CatalogBrowserStage(warmAlbumState(), {}) }
-} finally { screenWarmupFinished.value = true } }, "RiffScreenWarmup").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+} finally { } }, "RiffScreenWarmup").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
 
 /** Paused and without the animated cover, which would fetch and decode a video for the song. */
 internal fun warmPlayerSnapshot(live: HostSnapshot): HostSnapshot = live.copy(
@@ -134,9 +138,5 @@ internal const val SCREEN_WARMUP_DELAY_MS = 1_500L
 
 /** The sidebar's main sections are built and kept this long after the window opens (RouteHost.kt), one every [KEEP_PREBUILD_GAP_MS]. */
 internal const val KEEP_PREBUILD_DELAY_MS = 4_000L
-/** The kept sections wait for the off-screen warm-up (so the code they run is warm), but no longer than this. */
-internal const val KEEP_PREBUILD_WAIT_MS = 45_000L
 
-/** Set when [startScreenWarmup]'s thread is done, however it ended. */
-internal val screenWarmupFinished = kotlinx.coroutines.flow.MutableStateFlow(false)
 internal const val KEEP_PREBUILD_GAP_MS = 1_500L
