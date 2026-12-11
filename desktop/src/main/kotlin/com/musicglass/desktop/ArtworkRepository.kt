@@ -281,12 +281,28 @@ internal class ArtworkRepository(private val directory:File,private val incoming
      * scanned again only when that total passes the limit; [clear] resets it.
      */
     private var diskBytes=-1L
+    /*
+     * Lag audit (11 December 2026): the scan itself (listing, sizing and sorting thousands of files) runs on its own
+     * thread, at most once a minute, so the cover that passed the limit is never held up by it.
+     */
+    private val evicting=java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var lastEvictionMs=0L
+    private var addedDuringScan=0L
     @Synchronized private fun evictDisk(keep:String,added:Long){
+        if(evicting.get())addedDuringScan+=added
         if(diskBytes>=0L){diskBytes+=added;if(diskBytes<=ARTWORK_DISK_LIMIT_BYTES)return}
+        val now=System.currentTimeMillis()
+        if(diskBytes>=0L&&now-lastEvictionMs<ARTWORK_EVICTION_COOLDOWN_MS)return
+        if(!evicting.compareAndSet(false,true))return
+        lastEvictionMs=now;addedDuringScan=0L
+        Thread({try{scanAndEvict(keep)}catch(_:Exception){}finally{evicting.set(false)}},"RiffArtworkEviction").apply{isDaemon=true;priority=Thread.MIN_PRIORITY;start()}
+    }
+    /** Runs without the repository's lock, so saving covers carries on during the scan. */
+    private fun scanAndEvict(keep:String){
         val images=oldestFirst(directory.listFiles{file->file.name.matches(Regex("[0-9a-f]{64}\\.(png|jpg)"))}.orEmpty())
         var total=images.sumOf{it.length()}
         for(image in images){if(total<=ARTWORK_DISK_LIMIT_BYTES)break;if(image.nameWithoutExtension==keep)continue;val size=image.length();if(image.delete()){total-=size;File(directory,image.nameWithoutExtension+".json").delete();forgetMetadata(image.nameWithoutExtension)}}
-        diskBytes=total
+        synchronized(this){diskBytes=total+addedDuringScan;addedDuringScan=0L}
     }
     /** Task 13.6 (stage 5 & 6): clears cached artwork files and in-memory bitmaps. */
     @Synchronized fun clear(){
@@ -300,6 +316,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     }
 }
 private const val ARTWORK_MEMORY_LIMIT_BYTES=64L*1024*1024
+private const val ARTWORK_EVICTION_COOLDOWN_MS=60_000L
 private const val MAX_URL_REFS=4096
 private const val METADATA_CACHE_ENTRIES=512
 /** UI-14: the three sizes a decoded cover is kept at; a request snaps up to the smallest bucket that fits. */
