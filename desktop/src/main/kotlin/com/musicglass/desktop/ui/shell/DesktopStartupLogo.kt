@@ -239,12 +239,13 @@ private fun desktopStartupEaseOutCubic(progress: Float): Float {
  * Riff's signature traveling-wave startup overlay for Desktop, adapting its ambient glows, tile choreography,
  * and wave ribbons to the user's chosen icon design and accent colour.
  *
- * Owner, 11 December 2026 (start-up wave and time): the window used to compose and draw the whole workspace beneath
- * this opaque overlay before and while the wave played, so the window appeared late and the wave stopped and started.
- * On a cold launch ([waitForShell]) the overlay is now the window's only content: its wave plays on an idle UI thread
- * as soon as frames run smoothly. Then [onPrepareShell] lets the workspace compose beneath the finished logo, which
- * holds still until the shell is laid out ([shellLaidOut]), up to a second more for its Home content ([shellSettled]),
- * and until it has been drawn once; the dissolve follows.
+ * Owner, 11 December 2026 (start-up wave and time): the wave used to play while the workspace was still being built
+ * beneath it, and stopped and started; then it played first, but the finished logo held for seconds afterwards while
+ * the workspace was built ("held for way too long after the animation ended"). On a cold launch ([waitForShell]) the
+ * window's first frame is the plain backdrop; then [onPrepareShell] lets the workspace compose beneath it. The wave
+ * starts once the shell is laid out ([shellLaidOut]), has its Home content or a second has passed ([shellSettled]),
+ * and frames run smoothly; [onWaveStart] lets the caller keep the workspace still while it plays. The dissolve follows
+ * the wave at once.
  */
 @Composable
 internal fun DesktopStartupOverlay(
@@ -256,35 +257,34 @@ internal fun DesktopStartupOverlay(
     shellLaidOut: Boolean = true,
     onPrepareShell: () -> Unit = {},
     shellSettled: Boolean = true,
+    onWaveStart: () -> Unit = {},
 ) {
     if (!visible) return
     val reveal = remember { mutableFloatStateOf(0f) }
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestOnPrepareShell by rememberUpdatedState(onPrepareShell)
+    val latestOnWaveStart by rememberUpdatedState(onWaveStart)
     val latestWaitForShell by rememberUpdatedState(waitForShell)
     val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
     val latestShellSettled = rememberUpdatedState(shellSettled)
     val warming = remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val needsShell = latestWaitForShell
-        // ST1 (owner's bug round, 10 December 2026): the window's first frames stall while it is shown, so the wave
-        // holds its first frame until a few frames in a row run smoothly, meanwhile preparing its later shapes.
         if (needsShell) {
-            // The first frame stays the plain backdrop (c00f2f8b: the window shows sooner); preparing starts after it.
+            // The first frame stays the plain backdrop (c00f2f8b: the window shows sooner); the shell composes after it.
             withFrameNanos { }
-            warming.value = true
-            awaitSmoothStartupFrames { true }
-            warming.value = false
-        }
-        animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS) { progress ->
-            reveal.floatValue = progress * WAVE_ARRIVAL_REVEAL
-        }
-        if (needsShell) {
             latestOnPrepareShell()
             awaitStartupReady { latestShellLaidOut.value }
             awaitStartupReady(STARTUP_CONTENT_LIMIT_NANOS) { latestShellSettled.value }
-            // The shell's first frames set up everything it draws; they pass beneath the still logo, not the dissolve.
+            // ST1 (owner's bug round, 10 December 2026): the shell's first frames stall while they set up everything it
+            // draws, so the wave waits until a few frames in a row run smoothly, meanwhile preparing its later shapes.
+            warming.value = true
             awaitSmoothStartupFrames { latestShellLaidOut.value }
+            warming.value = false
+            latestOnWaveStart()
+        }
+        animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS) { progress ->
+            reveal.floatValue = progress * WAVE_ARRIVAL_REVEAL
         }
         // This is the original visible fade. Start it immediately after the handoff.
         animateDesktopStartupPhase(DESKTOP_DISSOLVE_MS) { progress ->

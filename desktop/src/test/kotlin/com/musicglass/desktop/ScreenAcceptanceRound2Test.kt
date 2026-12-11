@@ -243,6 +243,7 @@ class ScreenAcceptanceRound2Test {
         val shellReady = androidx.compose.runtime.mutableStateOf(false)
         val shellLaidOut = androidx.compose.runtime.mutableStateOf(false)
         var finished = false
+        var waveStarted = false
         val look = desktopStartupLook(IconDesign.Duotone.key, AccentPreset.Rose.key)
         val scene = androidx.compose.ui.ImageComposeScene(640, 400, androidx.compose.ui.unit.Density(1f), ui) {
             RiffTheme(reducedMotion = false) {
@@ -252,6 +253,7 @@ class ScreenAcceptanceRound2Test {
                     waitForShell = !shellReady.value,
                     shellLaidOut = shellLaidOut.value,
                     onPrepareShell = { shellReady.value = true },
+                    onWaveStart = { waveStarted = true },
                     onFinished = { finished = true },
                 )
             }
@@ -265,22 +267,24 @@ class ScreenAcceptanceRound2Test {
             }
         }
         try {
-            // Owner, 11 December 2026: the wave plays first, with the window to itself; the shell composes beneath the
-            // finished logo, which holds until the shell is laid out, and then dissolves.
-            renderFrames(STARTUP_TEST_HOLD_FRAMES + 30)
-            assertFalse(shellReady.value, "The workspace waits while the wave plays")
-            renderFrames(30)
-            assertTrue(shellReady.value, "The workspace composes once the wave has played")
+            // Owner, 11 December 2026 ("held for way too long after the animation ended"): the shell composes after the
+            // first frame, beneath the plain backdrop; the wave waits until it is laid out and then runs straight into
+            // the dissolve.
+            renderFrames(2)
+            assertTrue(shellReady.value, "The workspace composes after the window's first frame")
             renderFrames(60)
-            assertFalse(finished, "The logo holds until the workspace is laid out")
+            assertFalse(waveStarted, "The wave waits until the workspace is laid out")
+            assertFalse(finished, "The overlay holds until the workspace is laid out")
             scene.render(frame++ * 16_000_000L).use { image ->
                 org.jetbrains.skia.Bitmap.makeFromImage(image).use { bitmap ->
-                    assertEquals(255, bitmap.getColor(10, 10) ushr 24, "The finished logo stays opaque while it holds")
+                    assertEquals(255, bitmap.getColor(10, 10) ushr 24, "The overlay stays opaque while it holds")
                 }
             }
             shellLaidOut.value = true
+            renderFrames(STARTUP_TEST_HOLD_FRAMES + 10)
+            assertTrue(waveStarted, "The wave starts once the workspace is laid out and frames are smooth")
             var fading = false
-            repeat(20) {
+            repeat(70) {
                 if (!fading) {
                     renderFrames(1)
                     scene.render(frame++ * 16_000_000L).use { image ->
