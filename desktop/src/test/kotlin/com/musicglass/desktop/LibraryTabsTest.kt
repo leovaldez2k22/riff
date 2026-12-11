@@ -86,7 +86,7 @@ class LibraryTabsTest {
 
     @Test fun theChipsAreThePhonesInItsOrder() = withRig { r ->
         r.settle()
-        assertEquals(listOf("All", "Albums", "Artists", "Playlists", "Liked songs", "Songs", "Podcasts"), libraryChips)
+        assertEquals(listOf("All", "Albums", "Artists", "Playlists"), libraryChips)
         val visible = libraryChips.mapNotNull { label -> r.textNode(label)?.let { label to it } }
         assertEquals(libraryChips.size, visible.size, "every kind pill is drawn: ${r.text()}")
         visible.zipWithNext().forEach { (a, b) ->
@@ -101,7 +101,7 @@ class LibraryTabsTest {
         r.invokeTag("library_view_list")
         val text = r.text()
         assertTrue("Morning mix" in text, "List mode renders playlists: $text")
-        assertTrue("Playlists" in text && "Liked songs" in text, "the chips stay visible: $text")
+        assertTrue("Playlists" in text && "Albums" in text, "the chips stay visible: $text")
         assertNotNull(r.tagged("library_az_rail"), "A-Z rail is shown in List mode")
         assertFalse(text.any { it.contains("Back to collections") }, "no Back control: $text")
     }
@@ -174,10 +174,8 @@ class LibraryTabsTest {
         val r = Rig(scene, mutableStateOf(state()))
         try {
             r.settle()
-            r.clickChip("Podcasts")
-            val button = r.textNode("Browse podcasts") ?: error("empty Podcasts action: ${r.text()}")
-            r.click(button); r.settle()
-            assertTrue(calls.any { it is DesktopCommand.SetRoute && it.route == WorkspaceRoute.Podcasts }, "$calls")
+            // Owner, 11 December 2026: the Library shows only albums, artists and playlists.
+            assertTrue(r.textNode("Podcasts") == null && r.textNode("Songs") == null, "no Songs or Podcasts kind: ${r.text()}")
 
             r.invokeTag("library_history_button")
             assertTrue(calls.any { it is DesktopCommand.OpenHistory }, "History head button opens History: $calls")
@@ -267,11 +265,9 @@ class LibraryTabsTest {
             r.clickChip("Artists")
             assertNotNull(r.tagged("library_list_row:Nora Vale"), "account artist row: ${r.text()}")
             assertTrue(r.tagged("library_list_row:${local.artist}") == null, "no artist of this PC's files: ${r.text()}")
-            r.clickChip("Songs")
-            // As on the phone, Songs are the account's saved library songs; a song only liked stays under Liked songs.
-            assertNotNull(r.tagged("library_list_row:Saved One"), "the account's songs: ${r.text()}")
-            assertTrue(r.tagged("library_list_row:Liked One") == null, "a liked song that is not saved is not in Songs: ${r.text()}")
-            assertTrue(r.tagged("library_list_row:${local.title}") == null, "no song of this PC's files: ${r.text()}")
+            // Owner, 11 December 2026: songs are not in the Library, on All or under a kind of their own.
+            r.clickChip("All")
+            assertTrue(r.textNode("Saved One") == null, "no song on All: ${r.text()}")
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }

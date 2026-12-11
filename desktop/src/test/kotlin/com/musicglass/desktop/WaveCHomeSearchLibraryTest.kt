@@ -397,12 +397,13 @@ class WaveCHomeSearchLibraryTest {
         assertEquals(listOf(LibraryViewMode.List, LibraryViewMode.Table, LibraryViewMode.Drift), libraryViewModes(true))
         assertEquals(listOf(LibraryViewMode.List, LibraryViewMode.Drift), libraryViewModes(false))
 
-        val played = mutableListOf<SongItem>()
+        val played = mutableListOf<Any>()
         val scene = ImageComposeScene(1280, 900, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
                     LocalArtworkRepository provides null) {
-                    LibraryStage(libraryState(), {}, onPlayTrack = { played += it }, modifier = Modifier.fillMaxSize(), initialTab = "Songs")
+                    // Owner, 11 December 2026: the Library holds albums, artists and playlists; an album's cover plays it.
+                    LibraryStage(libraryState(), { if (it is DesktopCommand.PlayCollection) played += it }, onPlayTrack = { played += it }, modifier = Modifier.fillMaxSize(), initialTab = "Albums")
                 }
             }
         }
