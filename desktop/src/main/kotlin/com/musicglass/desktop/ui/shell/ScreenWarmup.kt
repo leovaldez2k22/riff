@@ -25,12 +25,41 @@ import kotlinx.coroutines.runBlocking
  * opening it would, so its first visit also finds its shelves ready.
  */
 internal val WARM_ROUTES = listOf(WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library)
-internal const val WARM_FRAMES = 40
+/**
+ * Profile (11 December 2026): 40 album frames took 3-7 s of background CPU while the window was still busy after start.
+ * The first frames load the classes and start compiling the hot code, which is most of what a first visit gains.
+ */
+internal const val WARM_FRAMES = 12
 /**
  * The full player's blurred backdrop is slow to draw off-screen: 40 frames took 21 s in the background and saved only
- * 60 ms of its first opening (220 → 157 ms, 10 December 2026). A few frames load its classes, which is most of that.
+ * 60 ms of its first opening (220 → 157 ms, 10 December 2026). On 11 December even 4 frames took 8-11 s; one frame loads
+ * its classes, which is most of that saving.
  */
-internal const val WARM_PLAYER_FRAMES = 4
+internal const val WARM_PLAYER_FRAMES = 1
+/**
+ * Profile (11 December 2026): Riff kept the whole laptop busy for about 8 s after its window appeared, and the warm-up
+ * thread was its busiest thread after the compiler. Its drawing now waits until Riff's own CPU use has fallen below this
+ * share of the machine for [WARM_QUIET_CHECKS] checks in a row, or [WARM_QUIET_MAX_WAIT_MS] at most. Other programs'
+ * load does not count, so a busy laptop does not hold it back for ever.
+ */
+internal const val WARM_QUIET_PROCESS_LOAD = 0.10
+internal const val WARM_QUIET_CHECKS = 3
+private const val WARM_QUIET_POLL_MS = 500L
+internal const val WARM_QUIET_MAX_WAIT_MS = 30_000L
+
+/** Waits until this process's CPU use is low; returns false if the window moved elsewhere or closed meanwhile. */
+private fun awaitProcessQuiet(host: DesktopHost, startEntry: NavEntry): Boolean {
+    val bean = java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean
+    val deadline = System.currentTimeMillis() + WARM_QUIET_MAX_WAIT_MS
+    var quiet = 0
+    while (quiet < WARM_QUIET_CHECKS && System.currentTimeMillis() < deadline) {
+        Thread.sleep(WARM_QUIET_POLL_MS)
+        if (!host.snapshot.running || host.snapshot.navigationEntry != startEntry) return false
+        val load = bean?.processCpuLoad ?: 0.0
+        quiet = if (load in 0.0..WARM_QUIET_PROCESS_LOAD) quiet + 1 else 0
+    }
+    return true
+}
 private const val WARM_FRAME_NANOS = 16_666_667L
 /** Between warm frames, so the covers a section asks for are fetched and decoded into the shared cache meanwhile. */
 private const val WARM_FRAME_PAUSE_MS = 25L
@@ -110,6 +139,9 @@ internal fun startScreenWarmup(
         if (!host.snapshot.running) return@Thread
     }
     if (host.snapshot.navigationEntry != startEntry) return@Thread
+    val waitStarted = System.nanoTime()
+    if (!awaitProcessQuiet(host, startEntry)) return@Thread
+    System.err.println("RIFF_WARMUP quiet-wait ms=${(System.nanoTime() - waitStarted) / 1_000_000}")
     // The music player over a plain song (never the episode, video or radio players, which would open a picture), and
     // an album page from made-up rows: drawn only, with a dispatch that does nothing.
     if (host.snapshot.currentTrack.id.isNotBlank()) warm("player", WARM_PLAYER_FRAMES) { live ->
