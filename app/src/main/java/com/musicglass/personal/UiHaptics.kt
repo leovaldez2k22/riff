@@ -72,6 +72,10 @@ internal fun hapticRecipe(cue: HapticCue): List<HapticStep> {
     }
 }
 
+/** Full screen reached: a 90 ms beat, a 30 ms gap and a 150 ms beat, all at the vibrator's full amplitude. */
+internal val VIDEO_FULL_SCREEN_TIMINGS = longArrayOf(0, 90, 30, 150)
+internal val VIDEO_FULL_SCREEN_AMPLITUDES = intArrayOf(0, 255, 0, 255)
+
 /** The owner's Haptic strength setting: a multiplier on every step, never past the primitive's full strength. */
 internal enum class HapticStrength(val key: String, val factor: Float) { Light("light", .6f), Normal("normal", 1f), Strong("strong", 1.45f) }
 internal fun hapticStrengthFrom(key: String?) =
@@ -95,6 +99,13 @@ internal class SystemHapticPlayer(context: Context) : HapticPlayer {
         val v = vibrator ?: return false
         // Android's own Touch feedback switch: performHapticFeedback reads it by itself, a vibrator does not.
         if (Settings.System.getInt(app.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return true
+        // Owner, 12 December, asked twice: full screen in the video player is as loud and heavy as this vibrator goes. Short
+        // primitives cannot reach that, so a phone with amplitude control plays two long beats at full amplitude instead.
+        if (cue == HapticCue.VideoFullScreen && v.hasAmplitudeControl()) return runCatching {
+            val effect = VibrationEffect.createWaveform(VIDEO_FULL_SCREEN_TIMINGS, VIDEO_FULL_SCREEN_AMPLITUDES, -1)
+            if (Build.VERSION.SDK_INT >= 33) v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)) else v.vibrate(effect)
+            true
+        }.getOrDefault(false)
         val steps = hapticRecipe(cue)
         if (!supported.getOrPut(cue) { v.areAllPrimitivesSupported(*steps.map { it.primitive }.distinct().toIntArray()) }) return false
         // Composing is inside as well: Android 11 says that it has every primitive, then throws at the low tick, which came with Android 12.
