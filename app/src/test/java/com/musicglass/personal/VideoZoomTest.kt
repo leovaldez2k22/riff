@@ -120,9 +120,10 @@ class VideoZoomTest {
         val steps = hapticRecipe(HapticCue.VideoFullScreen)
         assertTrue(steps.size >= 2)
         assertTrue("strong: every step at full strength", steps.all { it.scale >= 1f })
-        // Where the phone has amplitude control: two long beats, both at the vibrator's full amplitude.
+        // Where the phone has amplitude control: two 51 ms thuds at the vibrator's full amplitude (owner, 12 December).
         assertEquals(VIDEO_FULL_SCREEN_TIMINGS.size, VIDEO_FULL_SCREEN_AMPLITUDES.size)
-        assertTrue(VIDEO_FULL_SCREEN_AMPLITUDES.filter { it > 0 }.let { it.size == 2 && it.all { a -> a == 255 } })
-        assertTrue("about a quarter of a second", VIDEO_FULL_SCREEN_TIMINGS.sum() in 200L..300L)
+        val beats = VIDEO_FULL_SCREEN_TIMINGS.indices.filter { VIDEO_FULL_SCREEN_AMPLITUDES[it] > 0 }
+        assertEquals(listOf(51L, 51L), beats.map { VIDEO_FULL_SCREEN_TIMINGS[it] })
+        assertTrue(beats.all { VIDEO_FULL_SCREEN_AMPLITUDES[it] == 255 })
     }
 }
