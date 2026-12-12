@@ -355,10 +355,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             val sections = parseHomeSections(root).toMutableList()
             var continuation=catalogContinuation(root)
             var homePages=0
-            // Owner, 12 December: YouTube's live stations shelf often comes after the first pages, so Home reads on (to six
-            // pages at most) until it has that shelf as well.
-            fun wanted()=sections.none {it.title.contains("forgotten fav",true)} && homePages<3 || sections.none(::liveHomeShelf) && homePages<6
-            while(wanted() && continuation!=null) {
+            while(sections.none {it.title.contains("forgotten fav",true)} && continuation!=null && homePages<3) {
                 val token=continuation;homePages++
                 val more=innerTube.browse(YouTubeClient.WEB_REMIX,browseId="FEmusic_home",continuation=token,setLogin=signedIn)
                 if(more.status.value>=400) break
