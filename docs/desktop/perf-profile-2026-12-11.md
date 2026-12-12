@@ -292,3 +292,24 @@ the new 82 MB archive: `window-frame` 3,662, `home-feed` 5,747, `dissolve` 9,042
 19,253 ms. That fade (253 ms by design) took 10 s, but the machine was at 99-100 % CPU throughout (JFR `jdk.CPULoad`) from
 another session's test lane, Riff got 21-54 % of it, and the UI thread ran Java for under a second of those 10 s
 (48 samples): it was starved, not busy. The same comparison needs a quiet machine.
+
+Run 5 (12 December 2026, morning, owner: "machine is quiet"; same archive as run 4, with `-PriffJfr`): `main` 4,984,
+`window-frame` 7,231, `home-feed` 8,944, `dissolve` 9,965, `overlay-done` 11,740, shell ready 11,855 ms. The JVM itself took
+5.0 s to reach `main()` (1.3 s in run 2): JFR's first event is at 4.93 s, so the time went before any Java ran, most
+likely the first read of the 82 MB archive written hours earlier (no longer in the file cache, and new to the virus
+scanner). Riff used 38-61 % of the processor and the machine 79-98 % overall. Measured from `main()`, against run 2:
+
+| From `main()` | Run 2 (25 ms limit) | Run 5 (100 ms limit) |
+|---|---|---|
+| window's first frame | 1.83 s | 2.25 s |
+| Home has its feed | 4.34 s | 3.96 s |
+| logo starts to fade | 7.49 s | 4.98 s |
+| overlay gone | 9.27 s | 6.76 s |
+| wave (740 ms by design) | 5.66 s | 2.73 s |
+| fade (253 ms by design) | 1.78 s | 1.78 s |
+| Home ready → overlay gone | 4.93 s | 2.80 s |
+
+The wave now ends about 1 s after Home has its feed instead of 3.2 s. The fade did not get shorter: the workspace is left
+undrawn beneath the opaque overlay until the fade starts (owner, 11 December), so the fade's first frames draw the whole
+workspace for the first time and come about 600 ms apart. Drawing the workspace earlier beneath the logo would shorten
+it, at the cost of the wave's smoothness that rule protects.
