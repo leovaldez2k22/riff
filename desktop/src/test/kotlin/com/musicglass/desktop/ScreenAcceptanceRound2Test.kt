@@ -240,10 +240,13 @@ class ScreenAcceptanceRound2Test {
 
     @Test
     fun desktopStartupOverlayTwoPhaseHandoffWaitsForShellBeforeDissolve() = withOffscreenUi { ui ->
+        var frame = 0L
         val shellReady = androidx.compose.runtime.mutableStateOf(false)
         val shellLaidOut = androidx.compose.runtime.mutableStateOf(false)
         var finished = false
         var waveStarted = false
+        var revealedAtFrame = -1L
+        var dissolvedAtFrame = -1L
         val look = desktopStartupLook(IconDesign.Duotone.key, AccentPreset.Rose.key)
         val scene = androidx.compose.ui.ImageComposeScene(640, 400, androidx.compose.ui.unit.Density(1f), ui) {
             RiffTheme(reducedMotion = false) {
@@ -254,11 +257,12 @@ class ScreenAcceptanceRound2Test {
                     shellLaidOut = shellLaidOut.value,
                     onPrepareShell = { shellReady.value = true },
                     onWaveStart = { waveStarted = true },
+                    onRevealShell = { revealedAtFrame = frame },
+                    onDissolveStart = { dissolvedAtFrame = frame },
                     onFinished = { finished = true },
                 )
             }
         }
-        var frame = 0L
         suspend fun renderFrames(count: Int) {
             repeat(count) {
                 androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
@@ -275,6 +279,7 @@ class ScreenAcceptanceRound2Test {
             assertTrue(waveStarted, "The wave plays while the workspace loads")
             renderFrames(60)
             assertFalse(finished, "The overlay holds until the workspace is laid out")
+            assertEquals(-1L, revealedAtFrame, "The workspace stays undrawn while the shell is not laid out")
             scene.render(frame++ * 16_000_000L).use { image ->
                 org.jetbrains.skia.Bitmap.makeFromImage(image).use { bitmap ->
                     assertEquals(255, bitmap.getColor(10, 10) ushr 24, "The overlay stays opaque while it holds")
@@ -294,6 +299,10 @@ class ScreenAcceptanceRound2Test {
                 }
             }
             assertTrue(fading, "The overlay fades once the workspace is laid out")
+            // Owner, 12 December 2026: the workspace is drawn beneath the opaque logo before the fade, frames apart.
+            assertTrue(revealedAtFrame >= 0, "The workspace is drawn before the fade")
+            assertTrue(dissolvedAtFrame - revealedAtFrame >= STARTUP_SHELL_DRAW_FRAMES,
+                "The logo holds $STARTUP_SHELL_DRAW_FRAMES frames over the newly drawn workspace (reveal $revealedAtFrame, fade $dissolvedAtFrame)")
             renderFrames(25)
             assertTrue(finished, "Phase 2 must dissolve and finish after shell lays out")
         } finally {

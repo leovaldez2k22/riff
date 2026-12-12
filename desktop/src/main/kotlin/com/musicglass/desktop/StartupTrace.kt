@@ -13,6 +13,7 @@ package com.musicglass.desktop
  * - `host-joined`: the window's composition has the host (it waits here if the host is still being built);
  * - `window-frame`: the window's first frame drawn; `initialized`: the host's actor has opened the library;
  * - `shell-composed`: the workspace's first layout beneath the start-up overlay; `home-feed`: Home shows a feed;
+ * - `shell-drawn`: the wave is over and the workspace is drawn beneath the still opaque logo; `dissolve`: the logo fades;
  * - `overlay-done`: the start-up overlay has gone; the shell-ready line follows.
  */
 internal object StartupTrace {
