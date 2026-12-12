@@ -26,6 +26,7 @@ internal object AudioIpcTransport {
     const val TAG_CMD_SLEEP:Byte=0x0B
     const val TAG_CMD_DIAGNOSTICS:Byte=0x0C
     const val TAG_CMD_CANCEL:Byte=0x0D
+    const val TAG_CMD_LOOK_AHEAD:Byte=0x31
 
     const val TAG_CMD_CANONICAL_DSP:Byte=0x0E
     // Protocol 2.8 (PLAN.md Task 2.3). 0x10 is the result tag, so these continue at 0x0F and 0x11.
@@ -173,6 +174,7 @@ internal object AudioIpcTransport {
                 for(source in cmd.sources){dataOut.writeUTF(source.entryId);dataOut.writeUTF(source.streamUrl);dataOut.writeLong(source.expiryEpochMs);dataOut.writeFloat(checkedPlaybackRate(source.playbackRate));writeTransitionHints(dataOut,source.transitionHints);dataOut.writeInt(checkedPitchSteps(source.pitchSemitones));writeSingReference(dataOut,source.singReference)}
             }
             is AudioCommand.CancelPendingOperation -> {baos.write(TAG_CMD_CANCEL.toInt());dataOut.writeLong(cmd.requestId)}
+            is AudioCommand.LookAhead -> {baos.write(TAG_CMD_LOOK_AHEAD.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(checkedLookAheadSource(cmd.source))}
             is AudioCommand.QueryDiagnostics -> {baos.write(TAG_CMD_DIAGNOSTICS.toInt());dataOut.writeLong(cmd.requestId)}
             is AudioCommand.SetSleepTimer -> {baos.write(TAG_CMD_SLEEP.toInt());dataOut.writeLong(cmd.requestId);writeSleep(dataOut,cmd.plan)}
             is AudioCommand.ProbeMedia -> {baos.write(TAG_CMD_PROBE_MEDIA.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.source)}
@@ -290,6 +292,7 @@ internal object AudioIpcTransport {
                 checkedQueueCommand(AudioCommand.PrepareSources(request,List(count){PreparedSource(dataIn.readUTF(),dataIn.readUTF(),dataIn.readLong(),checkedPlaybackRate(dataIn.readFloat()),readTransitionHints(dataIn),checkedPitchSteps(dataIn.readInt()),readSingReference(dataIn))}))
             }
             TAG_CMD_CANCEL -> AudioCommand.CancelPendingOperation(dataIn.readLong())
+            TAG_CMD_LOOK_AHEAD -> AudioCommand.LookAhead(dataIn.readLong(),dataIn.readUTF())
             TAG_CMD_DIAGNOSTICS -> AudioCommand.QueryDiagnostics(dataIn.readLong())
             TAG_CMD_SLEEP -> AudioCommand.SetSleepTimer(dataIn.readLong(),readSleep(dataIn))
             TAG_CMD_PROBE_MEDIA -> AudioCommand.ProbeMedia(dataIn.readLong(),dataIn.readUTF())

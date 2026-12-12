@@ -38,7 +38,8 @@ internal fun elapsedMs(fromNanos: Long, toNanos: Long = System.nanoTime()) = ((t
 internal fun timedDecoder(source: CachedByteSource): FfmpegPcmDecoder {
     val started = System.nanoTime()
     val decoder = FfmpegPcmDecoder(source)
-    source.startupTiming?.let { DesktopStartupTimings.record(it.copy(decoderMs = elapsedMs(started))) }
+    // Owner, 12 December 2026: each opening is logged too (labels and numbers only), so a slow first song can be read.
+    source.startupTiming?.let { val timing = it.copy(decoderMs = elapsedMs(started)); DesktopStartupTimings.record(timing); System.err.println("RIFF_SONG_OPEN $timing") }
     return decoder
 }
 

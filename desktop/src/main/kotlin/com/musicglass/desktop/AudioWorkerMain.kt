@@ -112,7 +112,7 @@ internal object AudioWorkerMain {
             // Audit W9: scratch files a killed worker left behind.
             runCatching{AudioScratch.reclaim(File(DesktopPaths.root,"audio-cache"))}
             val streamingPolicy=DesktopStreamingPolicyState()
-            val accountShortcut=AccountAudioShortcut()
+            val accountShortcut=AccountAudioShortcut(store=File(DesktopPaths.root,"provider/account-audio-signed-out-until"))
             DesktopProvider(File(DesktopPaths.root, "provider"),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection).use { provider ->
             com.musicglass.desktop.automix.SongShapeRecorder(File(DesktopPaths.root,"song-shapes")).use { shapes ->
             WorkerMusicSessions({ secret, rotate ->
@@ -216,19 +216,29 @@ internal object AudioWorkerMain {
  * signed out first for [holdMs], and the account is tried only when that fails (age-limited or account-only songs).
  * A refused session still reports as expired (AccountAudioExpired), and the reason is logged.
  */
-internal class AccountAudioShortcut(private val holdMs:Long=30*60_000L,private val now:()->Long=System::currentTimeMillis) {
-    @Volatile private var signedOutUntil=0L
+internal class AccountAudioShortcut(private val holdMs:Long=ACCOUNT_SIGNED_OUT_HOLD_MS,private val now:()->Long=System::currentTimeMillis,
+    /**
+     * Owner, 12 December 2026 ("starting a song for the first time ... is pretty poor"): kept on disk, so a new session
+     * does not try the account's ~30 clients again (seconds) before its first song plays signed out.
+     */
+    private val store:File?=null) {
+    @Volatile private var signedOutUntil=runCatching{store?.takeIf{it.isFile}?.readText()?.trim()?.toLong()}.getOrNull()?.takeIf{it<=now()+holdMs}?:0L
+    private fun remember(until:Long){signedOutUntil=until;runCatching{store?.let{it.parentFile?.mkdirs();it.writeText(until.toString())}}}
     fun signedOutFirst()=now()<signedOutUntil
     fun open(signedIn:()->CachedByteSource,signedOut:()->CachedByteSource):CachedByteSource {
         var signedOutFailed=false
         if(signedOutFirst()) try { return signedOut() } catch(failure:kotlinx.coroutines.CancellationException) { throw failure } catch(_:Exception) { signedOutFailed=true }
-        return try { signedIn().also { signedOutUntil=0L } } catch(failure:AccountAudioSourceFailure) {
+        val started=System.nanoTime()
+        return try { signedIn().also { if(signedOutUntil!=0L)remember(0L) } } catch(failure:AccountAudioSourceFailure) {
             val chain=generateSequence<Throwable>(failure){it.cause}.toList()
             if(chain.none{it is com.metrolist.innertubex.extraction.StreamResolveException})throw failure
-            signedOutUntil=now()+holdMs
-            System.err.println("RIFF_ACCOUNT_AUDIO_FALLBACK${streamFailureDetail(chain)}")
+            remember(now()+holdMs)
+            System.err.println("RIFF_ACCOUNT_AUDIO_FALLBACK ms=${elapsedMs(started)}${streamFailureDetail(chain)}")
             if(signedOutFailed)throw failure
             signedOut()
         }
     }
 }
+
+/** How long songs open signed out first after the account's lookup failed (owner, 12 December 2026: kept across sessions). */
+internal const val ACCOUNT_SIGNED_OUT_HOLD_MS=12*60*60_000L

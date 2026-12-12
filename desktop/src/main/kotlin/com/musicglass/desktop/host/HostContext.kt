@@ -754,6 +754,8 @@ internal class HostContext(
                 }
             }}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false,notInterestedEntries=notInterested.entries())
+            // Owner, 12 December 2026 (the first song was slow): once start-up has settled, the restored song is looked up.
+            scope.launch { delay(STARTUP_LOOK_AHEAD_DELAY_MS); enqueue { lookAheadRestoredSong() } }
             } catch (t: Throwable) {
                 // DESK-HOST-01: keep the shell usable and say what stopped start-up. Nothing here is re-run, so a
                 // corrupt file is cleared from Settings rather than needing the app data folder deleted by hand.
@@ -869,6 +871,7 @@ internal class HostContext(
                     if(plan.stopReason!=null||neverPlayBlocks(snapshot.currentTrack,snapshot.neverPlayEntries))mutableState.value=snapshot.copy(notificationMessage=plan.stopReason?:"Never play: one-time play finished",neverPlayOverride=null)
                 }
                 if(event.isPlaying)streamRecovery.played(snapshot.currentEntryId)
+                if(event.isPlaying)FirstPlayTrace.played()
                 mutableState.value=snapshot.copy(isPlaying=event.isPlaying,playWhenReady=if(buffering||audioOperationPending||startPending||streamRecovery.active)snapshot.playWhenReady else event.isPlaying,isBuffering=buffering,busy=buffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady),playbackFailure=if(event.isPlaying)null else snapshot.playbackFailure)
                 if(event.isPlaying)loadLyrics()
                 if(!event.isPlaying){library?.stopped();persistPlaybackSnapshot()}
@@ -1048,6 +1051,19 @@ internal class HostContext(
             }}
         }
     }
+    /**
+     * Actor. Owner, 12 December 2026 ("starting a song for the first time ... is pretty poor"): the song restored at
+     * start-up is not loaded until the first play, so that play looked its stream up first. The worker now looks it up
+     * ahead once, as it does the next song, unless it is downloaded, live or the queue is already loaded.
+     */
+    internal fun lookAheadRestoredSong() {
+        if (!snapshot.running || engineView.engine != EngineQueue.Cold || snapshot.currentEntryId == null) return
+        val song = snapshot.currentTrack
+        if (song.isLive || !song.playbackSource.startsWith("youtube:") || downloads?.playbackSourceFor(song) != null) return
+        val ticket = runCatching { checkedLookAheadSource(audioTicket(song)) }.getOrNull() ?: return
+        audio(AudioCommand.LookAhead(audioBridge.nextId(), ticket), failed = {})
+    }
+
     internal fun enqueue(action: () -> Unit) {
         try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.asPresented().currentTrack.id))refreshSavedState() } catch(t:Throwable) {
             // BOOT-11: any failure, including a linkage error from a shrunk build, clears `busy` and says what happened;
@@ -2002,3 +2018,6 @@ private const val EPISODE_CHECKPOINT_MS=10_000L
 private const val EPISODE_SAVE_FLOOR_MS=10_000L
 /** T7.2: how many checkpoints the pages show at once (the phone keeps 500 in the database). */
 private const val EPISODE_PROGRESS_KEPT=60
+
+/** After start-up, how long before the restored song is looked up (the window's first seconds stay quiet). */
+internal const val STARTUP_LOOK_AHEAD_DELAY_MS = 3_000L
