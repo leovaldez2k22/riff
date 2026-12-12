@@ -131,6 +131,21 @@ internal fun interpolateSharedRect(from: Rect, to: Rect, travel: Float): SharedR
     val scope = rememberCoroutineScope()
     fun like() { val can = provider.capabilities.like; val liked = provider.songLikes[episode.id] == true
         if (!can.available) onNotice(can.reason ?: CHECKING_ACCOUNT_NOTICE) else scope.launch { provider.setSongLike(episode.id, !liked).fold(onSuccess = { uiHaptic(if (liked) HapticCue.Confirm else HapticCue.Favorite) }, onFailure = { uiHaptic(HapticCue.Reject); onNotice(it.message ?: string(R.string.could_not_save_like)) }) } }
+    // A video, not a podcast: its channel line opens the artist (owner, 12 December). The channel's own name often isn't the
+    // artist's ("AdelaMusicVEVO"), so the artist is asked for by the video first, then by the name without the channel's words.
+    var findingArtist by remember { mutableStateOf(false) }
+    fun openArtist() {
+        if (findingArtist) return
+        findingArtist = true
+        val state = playback.state
+        scope.launch {
+            provider.artistFor(ProviderTrack(episode.id, episode.title, channelArtistName(episode.show), episode.picture, state.artistId)).fold(
+                onSuccess = { id -> if (id != null) { model.sheet = ""; model.openCollection(id, channelArtistName(episode.show)) } else onNotice(string(R.string.artist_profile_is_unavailable_for_this_recor)) },
+                onFailure = { onNotice(it.message ?: string(R.string.could_not_open_artist)) })
+            findingArtist = false
+        }
+    }
+    val channelOpens = episode.showId != null || episode.show.isNotBlank()
     fun window() = (miniBounds ?: Rect(area.left, area.bottom - 1, area.right, area.bottom)).translate(-area.left, -area.top)
     Box(Modifier.fillMaxSize().onGloballyPositioned { area = it.boundsInRoot() }.testTag("episode_player").semantics { paneTitle = episode.title }
         .graphicsLayer { val p = progress().coerceIn(0f, 1f); if (motion.reduced) alpha = p else if (p < 1f) { shape = OpeningShape(window(), p); clip = true } }
@@ -151,9 +166,9 @@ internal fun interpolateSharedRect(from: Rect, to: Rect, travel: Float): SharedR
                         Row(Modifier.heightIn(min = RiffSpace.touch).onGloballyPositioned { fullShowBounds = it.boundsInRoot() }
                             .lyricsSharedBounds("song-artist:${episode.id}")
                             .graphicsLayer { alpha = if (hasSharedShow) morphHandoff(pNow()) else motionRamp(pNow(), .45f, 1f) }
-                            .clickable(enabled = episode.showId != null, role = Role.Button) { uiHaptic(); episode.showId?.let { model.sheet = ""; model.openCollection(it, episode.show) } }.testTag("episode_show"), verticalAlignment = Alignment.CenterVertically) {
+                            .clickable(enabled = channelOpens, role = Role.Button) { uiHaptic(); val id = episode.showId; if (id != null) { model.sheet = ""; model.openCollection(id, episode.show) } else openArtist() }.testTag("episode_show"), verticalAlignment = Alignment.CenterVertically) {
                             Text(show?.title ?: episode.show, color = PageColour.dim, style = RiffArtist.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            if (episode.showId != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = PageColour.dim) }
+                            if (channelOpens) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = PageColour.dim) }
                     }
                     Column(Modifier.fillMaxWidth().graphicsLayer { alpha = motionRamp(pNow(), .45f, 1f) }, horizontalAlignment = Alignment.CenterHorizontally) {
                         FilmStrip(film, length, parts, string(R.string.position), "episode_film", at, onStart = { moment = playback.positionMs; held = true }, onEnd = { seek(moment); held = false }) { moment = it }
