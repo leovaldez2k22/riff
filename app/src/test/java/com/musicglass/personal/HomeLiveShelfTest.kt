@@ -15,11 +15,11 @@ class HomeLiveShelfTest {
 
     @Test fun aShelfOfStationsOnAirIsTheLiveShelf() {
         assertTrue(liveHomeShelf(stations))
-        assertTrue("named live, one on air", liveHomeShelf(shelf("Live now", live("a"), song("x"), song("y"))))
+        assertFalse("named live, one on air: recorded concerts with one stream", liveHomeShelf(shelf("Live performances", live("a"), song("x"), song("y"))))
         assertTrue("mostly on air, whatever its name", liveHomeShelf(shelf("Lofi around the clock", live("a"), live("b"), song("x"))))
         assertFalse("songs only, even named live", liveHomeShelf(shelf("Live performances", song("x"), song("y"))))
         assertFalse("one station among songs, not named live", liveHomeShelf(shelf("Quick picks", live("a"), song("x"), song("y"))))
-        assertFalse("'delivered' is not the word live", liveHomeShelf(shelf("Delivered fresh", live("a"), song("x"), song("y"))))
+        assertFalse("a single station is not a shelf of them", liveHomeShelf(shelf("Live now", live("a"))))
     }
 
     @Test fun theLiveShelfMovesToThePlaceDrawnAndTheRestKeepTheirOrder() {
