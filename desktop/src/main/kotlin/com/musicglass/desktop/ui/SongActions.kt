@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Box
 import com.musicglass.desktop.sync.toSyncSong
@@ -109,7 +110,24 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     val host=LocalDesktopHost.current
     if(host==null){content();return}
     var choosing by remember {mutableStateOf(false)}
-    Box {
+    // Owner, 12 December 2026: a song the pointer rests on for a moment is prepared, so its click plays sooner.
+    val current by androidx.compose.runtime.rememberUpdatedState(song)
+    var resting by remember {mutableStateOf(false)}
+    androidx.compose.runtime.LaunchedEffect(resting) {
+        if(resting){kotlinx.coroutines.delay(SONG_PREPARE_REST_MS);host.prepareSong(current)}
+    }
+    Box(androidx.compose.ui.Modifier.pointerInput(Unit){
+        awaitPointerEventScope{
+            while(true){
+                val event=awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                when(event.type){
+                    androidx.compose.ui.input.pointer.PointerEventType.Enter->resting=true
+                    androidx.compose.ui.input.pointer.PointerEventType.Exit->resting=false
+                    androidx.compose.ui.input.pointer.PointerEventType.Press->{resting=false;host.prepareSong(current)}
+                }
+            }
+        }
+    }) {
         // Lag audit, 27 November 2026: the host state is read and the actions built only while this menu is open.
         RiffLazyContextMenu(openRequests,requestAnchor,{songMenuActions(host,song,extraActions,selectionKey){choosing=true}},content)
         if(choosing)PlaylistChooser(song,{choosing=false},host::dispatch)
@@ -164,3 +182,5 @@ private data class SongMenuSlice(
 internal fun isSongDownloaded(snapshot:HostSnapshot,song:SongItem):Boolean=
     snapshot.pendingDownloadRemoval!=(com.musicglass.data.Scopes.GUEST to song.id)&&
         snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.job.trackId==song.id}
+
+private const val SONG_PREPARE_REST_MS = 250L

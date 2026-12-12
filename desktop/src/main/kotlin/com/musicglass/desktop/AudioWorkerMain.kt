@@ -127,6 +127,7 @@ internal object AudioWorkerMain {
             }, { event ->
                 postEvent(event)
             }).use { sessions ->
+            val lookupWarmed=java.util.concurrent.atomic.AtomicBoolean(false)
             DesktopAudioRuntime({ event -> when (event) {
                 is AudioEvent.ClockAnchor -> {latestClock.set(event);reliable.wake()}
                 is AudioEvent.VisualizerFrame -> {latestVisualizer.set(event);reliable.wake()}
@@ -150,9 +151,11 @@ internal object AudioWorkerMain {
                 else if(account!=null) sessions.lookAhead(account.first,account.second)
                 else if(source.startsWith("youtube:")) provider.lookAhead(source.removePrefix("youtube:"))
             },warmLookup={ source ->
-                // Songs open signed out first (and from disk), so the signed-out provider is the one warmed.
+                // Songs open signed out first (and from disk), so the signed-out provider is the one warmed. The first
+                // (the restored song at start-up) is looked up even when on disk, to warm the lookup; later ones (a
+                // song the pointer rests on) only when they would need the network.
                 val id=accountAudioTicket(source)?.second?:source.removePrefix("youtube:")
-                provider.lookAhead(id,evenIfCached=true)
+                provider.lookAhead(id,evenIfCached=!lookupWarmed.getAndSet(true))
             }).use { runtime ->
                 runtime.droppedEvents=reliable.droppedEvents
                 try {

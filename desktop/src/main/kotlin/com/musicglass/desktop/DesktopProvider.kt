@@ -175,9 +175,25 @@ internal class DesktopProvider(
                     if(File(folder,"0.block").isFile)return@launch
                 }
                 val stream=lookUp(videoId,quality,false)
-                if(stream.sabrBootstrap==null)java.net.URI(stream.audioUrl).host?.let{java.net.InetAddress.getAllByName(it)}
+                if(stream.sabrBootstrap==null){
+                    val address=java.net.URI(stream.audioUrl)
+                    address.host?.let{java.net.InetAddress.getAllByName(it)}
+                    // Owner, 12 December 2026 (first play under 1.5 s): after the lookup, the open waited 1.1 s for its
+                    // first bytes, mostly connecting to a new media server. One byte is asked for here, so the open
+                    // finds the connection (TCP, TLS, HTTP/2) already made in the shared client's pool.
+                    preconnectMedia(address,stream.headers)
+                }
             }catch(c:CancellationException){throw c}catch(_:Exception){}
         }
+    }
+    private fun preconnectMedia(address:java.net.URI,headers:Map<String,String>){
+        if(address.scheme!="https"||address.host==null)return
+        val started=System.nanoTime()
+        val request=java.net.http.HttpRequest.newBuilder(address).timeout(java.time.Duration.ofSeconds(10))
+            .header("Range","bytes=0-0").header("Accept-Encoding","identity")
+        headers.filterKeys{it.lowercase() !in setOf("range","accept-encoding","if-range","host","content-length")}.forEach{(k,v)->request.header(k,v)}
+        val status=runCatching{DesktopMediaHttp.client.send(request.GET().build(),java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode()}.getOrDefault(-1)
+        System.err.println("RIFF_MEDIA_PRECONNECT status=$status ms=${elapsedMs(started)}")
     }
     @Volatile private var preparedPlayersAttached=false
     /** PreprocessedPlayerCache parity: the prepared player script is read from disk instead of prepared again. */

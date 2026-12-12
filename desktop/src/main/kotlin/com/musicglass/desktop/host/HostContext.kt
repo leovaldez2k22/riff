@@ -1064,6 +1064,25 @@ internal class HostContext(
         audio(AudioCommand.LookAhead(audioBridge.nextId(), ticket), failed = {})
     }
 
+    private val preparedSongs = object : LinkedHashMap<String, Long>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > PREPARED_SONGS_KEPT
+    }
+    /**
+     * Actor. Owner, 12 December 2026 (first play under 1.5 s): a song the pointer rests on is looked up ahead, with its
+     * media server connected, so a click finds both done. Once per song per [PREPARED_SONG_AGAIN_MS]; nothing for a
+     * downloaded or live song; the worker skips one on disk, and Data Saver stops it.
+     */
+    internal fun prepareSong(song: SongItem) {
+        if (!snapshot.running || song.isLive || song.id == snapshot.currentTrack.id || !song.playbackSource.startsWith("youtube:")) return
+        if (downloads?.playbackSourceFor(song) != null) return
+        val now = System.currentTimeMillis()
+        val last = preparedSongs[song.id]
+        if (last != null && now - last < PREPARED_SONG_AGAIN_MS) return
+        preparedSongs[song.id] = now
+        val ticket = runCatching { checkedLookAheadSource(audioTicket(song)) }.getOrNull() ?: return
+        audio(AudioCommand.LookAhead(audioBridge.nextId(), ticket), failed = {})
+    }
+
     internal fun enqueue(action: () -> Unit) {
         try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.asPresented().currentTrack.id))refreshSavedState() } catch(t:Throwable) {
             // BOOT-11: any failure, including a linkage error from a shrunk build, clears `busy` and says what happened;
@@ -2021,3 +2040,6 @@ private const val EPISODE_PROGRESS_KEPT=60
 
 /** After start-up, how long before the restored song is looked up (the window's first seconds stay quiet). */
 internal const val STARTUP_LOOK_AHEAD_DELAY_MS = 3_000L
+
+private const val PREPARED_SONGS_KEPT = 64
+private const val PREPARED_SONG_AGAIN_MS = 10 * 60_000L

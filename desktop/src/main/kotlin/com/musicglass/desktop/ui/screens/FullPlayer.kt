@@ -1199,14 +1199,15 @@ internal fun RiffPlayerHost(
             progress.snapTo(0f)
             present = false
         } else if (present) {
+            if (FirstOpenTrace.first("player-close")) launch { FirstOpenTrace.frames("player-close") }
             if (motion.reduced) progress.snapTo(0f) else progress.animateTo(0f, GlassMotion.player(open = false, motion))
             present = false
         }
     }
     // Owner, 12 December 2026 ("Yes, add it"): the session's first open stalled on the drawing thread (frames of 70-430 ms
     // with the UI thread idle), the graphics card preparing the player's drawing for the first time. Once per session,
-    // a few seconds after start-up, the song player is drawn once at 1/255 opacity, flying in and settling as an open
-    // does, so that work is done then. It takes no input and no semantics, and gives way at once to a real open.
+    // a few seconds after start-up, the song player is drawn once at 1/255 opacity, flying in, settling and flying back
+    // out as an open and a close do, so that work is done then. It takes no input and no semantics, and gives way at once to a real open.
     var ghost by remember { mutableStateOf(false) }
     val ghostEligible = output == null && projected == null && !snapshot.currentTrack.isLive &&
         !snapshot.currentTrack.isEpisode && snapshot.currentTrack.id.isNotBlank()
@@ -1222,6 +1223,8 @@ internal fun RiffPlayerHost(
             withFrameNanos {}
             progress.animateTo(1f, androidx.compose.animation.core.tween(PLAYER_GHOST_SWEEP_MS))
             kotlinx.coroutines.delay(PLAYER_GHOST_HOLD_MS)
+            // The first close skipped its flight (owner, 12 December 2026): the way back is drawn once too.
+            progress.animateTo(0f, androidx.compose.animation.core.tween(PLAYER_GHOST_SWEEP_MS))
             System.err.println("RIFF_PLAYER_GHOST done")
         } finally {
             ghost = false
