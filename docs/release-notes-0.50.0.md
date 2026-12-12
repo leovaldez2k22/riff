@@ -65,6 +65,7 @@
 - Fixed full-screen player controls failing to reappear on tap or failing to hide when locked, a tight **All** filter touch target in signed-out Library, an extra host state read during mini-player drag, a mid-measure list shift on the Radio building, and a track-change dark flash on the Living player background.
 - Phones older than Android 13 showed a speaker as the icon for themselves.
 - In the queue, a tap on the bottom bar no longer plays the song behind it, and the songs beside and below the bar can still be tapped. The full-screen player, output picker and pop-up menus have small fixes too.
+- Lighter on the phone: Riff gives back cached pages and pictures when Android runs short of memory, the new Home, queue, player background and animated covers start faster from first install, and the Search "see all" grid, the Living background and animated covers do less work per frame. Nothing looks or sounds different.
 
 ## Known limits
 
@@ -75,6 +76,20 @@
 - The limits listed for [0.45.0](release-notes-0.45.0.md) still apply, except where this page changes them.
 
 ## Candidate
+
+**0.50.0-rc4**, built on 12 December 2026 from commit `270cb71a` (local branch `phone-0.50.0-rc4`, not pushed), in a clean worktree checkout (`sourceState = clean`, removed after verification; APK output in `artifacts/release/0.50.0-rc4/`). It is rc3 plus the Android performance audit of 12 December ([performance-audit-android-2026-12-12.md](performance-audit-android-2026-12-12.md)): memory released on `onTrimMemory` (main process only), the start-up preference files read off the main thread, the Search one-kind grid as lazy rows, the Living backdrop clock sleeping between its 30 fps steps, the animated cover's still picture dropped once the video is shown, the lyrics/peaks/HTTP clients sharing the artwork client's connection pool, and a Baseline Profile regenerated for the 0.50.0 screens (94,058 rules; the benchmark journeys waited for Home's removed "Speed dial" heading and are fixed).
+
+- PR lane on `270cb71a` (`pr-20261212T012850Z`): **PASS_LOCAL** on all 9 gates (unsigned Riff `12.67 MiB`, Baseline Profile packaged). A first run was cut off by a laptop restart with every finished gate passing.
+- Emulator lanes on API 36 (`riff-glass-36`, headless, network off): Riff `81/81` **PASS_LOCAL** (`emulator-20261212T033714Z`), Riff+ `81/81` **PASS_LOCAL** (`emulator-20261212T034914Z`). Riff's first run (`emulator-20261212T023948Z`) failed only `CrossfadeFixtureDeviceTest#selectingAnotherSongDuringABlendEndsIt` (the outgoing copy not released within 10 s); on the same emulator the unchanged rc3 source failed that test 2 of 5 times alone and `aTwelveSecondBlendIsGradualAndPutsTheLevelBack` 1 of 3 class runs, so it is an emulator timing flake that predates rc4. No API 31 run and no upgrade trial for rc4: nothing in rc4 touches packaging, the manifest or stored data formats.
+- Clean worktree candidate build (`270cb71a`, `build-release-candidate.ps1 -Offline`): Riff unit suite (`2,404` tests, 0 failures) & release lint **PASS**, Riff+ unit suite (`2,593` tests, 0 failures) & release lint **PASS**, release content check & license audit **PASS**, `apksigner` pinned certificate (`e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) verified on both, `com.musicglass.personal`, `0.50.0` (39).
+- No benchmark or phone timing for rc4: the owner's phone was not used. Run `verify.py --lane benchmark` on it and compare with the 23 November table in `docs/quality/performance.md`.
+
+| File | Package, version | Size | SHA-256 |
+|---|---|---:|---|
+| `riff-0.50.0.apk` (Riff) | `com.musicglass.personal`, 0.50.0 (39) | 12.7 MiB (`13,304,038 B`) | `ab891bcaaf250e092dd53f387544826094fee72451a67c3beeeb3616a365b0cc` |
+| `riff-plus-0.50.0.apk` (Riff+) | `com.musicglass.personal`, 0.50.0 (39) | 130.7 MiB (`137,045,751 B`) | `eab17f001cc9f2476c9a95d2b92ef90bc8cf9f30a3e6da797b18017c0f2f4280` |
+
+### rc3
 
 **0.50.0-rc3**, rebuilt on 11 December 2026 from commit `a54f803b` (local branch `phone-0.50.0-rc3`, not pushed), in a clean worktree checkout (`sourceState = clean`, removed after verification; APK output kept in `artifacts/release/0.50.0-rc3/`). It replaces rc2 (`7b083ba4`, 6 December) and the first rc3 build of the same morning (`faea004b`, which lacked Gemini's fixes; its files are no longer in the folder). It adds the 10 December work (the Wi-Fi sync restyle, the sideways player, Most replayed and QR pairing in Riff) and Gemini's 9 December fixes (`880e66d3`: animated album artwork, centred album titles, backdrop, queue and player fixes), without Gemini's own Wi-Fi sync screen (owner, 11 December: the 10 December one stays), plus the queue tap fix `a54f803b`.
 
@@ -96,4 +111,4 @@
 
 ## Verifying a package
 
-Check the files against `artifacts/release/0.50.0-rc3/SHA256SUMS.txt`, and check each APK's signature with `apksigner verify --print-certs` against the pinned SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`.
+Check the files against `artifacts/release/0.50.0-rc4/SHA256SUMS.txt`, and check each APK's signature with `apksigner verify --print-certs` against the pinned SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`.
