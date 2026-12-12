@@ -66,7 +66,9 @@ internal fun hapticRecipe(cue: HapticCue): List<HapticStep> {
         HapticCue.SelectStart -> listOf(HapticStep(thud, .4f))
         HapticCue.Dismiss -> listOf(HapticStep(fall, .4f))
         HapticCue.Mark -> listOf(HapticStep(tick, .7f))
-        HapticCue.VideoFullScreen -> listOf(HapticStep(thud, 1f), HapticStep(click, 1f, 40))
+        // Owner, 12 December: the first two-step version was too weak. Each primitive is only about 20 ms on the owner's phone,
+        // so this is a run of full-strength ones, about 110 ms: felt as one heavy knock.
+        HapticCue.VideoFullScreen -> listOf(HapticStep(rise, 1f), HapticStep(thud, 1f), HapticStep(click, 1f, 8), HapticStep(thud, 1f, 8), HapticStep(click, 1f, 8))
     }
 }
 
