@@ -44,3 +44,15 @@ class HomeLiveShelfTest {
         assertEquals(HomeShelfKind.Wide, homeShelfKind(stations))
     }
 }
+
+/** Owner, 12 December 2026: a music video's channel line opens its artist, found by a name without the channel's words. */
+class ChannelArtistNameTest {
+    @Test fun channelWordsAreTakenOffTheArtistsName() {
+        assertEquals("Adela", channelArtistName("AdelaMusicVEVO"))
+        assertEquals("Mitski", channelArtistName("Mitski - Topic"))
+        assertEquals("TaylorSwift", channelArtistName("TaylorSwiftVEVO"))
+        assertEquals("Linkin Park", channelArtistName("Linkin Park Official"))
+        assertEquals("Mitski", channelArtistName("Mitski"))
+        assertEquals("VEVO", channelArtistName("VEVO"))
+    }
+}
