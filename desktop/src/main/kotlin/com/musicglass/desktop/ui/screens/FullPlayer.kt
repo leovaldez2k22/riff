@@ -1189,6 +1189,7 @@ internal fun RiffPlayerHost(
                 if (wasHidden) {
                     // Owner, 12 December 2026: the session's first open logs its frames (RIFF_FIRST_OPEN player ...).
                     if (FirstOpenTrace.first("player")) launch { FirstOpenTrace.frames("player") }
+                    else if (FirstOpenTrace.first("player-2")) launch { FirstOpenTrace.frames("player-2") }
                     progress.snapTo(0f)
                     withFrameNanos {}
                     withFrameNanos {}
@@ -1204,34 +1205,6 @@ internal fun RiffPlayerHost(
             present = false
         }
     }
-    // Owner, 12 December 2026 ("Yes, add it"): the session's first open stalled on the drawing thread (frames of 70-430 ms
-    // with the UI thread idle), the graphics card preparing the player's drawing for the first time. Once per session,
-    // a few seconds after start-up, the song player is drawn once at 1/255 opacity, flying in, settling and flying back
-    // out as an open and a close do, so that work is done then. It takes no input and no semantics, and gives way at once to a real open.
-    var ghost by remember { mutableStateOf(false) }
-    val ghostEligible = output == null && projected == null && !snapshot.currentTrack.isLive &&
-        !snapshot.currentTrack.isEpisode && snapshot.currentTrack.id.isNotBlank()
-    LaunchedEffect(inMain, ghostEligible) {
-        if (!inMain || !ghostEligible || motion.reduced || present || !PlayerGhostDraw.pending()) return@LaunchedEffect
-        while (com.musicglass.desktop.StartupTrace.at("shell-ready") == null) kotlinx.coroutines.delay(PLAYER_GHOST_POLL_MS)
-        kotlinx.coroutines.delay(PLAYER_GHOST_DELAY_MS)
-        if (present || !PlayerGhostDraw.claim()) return@LaunchedEffect
-        try {
-            progress.snapTo(0f)
-            ghost = true
-            withFrameNanos {}
-            withFrameNanos {}
-            progress.animateTo(1f, androidx.compose.animation.core.tween(PLAYER_GHOST_SWEEP_MS))
-            kotlinx.coroutines.delay(PLAYER_GHOST_HOLD_MS)
-            // The first close skipped its flight (owner, 12 December 2026): the way back is drawn once too.
-            progress.animateTo(0f, androidx.compose.animation.core.tween(PLAYER_GHOST_SWEEP_MS))
-            System.err.println("RIFF_PLAYER_GHOST done")
-        } finally {
-            ghost = false
-            if (!present) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { progress.snapTo(0f) }
-        }
-    }
-    val ghostShown = ghost && !present && inMain
     val presentState = rememberUpdatedState(present && inMain)
     val coverState = remember(progress) { derivedStateOf { if (presentState.value) progress.value else 0f } }
     if (coverOut != null) {
@@ -1243,8 +1216,7 @@ internal fun RiffPlayerHost(
     // shell in an alpha<1f graphicsLayer, which forces a full-window offscreen FBO re-rasterization on every frame).
     CompositionLocalProvider(LocalPlayerBarArtwork provides barArtwork, LocalPlayerCover provides coverState) {
         Box(Modifier.fillMaxSize()) { PlayerHostContent(content) }
-        if ((present && inMain) || ghostShown) {
-            val modifier = if (ghostShown) modifier.clearAndSetSemantics {}.graphicsLayer { alpha = PLAYER_GHOST_ALPHA } else modifier
+        if (present && inMain) {
             // Part 2 (owner, 19 November): the song's shape, and the other song while Automix blends the two.
             val shape = rememberSongShape(snapshot.currentTrack.takeIf { output == null }, active = snapshot.isPlaying)
             val entries = snapshot.queueEntries
@@ -1289,8 +1261,6 @@ internal fun RiffPlayerHost(
                 overlayBackdrop = overlayBackdrop, preparedArtwork = preparedArtwork)
             // Track 13: the floating rail and Search button stay hidden while Full Player is open.
         }
-        // While the faint draw lasts, a pointer lands on this cover, not on the player's invisible buttons beneath.
-        if (ghostShown) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } })
         if (inMain) {
             val activeBackdrop = if (present) overlayBackdrop else LocalRiffBackdrop.current
             CompositionLocalProvider(
@@ -1335,13 +1305,60 @@ internal fun Modifier.playerCornerButton(): Modifier =
 private const val AUDIO_FORMAT_TRIES = 20
 private const val AUDIO_FORMAT_POLL_MS = 1_500L
 
-/** Once per session: whether the faint first draw of the player ([RiffPlayerHost]) is still to come. */
+/**
+ * Owner, 12 December 2026 ("just focus on making the player even smoother"): the session's first open stalled on the
+ * graphics card (Direct3D flushes of 180-840 ms; a second open ran at 20-40 ms a frame). Once per session, a few seconds
+ * after start-up, the song player flies in, settles and flies back out here, at full opacity but beneath the window's
+ * opaque black backdrop ([com.musicglass.desktop.ui.theme.RiffShellSurface] draws it over this), so that first-time work
+ * is done then and nothing shows. A faint copy over the page did not help: drawn into an offscreen layer, it prepared
+ * the card for that layer, not for the window. It takes no input and no semantics, and stops when the player opens.
+ */
+@Composable
+internal fun RiffPlayerGhost(snapshot: HostSnapshot, position: State<Long>, dispatch: HostCommandSink) {
+    val motion = LocalMotionPolicy.current
+    val track = snapshot.currentTrack
+    val eligible = snapshot.windowMode == WindowMode.Main && snapshot.remotePhoneOutput() == null &&
+        snapshot.projectedPhoneOutput() == null && !track.isLive && !track.isEpisode && track.id.isNotBlank()
+    val opened = snapshot.playerOpen
+    var shown by remember { mutableStateOf(false) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(eligible) {
+        if (!eligible || motion.reduced || !PlayerGhostDraw.pending()) return@LaunchedEffect
+        while (com.musicglass.desktop.StartupTrace.at("shell-ready") == null) kotlinx.coroutines.delay(PLAYER_GHOST_POLL_MS)
+        kotlinx.coroutines.delay(PLAYER_GHOST_DELAY_MS)
+        if (!PlayerGhostDraw.claim()) return@LaunchedEffect
+        try {
+            shown = true
+            if (FirstOpenTrace.first("ghost")) launch { FirstOpenTrace.frames("ghost") }
+            withFrameNanos {}
+            withFrameNanos {}
+            progress.animateTo(1f, androidx.compose.animation.core.tween(PLAYER_GHOST_SWEEP_MS))
+            kotlinx.coroutines.delay(PLAYER_GHOST_HOLD_MS)
+            progress.animateTo(0f, androidx.compose.animation.core.tween(PLAYER_GHOST_SWEEP_MS))
+            System.err.println("RIFF_PLAYER_GHOST done")
+        } finally { shown = false }
+    }
+    if (!shown || opened || !eligible) return
+    val artwork = rememberTrackArtworkBitmap(track)
+    val backdrop = rememberPreparedPlayerBackdrop(artwork)
+    val prepared = remember(artwork, backdrop) { FullPlayerArtwork(artwork, backdrop) }
+    val shape = rememberSongShape(track, active = false)
+    Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+        RiffFullPlayer(
+            state = fullPlayerState(snapshot, null, includeProjected = true).copy(shape = shape), position = position,
+            progress = 1f, progressState = progress.asState(), onClose = {}, dispatch = {}, onSeek = {},
+            onTogglePlay = {}, onNext = {}, onPrevious = {}, onToggleShuffle = {}, onToggleRepeat = {}, onVolume = {},
+            onLike = {}, onLyrics = {}, onQueue = {}, onMiniPlayer = {}, panel = snapshot.playerPanel, onPanel = {},
+            preparedArtwork = prepared)
+    }
+}
+
+/** Once per session: whether the start-up draw of the player ([RiffPlayerGhost]) is still to come. */
 internal object PlayerGhostDraw {
     private val done = java.util.concurrent.atomic.AtomicBoolean(false)
     fun pending(): Boolean = !done.get()
     fun claim(): Boolean = done.compareAndSet(false, true)
 }
-private const val PLAYER_GHOST_ALPHA = 1f / 255f
 private const val PLAYER_GHOST_POLL_MS = 250L
 private const val PLAYER_GHOST_DELAY_MS = 4_000L
 private const val PLAYER_GHOST_SWEEP_MS = 320

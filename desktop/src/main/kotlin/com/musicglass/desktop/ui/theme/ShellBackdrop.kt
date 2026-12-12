@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.*
@@ -151,13 +152,19 @@ internal class LivingGlowBrushes(glow:LivingGlow,width:Float,height:Float) {
 }
 
 @Composable internal fun RiffShellSurface(track:()->SongItem,quality:GlassQuality,glow:State<LivingGlow>?=null,
-    background:ShellBackground=ShellBackground.Glow,content:@Composable ()->Unit) {
+    background:ShellBackground=ShellBackground.Glow,
+    /** Drawn first, then hidden by an opaque black fill: the player's start-up draw ([com.musicglass.desktop.RiffPlayerGhost]). */
+    under:@Composable ()->Unit={},content:@Composable ()->Unit) {
     val backdrop=rememberRiffBackdrop()
     val drag=remember {SongDragState()}
     val shellTint=remember{ShellPageTint()}
     CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalPageBackdrop provides backdrop,LocalSongDrag provides drag,
         LocalShellPageTint provides shellTint) {
         Box(Modifier.fillMaxSize()) {
+            under()
+            // Opaque, so nothing drawn by [under] shows; it also takes any pointer that no page control takes, so the
+            // hidden player's buttons never receive one. The backdrop paints over black as before.
+            Box(Modifier.fillMaxSize().drawBehind{drawRect(Color.Black)}.pointerInput(Unit){awaitPointerEventScope{while(true)awaitPointerEvent()}})
             ShellBackdrop(track,quality,glow,Modifier.fillMaxSize().kyantBackdropSource(backdrop),background)
             content()
             SongDragPreview(drag)
