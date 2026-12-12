@@ -35,6 +35,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.layout.boundsInRoot
@@ -1202,6 +1203,32 @@ internal fun RiffPlayerHost(
             present = false
         }
     }
+    // Owner, 12 December 2026 ("Yes, add it"): the session's first open stalled on the drawing thread (frames of 70-430 ms
+    // with the UI thread idle), the graphics card preparing the player's drawing for the first time. Once per session,
+    // a few seconds after start-up, the song player is drawn once at 1/255 opacity, flying in and settling as an open
+    // does, so that work is done then. It takes no input and no semantics, and gives way at once to a real open.
+    var ghost by remember { mutableStateOf(false) }
+    val ghostEligible = output == null && projected == null && !snapshot.currentTrack.isLive &&
+        !snapshot.currentTrack.isEpisode && snapshot.currentTrack.id.isNotBlank()
+    LaunchedEffect(inMain, ghostEligible) {
+        if (!inMain || !ghostEligible || motion.reduced || present || !PlayerGhostDraw.pending()) return@LaunchedEffect
+        while (com.musicglass.desktop.StartupTrace.at("shell-ready") == null) kotlinx.coroutines.delay(PLAYER_GHOST_POLL_MS)
+        kotlinx.coroutines.delay(PLAYER_GHOST_DELAY_MS)
+        if (present || !PlayerGhostDraw.claim()) return@LaunchedEffect
+        try {
+            progress.snapTo(0f)
+            ghost = true
+            withFrameNanos {}
+            withFrameNanos {}
+            progress.animateTo(1f, androidx.compose.animation.core.tween(PLAYER_GHOST_SWEEP_MS))
+            kotlinx.coroutines.delay(PLAYER_GHOST_HOLD_MS)
+            System.err.println("RIFF_PLAYER_GHOST done")
+        } finally {
+            ghost = false
+            if (!present) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { progress.snapTo(0f) }
+        }
+    }
+    val ghostShown = ghost && !present && inMain
     val presentState = rememberUpdatedState(present && inMain)
     val coverState = remember(progress) { derivedStateOf { if (presentState.value) progress.value else 0f } }
     if (coverOut != null) {
@@ -1213,7 +1240,8 @@ internal fun RiffPlayerHost(
     // shell in an alpha<1f graphicsLayer, which forces a full-window offscreen FBO re-rasterization on every frame).
     CompositionLocalProvider(LocalPlayerBarArtwork provides barArtwork, LocalPlayerCover provides coverState) {
         Box(Modifier.fillMaxSize()) { PlayerHostContent(content) }
-        if (present && inMain) {
+        if ((present && inMain) || ghostShown) {
+            val modifier = if (ghostShown) modifier.clearAndSetSemantics {}.graphicsLayer { alpha = PLAYER_GHOST_ALPHA } else modifier
             // Part 2 (owner, 19 November): the song's shape, and the other song while Automix blends the two.
             val shape = rememberSongShape(snapshot.currentTrack.takeIf { output == null }, active = snapshot.isPlaying)
             val entries = snapshot.queueEntries
@@ -1258,6 +1286,8 @@ internal fun RiffPlayerHost(
                 overlayBackdrop = overlayBackdrop, preparedArtwork = preparedArtwork)
             // Track 13: the floating rail and Search button stay hidden while Full Player is open.
         }
+        // While the faint draw lasts, a pointer lands on this cover, not on the player's invisible buttons beneath.
+        if (ghostShown) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } })
         if (inMain) {
             val activeBackdrop = if (present) overlayBackdrop else LocalRiffBackdrop.current
             CompositionLocalProvider(
@@ -1301,3 +1331,15 @@ internal fun Modifier.playerCornerButton(): Modifier =
 
 private const val AUDIO_FORMAT_TRIES = 20
 private const val AUDIO_FORMAT_POLL_MS = 1_500L
+
+/** Once per session: whether the faint first draw of the player ([RiffPlayerHost]) is still to come. */
+internal object PlayerGhostDraw {
+    private val done = java.util.concurrent.atomic.AtomicBoolean(false)
+    fun pending(): Boolean = !done.get()
+    fun claim(): Boolean = done.compareAndSet(false, true)
+}
+private const val PLAYER_GHOST_ALPHA = 1f / 255f
+private const val PLAYER_GHOST_POLL_MS = 250L
+private const val PLAYER_GHOST_DELAY_MS = 4_000L
+private const val PLAYER_GHOST_SWEEP_MS = 320
+private const val PLAYER_GHOST_HOLD_MS = 450L
