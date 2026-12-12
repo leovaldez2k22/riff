@@ -154,32 +154,52 @@ internal object FirstPlayTrace {
 
 /**
  * Owner, 12 December 2026: a surface's first open in the session, its frames for [FIRST_OPEN_WINDOW_MS] logged once as
- * `RIFF_FIRST_OPEN <name> n= max= gaps=` (a gap over 50 ms also shows the UI thread's own CPU time, as `wall/cpu`).
+ * `RIFF_FIRST_OPEN <name> n= max= gaps=`. A gap over 50 ms is written `wall/cpu/gc`: the UI thread's own CPU time and the
+ * garbage collector's pause time inside it, so work on the UI thread, a collection and waiting (for the GPU or the
+ * processor) can be told apart. With `RIFF_STARTUP_SAMPLER=1` the UI thread's stacks in each slow frame are printed too.
  */
 internal object FirstOpenTrace {
     private val seen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val sample = System.getenv("RIFF_STARTUP_SAMPLER") == "1"
     fun first(name: String): Boolean = seen.add(name)
+    private fun gcMs() = java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().sumOf { it.collectionTime.coerceAtLeast(0) }
     suspend fun frames(name: String) {
         val threads = java.lang.management.ManagementFactory.getThreadMXBean()
+        val ui = Thread.currentThread()
+        val samples = java.util.concurrent.ConcurrentLinkedQueue<Pair<Long, Array<StackTraceElement>>>()
+        val sampling = java.util.concurrent.atomic.AtomicBoolean(sample)
+        if (sample) Thread({ while (sampling.get() && samples.size < 2_000) { samples.add(System.nanoTime() to ui.stackTrace); runCatching { Thread.sleep(4) } } },
+            "RiffFirstOpenSampler").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
         val gaps = StringBuilder()
+        val slow = mutableListOf<Pair<Long, Long>>()
         var count = 0
         var longest = 0L
         val started = System.nanoTime()
         var last = started
         var lastCpu = runCatching { threads.currentThreadCpuTime }.getOrDefault(0L)
+        var lastGc = gcMs()
         while (System.nanoTime() - started < FIRST_OPEN_WINDOW_MS * 1_000_000) {
             androidx.compose.runtime.withFrameNanos { }
             val now = System.nanoTime()
             val cpu = runCatching { threads.currentThreadCpuTime }.getOrDefault(0L)
+            val gc = gcMs()
             val gap = (now - last) / 1_000_000
             if (count > 0) gaps.append(',')
             gaps.append(gap)
-            if (gap > FIRST_OPEN_SLOW_MS) gaps.append('/').append((cpu - lastCpu) / 1_000_000)
+            if (gap > FIRST_OPEN_SLOW_MS) { gaps.append('/').append((cpu - lastCpu) / 1_000_000).append('/').append(gc - lastGc); slow += last to now }
             longest = maxOf(longest, gap)
             count++
-            last = now; lastCpu = cpu
+            last = now; lastCpu = cpu; lastGc = gc
         }
+        sampling.set(false)
         System.err.println("RIFF_FIRST_OPEN $name n=$count max=$longest gaps=$gaps")
+        if (sample) for ((from, to) in slow) {
+            val inFrame = samples.filter { it.first in from until to }
+            System.err.println("RIFF_FIRST_OPEN_SLOW $name wall=${(to - from) / 1_000_000} samples=${inFrame.size}")
+            inFrame.groupBy { (_, stack) -> stack.take(4).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" } +
+                (stack.firstOrNull { it.className.startsWith("com.musicglass") }?.let { " | riff ${it.className.substringAfterLast('.')}.${it.methodName}" } ?: "") }
+                .entries.sortedByDescending { it.value.size }.take(5).forEach { (stack, list) -> System.err.println("    ${list.size}  $stack") }
+        }
     }
 }
 private const val FIRST_OPEN_WINDOW_MS = 1_200L

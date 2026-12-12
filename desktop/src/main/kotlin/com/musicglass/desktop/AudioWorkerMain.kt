@@ -137,7 +137,8 @@ internal object AudioWorkerMain {
                 val live=liveTicketId(source)
                 // Desktop live streams: their own HLS reader feeds the same decoder; the song branches below are unchanged.
                 if(live!=null) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openLive(live) })
-                else if(account!=null) timedDecoder(accountShortcut.open(
+                // Owner, 12 December 2026: a song already on disk (kept by the signed-out lookup) plays from there at once.
+                else if(account!=null) timedDecoder(runCatching{kotlinx.coroutines.runBlocking{provider.openCached(account.second)}}.getOrNull()?:accountShortcut.open(
                     signedIn={ sessions.open(account.first,account.second) },
                     signedOut={ kotlinx.coroutines.runBlocking { provider.openAudio(account.second) } }))
                 else if(source.startsWith("youtube:")) timedDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
