@@ -22,6 +22,8 @@ internal class DesktopAudioRuntime(
     songShapes:com.musicglass.desktop.automix.SongShapeRecorder?=null,
     /** Startup plan Phase 5: given the next entry's source when an entry starts playing; it must not block. */
     private val lookAhead:(String)->Unit={},
+    /** The start-up look-ahead (owner, 12 December 2026): runs the lookup even for a song on disk. */
+    private val warmLookup:(String)->Unit=lookAhead,
 ) : AutoCloseable {
     private val injectedOutput=outputFactory!=null||deviceOutputFactory!=null
     private val decoderFactory = decoderFactory
@@ -133,7 +135,7 @@ internal class DesktopAudioRuntime(
             is AudioCommand.SetEntryRate -> mixer.setEntryRate(command.entryId, command.rate,command.pitchSemitones)
             is AudioCommand.CancelPendingOperation -> mixer.cancelPendingOperation()
             // A look-ahead failing or being skipped never affects playback; the provider runs it on its own threads.
-            is AudioCommand.LookAhead -> runCatching{lookAhead(command.source)}
+            is AudioCommand.LookAhead -> runCatching{warmLookup(command.source)}
             is AudioCommand.QueryDiagnostics -> {
                 val policy=streamingPolicy.value;val selected=streamingPolicy.lastSelection
                 val sound=mixer.dspControls()

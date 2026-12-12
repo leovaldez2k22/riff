@@ -158,7 +158,7 @@ internal class DesktopProvider(
      * Phase 5: looks up the next song while this one plays and resolves its media host's name, so a skip or the next
      * song starts without either. Nothing for a song that opens from disk; nothing with Data Saver on.
      */
-    fun lookAhead(videoId:String){
+    fun lookAhead(videoId:String,evenIfCached:Boolean=false){
         if(!videoId.matches(Regex("[A-Za-z0-9_-]{11}")))return
         // Called from the mixer: everything, the network cost check included, runs on the provider's threads.
         lookupScope.launch{
@@ -168,7 +168,9 @@ internal class DesktopProvider(
                 val quality=policy.quality(networkCost(),false)
                 val directory=File(DesktopPaths.root,"audio-cache")
                 val scopeTag=musicSession?.let{musicScopeFor(it.syncId)}?:"guest"
-                streamIndex(directory).get(scopeTag,videoId,quality.name)?.let{entry->
+                // Owner, 12 December 2026: the start-up look-ahead ([evenIfCached]) runs the lookup even for a song on
+                // disk, so the session's first lookup (YouTube's player script, cold code: 8.7 s measured) is paid then.
+                if(!evenIfCached)streamIndex(directory).get(scopeTag,videoId,quality.name)?.let{entry->
                     val folder=File(directory,"verified-blocks/"+com.musicglass.data.SqliteLibraryRepository.digest(entry.representationKey))
                     if(File(folder,"0.block").isFile)return@launch
                 }
@@ -205,8 +207,11 @@ internal class DesktopProvider(
         val hints=desktopStreamHints(download,quality,premium.confirmed(premiumScope),signedOut=signedOut)
         val excluded=desktopSongExclusions(signedOut,download)
         onLookup?.invoke(hints,excluded)
+        val lookupStarted=System.nanoTime()
+        var cipherMs=0L
         ((if(extractOverride!=null)extractOverride.invoke(videoId,quality)else{
             prepareCipher()
+            cipherMs=elapsedMs(lookupStarted)
             val preferred=desktopDownloadClientOverride(download,excluded)?.let{client->
                 try{extractor.extract(videoId,hints=hints.copy(playbackClientOverrideId=client),excludedClients=excluded,audioQuality=quality)}
                 catch(c:CancellationException){throw c}
@@ -217,7 +222,7 @@ internal class DesktopProvider(
             .also{if(premiumOnlyFormat(it.itag))premium.record(premiumScope)}
             // Owner's signed-in checks, 27 November 2026: which client and format each lookup got, and what was asked.
             // No song id, address or account: only the client, format and the hints.
-            .also{System.err.println("RIFF_STREAM_LOOKUP signedIn=${!signedOut} download=$download quality=${quality.name} premiumHint=${premium.confirmed(premiumScope)&&quality==AudioQuality.HIGH} sabrAllowed=${download||signedOut} excluded=${excluded.sorted()} client=${it.clientName} itag=${it.itag} mime=${it.mimeType?.substringBefore(';')} sabr=${it.sabrBootstrap!=null} bounded=${it.requireBoundedRange} hls=${it.mimeType?.contains("mpegurl",true)==true||it.audioUrl.contains(".m3u8")}")}
+            .also{System.err.println("RIFF_STREAM_LOOKUP signedIn=${!signedOut} download=$download quality=${quality.name} premiumHint=${premium.confirmed(premiumScope)&&quality==AudioQuality.HIGH} sabrAllowed=${download||signedOut} excluded=${excluded.sorted()} client=${it.clientName} itag=${it.itag} mime=${it.mimeType?.substringBefore(';')} sabr=${it.sabrBootstrap!=null} bounded=${it.requireBoundedRange} hls=${it.mimeType?.contains("mpegurl",true)==true||it.audioUrl.contains(".m3u8")} cipher_ms=$cipherMs total_ms=${elapsedMs(lookupStarted)}")}
     }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
     catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     /**
