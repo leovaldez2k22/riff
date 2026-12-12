@@ -451,7 +451,8 @@ private const val LOCKED_LINE_PX = 3f
     val label = when {
         !zoom.zoomed -> string(R.string.fs_fit_screen)
         zoom.atFill -> string(R.string.fs_fill_screen)
-        else -> string(R.string.fs_zoom_level, String.format(java.util.Locale.getDefault(), "%.1f", zoom.scale))
+        // The phone's own locale, read so a change of language redraws the pill (lint: NonObservableLocale).
+        else -> string(R.string.fs_zoom_level, String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales[0], "%.1f", zoom.scale))
     }
     val spoken = string(R.string.fs_zoom_reset, label)
     Box(modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill)
