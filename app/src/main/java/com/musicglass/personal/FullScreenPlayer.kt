@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -200,15 +202,18 @@ import kotlin.math.abs
                     // A drag that starts on a zoomed picture moves it; only a picture at its fit size can be dragged away.
                     val panning = zoom.zoomed
                     val centre = Offset(size.width / 2f, size.height / 2f)
+                    zoom.holdPx = VIDEO_FILL_HOLD_DP.dp.toPx(); zoom.letGoPx = VIDEO_FILL_LET_GO_DP.dp.toPx()
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.count { it.pressed }
                         if (!locked && !talkBack && pressed >= 2) {
                             val factor = event.calculateZoom()
-                            val pan = event.calculatePan()
+                            val pan = if (zoom.locked) Offset.Zero else event.calculatePan()
+                            // Centroid size is the fingers' mean distance from their middle: twice it is roughly their spread.
+                            val spread = 2f * (event.calculateCentroidSize(useCurrent = true) - event.calculateCentroidSize(useCurrent = false))
                             if (factor != 1f || pan != Offset.Zero) {
                                 if (!pinched) { pinched = true; pinching = true; zoomPill = true }
-                                if (zoom.zoomBy(factor, event.calculateCentroid(useCurrent = true) - centre, pan)) uiHaptic(HapticCue.VideoFullScreen)
+                                if (zoom.zoomBy(factor, event.calculateCentroid(useCurrent = true) - centre, pan, spread)) uiHaptic(HapticCue.VideoFullScreen)
                                 event.changes.forEach { it.consume() }
                             }
                         } else if (!locked && !talkBack && pressed == 1 && !pinched) {
