@@ -167,9 +167,31 @@ internal object FirstOpenTrace {
         val threads = java.lang.management.ManagementFactory.getThreadMXBean()
         val ui = Thread.currentThread()
         val samples = java.util.concurrent.ConcurrentLinkedQueue<Pair<Long, Array<StackTraceElement>>>()
+        // With the sampler on, each sample also names what the UI thread waits for (a lock and its holder's stack), and
+        // what the drawing threads are doing, so a frame where the UI thread itself is idle or blocked can be read.
+        val waits = java.util.concurrent.ConcurrentLinkedQueue<Pair<Long, String>>()
+        val drawing = java.util.concurrent.ConcurrentLinkedQueue<Pair<Long, String>>()
         val sampling = java.util.concurrent.atomic.AtomicBoolean(sample)
-        if (sample) Thread({ while (sampling.get() && samples.size < 2_000) { samples.add(System.nanoTime() to ui.stackTrace); runCatching { Thread.sleep(4) } } },
-            "RiffFirstOpenSampler").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
+        fun top(stack: Array<StackTraceElement>, n: Int) = stack.take(n).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+        if (sample) Thread({
+            while (sampling.get() && samples.size < 2_000) {
+                val at = System.nanoTime()
+                samples.add(at to ui.stackTrace)
+                runCatching {
+                    val info = threads.getThreadInfo(ui.id, 0)
+                    if (info != null && info.lockOwnerId >= 0) {
+                        val owner = threads.getThreadInfo(info.lockOwnerId, 6)
+                        waits.add(at to "${info.threadState} on ${info.lockName?.substringAfterLast('.')} held by ${owner?.threadName}: ${owner?.stackTrace?.let { top(it, 6) }}")
+                    }
+                }
+                for ((thread, stack) in Thread.getAllStackTraces()) {
+                    val name = thread.name
+                    if (thread !== ui && (name.contains("skiko", true) || name.contains("render", true) || name.contains("redraw", true) || name.contains("D3D")) && stack.isNotEmpty())
+                        drawing.add(at to "$name: ${top(stack, 4)}")
+                }
+                runCatching { Thread.sleep(4) }
+            }
+        }, "RiffFirstOpenSampler").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
         val gaps = StringBuilder()
         val slow = mutableListOf<Pair<Long, Long>>()
         var count = 0
@@ -199,6 +221,10 @@ internal object FirstOpenTrace {
             inFrame.groupBy { (_, stack) -> stack.take(4).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" } +
                 (stack.firstOrNull { it.className.startsWith("com.musicglass") }?.let { " | riff ${it.className.substringAfterLast('.')}.${it.methodName}" } ?: "") }
                 .entries.sortedByDescending { it.value.size }.take(5).forEach { (stack, list) -> System.err.println("    ${list.size}  $stack") }
+            waits.filter { it.first in from until to }.groupingBy { it.second }.eachCount().entries.sortedByDescending { it.value }.take(3)
+                .forEach { (what, n) -> System.err.println("    wait $n  $what") }
+            drawing.filter { it.first in from until to }.groupingBy { it.second }.eachCount().entries.sortedByDescending { it.value }.take(4)
+                .forEach { (what, n) -> System.err.println("    draw $n  $what") }
         }
     }
 }

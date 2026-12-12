@@ -604,7 +604,8 @@ fun main(rawArgs: Array<String>) {
                     RiffShellSurface({shellState.currentTrack},shellState.glassQuality,
                         rememberLivingGlow(shellState.currentTrack,shellState.homeMood?.title,
                             rememberPausedFor(shellState.playWhenReady),shellState.glassQuality),
-                        ShellBackground.of(shellState.shellBackground)) {
+                        ShellBackground.of(shellState.shellBackground),
+                        under = { RiffPlayerGhost(shellState, playbackPosition, host::dispatch) }) {
                     Box(Modifier.fillMaxSize().padding(overhang).onGloballyPositioned { if (!shellLaidOut) StartupTrace.mark("shell-composed"); shellLaidOut = true }) {
                         val fullPlayerBackdrop = rememberRiffBackdrop()
                         // Tie titlebar/backdrop mode directly to playerOpen so Main never recomposes or swaps
