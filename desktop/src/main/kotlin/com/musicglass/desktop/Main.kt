@@ -690,8 +690,10 @@ fun main(rawArgs: Array<String>) {
                         shellSettled = hostSnapshot.currentRoute != WorkspaceRoute.Home ||
                             (hostSnapshot.homeFeed !is com.musicglass.data.PageState.Loading && hostSnapshot.homeFeed != com.musicglass.data.PageState.Empty),
                         // Owner, 11 December 2026: the workspace now loads while the wave plays, so it is not held still; it
-                        // is only left undrawn beneath the opaque overlay until the logo starts to fade.
+                        // is left undrawn beneath the opaque overlay while the wave plays. Owner, 12 December 2026: it is
+                        // drawn once the wave is over, still beneath the logo, so the fade does not carry its first draw.
                         onWaveStart = { StartupTrace.mark("wave"); shellUndrawn = true },
+                        onRevealShell = { StartupTrace.mark("shell-drawn"); shellUndrawn = false },
                         onDissolveStart = { StartupTrace.mark("dissolve"); shellUndrawn = false; startupCovering = false },
                         onFinished = {
                             StartupTrace.mark("overlay-done")

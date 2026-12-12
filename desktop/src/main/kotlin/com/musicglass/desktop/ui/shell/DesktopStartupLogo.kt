@@ -46,6 +46,8 @@ private const val STARTUP_READY_LIMIT_NANOS = 4_000_000_000L
  * is revealed with its loading page and fills in when the feed arrives.
  */
 private const val STARTUP_CONTENT_LIMIT_NANOS = 1_000_000_000L
+/** Frames the finished logo holds over the newly drawn workspace before it fades: the draw's frame, and the next. */
+internal const val STARTUP_SHELL_DRAW_FRAMES = 2
 
 /** Keep the wave visible across delayed paints while preserving its timing at ordinary refresh rates. */
 internal suspend fun animateDesktopStartupPhase(durationMs: Int, onProgress: (Float) -> Unit) {
@@ -259,6 +261,12 @@ internal fun DesktopStartupOverlay(
     onPrepareShell: () -> Unit = {},
     shellSettled: Boolean = true,
     onWaveStart: () -> Unit = {},
+    /**
+     * Called once the wave has played and the shell is ready, while the logo is still opaque: the workspace beneath may
+     * be drawn from here. The logo holds for [STARTUP_SHELL_DRAW_FRAMES] frames, so the workspace's first, slowest draw
+     * happens under it, and then fades.
+     */
+    onRevealShell: () -> Unit = {},
     /** Called as the logo starts to fade, the first moment the window beneath it can be seen. */
     onDissolveStart: () -> Unit = {},
 ) {
@@ -267,6 +275,7 @@ internal fun DesktopStartupOverlay(
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestOnPrepareShell by rememberUpdatedState(onPrepareShell)
     val latestOnWaveStart by rememberUpdatedState(onWaveStart)
+    val latestOnRevealShell by rememberUpdatedState(onRevealShell)
     val latestOnDissolveStart by rememberUpdatedState(onDissolveStart)
     val latestWaitForShell by rememberUpdatedState(waitForShell)
     val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
@@ -289,6 +298,11 @@ internal fun DesktopStartupOverlay(
             // (or a second has passed).
             awaitStartupReady { latestShellLaidOut.value }
             awaitStartupReady(STARTUP_CONTENT_LIMIT_NANOS) { latestShellSettled.value }
+            // Owner, 12 December 2026 ("yes, try it"): the workspace used to be drawn for the first time in the fade's
+            // first frame, so a 253 ms fade took 1.8 s at ~600 ms a frame (perf-profile-2026-12-11.md, run 5). It is
+            // drawn beneath the opaque logo first; the frame after next starts only once that draw is done.
+            latestOnRevealShell()
+            repeat(STARTUP_SHELL_DRAW_FRAMES) { withFrameNanos { } }
         }
         // This is the original visible fade. Start it immediately after the handoff.
         latestOnDissolveStart()

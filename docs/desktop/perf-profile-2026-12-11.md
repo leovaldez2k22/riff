@@ -313,3 +313,32 @@ The wave now ends about 1 s after Home has its feed instead of 3.2 s. The fade d
 undrawn beneath the opaque overlay until the fade starts (owner, 11 December), so the fade's first frames draw the whole
 workspace for the first time and come about 600 ms apart. Drawing the workspace earlier beneath the logo would shorten
 it, at the cost of the wave's smoothness that rule protects.
+
+### Home drawn beneath the logo before the fade (12 December 2026, owner: "yes, try it")
+
+`DesktopStartupOverlay` now calls `onRevealShell` once the wave has played and the shell is laid out and settled: Main.kt
+draws the workspace from then on (`shell-drawn` in the trace) while the logo is still opaque, and the logo holds
+`STARTUP_SHELL_DRAW_FRAMES` (2) frames before it fades. Run 6 wrote a new archive (cold: shell ready 34.5 s); run 7 mapped
+it (machine 94-100 %, Riff about half of it):
+
+| From `main()` | Run 5 (fade carries the first draw) | Run 7 (first draw beneath the logo) |
+|---|---|---|
+| window's first frame | 2.25 s | 1.86 s |
+| Home has its feed | 3.96 s | 3.81 s |
+| workspace first drawn | 4.98 s (as the fade starts) | 4.86 s (under the logo) |
+| hold over the first draw | none | 1.53 s |
+| fade (253 ms by design) | 1.78 s | 0.34 s |
+| overlay gone | 6.76 s | 6.74 s |
+| Home ready → overlay gone | 2.80 s | 2.92 s |
+
+Shell ready was 8.2 s overall in run 7 (`main` at 1.38 s), the fastest launch recorded, but the overlay ends at the same
+time as in run 5: the first draw costs about 1.5 s wherever it happens. It no longer stutters the fade (0.34 s, against
+1.78 s at ~600 ms a frame); the logo holds still over it instead.
+
+Where those 1.5 s go (run 7 JFR, 6.24-7.78 s): the UI thread ran almost no Java (6 samples) and was parked in
+`ForkJoinPool.managedBlock` for 1.1 s (waits of 65, 123, 178, 213 and 513 ms), while `skiko-dispatcher-to-block-on` sat in
+`Direct3DContextHandler.flush`: Skia submitting Home's first full frame to Direct3D, building its pipelines and uploading
+its pictures. This is the GPU first-use cost the original audit suspected (hypothesis A.4); off-screen measurements, which
+draw on the processor, never see it. After the fade, the same waits are ~10 ms a frame. Also seen: the Java Access Bridge
+thread (`AccessBridge.runDLL`) was running, as it should: Windows reported a screen reader (`SPI_GETSCREENREADER` = 1 on
+this laptop, set by some other program), which is the condition 0fc0313f loads it on.
