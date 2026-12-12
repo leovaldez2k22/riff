@@ -418,6 +418,7 @@
     <string name="live_radio">Live radio</string>
     <string name="live_radio_can_t_be_rewound">Live radio can\'t be rewound</string>
     <string name="live_stream_unavailable_try_refreshing_radio">Live stream unavailable. Try refreshing Radio.</string>
+    <string name="live_station_unavailable">This live station isn\'t on air right now.</string>
     <string name="load_more">Load more</string>
     <string name="loading">Loading</string>
     <string name="loading_2">Loading…</string>

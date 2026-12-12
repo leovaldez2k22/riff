@@ -105,7 +105,7 @@ internal suspend fun playRealTrack(provider: YouTubeMusicProvider, playback: Pla
     kotlinx.coroutines.withTimeoutOrNull(if(chosen.isLive) 60_000 else 30_000) {provider.resolve(chosen.videoId,chosen.isLive,video=video || PlaybackModes.picture)}.let {result->
         if(revision!=provider.authRevision) return
         result?.fold(onSuccess={playback.playProvider(chosen,it);if(chosen.isLive && openLive) (playback as? MusicPlaybackGateway)?.onLivePlay?.invoke(chosen)},
-            onFailure={onNotice(if(chosen.isLive) string(R.string.live_stream_unavailable_try_refreshing_radio) else it.message?:string(R.string.this_song_is_unavailable))})
+            onFailure={onNotice(if(chosen.isLive) string(if(openLive) R.string.live_station_unavailable else R.string.live_stream_unavailable_try_refreshing_radio) else it.message?:string(R.string.this_song_is_unavailable))})
             ?: onNotice(string(R.string.preparing_playback_timed_out_try_again))
     }
 }

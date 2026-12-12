@@ -86,12 +86,15 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
     // 5.3.2: the shelves and their keys are worked out when the feed changes, not on every recomposition. A shelf is keyed by its
     // title, so one inserted above leaves the others' state alone.
     val recentTitle = string(R.string.recently_played)
-    val ordered = remember(musicShelves, mood, recent, recentTitle) {
+    // A new place with each fresh feed, the same while it is shown.
+    val livePlace = remember(shelves) { LIVE_SHELF_PLACES.random() }
+    val ordered = remember(musicShelves, mood, recent, recentTitle, livePlace) {
         val sent = homeDiscoveryShelves(musicShelves).filter { it.cards.isNotEmpty() }
         if (!all) sent else {
             val own = orderedHomeShelves(sent); val named = own.indexOfLast { HomeShelfNames.kindOf(it.title) != null } + 1
             // Heard lately, where YouTube sent no Listen again.
-            if (recent.isEmpty() || musicShelves.any(::listenAgainShelf)) own else own.take(named) + ProviderHomeSection(recentTitle, recent.take(RECENT_SONGS)) + own.drop(named)
+            val withRecent = if (recent.isEmpty() || musicShelves.any(::listenAgainShelf)) own else own.take(named) + ProviderHomeSection(recentTitle, recent.take(RECENT_SONGS)) + own.drop(named)
+            withLiveShelfAt(withRecent, livePlace)
         }
     }
     val shelfKeys = remember(ordered) { occurrenceKeys(ordered) { "shelf:" + it.title } }
