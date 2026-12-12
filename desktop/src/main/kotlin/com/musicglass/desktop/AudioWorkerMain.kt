@@ -149,6 +149,10 @@ internal object AudioWorkerMain {
                 if(account!=null&&accountShortcut.signedOutFirst()) provider.lookAhead(account.second)
                 else if(account!=null) sessions.lookAhead(account.first,account.second)
                 else if(source.startsWith("youtube:")) provider.lookAhead(source.removePrefix("youtube:"))
+            },warmLookup={ source ->
+                // Songs open signed out first (and from disk), so the signed-out provider is the one warmed.
+                val id=accountAudioTicket(source)?.second?:source.removePrefix("youtube:")
+                provider.lookAhead(id,evenIfCached=true)
             }).use { runtime ->
                 runtime.droppedEvents=reliable.droppedEvents
                 try {
