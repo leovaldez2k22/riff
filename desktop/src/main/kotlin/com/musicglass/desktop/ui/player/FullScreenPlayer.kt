@@ -371,7 +371,11 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
         .riffClickable(role = Role.Button, label = (if (back) "Back " else "Forward ") + abs(seconds) + " seconds",
             hover = HoverKind.None, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
         RiffIcon(RiffIcons.Replay, tint = RiffColors.white, modifier = Modifier.size(Riff050.Theater.phoneSkipGlyph).graphicsLayer { if (!back) scaleX = -1f })
-        RiffText(abs(seconds).toString(), style = RiffText.subtitle, color = RiffColors.white)
+        RiffText(abs(seconds).toString(), style = RiffText.subtitle.copy(fontSize = Riff050.Theater.skipNumber,
+            lineHeight = Riff050.Theater.skipNumberLine, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)),
+            color = RiffColors.white, tracked = false, modifier = Modifier.padding(top = Riff050.Theater.skipNumberDrop))
     }
 }
 

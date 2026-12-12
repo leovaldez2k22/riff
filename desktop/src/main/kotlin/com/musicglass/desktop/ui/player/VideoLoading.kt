@@ -39,34 +39,61 @@ internal class VideoSoundHold {
  * Drives [hold] (see [VideoSoundHold]) for the picture of [key]. [wanted] is whether the page shows the moving picture
  * now. The hold is made before the picture ([remember] it per video) so the picture's decoder can run while the sound
  * waits: pass `playing || hold.held` to [rememberVideoPicture].
+ *
+ * Owner, 12 December 2026 ("the song start and the video is playing but if the video then lags, the song continues to
+ * play"): a picture that stalls while playing ([stalled], from [rememberPictureWaiting]) holds the sound too, until
+ * the picture's next new frame, the picture fails, or [VIDEO_SOUND_HOLD_LIMIT_MS] pass.
  */
 @Composable
 internal fun DriveVideoSoundHold(
     hold: VideoSoundHold,
     key: String?,
-    status: VideoPictureStatus,
+    picture: VideoPictureState,
     wanted: Boolean,
+    stalled: Boolean,
     playWhenReady: Boolean,
     dispatch: (DesktopCommand) -> Unit,
 ) {
     val send by rememberUpdatedState(dispatch)
-    // Once the limit has let the sound go for this load, it is not held again until the picture shows or fails.
+    val status = picture.status.value
+    // Once the limit has let the sound go, it is not held again until the picture shows, fails or moves again.
     var gaveUp by remember(key) { mutableStateOf(false) }
+    // Set while the hold is for a stall: the frame on screen when the picture stopped.
+    var stallFrame by remember(key) { mutableStateOf<Any?>(null) }
+    var stallHold by remember(key) { mutableStateOf(false) }
     val loading = wanted && status == VideoPictureStatus.Loading
-    LaunchedEffect(loading) { if (!loading) gaveUp = false }
+    LaunchedEffect(loading) { if (!loading && !stallHold) gaveUp = false }
     LaunchedEffect(loading, playWhenReady, gaveUp) {
         if (!hold.held && loading && playWhenReady && !gaveUp) {
             hold.held = true
             send(DesktopCommand.SetPlaying(false))
-        } else if (hold.held && !loading) {
+        } else if (hold.held && !stallHold && !loading) {
             hold.held = false
             send(DesktopCommand.SetPlaying(true))
         }
     }
+    // A stall while playing: hold the sound until a new frame comes.
+    LaunchedEffect(stalled, wanted) {
+        if (!stalled || !wanted || hold.held || !playWhenReady || gaveUp || status != VideoPictureStatus.Showing) return@LaunchedEffect
+        stallFrame = picture.frame.value
+        stallHold = true
+        hold.held = true
+        send(DesktopCommand.SetPlaying(false))
+    }
+    LaunchedEffect(stallHold) {
+        if (!stallHold) return@LaunchedEffect
+        while (hold.held && picture.frame.value === stallFrame && picture.status.value == VideoPictureStatus.Showing && wanted) {
+            delay(VIDEO_STALL_POLL_MS)
+        }
+        stallHold = false
+        stallFrame = null
+        // A press on play while held already let go, and the sound stays as the listener left it.
+        if (hold.held) { hold.held = false; gaveUp = false; send(DesktopCommand.SetPlaying(true)) }
+    }
     LaunchedEffect(hold.held) {
         if (!hold.held) return@LaunchedEffect
         delay(VIDEO_SOUND_HOLD_LIMIT_MS)
-        if (hold.held) { gaveUp = true; hold.held = false; send(DesktopCommand.SetPlaying(true)) }
+        if (hold.held) { gaveUp = true; stallHold = false; hold.held = false; send(DesktopCommand.SetPlaying(true)) }
     }
     DisposableEffect(hold) { onDispose { if (hold.held) { hold.held = false; send(DesktopCommand.SetPlaying(true)) } } }
 }
@@ -129,7 +156,7 @@ internal fun VideoLoadingSpinner(modifier: Modifier = Modifier) {
 /** The longest the sound waits for a picture before it plays on its own. */
 internal const val VIDEO_SOUND_HOLD_LIMIT_MS = 10_000L
 /** A playing picture with no new frame for this long is waiting for its download. */
-internal const val VIDEO_STALL_MS = 700L
+internal const val VIDEO_STALL_MS = 500L
 private const val VIDEO_STALL_POLL_MS = 200L
 // motion: the loading ring's turn and its arc's breath, as Material's indeterminate ring.
 private const val VIDEO_SPINNER_TURN_MS = 1_100
