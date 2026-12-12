@@ -22,8 +22,8 @@ internal class PlaybackController(private val host: HostContext) {
                     mutableState.value=snapshot.copy(resumeOutput=command.resume,pauseOnMute=command.mute)
                     configureOutputWatch();persistPlaybackSnapshot()
                 }
-                is DesktopCommand.SetPlaying -> setPlaying(command.isPlaying)
-                DesktopCommand.TogglePlayPause -> setPlaying(!snapshot.playWhenReady)
+                is DesktopCommand.SetPlaying -> { if (command.isPlaying) FirstPlayTrace.asked(); setPlaying(command.isPlaying) }
+                DesktopCommand.TogglePlayPause -> { if (!snapshot.playWhenReady) FirstPlayTrace.asked(); setPlaying(!snapshot.playWhenReady) }
                 is DesktopCommand.JumpToReplayPeak -> if(snapshot.replayTarget()==command.expected)seek(command.expected.positionMs)
                 is DesktopCommand.SeekTo -> seek(command.positionMs)
                 DesktopCommand.NextTrack -> advance(true)
@@ -47,7 +47,7 @@ internal class PlaybackController(private val host: HostContext) {
                 is DesktopCommand.PlayQueueEntry -> if (command.expectedRevision == snapshot.queueRevision) {
                     snapshot.queueEntries.firstOrNull { it.queueId == command.entryId }?.let { entry -> select(entry,direct=true) }
                 }
-                is DesktopCommand.PlayTrack -> {
+                is DesktopCommand.PlayTrack -> { FirstPlayTrace.asked()
                     cancelLinkedResolution()
                     // Owner, 27 November 2026 ("if i play a song from speed dial, why do more songs not come in queue"): a
                     // tapped song used to join the end of the queue, and radio started only from an empty queue. As the
@@ -57,7 +57,7 @@ internal class PlaybackController(private val host: HostContext) {
                         select(current, cancelLink = false, direct = true)
                     else handle(DesktopCommand.PlayCollection(listOf(command.track)))
                 }
-                is DesktopCommand.PlayCollection -> if (command.tracks.isNotEmpty()) {
+                is DesktopCommand.PlayCollection -> if (command.tracks.isNotEmpty()) { FirstPlayTrace.asked()
                     cancelLinkedResolution()
                     val entries = command.tracks.map { QueueEntry(song = it) }
                     val selected=entries[command.startIndex.coerceIn(entries.indices)].queueId

@@ -39,6 +39,8 @@ internal const val WARM_FRAMES = 12
  * its classes, which is most of that saving.
  */
 internal const val WARM_PLAYER_FRAMES = 1
+/** After the warm-up thread starts, how long before the player is drawn (start-up's own work goes first). */
+internal const val WARM_PLAYER_DELAY_MS = 2_500L
 /**
  * Profile (11 December 2026): Riff kept the whole laptop busy for about 8 s after its window appeared, and the warm-up
  * thread was its busiest thread after the compiler. Its drawing now waits until Riff's own CPU use has fallen below this
@@ -141,6 +143,13 @@ internal fun startScreenWarmup(
     // frames over 35-45 s) they could not prepare the window's own GPU drawing and competed with the window for the
     // processor; RouteHost now builds them in the window itself a few seconds after start. Their feeds are still
     // asked for here, so a first visit finds them loaded. The rest stops as soon as the listener moves elsewhere.
+    // Owner, 12 December 2026 ("opening the player for the first time is also pretty poor"): the player came last, after
+    // a quiet wait that ran to its 30 s limit and ten pages (about 45 s after launch), so an early first open was cold.
+    // It is drawn first now, a few seconds after start-up, before the feeds and the pages.
+    Thread.sleep(WARM_PLAYER_DELAY_MS)
+    if (host.snapshot.running && host.snapshot.currentTrack.id.isNotBlank()) warm("player", WARM_PLAYER_FRAMES) { live ->
+        RiffPlayerHost(warmPlayerSnapshot(live), playbackPosition, {}, overlayBackdrop = rememberRiffBackdrop()) {}
+    }
     for (route in routes) {
         runCatching { awaitWarmFeed(host, route) }
         if (!host.snapshot.running) return@Thread
@@ -152,9 +161,6 @@ internal fun startScreenWarmup(
     warmPages(host, playbackPosition, constraints, widthPx, heightPx, density)
     // The music player over a plain song (never the episode, video or radio players, which would open a picture), and
     // an album page from made-up rows: drawn only, with a dispatch that does nothing.
-    if (host.snapshot.currentTrack.id.isNotBlank()) warm("player", WARM_PLAYER_FRAMES) { live ->
-        RiffPlayerHost(warmPlayerSnapshot(live), playbackPosition, {}, overlayBackdrop = rememberRiffBackdrop()) {}
-    }
     warm("album") { CatalogBrowserStage(warmAlbumState(), {}) }
 } finally { } }, "RiffScreenWarmup").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
 

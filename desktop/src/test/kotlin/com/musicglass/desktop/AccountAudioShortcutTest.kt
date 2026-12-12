@@ -34,4 +34,27 @@ class AccountAudioShortcutTest {
         shortcut.open({ throw noStream }) { bytes }
         assertFailsWith<AccountAudioSourceFailure> { shortcut.open({ throw noStream }) { throw java.io.IOException("gone") } }
     }
+
+    /** Owner, 12 December 2026: a new session starts signed out first too, while the hold kept on disk lasts. */
+    @Test fun theHoldIsKeptAcrossSessions() {
+        val store = java.io.File.createTempFile("riff-shortcut", ".txt").apply { delete(); deleteOnExit() }
+        var clock = 0L
+        AccountAudioShortcut(holdMs = 1_000, now = { clock }, store = store).open({ throw noStream }) { emptyAccountBytes() }
+        val next = AccountAudioShortcut(holdMs = 1_000, now = { clock }, store = store)
+        assertEquals(true, next.signedOutFirst(), "a new session reads the hold")
+        clock = 2_000
+        assertEquals(false, AccountAudioShortcut(holdMs = 1_000, now = { clock }, store = store).signedOutFirst(), "an ended hold is not kept")
+        store.writeText("99999999999999")
+        assertEquals(false, AccountAudioShortcut(holdMs = 1_000, now = { clock }, store = store).signedOutFirst(), "a hold longer than allowed is ignored")
+    }
+
+    /** Owner, 12 December 2026: the start-up look-ahead travels to the worker and names only a song. */
+    @Test fun aLookAheadCrossesThePipeAndRefusesAnythingElse() {
+        val out = java.io.ByteArrayOutputStream()
+        val command = AudioCommand.LookAhead(7, "youtube:dQw4w9WgXcQ")
+        AudioIpcTransport.writeCommand(java.io.DataOutputStream(out), command)
+        assertEquals(command, AudioIpcTransport.readCommand(java.io.DataInputStream(java.io.ByteArrayInputStream(out.toByteArray()))))
+        assertFailsWith<IllegalArgumentException> { AudioCommand.LookAhead(8, "C:/Windows/notepad.exe") }
+        assertFailsWith<IllegalArgumentException> { AudioCommand.LookAhead(9, "https://example.com/a.m4a") }
+    }
 }

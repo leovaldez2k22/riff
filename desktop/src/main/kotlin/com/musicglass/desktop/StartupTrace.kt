@@ -135,3 +135,52 @@ internal object StartupTrace {
 
     internal fun clearForTest() { marks.clear(); frameLog.clear(); printed.set(false) }
 }
+
+/**
+ * Owner, 12 December 2026 ("starting a song for the first time ... is pretty poor"): the session's first press on play
+ * (or a song chosen) to its first sound, logged once as `RIFF_FIRST_PLAY ms=...`.
+ */
+internal object FirstPlayTrace {
+    @Volatile private var askedAt = 0L
+    @Volatile private var reported = false
+    fun asked() { if (!reported && askedAt == 0L) askedAt = System.nanoTime() }
+    fun played() {
+        val at = askedAt
+        if (reported || at == 0L) return
+        reported = true
+        System.err.println("RIFF_FIRST_PLAY ms=${(System.nanoTime() - at) / 1_000_000}")
+    }
+}
+
+/**
+ * Owner, 12 December 2026: a surface's first open in the session, its frames for [FIRST_OPEN_WINDOW_MS] logged once as
+ * `RIFF_FIRST_OPEN <name> n= max= gaps=` (a gap over 50 ms also shows the UI thread's own CPU time, as `wall/cpu`).
+ */
+internal object FirstOpenTrace {
+    private val seen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun first(name: String): Boolean = seen.add(name)
+    suspend fun frames(name: String) {
+        val threads = java.lang.management.ManagementFactory.getThreadMXBean()
+        val gaps = StringBuilder()
+        var count = 0
+        var longest = 0L
+        val started = System.nanoTime()
+        var last = started
+        var lastCpu = runCatching { threads.currentThreadCpuTime }.getOrDefault(0L)
+        while (System.nanoTime() - started < FIRST_OPEN_WINDOW_MS * 1_000_000) {
+            androidx.compose.runtime.withFrameNanos { }
+            val now = System.nanoTime()
+            val cpu = runCatching { threads.currentThreadCpuTime }.getOrDefault(0L)
+            val gap = (now - last) / 1_000_000
+            if (count > 0) gaps.append(',')
+            gaps.append(gap)
+            if (gap > FIRST_OPEN_SLOW_MS) gaps.append('/').append((cpu - lastCpu) / 1_000_000)
+            longest = maxOf(longest, gap)
+            count++
+            last = now; lastCpu = cpu
+        }
+        System.err.println("RIFF_FIRST_OPEN $name n=$count max=$longest gaps=$gaps")
+    }
+}
+private const val FIRST_OPEN_WINDOW_MS = 1_200L
+private const val FIRST_OPEN_SLOW_MS = 50L

@@ -10,9 +10,10 @@ internal object AudioProtocol {
      * 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read.
      * 2.26 (T9.1, AUDIO-13): `SetCanonicalDSP` carries Night mode, Vocal clarity, Spatial audio, headphone state and
      * Sing stems, and `SeekToLive` exists for the live-edge jump. Both sides must run 2.26: the DSP frame grew.
+     * 2.27 (owner, 12 December 2026): `LookAhead`, the start-up look-up of the restored song.
      */
-    const val MINOR_VERSION = 26
-    const val BUILD_ID = "riff-audio/2.26"
+    const val MINOR_VERSION = 27
+    const val BUILD_ID = "riff-audio/2.27"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -85,6 +86,12 @@ internal sealed interface AudioCommand {
     class MusicSessionUpdate(override val requestId:Long,val sequence:Long,val session:MusicSession?):AudioCommand { init{require(sequence>0)};override fun toString()="MusicSessionUpdate([redacted])" }
 
     data class CancelPendingOperation(override val requestId:Long):AudioCommand
+    /**
+     * Owner, 12 December 2026 ("starting a song for the first time ... is pretty poor"): look up a song's stream ahead
+     * of a play, as the mixer does for the next song. The host sends it once after start-up for the song it restored,
+     * so the first press on play finds the address (and YouTube's player script) ready. Never plays or loads anything.
+     */
+    data class LookAhead(override val requestId:Long,val source:String):AudioCommand { init { checkedLookAheadSource(source) } }
     data class QueryDiagnostics(override val requestId:Long):AudioCommand
     data class SetSleepTimer(override val requestId:Long,val plan:SleepPlan):AudioCommand
     /**
@@ -308,3 +315,10 @@ internal fun checkedOutputRoute(event:AudioEvent.OutputRoute):AudioEvent.OutputR
     require(event.volume.isFinite()&&event.volume in 0f..1f)
     return event
 }
+
+/** A look-ahead names a public song (`youtube:<id>`) or an account's song ticket, nothing else. */
+internal fun checkedLookAheadSource(source:String):String {
+    require(source.length<=LOOK_AHEAD_SOURCE_MAX&&(Regex("youtube:[A-Za-z0-9_-]{11}").matches(source)||accountAudioTicket(source)!=null)){"Invalid look-ahead source"}
+    return source
+}
+private const val LOOK_AHEAD_SOURCE_MAX=200

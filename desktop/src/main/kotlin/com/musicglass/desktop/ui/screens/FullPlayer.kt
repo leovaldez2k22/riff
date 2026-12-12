@@ -1186,6 +1186,8 @@ internal fun RiffPlayerHost(
                 // Let the newly mounted overlay complete its initial layout + first GPU draw/shader warm-up before
                 // starting the animation clock so first-open cold composition never stalls or jumps the flight.
                 if (wasHidden) {
+                    // Owner, 12 December 2026: the session's first open logs its frames (RIFF_FIRST_OPEN player ...).
+                    if (FirstOpenTrace.first("player")) launch { FirstOpenTrace.frames("player") }
                     progress.snapTo(0f)
                     withFrameNanos {}
                     withFrameNanos {}
