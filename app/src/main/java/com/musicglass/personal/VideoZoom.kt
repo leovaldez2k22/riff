@@ -12,13 +12,21 @@ import kotlin.math.abs
 /**
  * Pinch zoom of the full-screen video (owner, 12 December 2026): from the fit size, never smaller, up to [VIDEO_ZOOM_MAX]
  * times it (or to full screen, when the picture needs more than that to cover it). Reaching full screen from below is
- * signalled with a strong vibration; a pinch let go close to full screen settles on it; past full screen one finger moves
+ * signalled with a strong vibration and holds there ([VIDEO_FILL_HOLD]); a pinch let go close to full screen settles on it; past full screen one finger moves
  * the picture. Offsets are in pixels from the screen's centre, where both players centre the picture.
  */
 internal const val VIDEO_ZOOM_MAX = 3f
 
 /** How close to full screen, as a share of it, a released pinch settles on it. */
 internal const val VIDEO_ZOOM_SNAP = .05f
+
+/**
+ * Full screen holds (owner, 12 December: "very easy to enlarge past it"). Once there, the fingers must spread this much
+ * further to zoom on past it, or pinch in to [VIDEO_FILL_LET_GO] of it to go back below; anything between stays on it.
+ * Crossing full screen from either side lands on it first.
+ */
+internal const val VIDEO_FILL_HOLD = 1.45f
+internal const val VIDEO_FILL_LET_GO = .8f
 
 /** Below this a released pinch goes back to the fit size, so a picture is never left a hair larger than fit. */
 internal const val VIDEO_ZOOM_REST = 1.02f
@@ -77,10 +85,34 @@ internal fun reachedVideoFill(before: Float, after: Float, fill: Float): Boolean
     /** The offset as shown: kept inside the picture even after the screen or the picture changed size. */
     val shownOffset: Offset get() = clampVideoOffset(offset, scale, screen, picture)
 
+    /** Held on full screen, and how far the fingers have pinched since it was reached (1 = not at all). */
+    private var holding = false
+    private var pressure = 1f
+
     /** One step of a pinch. True when this step reached full screen from below. */
     fun zoomBy(factor: Float, focus: Offset, pan: Offset = Offset.Zero): Boolean {
-        val before = scale; val fillAt = fill
-        val (next, moved) = zoomVideoAbout(before, shownOffset, factor, focus, videoMaxScale(fillAt))
+        val before = scale; val fillAt = fill; val max = videoMaxScale(fillAt)
+        val wanted = (before * factor).coerceIn(1f, max)
+        if (fillAt > 1f + EPSILON && !holding && (before < fillAt - EPSILON && wanted >= fillAt || before > fillAt + EPSILON && wanted <= fillAt)) {
+            holding = true; pressure = 1f
+            // The whole pinch counts, not the part left after clamping, so one big pinch carries straight through.
+            return step(before, fillAt, held(fillAt, max, before * factor / fillAt), focus, pan)
+        }
+        return step(before, fillAt, if (holding) held(fillAt, max, factor) else wanted, focus, pan)
+    }
+
+    /** The scale while held on full screen, after pinching by [factor] more: full screen, or free of it past either end. */
+    private fun held(fillAt: Float, max: Float, factor: Float): Float {
+        pressure *= factor
+        return when {
+            pressure >= VIDEO_FILL_HOLD -> { holding = false; (fillAt * pressure / VIDEO_FILL_HOLD).coerceAtMost(max) }
+            pressure <= VIDEO_FILL_LET_GO -> { holding = false; (fillAt * pressure / VIDEO_FILL_LET_GO).coerceAtLeast(1f) }
+            else -> fillAt
+        }
+    }
+
+    private fun step(before: Float, fillAt: Float, next: Float, focus: Offset, pan: Offset): Boolean {
+        val moved = focus - (focus - shownOffset) * (next / before)
         scale = next; offset = clampVideoOffset(moved + pan, next, screen, picture)
         return reachedVideoFill(before, next, fillAt)
     }
@@ -92,8 +124,10 @@ internal fun reachedVideoFill(before: Float, after: Float, fill: Float): Boolean
         val before = scale; val fillAt = fill
         val next = settleVideoScale(before, fillAt)
         scale = next; offset = clampVideoOffset(offset, next, screen, picture)
+        // A picture left on full screen holds there for the next pinch too.
+        holding = atFill; pressure = 1f
         return reachedVideoFill(before, next, fillAt)
     }
 
-    fun reset() { scale = 1f; offset = Offset.Zero }
+    fun reset() { scale = 1f; offset = Offset.Zero; holding = false; pressure = 1f }
 }
