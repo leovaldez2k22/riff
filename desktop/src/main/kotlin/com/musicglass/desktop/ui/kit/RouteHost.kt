@@ -102,7 +102,16 @@ private val NO_SNAPSHOT=HostSnapshot()
                     // Hidden: no semantics, and Tab or arrow keys never move focus into it.
                     .then(if(shown)Modifier else Modifier.clearAndSetSemantics{}.focusProperties{onEnter={cancelFocusChange()}}.focusGroup())
                     .drawWithContent{if(shown)drawContent()}
-                    .graphicsLayer{alpha=fade.value}) {content(pageEntry,pageSnapshot)}
+                    // Owner, 12 December 2026: a rail section rises and grows into place as it fades in.
+                    .graphicsLayer{
+                        val p=fade.value
+                        alpha=p
+                        if(p<1f){
+                            val s=RiffMotionTokens.keptPageEnterScale+(1f-RiffMotionTokens.keptPageEnterScale)*p
+                            scaleX=s;scaleY=s
+                            translationY=(1f-p)*RiffMotionTokens.keptPageRise.toPx()
+                        }
+                    }) {content(pageEntry,pageSnapshot)}
                 }
             }
         }

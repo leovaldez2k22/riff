@@ -123,8 +123,12 @@ internal fun EpisodePlayerRedesign(
     var sheet by remember { mutableStateOf<String?>(null) }
     var full by remember(id) { mutableStateOf(false) }
     val soundClock = rememberSoundClock(position)
-    val picture = rememberVideoPicture(id, enabled = watch, playing = snapshot.isPlaying,
+    // Owner, 12 December 2026: the sound waits for the picture, and a ring turns while it comes.
+    val hold = remember(id) { VideoSoundHold() }
+    val picture = rememberVideoPicture(id, enabled = watch, playing = snapshot.isPlaying || hold.held,
         maxHeight = VideoQuality.of(snapshot.videoQuality).maxHeight, positionMs = soundClock, fromAnywhere = true)
+    DriveVideoSoundHold(hold, id, picture.status.value, watch, snapshot.playWhenReady, dispatch)
+    val pictureWaiting by rememberPictureWaiting(picture, watch, snapshot.isPlaying || hold.held)
 
     Box(
         modifier.fillMaxSize()
@@ -155,7 +159,7 @@ internal fun EpisodePlayerRedesign(
             Column(Modifier.weight(1f).fillMaxHeight().riffVerticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(RiffEpisodePlayer.playerTop))
                 EpisodeFront(
-                    track = track, film = film, length = length, watch = watch, held = held, at = at, picture = picture,
+                    track = track, film = film, length = length, watch = watch, held = held, at = at, picture = picture, loading = pictureWaiting,
                     // Owner's bug round, 10 December 2026 (FP5): an episode's picture is a 16:9 frame, so Listen shows it
                     // 16:9 too, in the room the square cover had; Watch keeps its larger picture.
                     size = if (watch) Modifier.width(min(wide, high * RiffEpisodePlayer.watchShare * RiffEpisodePlayer.wide)).aspectRatio(RiffEpisodePlayer.wide)
@@ -185,10 +189,10 @@ internal fun EpisodePlayerRedesign(
                     onMove = { moment = it })
                 EpisodeClocks(length, parts, at, Modifier.widthIn(max = wide))
                 EpisodeControls(
-                    playing = snapshot.isPlaying, speed = snapshot.episodePlaybackRate, length = length, modifier = Modifier.widthIn(max = wide),
+                    playing = snapshot.isPlaying || hold.held, speed = snapshot.episodePlaybackRate, length = length, modifier = Modifier.widthIn(max = wide),
                     onSpeed = { sheet = "speed" },
                     onSkip = { seek(position.value + it * 1000L) },
-                    onPlay = { dispatch(DesktopCommand.TogglePlayPause) },
+                    onPlay = { hold.toggle(dispatch) },
                     onQueue = { queueOpen = !queueOpen },
                 )
                 PlayerOutputRow(dispatch, Modifier.widthIn(max = wide).padding(horizontal = RiffEpisodePlayer.edge).padding(top = RiffEpisodePlayer.outputTop)
@@ -239,9 +243,10 @@ internal fun EpisodePlayerRedesign(
             DisposableEffect(Unit) { setFull(true); onDispose { setFull(false) } }
             FullScreenPlayer(
                 title = track.title, subtitle = showName, isLive = false,
-                positionMs = position.value, durationMs = length, playing = snapshot.isPlaying, chapters = parts,
+                positionMs = position.value, durationMs = length, playing = snapshot.isPlaying || hold.held, chapters = parts,
+                loading = pictureWaiting,
                 speed = snapshot.episodePlaybackRate, volume = snapshot.volume, quality = snapshot.videoQuality,
-                onPlayPause = { dispatch(DesktopCommand.TogglePlayPause) },
+                onPlayPause = { hold.toggle(dispatch) },
                 onSeek = { seek(it) },
                 onVolume = { dispatch(DesktopCommand.SetVolume(it)) },
                 onSpeed = { dispatch(DesktopCommand.SetPlaybackSpeed(it, snapshot.currentEntryId)) },
@@ -299,7 +304,7 @@ private const val SLEEP_TICK_MS = 1_000L
 @Composable
 private fun EpisodeFront(
     track: SongItem, film: EpisodeFilm?, length: Long, watch: Boolean, held: Boolean, at: () -> Long,
-    picture: VideoPictureState, size: Modifier, onFull: () -> Unit,
+    picture: VideoPictureState, size: Modifier, onFull: () -> Unit, loading: Boolean = false,
 ) {
     val shape = RoundedCornerShape(if (watch) RiffEpisodePlayer.pictureCorner else RiffEpisodePlayer.coverCorner)
     Box(size.clip(shape).background(Color.Black).testTag("episode_picture")) {
@@ -313,6 +318,7 @@ private fun EpisodeFront(
         // While a hand looks for a place, or until the picture comes, the film's own picture of that moment.
         val seen by animateFloatAsState(if (held || frame == null) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "film over the picture")
         if (seen > 0f && film != null && !film.still) Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen }) { EpisodeFilmPicture(film, length, at) }
+        if (loading && !held) VideoLoadingSpinner(Modifier.align(Alignment.Center))
         Box(
             Modifier.align(Alignment.BottomEnd).padding(RiffEpisodePlayer.fullButtonInset).size(RiffEpisodePlayer.touch).clip(CircleShape)
                 .background(Color.Black.copy(alpha = RiffEpisodePlayer.fullButtonGround))

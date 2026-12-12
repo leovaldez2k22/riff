@@ -85,7 +85,12 @@ class EpisodePlayerUiTest {
             assertTrue(EpisodeWatch.watch, "a video opens in Watch")
             click("episode_full_open")
             assertTrue(has("fs_player") && full, "the Theater fills the screen")
-            for (tag in listOf("fs_back15", "fs_fwd30", "fs_play", "fs_volume", "fs_speed")) assertTrue(has(tag), "Theater has $tag")
+            // Owner, 12 December 2026: the phone's layout, with icons for settings, a back button and leave full screen.
+            for (tag in listOf("fs_back", "fs_settings", "fs_back15", "fs_fwd30", "fs_play", "fs_volume", "fs_speed", "fs_lock", "room_full_close"))
+                assertTrue(has(tag), "Theater has $tag")
+            click("fs_settings")
+            assertTrue(has("fs_settings_panel") && has("fs_captions"), "settings slide in, with captions inside")
+            click("fs_settings_close")
             click("fs_fwd30")
             assertEquals(DesktopCommand.SeekTo(630_000L), sent.last())
             scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Escape, androidx.compose.ui.input.key.KeyEventType.KeyDown)); frames()

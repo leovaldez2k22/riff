@@ -53,6 +53,29 @@ internal object Riff050 {
         val benchWidth = 300.dp
         val settingRow = 34.dp
         val check = 16.dp
+        /**
+         * Owner, 12 December 2026 ("copy the exact layout and behaviour of the player on the phone app"): the phone's
+         * `RiffFullPlayer` measures, for the Theater's round buttons, drawers, lock line and loading ring.
+         */
+        const val pillVeil = .48f
+        const val phoneScrim = .72f
+        val panel = Color(0xEC111218)
+        const val soundOnlyFill = .12f
+        val liveBadge = Color(0xFFD81B60)
+        val phoneEdge = 20.dp
+        val touch = 48.dp
+        val touchGlyph = 24.dp
+        val phonePlay = 64.dp
+        val phonePlayGlyph = 34.dp
+        val phoneSkip = 52.dp
+        val phoneSkipGlyph = 30.dp
+        val panelWidth = 310.dp
+        val panelCorner = 10.dp
+        val lockedLine = 3.dp
+        val phoneVolumeWidth = 120.dp
+        /** The loading ring drawn while a picture is on its way (YouTube Music's spinning line). */
+        val spinner = 52.dp
+        val spinnerStroke = 4.dp
     }
 
     /** Encore's heap hero, goal track, dial, heat map and settings sheet. */
