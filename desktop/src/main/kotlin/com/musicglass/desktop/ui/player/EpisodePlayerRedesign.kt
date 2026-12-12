@@ -127,8 +127,9 @@ internal fun EpisodePlayerRedesign(
     val hold = remember(id) { VideoSoundHold() }
     val picture = rememberVideoPicture(id, enabled = watch, playing = snapshot.isPlaying || hold.held,
         maxHeight = VideoQuality.of(snapshot.videoQuality).maxHeight, positionMs = soundClock, fromAnywhere = true)
-    DriveVideoSoundHold(hold, id, picture.status.value, watch, snapshot.playWhenReady, dispatch)
     val pictureWaiting by rememberPictureWaiting(picture, watch, snapshot.isPlaying || hold.held)
+    DriveVideoSoundHold(hold, id, picture, watch, stalled = pictureWaiting && picture.status.value == VideoPictureStatus.Showing,
+        playWhenReady = snapshot.playWhenReady, dispatch = dispatch)
 
     Box(
         modifier.fillMaxSize()

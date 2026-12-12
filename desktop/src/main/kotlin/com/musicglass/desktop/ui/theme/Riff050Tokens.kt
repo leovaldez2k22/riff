@@ -76,6 +76,10 @@ internal object Riff050 {
         /** The loading ring drawn while a picture is on its way (YouTube Music's spinning line). */
         val spinner = 52.dp
         val spinnerStroke = 4.dp
+        /** The seconds inside a skip arrow: the phone's `RiffPodcast.skip`, set low to sit in the arrow's circle. */
+        val skipNumber = 10.sp
+        val skipNumberLine = 12.sp
+        val skipNumberDrop = 2.dp
     }
 
     /** Encore's heap hero, goal track, dial, heat map and settings sheet. */

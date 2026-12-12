@@ -204,8 +204,9 @@ internal fun VideoPlayerRedesignPage(
         maxHeight = VideoQuality.of(qualityKey).maxHeight,
         positionMs = soundClock,
     )
-    DriveVideoSoundHold(hold, track.id, picture.status.value, pictureWanted, snapshot.playWhenReady, dispatch)
     val pictureWaiting by rememberPictureWaiting(picture, pictureWanted, snapshot.isPlaying || hold.held)
+    DriveVideoSoundHold(hold, track.id, picture, pictureWanted, stalled = pictureWaiting && picture.status.value == VideoPictureStatus.Showing,
+        playWhenReady = snapshot.playWhenReady, dispatch = dispatch)
     val playingShown = snapshot.playWhenReady || hold.held
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
