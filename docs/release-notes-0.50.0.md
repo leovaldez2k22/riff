@@ -8,7 +8,7 @@
 - **Home** keeps a **Home** title at the top above the greeting and the moods button. It uses the dark glow background (cover colour on Home was dropped), with secondary grey subtitles under songs and tiles, and play counts where available. Picking a mood still colours the page while that mood is open. Moods have a sheet of their own with covers. Speed dial is as it was.
 - **Library** is a field of covers you can drag in every direction, or a list, on the dark glow background. History, Downloads, On this phone and Encore are always in view.
 - **Search** uses the dark glow background, with a smaller search bar and category pills at the bottom under the thumb. While **All** is shown, tapping a category pill scrolls straight to that row. The best match is a large cover that grows; tapping a top result's name opens the song, album or artist, and tapping an artist name anywhere in Search opens the artist page. Song rows and recent artist cards are smaller, and recent finds keep their pictures.
-- **Artist pages** show the top songs with smooth gradient colour bars, then the records as a shelf: the one in front opens with its songs, and the large artist name crossfades into the top bar as you scroll. Videos on an artist's page open in the Watch player, with **Play as a song** in the menu. **See all** is a field of covers or a wall of posters.
+- **Artist pages** show the top songs with smooth gradient colour bars, then the records as a shelf: the one in front opens with its songs, and the large artist name crossfades into the top bar as you scroll. Videos on an artist's page open in the Watch player, with **Play as a song** in the menu. **See all** is a field of covers or a wall of posters. When you turn a record over, its songs sit on a smooth wash of the cover's colours (it showed blocky pixels before rc4).
 - **Album and playlist pages** show each song's length and its YouTube play count.
 - **Radio** is a building: every station on air is a lit window. Each station has its own room with a glass **Listen / Watch** pill you can drag or tap, output and volume controls on the player, a slower background drift while listening, and your saved stations on the top floor. Listening no longer loads the picture at full size: about 60 MB an hour signed in and about 250 MB signed out, when it could be almost 3 GB before.
 - **Podcasts** have their own page and player: the episode's pictures are its seek bar, with chapters, 15 and 30 second steps, speed, output and volume controls, and the glass **Listen / Watch** pill. Opening an episode carries its cover and title smoothly from the mini player. Riff remembers where you stopped in each episode.
@@ -17,7 +17,8 @@
 
 - **Shared full-screen player** for Podcasts and Radio, sideways and edge to edge:
   - Tap to show controls (auto-hides after 3 s while playing); double-tap the left or right third for −15 s or +30 s totals.
-  - Drag along the pink timeline to scrub with chapter film frames and haptic ticks; pinch to fill or fit; drag down to leave.
+  - Drag along the pink timeline to scrub with chapter film frames and haptic ticks; drag down to leave.
+  - **Pinch to zoom** (rc4, owner 12 December): spread two fingers to enlarge the picture, never smaller than its normal size and up to 3× (further only when a tall picture needs it to cover the screen). When the picture reaches **full screen** you feel two short, strong thuds, and it **locks there** while your fingers are still down until you spread them about 2 cm further; a pinch let go just short of full screen settles on it. One finger moves a zoomed picture, and a small pill shows the zoom: tap it to fit the picture again.
   - Lock bar at the bottom with a hold-to-unlock gesture.
   - Output and volume controls sit on the player and in the top bar (moved out of the menu).
   - For live stations: a deep-pink **LIVE** badge, and a **Go live** button with the lag time whenever playback falls more than 30 s behind the normal live edge.
@@ -62,6 +63,8 @@
 - Riff no longer closes when it is opened after a widget started it.
 - Live stations start at the live moment (they could start hours behind), and no longer fail at random with "could not be reached" on YouTube's second (`tcl`) player build (also in 0.45.0).
 - Podcast video loads faster with tap pre-resolve and a single-pass loader; Radio opens with about a fifth of the data.
+- In the **Listen / Watch** player, the channel name under a music video (for example "AdelaMusicVEVO") opens the artist's page; it did nothing before.
+- Live stations on YouTube Music's Home are shown as wide cards and placed from the 6th to the 10th shelf, a new place with each fresh Home, when YouTube sends a shelf of them. Live performance shelves (recorded concerts) stay where YouTube puts them and play as songs.
 - Fixed full-screen player controls failing to reappear on tap or failing to hide when locked, a tight **All** filter touch target in signed-out Library, an extra host state read during mini-player drag, a mid-measure list shift on the Radio building, and a track-change dark flash on the Living player background.
 - Phones older than Android 13 showed a speaker as the icon for themselves.
 - In the queue, a tap on the bottom bar no longer plays the song behind it, and the songs beside and below the bar can still be tapped. The full-screen player, output picker and pop-up menus have small fixes too.
