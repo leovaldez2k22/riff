@@ -60,6 +60,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -190,13 +192,21 @@ internal fun VideoPlayerRedesignPage(
     // Owner, 9 December 2026 ("add the ability to stream videos in Riff"): the moving picture, in step with the sound.
     // One picture for the page, so switching between Watch and Theater does not open it again.
     val soundClock = rememberSoundClock(position)
+    // Owner, 12 December 2026 ("the video player keeps playing audio even if a video isnt loaded"; "add a loading
+    // spinning line, similar to youtube music"): the sound waits for the picture's first frame, and a ring turns while
+    // the picture comes or stalls.
+    val hold = remember(track.id) { VideoSoundHold() }
+    val pictureWanted = gallery == null && !soundOnly && !track.isLive && track.scope !in setOf(com.musicglass.data.Scopes.LOCAL)
     val picture = rememberVideoPicture(
         videoId = track.id,
-        enabled = gallery == null && !soundOnly && !track.isLive && track.scope !in setOf(com.musicglass.data.Scopes.LOCAL),
-        playing = snapshot.isPlaying,
+        enabled = pictureWanted,
+        playing = snapshot.isPlaying || hold.held,
         maxHeight = VideoQuality.of(qualityKey).maxHeight,
         positionMs = soundClock,
     )
+    DriveVideoSoundHold(hold, track.id, picture.status.value, pictureWanted, snapshot.playWhenReady, dispatch)
+    val pictureWaiting by rememberPictureWaiting(picture, pictureWanted, snapshot.isPlaying || hold.held)
+    val playingShown = snapshot.playWhenReady || hold.held
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LaunchedEffect(mode, snapshot.playWhenReady, settingsOpen, autohide.visible, tick, gallery) {
@@ -220,10 +230,14 @@ internal fun VideoPlayerRedesignPage(
             .background(Color.Black)
             .focusRequester(focus)
             .focusable()
+            // Owner, 12 December 2026 ("make sure the controls appear if the cursor is moved, not only when its clicked").
+            .onPointerEvent(PointerEventType.Move) {
+                if (mode == VideoPlayerMode.Theater) { if (!autohide.visible) tick++; autohide.interaction(System.nanoTime() / 1_000_000) }
+            }
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (theaterAction(event.key)) {
-                    TheaterAction.PlayPause -> { tick++; dispatch(DesktopCommand.TogglePlayPause); true }
+                    TheaterAction.PlayPause -> { tick++; hold.toggle(dispatch); true }
                     TheaterAction.SeekBack -> { seekBy(-FS_BACK_SECONDS); true }
                     TheaterAction.SeekForward -> { seekBy(FS_FORWARD_SECONDS); true }
                     TheaterAction.Exit -> {
@@ -288,6 +302,7 @@ internal fun VideoPlayerRedesignPage(
                         useStagePlaceholder = gallery?.useStagePlaceholder == true,
                         soundOnly = soundOnly,
                         picture = picture,
+                        loading = pictureWaiting,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -306,12 +321,12 @@ internal fun VideoPlayerRedesignPage(
                 // Left & Right controls row (y = 868).
                 val showVolumeInWatch = effectiveVideoW >= RiffRedesignVideo.watchControlsCompactThreshold
                 VideoLeftControls(
-                    playing = snapshot.playWhenReady,
+                    playing = playingShown,
                     timeText = timeText,
                     chapterLabel = chapterText.takeIf { showVolumeInWatch },
                     volume = if (showVolumeInWatch) volume else -1f,
                     onPrevious = { dispatch(DesktopCommand.PreviousTrack) },
-                    onTogglePlay = { dispatch(DesktopCommand.TogglePlayPause) },
+                    onTogglePlay = { hold.toggle(dispatch) },
                     onNext = { dispatch(DesktopCommand.NextTrack) },
                     onVolumeChange = { v -> volume = v; dispatch(DesktopCommand.SetVolume(v)) },
                     modifier = Modifier.offset(x = RiffRedesignVideo.watchControlsLeft, y = ctlTop),
@@ -389,7 +404,7 @@ internal fun VideoPlayerRedesignPage(
                 ) {
                     val vShape = RoundedCornerShape(RiffRedesignVideo.watchVideoCorner)
                     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(vShape)) {
-                        VideoPictureSurface(track, gallery?.useStagePlaceholder == true, soundOnly, Modifier.fillMaxSize(), picture)
+                        VideoPictureSurface(track, gallery?.useStagePlaceholder == true, soundOnly, Modifier.fillMaxSize(), picture, pictureWaiting)
                     }
                     VideoTimelineBar(
                         progress = progressFrac,
@@ -400,12 +415,12 @@ internal fun VideoPlayerRedesignPage(
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         VideoLeftControls(
-                            playing = snapshot.playWhenReady,
+                            playing = playingShown,
                             timeText = timeText,
                             chapterLabel = null,
                             volume = -1f,
                             onPrevious = { dispatch(DesktopCommand.PreviousTrack) },
-                            onTogglePlay = { dispatch(DesktopCommand.TogglePlayPause) },
+                            onTogglePlay = { hold.toggle(dispatch) },
                             onNext = { dispatch(DesktopCommand.NextTrack) },
                             onVolumeChange = {},
                         )
@@ -479,6 +494,7 @@ internal fun VideoPlayerRedesignPage(
                     useStagePlaceholder = gallery?.useStagePlaceholder == true,
                     soundOnly = soundOnly,
                     picture = picture,
+                    loading = pictureWaiting,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -527,12 +543,12 @@ internal fun VideoPlayerRedesignPage(
                         .width(tlWidth),
                 )
                 VideoLeftControls(
-                    playing = snapshot.playWhenReady,
+                    playing = playingShown,
                     timeText = timeText,
                     chapterLabel = chapterText,
                     volume = volume,
                     onPrevious = { dispatch(DesktopCommand.PreviousTrack) },
-                    onTogglePlay = { dispatch(DesktopCommand.TogglePlayPause) },
+                    onTogglePlay = { hold.toggle(dispatch) },
                     onNext = { dispatch(DesktopCommand.NextTrack) },
                     onVolumeChange = { v -> volume = v; dispatch(DesktopCommand.SetVolume(v)) },
                     modifier = Modifier.offset(x = RiffRedesignVideo.watchControlsLeft, y = ctlTop),
@@ -1493,6 +1509,21 @@ private fun VideoPictureSurface(
     soundOnly: Boolean,
     modifier: Modifier = Modifier,
     picture: VideoPictureState? = null,
+    loading: Boolean = false,
+) {
+    Box(modifier) {
+        VideoPictureLayer(track, useStagePlaceholder, soundOnly, Modifier.fillMaxSize(), picture)
+        if (loading && !soundOnly && !useStagePlaceholder) VideoLoadingSpinner(Modifier.align(Alignment.Center))
+    }
+}
+
+@Composable
+private fun VideoPictureLayer(
+    track: SongItem,
+    useStagePlaceholder: Boolean,
+    soundOnly: Boolean,
+    modifier: Modifier,
+    picture: VideoPictureState?,
 ) {
     val frame = picture?.frame?.value
     if (useStagePlaceholder) {

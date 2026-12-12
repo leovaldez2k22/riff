@@ -32,6 +32,19 @@ internal object RiffMotionTokens {
     const val noticeTravelFraction = 1f / 6f
     /** M2: a deeper page slides this much of the width. */
     const val pageSlideFraction = 1f / 12f
+    /**
+     * Owner, 12 December 2026 ("add more dynamic modern animations and transitions all over the app"): a rail section
+     * (a kept page) arrives rising this far from a slightly smaller scale, rather than only fading in.
+     */
+    val keptPageRise = 22.dp
+    const val keptPageEnterScale = 0.975f
+    /** The artist page's record shelf glides between records on a spring with this damping and stiffness. */
+    const val shelfDamping = 0.78f
+    const val shelfStiffness = 260f
+    /** A record's songs turn over from this scale, and its title slides this far, as the shelf moves. */
+    const val recordTurnScale = 0.9f
+    val recordTitleSlide = 28.dp
+    const val recordTitleDim = 0.6f
     const val tooltipDelayMs = 500
     /** M22: the volume pill waits this long after the pointer leaves both the icon and the pill. */
     const val volumeCloseDelayMs = 250

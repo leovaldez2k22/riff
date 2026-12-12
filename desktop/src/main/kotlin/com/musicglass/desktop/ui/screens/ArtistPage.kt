@@ -5,6 +5,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -981,6 +983,14 @@ internal fun ArtistRecordShelf(
     }
     var turned by remember(shelf, initialTurned) { mutableStateOf(initialTurned) }
     var dragAccum by remember { mutableFloatStateOf(0f) }
+    // Owner, 12 December 2026 ("flipping though the albums in a artist page ... better transition animations"): the
+    // shelf glides on a spring between records, every sleeve placed from where the shelf stands now, not jumping.
+    val shelfMotion = LocalMotionPolicy.current
+    val shown by animateFloatAsState(
+        activeIndex.toFloat(),
+        if (shelfMotion.reduced) snap() else spring(RiffMotionTokens.shelfDamping, RiffMotionTokens.shelfStiffness),
+        label = "record shelf",
+    )
 
     val activeCard = cards[activeIndex.coerceIn(0, cards.lastIndex)]
     val page = details?.page(activeCard)
@@ -1080,24 +1090,21 @@ internal fun ArtistRecordShelf(
             // Side records angled away (hidden while front record is turned over).
             if (!turned) {
                 cards.forEachIndexed { idx, card ->
-                    val d = idx - activeIndex
-                    if (d != 0 && abs(d) <= 3) {
-                        val k = d.coerceIn(-1, 1)
-                        val tx = k * RiffRedesignArtist.sleeveStepNear + (d - k) * RiffRedesignArtist.sleeveStepFar
-                        val scale = 1f - min(abs(d), 3) * RiffRedesignArtist.sleeveScaleStep
-                        val dimAlpha = (abs(d) * RiffRedesignArtist.sleeveDimStep).coerceAtMost(RiffRedesignArtist.sleeveMaxDimAlpha)
+                    val d = idx - shown
+                    if (idx != activeIndex && abs(d) <= 3.5f) {
+                        val place = shelfPlace(d)
                         val shape = RoundedCornerShape(RiffRedesignArtist.sleeveCorner)
                         val sideSong = remember(card, owner) { card.song(owner) }
                         Box(
                             Modifier
-                                .zIndex((10 - abs(d)).toFloat())
+                                .zIndex(10f - abs(d))
                                 .padding(top = RiffRedesignArtist.sleeveTop)
                                 .size(RiffRedesignArtist.sleeveSize)
                                 .graphicsLayer {
-                                    translationX = tx * density.density
-                                    rotationY = -k * RiffRedesignArtist.sleeveRotateDeg
-                                    scaleX = scale
-                                    scaleY = scale
+                                    translationX = place.tx * density.density
+                                    rotationY = place.rotation
+                                    scaleX = place.scale
+                                    scaleY = place.scale
                                     cameraDistance = RiffRedesignArtist.sleeveCameraDistance * density.density
                                 }
                                 .shadow(RiffRedesignArtist.sleeveShadow, shape)
@@ -1108,17 +1115,25 @@ internal fun ArtistRecordShelf(
                                 },
                         ) {
                             Box(Modifier.fillMaxSize().trackArtwork(sideSong, requestPixels = 384, fallbackKey = card.collectionFallbackKey()))
-                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimAlpha)))
+                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = place.dim)))
                         }
                     }
                 }
+                // The front record arrives along the same path the side sleeves take.
+                val front = shelfPlace(activeIndex - shown)
 
                 // Peeking grooved vinyl disc above the front sleeve.
                 ArtistVinylDisc(
                     coverTrack = activeSongItem,
                     modifier = Modifier
                         .zIndex(19f)
-                        .padding(top = RiffRedesignArtist.discTop),
+                        .padding(top = RiffRedesignArtist.discTop)
+                        .graphicsLayer {
+                            val away = abs(activeIndex - shown).coerceAtMost(1f)
+                            alpha = (1f - away).coerceIn(0f, 1f)
+                            translationX = front.tx * density.density
+                            translationY = away * RiffMotionTokens.recordTitleSlide.toPx()
+                        },
                 )
 
                 // Front record sleeve (.rec).
@@ -1128,6 +1143,13 @@ internal fun ArtistRecordShelf(
                         .zIndex(20f)
                         .padding(top = RiffRedesignArtist.sleeveTop)
                         .size(RiffRedesignArtist.sleeveSize)
+                        .graphicsLayer {
+                            translationX = front.tx * density.density
+                            rotationY = front.rotation
+                            scaleX = front.scale
+                            scaleY = front.scale
+                            cameraDistance = RiffRedesignArtist.sleeveCameraDistance * density.density
+                        }
                         .shadow(RiffRedesignArtist.sleeveShadow, sleeveShape)
                         .clip(sleeveShape)
                         .background(RiffPageColour.slot)
@@ -1152,8 +1174,15 @@ internal fun ArtistRecordShelf(
                 }
             }
 
-            // Turned-over record panel (.back2).
-            if (turned) {
+            // Turned-over record panel (.back2), turning over into view.
+            androidx.compose.animation.AnimatedVisibility(
+                turned,
+                modifier = Modifier.zIndex(30f),
+                enter = androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.selectionMs, shelfMotion)) +
+                    androidx.compose.animation.scaleIn(GlassMotion.timed(GlassMotion.selectionMs, shelfMotion), initialScale = RiffMotionTokens.recordTurnScale),
+                exit = androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.pressMs, shelfMotion)) +
+                    androidx.compose.animation.scaleOut(GlassMotion.exit(GlassMotion.pressMs, shelfMotion), targetScale = RiffMotionTokens.recordTurnScale),
+            ) {
                 ArtistRecordTurnedPanel(
                     card = activeCard,
                     coverTrack = activeSongItem,
@@ -1166,7 +1195,6 @@ internal fun ArtistRecordShelf(
                     onOpenAll = { onOpen(activeCard) },
                     onClose = { turned = false },
                     modifier = Modifier
-                        .zIndex(30f)
                         .offset(y = RiffRedesignArtist.turnedTopOffset),
                 )
             }
@@ -1180,7 +1208,12 @@ internal fun ArtistRecordShelf(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffRedesignArtist.recordInfoGap),
         ) {
-            Column(Modifier.weight(RiffRedesignShell.fullFraction)) {
+            Column(Modifier.weight(RiffRedesignShell.fullFraction).graphicsLayer {
+                // The title and its line slide with the shelf and settle as the record comes to the front.
+                val off = activeIndex - shown
+                translationX = off.coerceIn(-1f, 1f) * RiffMotionTokens.recordTitleSlide.toPx()
+                alpha = (1f - abs(off).coerceAtMost(1f) * RiffMotionTokens.recordTitleDim).coerceIn(0f, 1f)
+            }) {
                 RiffText(
                     text = activeCard.title,
                     style = RiffRedesignArtist.recordTitleStyle,
@@ -1926,3 +1959,17 @@ private fun SongItem.recordCard(): ProviderHomeCard = ProviderHomeCard(
     durationMs = durationMs,
     trackNumber = trackNumber,
 )
+
+/** Where a sleeve [d] places from the front stands on the record shelf; fractional while the shelf glides. */
+internal class ShelfPlace(val tx: Float, val rotation: Float, val scale: Float, val dim: Float)
+
+internal fun shelfPlace(d: Float): ShelfPlace {
+    val k = d.coerceIn(-1f, 1f)
+    val far = abs(d).coerceAtMost(3f)
+    return ShelfPlace(
+        tx = k * RiffRedesignArtist.sleeveStepNear + (d - k) * RiffRedesignArtist.sleeveStepFar,
+        rotation = -k * RiffRedesignArtist.sleeveRotateDeg,
+        scale = 1f - far * RiffRedesignArtist.sleeveScaleStep,
+        dim = (abs(d) * RiffRedesignArtist.sleeveDimStep).coerceAtMost(RiffRedesignArtist.sleeveMaxDimAlpha),
+    )
+}

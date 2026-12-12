@@ -1,7 +1,19 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -45,12 +57,15 @@ import kotlin.math.roundToInt
  * 0.50.0 Phase 7.3 (T7.3), ported from the phone's `FullScreenPlayer.kt`, `FullScreenPlayerParts.kt` and
  * `FullScreenPlayerState.kt`.
  *
- * The desktop Theater: the whole window is the picture, controls fade after three seconds of playback, and the pointer
- * and the keyboard do the same jobs the phone's gestures do. `Space` plays or pauses, `Left`/`Right` (or a double-click
- * on the outer thirds) go back 15 s and on 30 s, `Escape` or a downward drag leaves, and the pink timeline shows the
- * chapter ticks with the moment and storyboard picture above the pointer. Video frames come from Wave B's
- * [DesktopVideoDecoders] seam, which Track 8 (`T8.5`) binds to Windows Media Foundation; until then the passed cover is
- * drawn and the Theater says so.
+ * The desktop Theater: the whole window is the picture. Owner, 12 December 2026 ("copy the exact layout and behaviour
+ * of the player on the phone app"): the phone's layout, control for control. Along the top a round back button, the
+ * title and show, the volume and a round settings button; in the middle back 15, play and on 30; along the foot the
+ * timeline, then the clock and chapter, the speed pill, chapters, lock and leave full screen. Settings and chapters
+ * slide in from the right; the lock leaves a thin progress line and a hold-to-unlock pill. Controls fade after three
+ * seconds of playback, and come back when the pointer moves (desktop only: the phone has no pointer); the pointer itself
+ * hides with them. A click on the middle third shows or hides them, a double click on an outer third skips, and
+ * `Space`, arrows, `Escape` and the other keys of [theaterAction] work as before. While the picture is still coming
+ * ([loading]) a loading ring turns in the middle.
  */
 @Composable internal fun FullScreenPlayer(
     title: String,
@@ -68,6 +83,7 @@ import kotlin.math.roundToInt
     liveOffsetMs: Long = 0L,
     videoUrl: String? = null,
     soundOnly: Boolean = false,
+    loading: Boolean = false,
     onPlayPause: () -> Unit = {},
     onSeek: (Long) -> Unit = {},
     onVolume: (Float) -> Unit = {},
@@ -87,41 +103,59 @@ import kotlin.math.roundToInt
     var scrubbing by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableLongStateOf(0L) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var chaptersOpen by remember { mutableStateOf(false) }
+    var locked by remember { mutableStateOf(false) }
+    var unlockPrompt by remember { mutableStateOf(false) }
+    var overControls by remember { mutableStateOf(false) }
     var fill by remember { mutableStateOf(false) }
     var draggedDown by remember { mutableFloatStateOf(0f) }
     val skips = remember { DoubleTapAccumulator() }
     val focus = remember { FocusRequester() }
     val shownPosition = if (scrubbing) scrubMs else positionMs
     val total = durationMs.coerceAtLeast(0L)
+    val panelOpen = settingsOpen || chaptersOpen
+    fun now() = System.nanoTime() / 1_000_000
+    fun touched() { if (!locked) autohide.interaction(now()); tick++ }
 
     fun skip(seconds: Int) {
         tick++
         onSeek((shownPosition + seconds * 1000L).coerceIn(0L, if (total > 0) total else Long.MAX_VALUE))
     }
+    fun openSettings() { settingsOpen = true; chaptersOpen = false; tick++ }
+    fun openChapters() { chaptersOpen = true; settingsOpen = false; tick++ }
 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // The 3 s auto-hide, checked on the same monotonic clock the headless test drives. Every interaction restarts it;
-    // while pausing, scrubbing or a panel holds the controls up, the timer keeps being pushed instead.
-    LaunchedEffect(playing, scrubbing, settingsOpen, autohide.visible, tick) {
+    // while paused, scrubbing, a drawer is open or the pointer rests on the controls, the timer keeps being pushed.
+    LaunchedEffect(playing, scrubbing, panelOpen, overControls, locked, autohide.visible, tick) {
+        if (locked) { autohide.hide(); return@LaunchedEffect }
         if (!autohide.visible) return@LaunchedEffect
-        autohide.interaction(System.nanoTime() / 1_000_000)
+        autohide.interaction(now())
         while (autohide.visible) {
             delay(TheaterAutoHidePollMs)
-            autohide.update(System.nanoTime() / 1_000_000, playing, scrubbing = scrubbing, panelOpen = settingsOpen)
+            autohide.update(now(), playing, scrubbing = scrubbing, panelOpen = panelOpen || overControls)
         }
     }
     LaunchedEffect(doubleTap) { if (doubleTap != null) { delay(FS_DOUBLE_TAP_CHAIN_MS); doubleTap = null; skips.clear() } }
+    LaunchedEffect(unlockPrompt) { if (unlockPrompt && locked) { delay(FS_HIDE_DELAY_MS); unlockPrompt = false } }
 
+    val controlsUp = (autohide.visible || motion.reduced) && !locked
     Box(Modifier.fillMaxSize().background(Color.Black).blockInputBehind().testTag("fs_player")
         .focusRequester(focus).focusable()
+        // Desktop: the pointer hides with the controls, as YouTube's does.
+        .pointerHoverIcon(if (controlsUp || panelOpen || unlockPrompt) PointerIcon.Default else BlankPointer)
+        // Desktop: moving the pointer brings the controls back; the phone has only the tap.
+        .onPointerEvent(PointerEventType.Move) { if (locked) unlockPrompt = true else autohide.interaction(now()) }
         .onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            if (locked) { unlockPrompt = true; return@onPreviewKeyEvent true }
+            touched()
             when (theaterAction(event.key)) {
-                TheaterAction.PlayPause -> { tick++; onPlayPause(); true }
+                TheaterAction.PlayPause -> { onPlayPause(); true }
                 TheaterAction.SeekBack -> { skip(-FS_BACK_SECONDS); true }
                 TheaterAction.SeekForward -> { skip(FS_FORWARD_SECONDS); true }
-                TheaterAction.Exit -> { if (settingsOpen) settingsOpen = false else onClose(); true }
-                TheaterAction.ToggleControls -> { autohide.toggle(System.nanoTime() / 1_000_000); true }
+                TheaterAction.Exit -> { if (settingsOpen) settingsOpen = false else if (chaptersOpen) chaptersOpen = false else onClose(); true }
+                TheaterAction.ToggleControls -> { autohide.toggle(now()); true }
                 TheaterAction.ToggleFill -> { fill = !fill; true }
                 TheaterAction.ToggleCaptions -> { onCaptions(!captions); true }
                 TheaterAction.ToggleSoundOnly -> { onSoundOnly(); true }
@@ -132,20 +166,27 @@ import kotlin.math.roundToInt
                 null -> false
             }
         }
-        .pointerInput(isLive, total) {
+        .pointerInput(isLive, total, locked) {
             detectTapGestures(
                 onDoubleTap = { offset ->
+                    if (locked) { unlockPrompt = true; return@detectTapGestures }
                     val side = theaterSkipAt(offset.x, size.width.toFloat())
                     if (side != 0) {
-                        doubleTap = skips.tap(side > 0, System.nanoTime() / 1_000_000).toLong()
+                        doubleTap = skips.tap(side > 0, now()).toLong()
                         skip(side)
+                    } else autohide.toggle(now())
+                },
+                onTap = {
+                    when {
+                        locked -> unlockPrompt = true
+                        panelOpen -> { settingsOpen = false; chaptersOpen = false; tick++ }
+                        else -> autohide.toggle(now())
                     }
                 },
-                onTap = { autohide.toggle(System.nanoTime() / 1_000_000) },
             )
         }) {
         // The picture: the decoder's frames when a video is active, otherwise the episode's cover.
-        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(if (fill) Riff050.Theater.cornerNone else RiffRadius.card)).background(Color.Black)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (videoUrl != null && !soundOnly) {
                 TheaterVideoSurface(videoUrl, quality, playing, fill, Modifier.fillMaxSize())
             } else if (cover != null) {
@@ -154,7 +195,7 @@ import kotlin.math.roundToInt
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Riff050.Theater.pictureTop, Color.Black))))
             }
             // Drag down to leave: the phone's gesture, kept for the mouse.
-            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+            if (!locked) Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = { if (draggedDown > 140f) onClose(); draggedDown = 0f },
                     onDragCancel = { draggedDown = 0f },
@@ -163,76 +204,148 @@ import kotlin.math.roundToInt
             })
         }
 
+        if (loading && !soundOnly) VideoLoadingSpinner(Modifier.align(Alignment.Center))
+
         doubleTap?.let { seconds ->
-            Box(Modifier.align(if (seconds < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = Riff050.Theater.doubleTapInset)
-                .clip(CircleShape).background(Color.Black.copy(alpha = Riff050.Theater.doubleTapVeil))
+            Box(Modifier.align(if (seconds < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = Riff050.Theater.phoneEdge)
+                .clip(CircleShape).background(Color.Black.copy(alpha = Riff050.Theater.pillVeil))
                 .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_double_tap_total")) {
                 RiffText((if (seconds < 0) "−" else "+") + abs(seconds) + " s", style = RiffText.rowTitle, color = RiffColors.white)
             }
         }
 
-        // The controls fade as one piece: the scrim, the words and the timeline.
-        val visible = autohide.visible || motion.reduced
-        val alpha by animateFloatAsState(if (visible) 1f else 0f, GlassMotion.timed(GlassMotion.pressMs, motion), label = "fs controls")
-        if (alpha > .01f) Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha }.testTag("fs_controls")) {
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = Riff050.Theater.scrimTop), .32f to Color.Transparent, .66f to Color.Transparent, 1f to Color.Black.copy(alpha = Riff050.Theater.scrimBottom))))
-            Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = Riff050.Theater.controlsSide, vertical = Riff050.Theater.controlsEdge),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                RoomButton("Leave the Theater", onClose)
-                Column(Modifier.weight(1f)) {
-                    RiffText(title, style = RiffText.sectionHeading, color = RiffColors.white, maxLines = 1)
-                    if (subtitle.isNotBlank()) RiffText(subtitle, style = RiffText.subtitle,
-                        color = RiffColors.white.copy(alpha = RiffOpacity.secondary), maxLines = 1)
+        // While scrubbing, the chapter under the thumb along the top, as on the phone.
+        if (scrubbing && chapters.isNotEmpty()) {
+            val chapter = chapterFor(chapters, scrubMs)?.title.orEmpty()
+            if (chapter.isNotBlank()) Box(Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block).clip(CircleShape)
+                .background(Color.Black.copy(alpha = Riff050.Theater.pillVeil)).padding(horizontal = RiffSpace.block, vertical = RiffSpace.item)
+                .testTag("fs_scrub_chapter")) {
+                RiffText(chapter, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 1)
+            }
+        }
+
+        // Locked: a thin progress line along the foot, and the hold-to-unlock pill when the screen is touched.
+        if (locked) {
+            val accent = LocalAccent.current
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(Riff050.Theater.lockedLine).testTag("fs_locked_line")) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val fraction = if (total > 0) (shownPosition.toFloat() / total).coerceIn(0f, 1f) else if (isLive) 1f else 0f
+                    drawRect(accent.copy(alpha = Riff050.Theater.track))
+                    drawRect(accent, size = Size(size.width * fraction, size.height))
                 }
-                if (isLive) {
-                    LiveBadge(tag = "fs_live_badge")
-                    if (shouldGoLive(liveOffsetMs)) {
-                        RiffButton("Go live", onGoLive, emphasis = ButtonEmphasis.Primary, modifier = Modifier.testTag("fs_go_live"))
+            }
+            if (unlockPrompt) HoldToUnlock(Modifier.align(Alignment.BottomCenter).padding(bottom = RiffSpace.section)) {
+                locked = false; unlockPrompt = false; autohide.interaction(now()); tick++
+            }
+        }
+
+        // The controls fade in and out as one piece: the scrim, the bars and the middle buttons.
+        val enter = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion))
+        val exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))
+        AnimatedVisibility(controlsUp, enter = enter, exit = exit) {
+            Box(Modifier.fillMaxSize().testTag("fs_controls").drawBehind {
+                drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = Riff050.Theater.phoneScrim), .35f to Color.Transparent,
+                    .62f to Color.Transparent, 1f to Color.Black.copy(alpha = Riff050.Theater.phoneScrim)))
+            }) {
+                // Top bar: back, title and show, volume, settings.
+                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .onPointerEvent(PointerEventType.Enter) { overControls = true }.onPointerEvent(PointerEventType.Exit) { overControls = false }
+                    .padding(horizontal = Riff050.Theater.phoneEdge, vertical = RiffSpace.item),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                    TheaterRoundButton(RiffIcons.Back, "Leave full screen", "fs_back", onClick = onClose)
+                    Column(Modifier.weight(1f)) {
+                        RiffText(title, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 1)
+                        if (subtitle.isNotBlank()) RiffText(subtitle, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+                    }
+                    RiffIcon(if (volume <= 0f) RiffIcons.VolumeOff else RiffIcons.Volume, tint = RiffColors.white,
+                        modifier = Modifier.size(Riff050.Theater.touchGlyph))
+                    RiffSlider(label = "Volume", value = volume, range = 0f..1f, onChange = { onVolume(it); tick++ },
+                        modifier = Modifier.width(Riff050.Theater.phoneVolumeWidth).testTag("fs_volume"), step = .01f,
+                        valueText = { "${(it * 100).roundToInt()}%" }, showHeader = false)
+                    TheaterRoundButton(RiffIcons.Settings, "Settings", "fs_settings") { openSettings() }
+                }
+
+                // Middle: back 15, play or pause in a white circle, on 30.
+                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
+                    if (!isLive || total > 0) TheaterSkipButton(-FS_BACK_SECONDS, "fs_back15") { skip(-FS_BACK_SECONDS) }
+                    if (!loading || soundOnly) {
+                        Box(Modifier.size(Riff050.Theater.phonePlay).clip(CircleShape).background(RiffColors.white)
+                            .riffClickable(role = Role.Button, label = if (playing) "Pause" else "Play", hover = HoverKind.None, onClick = {
+                                tick++; onPlayPause()
+                            }).testTag("fs_play"), contentAlignment = Alignment.Center) {
+                            RiffIcon(if (playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink, modifier = Modifier.size(Riff050.Theater.phonePlayGlyph))
+                        }
+                    } else Spacer(Modifier.size(Riff050.Theater.phonePlay).testTag("fs_play"))
+                    if (!isLive || total > 0) TheaterSkipButton(FS_FORWARD_SECONDS, "fs_fwd30") { skip(FS_FORWARD_SECONDS) }
+                }
+
+                // Foot: the timeline, then the clock, the chapter and the actions.
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .onPointerEvent(PointerEventType.Enter) { overControls = true }.onPointerEvent(PointerEventType.Exit) { overControls = false }
+                    .padding(horizontal = Riff050.Theater.phoneEdge, vertical = RiffSpace.item)) {
+                    TheaterTimeline(total = total, position = shownPosition, chapters = chapters, episode = episode,
+                        onScrubStart = { scrubMs = it; scrubbing = true; tick++ },
+                        onScrubMove = { scrubMs = it },
+                        onScrubEnd = { onSeek(it); scrubbing = false; tick++ })
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                        if (isLive) {
+                            Box(Modifier.clip(CircleShape).background(Riff050.Theater.liveBadge)
+                                .padding(horizontal = Riff050.Theater.chipPadX, vertical = Riff050.Theater.chipPadY).testTag("fs_live_badge")) {
+                                RiffText("LIVE", style = RiffText.subtitle, color = RiffColors.white)
+                            }
+                            if (shouldGoLive(liveOffsetMs)) {
+                                RiffText("−" + episodeClock(extraBehindLiveMs(liveOffsetMs)), style = RiffText.subtitle, color = RiffColors.white)
+                                RiffButton("Go live", onGoLive, emphasis = ButtonEmphasis.Primary, modifier = Modifier.testTag("fs_go_live"))
+                            }
+                        } else {
+                            RiffText(episodeClock(shownPosition) + " / " + episodeClock(total), style = RiffText.subtitle,
+                                color = RiffColors.white, modifier = Modifier.testTag("fs_clock"))
+                            val chapter = chapterFor(chapters, shownPosition)?.title.orEmpty()
+                            if (chapter.isNotBlank()) RiffText(chapter, style = RiffText.subtitle, color = RiffColors.white, maxLines = 1,
+                                modifier = Modifier.weight(1f, fill = false).riffClickable(role = Role.Button, label = "Chapters: $chapter",
+                                    hover = HoverKind.None, onClick = { openChapters() }).testTag("fs_chapter_pill"))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (!isLive) {
+                            Box(Modifier.heightIn(min = Riff050.Theater.touch).clip(CircleShape).background(Color.Black.copy(alpha = Riff050.Theater.pillVeil))
+                                .riffClickable(role = Role.Button, label = "Playback speed ${speedLabel(speed)}", hover = HoverKind.None, onClick = { openSettings() })
+                                .padding(horizontal = RiffSpace.block).testTag("fs_speed"), contentAlignment = Alignment.Center) {
+                                RiffText(speedLabel(speed), style = RiffText.subtitle, color = RiffColors.white)
+                            }
+                            if (chapters.isNotEmpty()) TheaterRoundButton(RiffIcons.ListBulleted, "Chapters", "fs_chapters") { openChapters() }
+                        }
+                        TheaterRoundButton(RiffIcons.Lock, "Lock the screen", "fs_lock") {
+                            locked = true; unlockPrompt = false; settingsOpen = false; chaptersOpen = false; overControls = false
+                        }
+                        TheaterRoundButton(RiffIcons.FullscreenExit, "Leave full screen", "room_full_close", onClick = onClose)
                     }
                 }
-                TheaterIconChip(if (captions) "Captions on" else "Captions", "fs_captions", captions) { onCaptions(!captions) }
-                TheaterIconChip("Settings", "fs_settings", settingsOpen) { settingsOpen = !settingsOpen; tick++ }
             }
-            Row(Modifier.align(Alignment.Center).fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically) {
-                if (!isLive || total > 0) TheaterSkipChip(-FS_BACK_SECONDS, "fs_back15") { skip(-FS_BACK_SECONDS) }
-                Box(Modifier.padding(horizontal = RiffSpace.section).size(Riff050.Theater.play).clip(CircleShape).background(RiffColors.white)
-                    .riffClickable(role = Role.Button, label = if (playing) "Pause" else "Play", hover = HoverKind.None, onClick = {
-                        tick++; onPlayPause()
-                    }).testTag("fs_play"), contentAlignment = Alignment.Center) {
-                    RiffIcon(if (playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink, modifier = Modifier.size(Riff050.Theater.playGlyph))
-                }
-                if (!isLive || total > 0) TheaterSkipChip(FS_FORWARD_SECONDS, "fs_fwd30") { skip(FS_FORWARD_SECONDS) }
-            }
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = Riff050.Theater.controlsSide, vertical = Riff050.Theater.controlsEdge),
-                verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                TheaterTimeline(total = total, position = shownPosition, chapters = chapters, episode = episode,
-                    onScrubStart = { scrubMs = it; scrubbing = true; tick++ },
-                    onScrubMove = { scrubMs = it },
-                    onScrubEnd = { onSeek(it); scrubbing = false; tick++ })
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                    if (isLive) {
-                        RiffText(if (liveOffsetMs > 0) "−" + episodeClock(extraBehindLiveMs(liveOffsetMs)) else "Live edge",
-                            style = RiffText.subtitle, color = RiffColors.white.copy(alpha = RiffOpacity.secondary))
-                    } else {
-                        RiffText(episodeClock(shownPosition) + " / " + episodeClock(total), style = RiffText.subtitle,
-                            color = RiffColors.white.copy(alpha = RiffOpacity.secondary), modifier = Modifier.testTag("fs_clock"))
-                        TheaterIconChip(speedLabel(speed), "fs_speed", false) { onSpeed(nextSpeed(speed)) }
-                        TheaterIconChip("Sleep", "fs_sleep", false) { onSleep(nextSleepMinutes(0)) }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    TheaterIconChip("Sound only", "fs_sound_only", soundOnly, onSoundOnly)
-                    RiffSlider(label = "Volume", value = volume, range = 0f..1f, onChange = onVolume,
-                        modifier = Modifier.width(Riff050.Theater.volumeWidth).testTag("fs_volume"), step = .01f, valueText = { "${(it * 100).roundToInt()}%" })
-                }
-            }
-            if (settingsOpen) TheaterSettings(quality = quality, captions = captions, speed = speed, isLive = isLive,
-                soundOnly = soundOnly, onQuality = onQuality, onCaptions = onCaptions, onSpeed = onSpeed, onSleep = onSleep,
-                onSoundOnly = onSoundOnly, onClose = { settingsOpen = false; tick++ }, modifier = Modifier.align(Alignment.CenterEnd))
+        }
+
+        // The settings and chapters drawers, sliding in from the right as on the phone.
+        val slideIn = slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it }
+        val slideOut = slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }
+        AnimatedVisibility(settingsOpen && !locked, modifier = Modifier.align(Alignment.CenterEnd), enter = slideIn, exit = slideOut) {
+            TheaterSettings(quality = quality, captions = captions, speed = speed, isLive = isLive,
+                onQuality = { onQuality(it); tick++ }, onCaptions = { onCaptions(it); tick++ }, onSpeed = { onSpeed(it); tick++ },
+                onSleep = { onSleep(it); settingsOpen = false; tick++ },
+                onSoundOnly = { settingsOpen = false; onSoundOnly() }, onClose = { settingsOpen = false; tick++ })
+        }
+        AnimatedVisibility(chaptersOpen && !locked, modifier = Modifier.align(Alignment.CenterEnd), enter = slideIn, exit = slideOut) {
+            TheaterChapters(chapters, shownPosition, onSeek = { onSeek(it); chaptersOpen = false; tick++ }, onClose = { chaptersOpen = false; tick++ })
         }
     }
+}
+
+/** The pointer while the Theater's controls are hidden: none, as on YouTube. */
+private val BlankPointer: PointerIcon by lazy {
+    runCatching {
+        val image = java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        PointerIcon(java.awt.Toolkit.getDefaultToolkit().createCustomCursor(image, java.awt.Point(0, 0), "riff-theater-blank"))
+    }.getOrDefault(PointerIcon.Default)
 }
 
 /** The next playback speed after [speed] in the phone's list, wrapping to the first. */
@@ -251,24 +364,44 @@ internal fun nextSleepMinutes(current: Int): Int {
 internal fun hoverTime(x: Float, width: Float, total: Long): Long =
     if (total <= 0 || width <= 0f || x <= 0f) 0L else ((x.coerceAtMost(width) / width) * total).toLong().coerceIn(0L, total)
 
-@Composable private fun TheaterSkipChip(seconds: Int, tag: String, onClick: () -> Unit) {
+/** The phone's skip button: a round veil, the replay arrow (mirrored for forward) and the seconds inside it. */
+@Composable private fun TheaterSkipButton(seconds: Int, tag: String, onClick: () -> Unit) {
     val back = seconds < 0
-    Box(Modifier.size(Riff050.Theater.skip).clip(CircleShape).background(Color.White.copy(alpha = Riff050.Theater.skipFill))
+    Box(Modifier.size(Riff050.Theater.phoneSkip).clip(CircleShape).background(Color.Black.copy(alpha = Riff050.Theater.pillVeil))
         .riffClickable(role = Role.Button, label = (if (back) "Back " else "Forward ") + abs(seconds) + " seconds",
             hover = HoverKind.None, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            RiffIcon(RiffIcons.Refresh, tint = RiffColors.white, modifier = Modifier.size(Riff050.Theater.skipGlyph).graphicsLayer { if (!back) scaleX = -1f })
-            RiffText(abs(seconds).toString(), style = RiffText.subtitle, color = RiffColors.white)
-        }
+        RiffIcon(RiffIcons.Replay, tint = RiffColors.white, modifier = Modifier.size(Riff050.Theater.phoneSkipGlyph).graphicsLayer { if (!back) scaleX = -1f })
+        RiffText(abs(seconds).toString(), style = RiffText.subtitle, color = RiffColors.white)
     }
 }
 
-@Composable private fun TheaterIconChip(label: String, tag: String, selected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = Riff050.Theater.chipHeight).clip(CircleShape)
-        .background(if (selected) RiffColors.white.copy(alpha = Riff050.Theater.chipOn) else Color.White.copy(alpha = Riff050.Theater.chipOff))
-        .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
-        .padding(horizontal = Riff050.Theater.chipPadX, vertical = Riff050.Theater.chipPadY).testTag(tag), contentAlignment = Alignment.Center) {
-        RiffText(label, style = RiffText.subtitle, color = if (selected) RiffColors.ink else RiffColors.white, maxLines = 1)
+/** The phone's `RoomButton`: a round dark veil with a white icon. */
+@Composable private fun TheaterRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tag: String, onClick: () -> Unit) {
+    Box(Modifier.size(Riff050.Theater.touch).clip(CircleShape).background(Color.Black.copy(alpha = Riff050.Theater.pillVeil))
+        .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick).testTag(tag),
+        contentAlignment = Alignment.Center) {
+        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(Riff050.Theater.touchGlyph))
+    }
+}
+
+/** The phone's hold-to-unlock pill: held down for [FS_UNLOCK_HOLD_MS], it unlocks; a click alone does not. */
+@Composable private fun HoldToUnlock(modifier: Modifier, onUnlock: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val unlock by rememberUpdatedState(onUnlock)
+    Row(modifier.heightIn(min = Riff050.Theater.touch).clip(CircleShape).background(Color.Black.copy(alpha = Riff050.Theater.pillVeil))
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                val job = scope.launch { delay(FS_UNLOCK_HOLD_MS); unlock() }
+                waitForUpOrCancellation()
+                job.cancel()
+            }
+        }
+        .semantics { contentDescription = "Hold to unlock" }
+        .padding(horizontal = RiffSpace.block).testTag("fs_unlock"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        RiffIcon(RiffIcons.Lock, tint = RiffColors.white, modifier = Modifier.size(Riff050.Theater.touchGlyph))
+        RiffText("Hold to unlock", style = RiffText.rowTitle, color = RiffColors.white)
     }
 }
 
@@ -366,38 +499,75 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
     }
 }
 
-/** The right-hand settings bench: quality, captions, speed, sleep timer and the sound-only switch. */
-@Composable private fun TheaterSettings(quality: String, captions: Boolean, speed: Float, isLive: Boolean, soundOnly: Boolean,
+/** The phone's settings drawer: quality, speed, captions, sleep timer and sound only, with a round close button. */
+@Composable private fun TheaterSettings(quality: String, captions: Boolean, speed: Float, isLive: Boolean,
     onQuality: (String) -> Unit, onCaptions: (Boolean) -> Unit, onSpeed: (Float) -> Unit, onSleep: (Int) -> Unit,
-    onSoundOnly: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.width(Riff050.Theater.benchWidth).fillMaxHeight().background(Riff050.Theater.bench.copy(alpha = Riff050.Theater.benchVeil))
-        .padding(RiffSpace.block).testTag("fs_settings_panel"), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RiffText("Theater", style = RiffText.sectionHeading, color = RiffColors.white, modifier = Modifier.weight(1f))
-            RiffLink("Close", onClose)
-        }
+    onSoundOnly: () -> Unit, onClose: () -> Unit) {
+    TheaterDrawer("Settings", "fs_settings_panel", "fs_settings_close", onClose) {
         RiffText("Video quality", style = RiffText.subtitle, color = RiffColors.muted)
         allowedQualities().forEach { choice ->
             TheaterSettingRow(choice.label, checkedVideoQuality(quality) == choice.label, "fs_quality_${choice.key}") { onQuality(choice.label) }
         }
         if (!isLive) {
+            Spacer(Modifier.height(RiffSpace.item))
             RiffText("Playback speed", style = RiffText.subtitle, color = RiffColors.muted)
             FS_SPEEDS.forEach { rate -> TheaterSettingRow(speedLabel(rate), abs(speed - rate) < .01f, "fs_speed_$rate") { onSpeed(rate) } }
         }
+        Spacer(Modifier.height(RiffSpace.item))
         RiffText("Captions", style = RiffText.subtitle, color = RiffColors.muted)
-        TheaterSettingRow(if (captions) "Captions on" else "Captions off", captions, "fs_captions_row") { onCaptions(!captions) }
+        TheaterSettingRow(if (captions) "Captions on" else "Captions off", captions, "fs_captions") { onCaptions(!captions) }
+        Spacer(Modifier.height(RiffSpace.item))
         RiffText("Sleep timer", style = RiffText.subtitle, color = RiffColors.muted)
         FS_SLEEP_PRESETS.forEach { minutes ->
             TheaterSettingRow(if (minutes == 0) "Off" else "$minutes min", false, "fs_sleep_$minutes") { onSleep(minutes) }
         }
-        RiffButton(if (soundOnly) "Picture on" else "Sound only", onSoundOnly, emphasis = ButtonEmphasis.Secondary,
-            modifier = Modifier.fillMaxWidth().testTag("fs_sound_only_row"))
+        Spacer(Modifier.height(RiffSpace.item))
+        Row(Modifier.fillMaxWidth().heightIn(min = Riff050.Theater.touch).clip(RoundedCornerShape(Riff050.Theater.panelCorner))
+            .background(RiffColors.white.copy(alpha = Riff050.Theater.soundOnlyFill))
+            .riffClickable(role = Role.Button, label = "Sound only", hover = HoverKind.None, onClick = onSoundOnly)
+            .padding(horizontal = RiffSpace.block).testTag("fs_sound_only"),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            RiffIcon(RiffIcons.Headphones, tint = RiffColors.white, modifier = Modifier.size(Riff050.Theater.touchGlyph))
+            RiffText("Sound only", style = RiffText.body, color = RiffColors.white)
+        }
+    }
+}
+
+/** The phone's chapters drawer: each chapter's start and title, the current one in the accent. */
+@Composable private fun TheaterChapters(chapters: List<Chapter>, position: Long, onSeek: (Long) -> Unit, onClose: () -> Unit) {
+    val accent = LocalAccent.current
+    val current = chapterAt(chapters, position)
+    TheaterDrawer("Chapters", "fs_chapters_panel", "fs_chapters_close", onClose) {
+        chapters.forEachIndexed { index, chapter ->
+            val here = index == current
+            Row(Modifier.fillMaxWidth().heightIn(min = Riff050.Theater.touch).clip(RoundedCornerShape(Riff050.Theater.panelCorner))
+                .riffClickable(role = Role.Button, label = chapter.title, hover = HoverKind.None, onClick = { onSeek(chapter.startMs) })
+                .padding(horizontal = RiffSpace.item).testTag("fs_chapter_item_$index"),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                RiffText(episodeClock(chapter.startMs), style = RiffText.subtitle, color = if (here) accent else RiffColors.muted)
+                RiffText(chapter.title, style = RiffText.body, color = if (here) accent else RiffColors.white, maxLines = 2, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable private fun TheaterDrawer(title: String, tag: String, closeTag: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Column(Modifier.width(Riff050.Theater.panelWidth).fillMaxHeight().background(Riff050.Theater.panel)
+        .pointerInput(Unit) { detectTapGestures { } }
+        .padding(RiffSpace.block).riffVerticalScroll(scroll).testTag(tag)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            RiffText(title, style = RiffText.sectionHeading, color = RiffColors.white)
+            TheaterRoundButton(RiffIcons.Close, "Close", closeTag, onClick = onClose)
+        }
+        Spacer(Modifier.height(RiffSpace.item))
+        content()
     }
 }
 
 @Composable private fun TheaterSettingRow(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
     val accent = LocalAccent.current
-    Row(Modifier.fillMaxWidth().heightIn(min = Riff050.Theater.settingRow).clip(RoundedCornerShape(RiffRadius.card))
+    Row(Modifier.fillMaxWidth().heightIn(min = Riff050.Theater.touch).clip(RoundedCornerShape(Riff050.Theater.panelCorner))
         .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick).padding(horizontal = RiffSpace.item)
         .testTag(tag), verticalAlignment = Alignment.CenterVertically) {
         RiffText(label, style = RiffText.body, color = if (selected) accent else RiffColors.white,
@@ -405,6 +575,9 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
         if (selected) RiffIcon(RiffIcons.Check, tint = accent, modifier = Modifier.size(Riff050.Theater.check))
     }
 }
+
+/** The phone's hold-to-unlock length. */
+internal const val FS_UNLOCK_HOLD_MS = 600L
 
 /** The controls' auto-hide loop asks its clock how long is left this often; it is not a motion length. */
 private const val TheaterAutoHidePollMs = 200L
