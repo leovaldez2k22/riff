@@ -101,7 +101,7 @@ fun main(rawArgs: Array<String>) {
     }, { task -> Thread(task, "RiffHostStart").apply { isDaemon = true; start() } })
     try {
         application {
-            remember { StartupTrace.mark("app") }
+            remember { StartupTrace.mark("app"); UiThreadPriority.raiseCurrent() }
             val bootstrap = remember { bootstrapLoad.join() }
             val preloadedSettingsLoad = bootstrap.settings
             val host = remember {
@@ -321,7 +321,7 @@ fun main(rawArgs: Array<String>) {
                 // BOOT-04: the tray (a JAXP parse, a 32 px raster and TrayIcon) and the global shortcuts are set up
                 // once the first frame is on screen, never in the composition that prepares it.
                 // ST1: on a cold launch they wait until the startup animation has finished, not to stall its frames.
-                LaunchedEffect(Unit) { withFrameNanos { }; StartupTrace.mark("window-frame"); snapshotFlow { startupOverlayFinished }.first { it }; osCoordinator.startDeferredOsHooks() }
+                LaunchedEffect(Unit) { withFrameNanos { }; StartupTrace.mark("window-frame"); UiThreadPriority.raiseRenderThreads(); snapshotFlow { startupOverlayFinished }.first { it }; osCoordinator.startDeferredOsHooks() }
                 // Start-up timeline: when Home first has something to show (the saved copy, the network's, or a failure).
                 LaunchedEffect(host) {
                     host.state.first { it.homeFeed !is com.musicglass.data.PageState.Loading && it.homeFeed != com.musicglass.data.PageState.Empty }
@@ -410,6 +410,7 @@ fun main(rawArgs: Array<String>) {
                                 it.isMaximizedHint = windowState.placement == WindowPlacement.Maximized
                             }
                             nativeChrome = chrome
+                            StartupTrace.mark("chrome")
                             osCoordinator.bind(com.sun.jna.Pointer.nativeValue(com.sun.jna.Native.getWindowPointer(window)))
                         }
                     }
@@ -693,7 +694,11 @@ fun main(rawArgs: Array<String>) {
                         // is left undrawn beneath the opaque overlay while the wave plays. Owner, 12 December 2026: it is
                         // drawn once the wave is over, still beneath the logo, so the fade does not carry its first draw.
                         onWaveStart = { StartupTrace.mark("wave"); shellUndrawn = true },
-                        onRevealShell = { StartupTrace.mark("shell-drawn"); shellUndrawn = false },
+                        onRevealShell = {
+                            StartupTrace.mark("shell-drawn")
+                            println("RIFF_UI_PRIORITY ui=${Thread.currentThread().priority} render=${UiThreadPriority.raiseRenderThreads()}")
+                            shellUndrawn = false
+                        },
                         onDissolveStart = { StartupTrace.mark("dissolve"); shellUndrawn = false; startupCovering = false },
                         onFinished = {
                             StartupTrace.mark("overlay-done")
@@ -707,6 +712,7 @@ fun main(rawArgs: Array<String>) {
                             startupPreviewLook = null
                         },
                         modifier = Modifier.padding(overhang),
+                        windowReady = !isWindowsOs || nativeChrome != null,
                     )
                     }
                     }

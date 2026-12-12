@@ -29,6 +29,16 @@ import kotlin.math.sin
 private const val DESKTOP_WAVE_ARRIVAL_MS = 740
 private const val DESKTOP_DISSOLVE_MS = 253
 private const val WAVE_ARRIVAL_REVEAL = 740f / 1150f
+/** The wave's stages drawn once before it plays, as fractions of its arrival, so every shape it draws has been drawn. */
+private val STARTUP_GPU_WARM_STAGES = floatArrayOf(.15f, .35f, .55f, .75f, 1f)
+/**
+ * The backdrop drawn over them: short of opaque, so the GPU still draws what lies beneath (an opaque full-window rectangle
+ * may become a clear that drops it), but less than a quarter of one 8-bit step of it shows.
+ */
+private const val STARTUP_GPU_WARM_COVER = .999f
+/** How long the wave waits for the window's frame to be final, and the frames it then gives the re-layout. */
+private const val STARTUP_WINDOW_LIMIT_NANOS = 1_000_000_000L
+private const val STARTUP_WINDOW_SETTLE_FRAMES = 2
 /**
  * The most one frame may move the wave or the fade, so a stalled frame never jumps it to the end. Owner, 12 December
  * 2026: 100 ms, up from 25. The real-window trace (perf-profile-2026-12-11.md) had Home ready at 5.6 s while the ~1 s
@@ -50,12 +60,12 @@ private const val STARTUP_CONTENT_LIMIT_NANOS = 1_000_000_000L
 internal const val STARTUP_SHELL_DRAW_FRAMES = 2
 
 /** Keep the wave visible across delayed paints while preserving its timing at ordinary refresh rates. */
-internal suspend fun animateDesktopStartupPhase(durationMs: Int, onProgress: (Float) -> Unit) {
+internal suspend fun animateDesktopStartupPhase(durationMs: Int, tracePhase: String? = null, onProgress: (Float) -> Unit) {
     val durationNanos = durationMs * 1_000_000L
-    var previous = withFrameNanos { it }
+    var previous = withFrameNanos { tracePhase?.let(StartupTrace::frame); it }
     var elapsed = 0L
     while (elapsed < durationNanos) {
-        val frame = withFrameNanos { it }
+        val frame = withFrameNanos { tracePhase?.let(StartupTrace::frame); it }
         elapsed += (frame - previous).coerceIn(0L, STARTUP_MAX_FRAME_STEP_NANOS)
         previous = frame
         onProgress((elapsed.toFloat() / durationNanos).coerceAtMost(1f))
@@ -63,22 +73,22 @@ internal suspend fun animateDesktopStartupPhase(durationMs: Int, onProgress: (Fl
 }
 
 /** Returns on the first frame where [ready] holds, or after [limitNanos] of frames at most. */
-internal suspend fun awaitStartupReady(limitNanos: Long = STARTUP_READY_LIMIT_NANOS, ready: () -> Boolean) {
-    val began = withFrameNanos { it }
+internal suspend fun awaitStartupReady(limitNanos: Long = STARTUP_READY_LIMIT_NANOS, tracePhase: String? = null, ready: () -> Boolean) {
+    val began = withFrameNanos { tracePhase?.let(StartupTrace::frame); it }
     var frame = began
-    while (!ready() && frame - began < limitNanos) frame = withFrameNanos { it }
+    while (!ready() && frame - began < limitNanos) frame = withFrameNanos { tracePhase?.let(StartupTrace::frame); it }
 }
 
 /**
  * ST1: returns once [ready] holds and [STARTUP_SMOOTH_FRAMES] frames in a row have come within
  * [STARTUP_SMOOTH_GAP_NANOS], or after [STARTUP_SETTLE_LIMIT_NANOS] at most, so a slow machine still sees the wave.
  */
-internal suspend fun awaitSmoothStartupFrames(ready: () -> Boolean) {
-    val began = withFrameNanos { it }
+internal suspend fun awaitSmoothStartupFrames(tracePhase: String? = null, ready: () -> Boolean) {
+    val began = withFrameNanos { tracePhase?.let(StartupTrace::frame); it }
     var previous = began
     var smooth = 0
     while (smooth < STARTUP_SMOOTH_FRAMES && previous - began < STARTUP_SETTLE_LIMIT_NANOS) {
-        val frame = withFrameNanos { it }
+        val frame = withFrameNanos { tracePhase?.let(StartupTrace::frame); it }
         smooth = if (ready() && frame - previous <= STARTUP_SMOOTH_GAP_NANOS) smooth + 1 else 0
         previous = frame
     }
@@ -269,9 +279,17 @@ internal fun DesktopStartupOverlay(
     onRevealShell: () -> Unit = {},
     /** Called as the logo starts to fade, the first moment the window beneath it can be seen. */
     onDissolveStart: () -> Unit = {},
+    /**
+     * False until the window's own frame is final (on Windows, Riff's caption chrome is installed just after the window
+     * shows, and its frame change lays the window out again at its new client size). The wave waits for it, a second
+     * at most, so that layout does not land in the wave's first frame.
+     */
+    windowReady: Boolean = true,
 ) {
     if (!visible) return
     val reveal = remember { mutableFloatStateOf(0f) }
+    val warmGpu = remember { mutableStateOf(false) }
+    val shellBeneath = remember { mutableStateOf(false) }
     val latestOnFinished by rememberUpdatedState(onFinished)
     val latestOnPrepareShell by rememberUpdatedState(onPrepareShell)
     val latestOnWaveStart by rememberUpdatedState(onWaveStart)
@@ -280,33 +298,58 @@ internal fun DesktopStartupOverlay(
     val latestWaitForShell by rememberUpdatedState(waitForShell)
     val latestShellLaidOut = rememberUpdatedState(shellLaidOut)
     val latestShellSettled = rememberUpdatedState(shellSettled)
+    val latestWindowReady = rememberUpdatedState(windowReady)
     LaunchedEffect(Unit) {
         val needsShell = latestWaitForShell
         if (needsShell) {
             // Owner, 11 December 2026 ("the app loads in the background DURING the time when the animation plays"): the
-            // first frame stays the plain backdrop (c00f2f8b: the window shows sooner); then the wave starts at once and
-            // the workspace composes and loads beneath it while it plays, instead of before it.
-            withFrameNanos { }
+            // first frame stays the plain backdrop (c00f2f8b: the window shows sooner); then the wave starts at once while
+            // the app loads in the background (the workspace itself is composed after the wave; see below).
+            withFrameNanos { StartupTrace.frame("pre") }
+            // Owner, 12 December 2026 (smoother start-up animation): the window's re-layout after its chrome is installed
+            // took the wave's first frame (300-430 ms, RIFF_SLOW_FRAME in runs 21 and 23); it now happens on the plain
+            // backdrop, before the wave.
+            awaitStartupReady(STARTUP_WINDOW_LIMIT_NANOS, "pre") { latestWindowReady.value }
+            repeat(STARTUP_WINDOW_SETTLE_FRAMES) { withFrameNanos { StartupTrace.frame("pre") } }
+            // Then the wave's render loop stalled 75-100 ms twice in its middle while Direct3D built the pipelines of
+            // shapes drawn for the first time. One frame on the plain backdrop draws the wave's stages straight onto the
+            // window and covers them (STARTUP_GPU_WARM_COVER), so the pipelines exist before it plays.
+            warmGpu.value = true
+            withFrameNanos { StartupTrace.frame("pre") }
+            warmGpu.value = false
+            // The pipelines are built while that frame is handed to Direct3D (about 280 ms, run 25); the next frame comes
+            // once they are, and the wave's clock starts after it.
+            withFrameNanos { StartupTrace.frame("pre") }
             latestOnWaveStart()
-            latestOnPrepareShell()
         }
-        animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS) { progress ->
+        animateDesktopStartupPhase(DESKTOP_WAVE_ARRIVAL_MS, "wave") { progress ->
             reveal.floatValue = progress * WAVE_ARRIVAL_REVEAL
         }
         if (needsShell) {
+            // Owner, 12 December 2026 ("the animation that plays still lags a lot"): composing the workspace took 150-730 ms
+            // of the UI thread's own time in each of the wave's first frames (RIFF_STARTUP_FRAMES, run 13), so the wave
+            // jumped. The host, the library and Home's feed still load in the background while the wave plays; the
+            // workspace is composed once the wave has played, beneath the finished logo, which holds still meanwhile.
+            latestOnPrepareShell()
             // What the wave did not cover: the logo holds only until the shell is laid out and has its Home content
             // (or a second has passed).
-            awaitStartupReady { latestShellLaidOut.value }
-            awaitStartupReady(STARTUP_CONTENT_LIMIT_NANOS) { latestShellSettled.value }
+            awaitStartupReady(tracePhase = "hold") { latestShellLaidOut.value }
+            awaitStartupReady(STARTUP_CONTENT_LIMIT_NANOS, "hold") { latestShellSettled.value }
             // Owner, 12 December 2026 ("yes, try it"): the workspace used to be drawn for the first time in the fade's
             // first frame, so a 253 ms fade took 1.8 s at ~600 ms a frame (perf-profile-2026-12-11.md, run 5). It is
             // drawn beneath the opaque logo first; the frame after next starts only once that draw is done.
+            // The logo is a hair short of opaque from here (STARTUP_GPU_WARM_COVER), so the GPU draws the workspace
+            // beneath it rather than dropping it under an opaque cover, and the fade's first frames do not draw it for
+            // the first time. The fade starts once frames come smoothly again (a second at most), no longer after a
+            // fixed two frames: its first frames still waited 80-200 ms for the GPU (runs 27 and 28).
+            shellBeneath.value = true
             latestOnRevealShell()
-            repeat(STARTUP_SHELL_DRAW_FRAMES) { withFrameNanos { } }
+            repeat(STARTUP_SHELL_DRAW_FRAMES) { withFrameNanos { StartupTrace.frame("draw") } }
+            awaitSmoothStartupFrames(tracePhase = "draw") { true }
         }
         // This is the original visible fade. Start it immediately after the handoff.
         latestOnDissolveStart()
-        animateDesktopStartupPhase(DESKTOP_DISSOLVE_MS) { progress ->
+        animateDesktopStartupPhase(DESKTOP_DISSOLVE_MS, "fade") { progress ->
             reveal.floatValue = WAVE_ARRIVAL_REVEAL + progress * (1f - WAVE_ARRIVAL_REVEAL)
         }
         latestOnFinished()
@@ -318,7 +361,7 @@ internal fun DesktopStartupOverlay(
             .blockInputBehind()
             .semantics { contentDescription = "Riff" }
             .graphicsLayer {
-                alpha = ((1f - reveal.floatValue) / (1f - WAVE_ARRIVAL_REVEAL)).coerceIn(0f, 1f)
+                alpha = ((1f - reveal.floatValue) / (1f - WAVE_ARRIVAL_REVEAL)).coerceIn(0f, if (shellBeneath.value) STARTUP_GPU_WARM_COVER else 1f)
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .drawWithCache {
@@ -358,6 +401,12 @@ internal fun DesktopStartupOverlay(
                 }
                 onDrawBehind {
                     drawRect(RiffStartup.backdrop)
+                    if (warmGpu.value) {
+                        // Drawn into the window itself: an off-screen layer has its own pixel format, so its pipelines
+                        // are not the ones the wave uses.
+                        for (stage in STARTUP_GPU_WARM_STAGES) drawWave(WAVE_ARRIVAL_REVEAL * stage)
+                        drawRect(RiffStartup.backdrop, alpha = STARTUP_GPU_WARM_COVER)
+                    }
                     drawWave(reveal.floatValue)
                 }
             }

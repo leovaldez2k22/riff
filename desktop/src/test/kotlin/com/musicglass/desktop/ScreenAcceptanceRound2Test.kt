@@ -274,10 +274,14 @@ class ScreenAcceptanceRound2Test {
             // Owner, 11 December 2026 ("the app loads in the background DURING the time when the animation plays"): the
             // shell composes after the first frame while the wave starts at once; the logo holds after the wave only
             // until the shell is laid out, then dissolves.
-            renderFrames(2)
-            assertTrue(shellReady.value, "The workspace composes after the window's first frame")
+            // Owner, 12 December 2026: a few frames on the plain backdrop first (the window's frame, the GPU warm-up).
+            renderFrames(8)
             assertTrue(waveStarted, "The wave plays while the workspace loads")
-            renderFrames(60)
+            // Owner, 12 December 2026: the workspace composes once the wave has played, not during it.
+            renderFrames(20)
+            assertFalse(shellReady.value, "The workspace is not composed while the wave plays")
+            renderFrames(40)
+            assertTrue(shellReady.value, "The workspace composes once the wave has played")
             assertFalse(finished, "The overlay holds until the workspace is laid out")
             assertEquals(-1L, revealedAtFrame, "The workspace stays undrawn while the shell is not laid out")
             scene.render(frame++ * 16_000_000L).use { image ->

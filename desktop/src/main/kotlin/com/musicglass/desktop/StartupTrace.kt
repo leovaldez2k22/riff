@@ -11,10 +11,14 @@ package com.musicglass.desktop
  * - `instance`: the single-instance lock is held; `bootstrap`: window geometry and settings read;
  * - `app`: Compose's `application {}` entered (the UI toolkit is up); `host`: [DesktopHost] built on its own thread;
  * - `host-joined`: the window's composition has the host (it waits here if the host is still being built);
- * - `window-frame`: the window's first frame drawn; `initialized`: the host's actor has opened the library;
+ * - `window-frame`: the window's first frame drawn; `chrome`: Windows caption chrome installed (the wave waits for it); `initialized`: the host's actor has opened the library;
  * - `shell-composed`: the workspace's first layout beneath the start-up overlay; `home-feed`: Home shows a feed;
  * - `shell-drawn`: the wave is over and the workspace is drawn beneath the still opaque logo; `dissolve`: the logo fades;
  * - `overlay-done`: the start-up overlay has gone; the shell-ready line follows.
+ *
+ * Owner, 12 December 2026 ("the animation that plays still lags a lot"): every frame of the start-up overlay is also
+ * logged by phase ([frame]) and printed with the trace as `RIFF_STARTUP_FRAMES`: where each phase began, how many frames
+ * it had, and every gap between frames in milliseconds, so a stutter can be matched to a profile by its time.
  */
 internal object StartupTrace {
     private val jvmStartMs = runCatching { java.lang.management.ManagementFactory.getRuntimeMXBean().startTime }.getOrDefault(System.currentTimeMillis())
@@ -31,11 +35,103 @@ internal object StartupTrace {
 
     fun at(phase: String): Long? = marks[phase]
 
+    private const val MAX_FRAMES = 2_000
+    private class Frame(val phase: String, val at: Long, val cpu: Long)
+    private val frameLog = java.util.concurrent.ConcurrentLinkedQueue<Frame>()
+    private val threadCpu = runCatching { java.lang.management.ManagementFactory.getThreadMXBean() }.getOrNull()
+
+    /**
+     * One frame of the start-up overlay in [phase] (`pre`, `wave`, `hold`, `draw`, `fade`), called on the UI thread; a few
+     * hundred at most per launch. It also notes the UI thread's own processor time, so a slow frame can tell work on
+     * the UI thread from waiting (for the processor, the GPU or a lock).
+     */
+    fun frame(phase: String) {
+        if (printed.get() || frameLog.size >= MAX_FRAMES) return
+        if (sampleUi && uiSampler == null) startUiSampler(Thread.currentThread())
+        val cpu = runCatching { threadCpu?.currentThreadCpuTime ?: -1L }.getOrDefault(-1L)
+        frameLog.add(Frame(phase, System.nanoTime() - originNanos, cpu))
+    }
+
+    /**
+     * Per phase, in order: `phase@startMs n=frames slow=gaps over 50 ms max=ms gaps=a,b,...`, each gap in milliseconds;
+     * a gap over 50 ms is written `wall/cpu`, with the UI thread's processor time in it. The first gap of a phase is
+     * measured from the last frame of the one before it.
+     */
+    fun frameSummary(): String {
+        val log = frameLog.toList()
+        if (log.isEmpty()) return ""
+        val phases = LinkedHashMap<String, MutableList<Long>>()
+        val gaps = LinkedHashMap<String, MutableList<Pair<Long, Long>>>()
+        var previous: Frame? = null
+        for (frame in log) {
+            phases.getOrPut(frame.phase) { mutableListOf() } += frame.at
+            previous?.let {
+                val cpu = if (frame.cpu >= 0 && it.cpu >= 0) (frame.cpu - it.cpu) / 1_000_000 else -1
+                gaps.getOrPut(frame.phase) { mutableListOf() } += (frame.at - it.at) / 1_000_000 to cpu
+            }
+            previous = frame
+        }
+        return phases.entries.joinToString(" | ") { (phase, times) ->
+            val g = gaps[phase].orEmpty()
+            val written = g.joinToString(",") { (wall, cpu) -> if (wall > 50 && cpu >= 0) "$wall/$cpu" else "$wall" }
+            "$phase@${times.first() / 1_000_000}ms n=${times.size} slow=${g.count { it.first > 50 }} max=${g.maxOfOrNull { it.first } ?: 0} gaps=$written"
+        }
+    }
+
     /** Marks in time order, as `phase=ms`. */
     fun summary(): String = marks.entries.sortedBy { it.value }.joinToString(" ") { "${it.key}=${it.value}" }
 
     /** Prints the timeline once; returns false if it was already printed. */
-    fun printOnce(): Boolean = printed.compareAndSet(false, true).also { if (it) println("RIFF_STARTUP_TRACE ${summary()}") }
+    fun printOnce(): Boolean = printed.compareAndSet(false, true).also {
+        if (it) {
+            println("RIFF_STARTUP_TRACE ${summary()}")
+            frameSummary().takeIf(String::isNotEmpty)?.let { frames -> println("RIFF_STARTUP_FRAMES $frames") }
+            printSlowFrameSamples()
+        }
+    }
 
-    internal fun clearForTest() { marks.clear(); printed.set(false) }
+    // Diagnostics only, off unless RIFF_STARTUP_SAMPLER=1: the UI thread's stack every 4 ms while the overlay plays,
+    // printed for each frame over 50 ms (Java Flight Recorder samples the UI thread too rarely to tell a frame's work).
+    private val sampleUi = System.getenv("RIFF_STARTUP_SAMPLER") == "1"
+    @Volatile private var uiSampler: Thread? = null
+    private class Sample(val at: Long, val state: Thread.State, val stack: Array<StackTraceElement>)
+    private val samples = java.util.concurrent.ConcurrentLinkedQueue<Sample>()
+
+    private fun startUiSampler(ui: Thread) {
+        uiSampler = Thread({
+            while (!printed.get() && samples.size < 5_000) {
+                samples.add(Sample(System.nanoTime() - originNanos, ui.state, ui.stackTrace))
+                runCatching { Thread.sleep(4) }
+            }
+        }, "RiffStartupSampler").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
+    }
+
+    private fun printSlowFrameSamples() {
+        if (!sampleUi) return
+        val log = frameLog.toList()
+        val all = samples.toList()
+        for ((a, b) in log.zipWithNext()) {
+            val wallMs = (b.at - a.at) / 1_000_000
+            if (wallMs <= 50) continue
+            val inFrame = all.filter { it.at in a.at until b.at }
+            val states = inFrame.groupingBy { it.state }.eachCount()
+            println("RIFF_SLOW_FRAME ${b.phase} at=${a.at / 1_000_000} wall=$wallMs cpu=${(b.cpu - a.cpu) / 1_000_000} samples=${inFrame.size} $states")
+            val grouped = inFrame.groupBy { describe(it.stack) }.entries.sortedByDescending { it.value.size }
+            grouped.take(6).forEach { (stack, list) -> println("    ${list.size}  $stack") }
+            grouped.firstOrNull()?.value?.first()?.stack?.take(40)?.forEach { println("        at $it") }
+        }
+    }
+
+    /** The top frame, and the innermost Riff and Compose frames beneath it. */
+    private fun describe(stack: Array<StackTraceElement>): String {
+        if (stack.isEmpty()) return "-"
+        fun e(x: StackTraceElement) = "${x.className.substringAfterLast('.')}.${x.methodName}"
+        val top = stack.take(3).joinToString(" < ") { e(it) }
+        val riff = stack.firstOrNull { it.className.startsWith("com.musicglass") }?.let { " | riff " + e(it) }.orEmpty()
+        val compose = stack.firstOrNull { it.className.startsWith("androidx.compose.ui.") || it.className.startsWith("androidx.compose.runtime.") }
+            ?.let { " | compose " + e(it) }.orEmpty()
+        return top + riff + compose
+    }
+
+    internal fun clearForTest() { marks.clear(); frameLog.clear(); printed.set(false) }
 }
