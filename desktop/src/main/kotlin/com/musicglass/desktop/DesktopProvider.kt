@@ -420,6 +420,16 @@ internal class DesktopProvider(
         providerEnvelopeError(payload)?.let{throw it}
         return checkNotNull(payload){"Provider response is not JSON"}
     }
+    /**
+     * Owner, 12 December 2026 (a saved song's first play waited 9 s on the account's failing lookup): the song from this
+     * provider's disk cache, with no lookup, or null when it is not there.
+     */
+    suspend fun openCached(videoId:String):CachedByteSource? {
+        if(!videoId.matches(Regex("[A-Za-z0-9_-]{11}")))return null
+        val selection=openSelection(false)
+        val scopeTag=musicSession?.let{musicScopeFor(it.syncId)}?:"guest"
+        return openFromDisk(videoId,selection.quality,File(DesktopPaths.root,"audio-cache"),scopeTag,selection.metered)
+    }
     suspend fun openAudio(videoId:String,download:Boolean=false):CachedByteSource {
         val selection=openSelection(download)
         val selectedQuality=selection.quality
