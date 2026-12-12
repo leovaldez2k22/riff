@@ -110,7 +110,7 @@ internal fun interpolateSharedRect(from: Rect, to: Rect, travel: Float): SharedR
                 playback = playback, film = film, chapters = parts,
                 onSoundOnly = { PlaybackModes.choose(context, station = false, watching = false); rooms.full = false },
                 onNotice = onNotice, onClose = { rooms.full = false },
-            ) { fill -> EpisodeScreen(episode, film, length, held, at, playback, fill = fill) }
+            ) { zoom -> EpisodeScreen(episode, film, length, held, at, playback, zoom = zoom) }
         }
         return
     }
@@ -254,10 +254,10 @@ private val HEADINGS = listOf("chapters", "timestamps", "time stamps", "timecode
     }
 }
 /** What is watched: its still until the picture moves, and the film's own pictures while a finger looks for a place. */
-@Composable private fun BoxScope.EpisodeScreen(episode: Episode, film: EpisodeFilm?, length: Long, held: Boolean, at: () -> Long, playback: PlaybackGateway, fill: Boolean = false) {
+@Composable private fun BoxScope.EpisodeScreen(episode: Episode, film: EpisodeFilm?, length: Long, held: Boolean, at: () -> Long, playback: PlaybackGateway, zoom: VideoZoom? = null) {
     val moves = playback.state.video && playback.state.mediaId == "yt:" + episode.id
     val came = pictureCame(playback, episode.id, moves)
-    if (moves) NativeSongVideo(playback, Modifier.fillMaxSize(), fill = fill)
+    if (moves) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom)
     if (!came) EpisodePicture(episode.copy(picture = null), Modifier.align(Alignment.Center).aspectRatio(EPISODE_WIDE), null)
     val seen by animateFloatAsState(if (held || !came) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "film over the picture")
     if (seen > 0f) Box(Modifier.align(Alignment.Center).aspectRatio(EPISODE_WIDE).graphicsLayer { alpha = seen }) { FilmPicture(film, length, "episode_moment", at) }
