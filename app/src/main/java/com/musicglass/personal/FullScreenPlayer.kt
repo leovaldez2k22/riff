@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
@@ -44,6 +46,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -75,7 +80,7 @@ import kotlin.math.abs
     onSoundOnly: () -> Unit,
     onNotice: (String) -> Unit,
     onClose: () -> Unit,
-    videoContent: @Composable BoxScope.(fill: Boolean) -> Unit,
+    videoContent: @Composable BoxScope.(zoom: VideoZoom) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -90,8 +95,11 @@ import kotlin.math.abs
     var settingsOpen by remember { mutableStateOf(false) }
     var chaptersOpen by remember { mutableStateOf(false) }
     var outputOpen by remember { mutableStateOf(false) }
-    var fill by remember { mutableStateOf(false) }
-    var fitNotice by remember { mutableStateOf<String?>(null) }
+    // Pinch zoom (owner, 12 December 2026): fit to 3x, a strong vibration at full screen, one finger moves a zoomed picture.
+    val zoom = remember { VideoZoom() }
+    var pinching by remember { mutableStateOf(false) }
+    var zoomPill by remember { mutableStateOf(false) }
+    var zoomPillTick by remember { mutableIntStateOf(0) }
     var interactionTick by remember { mutableIntStateOf(0) }
 
     var scrubbing by remember { mutableStateOf(false) }
@@ -150,8 +158,9 @@ import kotlin.math.abs
     LaunchedEffect(unlockPrompt) {
         if (unlockPrompt && locked) { delay(FS_HIDE_DELAY_MS); commitOverlay { unlockPrompt = false } }
     }
-    LaunchedEffect(fitNotice) {
-        if (fitNotice != null) { delay(FS_HIDE_DELAY_MS / 2); commitOverlay { fitNotice = null } }
+    // The zoom pill stays while pinching and for the controls' delay after, long enough to tap it back to fit.
+    LaunchedEffect(zoomPill, pinching, zoomPillTick) {
+        if (zoomPill && !pinching) { delay(FS_HIDE_DELAY_MS); commitOverlay { zoomPill = false } }
     }
 
     fun seekClamped(targetMs: Long) {
@@ -174,10 +183,11 @@ import kotlin.math.abs
     val dragClosePx = with(density) { RiffFullPlayer.dragClose.toPx() }
     // Never let popups over full-screen video record the root SurfaceView into an offscreen frosted GraphicsLayer.
     CompositionLocalProvider(LocalFrostedBackdrop provides null) {
-    Box(Modifier.fillMaxSize().background(Color.Black).testTag("fs_player")) {
-        videoContent(fill)
+    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { zoom.screen = it.toSize() }.testTag("fs_player")) {
+        videoContent(zoom)
 
-        // Gesture capture layer: single tap (0.25 s), double tap left/right thirds, drag down to leave, pinch to fill/fit.
+        // Gesture capture layer: single tap (0.25 s), double tap left/right thirds, drag down to leave (at fit size), pinch to
+        // zoom, one finger to move a zoomed picture.
         Box(Modifier.fillMaxSize().testTag("fs_gesture_surface")
             .pointerInput(locked, talkBack, isLive, durationMs) {
                 awaitEachGesture {
@@ -187,37 +197,36 @@ import kotlin.math.abs
                     var draggedDown = 0f
                     var pinched = false
                     var moved = false
-                    var maxScale = 1f
-                    var minScale = 1f
+                    // A drag that starts on a zoomed picture moves it; only a picture at its fit size can be dragged away.
+                    val panning = zoom.zoomed
+                    val centre = Offset(size.width / 2f, size.height / 2f)
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.count { it.pressed }
                         if (!locked && !talkBack && pressed >= 2) {
-                            val zoom = event.calculateZoom()
-                            if (zoom != 1f) {
-                                pinched = true
-                                maxScale = maxOf(maxScale, zoom)
-                                minScale = minOf(minScale, zoom)
+                            val factor = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            if (factor != 1f || pan != Offset.Zero) {
+                                if (!pinched) { pinched = true; pinching = true; zoomPill = true }
+                                if (zoom.zoomBy(factor, event.calculateCentroid(useCurrent = true) - centre, pan)) uiHaptic(HapticCue.VideoFullScreen)
                                 event.changes.forEach { it.consume() }
                             }
-                        } else if (!locked && !talkBack && pressed == 1) {
+                        } else if (!locked && !talkBack && pressed == 1 && !pinched) {
                             val c = event.changes.first()
                             val delta = c.position - downPos
                             if (delta.getDistance() > viewConfiguration.touchSlop) moved = true
-                            if (delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
+                            if (panning) { if (moved) { zoom.panBy(c.positionChange()); c.consume() } }
+                            else if (delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
                         }
                         if (pressed == 0) break
                     }
                     if (pinched) {
-                        val nextFill = if (maxScale > 1.05f) true else if (minScale < .95f) false else fill
-                        if (nextFill != fill) {
-                            fill = nextFill
-                            fitNotice = string(if (fill) R.string.fs_fill_screen else R.string.fs_fit_screen)
-                            uiHaptic(HapticCue.Selection)
-                        }
+                        pinching = false
+                        if (zoom.settle()) uiHaptic(HapticCue.VideoFullScreen)
+                        zoomPillTick++
                         return@awaitEachGesture
                     }
-                    if (!locked && !talkBack && draggedDown >= dragClosePx) { uiHaptic(); onClose(); return@awaitEachGesture }
+                    if (!locked && !talkBack && !panning && draggedDown >= dragClosePx) { uiHaptic(); onClose(); return@awaitEachGesture }
                     if (moved) return@awaitEachGesture
                     if (locked) { commitOverlay { unlockPrompt = true }; return@awaitEachGesture }
                     if (talkBack) { commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }; return@awaitEachGesture }
@@ -250,11 +259,8 @@ import kotlin.math.abs
                 Text(label, color = White, style = RiffFullPlayer.skipTotal)
             }
         }
-        fitNotice?.let { msg ->
-            Box(Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block).clip(CircleShape).background(RiffFullPlayer.pill)
-                .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_fit_notice")) {
-                Text(msg, color = White, style = RiffFullPlayer.subtitle)
-            }
+        if (zoomPill && !locked) ZoomPill(zoom, Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block)) {
+            uiHaptic(HapticCue.Selection); commitOverlay { zoom.reset(); zoomPillTick++ }
         }
 
         // Scrubbing chapter name at top
@@ -432,5 +438,21 @@ private const val LOCKED_LINE_PX = 3f
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         Icon(Icons.Rounded.LockOpen, null, tint = White, modifier = Modifier.size(RiffSpace.icon))
         Text(unlockText, color = White, style = RiffArtist.title)
+    }
+}
+
+/** The zoom while pinching, and for a moment after: "1.4×", or Fit screen and Fill screen at those two sizes. A tap fits it again. */
+@Composable private fun ZoomPill(zoom: VideoZoom, modifier: Modifier, onFit: () -> Unit) {
+    val label = when {
+        !zoom.zoomed -> string(R.string.fs_fit_screen)
+        zoom.atFill -> string(R.string.fs_fill_screen)
+        else -> string(R.string.fs_zoom_level, String.format(java.util.Locale.getDefault(), "%.1f", zoom.scale))
+    }
+    val spoken = string(R.string.fs_zoom_reset, label)
+    Box(modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill)
+        .clickable(role = Role.Button, enabled = zoom.zoomed, onClick = onFit)
+        .semantics { contentDescription = spoken }
+        .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_zoom_pill"), contentAlignment = Alignment.Center) {
+        Text(label, color = White, style = RiffFullPlayer.subtitle)
     }
 }

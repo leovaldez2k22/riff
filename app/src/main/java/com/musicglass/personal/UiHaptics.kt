@@ -20,7 +20,9 @@ internal enum class HapticCue { Selection, Click, Confirm, Reject, ToggleOn, Tog
     TickStrong, TickMedium, TickLight,
     /** Owner, 10 November 2026: moments of their own, each with its own feel (see [hapticRecipe]). */
     Play, Pause, Skip, SkipBack, Favorite, Queue, Download, Remove, Peek, PlayerOpen, PlayerClose, DragStep, Spin,
-    Check, SelectStart, Dismiss, Mark }
+    Check, SelectStart, Dismiss, Mark,
+    /** Owner, 12 December 2026: a pinched video reaches full screen; strong, so it is felt as a stop. */
+    VideoFullScreen }
 
 /** One pulse of a cue: an Android composition primitive at a strength (0 to 1), after [delayMs]. */
 internal data class HapticStep(val primitive: Int, val scale: Float, val delayMs: Int = 0)
@@ -64,6 +66,7 @@ internal fun hapticRecipe(cue: HapticCue): List<HapticStep> {
         HapticCue.SelectStart -> listOf(HapticStep(thud, .4f))
         HapticCue.Dismiss -> listOf(HapticStep(fall, .4f))
         HapticCue.Mark -> listOf(HapticStep(tick, .7f))
+        HapticCue.VideoFullScreen -> listOf(HapticStep(thud, 1f), HapticStep(click, 1f, 40))
     }
 }
 
@@ -110,7 +113,7 @@ internal fun hapticConstant(cue: HapticCue, sdk: Int = Build.VERSION.SDK_INT): I
     HapticCue.Confirm, HapticCue.Favorite, HapticCue.Queue, HapticCue.Download -> HapticFeedbackConstants.CONFIRM
     HapticCue.Play, HapticCue.Skip, HapticCue.SkipBack, HapticCue.Check, HapticCue.Mark -> HapticFeedbackConstants.CONTEXT_CLICK
     HapticCue.Pause, HapticCue.DragStep, HapticCue.PlayerOpen, HapticCue.PlayerClose, HapticCue.Dismiss -> HapticFeedbackConstants.CLOCK_TICK
-    HapticCue.Remove, HapticCue.Peek, HapticCue.SelectStart -> HapticFeedbackConstants.LONG_PRESS
+    HapticCue.Remove, HapticCue.Peek, HapticCue.SelectStart, HapticCue.VideoFullScreen -> HapticFeedbackConstants.LONG_PRESS
     HapticCue.Spin -> HapticFeedbackConstants.VIRTUAL_KEY
     HapticCue.Reject -> HapticFeedbackConstants.REJECT
     HapticCue.DragStart -> if(sdk>=34) HapticFeedbackConstants.DRAG_START else HapticFeedbackConstants.LONG_PRESS

@@ -10,9 +10,15 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Size
 import kotlinx.coroutines.flow.first
 
-@Composable internal fun NativeSongVideo(playback:PlaybackGateway,modifier:Modifier,fill:Boolean=false) {
+/**
+ * [zoom]: the full-screen pinch zoom. The surface keeps its fit size and takes the zoom as its own view scale and
+ * translation (a SurfaceView does not follow a Compose graphicsLayer), so a pinch never resizes the video's buffers.
+ */
+@Composable internal fun NativeSongVideo(playback:PlaybackGateway,modifier:Modifier,fill:Boolean=false,zoom:VideoZoom?=null) {
     val context=LocalContext.current
     val frosted=LocalFrostedBackdrop.current
     val surface=remember(context) {SurfaceView(context).apply {
@@ -26,9 +32,19 @@ import kotlinx.coroutines.flow.first
         playback.attachVideo(surface)
         onDispose {playback.detachVideo(surface)}
     }
-    BoxWithConstraints(modifier.background(Color.Black).clipToBounds(),contentAlignment=Alignment.Center) {
+    if (zoom!=null) LaunchedEffect(zoom,surface) {
+        snapshotFlow {zoom.scale to zoom.shownOffset}.collect {(scale,offset)->
+            surface.scaleX=scale;surface.scaleY=scale;surface.translationX=offset.x;surface.translationY=offset.y
+        }
+    }
+    // A zoomed picture overflows its box on purpose; the screen's edge is what cuts it.
+    BoxWithConstraints(modifier.background(Color.Black).then(if (zoom==null) Modifier.clipToBounds() else Modifier),contentAlignment=Alignment.Center) {
         val ratio=playback.state.videoAspectRatio.coerceIn(.3f,4f)
         val width=if (fill) maxOf(maxWidth,maxHeight*ratio) else minOf(maxWidth,maxHeight*ratio)
+        if (zoom!=null) {
+            val density=LocalDensity.current
+            SideEffect {with(density) {zoom.picture=Size(width.toPx(),(width/ratio).toPx())}}
+        }
         AndroidView(factory={surface},modifier=Modifier.requiredSize(width,width/ratio))
     }
 }

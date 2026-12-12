@@ -1723,6 +1723,8 @@
     <string name="fs_behind_live">−%1$s behind live</string>
     <string name="fs_fill_screen">Fill screen</string>
     <string name="fs_fit_screen">Fit screen</string>
+    <string name="fs_zoom_level">%1$s×</string>
+    <string name="fs_zoom_reset">Zoom %1$s. Tap to fit the screen</string>
     <string name="fs_skip_back_total">−%1$ds</string>
     <string name="fs_skip_fwd_total">+%1$ds</string>
     <string name="fs_sleep_off">Off</string>
