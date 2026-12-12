@@ -342,3 +342,30 @@ its pictures. This is the GPU first-use cost the original audit suspected (hypot
 draw on the processor, never see it. After the fade, the same waits are ~10 ms a frame. Also seen: the Java Access Bridge
 thread (`AccessBridge.runDLL`) was running, as it should: Windows reported a screen reader (`SPI_GETSCREENREADER` = 1 on
 this laptop, set by some other program), which is the condition 0fc0313f loads it on.
+
+### A smooth start-up animation (12 December 2026, owner: "the animation that plays still lags a lot")
+
+Every frame of the start-up overlay is now logged (`RIFF_STARTUP_FRAMES`: per phase, each gap between frames, and for a
+gap over 50 ms the UI thread's own processor time in it), and `RIFF_STARTUP_SAMPLER=1` adds the UI thread's stack every
+4 ms, printed for each slow frame (`RIFF_SLOW_FRAME`); Java Flight Recorder samples the UI thread too rarely for this.
+What the log found, and what was changed (runs 13-31, the user's maximized window, dev build with the class archive):
+
+| Cause | Evidence | Change |
+|---|---|---|
+| The workspace was composed during the wave | wave frames of 150-730 ms, almost all of it UI-thread processor time (run 13) | the workspace is composed after the wave, beneath the finished logo; the host, library and Home's feed still load in the background while it plays |
+| Riff's caption chrome, installed just after the window shows, made the window lay itself out again at its new client size | the wave's first frame, 300-430 ms in `SkiaLayer.reshape` from `ComposeContainer.setBounds` (runs 21, 23) | the wave waits (a second at most) for the chrome, then two frames, on the plain backdrop |
+| Direct3D built the pipelines of each shape the first time it was drawn | the render loop paused 75-100 ms twice mid-wave with the UI thread idle (runs 21, 23); a warm-up drawn into a layer did not help (its pixel format differs) | one frame on the plain backdrop draws five stages of the wave straight onto the window under a 99.9 % cover; the wave's clock starts a frame later |
+| Home's first draw spilled into the fade | fade frames of 80-200 ms (runs 27, 28) | the logo is 99.9 % opaque over the workspace while it is first drawn, and the fade waits for four smooth frames (a second at most) |
+| (on a busy machine) Riff's background work competing with the UI thread | run 9, machine at 100 % | the UI thread and Skia's render threads run at Java priority 8 (Windows above normal); not measured separately |
+
+| Overlay frames | Before (run 13) | After (runs 30, 31) |
+|---|---|---|
+| wave | 12 frames, 6 slow, longest 798 ms | 46 frames, none slow, longest 22-24 ms |
+| fade | 14 frames, longest 188 ms | 10-12 frames, longest 37-130 ms |
+| logo gone, from `main()` | 5.40 s | 5.31-5.73 s |
+
+The waiting now happens while the logo holds still: about 0.55 s composing the workspace and about 1 s for Direct3D's first
+draw of it. That second part is the "1.5 s" of the previous section: with cover pictures not drawn at all (an experiment,
+not kept: runs 33 and 35 against 34 and 36) it was 0.83-0.84 s instead of 0.95-0.98 s, so pictures are about 0.1 s of it
+and the rest is Direct3D building pipelines for Home's first frame, which only Skiko could keep between launches. Not
+pursued.
