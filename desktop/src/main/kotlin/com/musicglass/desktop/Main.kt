@@ -200,6 +200,9 @@ fun main(rawArgs: Array<String>) {
 
             // Where the window goes back to when a picture leaves full screen (see setWindowFullScreen).
             val fullReturn = remember { java.util.concurrent.atomic.AtomicReference<WindowReturn?>(null) }
+            // Owner, 12 December 2026 ("the top right controls ... are all visible during fullscreen"): while a picture
+            // fills the screen the window's own strip (minimise, maximise, close, back, refresh) is not drawn.
+            var windowFull by remember { mutableStateOf(false) }
             val saveWindowState: () -> Unit = {
                 val back = fullReturn.get()
                 val size = back?.size ?: windowState.size
@@ -422,6 +425,7 @@ fun main(rawArgs: Array<String>) {
                 // focus back, so Riff flipped between minimised and covering the taskbar. Full screen is now an ordinary
                 // borderless window the size of its monitor.
                 val setWindowFullScreen: (Boolean) -> Unit = remember(windowState) { { on ->
+                    windowFull = on
                     if (on) {
                         if (fullReturn.get() == null) {
                             fullReturn.set(WindowReturn(windowState.placement, windowState.position, windowState.size))
@@ -631,7 +635,15 @@ fun main(rawArgs: Array<String>) {
                             LocalPageBackdrop provides activeBackdrop,
                         ) {
                         // Redesign v2 (G2): transparent 32 dp strip with window controls only (main window).
-                        if (hostSnapshot.windowMode == WindowMode.Main) {
+                        if (hostSnapshot.windowMode == WindowMode.Main && windowFull) {
+                            // Nothing of the strip answers the mouse while it is not drawn.
+                            DisposableEffect(Unit) {
+                                listOf(captionBounds, maximizeBounds, controlsBounds).forEach { it.set(java.awt.Rectangle()) }
+                                nativeChrome?.let { it.captionBounds = java.awt.Rectangle(); it.maximizeBounds = java.awt.Rectangle(); it.controlsBounds = java.awt.Rectangle() }
+                                onDispose { }
+                            }
+                        }
+                        if (hostSnapshot.windowMode == WindowMode.Main && !windowFull) {
                         TitleBar(
                             TitleBarState(
                                 mini = false,
