@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -317,6 +318,9 @@ internal fun RiffApp() {
     val showPlayer by remember(model, playerMorph, paned) {
         derivedStateOf { paned || model.sheet.isNotEmpty() || playerMorph.position.value > MORPH_SHOWN }
     }
+    val playerSettled by remember(paned, playerMorph, player) {
+        derivedStateOf { !paned && !player.draggingFull && !player.draggingMini && playerMorph.position.value >= .999f }
+    }
     LaunchedEffect(showPlayer) { if (!showPlayer) { rooms.from(null); rooms.left() } }
     val inRoom = !controllingLaptop && (rooms.tuning != null || playback.state.live)
     val inEpisode = !controllingLaptop && !inRoom && !playback.state.music && playback.state.mediaId.startsWith("yt:")
@@ -368,7 +372,14 @@ internal fun RiffApp() {
             .frostedBackdropSource(frostedBackdrop)
             .onSizeChanged { area = it }
             .semantics { testTagsAsResourceId = true }) {
+            val shellOccluded by remember(paned, showChrome, showPlayer, inRoom, model, playerSettled, backGesture) {
+                derivedStateOf {
+                    !paned && !showChrome && backGesture.progress.value < .001f &&
+                        (model.sheet == "lyrics" || (showPlayer && !inRoom && playerSettled))
+                }
+            }
             Box(Modifier.fillMaxSize().then(if (frostedBackdrop.surfaceViews == 0) Modifier.riffBackdropSource(overlayBackdrop) else Modifier)) {
+            Box(Modifier.fillMaxSize().drawWithContent { if (!shellOccluded) drawContent() }) {
             GlassScene(glassBackdrop) {
                 Box(Modifier.fillMaxSize().then(pagePreview)) {
                 ShellScene(model, compact, sceneHasChrome, playback, collections, provider,
@@ -385,7 +396,8 @@ internal fun RiffApp() {
                 // Feature 11: inside the glass scene, so the floating bar refracts the darkened page, not a darker band.
                 EdgeFades(highContrast = accessibility.solidControls)
             }
-            if(!accessibility.solidControls) VisibleGlassLabels(categoryBounds,categoryChips,model.tab,model.route,area)
+            }
+            if(!accessibility.solidControls && !shellOccluded) VisibleGlassLabels(categoryBounds,categoryChips,model.tab,model.route,area)
             AnimatedVisibility(visible = showChrome,
                 enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) +
                     slideInVertically(GlassMotion.timed(GlassMotion.selectionMs, motion)) { it / 6 },

@@ -185,8 +185,8 @@ internal fun backdropScrims(deck: IntArray, grid: Int = BACKDROP_GRID): Pair<Flo
     return (if (backdropIsWhite(lower)) backdropScrimAlpha(lower.maxOf(::backdropLight)) * BACKDROP_DECK_SCRIM_SHARE else 0f) to backdropScrimAlpha(deck.maxOf(::backdropLight))
 }
 
-// Two dozen covers: a skip through a queue keeps its backdrops, so a returning song does not recompute its palette.
-private val backdropCache = android.util.LruCache<String, PlayerBackdropImages>(24)
+// Ten recent covers: enough for instant prev/next skips without holding 24 backdrop bitmaps in memory.
+private val backdropCache = android.util.LruCache<String, PlayerBackdropImages>(10)
 
 internal fun cachedPlayerBackdrop(key: String): PlayerBackdropImages? = backdropCache.get(key)
 internal fun cachePlayerBackdrop(key: String, images: PlayerBackdropImages) { backdropCache.put(key, images) }
@@ -327,8 +327,10 @@ internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modif
             incoming?.let { drawBackdropCover(it, progress, washVisible, incomingMeshRenderer) }
             if (layerAlpha > .001f) {
                 // The living colour drift sits over the static blur and under every legibility scrim, so its pools
-                // stay visible while white text keeps its contrast.
-                wash?.let { drawLivingBackdrop(it, layerAlpha) }
+                // stay visible while white text keeps its contrast. In portrait without an open queue, the top 20%
+                // of the panel is 100% covered by the opaque hero artwork, so skip rasterizing shader pixels there.
+                val hiddenTop = if (queue < 0.001f && size.height > size.width) size.height * 0.19f else 0f
+                wash?.let { drawLivingBackdrop(it, layerAlpha, startY = hiddenTop) }
                 drawBackdropScrims(outgoing, incoming, progress, queue, layerAlpha)
             }
         }

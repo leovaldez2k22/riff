@@ -181,7 +181,8 @@ internal fun riffLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
  * the loading after that goes on. The byte target stops a video long before its end.
  */
 internal const val RIFF_AHEAD_MAX_MS = 15 * 60_000
-internal const val RIFF_AHEAD_BYTES = 48 * 1024 * 1024
+/** 16 MiB holds ~8–10 minutes of 256 kbps Opus in RAM for instant seeks while avoiding 48 MiB Dalvik .LOS spikes. */
+internal const val RIFF_AHEAD_BYTES = 16 * 1024 * 1024
 /** Under Data saver, no further ahead than one minute (Phase 1b removed the mobile-data cap). */
 internal const val RIFF_AHEAD_SAVER_MS = 60_000
 

@@ -102,6 +102,8 @@ internal interface EditionFeatures {
     suspend fun timePlainLyrics(context: Context, mediaId: String, durationMs: Long, doc: LyricsDocument): LyricsDocument? = null
     fun hasBeatModel(context: Context): Boolean
     fun beatAnalysis(context: Context): BeatAnalysis?
+    /** Releases optional edition-only native/model memory (e.g. idle ONNX BeatModel in Riff+); no-op in Riff. */
+    fun trimMemory() = Unit
     /** Hybrid animated artwork: post-EQ bass pulse getter in Riff+ (0f in Riff, zero mic access). */
     @androidx.compose.runtime.Composable
     fun rememberArtworkPulse(active: Boolean, remote: Boolean): () -> Float = { 0f }

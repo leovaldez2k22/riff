@@ -45,5 +45,8 @@ internal fun trimProcessMemory(level: Int) {
     val pages = AppContainer.existing()?.existingProvider()?.trimPageMemory() ?: 0
     trimPlayerBackdrops()
     trimArtworkSamples()
+    trimArtworkMemoryCache()
+    Edition.trimMemory()
+    runCatching { android.database.sqlite.SQLiteDatabase.releaseMemory() }
     diagnosticLogcat("RiffMemory", "memory_trim state=$level entries=$pages")
 }

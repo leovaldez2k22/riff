@@ -96,7 +96,7 @@ class LivingBackdropTest {
         for (hz in listOf(60.0, 90.0, 120.0, 144.0)) {
             val (wakesPerStep, spacing) = livingClock(hz)
             assertTrue("$hz Hz: at most two wakes a step, was $wakesPerStep", wakesPerStep <= 2.05)
-            assertTrue("$hz Hz: about 30 fps, spacing $spacing", spacing.all { it >= LIVING_BACKDROP_FRAME_MS && it < 42.0 })
+            assertTrue("$hz Hz: about 20 fps, spacing $spacing", spacing.all { it >= LIVING_BACKDROP_FRAME_MS && it < 62.0 })
         }
         // 60 and 90 Hz: the frame after the sleep is the one drawn on.
         assertEquals(1.0, livingClock(60.0).first, .05)
@@ -136,6 +136,11 @@ class LivingBackdropTest {
             painter.draw(canvas, 128f, 256f, 4.5f, 0.7f, anchors, 0.5f)
             // Confirm non-empty rendered pixels.
             assertTrue(bmp.getPixel(64, 128) != 0)
+            // Clipping hidden top region leaves pixels above startY untouched while drawing lower deck.
+            bmp.eraseColor(0)
+            painter.draw(canvas, 128f, 256f, 4.5f, 0f, anchors, 0.5f, startY = 64f)
+            assertEquals("pixels above startY stay unrendered", 0, bmp.getPixel(64, 16))
+            assertTrue("pixels below startY render normally", bmp.getPixel(64, 160) != 0)
         } finally {
             bmp.recycle()
         }

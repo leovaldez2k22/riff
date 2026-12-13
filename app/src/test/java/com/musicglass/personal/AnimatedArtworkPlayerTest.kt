@@ -81,9 +81,12 @@ class AnimatedArtworkPlayerTest {
             assertEquals(0f, player.volume, 0.0001f)
             assertEquals(Player.REPEAT_MODE_ONE, player.repeatMode)
             assertTrue(player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO))
-            assertEquals(1280, player.trackSelectionParameters.maxVideoWidth)
-            assertEquals(1280, player.trackSelectionParameters.maxVideoHeight)
+            assertEquals(MAX_ANIMATED_VIDEO_SIZE, player.trackSelectionParameters.maxVideoWidth)
+            assertEquals(MAX_ANIMATED_VIDEO_SIZE, player.trackSelectionParameters.maxVideoHeight)
             assertEquals(30, player.trackSelectionParameters.maxVideoFrameRate)
+            val loadControl = animatedCoverLoadControl()
+            assertEquals(0L, loadControl.getBackBufferDurationUs(androidx.media3.exoplayer.analytics.PlayerId.UNSET))
+            assertFalse(loadControl.retainBackBufferFromKeyframe(androidx.media3.exoplayer.analytics.PlayerId.UNSET))
         } finally {
             player.release()
         }

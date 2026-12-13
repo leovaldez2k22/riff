@@ -162,15 +162,13 @@ internal fun AudioOutputControls(onLyrics: (() -> Unit)?, onQueue: (() -> Unit)?
             override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = readRoute()
             override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = readRoute()
         }
-        // The same observer, URI and thread as the service's RouteWatch, so both see volume keys alike.
-        val volumes = object : android.database.ContentObserver(handler) { override fun onChange(selfChange: Boolean) = readVolume() }
+        val stopVolume = SystemVolumeObserver.watch(context) { level -> if (!dragging) volume = level }
         val routes = object : MediaRouter2.RouteCallback() { override fun onRoutesUpdated(routes: List<android.media.MediaRoute2Info>) = readRoute() }
         val controls = object : MediaRouter2.ControllerCallback() { override fun onControllerUpdated(controller: MediaRouter2.RoutingController) = readRoute() }
         val transfers = object : MediaRouter2.TransferCallback() {
             override fun onTransfer(oldController: MediaRouter2.RoutingController, newController: MediaRouter2.RoutingController) = readRoute()
         }
         audio.registerAudioDeviceCallback(devices, handler)
-        context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumes)
         // An empty, passive preference: told of changes the system already knows, without starting a scan.
         router.registerRouteCallback(main, routes, android.media.RouteDiscoveryPreference.Builder(emptyList(), false).build())
         router.registerControllerCallback(main, controls); router.registerTransferCallback(main, transfers)
@@ -179,7 +177,7 @@ internal fun AudioOutputControls(onLyrics: (() -> Unit)?, onQueue: (() -> Unit)?
         handler.post { if (!disposed) { readVolume(); readRoute() } }
         onDispose {
             disposed = true
-            audio.unregisterAudioDeviceCallback(devices); context.contentResolver.unregisterContentObserver(volumes)
+            audio.unregisterAudioDeviceCallback(devices); stopVolume()
             router.unregisterRouteCallback(routes); router.unregisterControllerCallback(controls); router.unregisterTransferCallback(transfers)
             stopCast?.invoke()
         }
