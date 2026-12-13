@@ -107,6 +107,11 @@ internal object GlassMotion {
         if (policy.reduced) snap() else spring(
             dampingRatio = .42f,
             stiffness = Spring.StiffnessMedium / (policy.scale * policy.scale).coerceAtLeast(.01f))
+    /** Player cover art and video zooming out slightly while paused and restoring smoothly when playback resumes. */
+    fun artworkPause(policy: MotionPolicy): FiniteAnimationSpec<Float> =
+        if (policy.reduced) snap() else spring(
+            dampingRatio = .82f,
+            stiffness = 380f / (policy.scale * policy.scale).coerceAtLeast(.01f))
     /** Settings tiles come in one after another, this far apart. */
     /** Something thrown along a row by a finger: it goes on and settles on a place. */
     fun <T> thrown(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else spring(dampingRatio = .87f, stiffness = 190f)

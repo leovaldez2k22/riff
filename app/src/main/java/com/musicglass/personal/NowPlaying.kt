@@ -383,17 +383,22 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                         dragX = 0f
                     }, onDragCancel = { dragX = 0f })
                 }.doubleTapSeek(!state.live && renderer != 2 && itemId == state.mediaId, seekNudge, playback, state.durationMs)) {
-                    if(renderer==2) InlineYouTubeVideo(playback,itemId.removePrefix("yt:"),Modifier.fillMaxSize()) else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize()) else if(itemId==state.mediaId) HeroArtwork(
-                        mediaId = itemId, title = song.title, artist = song.artist, album = state.album,
-                        artworkUrl = itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
-                        playing = panelPlaying, interactive = interactive, dragging = dragging, queueOpen = queueOpen,
-                        modifier = Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility),
-                        onVideoAlphaChanged = { videoCoverAlpha = it },
-                        onAnimatedBackdropChanged = { imgs ->
-                            if (imgs != null) animatedBackdrop = itemId to imgs
-                            else if (animatedBackdrop?.first == itemId) animatedBackdrop = null
-                        }) else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
-                        Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility))
+                    HeroPauseZoom(playback, itemId.isNotBlank() && itemId == state.mediaId, interactive, queueOpen, renderer == 1, Modifier.fillMaxSize()) { videoScale, videoCornerPx ->
+                        if(renderer==2) InlineYouTubeVideo(playback,itemId.removePrefix("yt:"),Modifier.fillMaxSize())
+                        else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize(),scale=videoScale,cornerRadiusPx=videoCornerPx)
+                        else if(itemId==state.mediaId) HeroArtwork(
+                            mediaId = itemId, title = song.title, artist = song.artist, album = state.album,
+                            artworkUrl = itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                            playing = panelPlaying, interactive = interactive, dragging = dragging, queueOpen = queueOpen,
+                            modifier = Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility),
+                            onVideoAlphaChanged = { videoCoverAlpha = it },
+                            onAnimatedBackdropChanged = { imgs ->
+                                if (imgs != null) animatedBackdrop = itemId to imgs
+                                else if (animatedBackdrop?.first == itemId) animatedBackdrop = null
+                            })
+                        else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                            Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility))
+                    }
                     SeekNudgeOverlay(seekNudge)
                 }
             }
