@@ -64,6 +64,7 @@ internal fun HeroPauseZoom(
     val scaleState = animateFloatAsState(
         targetValue = heroArtworkScale(zoomed),
         animationSpec = GlassMotion.artworkPause(motion),
+        visibilityThreshold = GlassMotion.ARTWORK_PAUSE_THRESHOLD,
         label = "hero pause scale",
     )
     if (nativeSurface) {
