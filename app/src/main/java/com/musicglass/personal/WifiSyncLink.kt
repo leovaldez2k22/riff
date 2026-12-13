@@ -118,8 +118,8 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
         if (manager.isVolumeFixed) return
         val stream = AudioManager.STREAM_MUSIC
         val steps = manager.getStreamMaxVolume(stream)
-        runCatching { manager.setStreamVolume(stream, (fraction * steps).roundToInt(), 0) }
-        onPlayback(playback.state)
+        runCatching { manager.setStreamVolume(stream, (fraction * steps).roundToInt().coerceIn(0, steps), 0) }
+        onPlayback(playback.state, force = true)
     }
 
     fun watchLocalVolume(): () -> Unit {

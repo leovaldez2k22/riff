@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -513,11 +514,12 @@ internal fun FullPlayerRedesignControlsColumn(
             )
         }
 
-        // 6. Volume row (.volrow).
-        if (state.volume >= 0f) {
+        // 6. Volume row (.volrow). Always show while targeting a phone so remote volume stays controllable even if
+        // the phone has not yet reported a non-negative stream volume.
+        if (state.volume >= 0f || remoteName != null) {
             Spacer(Modifier.height(RiffRedesignPlayer.volTop * spaceFactor))
             RedesignPlayerVolumeRow(
-                value = state.volume,
+                value = if (state.volume >= 0f) state.volume else 0.5f,
                 remote = remoteName != null,
                 onChange = onVolume,
             )
@@ -837,10 +839,11 @@ internal fun RedesignPlayerVolumeRow(
     var holding by remember { mutableStateOf(false) }
     val follow = rememberSliderFollow(value, holding)
     val shown = (follow.value ?: value).coerceIn(0f, 1f)
+    val latestOnChange by rememberUpdatedState(onChange)
     fun set(next: Float) {
         val v = next.coerceIn(0f, 1f)
         follow.value = v
-        onChange(v)
+        latestOnChange(v)
     }
 
     Row(

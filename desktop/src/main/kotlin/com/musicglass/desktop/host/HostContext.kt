@@ -808,9 +808,12 @@ internal class HostContext(
                     }
                     val projected = snapshot.projectedLyricsPeerId
                     val dropProjected = projected != null && (projected !in view.connectedPhoneIds || view.nowPlayingFor(projected) == null)
+                    val outProjected = snapshot.projectingLyricsToPeerId
+                    val dropOutProjected = outProjected != null && outProjected !in view.connectedPhoneIds
                     mutableState.value = snapshot.copy(
                         wifiSync = view,
                         projectedLyricsPeerId = if (dropProjected) null else projected,
+                        projectingLyricsToPeerId = if (dropOutProjected) null else outProjected,
                         playerOpen = if (dropProjected && snapshot.remoteTargetPeerId == null && snapshot.currentTrack.id.isBlank()) false else snapshot.playerOpen,
                     )
                 }
@@ -1594,6 +1597,27 @@ internal class HostContext(
     }
     /** PLAN.md Task 3.6: routes [command] to its group's controller. Quit stays here: it shuts the actor down. */
     private var pendingRemoteVolume: ScheduledFuture<*>? = null
+    private var pendingRemoteVolumeTarget: String? = null
+    private var pendingRemoteVolumeValue: Float? = null
+    private var lastRemoteVolumeTarget: String? = null
+    private var lastRemoteVolumeSentNanos: Long = 0L
+
+    private fun clearPendingRemoteVolume() {
+        pendingRemoteVolume?.cancel(false)
+        pendingRemoteVolume = null
+        pendingRemoteVolumeTarget = null
+        pendingRemoteVolumeValue = null
+    }
+
+    private fun dispatchRemoteVolumeNow(target: String, volume: Float, nowNanos: Long) {
+        lastRemoteVolumeTarget = target
+        lastRemoteVolumeSentNanos = nowNanos
+        runCatching {
+            wifiSyncIo.execute {
+                if (snapshot.running) wifiSync.sendRemote(target, RemoteCommand.SetVolume(volume))
+            }
+        }
+    }
 
     private fun applyIncomingHandoff(command: DesktopCommand.ApplySyncHandoff, taken: () -> Unit) = enqueue {
         if (!snapshot.running) return@enqueue
@@ -1619,9 +1643,11 @@ internal class HostContext(
         if (peerId == snapshot.remoteTargetPeerId) return true
         if (peerId != null && (peerId !in snapshot.wifiSync.connectedPhoneIds ||
                 snapshot.wifiSync.nowPlayingFor(peerId)?.phoneTrack() == null)) return false
-        pendingRemoteVolume?.cancel(false)
+        clearPendingRemoteVolume()
         if (peerId != null && (snapshot.playWhenReady || snapshot.isPlaying)) setPlaying(false)
-        mutableState.value = snapshot.copy(remoteTargetPeerId = peerId, projectedLyricsPeerId = null, remoteSeek = null,
+        mutableState.value = snapshot.copy(remoteTargetPeerId = peerId, projectedLyricsPeerId = null,
+            projectingLyricsToPeerId = if (peerId != null) null else snapshot.projectingLyricsToPeerId,
+            remoteSeek = null,
             playerPanel = if (peerId != null && snapshot.playerPanel in setOf(PlayerPanel.Queue, PlayerPanel.DjOrder))
                 PlayerPanel.Controls else snapshot.playerPanel,
             playerOpen = snapshot.playerOpen && (peerId != null || snapshot.currentTrack.id.isNotBlank()))
@@ -1676,15 +1702,36 @@ internal class HostContext(
             if (volumeTarget !in snapshot.wifiSync.connectedPhoneIds) return false
             if (!command.fraction.isFinite()) return true
             val volume = command.fraction.coerceIn(0f, 1f)
-            pendingRemoteVolume?.cancel(false)
-            pendingRemoteVolume = timer.schedule({
-                enqueue {
-                    val active = snapshot.remoteTargetPeerId ?: snapshot.projectedLyricsPeerId
-                    if (snapshot.running && active == volumeTarget) {
-                        wifiSync.sendRemote(volumeTarget, RemoteCommand.SetVolume(volume))
-                    }
+            val nowNanos = System.nanoTime()
+            val elapsedMs = if (lastRemoteVolumeTarget == volumeTarget && lastRemoteVolumeSentNanos > 0L) {
+                (nowNanos - lastRemoteVolumeSentNanos).coerceAtLeast(0L) / 1_000_000L
+            } else {
+                Long.MAX_VALUE
+            }
+            if (elapsedMs >= 60L) {
+                clearPendingRemoteVolume()
+                dispatchRemoteVolumeNow(volumeTarget, volume, nowNanos)
+            } else {
+                pendingRemoteVolumeTarget = volumeTarget
+                pendingRemoteVolumeValue = volume
+                if (pendingRemoteVolume == null || pendingRemoteVolume!!.isDone) {
+                    val waitMs = (60L - elapsedMs).coerceAtLeast(1L)
+                    pendingRemoteVolume = timer.schedule({
+                        enqueue {
+                            pendingRemoteVolume = null
+                            val target = pendingRemoteVolumeTarget
+                            val pending = pendingRemoteVolumeValue
+                            pendingRemoteVolumeTarget = null
+                            pendingRemoteVolumeValue = null
+                            val active = snapshot.remoteTargetPeerId ?: snapshot.projectedLyricsPeerId
+                            if (snapshot.running && target != null && pending != null && active == target &&
+                                target in snapshot.wifiSync.connectedPhoneIds) {
+                                dispatchRemoteVolumeNow(target, pending, System.nanoTime())
+                            }
+                        }
+                    }, waitMs, TimeUnit.MILLISECONDS)
                 }
-            }, 60, TimeUnit.MILLISECONDS)
+            }
             return true
         }
         val target = snapshot.remoteTargetPeerId ?: return false
@@ -1816,6 +1863,7 @@ internal class HostContext(
             step { providerLibrary.close() }
             step { musicCatalog.close() }
             step { accountRuntime.close() }
+            step { clearPendingRemoteVolume() }
             step { wifiSync.close() }
             step { wifiSyncIo.shutdown() }
             step { scrobbling?.close() }
