@@ -7,7 +7,10 @@ import com.musicglass.desktop.ActionContext
 import com.musicglass.desktop.DesktopCommand
 import com.musicglass.desktop.DesktopHostTestFixture
 import com.musicglass.desktop.EmptyDesktopTrack
+import com.musicglass.desktop.FullPlayerRedesignControlsColumn
+import com.musicglass.desktop.FullPlayerState
 import com.musicglass.desktop.HostSnapshot
+import com.musicglass.desktop.fullPlayerState
 import com.musicglass.desktop.LyricLine
 import com.musicglass.desktop.LyricsDocument
 import com.musicglass.desktop.PhoneLyricsStage
@@ -76,7 +79,7 @@ class DesktopSyncPlaybackTest {
         artworkUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
     )
 
-    private fun openLoopbackLink(port: Int): FrameLink {
+    private fun openLoopbackLink(port: Int, host: String = "127.0.0.1"): FrameLink {
         val client = HttpClient.newHttpClient()
         lateinit var link: QueuedFrameLink
         val wsRef = arrayOfNulls<WebSocket>(1)
@@ -97,7 +100,7 @@ class DesktopSyncPlaybackTest {
         val buffer = java.io.ByteArrayOutputStream()
         val ws = client.newWebSocketBuilder()
             .buildAsync(
-                URI("ws://127.0.0.1:$port$SYNC_PATH"),
+                URI("ws://$host:$port$SYNC_PATH"),
                 object : WebSocket.Listener {
                     override fun onBinary(webSocket: WebSocket, data: ByteBuffer, last: Boolean): CompletionStage<*> {
                         val chunk = ByteArray(data.remaining())
@@ -506,5 +509,188 @@ class DesktopSyncPlaybackTest {
             }
         }
         scheduler.shutdownNow()
+    }
+
+    @Test fun desktopPlayerVolumeDragSendsLiveAndFinalSetVolumeToTargetedPhone() {
+        hosts.create(folder.newFolder("remote-vol-host")).use { host ->
+            val initialDesktopVolume = host.snapshot.volume
+            host.dispatch(DesktopCommand.WifiSync(WifiSyncAction.ConfirmFirewallAndEnable))
+            host.dispatch(DesktopCommand.WifiSync(WifiSyncAction.OpenPairing))
+            awaitCondition(timeoutMs = 5_000L) {
+                host.snapshot.wifiSync.boundPort != null &&
+                    host.snapshot.wifiSync.boundAddresses.isNotEmpty() &&
+                    host.snapshot.wifiSync.pairingCode != null
+            }
+            val bindHost = host.snapshot.wifiSync.boundAddresses.first()
+            val port = assertNotNull(host.snapshot.wifiSync.boundPort)
+            val code = assertNotNull(host.snapshot.wifiSync.pairingCode)
+
+            val phoneId = SyncIdentity("phone-vol", "Pixel Vol")
+            val key = PhoneSync.pair(openLoopbackLink(port, bindHost), phoneId, code)
+            val receivedVolumes = LinkedBlockingQueue<Float>()
+            val link = openLoopbackLink(port, bindHost)
+            val (ch, _) = PhoneSync.connect(link, phoneId, key)
+            val phoneSession = SyncSession(
+                key.id,
+                ch,
+                link,
+                store = null,
+                handler = object : SyncPeerHandler {
+                    override fun onRemote(command: RemoteCommand) {
+                        if (command is RemoteCommand.SetVolume) receivedVolumes.put(command.volume)
+                    }
+                },
+            )
+            val reader = thread { phoneSession.run() }
+            try {
+                awaitCondition(timeoutMs = 5_000L) { phoneId.id in host.snapshot.wifiSync.connectedPhoneIds }
+                // Phone reports negative/unknown initial volume; targeting & remote volume must still work.
+                phoneSession.nowPlaying(
+                    NowPlaying(
+                        songId = "aaaaaaaaaaa",
+                        title = "Phone Track",
+                        artist = "Phone Artist",
+                        artworkUrl = "",
+                        positionMs = 15_000L,
+                        durationMs = 180_000L,
+                        playing = true,
+                        sentAt = System.currentTimeMillis(),
+                        volume = -1f,
+                    ),
+                )
+                awaitCondition(timeoutMs = 5_000L) { host.snapshot.wifiSync.nowPlayingFor(phoneId.id) != null }
+
+                host.dispatch(DesktopCommand.OpenRemotePlayer(phoneId.id))
+                awaitCondition(timeoutMs = 5_000L) { host.snapshot.remoteTargetPeerId == phoneId.id }
+                val playerState = fullPlayerState(host.snapshot, null)
+                assertEquals("Pixel Vol", playerState.remoteName)
+                assertEquals(-1f, playerState.volume)
+
+                // Simulate a rapid continuous drag: leading edge sends immediately, trailing edge delivers final value.
+                host.dispatch(DesktopCommand.SetVolume(0.25f))
+                val first = assertNotNull(receivedVolumes.poll(2, TimeUnit.SECONDS), "leading SetVolume must send immediately")
+                assertEquals(0.25f, first, 0.001f)
+
+                host.dispatch(DesktopCommand.SetVolume(0.45f))
+                host.dispatch(DesktopCommand.SetVolume(0.65f))
+                host.dispatch(DesktopCommand.SetVolume(0.85f))
+                val collected = mutableListOf<Float>()
+                awaitCondition(timeoutMs = 3_000L) {
+                    receivedVolumes.drainTo(collected)
+                    collected.any { kotlin.math.abs(it - 0.85f) < 0.001f }
+                }
+                assertEquals(0.85f, collected.last(), 0.001f)
+                assertEquals(initialDesktopVolume, host.snapshot.volume, 0.001f)
+            } finally {
+                phoneSession.close()
+                reader.join(3_000)
+            }
+        }
+    }
+
+    @Test fun fullPlayerShowsPhoneVolumeRowWhenPhoneVolumeIsUnreported() = withOffscreenUi { ui ->
+        val state = FullPlayerState(
+            track = song("aaaaaaaaaaa", "Remote Song"),
+            playing = true,
+            buffering = false,
+            volume = -1f,
+            shuffle = false,
+            repeatMode = RepeatMode.Off,
+            sing = false,
+            saved = false,
+            visualizerShown = false,
+            sleepText = null,
+            outputName = "Pixel Vol",
+            lyricLine = null,
+            remoteName = "Pixel Vol",
+        )
+        val pos = androidx.compose.runtime.mutableStateOf(12_000L)
+        val scene = ImageComposeScene(600, 900, Density(1f), ui) {
+            RiffTheme(true) {
+                FullPlayerRedesignControlsColumn(
+                    state = state,
+                    position = pos,
+                    dispatch = {},
+                    onSeek = {},
+                    onTogglePlay = {},
+                    onNext = {},
+                    onPrevious = {},
+                    onToggleShuffle = {},
+                    onToggleRepeat = {},
+                    onVolume = {},
+                    onLike = {},
+                    onLyrics = {},
+                    onQueue = {},
+                    onMore = {},
+                    onClose = {},
+                    settled = true,
+                    compact = false,
+                )
+            }
+        }
+        try {
+            repeat(3) { Snapshot.sendApplyNotifications(); scene.render(it * 16_000_000L).close() }
+            val text = scene.renderedText().joinToString("\n")
+            assertTrue(text.contains("Phone volume"), "Expected Phone volume row even when state.volume == -1f, got:\n$text")
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test fun projectLyricsToPhoneFlipsSwitchStateAndClearsOnStopOrDisconnect() {
+        hosts.create(folder.newFolder("project-lyrics-host")).use { host ->
+            host.dispatch(DesktopCommand.PlayCollection(listOf(song("aaaaaaaaaaa", "Desktop Song")), 0))
+            host.awaitActor().get(5, TimeUnit.SECONDS)
+            host.dispatch(DesktopCommand.WifiSync(WifiSyncAction.ConfirmFirewallAndEnable))
+            host.dispatch(DesktopCommand.WifiSync(WifiSyncAction.OpenPairing))
+            awaitCondition(timeoutMs = 5_000L) {
+                host.snapshot.wifiSync.boundPort != null &&
+                    host.snapshot.wifiSync.boundAddresses.isNotEmpty() &&
+                    host.snapshot.wifiSync.pairingCode != null
+            }
+            val bindHost = host.snapshot.wifiSync.boundAddresses.first()
+            val port = assertNotNull(host.snapshot.wifiSync.boundPort)
+            val code = assertNotNull(host.snapshot.wifiSync.pairingCode)
+
+            val phoneId = SyncIdentity("phone-lyr", "Pixel Lyrics")
+            val key = PhoneSync.pair(openLoopbackLink(port, bindHost), phoneId, code)
+            val receivedCommands = LinkedBlockingQueue<RemoteCommand>()
+            val link = openLoopbackLink(port, bindHost)
+            val (ch, _) = PhoneSync.connect(link, phoneId, key)
+            val phoneSession = SyncSession(
+                key.id,
+                ch,
+                link,
+                store = null,
+                handler = object : SyncPeerHandler {
+                    override fun onRemote(command: RemoteCommand) {
+                        receivedCommands.put(command)
+                    }
+                },
+            )
+            val reader = thread { phoneSession.run() }
+            try {
+                awaitCondition(timeoutMs = 5_000L) { phoneId.id in host.snapshot.wifiSync.connectedPhoneIds }
+                assertEquals(null, host.snapshot.projectingLyricsToPeerId)
+
+                host.dispatch(DesktopCommand.WifiSync(WifiSyncAction.ProjectLyricsToPhone(phoneId.id)))
+                val cmd = assertNotNull(receivedCommands.poll(3, TimeUnit.SECONDS))
+                assertEquals(RemoteCommand.ProjectLyrics, cmd)
+                awaitCondition(timeoutMs = 5_000L) { host.snapshot.projectingLyricsToPeerId == phoneId.id }
+
+                host.dispatch(DesktopCommand.WifiSync(WifiSyncAction.StopProjectingLyricsToPhone(phoneId.id)))
+                awaitCondition(timeoutMs = 5_000L) { host.snapshot.projectingLyricsToPeerId == null }
+
+                // Re-enable and confirm phone disconnect clears the switch state automatically.
+                host.dispatch(DesktopCommand.WifiSync(WifiSyncAction.ProjectLyricsToPhone(phoneId.id)))
+                awaitCondition(timeoutMs = 5_000L) { host.snapshot.projectingLyricsToPeerId == phoneId.id }
+                phoneSession.close()
+                reader.join(3_000)
+                awaitCondition(timeoutMs = 5_000L) { host.snapshot.projectingLyricsToPeerId == null }
+            } finally {
+                phoneSession.close()
+                reader.join(3_000)
+            }
+        }
     }
 }

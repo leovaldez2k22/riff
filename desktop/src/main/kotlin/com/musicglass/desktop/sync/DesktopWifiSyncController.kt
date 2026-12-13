@@ -129,6 +129,7 @@ internal sealed interface WifiSyncAction {
     data class CopySettingsToPhone(val phoneId: String, val choices: Set<String> = CopiedSettings.names) : WifiSyncAction
     data class HandOffToPhone(val phoneId: String) : WifiSyncAction
     data class ProjectLyricsToPhone(val phoneId: String) : WifiSyncAction
+    data class StopProjectingLyricsToPhone(val phoneId: String) : WifiSyncAction
     data class SendRemote(val phoneId: String, val command: RemoteCommand) : WifiSyncAction
     data class WatchPhoneQueue(val phoneId: String, val on: Boolean) : WifiSyncAction
     data class EditPhoneQueue(val phoneId: String, val edit: QueueEdit) : WifiSyncAction
@@ -207,6 +208,7 @@ internal class DesktopWifiSyncController(
             is WifiSyncAction.CopySettingsToPhone -> copySettingsToPhone(action.phoneId, action.choices)
             is WifiSyncAction.HandOffToPhone -> handOffToPhone(action.phoneId)
             is WifiSyncAction.ProjectLyricsToPhone -> sendRemote(action.phoneId, RemoteCommand.ProjectLyrics)
+            is WifiSyncAction.StopProjectingLyricsToPhone -> Unit
             is WifiSyncAction.SendRemote -> sendRemote(action.phoneId, action.command)
             is WifiSyncAction.WatchPhoneQueue -> watchPhoneQueue(action.phoneId, action.on)
             is WifiSyncAction.EditPhoneQueue -> editPhoneQueue(action.phoneId, action.edit)

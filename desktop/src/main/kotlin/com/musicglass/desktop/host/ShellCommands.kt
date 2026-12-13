@@ -46,7 +46,9 @@ internal class ShellCommands(private val host: HostContext) {
                                     val projected = projectLyricsToPhone(action.phoneId)
                                     enqueue {
                                         if (!snapshot.running) return@enqueue
+                                        val connected = action.phoneId in snapshot.wifiSync.connectedPhoneIds
                                         mutableState.value = snapshot.copy(
+                                            projectingLyricsToPeerId = if (projected && connected) action.phoneId else snapshot.projectingLyricsToPeerId.takeUnless { it == action.phoneId },
                                             notificationMessage = if (projected) {
                                                 "Projecting lyrics to $phoneName"
                                             } else {
@@ -55,6 +57,15 @@ internal class ShellCommands(private val host: HostContext) {
                                         )
                                     }
                                 }
+                            }
+                        }
+                        is com.musicglass.desktop.sync.WifiSyncAction.StopProjectingLyricsToPhone -> {
+                            val phoneName = snapshot.wifiSync.pairedPhones.firstOrNull { it.id == action.phoneId }?.name ?: "phone"
+                            if (snapshot.projectingLyricsToPeerId == action.phoneId) {
+                                mutableState.value = snapshot.copy(
+                                    projectingLyricsToPeerId = null,
+                                    notificationMessage = "Stopped projecting lyrics to $phoneName",
+                                )
                             }
                         }
                         com.musicglass.desktop.sync.WifiSyncAction.DismissFirewallPrompt,

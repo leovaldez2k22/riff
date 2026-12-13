@@ -96,6 +96,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -2120,6 +2121,7 @@ internal fun FullPlayerRemoteControlPill(
 private data class RedesignDeviceSheetSlice(
     val wifiSync: com.musicglass.desktop.sync.WifiSyncUiState,
     val remoteTargetPeerId: String?,
+    val projectingLyricsToPeerId: String?,
     val currentTrack: SongItem,
     val outputDevices: OutputDeviceState,
     val outputDeviceId: String?,
@@ -2144,7 +2146,7 @@ internal fun FullPlayerRedesignDeviceSheetOverlay(
     val accent = LocalAccent.current
     val density = LocalDensity.current
     val slice = collectHostSlice<RedesignDeviceSheetSlice?>(null) { s ->
-        RedesignDeviceSheetSlice(s.wifiSync, s.remoteTargetPeerId, s.currentTrack, s.outputDevices, s.outputDeviceId, s.outputRouteState?.endpointId)
+        RedesignDeviceSheetSlice(s.wifiSync, s.remoteTargetPeerId, s.projectingLyricsToPeerId, s.currentTrack, s.outputDevices, s.outputDeviceId, s.outputRouteState?.endpointId)
     }
 
     val connectedPhones = slice?.wifiSync?.pairedPhones.orEmpty()
@@ -2211,10 +2213,18 @@ internal fun FullPlayerRedesignDeviceSheetOverlay(
                 primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(it.id, RemoteCommand.RequestHandoff))) }
             },
             projectLyricsAsSwitch = false,
-            projectLyricsOn = false,
+            projectLyricsOn = slice?.projectingLyricsToPeerId != null && slice.projectingLyricsToPeerId == primaryPhone?.id,
             onProjectLyrics = {
                 onDismiss()
-                primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.ProjectLyricsToPhone(it.id))) }
+                primaryPhone?.let { phone ->
+                    val on = slice?.projectingLyricsToPeerId == phone.id
+                    dispatch(
+                        DesktopCommand.WifiSync(
+                            if (on) WifiSyncAction.StopProjectingLyricsToPhone(phone.id)
+                            else WifiSyncAction.ProjectLyricsToPhone(phone.id),
+                        ),
+                    )
+                }
             },
             fixtureOutputs = gallery?.deviceSheetOutputs,
             outputDevices = slice?.outputDevices,
@@ -2312,7 +2322,7 @@ internal fun RedesignDeviceSheetCard(
                     label = "Project lyrics",
                     detail = phoneName,
                     icon = RiffIcons.TwoToneLyrics,
-                    selected = false,
+                    selected = projectLyricsOn,
                     onClick = onProjectLyrics,
                 )
             }
@@ -2380,7 +2390,10 @@ private fun RedesignDeviceSwitchRow(
             .height(RiffRedesignPlayer.sheetRowHeight)
             .clip(shape)
             .riffClickable(focusShape = shape, role = Role.Switch, label = label, onClick = onClick)
-            .semantics { contentDescription = label }
+            .semantics {
+                contentDescription = label
+                stateDescription = if (checked) "On" else "Off"
+            }
             .padding(horizontal = RiffRedesignPlayer.sheetRowPadX),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.sheetRowGap),
@@ -2395,7 +2408,7 @@ private fun RedesignDeviceSwitchRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(RiffRedesignShell.fullFraction),
         )
-        RiffLiquidSwitch(checked = checked)
+        RiffLiquidSwitch(checked = checked, onCheckedChange = { if (it != checked) onClick() })
     }
 }
 

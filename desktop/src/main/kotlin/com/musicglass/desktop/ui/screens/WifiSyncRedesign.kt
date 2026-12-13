@@ -7,7 +7,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1590,9 +1592,17 @@ internal fun BarRedesignDeviceSheetOverlay(
                 primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(it.id, RemoteCommand.RequestHandoff))) }
             },
             projectLyricsAsSwitch = true,
-            projectLyricsOn = snapshot.projectedLyricsPeerId != null && snapshot.projectedLyricsPeerId == primaryPhone?.id,
+            projectLyricsOn = snapshot.projectingLyricsToPeerId != null && snapshot.projectingLyricsToPeerId == primaryPhone?.id,
             onProjectLyrics = {
-                primaryPhone?.let { dispatch(DesktopCommand.WifiSync(WifiSyncAction.ProjectLyricsToPhone(it.id))) }
+                primaryPhone?.let { phone ->
+                    val on = snapshot.projectingLyricsToPeerId == phone.id
+                    dispatch(
+                        DesktopCommand.WifiSync(
+                            if (on) WifiSyncAction.StopProjectingLyricsToPhone(phone.id)
+                            else WifiSyncAction.ProjectLyricsToPhone(phone.id),
+                        ),
+                    )
+                }
             },
             fixtureOutputs = gallery?.deviceSheetOutputs,
             outputDevices = snapshot.outputDevices,
@@ -1749,10 +1759,11 @@ internal fun RedesignRemotePlayerBar(
                     var holding by remember { mutableStateOf(false) }
                     val follow = rememberSliderFollow(effectiveVol, holding)
                     val shownVol = (follow.value ?: effectiveVol).coerceIn(0f, 1f)
+                    val latestOnVolumeChange by rememberUpdatedState(onVolumeChange)
                     fun setVol(next: Float) {
                         val v = next.coerceIn(0f, 1f)
                         follow.value = v
-                        onVolumeChange(v)
+                        latestOnVolumeChange(v)
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1773,21 +1784,22 @@ internal fun RedesignRemotePlayerBar(
                                     }
                                 }
                                 .pointerInput(Unit) {
-                                    detectTapGestures { offset ->
-                                        setVol(offset.x / size.width.coerceAtLeast(1))
-                                    }
-                                }
-                                .pointerInput(Unit) {
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { offset ->
-                                            holding = true
-                                            setVol(offset.x / size.width.coerceAtLeast(1))
-                                        },
-                                        onDragEnd = { holding = false },
-                                        onDragCancel = { holding = false },
-                                    ) { change, _ ->
-                                        change.consume()
-                                        setVol(change.position.x / size.width.coerceAtLeast(1))
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown()
+                                        down.consume()
+                                        fun at(x: Float) = x / size.width.coerceAtLeast(1)
+                                        holding = true
+                                        setVol(at(down.position.x))
+                                        try {
+                                            while (true) {
+                                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                                if (!change.pressed) break
+                                                change.consume()
+                                                setVol(at(change.position.x))
+                                            }
+                                        } finally {
+                                            holding = false
+                                        }
                                     }
                                 }
                                 .semantics { contentDescription = "Phone volume" },

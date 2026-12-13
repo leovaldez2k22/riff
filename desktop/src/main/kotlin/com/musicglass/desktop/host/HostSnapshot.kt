@@ -386,6 +386,7 @@ internal data class HostSnapshot(
     val wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState(),
     val remoteTargetPeerId: String? = null,
     val projectedLyricsPeerId: String? = null,
+    val projectingLyricsToPeerId: String? = null,
     val remoteSeek: RemotePhoneSeek? = null,
     /** The player's format line for one queue entry, as the phone's stats line ("Opus · 48.0 kHz · 160 kbps · Stereo"). */
     val audioFormat:AudioFormatLine?=null,

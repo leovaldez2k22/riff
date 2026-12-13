@@ -1028,7 +1028,7 @@ val buildWebView2Native=tasks.register<Exec>("buildWebView2Native") {
     inputs.files(rootProject.fileTree("native/riff-webview"),rootProject.file("scripts/desktop/build-webview2-native.py"),rootProject.file("scripts/desktop/prepare-webview2-sdk.py"))
     outputs.files(layout.buildDirectory.file("native/riff_webview.dll"),layout.buildDirectory.file("native/WebView2Loader.dll"))
 }
-tasks.matching{it.name=="run"||it.name=="createDistributable"}.configureEach{dependsOn(buildWebView2Native)}
+tasks.matching{it.name=="run"||it.name=="createDistributable"||it.name=="createReleaseDistributable"}.configureEach{dependsOn(buildWebView2Native)}
 tasks.processResources{from(rootProject.file("licenses/WEBVIEW2-BSD-3-CLAUSE.txt")){into("META-INF/licenses")}}
 
 // R2.27: owner approved bundling Android's exact Spleeter asset, 14 November 2026.
