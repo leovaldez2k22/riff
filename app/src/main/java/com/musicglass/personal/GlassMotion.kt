@@ -111,7 +111,11 @@ internal object GlassMotion {
     fun artworkPause(policy: MotionPolicy): FiniteAnimationSpec<Float> =
         if (policy.reduced) snap() else spring(
             dampingRatio = 1f,
-            stiffness = 60f / (policy.scale * policy.scale).coerceAtLeast(.01f))
+            stiffness = 115f / (policy.scale * policy.scale).coerceAtLeast(.01f),
+            visibilityThreshold = ARTWORK_PAUSE_THRESHOLD)
+
+    /** Sub-pixel settle threshold for [artworkPause] so the 5 % zoom never snaps across Compose's default 0.01f cutoff. */
+    const val ARTWORK_PAUSE_THRESHOLD = .0005f
     /** Settings tiles come in one after another, this far apart. */
     /** Something thrown along a row by a finger: it goes on and settles on a place. */
     fun <T> thrown(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else spring(dampingRatio = .87f, stiffness = 190f)
