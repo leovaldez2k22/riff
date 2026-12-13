@@ -50,7 +50,8 @@
 
 - **The queue** shows the next songs largest, each with the time it starts, and matches the main player's shuffle and repeat icons. Hold a song or its handle to move it, swipe to remove it, with Undo.
 - **Eight widgets** in the colour of the song: Small, Bar, Cover, Player, Up next, Ring, Speed dial and Encore. Widgets you placed earlier stay where they are and get the new look. Their buttons work while Riff is closed.
-- New two-tone icons in the player for headphones, earphones, laptops, TVs and other outputs, with their names.
+- New two-tone icons in the player for headphones, earphones, laptops, TVs and other outputs, with their names, plus matching two-tone bottom navigation icons (**Home**, **Podcasts**, **Radio**, **Library**, **Search**) in the floating bar and side rail.
+- In Now Playing, pausing smoothly zooms the full-bleed cover art, animated cover or song video optically out (`1.05×` → `1.00×`, borderless) and restores it when playback resumes.
 - The update notice is a small window on Home, with **Later** and **Skip this version**.
 
 ## Fixes
@@ -69,6 +70,7 @@
 - Phones older than Android 13 showed a speaker as the icon for themselves.
 - In the queue, a tap on the bottom bar no longer plays the song behind it, and the songs beside and below the bar can still be tapped. The full-screen player, output picker and pop-up menus have small fixes too.
 - Lighter on the phone: Riff gives back cached pages and pictures when Android runs short of memory, the new Home, queue, player background and animated covers start faster from first install, and the Search "see all" grid, the Living background and animated covers do less work per frame. Nothing looks or sounds different.
+- Missing YouTube Music artworks and generated mix covers (Replay Mix, Archive Mix, My Supermix, Discover Mix): artwork URL validation now accepts `gstatic.com` and `music.youtube.com`, normalizes protocol-relative `//...` thumbnail URLs to HTTPS, and collection headers fall back across `thumbnail`, `foregroundThumbnail` and `thumbnailRenderer`.
 
 ## Known limits
 
@@ -80,7 +82,20 @@
 
 ## Candidate
 
-**0.50.0-rc4** (final for 0.50.0: the owner put the 12 December pinch-zoom batch into rc4 that night and expects no more features), rebuilt on 13 December 2026 from commit `bae0fa82` (local branch `phone-0.50.0-rc4`, not pushed), in a clean worktree checkout (`sourceState = clean`, removed after verification; APK output in `artifacts/release/0.50.0-rc4/`; manifests and build log in `artifacts/quality/rc4-rebuild-20261213/`; lane results in `artifacts/quality/lanes/` and `artifacts/quality/evidence-bae0fa82/`). It is the morning rc4 (below) plus pinch to zoom in the full-screen video player with the full-screen lock and two 51 ms thuds, the smooth record background on artist pages (`TinyCover` softened), the Listen / Watch player's artist tap, and Home's stricter live shelf; each was approved on the owner's phone in a side-by-side debug build on 12 December.
+**0.50.0-rc4** (rebuilt 13 December 2026 from commit `1e3ba696`, branch `redesign_control_panel_icons` rebased onto `phone-0.50.0-rc4` `02157673`, not pushed; APK output in `artifacts/release/0.50.0-rc4/`). Adds the owner-approved Direction A two-tone bottom navigation icons (`NavIcons.kt`), borderless full-bleed optical pause zoom (`1.05×` playing → `1.00×` paused, critically damped spring with sub-pixel settle threshold) on song covers, animated covers and video, and YouTube Music `gstatic.com` / `music.youtube.com` / protocol-relative mix artwork + header `thumbnailRenderer` fallback; all three were verified on the owner's physical phone (`10BE1D18C0000E5`) in a side-by-side debug build before rebuilding rc4.
+
+- Static checks (`static_checks.py`): **0 findings** across 438 files.
+- PR lane on `1e3ba696` (`verify.py --lane pr`): Riff **PASS_LOCAL** on all 9 gates; on Riff+, all gates except one unrelated Robolectric timing flake (`ArtistPageTest#playStartsTheSongsShownAndThenPauses`) passed, and `ArtistPageTest` passed 9/9 on rerun.
+- Clean candidate build (`1e3ba696`, `build-release-candidate.ps1 -Offline`, `sourceState = clean`): Riff unit suite (`2,430` tests, 0 failures) & release lint **PASS**, Riff+ unit suite (`2,619` tests, 0 failures) & release lint **PASS**, release content check & license audit (`266` / `267` deps) **PASS**, `apksigner` pinned certificate (`e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) verified on both, `collect_results.py` **PASS_LOCAL** on both editions (`com.musicglass.personal`, `0.50.0` (39)).
+
+| File | Package, version | Size | SHA-256 |
+|---|---|---:|---|
+| `riff-0.50.0.apk` (Riff) | `com.musicglass.personal`, 0.50.0 (39) | 12.7 MiB (`13,321,666 B`) | `5d88898e54ac443e5c430407269772b77fd97869058881afaedd195591dff350` |
+| `riff-plus-0.50.0.apk` (Riff+) | `com.musicglass.personal`, 0.50.0 (39) | 130.7 MiB (`137,047,003 B`) | `1a88fee32ebb7acb5b1901d6140d59689922b6d1080f1abfb00e82bd9d2cf7d0` |
+
+### rc4, earlier 13 December build (superseded)
+
+Rebuilt earlier on 13 December 2026 from commit `bae0fa82` (local branch `phone-0.50.0-rc4`, not pushed), in a clean worktree checkout (`sourceState = clean`, removed after verification; manifests and build log in `artifacts/quality/rc4-rebuild-20261213/`; lane results in `artifacts/quality/lanes/` and `artifacts/quality/evidence-bae0fa82/`). It is the morning rc4 (below) plus pinch to zoom in the full-screen video player with the full-screen lock and two 51 ms thuds, the smooth record background on artist pages (`TinyCover` softened), the Listen / Watch player's artist tap, and Home's stricter live shelf; each was approved on the owner's phone in a side-by-side debug build on 12 December.
 
 - PR lane on `383151a8` (`pr-20261212T182024Z`): **FAIL** on release lint in both editions (`NonObservableLocale`: the zoom pill formatted with `Locale.getDefault()` in a composable), which also failed the build gate; every other gate passed. Fixed in `bae0fa82`.
 - PR lane on `bae0fa82` (`pr-20261212T185508Z`): **PASS_LOCAL** on all 9 gates (unsigned Riff `12.69 MiB`, Baseline Profile packaged).
