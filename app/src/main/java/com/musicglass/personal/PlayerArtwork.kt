@@ -1,11 +1,13 @@
 package com.musicglass.personal
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
-import coil3.request.ImageRequest
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -15,7 +17,81 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+
+/** Subtle zoom-out applied to the song cover art or video while playback is paused. */
+internal const val PAUSED_HERO_SCALE = .94f
+
+/** True when a loaded song is paused in the settled player, so its cover art or video gently zooms out. */
+internal fun heroArtworkPaused(
+    loaded: Boolean,
+    interactive: Boolean,
+    playing: Boolean,
+    wantsPlayback: Boolean,
+    queueOpen: Boolean,
+): Boolean = loaded && interactive && !playing && !wantsPlayback && !queueOpen
+
+/** Target scale for the hero cover art or video: [PAUSED_HERO_SCALE] while paused, 1f while playing or transitioning. */
+internal fun heroArtworkScale(paused: Boolean): Float = if (paused) PAUSED_HERO_SCALE else 1f
+
+/** Corner rounding fraction in 0..1 corresponding to [scale] between 1f (full bleed) and [PAUSED_HERO_SCALE]. */
+internal fun heroArtworkCornerFraction(scale: Float): Float =
+    ((1f - scale) / (1f - PAUSED_HERO_SCALE)).coerceIn(0f, 1f)
+
+/**
+ * Isolates the pause/play zoom-out animation around the player's hero cover art or video so transport state changes
+ * never recompose the rest of [NowPlayingPanel]. Native [SurfaceView] videos ([nativeSurface] = true) receive the
+ * animated scale and corner radius directly so SurfaceFlinger scales the video layer without reallocating buffers.
+ */
+@Composable
+internal fun HeroPauseZoom(
+    playback: PlaybackGateway,
+    loaded: Boolean,
+    interactive: Boolean,
+    queueOpen: Boolean,
+    nativeSurface: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable (videoScale: Float, videoCornerPx: Float) -> Unit,
+) {
+    val interactiveNow by rememberUpdatedState(interactive)
+    val queueOpenNow by rememberUpdatedState(queueOpen)
+    val paused by remember(playback, loaded) {
+        derivedStateOf {
+            val s = playback.state
+            heroArtworkPaused(loaded, interactiveNow, s.playing, s.wantsPlayback, queueOpenNow)
+        }
+    }
+    val motion = LocalMotionPolicy.current
+    val scaleState = animateFloatAsState(
+        targetValue = heroArtworkScale(paused),
+        animationSpec = GlassMotion.artworkPause(motion),
+        label = "hero pause scale",
+    )
+    val maxCornerPx = with(LocalDensity.current) { RiffPlayer.pauseArtworkCorner.toPx() }
+    if (nativeSurface) {
+        val scale = scaleState.value
+        Box(modifier.testTag("player_hero_media")) {
+            content(scale, maxCornerPx * heroArtworkCornerFraction(scale))
+        }
+    } else {
+        Box(modifier.testTag("player_hero_media").graphicsLayer {
+            val scale = scaleState.value
+            scaleX = scale
+            scaleY = scale
+            val corner = maxCornerPx * heroArtworkCornerFraction(scale)
+            if (corner > .5f) {
+                shape = RoundedCornerShape(corner)
+                clip = true
+            }
+        }) {
+            content(1f, 0f)
+        }
+    }
+}
 
 /**
  * Whether the cover dissolves to its right edge instead of its bottom: the player turned sideways, where the cover fills

@@ -223,6 +223,8 @@ internal object RiffPlayer {
     val activeDot = 4.dp
     val volumeIcon = 20.dp
     val volumeInset = 8.dp
+    /** Soft corner rounding on the song cover/video as it zooms slightly out while paused. */
+    val pauseArtworkCorner = 18.dp
 }
 
 /** Feature 16: the stats for nerds panel. */

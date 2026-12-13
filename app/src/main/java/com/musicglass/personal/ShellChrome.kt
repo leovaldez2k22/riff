@@ -20,12 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Podcasts
-import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -320,13 +314,7 @@ internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
 
 /** A tab's icon and label; [tint] colours both (the pill's copy, or the selected tab), null the plain colours. */
 @Composable internal fun NavFace(name: String, tint: Color?, showLabel: Boolean) {
-    val icon = when (name) {
-        "Home" -> Icons.Rounded.Home
-        "Podcasts" -> Icons.Rounded.Podcasts
-        "Radio" -> Icons.Rounded.Radio
-        "Library" -> Icons.Rounded.LibraryMusic
-        else -> Icons.Rounded.Search
-    }
+    val icon = NavIcons.forTab(name)
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Icon(icon, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
         if (showLabel) Text(keyLabel(name), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, maxLines = 1)
