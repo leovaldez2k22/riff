@@ -26,29 +26,26 @@ import org.robolectric.annotation.Config
 class HeroPauseZoomTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun pauseRuleOnlyZoomsOutWhenLoadedSettledAndPaused() {
-        assertTrue(heroArtworkPaused(loaded = true, interactive = true, playing = false, wantsPlayback = false, queueOpen = false))
-        assertFalse(heroArtworkPaused(loaded = true, interactive = true, playing = true, wantsPlayback = true, queueOpen = false))
-        assertFalse("buffering while play was requested stays full size",
-            heroArtworkPaused(loaded = true, interactive = true, playing = false, wantsPlayback = true, queueOpen = false))
-        assertFalse("playing flag alone stays full size",
-            heroArtworkPaused(loaded = true, interactive = true, playing = true, wantsPlayback = false, queueOpen = false))
-        assertFalse("morphing player stays full size",
-            heroArtworkPaused(loaded = true, interactive = false, playing = false, wantsPlayback = false, queueOpen = false))
-        assertFalse("open queue stays full size",
-            heroArtworkPaused(loaded = true, interactive = true, playing = false, wantsPlayback = false, queueOpen = true))
-        assertFalse("unloaded player stays full size",
-            heroArtworkPaused(loaded = false, interactive = true, playing = false, wantsPlayback = false, queueOpen = false))
+    @Test fun zoomRuleHoldsFullBleedZoomWhilePlayingAndZoomsOutOnPause() {
+        assertTrue(heroArtworkZoomed(loaded = true, interactive = true, playing = true, wantsPlayback = true, queueOpen = false))
+        assertTrue("buffering while play was requested stays zoomed",
+            heroArtworkZoomed(loaded = true, interactive = true, playing = false, wantsPlayback = true, queueOpen = false))
+        assertTrue("playing flag alone stays zoomed",
+            heroArtworkZoomed(loaded = true, interactive = true, playing = true, wantsPlayback = false, queueOpen = false))
+        assertFalse("paused song zooms out to 1f",
+            heroArtworkZoomed(loaded = true, interactive = true, playing = false, wantsPlayback = false, queueOpen = false))
+        assertFalse("morphing player rests at 1f",
+            heroArtworkZoomed(loaded = true, interactive = false, playing = true, wantsPlayback = true, queueOpen = false))
+        assertFalse("open queue rests at 1f",
+            heroArtworkZoomed(loaded = true, interactive = true, playing = true, wantsPlayback = true, queueOpen = true))
+        assertFalse("unloaded player rests at 1f",
+            heroArtworkZoomed(loaded = false, interactive = true, playing = true, wantsPlayback = true, queueOpen = false))
     }
 
-    @Test fun scaleAndCornerFractionTrackPauseAndRestore() {
-        assertEquals(1f, heroArtworkScale(paused = false), 0f)
-        assertEquals(PAUSED_HERO_SCALE, heroArtworkScale(paused = true), 0f)
-        assertEquals(0f, heroArtworkCornerFraction(1f), .001f)
-        assertEquals(1f, heroArtworkCornerFraction(PAUSED_HERO_SCALE), .001f)
-        assertEquals(.5f, heroArtworkCornerFraction((1f + PAUSED_HERO_SCALE) / 2f), .001f)
-        assertEquals(0f, heroArtworkCornerFraction(1.05f), .001f)
-        assertEquals(1f, heroArtworkCornerFraction(.8f), .001f)
+    @Test fun scaleNeverShrinksBelowFullBleed() {
+        assertEquals(PLAYING_HERO_SCALE, heroArtworkScale(zoomed = true), 0f)
+        assertEquals(1f, heroArtworkScale(zoomed = false), 0f)
+        assertTrue("playing scale zooms slightly in above 1f", PLAYING_HERO_SCALE > 1f)
     }
 
     @Test fun motionSpecRespectsReducedMotion() {
@@ -56,10 +53,9 @@ class HeroPauseZoomTest {
         assertTrue(GlassMotion.artworkPause(MotionPolicy(reduced = true, scale = 1f)) is SnapSpec)
     }
 
-    @Test fun heroPauseZoomShrinksOnPauseAndRestoresOnPlayForVideoAndArtwork() {
+    @Test fun heroPauseZoomZoomsOutOnPauseAndRestoresOnPlayWithoutBorders() {
         val gateway = FakePausePlayback(PlaybackUiState(mediaId = "yt:abc123", playing = true, wantsPlayback = true))
         var latestScale = -1f
-        var latestCorner = -1f
         compose.setContent {
             CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(reduced = true, scale = 1f)) {
                 HeroPauseZoom(
@@ -69,27 +65,23 @@ class HeroPauseZoomTest {
                     queueOpen = false,
                     nativeSurface = true,
                     modifier = Modifier.size(200.dp),
-                ) { scale, cornerPx ->
+                ) { scale ->
                     latestScale = scale
-                    latestCorner = cornerPx
                     Box(Modifier.size(200.dp))
                 }
             }
         }
         compose.waitForIdle()
         compose.onNodeWithTag("player_hero_media").assertExists()
-        assertEquals(1f, latestScale, .001f)
-        assertEquals(0f, latestCorner, .001f)
+        assertEquals(PLAYING_HERO_SCALE, latestScale, .001f)
 
         gateway.state = gateway.state.copy(playing = false, wantsPlayback = false)
         compose.waitForIdle()
-        assertEquals(PAUSED_HERO_SCALE, latestScale, .001f)
-        assertTrue("paused video receives soft corner radius", latestCorner > 1f)
+        assertEquals(1f, latestScale, .001f)
 
         gateway.state = gateway.state.copy(playing = true, wantsPlayback = true)
         compose.waitForIdle()
-        assertEquals(1f, latestScale, .001f)
-        assertEquals(0f, latestCorner, .001f)
+        assertEquals(PLAYING_HERO_SCALE, latestScale, .001f)
     }
 
     private class FakePausePlayback(initial: PlaybackUiState) : PlaybackGateway {
