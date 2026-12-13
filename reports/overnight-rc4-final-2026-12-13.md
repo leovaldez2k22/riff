@@ -37,7 +37,7 @@ The morning build's crossfade emulator flake did not recur. Not run: the 0.45.0 
 | `riff-0.50.0.apk` | 12.7 MiB (13,321,670 B), under the 30 MiB ceiling | `5b01c353a6a1fa290e991699c0c52803bcb2e09fc4e7a1b01b8e125f629f0669` |
 | `riff-plus-0.50.0.apk` | 130.7 MiB (137,047,003 B) | `df59e72f874164bf7de91d3a1db3941b896f93384b2a6479e85e2e1df9bdd466` |
 
-The morning rc4 files moved to `artifacts/release/0.50.0-rc4-morning/`. The release notes' Candidate section, the CHANGELOG and CLAUDE.md record the rebuild.
+Cleared on 13 December at the owner's word ("remove all redundancies"): the rc2, rc3 and morning rc4 APK folders and the lanes' clean-build scratch (about 3.3 GB) went to the Recycle Bin, keeping each lane's result files in `artifacts/quality/evidence-<commit>/`; the branches `phone-0.50.0-rc2`, `phone-0.50.0-rc3`, `phone-0.50.0-rc4-morning` and `nova/fs-video-pinch-zoom` were deleted (all fully in `phone-0.50.0-rc4`). The release notes' Candidate section, the CHANGELOG and CLAUDE.md record the rebuild.
 
 ## For the owner
 
