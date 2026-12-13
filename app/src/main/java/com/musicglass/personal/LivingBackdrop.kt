@@ -35,13 +35,14 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal const val LIVING_BACKDROP_FRAME_MS = 33L
+internal const val LIVING_BACKDROP_FRAME_MS = 49L
 /**
  * After each step the clock sleeps this long before it asks for a frame again. Waiting frame by frame woke the main
- * thread on every vsync (120 times a second on a 120 Hz panel) to draw 30; sleeping first, the next frame that comes
- * is the one to draw on at 60 and 90 Hz, and the one before it at 120 Hz.
+ * thread on every vsync (120 times a second on a 120 Hz panel) to draw 20; sleeping first, the next frame that comes
+ * is the one to draw on at 60, 90, and 120 Hz. Slow 6–13 s orbits stay fluid at 20 fps while preventing 67 fps double-
+ * rendering beats against 30 fps animated covers.
  */
-internal const val LIVING_BACKDROP_SLEEP_MS = LIVING_BACKDROP_FRAME_MS - 9
+internal const val LIVING_BACKDROP_SLEEP_MS = LIVING_BACKDROP_FRAME_MS - 4
 internal const val LIVING_BACKDROP_ALPHA = .92f
 /** How long the wash takes to travel from the last cover's palette to the new one (the artwork palette's fade). */
 internal val LIVING_ANCHOR_FADE_MS = GlassMotion.artworkMs.toLong()
@@ -380,7 +381,7 @@ internal fun rememberLivingBackdropState(
  * once per frame: the palette in [LivingBackdropState] is the one animated transition shared by both covers, so the
  * outgoing and incoming backdrops can never paint two differently-timed washes over each other.
  */
-internal fun DrawScope.drawLivingBackdrop(state: LivingBackdropState, alpha: Float) {
+internal fun DrawScope.drawLivingBackdrop(state: LivingBackdropState, alpha: Float, startY: Float = 0f) {
     if (!state.hasAnchors() || alpha <= 0.001f) return
     val vis = state.visibility() * alpha * LIVING_BACKDROP_ALPHA
     if (vis <= 0.001f) return
@@ -390,9 +391,9 @@ internal fun DrawScope.drawLivingBackdrop(state: LivingBackdropState, alpha: Flo
     val canvas = drawContext.canvas.nativeCanvas
     if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated) {
         val renderer = (state.shaderRenderer as? LivingMeshShader) ?: LivingMeshShader().also { state.shaderRenderer = it }
-        renderer.draw(canvas, size.width, size.height, phase, pulse, anchors, vis)
+        renderer.draw(canvas, size.width, size.height, phase, pulse, anchors, vis, startY)
     } else {
-        state.lissajous.draw(canvas, size.width, size.height, phase, pulse, anchors, vis)
+        state.lissajous.draw(canvas, size.width, size.height, phase, pulse, anchors, vis, startY)
     }
 }
 
@@ -419,8 +420,10 @@ internal class LissajousBackdropPainter {
         }
     }
 
-    fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, phaseSec: Float, pulse: Float, anchors: IntArray, alpha: Float) {
+    fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, phaseSec: Float, pulse: Float, anchors: IntArray, alpha: Float, startY: Float = 0f) {
         if (width <= 0f || height <= 0f) return
+        val top = startY.coerceIn(0f, height)
+        if (top >= height) return
         ensureShaders(anchors)
         val paintAlpha = (alpha * 255f).toInt().coerceIn(0, 255)
         // Steady radius with wider, faster orbits: noticeable colour shifting with zero throbbing.
@@ -439,7 +442,7 @@ internal class LissajousBackdropPainter {
             grad.setLocalMatrix(m)
             paints[i].shader = grad
             paints[i].alpha = paintAlpha
-            canvas.drawRect(0f, 0f, width, height, paints[i])
+            canvas.drawRect(0f, top, width, height, paints[i])
         }
     }
 
@@ -458,8 +461,10 @@ internal class LivingMeshShader {
     private val shader = RuntimeShader(LIVING_MESH_AGSL)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
 
-    fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, phaseSec: Float, pulse: Float, anchors: IntArray, alpha: Float) {
+    fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, phaseSec: Float, pulse: Float, anchors: IntArray, alpha: Float, startY: Float = 0f) {
         if (width <= 0f || height <= 0f) return
+        val top = startY.coerceIn(0f, height)
+        if (top >= height) return
         shader.setFloatUniform("uSize", width, height)
         shader.setFloatUniform("uPhase", phaseSec)
         setColorUniform("uColor0", anchors[0])
@@ -469,7 +474,7 @@ internal class LivingMeshShader {
         // Re-bind shader after uniform updates so HWUI/Skia always snapshots the fresh phase uniform.
         paint.shader = shader
         paint.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
-        canvas.drawRect(0f, 0f, width, height, paint)
+        canvas.drawRect(0f, top, width, height, paint)
     }
 
     private fun setColorUniform(name: String, argb: Int) {

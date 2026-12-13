@@ -13,15 +13,24 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
 import okio.Path.Companion.toOkioPath
 
 /** Coil 3.3.0's own folder name under the app's cache folder, kept so the artwork already cached stays valid. */
 internal const val ARTWORK_DISK_DIR = "coil3_disk_cache"
 /**
- * Cache reduction, stage 5 (owner, 13 Nov: 100 MB). Coil's default was 2 % of the disk, at most 250 MB; the memory
- * cache is unchanged.
+ * Cache reduction, stage 5 (owner, 13 Nov: 100 MB). Coil's default was 2 % of the disk, at most 250 MB.
  */
 internal const val ARTWORK_DISK_BYTES = 100L * 1024 * 1024
+/** Bounded decoded-artwork RAM cache (~12 % of app heap ≈ 24–32 MB instead of Coil's 20–25 % default). */
+internal const val ARTWORK_MEMORY_PERCENT = 0.12
+@Volatile private var artworkMemoryCache: MemoryCache? = null
+
+/** Trims decoded artwork RAM under memory pressure without initializing Coil if it has not been built yet. */
+internal fun trimArtworkMemoryCache() {
+    val cache = artworkMemoryCache ?: return
+    cache.trimToSize((cache.maxSize / 4L).coerceAtLeast(0L))
+}
 
 /** Settings → Storage: empties the artwork disk and memory caches. Call on I/O. */
 internal fun clearArtwork(context: Context) {
@@ -62,6 +71,12 @@ internal fun artworkCallFactory(): okhttp3.Call.Factory = artworkHttpClient
 internal fun configureArtworkLoader(context: Context) {
     SingletonImageLoader.setSafe {
         ImageLoader.Builder(context.applicationContext)
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context.applicationContext, ARTWORK_MEMORY_PERCENT)
+                    .build()
+                    .also { artworkMemoryCache = it }
+            }
             .diskCache { artworkDiskCache(context) }
             .components {
                 add(object : Mapper<String, String> {

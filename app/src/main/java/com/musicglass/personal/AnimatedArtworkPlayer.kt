@@ -60,23 +60,13 @@ private val HERO_FADE_STOPS = floatArrayOf(0f, 0.40f, 0.60f, 0.76f, 0.92f, 1f)
 
 /** Pure playback gate for silent looping animated cover art. */
 internal fun animatedCoverShouldPlay(
-    enabled: Boolean,
-    resumed: Boolean,
-    playing: Boolean,
-    interactive: Boolean,
-    dragging: Boolean,
-    queueOpen: Boolean,
-    powerSave: Boolean,
-    reducedMotion: Boolean,
+    enabled: Boolean, resumed: Boolean, playing: Boolean, interactive: Boolean,
+    dragging: Boolean, queueOpen: Boolean, powerSave: Boolean, reducedMotion: Boolean,
 ): Boolean = enabled && resumed && playing && interactive && !dragging && !queueOpen && !powerSave && !reducedMotion
 
 /** Computes a center-crop [Matrix] for [TextureView] matching `ContentScale.Crop` without stretching. */
 internal fun computeCoverCropMatrix(
-    videoWidth: Int,
-    videoHeight: Int,
-    viewWidth: Int,
-    viewHeight: Int,
-    out: Matrix = Matrix(),
+    videoWidth: Int, videoHeight: Int, viewWidth: Int, viewHeight: Int, out: Matrix = Matrix(),
 ): Matrix {
     out.reset()
     if (videoWidth <= 0 || videoHeight <= 0 || viewWidth <= 0 || viewHeight <= 0) return out
@@ -99,14 +89,7 @@ internal fun computeCoverCropMatrix(
 internal fun heroDissolveColors(blend: Float): IntArray {
     val fade = blend.coerceIn(0f, 1f)
     fun whiteAlpha(a: Float): Int = AndroidColor.argb((a.coerceIn(0f, 1f) * 255f).roundToInt(), 255, 255, 255)
-    return intArrayOf(
-        whiteAlpha(1f),
-        whiteAlpha(1f),
-        whiteAlpha(1f - 0.15f * fade),
-        whiteAlpha(1f - 0.60f * fade),
-        whiteAlpha(1f - 0.96f * fade),
-        whiteAlpha(1f - fade),
-    )
+    return intArrayOf(whiteAlpha(1f), whiteAlpha(1f), whiteAlpha(1f - 0.15f * fade), whiteAlpha(1f - 0.60f * fade), whiteAlpha(1f - 0.96f * fade), whiteAlpha(1f - fade))
 }
 
 private suspend fun <T> sampleAnimatedFrame(
@@ -399,6 +382,8 @@ private fun AnimatedCoverSurface(
     val latestFirstFrameSeen by rememberUpdatedState(firstFrameSeen)
     val latestVideoWidth by rememberUpdatedState(videoWidth)
     val latestVideoHeight by rememberUpdatedState(videoHeight)
+    var frameLatched by remember(cover) { mutableStateOf(false) }
+    val latestFrameLatched by rememberUpdatedState(frameLatched)
 
     val holder = remember(context, factory) { AnimatedCoverPlayerHolder(newAnimatedCoverPlayer(context, factory)) }
     val shouldPlay = animatedCoverShouldPlay(
@@ -421,12 +406,14 @@ private fun AnimatedCoverSurface(
 
             override fun onRenderedFirstFrame() {
                 firstFrameSeen = true
+                frameLatched = true
                 latestFrameReady(true)
                 latestFirstRendered()
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 firstFrameSeen = false
+                frameLatched = false
                 latestFrameReady(false)
                 val fallback = cover.fallbackUrl
                 if (activeUrl == cover.tallUrl && cover.primaryUrl != activeUrl) {
@@ -446,12 +433,14 @@ private fun AnimatedCoverSurface(
     LaunchedEffect(holder, cover.videoId, activeUrl, cover.mimeType) {
         if (loadedUrl == activeUrl && holder.player.playbackState == Player.STATE_READY && holder.player.videoSize.width > 0) {
             firstFrameSeen = true
+            frameLatched = true
             latestFrameReady(true)
             latestFirstRendered()
             return@LaunchedEffect
         }
         loadedUrl = activeUrl
         firstFrameSeen = false
+        frameLatched = false
         latestFrameReady(false)
         val item = MediaItem.Builder().setUri(activeUrl).setMimeType(cover.mimeType).build()
         holder.player.setMediaItem(item)
@@ -472,6 +461,7 @@ private fun AnimatedCoverSurface(
                 latestFrameViewReady(this)
                 textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                        frameLatched = false
                         latestFrameReady(false)
                         holder.attachSurface(surface)
                         applyCrop(latestVideoWidth, latestVideoHeight)
@@ -485,13 +475,15 @@ private fun AnimatedCoverSurface(
                     }
 
                     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                        frameLatched = false
                         latestFrameReady(false)
                         holder.detachSurfaceKeepingOrphan(surface)
                         return false
                     }
 
                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
-                        if (latestFirstFrameSeen && surface.timestamp != 0L) {
+                        if (!latestFrameLatched && latestFirstFrameSeen && surface.timestamp != 0L) {
+                            frameLatched = true
                             latestFrameReady(true)
                         }
                     }

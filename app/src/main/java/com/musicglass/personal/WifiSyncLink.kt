@@ -125,13 +125,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
         onPlayback(playback.state, force = true)
     }
 
-    fun watchLocalVolume(): () -> Unit {
-        val observer = object : ContentObserver(main) {
-            override fun onChange(selfChange: Boolean) { onPlayback(playback.state) }
-        }
-        context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, observer)
-        return { context.contentResolver.unregisterContentObserver(observer) }
-    }
+    fun watchLocalVolume(): () -> Unit = SystemVolumeObserver.watch(context) { onPlayback(playback.state) }
     @Volatile private var session: SyncSession? = null
     @Volatile private var watchingQueue = false
     /** Phase 7: reverse touch remote (laptop watches and edits the phone's queue); on (owner, 26 November 2026). */

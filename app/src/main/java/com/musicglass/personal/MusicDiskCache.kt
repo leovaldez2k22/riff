@@ -12,8 +12,13 @@ internal object MusicDiskCache {
     val isOpen get()=instance!=null
     /** The open cache's evictor, which stage 3 feeds play counts. */
     @Volatile var evictor:FreeSpaceCacheEvictor?=null; private set
+    @Volatile private var dbProvider: StandaloneDatabaseProvider? = null
+    /** Shared Media3 SQLite provider so audio and animated-artwork caches use one connection pool instead of two. */
+    fun databaseProvider(context: Context): StandaloneDatabaseProvider = dbProvider ?: synchronized(this) {
+        dbProvider ?: StandaloneDatabaseProvider(context.applicationContext).also { dbProvider = it }
+    }
     fun get(context:Context):SimpleCache=instance ?: synchronized(this) {instance ?: File(context.cacheDir,"audio-cache-v1").let {dir->
-        val chosen=FreeSpaceCacheEvictor(dir);evictor=chosen;SimpleCache(dir,chosen,StandaloneDatabaseProvider(context.applicationContext))}.also {instance=it}}
+        val chosen=FreeSpaceCacheEvictor(dir);evictor=chosen;SimpleCache(dir,chosen,databaseProvider(context))}.also {instance=it}}
     fun cachedBytes(context: Context): Long = get(context).cacheSpace
 
     fun audioFactory(context:Context,upstream:androidx.media3.datasource.DataSource.Factory):androidx.media3.datasource.cache.CacheDataSource.Factory {
