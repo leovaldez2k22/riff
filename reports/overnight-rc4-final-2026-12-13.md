@@ -39,8 +39,10 @@ The morning build's crossfade emulator flake did not recur. Not run: the 0.45.0 
 
 Cleared on 13 December at the owner's word ("remove all redundancies"): the rc2, rc3 and morning rc4 APK folders and the lanes' clean-build scratch (about 3.3 GB) went to the Recycle Bin, keeping each lane's result files in `artifacts/quality/evidence-<commit>/`; the branches `phone-0.50.0-rc2`, `phone-0.50.0-rc3`, `phone-0.50.0-rc4-morning` and `nova/fs-video-pinch-zoom` were deleted (all fully in `phone-0.50.0-rc4`). The release notes' Candidate section, the CHANGELOG and CLAUDE.md record the rebuild.
 
+## Phone (13 December, 08:06, owner's word)
+
+The new rc4 Riff+ was installed in place over the morning rc4 on the owner's phone (data kept; first install 31 October unchanged); the installed `base.apk` hashes to `df59e72f…d466`, the rc4 Riff+ file. The side-by-side debug app (`com.musicglass.personal.debug`) was uninstalled. Riff was not opened.
+
 ## For the owner
 
-1. The phone's real Riff+ is still the **morning** rc4. Installing the new rc4 Riff+ over it (in place, data kept) waits for your word.
-2. Publishing 0.50.0, the tag and pushing `phone-0.50.0-rc4` are yours.
-3. The side-by-side debug app (`com.musicglass.personal.debug`) is still on the phone; it can be uninstalled when you no longer need it.
+Publishing 0.50.0, the tag and pushing `phone-0.50.0-rc4` are yours.
