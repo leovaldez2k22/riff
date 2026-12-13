@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.sun.jna.Library
@@ -62,6 +63,36 @@ class WaveDWindowsVideoDecoderTest {
         assertNull(bgraToImageBitmap(ByteArray(16), 1, 16_385))
         assertEquals(2, assertNotNull(bgraToImageBitmap(ByteArray(16), 2, 2)).width)
         assertNotNull(bgraToImageBitmap(ByteArray(20), 2, 2), "bytes past the last row are padding, not an error")
+    }
+
+    @Test fun videoFrameSlotClosesRetiredSkiaBitmapsAndKeepsActiveFrameOpen() {
+        val slot = VideoFrameSlot(retainCount = 2)
+        val bitmaps = List(6) { assertNotNull(bgraToImageBitmap(ByteArray(16), 2, 2)) }
+        for (frame in bitmaps) slot.update(frame)
+
+        // Frame 5 is active; frames 3 and 4 are still in the 2-frame safety ring; frames 0, 1, 2 were closed.
+        assertSame(bitmaps[5], slot.frame.value)
+        assertFalse(bitmaps[5].asSkiaBitmap().isClosed, "active frame must stay open for draw")
+        assertFalse(bitmaps[4].asSkiaBitmap().isClosed, "recently retired frame stays open inside safety ring")
+        assertFalse(bitmaps[3].asSkiaBitmap().isClosed, "recently retired frame stays open inside safety ring")
+        assertTrue(bitmaps[0].asSkiaBitmap().isClosed, "retired frame past ring limit must be explicitly closed")
+        assertTrue(bitmaps[1].asSkiaBitmap().isClosed, "retired frame past ring limit must be explicitly closed")
+        assertTrue(bitmaps[2].asSkiaBitmap().isClosed, "retired frame past ring limit must be explicitly closed")
+        assertEquals(2, slot.retiredCount())
+
+        // Draining retired frees the ring while leaving the paused/frozen active frame untouched.
+        slot.drainRetired()
+        assertEquals(0, slot.retiredCount())
+        assertTrue(bitmaps[3].asSkiaBitmap().isClosed)
+        assertTrue(bitmaps[4].asSkiaBitmap().isClosed)
+        assertFalse(bitmaps[5].asSkiaBitmap().isClosed, "drainRetired must never close the active frame")
+
+        // Clearing retires the active frame; a subsequent drain closes it cleanly.
+        slot.clear()
+        assertNull(slot.frame.value)
+        assertFalse(bitmaps[5].asSkiaBitmap().isClosed, "clear defers closing until Compose finishes drawing")
+        slot.drainRetired()
+        assertTrue(bitmaps[5].asSkiaBitmap().isClosed)
     }
 
     @Test fun sourcesAreLimitedToHttpsAndReadableFiles() {
@@ -166,6 +197,86 @@ class WaveDWindowsVideoDecoderTest {
         awaitUntil("frames after the rewind") { stream.framesRead.get() > 3 }
         assertFalse(ended.get(), "a looping cover never reports its end")
         session.close()
+    }
+
+    @Test fun fragmentedShortCoverWithZeroHeaderDurationAndPtsOffsetRewindsInsteadOfEnding() {
+        val file = folder.newFile("apple-fmp4.mp4").apply { writeBytes(ByteArray(16)) }
+        // Apple Music HLS animated covers are fragmented MP4s with mvhd.duration == 0 and a non-zero tfdt PTS offset
+        // (e.g. 10_000 ms..24_960 ms for a 15 s loop). The loop gate must measure the observed PTS span, not max PTS.
+        val stream = FakeStream(
+            framesPerPass = 4,
+            durationMs = 0L,
+            basePtsMs = 10_000L,
+            ptsStepMs = 40L,
+        )
+        val ended = AtomicBoolean()
+        val session = assertNotNull(
+            WindowsVideoDecoder(FakeBridge { stream }, loopLimitMs = 5_000L).open(
+                file.absolutePath,
+                maxFps = 120,
+                onFrame = {},
+                onEnded = { ended.set(true) },
+            )
+        )
+        awaitUntil("the fragmented short clip to rewind") { stream.seeks.isNotEmpty() }
+        assertTrue(stream.seeks.all { it == 0L }, "every rewind returns to the start")
+        awaitUntil("frames after the rewind") { stream.framesRead.get() > 6 }
+        assertFalse(ended.get(), "a looping fragmented cover never reports its end")
+        session.close()
+        assertEquals(1, stream.closes.get())
+    }
+
+    @Test fun unseekableFragmentedShortCoverReopensInsteadOfEnding() {
+        val file = folder.newFile("unindexed-fmp4.mp4").apply { writeBytes(ByteArray(16)) }
+        val streams = CopyOnWriteArrayList<FakeStream>()
+        val bridge = FakeBridge {
+            FakeStream(
+                framesPerPass = 3,
+                durationMs = 0L,
+                basePtsMs = 10_000L,
+                ptsStepMs = 40L,
+                seekable = false,
+            ).also { streams.add(it) }
+        }
+        val frames = AtomicInteger()
+        val ended = AtomicBoolean()
+        val session = assertNotNull(
+            WindowsVideoDecoder(bridge, loopLimitMs = 5_000L).open(
+                file.absolutePath,
+                maxFps = 120,
+                onFrame = { frames.incrementAndGet() },
+                onEnded = { ended.set(true) },
+            )
+        )
+        awaitUntil("reopen after failed seek(0)") { streams.size >= 2 && frames.get() >= 5 }
+        assertFalse(ended.get(), "reopening an unseekable short cover never reports end of stream")
+        assertEquals(1, streams.first().closes.get(), "the exhausted handle is closed when replaced")
+        session.close()
+        assertTrue(streams.all { it.closes.get() == 1 }, "every opened native handle closes exactly once")
+    }
+
+    @Test fun longFragmentedStreamWithZeroHeaderDurationStillEndsInsteadOfLooping() {
+        val file = folder.newFile("long-fmp4.mp4").apply { writeBytes(ByteArray(16)) }
+        val stream = FakeStream(
+            framesPerPass = 3,
+            durationMs = 0L,
+            basePtsMs = 10_000L,
+            ptsStepMs = 20_000L, // observed span = 40_000 ms > 25_000 ms loop limit
+        )
+        val ended = CountDownLatch(1)
+        val session = assertNotNull(
+            WindowsVideoDecoder(FakeBridge { stream }).open(
+                file.absolutePath,
+                maxFps = 120,
+                onFrame = {},
+                onEnded = { ended.countDown() },
+            )
+        )
+        assertTrue(ended.await(5, TimeUnit.SECONDS), "a long zero-header stream ends instead of looping")
+        assertTrue(stream.seeks.isEmpty())
+        awaitUntil("the decoder to close at end of stream") { stream.closes.get() == 1 }
+        session.close()
+        assertEquals(1, stream.closes.get())
     }
 
     @Test fun aSourceTheNativeReaderRefusesIsReportedWithoutItsPath() {
@@ -300,6 +411,9 @@ class WaveDWindowsVideoDecoderTest {
         override val durationMs: Long = 60_000L,
         private val framesPerPass: Int = 1_000_000,
         private val failure: Throwable? = null,
+        private val basePtsMs: Long = 0L,
+        private val ptsStepMs: Long = 33L,
+        private val seekable: Boolean = true,
     ) : NativeVideoStream {
         val closes = AtomicInteger()
         val seeks = CopyOnWriteArrayList<Long>()
@@ -311,11 +425,12 @@ class WaveDWindowsVideoDecoderTest {
             val index = position.incrementAndGet()
             if (index > framesPerPass) return NativeVideoRead.Ended
             framesRead.incrementAndGet()
-            return NativeVideoRead.Frame(framePixels(), width, height, index * 33L)
+            return NativeVideoRead.Frame(framePixels(), width, height, basePtsMs + (index - 1) * ptsStepMs)
         }
 
         override fun seek(positionMs: Long): Boolean {
             seeks.add(positionMs)
+            if (!seekable) return false
             position.set(0)
             return true
         }

@@ -2,9 +2,13 @@ package com.musicglass.desktop
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,7 +22,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -29,6 +38,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -158,14 +168,36 @@ private fun RailTab(
     val motion = LocalMotionPolicy.current
     val accent = LocalAccent.current
     val tabShape = RoundedCornerShape(RiffRedesignShell.railTabCorner)
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
     val tint by animateColorAsState(
-        targetValue = if (selected) accent else RiffColors.white.copy(alpha = RiffRedesignShell.railTabInactiveAlpha),
+        targetValue = when {
+            selected -> accent
+            hovered -> RiffColors.white
+            else -> RiffColors.white.copy(alpha = RiffRedesignShell.railTabInactiveAlpha)
+        },
         animationSpec = GlassMotion.timed(GlassMotion.selectionMs, motion),
         label = "rail tab ${route.label}",
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = when {
+            motion.reduced -> 1f
+            selected -> 1.10f
+            hovered -> 1.05f
+            else -> 1f
+        },
+        animationSpec = GlassMotion.settle(motion),
+        label = "rail tab scale ${route.label}",
+    )
+    val iconLiftPx by animateFloatAsState(
+        targetValue = if (!motion.reduced && (selected || hovered)) -1.25f else 0f,
+        animationSpec = GlassMotion.settle(motion),
+        label = "rail tab lift ${route.label}",
     )
     Column(
         modifier = modifier
             .clip(tabShape)
+            .hoverable(hoverSource)
             .riffClickable(
                 role = Role.Tab,
                 onClickLabel = route.label,
@@ -184,9 +216,15 @@ private fun RailTab(
         verticalArrangement = Arrangement.spacedBy(RiffRedesignShell.railTabIconGap, Alignment.CenterVertically),
     ) {
         RiffIcon(
-            icon = RiffIcons.route(route),
+            icon = RailIcons.forRoute(route, active = selected),
             tint = tint,
-            modifier = Modifier.size(RiffRedesignShell.railTabIcon),
+            modifier = Modifier
+                .size(RiffRedesignShell.railTabIcon)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    translationY = iconLiftPx
+                },
         )
         RiffText(
             text = route.label,
@@ -269,10 +307,22 @@ internal fun RiffSearchButton(
 ) {
     val motion = LocalMotionPolicy.current
     val accent = LocalAccent.current
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
     val tint by animateColorAsState(
         targetValue = if (selected) accent else RiffColors.white,
         animationSpec = GlassMotion.timed(GlassMotion.selectionMs, motion),
         label = "rail search icon",
+    )
+    val searchScale by animateFloatAsState(
+        targetValue = when {
+            motion.reduced -> 1f
+            selected -> 1.08f
+            hovered -> 1.06f
+            else -> 1f
+        },
+        animationSpec = GlassMotion.settle(motion),
+        label = "rail search scale",
     )
     val rimColor = Color.White.copy(alpha = RiffRedesignShell.glassRimAlpha)
     val glassTint = RiffRedesignColors.railGlass.copy(alpha = RiffRedesignShell.glassTintAlpha)
@@ -286,6 +336,7 @@ internal fun RiffSearchButton(
                 modifier = Modifier
                     .size(RiffRedesignShell.searchButtonSize)
                     .border(RiffDesktop.hairline, rimColor, CircleShape)
+                    .hoverable(hoverSource)
                     .blockInputBehind()
                     .riffClickable(
                         role = Role.Button,
@@ -310,12 +361,119 @@ internal fun RiffSearchButton(
                 }
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     RiffIcon(
-                        icon = RiffIcons.Search,
+                        icon = RailIcons.search(active = selected),
                         tint = tint,
-                        modifier = Modifier.size(RiffRedesignShell.searchButtonIcon),
+                        modifier = Modifier
+                            .size(RiffRedesignShell.searchButtonIcon)
+                            .graphicsLayer {
+                                scaleX = searchScale
+                                scaleY = searchScale
+                            },
                     )
                 }
             }
         }
+    }
+}
+
+/**
+ * Owner (#7): modern two-tone rounded navigation icons for [RiffRail] and [RiffSearchButton] on a 32-unit grid,
+ * matching [PlayerIcons]'s soft-fill + crisp rounded-stroke language with richer filled active states.
+ */
+private object RailIcons {
+    private const val GRID = 32f
+    private val ink = SolidColor(Color.Black)
+
+    fun forRoute(route: WorkspaceRoute, active: Boolean): ImageVector = when (route) {
+        WorkspaceRoute.Home -> if (active) HomeActive else HomeIdle
+        WorkspaceRoute.Podcasts -> if (active) PodcastsActive else PodcastsIdle
+        WorkspaceRoute.Radio -> if (active) RadioActive else RadioIdle
+        WorkspaceRoute.Library -> if (active) LibraryActive else LibraryIdle
+        else -> RiffIcons.route(route)
+    }
+
+    fun search(active: Boolean): ImageVector = if (active) SearchActive else SearchIdle
+
+    private fun twoTone(
+        name: String,
+        bodies: List<String> = emptyList(),
+        fillAlpha: Float = 0.22f,
+        strokes: List<String> = emptyList(),
+        strokeWidth: Float = 2.2f,
+        accents: List<String> = emptyList(),
+        accentWidth: Float = 2.0f,
+        solids: List<String> = emptyList(),
+    ): ImageVector = ImageVector.Builder("Rail.$name", 24.dp, 24.dp, GRID, GRID).apply {
+        fun nodes(path: String) = PathParser().parsePathString(path).toNodes()
+        bodies.forEach { path ->
+            addPath(nodes(path), fill = ink, fillAlpha = fillAlpha)
+            addPath(nodes(path), stroke = ink, strokeLineWidth = strokeWidth, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }
+        strokes.forEach { path ->
+            addPath(nodes(path), stroke = ink, strokeLineWidth = strokeWidth, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }
+        accents.forEach { path ->
+            addPath(nodes(path), stroke = ink, strokeLineWidth = accentWidth, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }
+        solids.forEach { path ->
+            addPath(nodes(path), fill = ink)
+        }
+    }.build()
+
+    // Soft-arch modern house with an inner doorway pill.
+    private const val HOME_SHELL = "M5.5 13.8L14.2 6.2a2.7 2.7 0 0 1 3.6 0l8.7 7.6c.7.6 1 1.4 1 2.3v8.1a3.3 3.3 0 0 1-3.3 3.3H7.8a3.3 3.3 0 0 1-3.3-3.3v-8.1c0-.9.4-1.7 1-2.3z"
+    private const val HOME_ARCH = "M13.2 27.5v-5.8a2.8 2.8 0 0 1 5.6 0v5.8"
+    private val HomeIdle: ImageVector by lazy {
+        twoTone("HomeIdle", bodies = listOf(HOME_SHELL), fillAlpha = 0.16f, accents = listOf(HOME_ARCH))
+    }
+    private val HomeActive: ImageVector by lazy {
+        twoTone("HomeActive", bodies = listOf(HOME_SHELL), fillAlpha = 0.42f, strokes = listOf(HOME_ARCH), strokeWidth = 2.3f)
+    }
+
+    // Studio capsule microphone with sweeping twin broadcast arcs.
+    private const val POD_CAPSULE = "M16 5.5a4 4 0 0 1 4 4v5.5a4 4 0 0 1-8 0V9.5a4 4 0 0 1 4-4z"
+    private val POD_CRADLE = listOf("M9.4 14.8a6.6 6.6 0 0 0 13.2 0", "M16 21.4v4.8", "M12.2 26.2h7.6")
+    private val POD_WAVES_INNER = listOf("M6.4 10.6a9.8 9.8 0 0 0 0 7.2", "M25.6 10.6a9.8 9.8 0 0 1 0 7.2")
+    private val POD_WAVES_OUTER = listOf("M3.8 8.6a13 13 0 0 0 0 11.2", "M28.2 8.6a13 13 0 0 1 0 11.2")
+    private val PodcastsIdle: ImageVector by lazy {
+        twoTone("PodcastsIdle", bodies = listOf(POD_CAPSULE), fillAlpha = 0.20f, strokes = POD_CRADLE, accents = POD_WAVES_INNER, accentWidth = 1.9f)
+    }
+    private val PodcastsActive: ImageVector by lazy {
+        twoTone("PodcastsActive", bodies = listOf(POD_CAPSULE), fillAlpha = 0.55f, strokes = POD_CRADLE + POD_WAVES_INNER, accents = POD_WAVES_OUTER, accentWidth = 1.85f)
+    }
+
+    // Modern radial signal transmitter + concentric live broadcast waves (replaces boxy AM radio).
+    private const val RADIO_CORE = "M16 12.2a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4z"
+    private val RADIO_INNER = listOf("M10.4 9.8a7.9 7.9 0 0 0 0 11.2", "M21.6 9.8a7.9 7.9 0 0 1 0 11.2")
+    private val RADIO_OUTER = listOf("M6.6 6.2a13.2 13.2 0 0 0 0 18.4", "M25.4 6.2a13.2 13.2 0 0 1 0 18.4")
+    private val RADIO_STEM = listOf("M16 18.6v8.2", "M12.2 26.8h7.6")
+    private val RadioIdle: ImageVector by lazy {
+        twoTone("RadioIdle", bodies = listOf(RADIO_CORE), fillAlpha = 0.24f, strokes = RADIO_INNER + RADIO_STEM, accents = RADIO_OUTER, accentWidth = 1.9f)
+    }
+    private val RadioActive: ImageVector by lazy {
+        twoTone("RadioActive", solids = listOf(RADIO_CORE), strokes = RADIO_INNER + RADIO_OUTER + RADIO_STEM, strokeWidth = 2.3f)
+    }
+
+    // Layered vinyl/album card stack with a floating note.
+    private const val LIB_FRONT = "M11.5 5.5h13a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3v-13a3 3 0 0 1 3-3z"
+    private val LIB_BACK = listOf("M5.5 11.5v11.5a4.5 4.5 0 0 0 4.5 4.5h11.5")
+    private val LIB_NOTE_STEM = listOf("M19 10.2v7.3", "M19 10.2l3.8-.9")
+    private const val LIB_NOTE_HEAD = "M16.8 15.6a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z"
+    private val LibraryIdle: ImageVector by lazy {
+        twoTone("LibraryIdle", bodies = listOf(LIB_FRONT), fillAlpha = 0.16f, strokes = LIB_BACK + LIB_NOTE_STEM, solids = listOf(LIB_NOTE_HEAD))
+    }
+    private val LibraryActive: ImageVector by lazy {
+        twoTone("LibraryActive", bodies = listOf(LIB_FRONT), fillAlpha = 0.42f, strokes = LIB_BACK + LIB_NOTE_STEM, strokeWidth = 2.3f, solids = listOf(LIB_NOTE_HEAD))
+    }
+
+    // Sculpted modern lens with subtle glass glint and tapered handle.
+    private const val SEARCH_LENS = "M14.2 5.2a9 9 0 1 1 0 18 9 9 0 0 1 0-18z"
+    private val SEARCH_HANDLE = listOf("M20.8 20.8l5.8 5.8")
+    private val SEARCH_GLINT = listOf("M10.4 10.6a5.4 5.4 0 0 1 4.2-2.2")
+    private val SearchIdle: ImageVector by lazy {
+        twoTone("SearchIdle", bodies = listOf(SEARCH_LENS), fillAlpha = 0.14f, strokes = SEARCH_HANDLE, strokeWidth = 2.4f, accents = SEARCH_GLINT, accentWidth = 1.8f)
+    }
+    private val SearchActive: ImageVector by lazy {
+        twoTone("SearchActive", bodies = listOf(SEARCH_LENS), fillAlpha = 0.36f, strokes = SEARCH_HANDLE, strokeWidth = 2.6f, accents = SEARCH_GLINT, accentWidth = 2.0f)
     }
 }

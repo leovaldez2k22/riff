@@ -47,14 +47,8 @@ internal val LocalSurfaceBackdrops = staticCompositionLocalOf<SurfaceBackdrops?>
     return remember(parts) { SurfaceBackdrops(parts) }
 }
 
-/** A backdrop of its own: a screen's background, or a slider's or a switch's track under its glass thumb. */
-@Composable internal fun rememberRiffBackdrop(): RiffBackdrop {
-    // Recovery R3.22: Kyant reads a layer of its own, recorded from the same source node. R4.3 adds a second for the
-    // stage, which pop-ups read.
-    val kyant = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-    val page = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-    return remember(kyant, page) { RiffBackdrop().also { it.kyant = kyant; it.page = page } }
-}
+/** A backdrop of its own: no-op holder on desktop now that liquid glass is retired (saves unused LayerBackdrop/GraphicsLayer allocations). */
+@Composable internal fun rememberRiffBackdrop(): RiffBackdrop = remember { RiffBackdrop() }
 
 /** How much glass the phone can afford now (1.3 step 10). Solid is high contrast: no glass at all. */
 internal enum class GlassQuality { Full, Reduced, Frost, Solid }

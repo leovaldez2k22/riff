@@ -36,6 +36,7 @@ internal class DesktopAutomixAnalysis(
     private val pollMs: Long = 2000,
     private val waitMs: Long = 180000,
     private val analyseAhead: () -> Boolean = { true },
+    private val idleUnloadMs: Long = DEFAULT_IDLE_UNLOAD_MS,
 ) : AutoCloseable {
     private val generation = AtomicLong()
     private val executor = ThreadPoolExecutor(
@@ -48,7 +49,11 @@ internal class DesktopAutomixAnalysis(
     private val structureReader = DesktopSongStructureReader(decoderFactory)
     private val failedAttempts = ConcurrentHashMap<String, Pair<Int, Long>>()
     private var work: Future<*>? = null
+    private val runtimeLock = Any()
     private var runtime: BeatLogits? = null
+    private var runtimeUseEpoch = 0L
+    private var idleScheduler: ScheduledExecutorService? = null
+    private var idleUnloadFuture: ScheduledFuture<*>? = null
     private var modelUnavailable = false
     @Volatile private var closed = false
     @Volatile var state: AutomixAnalysisState = AutomixAnalysisState.Idle; private set
@@ -95,7 +100,10 @@ internal class DesktopAutomixAnalysis(
             } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
             catch (_: kotlinx.coroutines.CancellationException) { Thread.currentThread().interrupt() }
             catch (error: Exception) { status(ticket, AutomixAnalysisState.Fallback(error.message?.takeIf { it.startsWith("ANALYSIS_") } ?: "ANALYSIS_FAILED")) }
-            finally { try { a?.close() } finally { b?.close() } }
+            finally {
+                try { a?.close() } finally { b?.close() }
+                scheduleIdleUnload()
+            }
         }
     }
 
@@ -132,13 +140,64 @@ internal class DesktopAutomixAnalysis(
                         }
                         success = true
                     }
-                } catch (_: InterruptedException) { Thread.currentThread().interrupt() } catch (_: Exception) {} finally { done(success) }
+                } catch (_: InterruptedException) { Thread.currentThread().interrupt() } catch (_: Exception) {} finally {
+                    done(success)
+                    scheduleIdleUnload()
+                }
             }; true
         } catch (_: RejectedExecutionException) { false }
     }
 
-    private fun beatModelOrNull(): BeatLogits? =
-        if (!modelUnavailable) try { runtime ?: modelFactory().also { runtime = it } } catch (_: Exception) { modelUnavailable = true; null } else null
+    internal fun hasLoadedModel(): Boolean = synchronized(runtimeLock) { runtime != null }
+
+    private fun beatModelOrNull(): BeatLogits? = synchronized(runtimeLock) {
+        idleUnloadFuture?.cancel(false)
+        idleUnloadFuture = null
+        runtimeUseEpoch++
+        if (!modelUnavailable) {
+            try {
+                runtime ?: modelFactory().also { runtime = it }
+            } catch (_: Exception) {
+                modelUnavailable = true
+                null
+            }
+        } else null
+    }
+
+    /**
+     * Releases the native ONNX beat-model session after [idleUnloadMs] of inactivity so the audio worker does not hold
+     * ~60–100 MB of native ONNX weights/buffers forever between Automix runs. Runs on [executor] so it can never race
+     * with an in-flight inference pass.
+     */
+    private fun scheduleIdleUnload() {
+        if (idleUnloadMs <= 0L) return
+        synchronized(runtimeLock) {
+            if (closed || runtime == null) return
+            idleUnloadFuture?.cancel(false)
+            val epoch = runtimeUseEpoch
+            val scheduler = idleScheduler ?: Executors.newSingleThreadScheduledExecutor { r ->
+                Thread(r, "RiffAutomixIdle").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+            }.also { idleScheduler = it }
+            idleUnloadFuture = runCatching {
+                scheduler.schedule(
+                    {
+                        runCatching {
+                            executor.execute {
+                                synchronized(runtimeLock) {
+                                    if (!closed && runtime != null && runtimeUseEpoch == epoch) {
+                                        runCatching { (runtime as? AutoCloseable)?.close() }
+                                        runtime = null
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    idleUnloadMs,
+                    TimeUnit.MILLISECONDS,
+                )
+            }.getOrNull()
+        }
+    }
 
     /** Automix plan 1.5: whether a previously failed song key is due for retry now. */
     internal fun retryDue(cacheKey: String, nowMs: Long = System.currentTimeMillis()): Boolean {
@@ -217,12 +276,24 @@ internal class DesktopAutomixAnalysis(
 
     override fun close() {
         synchronized(this) { if (closed) return; closed = true; cancel(); executor.shutdownNow() }
+        synchronized(runtimeLock) {
+            idleUnloadFuture?.cancel(true)
+            idleUnloadFuture = null
+            idleScheduler?.shutdownNow()
+            idleScheduler = null
+        }
         // AUDIO-24: the worker's Shutdown must release WASAPI and exit 0 well inside the bridge's five-second wait, so
         // a pass that ignores its interrupt is abandoned (its thread is a daemon), not waited out for forty seconds.
         if (!executor.awaitTermination(SHUTDOWN_WAIT_MS, TimeUnit.MILLISECONDS))
             System.err.println("RIFF_AUTOMIX_SHUTDOWN_DEADLINE remaining=" + executor.queue.size)
-        (runtime as? AutoCloseable)?.close(); runtime = null
+        synchronized(runtimeLock) {
+            (runtime as? AutoCloseable)?.close()
+            runtime = null
+        }
     }
 
-    private companion object { const val SHUTDOWN_WAIT_MS = 3_000L }
+    private companion object {
+        const val SHUTDOWN_WAIT_MS = 3_000L
+        const val DEFAULT_IDLE_UNLOAD_MS = 90_000L
+    }
 }

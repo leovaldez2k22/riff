@@ -254,12 +254,12 @@ internal fun LibraryDriftField(
         val centerX = size.width / 2f
         val here = state.places.getOrNull(middle) ?: Offset.Zero
         val sidePx = with(density) { DriftLayout.SIDE.dp.toPx() }
-        val requestPx = remember(sidePx, effectiveScale) { artworkRequestPixels(sidePx * effectiveScale.coerceAtLeast(1f)) }
         shown.forEach { index ->
             val item = placedItems.getOrNull(index) ?: return@forEach
             val place = state.places.getOrNull(index) ?: return@forEach
             val rest = DriftLayout.spot(place.x - here.x, place.y - here.y, 1f, reachX, reachY, effectiveScale, RiffRedesignLibrary.fieldMinSide)
             val restSideDp = rest?.let { DriftLayout.SIDE * it.scale * state.zoom } ?: RiffRedesignLibrary.fieldMinSide
+            val tileRequestPx = artworkRequestPixels(with(density) { restSideDp.dp.toPx() })
             val isFront = index == middle
             key(item.key) {
                 val scaleNow = remember(place) {
@@ -271,7 +271,7 @@ internal fun LibraryDriftField(
                 LibraryFieldTile(
                     item = item,
                     restSideDp = restSideDp,
-                    requestPx = requestPx,
+                    requestPx = tileRequestPx,
                     isFront = isFront,
                     showBadge = showBadges,
                     zOrder = if (isFront) (RiffRedesignLibrary.fieldMaxTiles + 200).toFloat() else ((rest?.scale ?: 0f) * 100f),
@@ -511,19 +511,17 @@ private fun BoxScope.LibraryFieldTile(
                     }
                 } else Modifier,
             )
-            .shadow(
-                elevation = if (isFront) RiffRedesignLibrary.frontShadow else RiffRedesignLibrary.tileShadow,
-                shape = shape,
+            // Only apply an elevated GPU shadow layer to the hero front tile; peripheral honeycomb tiles use a crisp
+            // hairline rim instead of allocating 25–60 separate elevated Skia shadow layers on every frame.
+            .then(
+                if (isFront) Modifier.shadow(elevation = RiffRedesignLibrary.frontShadow, shape = shape)
+                else Modifier,
             )
             .clip(shape)
-            .then(
-                if (isFront) {
-                    Modifier.border(
-                        RiffRedesignLibrary.frontBorderWidth,
-                        RiffColors.white.copy(alpha = RiffRedesignLibrary.frontBorderAlpha),
-                        shape,
-                    )
-                } else Modifier,
+            .border(
+                width = if (isFront) RiffRedesignLibrary.frontBorderWidth else RiffRedesignShell.hairline,
+                color = if (isFront) RiffColors.white.copy(alpha = RiffRedesignLibrary.frontBorderAlpha) else Color.Black.copy(alpha = 0.38f),
+                shape = shape,
             )
             .riffClickable(focusShape = shape, role = Role.Button, label = item.title, onClick = onClick)
             .semantics { contentDescription = item.title }

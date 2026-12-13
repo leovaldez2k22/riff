@@ -111,6 +111,25 @@ class HomeParityTest {
         fail.set(true);host.refreshHomeOnReturn(System.currentTimeMillis()+31*60_000L);waitFor{calls.get()==3};Thread.sleep(200)
         assertEquals("Second",shown(),"A failed refresh keeps the shown feed");assertEquals(false,(host.state.value.homeFeed as PageState.Ready).cached)
     }
+    @Test fun podcastsAndRadioRefreshInPlaceWhenWindowReturnsAfterHalfAnHour() {
+        val calls=java.util.concurrent.atomic.AtomicInteger()
+        fun page(title:String)=DesktopCatalogPage(emptyList(),null,sections=listOf(ProviderHomeSection(title,listOf(ProviderHomeCard("Episode","Show",null,videoId="aaaaaaaaaaa",kind=CatalogKind.Episode)))))
+        val host=hosts.create(catalogGateway={
+            when(calls.incrementAndGet()){
+                1->page("First")
+                else->page("Second")
+            }
+        })
+        fun shown()=(host.state.value.podcastFeed as? PageState.Ready)?.items?.firstOrNull()?.title
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts))
+        waitFor{shown()=="First"}
+        val start=System.currentTimeMillis()
+        host.refreshHomeOnReturn(start+20*60_000L);Thread.sleep(150)
+        assertEquals(1,calls.get(),"Within half an hour of the last fetch Podcasts stays as it is")
+        host.refreshHomeOnReturn(start+31*60_000L)
+        waitFor{shown()=="Second"}
+        assertEquals(2,calls.get(),"Returning after half an hour refreshes Podcasts in place")
+    }
     @Test fun homeFallsBackToItsActualCachedPayloadAndPinsSurviveRestart() {
         val directory=temporary.newFolder();val offline=AtomicBoolean(false)
         val host=hosts.create(directory,catalogGateway={if(offline.get())throw java.io.IOException("offline") else parseDesktopCatalogPage(Json.parseToJsonElement(payload))},enableDataLayer=true)

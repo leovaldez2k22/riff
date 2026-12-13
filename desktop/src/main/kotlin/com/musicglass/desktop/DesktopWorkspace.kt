@@ -201,12 +201,23 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 }
                                 HomeStage(homeState, host::dispatch, host.moodPhotos)
                             }
-                            WorkspaceRoute.Search -> HostSlice(pageState, {s->listOf(s.searchQuery,s.suggestions,s.recentSearches,s.searchStatus,s.searchTopResult,s.searchCards,s.searchMode,s.lyricsSearchHits,s.searchUpdating,s.searchResults,s.homeMoods,s.accountState,s.exploreMoods,s.exploreNewReleases,s.chartsData,s.chartsCountry,s.currentTrack.id)}) { hostSnapshot -> SearchPage(
-                                searchScreenState(host, hostSnapshot, LocalDesktopCatalog.current),
-                                host::dispatch,
-                                searchFocus = searchFocusRequester,
-                                focusGeneration = searchFocusGeneration,
-                            ) }
+                            WorkspaceRoute.Search -> HostSlice(pageState, {s->listOf(s.searchQuery,s.suggestions,s.recentSearches,s.searchStatus,s.searchTopResult,s.searchCards,s.searchMode,s.lyricsSearchHits,s.searchUpdating,s.searchResults,s.homeMoods,s.accountState,s.exploreMoods,s.exploreNewReleases,s.chartsData,s.chartsCountry,s.currentTrack.id)}) { hostSnapshot ->
+                                val searchCatalog = LocalDesktopCatalog.current
+                                val searchState = remember(
+                                    hostSnapshot.searchQuery, hostSnapshot.suggestions, hostSnapshot.recentSearches,
+                                    hostSnapshot.searchStatus, hostSnapshot.searchTopResult, hostSnapshot.searchCards,
+                                    hostSnapshot.searchMode, hostSnapshot.lyricsSearchHits, hostSnapshot.searchUpdating,
+                                    hostSnapshot.searchResults, hostSnapshot.homeMoods, hostSnapshot.accountState,
+                                    hostSnapshot.exploreMoods, hostSnapshot.exploreNewReleases, hostSnapshot.chartsData,
+                                    hostSnapshot.chartsCountry, hostSnapshot.currentTrack.id, searchCatalog,
+                                ) { searchScreenState(host, hostSnapshot, searchCatalog) }
+                                SearchPage(
+                                    searchState,
+                                    host::dispatch,
+                                    searchFocus = searchFocusRequester,
+                                    focusGeneration = searchFocusGeneration,
+                                )
+                            }
                             WorkspaceRoute.Discover -> CatalogBrowserStage()
                             WorkspaceRoute.Library -> HostSlice(pageState, {s->listOf(s.accountLibrary,s.accountState,s.currentTrack.id,s.currentTrack.album,s.downloads,s.encore?.listenedMs,s.pendingDownloadRemoval,s.primaryLibraryFolderName,s.queueSourcePlaylistId,s.savedPodcasts,s.speedDialPins)}) { hostSnapshot ->
                                 val libAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
@@ -231,7 +242,13 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 val libPinnedKeys = remember(hostSnapshot.speedDialPins) {
                                     hostSnapshot.speedDialPins.flatMap { listOfNotNull(it.browseId, it.title) }.toSet()
                                 }
-                                LibraryStage(
+                                val libState = remember(
+                                    libCatalog, hostSnapshot.downloads, hostSnapshot.pendingDownloadRemoval,
+                                    libraryPages, collectionPages, hostSnapshot.accountLibrary, hostSnapshot.accountState,
+                                    libAccountName, libAvatarKey, hostSnapshot.currentTrack.id, libPlayingFrom,
+                                    hostSnapshot.primaryLibraryFolderName, hostSnapshot.encore?.listenedMs,
+                                    libPinnedKeys, hostSnapshot.savedPodcasts,
+                                ) {
                                     LibraryScreenState(
                                         catalog = libCatalog,
                                         downloads = hostSnapshot.downloads,
@@ -249,12 +266,19 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                         encoreWeekMs = hostSnapshot.encore?.listenedMs ?: 0L,
                                         pinnedKeys = libPinnedKeys,
                                         podcasts = hostSnapshot.savedPodcasts,
-                                    ),
+                                    )
+                                }
+                                val onLibPlayTrack: (SongItem) -> Unit = remember(host) { { track -> host.dispatch(DesktopCommand.PlayTrack(track)) } }
+                                val onLibOpenAlbum: (String) -> Unit = remember(host) { { id -> host.dispatch(DesktopCommand.OpenAlbumDetail(id)) } }
+                                val onLibOpenArtist: (String) -> Unit = remember(host) { { id -> host.dispatch(DesktopCommand.OpenArtistDetail(id)) } }
+                                val onLibOpenPlaylist: (String) -> Unit = remember(host) { { id -> host.dispatch(DesktopCommand.OpenPlaylistDetail(id)) } }
+                                LibraryStage(
+                                    libState,
                                     host::dispatch,
-                                    onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
-                                    onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) },
-                                    onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) },
-                                    onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) },
+                                    onPlayTrack = onLibPlayTrack,
+                                    onOpenAlbum = onLibOpenAlbum,
+                                    onOpenArtist = onLibOpenArtist,
+                                    onOpenPlaylist = onLibOpenPlaylist,
                                 )
                             }
                             WorkspaceRoute.Downloads -> HostSlice(pageState, {s->listOf(s.currentTrack.id,s.downloadFolder,s.downloads,s.pendingDownloadRemoval)}) { hostSnapshot -> DownloadsStage(
@@ -463,7 +487,14 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 progress = { 1f },
                                 dispatch = host::dispatch,
                                 watchFirst = true,
-                                onClose = { host.dispatch(DesktopCommand.NavigateBack) },
+                                onClose = {
+                                    // Owner (#5): minimizing the video player returns to the previous page with the
+                                    // bottom miniplayer visible, and expanding the miniplayer reopens the video player.
+                                    if (hostSnapshot.currentTrack.id.isNotBlank()) {
+                                        EpisodeWatch.minimizedVideoTrackId = hostSnapshot.currentTrack.id
+                                    }
+                                    host.dispatch(DesktopCommand.NavigateBack)
+                                },
                             ) }
                         }
                     }

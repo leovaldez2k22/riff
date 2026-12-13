@@ -167,7 +167,7 @@ internal fun seeAllScreenStateFromHost(
         { dispatch(catalog.request.copy(cursor = cursor)) }
     }
     val retryCallback = args.browseId?.let { id ->
-        { dispatch(DesktopCommand.BrowseProvider(id, params = args.browseParams, accountScope = catalog.request.accountScope)) }
+        { dispatch(DesktopCommand.BrowseProvider(id, params = args.browseParams, accountScope = args.accountScope ?: catalog.request.accountScope)) }
     }
     return SeeAllScreenState(
         title = title,

@@ -352,6 +352,45 @@ internal class ProviderCommands(private val host: HostContext) {
 
     private var exploreJob: kotlinx.coroutines.Job? = null
     private var chartsJob: kotlinx.coroutines.Job? = null
+    @Volatile private var exploreFetchedAtMs: Long = 0L
+    @Volatile private var chartsFetchedAtMs: Long = 0L
+
+    internal fun HostContext.shownExplore(nowMs: Long = System.currentTimeMillis()) {
+        if ((snapshot.exploreMoods.isEmpty() && snapshot.exploreNewReleases.isEmpty()) ||
+            (exploreFetchedAtMs > 0L && nowMs - exploreFetchedAtMs >= PAGE_REVISIT_REFRESH_MS)
+        ) {
+            loadExplore()
+        }
+    }
+
+    internal fun HostContext.shownCharts(nowMs: Long = System.currentTimeMillis()) {
+        if (snapshot.chartsData.isEmpty) {
+            loadCharts(snapshot.chartsCountry)
+        } else if (chartsJob?.isActive != true && chartsFetchedAtMs > 0L && nowMs - chartsFetchedAtMs >= PAGE_REVISIT_REFRESH_MS) {
+            loadCharts(snapshot.chartsCountry, quiet = true)
+        }
+    }
+
+    internal fun HostContext.refreshExplore() {
+        exploreJob?.cancel()
+        loadExplore()
+    }
+
+    internal fun HostContext.refreshCharts(requestedCountry: String?) {
+        loadCharts(requestedCountry, quiet = !snapshot.chartsData.isEmpty && snapshot.chartsData.countryCode.equals(checkedChartsCountry(requestedCountry ?: snapshot.chartsCountry), ignoreCase = true))
+    }
+
+    internal fun HostContext.returnedCatalog(nowMs: Long = System.currentTimeMillis()) {
+        when (snapshot.currentRoute) {
+            WorkspaceRoute.Charts -> if (chartsJob?.isActive != true && chartsFetchedAtMs > 0L && nowMs - chartsFetchedAtMs >= HOME_RETURN_REFRESH_MS) {
+                loadCharts(snapshot.chartsCountry, quiet = true)
+            }
+            WorkspaceRoute.Search -> if (exploreJob?.isActive != true && exploreFetchedAtMs > 0L && nowMs - exploreFetchedAtMs >= HOME_RETURN_REFRESH_MS) {
+                loadExplore()
+            }
+            else -> Unit
+        }
+    }
 
     /** Redesign v2 T3.1: loads Explore Moods & genres and New releases from YouTube Music's browse endpoints. */
     private fun HostContext.loadExplore() {
@@ -378,28 +417,32 @@ internal class ProviderCommands(private val host: HostContext) {
             }
             moodsDeferred.join()
             releasesDeferred.join()
+            exploreFetchedAtMs = System.currentTimeMillis()
         }
         if (snapshot.chartsData.isEmpty) loadCharts(snapshot.chartsCountry)
     }
 
     /** Redesign v2 T3.4–T3.5: loads YouTube Music Explore Charts for [requestedCountry] (or the saved country). */
-    private fun HostContext.loadCharts(requestedCountry: String?) {
+    private fun HostContext.loadCharts(requestedCountry: String?, quiet: Boolean = false) {
         val code = checkedChartsCountry(requestedCountry ?: snapshot.chartsCountry)
         chartsJob?.cancel()
         val token = accounts.token.value
         val knownParams = snapshot.chartsData.countries.firstOrNull { it.code.equals(code, ignoreCase = true) }?.params
-        mutableState.value = snapshot.copy(
-            chartsData = snapshot.chartsData.copy(
-                countryCode = code,
-                countryName = chartCountryName(code, snapshot.chartsData.countries),
-                loading = true,
-            ),
-        )
+        if (!quiet) {
+            mutableState.value = snapshot.copy(
+                chartsData = snapshot.chartsData.copy(
+                    countryCode = code,
+                    countryName = chartCountryName(code, snapshot.chartsData.countries),
+                    loading = true,
+                ),
+            )
+        }
         chartsJob = scope.launch(Dispatchers.IO) {
             val loaded = runCatching {
                 val page = publicCatalogProvider.value.catalog(EXPLORE_CHARTS_BROWSE_ID, params = knownParams)
                 page.raw?.let { parseChartsPage(Json.parseToJsonElement(it), code) }
             }.getOrNull()
+            if (loaded != null) chartsFetchedAtMs = System.currentTimeMillis()
             enqueue {
                 if (accounts.isCurrent(token) && snapshot.chartsData.countryCode == code) {
                     mutableState.value = snapshot.copy(

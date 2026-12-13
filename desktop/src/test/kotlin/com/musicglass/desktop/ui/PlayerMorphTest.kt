@@ -2,15 +2,20 @@
 package com.musicglass.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsNode
@@ -148,5 +153,43 @@ class PlayerMorphTest {
             assertTrue(has("Bar artwork"), "the bar's artwork is back in its place")
         } finally { scene!!.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
+    @Test fun ghostPlayerNeverStealsKeyboardFocus() = withOffscreenUi { ui ->
+        var frame = 0L
+        val showGhost = mutableStateOf(false)
+        var fieldFocused = false
+        val fieldFocus = FocusRequester()
+        val scene = ImageComposeScene(1200, 900, Density(1f), ui) {
+            RiffTheme(false) {
+                Box(Modifier.fillMaxSize()) {
+                    if (showGhost.value) {
+                        RiffFullPlayer(
+                            state = FullPlayerState(song, false, false, .5f, false, RepeatMode.Off, false, false,
+                                false, null, "This PC", null),
+                            position = remember { mutableStateOf(0L) }, progress = 1f, onClose = {},
+                            dispatch = {}, onSeek = {}, onTogglePlay = {}, onNext = {}, onPrevious = {},
+                            onToggleShuffle = {}, onToggleRepeat = {}, onVolume = {}, onLike = {}, onLyrics = {},
+                            onQueue = {}, onMiniPlayer = {}, ghost = true)
+                    }
+                    Box(Modifier.size(80.dp).focusRequester(fieldFocus).onFocusChanged { fieldFocused = it.isFocused }.focusable())
+                    LaunchedEffect(Unit) { fieldFocus.requestFocus() }
+                }
+            }
+        }
+        suspend fun settle(frames: Int) {
+            repeat(frames) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                yield()
+                scene.render(++frame * 16_666_667).close()
+            }
+        }
+        try {
+            settle(4)
+            assertTrue(fieldFocused, "the foreground control holds focus before the ghost mounts")
+            showGhost.value = true
+            settle(6)
+            assertTrue(fieldFocused, "mounting the hidden ghost player must not steal focus")
+        } finally { scene.close() }
     }
 }

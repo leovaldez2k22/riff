@@ -74,9 +74,14 @@ internal class DesktopHost(
     fun checkMusicSessionOnReturn() {
         context.accountRuntime.checkSession(accounts.token.value)
     }
-    /** The window is back in focus: Home is fetched again if it is old ([HomeFeedController.returned]). */
+    /** The window is back in focus: stale feeds (Home, Podcasts, Radio, Library, Charts/Explore) refresh in place. */
     fun refreshHomeOnReturn(nowMs: Long = System.currentTimeMillis()) {
-        context.enqueue { context.homeFeed.returned(nowMs) }
+        context.enqueue {
+            context.homeFeed.returned(nowMs)
+            context.publicFeeds.returned(nowMs)
+            context.providerLibrary.returned(nowMs)
+            with(context.providerCommands) { context.returnedCatalog(nowMs) }
+        }
     }
     val isAuthenticationConfigured get() = context.isAuthenticationConfigured
     internal val sessionRepository: DesktopSessionRepository? get() = context.sessionRepository

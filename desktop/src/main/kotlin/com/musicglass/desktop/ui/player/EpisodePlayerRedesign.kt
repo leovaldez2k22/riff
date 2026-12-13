@@ -83,6 +83,11 @@ import kotlinx.coroutines.flow.collectLatest
 internal object EpisodeWatch {
     /** Listen or Watch, as the phone's `PlaybackModes.watch`: chosen in the player, or by an episode's Watch button. */
     var watch by mutableStateOf(false)
+    /**
+     * Owner (#5): remembers the track ID when the video player is minimized into the miniplayer so expanding the
+     * miniplayer reopens the video player instead of the audio player.
+     */
+    @Volatile var minimizedVideoTrackId: String? = null
 }
 
 @Composable
@@ -98,7 +103,12 @@ internal fun EpisodePlayerRedesign(
     val track = snapshot.currentTrack
     val id = track.id.removePrefix("youtube:").removePrefix("yt:")
     // Owner's bug round, 10 December 2026 (FP2): music videos and an episode's Watch open this player, in Watch.
-    LaunchedEffect(id, watchFirst) { if (watchFirst) EpisodeWatch.watch = true }
+    LaunchedEffect(id, watchFirst) {
+        if (watchFirst) {
+            EpisodeWatch.watch = true
+            if (track.id.isNotBlank()) EpisodeWatch.minimizedVideoTrackId = track.id
+        }
+    }
     val length = track.durationMs.coerceAtLeast(0L)
     val showName = track.album.ifBlank { track.artist }
     val showId = track.albumId?.takeIf(::showId)
@@ -214,8 +224,19 @@ internal fun EpisodePlayerRedesign(
             }
             EpisodeTopBar(
                 still = still, watch = watch, scrolled = { scroll.value > 0 }, tone = tone,
-                onMode = { EpisodeWatch.watch = it },
-                onClose = onClose,
+                onMode = { next ->
+                    EpisodeWatch.watch = next
+                    if (!next && EpisodeWatch.minimizedVideoTrackId == track.id) EpisodeWatch.minimizedVideoTrackId = null
+                    else if (next && track.id.isNotBlank()) EpisodeWatch.minimizedVideoTrackId = track.id
+                },
+                onClose = {
+                    if (watch && track.id.isNotBlank()) EpisodeWatch.minimizedVideoTrackId = track.id
+                    onClose()
+                },
+                onMiniPlayer = {
+                    if (watch && track.id.isNotBlank()) EpisodeWatch.minimizedVideoTrackId = track.id
+                    dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact))
+                },
                 onMore = { anchor -> menuAnchor = anchor; menuOpen = true },
             )
         }
@@ -532,9 +553,18 @@ private fun EpisodeChapters(chapters: List<Chapter>, length: Long, at: () -> Lon
     }
 }
 
-/** Close, Listen | Watch (or "Sound only" for a cover with sound), and More; shaded once the page scrolls. */
+/** Close, Listen | Watch (or "Sound only" for a cover with sound), Mini-player, and More; shaded once scrolled. */
 @Composable
-private fun EpisodeTopBar(still: Boolean, watch: Boolean, scrolled: () -> Boolean, tone: Color, onMode: (Boolean) -> Unit, onClose: () -> Unit, onMore: (Rect) -> Unit) {
+private fun EpisodeTopBar(
+    still: Boolean,
+    watch: Boolean,
+    scrolled: () -> Boolean,
+    tone: Color,
+    onMode: (Boolean) -> Unit,
+    onClose: () -> Unit,
+    onMiniPlayer: () -> Unit,
+    onMore: (Rect) -> Unit,
+) {
     val away by remember { derivedStateOf(scrolled) }
     val shade by animateFloatAsState(if (away) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "episode bar")
     var moreAt by remember { mutableStateOf(Rect.Zero) }
@@ -548,13 +578,16 @@ private fun EpisodeTopBar(still: Boolean, watch: Boolean, scrolled: () -> Boolea
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        EpisodeRoundButton(RiffIcons.ArrowDown, "Close player", "episode_close", onClose)
+        EpisodeRoundButton(RiffIcons.ArrowDown, "Minimize video player", "episode_close", onClose)
         if (still) Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = RiffEpisodePlayer.soundOnlyGround))
             .heightIn(min = RiffEpisodePlayer.pillHeight).padding(horizontal = RiffEpisodePlayer.findPad), contentAlignment = Alignment.Center) {
             RiffText("Sound only", style = RiffEpisodePlayer.button, color = RiffColors.white)
         } else EpisodeListenWatch(watch, onMode)
-        Box(Modifier.onGloballyPositioned { moreAt = it.boundsInRoot() }) {
-            EpisodeRoundButton(RiffIcons.More, "More episode options", "episode_more") { onMore(moreAt) }
+        Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight), verticalAlignment = Alignment.CenterVertically) {
+            EpisodeRoundButton(RiffIcons.Mini, "Open mini player", "episode_mini", onMiniPlayer)
+            Box(Modifier.onGloballyPositioned { moreAt = it.boundsInRoot() }) {
+                EpisodeRoundButton(RiffIcons.More, "More episode options", "episode_more") { onMore(moreAt) }
+            }
         }
     }
 }

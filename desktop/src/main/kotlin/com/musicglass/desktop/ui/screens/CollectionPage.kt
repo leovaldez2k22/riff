@@ -155,7 +155,10 @@ internal fun CollectionPage(
     }
 
     val cover = effectiveModel.artwork ?: effectiveModel.tracks.firstOrNull() ?: EmptyDesktopTrack.copy(dominantColor = effectiveModel.color)
-    val extractedTone by rememberArtworkTone(cover)
+    val extractedTone by rememberCollectionTone(
+        cover,
+        fallbackKey = effectiveModel.remoteBrowseId ?: effectiveModel.playlistId ?: effectiveModel.title,
+    )
     val tone = effectiveModel.toneOverride ?: extractedTone
 
     val firstTrackId = effectiveModel.tracks.firstOrNull()?.id
@@ -182,11 +185,12 @@ internal fun CollectionPage(
     // lookup is keyed by the album's first song; the setting and its Wi-Fi rule are the full player's.
     val animatedPolicy = collectHostSlice(false to false) { it.animatedCovers to it.animatedCoversWifiOnly }
     val albumLead = effectiveModel.tracks.firstOrNull()?.takeIf { isAlbum }
+    val windowActive = LocalWindowVisible.current
     val animatedCover = rememberAnimatedCoverView(
         albumLead ?: EmptyDesktopTrack,
         enabled = animatedPolicy.first && albumLead != null && albumLead.id.isNotBlank(),
         wifiOnly = animatedPolicy.second,
-        playing = albumLead != null,
+        playing = windowActive && albumLead != null,
     )
     var search by remember(effectiveModel.kind, effectiveModel.title, initialSearch) { mutableStateOf(initialSearch) }
     var sortOption by remember(effectiveModel.kind, effectiveModel.title) { mutableStateOf(CollectionSortOption.Manual) }

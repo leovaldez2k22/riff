@@ -69,11 +69,26 @@ internal class ShellCommands(private val host: HostContext) {
                     }
                 }
                 DesktopCommand.RefreshPage -> when (snapshot.currentRoute) {
-                    WorkspaceRoute.Home -> homeFeed.load(null)
-                    WorkspaceRoute.Podcasts -> publicFeeds.load(DesktopCommand.LoadPublicFeed(true, snapshot.podcastGenre))
-                    WorkspaceRoute.Radio -> publicFeeds.load(DesktopCommand.LoadPublicFeed(false, snapshot.radioCategory))
+                    WorkspaceRoute.Home -> homeFeed.load(null, quiet = snapshot.homeFeed is com.musicglass.data.PageState.Ready)
+                    WorkspaceRoute.Podcasts -> publicFeeds.load(DesktopCommand.LoadPublicFeed(true, snapshot.podcastGenre), quiet = snapshot.podcastFeed is com.musicglass.data.PageState.Ready)
+                    WorkspaceRoute.Radio -> publicFeeds.load(DesktopCommand.LoadPublicFeed(false, snapshot.radioCategory), quiet = snapshot.radioFeed is com.musicglass.data.PageState.Ready)
                     WorkspaceRoute.Library -> providerLibrary.load(true)
-                    WorkspaceRoute.Search -> if (snapshot.searchQuery.isNotBlank()) handle(DesktopCommand.SetSearchQuery(snapshot.searchQuery))
+                    WorkspaceRoute.Charts -> with(providerCommands) { refreshCharts(snapshot.chartsCountry) }
+                    WorkspaceRoute.Search -> {
+                        if (snapshot.searchQuery.isNotBlank()) handle(DesktopCommand.SetSearchQuery(snapshot.searchQuery))
+                        else with(providerCommands) { refreshExplore() }
+                    }
+                    WorkspaceRoute.Discover, WorkspaceRoute.SeeAll, WorkspaceRoute.Browse -> {
+                        val request = navigation.current.args.catalogRequest
+                            ?: navigation.current.args.browseId?.let {
+                                DesktopCommand.BrowseProvider(it, params = navigation.current.args.browseParams, accountScope = navigation.current.args.accountScope)
+                            }
+                            ?: snapshot.catalogRequest
+                        handle(request.copy(cursor = null))
+                    }
+                    WorkspaceRoute.AlbumDetail -> snapshot.activeAlbumId?.let { loadCollection("album", it, navigation.current.args.collectionOffset) }
+                    WorkspaceRoute.ArtistDetail -> snapshot.activeArtistId?.let { loadCollection("artist", it, navigation.current.args.collectionOffset) }
+                    WorkspaceRoute.PlaylistDetail -> snapshot.activePlaylistId?.let { library?.selectPlaylist(it, navigation.current.args.playlistOffset) }
                     WorkspaceRoute.Encore -> encoreMixes.load()
                     WorkspaceRoute.Diagnostics -> handle(DesktopCommand.RefreshDiagnostics)
                     else -> Unit
@@ -152,11 +167,26 @@ internal class ShellCommands(private val host: HostContext) {
                 DesktopCommand.OpenThisPc -> navigate(WorkspaceRoute.ThisPc)
                 is DesktopCommand.OpenHistory -> navigate(WorkspaceRoute.History, RouteArgs(historyScope = command.scope))
                 is DesktopCommand.OpenBrowse -> navigate(WorkspaceRoute.Browse, RouteArgs(browseId = command.browseId, browseParams = command.params, browseTitle = command.title, browseKind = command.kind, toneArgb = command.toneArgb))
-                is DesktopCommand.OpenSeeAll -> navigate(WorkspaceRoute.SeeAll, RouteArgs(shelfTitle = command.title, shelfSource = command.source, browseId = command.browseId, browseParams = command.params, shelfKind = command.kind))
+                is DesktopCommand.OpenSeeAll -> navigate(WorkspaceRoute.SeeAll, RouteArgs(shelfTitle = command.title, shelfSource = command.source, browseId = command.browseId, browseParams = command.params, shelfKind = command.kind, accountScope = command.accountScope))
                 DesktopCommand.OpenWifiSync -> navigate(WorkspaceRoute.WifiSync)
-                DesktopCommand.OpenVideoPlayer -> navigate(WorkspaceRoute.VideoPlayer)
+                DesktopCommand.OpenVideoPlayer -> {
+                    if (snapshot.playerOpen || snapshot.projectedLyricsPeerId != null) {
+                        mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
+                    }
+                    if (snapshot.currentTrack.id.isNotBlank()) EpisodeWatch.minimizedVideoTrackId = snapshot.currentTrack.id
+                    navigate(WorkspaceRoute.VideoPlayer)
+                }
                 DesktopCommand.OpenFocusedPlayer -> if (snapshot.currentTrack.id.isNotBlank() || snapshot.remoteTargetPeerId != null) {
-                    mutableState.value = snapshot.copy(playerOpen = true)
+                    val ownTrack = snapshot.currentTrack.takeIf { snapshot.remoteTargetPeerId == null && snapshot.projectedLyricsPeerId == null }
+                    val reopenVideo = ownTrack != null && (ownTrack.isVideo || EpisodeWatch.minimizedVideoTrackId == ownTrack.id)
+                    if (snapshot.currentRoute == WorkspaceRoute.VideoPlayer) {
+                        mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
+                    } else if (reopenVideo) {
+                        mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
+                        navigate(WorkspaceRoute.VideoPlayer)
+                    } else {
+                        mutableState.value = snapshot.copy(playerOpen = true)
+                    }
                 }
                 DesktopCommand.CloseFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
                 is DesktopCommand.SetPlayerPanel -> if (allowsPlayerPanel(command.panel)) {

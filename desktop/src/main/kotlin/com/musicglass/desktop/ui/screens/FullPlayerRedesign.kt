@@ -1028,7 +1028,7 @@ internal fun FullPlayerRedesignMoreOverlay(
                     .padding(vertical = RiffRedesignPlayer.menuPadY)
                     .testTag("player_more_menu"),
             ) {
-                // Group 1: About this song, Add to playlist, Sounds like this (Riff+), Share song
+                // Group 1: About this song, Add to playlist, Watch video, Share song
                 PlayerMenuRow("About this song", RiffIcons.Info, hovered = hoveredItem == "About this song") {
                     onDismissMenu(); sheet = "about"
                 }
@@ -1042,7 +1042,6 @@ internal fun FullPlayerRedesignMoreOverlay(
                         onDismissMenu(); dispatch(DesktopCommand.OpenVideoPlayer)
                     }
                 }
-                PlayerMenuRow("Sounds like this", RiffIcons.GraphicEq, plusOnly = true, onClick = {})
                 PlayerMenuRow(
                     label = "Share song",
                     icon = RiffIcons.Share,
@@ -1164,7 +1163,6 @@ internal fun FullPlayerRedesignMoreOverlay(
                         PlayerMenuRow("Sing", RiffIcons.Sing, trailingValue = singValue) {
                             onDismissMenu(); dispatch(DesktopCommand.OpenSing)
                         }
-                        PlayerMenuRow("Sound effects", RiffIcons.Palette, plusOnly = true, onClick = {})
                         PlayerMenuRow("Equalizer", RiffIcons.GraphicEq, trailingValue = eqValue) {
                             onDismissMenu(); sheet = "eq"
                         }

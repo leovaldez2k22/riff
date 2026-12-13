@@ -12,6 +12,7 @@ import com.sun.jna.Pointer
  * ready. A failure changes nothing: the window then sets up the driver itself, as before.
  */
 internal fun startGraphicsPrewarm() {
+    Thread({ runCatching { prewarmStartupFonts() } }, "RiffFontPrewarm").apply { isDaemon = true; start() }
     if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return
     val renderApi = System.getProperty("skiko.renderApi")
     if (renderApi != null && renderApi != "DIRECT3D") return

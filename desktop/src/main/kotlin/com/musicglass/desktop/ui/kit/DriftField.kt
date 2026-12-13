@@ -205,20 +205,23 @@ internal fun DriftField(state: DriftState, cards: List<ProviderHomeCard>, modifi
                 event.changes.forEach { it.consume() }
             }
         }
-        // Covers sink into the page under the heading and above the caption.
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            if (size.width <= 0 || size.height <= 0) return@drawWithContent
-            val a = (top.toPx() / size.height).coerceIn(0f, 1f)
-            val b = (1f - bottom.toPx() / size.height).coerceIn(a, 1f)
-            val soft = RiffDrift.sink.toPx() / size.height
-            val insideStart = (a + soft).coerceIn(a, b)
-            val insideEnd = (b - soft).coerceIn(insideStart, b)
-            val faint = Color.Black.copy(alpha = RiffDrift.faintAlpha)
-            drawRect(Brush.verticalGradient(0f to faint, a to faint, insideStart to Color.Black,
-                insideEnd to Color.Black, b to faint, 1f to faint), blendMode = BlendMode.DstIn)
-        }) {
+        // Covers sink into the page under the heading and above the caption. Drop the Offscreen FBO while hidden.
+        .then(
+            if (LocalPageHidden.current) Modifier else Modifier
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    if (size.width <= 0 || size.height <= 0) return@drawWithContent
+                    val a = (top.toPx() / size.height).coerceIn(0f, 1f)
+                    val b = (1f - bottom.toPx() / size.height).coerceIn(a, 1f)
+                    val soft = RiffDrift.sink.toPx() / size.height
+                    val insideStart = (a + soft).coerceIn(a, b)
+                    val insideEnd = (b - soft).coerceIn(insideStart, b)
+                    val faint = Color.Black.copy(alpha = RiffDrift.faintAlpha)
+                    drawRect(Brush.verticalGradient(0f to faint, a to faint, insideStart to Color.Black,
+                        insideEnd to Color.Black, b to faint, 1f to faint), blendMode = BlendMode.DstIn)
+                },
+        )) {
         val middle = state.middle
         val centre = with(density) { (top.toPx() + size.height - bottom.toPx()) / 2f }
         val widthDp = with(density) { size.width.toDp().value }

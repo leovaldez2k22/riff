@@ -21,7 +21,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -177,13 +179,15 @@ internal fun RiffFullPlayer(
     overlayBackdrop: RiffBackdrop = rememberRiffBackdrop(),
     progressState: State<Float>? = null,
     preparedArtwork: FullPlayerArtwork? = null,
+    /** Hidden start-up warm-up pass ([RiffPlayerGhost]): never steals focus, handles keys, polls format or fetches animated covers. */
+    ghost: Boolean = false,
 ) {
     if (state.track.id.isBlank()) return
     // Owner, 22 November 2026: the format line says what is playing, as on the phone. The engine knows it a moment
     // after a song opens, so the player asks until it has this entry's line.
     val known = state.formatLine != null
-    LaunchedEffect(state.entryId, known) {
-        if (known || state.entryId == null) return@LaunchedEffect
+    LaunchedEffect(ghost, state.entryId, known) {
+        if (ghost || known || state.entryId == null) return@LaunchedEffect
         repeat(AUDIO_FORMAT_TRIES) { dispatch(DesktopCommand.ReadAudioFormat); kotlinx.coroutines.delay(AUDIO_FORMAT_POLL_MS) }
     }
     val motion = LocalMotionPolicy.current
@@ -194,24 +198,21 @@ internal fun RiffFullPlayer(
     val blurredArtwork = preparedBackdrop?.blurred
     val edgeLight = preparedBackdrop?.edgeLightness ?: 0f
     val coverOpacity = rememberTrackArtworkOpacity(artwork)
-    // T5.1/T5.2: the animated cover is silent, 30 fps, and read in draw phase; the living wash follows its alpha so a
-    // full-bleed video frame stops the backdrop clock completely.
+    // T5.1/T5.2: the animated cover is silent, 30 fps, and read in draw phase. On desktop's split player the animated
+    // cover fills only the left pane while the living colour swirl remains visible behind the right controls, so the
+    // living backdrop stays consistently visible across both play and pause (no throbbing pulse; owner #1/#6/#8).
+    val windowActive = LocalWindowVisible.current
     val animatedCover = rememberAnimatedCoverView(
         state.track,
-        enabled = state.animatedCovers && state.remoteName == null && state.track.id.isNotBlank(),
+        enabled = !ghost && state.animatedCovers && state.remoteName == null && state.track.id.isNotBlank(),
         wifiOnly = state.animatedCoversWifiOnly,
-        playing = state.playing,
-    )
-    val desktopHost = LocalDesktopHost.current
-    val livingPulse = rememberDesktopArtworkPulse(
-        active = state.livingBackdrop && state.playing,
-        bridge = desktopHost?.audioBridge,
+        playing = !ghost && windowActive && state.playing,
     )
     val living = rememberLivingBackdropState(
         enabled = state.livingBackdrop,
-        playing = state.playing,
-        videoAlpha = { animatedCover.alpha.value },
-        pulse = livingPulse,
+        playing = windowActive && state.playing,
+        videoAlpha = { 0f },
+        pulse = { 0f },
     )
     val livingDeck = remember(state.track) { state.track.deckMesh }
     LaunchedEffect(livingDeck) { living.setTargetAnchors(quadrantAnchors(livingDeck)) }
@@ -227,8 +228,8 @@ internal fun RiffFullPlayer(
     val activeProgress = progressState ?: fallbackProgress
     // M23/M24: reduced motion is a plain cross-fade; otherwise read progress only in draw/graphicsLayer for 120fps.
     val carry: () -> Float = { if (motion.reduced) 1f else activeProgress.value.coerceIn(0f, 1f) }
-    // Only record the glass backdrop once the open transition has landed.
-    val settled by remember(motion.reduced, activeProgress) {
+    // Passed down as a State so crossing 0.995f never recomposes RiffFullPlayer or its controls column.
+    val settledState = remember(motion.reduced, activeProgress) {
         derivedStateOf { motion.reduced || activeProgress.value >= 0.995f }
     }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -238,7 +239,7 @@ internal fun RiffFullPlayer(
     var devicesOpen by remember { mutableStateOf(false) }
     var outputAnchor by remember { mutableStateOf(Rect.Zero) }
     var addingTo by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    if (!ghost) LaunchedEffect(Unit) { focus.requestFocus() }
 
     // Owner fix 4 + 24 Nov 2026: the player provides its own backdrop for the ENTIRE overlay — including popups,
     // menus, tool dialogs, and glass controls inside them — so nothing over Full Player ever bends the Home screen.
@@ -247,9 +248,15 @@ internal fun RiffFullPlayer(
         LocalRiffBackdrop provides overlayBackdrop,
         LocalPageBackdrop provides overlayBackdrop,
     ) {
-        val rootModifier = modifier.fillMaxSize().blockInputBehind().onPreviewKeyEvent { event ->
-            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onClose(); true } else false
-        }.focusRequester(focus).focusable()
+        val rootModifier = if (ghost) {
+            modifier.fillMaxSize().clearAndSetSemantics {}
+                .focusProperties { canFocus = false; onEnter = { cancelFocusChange() } }
+                .focusGroup()
+        } else {
+            modifier.fillMaxSize().blockInputBehind().onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onClose(); true } else false
+            }.focusRequester(focus).focusable()
+        }
         Box(rootModifier) {
             BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.boundsInWindow().topLeft }) {
                 val coverWidth = playerCoverWidth(maxWidth.value, maxHeight.value)?.let { androidx.compose.ui.unit.Dp(it) }
@@ -272,10 +279,9 @@ internal fun RiffFullPlayer(
                 val targetRect = Rect(targetTopLeft, Size(squarePx, coverHeightPx))
                 val arcLiftPx = with(density) { RiffImmersive.handoffArcLift.toPx() }
                 val flightCornerShape = remember { RoundedCornerShape(RiffPlayerBar.artworkCorner) }
-                // Owner fix 4: the colour and the artwork are the player's own recorded backdrop, so the Pill glass above
-                // bends the player rather than the dark page underneath it. Bypass Kyant layer recording during the
-                // open/close flight so Skia never re-records a full-window offscreen texture on every animation frame.
-                Box(if (settled) Modifier.matchParentSize().kyantBackdropSource(overlayBackdrop) else Modifier.matchParentSize()) {
+                // kyantBackdropSource is a no-op when kyantReaders == 0 (no liquid glass on desktop); keeping it
+                // un-gated avoids recomposing RiffFullPlayer when the open transition settles.
+                Box(Modifier.matchParentSize().kyantBackdropSource(overlayBackdrop)) {
                     val splitPx = squarePx.takeUnless { stacked }
                     Box(Modifier.matchParentSize().playerUnifiedBackdrop(toneState, blurredArtwork, coverOpacity, splitPx, edgeLight, carry, living))
                     if (!compactStacked) {
@@ -308,14 +314,13 @@ internal fun RiffFullPlayer(
                         .animatedCoverFrame(animatedCover.frame, animatedCover.alpha))
                     }
                 }
-                // Record the player's foreground (turntable, controls, lyrics, queue) into overlayBackdrop.page
-                // only when settled so glass popups opened over the full player refract both artwork and live UI.
-                Box(if (settled) Modifier.matchParentSize().kyantPageSource(overlayBackdrop) else Modifier.matchParentSize()) {
+                // kyantPageSource is a no-op when pageReaders == 0 (no liquid glass on desktop).
+                Box(Modifier.matchParentSize().kyantPageSource(overlayBackdrop)) {
                 // The ⌄ close button at (38, 34), 48 dp circle (`10-player.html .close`).
                 Box(Modifier.offset { IntOffset(with(density) { RiffRedesignPlayer.closeLeft.toPx() }.roundToInt(),
                         with(density) { RiffRedesignPlayer.cornerTop.toPx() }.roundToInt()) }
                     .graphicsLayer {
-                        if (!motion.reduced) alpha = motionRamp(carry(), 0.4f, 1f)
+                        if (!motion.reduced) alpha = motionRamp(carry(), 0.4f, 0.92f)
                     }
                     .size(RiffRedesignPlayer.cornerSize).playerCornerButton()
                     .riffClickable(focusShape=CircleShape,role = Role.Button, label = "Close the player", onClick = onClose)
@@ -337,7 +342,7 @@ internal fun RiffFullPlayer(
                                 )
                             }
                             .graphicsLayer {
-                                if (!motion.reduced) alpha = motionRamp(carry(), 0.4f, 1f)
+                                if (!motion.reduced) alpha = motionRamp(carry(), 0.4f, 0.92f)
                             },
                     )
                 }
@@ -345,7 +350,7 @@ internal fun RiffFullPlayer(
                 Box(Modifier.align(Alignment.TopEnd)
                     .padding(top = RiffRedesignPlayer.cornerTop, end = RiffRedesignPlayer.miniRight)
                     .graphicsLayer {
-                        if (!motion.reduced) alpha = motionRamp(carry(), 0.4f, 1f)
+                        if (!motion.reduced) alpha = motionRamp(carry(), 0.4f, 0.92f)
                     }
                     .size(RiffRedesignPlayer.cornerSize).playerCornerButton()
                     .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Mini-player", onClick = onMiniPlayer)
@@ -361,7 +366,7 @@ internal fun RiffFullPlayer(
                             { anchor -> menuAnchor = anchor; menuOpen = true }, onMoreAnchor = { menuAnchor = it },
                             onOpenDevices = { anchor -> outputAnchor = anchor; devicesOpen = true }, onOutputAnchor = { outputAnchor = it },
                             onAddToPlaylist = { addingTo = true },
-                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose, settled = settled, stacked = true)
+                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose, settledState = settledState, stacked = true)
                     }
                 } else {
                     Row(Modifier.fillMaxSize()) {
@@ -375,7 +380,7 @@ internal fun RiffFullPlayer(
                                 onOpenDevices = { anchor -> outputAnchor = anchor; devicesOpen = true }, onOutputAnchor = { outputAnchor = it },
                                 onAddToPlaylist = { addingTo = true },
                                 panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose,
-                                heightShare = RiffImmersive.controlsHeightShare, settled = settled, stacked = false)
+                                heightShare = RiffImmersive.controlsHeightShare, settledState = settledState, stacked = false)
                             }
                         }
                     }
@@ -560,6 +565,22 @@ internal fun PlayerSongMenuOverlay(
     }
 }
 
+/** Reads [settledState] in its own scope so crossing 0.995f never recomposes the player's controls column. */
+@Composable
+private fun TurntableSettledStage(
+    track: SongItem, artwork: ImageBitmap?, shape: com.musicglass.desktop.automix.SongShape?,
+    playing: Boolean, saved: Boolean, position: State<Long>,
+    partner: BlendPartner?, partnerPosition: State<Long>,
+    onSeek: (Long) -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onLike: () -> Unit,
+    settledState: State<Boolean>,
+) {
+    TurntableStage(
+        track, artwork, shape, playing, saved, position,
+        partner, partnerPosition, onSeek, onTogglePlay, onNext, onPrevious, onLike,
+        Modifier.fillMaxSize(), animating = !settledState.value,
+    )
+}
+
 /** The right column's six groups, rising in order while the player opens (M23), driven purely in graphicsLayer for 120fps. */
 @Composable
 private fun PlayerColumn(
@@ -572,7 +593,7 @@ private fun PlayerColumn(
     onAddToPlaylist: () -> Unit, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
     controlsWidth: Dp, artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
     partnerPosition: State<Long> = remember { mutableStateOf(0L) }, onClose: () -> Unit = {}, heightShare: Float = 1f,
-    settled: Boolean = true,
+    settledState: State<Boolean> = remember { mutableStateOf(true) },
     stacked: Boolean = false,
 ) {
     val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() * 1.15f }
@@ -603,16 +624,16 @@ private fun PlayerColumn(
                                 if (motion.reduced) {
                                     alpha = RiffOpacity.opaque; translationY = 0f
                                 } else {
-                                    val shown = motionRamp(carry(), RiffTurntable.riseStart, 1f)
+                                    val shown = motionRamp(carry(), RiffTurntable.riseStart, 0.92f)
                                     alpha = shown
                                     translationY = (1f - shown) * rise * 0.6f
                                 }
                             },
                     ) {
-                        TurntableStage(
+                        TurntableSettledStage(
                             state.track, artwork, effectiveShape, state.playing, state.saved, position,
                             partner, partnerPosition, onSeek, onTogglePlay, onNext, onPrevious, onLike,
-                            Modifier.fillMaxSize(), animating = !settled,
+                            settledState,
                         )
                     }
                     FullPlayerRedesignControlsColumn(
@@ -634,7 +655,7 @@ private fun PlayerColumn(
                         onOpenDevices = onOpenDevices,
                         onOutputAnchor = onOutputAnchor,
                         onClose = onClose,
-                        settled = settled,
+                        settled = true,
                         compact = false,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -670,16 +691,16 @@ private fun PlayerColumn(
                                     if (motion.reduced) {
                                         alpha = RiffOpacity.opaque; translationY = 0f
                                     } else {
-                                        val shown = motionRamp(carry(), RiffTurntable.riseStart, 1f)
+                                        val shown = motionRamp(carry(), RiffTurntable.riseStart, 0.92f)
                                         alpha = shown
                                         translationY = (1f - shown) * rise * 0.6f
                                     }
                                 },
                         ) {
-                            TurntableStage(
+                            TurntableSettledStage(
                                 state.track, artwork, effectiveShape, state.playing, state.saved, position,
                                 partner, partnerPosition, onSeek, onTogglePlay, onNext, onPrevious, onLike,
-                                Modifier.fillMaxSize(), animating = !settled,
+                                settledState,
                             )
                         }
                     }
@@ -702,7 +723,7 @@ private fun PlayerColumn(
                         onOpenDevices = onOpenDevices,
                         onOutputAnchor = onOutputAnchor,
                         onClose = onClose,
-                        settled = settled,
+                        settled = true,
                         compact = true,
                         modifier = Modifier
                             .widthIn(max = RiffRedesignPlayer.ctlWidth)
@@ -1233,7 +1254,7 @@ internal fun RiffPlayerHost(
             // room and an episode in the episode player; a phone's output keeps the song player.
             val ownTrack = snapshot.currentTrack.takeIf { output == null && projected == null }
             if (ownTrack?.isLive == true) LiveRadioPlayer(snapshot, dispatch, modifier.graphicsLayer { alpha = progress.value })
-            else if (ownTrack?.isEpisode == true) EpisodePlayerRedesign(snapshot, playerPosition, { progress.value }, dispatch, modifier)
+            else if (ownTrack?.isEpisode == true || ownTrack?.isVideo == true) EpisodePlayerRedesign(snapshot, playerPosition, { progress.value }, dispatch, modifier, watchFirst = ownTrack.isVideo)
             else RiffFullPlayer(
                 state = fullPlayerState(snapshot, null, includeProjected = true).copy(shape = shape, partner = partner), position = playerPosition,
                 partnerPosition = partnerPosition, progress = 1f, progressState = progress.asState(),
@@ -1314,7 +1335,7 @@ private const val AUDIO_FORMAT_POLL_MS = 1_500L
  * the card for that layer, not for the window. It takes no input and no semantics, and stops when the player opens.
  */
 @Composable
-internal fun RiffPlayerGhost(snapshot: HostSnapshot, position: State<Long>, dispatch: HostCommandSink) {
+internal fun RiffPlayerGhost(snapshot: HostSnapshot, position: State<Long>, dispatch: HostCommandSink, modifier: Modifier = Modifier) {
     val motion = LocalMotionPolicy.current
     val track = snapshot.currentTrack
     val eligible = snapshot.windowMode == WindowMode.Main && snapshot.remotePhoneOutput() == null &&
@@ -1343,13 +1364,13 @@ internal fun RiffPlayerGhost(snapshot: HostSnapshot, position: State<Long>, disp
     val backdrop = rememberPreparedPlayerBackdrop(artwork)
     val prepared = remember(artwork, backdrop) { FullPlayerArtwork(artwork, backdrop) }
     val shape = rememberSongShape(track, active = false)
-    Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+    Box(modifier.fillMaxSize().clearAndSetSemantics {}) {
         RiffFullPlayer(
             state = fullPlayerState(snapshot, null, includeProjected = true).copy(shape = shape), position = position,
             progress = 1f, progressState = progress.asState(), onClose = {}, dispatch = {}, onSeek = {},
             onTogglePlay = {}, onNext = {}, onPrevious = {}, onToggleShuffle = {}, onToggleRepeat = {}, onVolume = {},
             onLike = {}, onLyrics = {}, onQueue = {}, onMiniPlayer = {}, panel = snapshot.playerPanel, onPanel = {},
-            preparedArtwork = prepared)
+            preparedArtwork = prepared, ghost = true)
     }
 }
 
@@ -1359,7 +1380,8 @@ internal object PlayerGhostDraw {
     fun pending(): Boolean = !done.get()
     fun claim(): Boolean = done.compareAndSet(false, true)
 }
-private const val PLAYER_GHOST_POLL_MS = 250L
-private const val PLAYER_GHOST_DELAY_MS = 4_000L
-private const val PLAYER_GHOST_SWEEP_MS = 320
-private const val PLAYER_GHOST_HOLD_MS = 450L
+private const val PLAYER_GHOST_POLL_MS = 100L
+// Run right after shell-ready — before RouteHost's 4 s kept-page prebuild — so an immediate player open is already warm.
+private const val PLAYER_GHOST_DELAY_MS = 250L
+private const val PLAYER_GHOST_SWEEP_MS = 180
+private const val PLAYER_GHOST_HOLD_MS = 350L

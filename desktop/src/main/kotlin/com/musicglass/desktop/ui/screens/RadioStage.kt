@@ -542,93 +542,77 @@ private fun RadioSkyHeader(
     }
 
     Box(Modifier.fillMaxWidth().height(RiffRedesignRadio.skyHeight)) {
-        // Sky gradient, stars, sun/moon, roof silhouette, and tower beacon lamp.
-        Canvas(Modifier.fillMaxSize()) {
-            val lampAlpha = if (motion.reduced) 1f else lamp.value
-            drawRect(
-                Brush.verticalGradient(
+        // Static sky gradient, stars, sun/moon, and 29-vertex roofline cached once per size/sky change so the beacon
+        // lamp's 60 Hz pulse never reallocates Brushes or re-tessellates the roof Path on every frame.
+        Box(
+            Modifier.fillMaxSize().drawWithCache {
+                val skyBrush = Brush.verticalGradient(
                     0f to topColor,
                     RiffRedesignRadio.skyMidStop to midColor,
                     1f to lowColor,
-                ),
-            )
-            if (sky != RadioSky.Day) {
+                )
                 val starAlpha = if (sky == RadioSky.Night) RiffRedesignRadio.starAlphaNight else RiffRedesignRadio.starAlphaDusk
                 val starColor = RiffColors.white.copy(alpha = starAlpha)
                 val starBandH = size.height * 0.60f
-                val stars = listOf(
-                    Triple(0.12f, 0.20f, 1.2f),
-                    Triple(0.34f, 0.12f, 1.0f),
-                    Triple(0.56f, 0.28f, 1.4f),
-                    Triple(0.71f, 0.09f, 1.0f),
-                    Triple(0.88f, 0.24f, 1.0f),
-                    Triple(0.46f, 0.06f, 1.2f),
-                )
-                stars.forEach { (fx, fy, r) ->
-                    drawCircle(starColor, r * density, Offset(size.width * fx, starBandH * fy))
-                }
-            }
-
-            // Sun / Moon (.sun: right 180, top 70, 64x64).
-            val sunR = RiffRedesignRadio.sunSize.toPx() / 2f
-            val sunCx = size.width - RiffRedesignRadio.sunRight.toPx() - sunR
-            val sunCy = RiffRedesignRadio.sunTop.toPx() + sunR
-            val center = Offset(sunCx, sunCy)
-            val glowR = RiffRedesignRadio.sunGlowRadius.toPx()
-            drawCircle(
-                Brush.radialGradient(
+                val starPositions = if (sky != RadioSky.Day) {
+                    listOf(
+                        Triple(size.width * 0.12f, starBandH * 0.20f, 1.2f * density),
+                        Triple(size.width * 0.34f, starBandH * 0.12f, 1.0f * density),
+                        Triple(size.width * 0.56f, starBandH * 0.28f, 1.4f * density),
+                        Triple(size.width * 0.71f, starBandH * 0.09f, 1.0f * density),
+                        Triple(size.width * 0.88f, starBandH * 0.24f, 1.0f * density),
+                        Triple(size.width * 0.46f, starBandH * 0.06f, 1.2f * density),
+                    )
+                } else emptyList()
+                val sunR = RiffRedesignRadio.sunSize.toPx() / 2f
+                val sunCenter = Offset(size.width - RiffRedesignRadio.sunRight.toPx() - sunR, RiffRedesignRadio.sunTop.toPx() + sunR)
+                val glowR = RiffRedesignRadio.sunGlowRadius.toPx()
+                val sunGlowBrush = Brush.radialGradient(
                     listOf(orbColor.copy(alpha = RiffRedesignRadio.sunGlowAlpha), Color.Transparent),
-                    center = center,
+                    center = sunCenter,
                     radius = glowR,
-                ),
-                radius = glowR,
-                center = center,
-            )
-            drawCircle(
-                orbColor.copy(alpha = RiffRedesignRadio.sunRingAlpha),
-                radius = sunR + RiffRedesignRadio.sunRingExpand.toPx(),
-                center = center,
-            )
-            drawCircle(orbColor, radius = sunR, center = center)
-
-            // Roof silhouette (.roofs: 1920x132 SVG path anchored to bottom).
-            val roofH = RiffRedesignRadio.roofsHeight.toPx()
-            val roofTopY = size.height - roofH
-            val sx = size.width / 1920f
-            val sy = roofH / 132f
-            val roofPath = Path().apply {
-                fun pt(x: Float, y: Float) = Offset(x * sx, roofTopY + y * sy)
-                val pts = listOf(
-                    0f to 70f, 110f to 70f, 110f to 52f, 260f to 52f, 260f to 70f,
-                    490f to 70f, 515f to 56f, 470f to 56f, 470f to 28f, 595f to 13f,
-                    720f to 28f, 720f to 56f, 675f to 56f, 700f to 70f, 1195f to 70f,
-                    1195f to 4f, 1207f to 4f, 1207f to 70f, 1407f to 70f, 1407f to 46f,
-                    1637f to 46f, 1637f to 70f, 1737f to 70f, 1737f to 58f, 1807f to 58f,
-                    1807f to 70f, 1920f to 70f, 1920f to 133f, 0f to 133f,
                 )
-                val p0 = pt(pts.first().first, pts.first().second)
-                moveTo(p0.x, p0.y)
-                pts.drop(1).forEach { (x, y) ->
-                    val p = pt(x, y)
-                    lineTo(p.x, p.y)
+                val sunRingColor = orbColor.copy(alpha = RiffRedesignRadio.sunRingAlpha)
+                val sunRingR = sunR + RiffRedesignRadio.sunRingExpand.toPx()
+                val roofH = RiffRedesignRadio.roofsHeight.toPx()
+                val roofTopY = size.height - roofH
+                val sx = size.width / 1920f
+                val sy = roofH / 132f
+                val roofPath = Path().apply {
+                    fun pt(x: Float, y: Float) = Offset(x * sx, roofTopY + y * sy)
+                    val pts = listOf(
+                        0f to 70f, 110f to 70f, 110f to 52f, 260f to 52f, 260f to 70f,
+                        490f to 70f, 515f to 56f, 470f to 56f, 470f to 28f, 595f to 13f,
+                        720f to 28f, 720f to 56f, 675f to 56f, 700f to 70f, 1195f to 70f,
+                        1195f to 4f, 1207f to 4f, 1207f to 70f, 1407f to 70f, 1407f to 46f,
+                        1637f to 46f, 1637f to 70f, 1737f to 70f, 1737f to 58f, 1807f to 58f,
+                        1807f to 70f, 1920f to 70f, 1920f to 133f, 0f to 133f,
+                    )
+                    val p0 = pt(pts.first().first, pts.first().second)
+                    moveTo(p0.x, p0.y)
+                    for (i in 1 until pts.size) {
+                        val p = pt(pts[i].first, pts[i].second)
+                        lineTo(p.x, p.y)
+                    }
+                    close()
                 }
-                close()
-            }
-            drawPath(roofPath, wallColor)
-
-            // Red tower beacon lamp (.lamp: left 1175/1920, top 202, 8x8).
+                onDrawBehind {
+                    drawRect(skyBrush)
+                    for ((sxPos, syPos, sr) in starPositions) drawCircle(starColor, sr, Offset(sxPos, syPos))
+                    drawCircle(sunGlowBrush, radius = glowR, center = sunCenter)
+                    drawCircle(sunRingColor, radius = sunRingR, center = sunCenter)
+                    drawCircle(orbColor, radius = sunR, center = sunCenter)
+                    drawPath(roofPath, wallColor)
+                }
+            },
+        )
+        // Red tower beacon lamp isolated in its own lightweight draw pass.
+        Canvas(Modifier.fillMaxSize()) {
+            val lampAlpha = if (motion.reduced) 1f else lamp.value
             val lampR = RiffRedesignRadio.lampSize.toPx() / 2f
             val lampCenter = Offset(size.width * RiffRedesignRadio.lampXFraction + lampR, RiffRedesignRadio.lampTop.toPx() + lampR)
             val lampGlow = RiffRedesignRadio.lampGlowRadius.toPx()
-            drawCircle(
-                Brush.radialGradient(
-                    listOf(RiffRedesignRadio.lampColor.copy(alpha = lampAlpha), Color.Transparent),
-                    center = lampCenter,
-                    radius = lampGlow,
-                ),
-                radius = lampGlow,
-                center = lampCenter,
-            )
+            drawCircle(RiffRedesignRadio.lampColor.copy(alpha = lampAlpha * 0.28f), radius = lampGlow, center = lampCenter)
             drawCircle(RiffRedesignRadio.lampColor.copy(alpha = lampAlpha), radius = lampR, center = lampCenter)
         }
 
@@ -918,18 +902,26 @@ private fun RadioWindowCell(
                 ),
         ) {
             if (entry.dark) {
-                Canvas(Modifier.fillMaxSize().alpha(RiffRedesignRadio.curtainAlpha)) {
-                    val stripe = RiffRedesignRadio.curtainStripe.toPx()
-                    var x = 0f
-                    var toggle = false
-                    while (x < size.width) {
-                        drawRect(if (toggle) RiffRedesignRadio.curtainB else RiffRedesignRadio.curtainA, Offset(x, 0f), Size(stripe, size.height))
-                        x += stripe
-                        toggle = !toggle
-                    }
-                }
+                // Pre-multiply curtainAlpha onto stripe colours instead of Modifier.alpha(<1f), avoiding one
+                // offscreen Direct3D FBO per dark window.
+                Box(
+                    Modifier.fillMaxSize().drawWithCache {
+                        val stripe = RiffRedesignRadio.curtainStripe.toPx().coerceAtLeast(1f)
+                        val colorA = RiffRedesignRadio.curtainA.copy(alpha = RiffRedesignRadio.curtainAlpha)
+                        val colorB = RiffRedesignRadio.curtainB.copy(alpha = RiffRedesignRadio.curtainAlpha)
+                        onDrawBehind {
+                            var x = 0f
+                            var toggle = false
+                            while (x < size.width) {
+                                drawRect(if (toggle) colorB else colorA, Offset(x, 0f), Size(stripe, size.height))
+                                x += stripe
+                                toggle = !toggle
+                            }
+                        }
+                    },
+                )
             } else {
-                Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512))
+                Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 256))
             }
 
             // Center vertical mullion bar.

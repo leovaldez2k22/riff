@@ -240,7 +240,8 @@ internal fun rememberLivingBackdropState(
             val dt = now - last
             if (dt < LIVING_BACKDROP_FRAME_MS) continue
             last = now
-            val stepSec = (dt.coerceAtMost(100L) / 1000f) * (1f + 0.85f * state.pulse())
+            // Owner #6: steady, un-throbbing swirl pace (no bass-pulse speed surges).
+            val stepSec = (dt.coerceAtMost(100L) / 1000f) * 1.35f
             state.phase.floatValue = (state.phase.floatValue + stepSec) % 3600f
         }
     }
@@ -335,15 +336,15 @@ internal class LivingFallbackPainter {
     fun draw(scope: DrawScope, width: Float, height: Float, phase: Float, pulse: Float, anchors: IntArray, alpha: Float) {
         if (width <= 0f || height <= 0f) return
         if (!cachedColors.contentEquals(anchors)) anchors.copyInto(cachedColors)
-        val baseRadius = max(width, height) * (0.58f + 0.14f * pulse)
+        val baseRadius = max(width, height) * 0.62f
         val twoPi = (2.0 * PI).toFloat()
         for (i in 0 until 4) {
             val angle = (phase / PERIODS[i]) * twoPi + PHASE_OFFSETS[i]
-            val cx = width * (BASE_X[i] + 0.22f * cos(angle))
-            val cy = height * (BASE_Y[i] + 0.20f * sin(angle * FREQ_Y[i]))
+            val cx = width * (BASE_X[i] + 0.28f * cos(angle))
+            val cy = height * (BASE_Y[i] + 0.26f * sin(angle * FREQ_Y[i]))
             val colour = Color(anchors[i])
             val brush = Brush.radialGradient(
-                listOf(colour, colour.copy(alpha = 0.53f), colour.copy(alpha = 0f)),
+                listOf(colour, colour.copy(alpha = 0.60f), colour.copy(alpha = 0f)),
                 center = Offset(cx, cy),
                 radius = baseRadius,
             )
@@ -352,10 +353,10 @@ internal class LivingFallbackPainter {
     }
 
     private companion object {
-        val PERIODS = floatArrayOf(8f, 11f, 14f, 17f)
+        val PERIODS = floatArrayOf(7f, 9.5f, 12f, 14.5f)
         val PHASE_OFFSETS = floatArrayOf(0f, 1.57f, 3.14f, 4.71f)
-        val BASE_X = floatArrayOf(0.24f, 0.76f, 0.28f, 0.74f)
-        val BASE_Y = floatArrayOf(0.56f, 0.52f, 0.86f, 0.88f)
+        val BASE_X = floatArrayOf(0.28f, 0.78f, 0.34f, 0.76f)
+        val BASE_Y = floatArrayOf(0.24f, 0.30f, 0.76f, 0.78f)
         val FREQ_Y = floatArrayOf(1.13f, 0.89f, 1.27f, 0.79f)
     }
 }
@@ -376,24 +377,31 @@ internal const val LIVING_MESH_SKSL = """
 
     float3 lift(float3 c, float boost) {
         float lum = dot(c, float3(0.299, 0.587, 0.114));
-        float3 sat = mix(float3(lum), c, 1.35);
-        return clamp(sat * boost, 0.0, 0.92);
+        float3 sat = mix(float3(lum), c, 1.62);
+        return clamp(sat * boost, 0.0, 0.96);
     }
 
     half4 main(float2 coord) {
         float2 uv = coord / max(uSize, float2(1.0));
-        float warpX = 0.11 * cos(uv.y * 4.2 + uPhase * 0.62) + 0.04 * sin(uv.x * 5.0 - uPhase * 0.41);
-        float warpY = 0.11 * sin(uv.x * 3.8 - uPhase * 0.53) + 0.04 * cos(uv.y * 4.6 + uPhase * 0.37);
-        float2 p = uv + float2(warpX, warpY);
+        // Gentle rotational swirl + two-octave liquid domain warp (no bass-pulse throbbing).
+        float2 centered = uv - float2(0.68, 0.50);
+        float dist = length(centered);
+        float swirlAngle = (0.72 * exp(-dist * 1.15)) * sin(uPhase * 0.42 + dist * 2.6) + 0.24 * cos(uPhase * 0.31);
+        float cs = cos(swirlAngle);
+        float sn = sin(swirlAngle);
+        float2 swirled = float2(centered.x * cs - centered.y * sn, centered.x * sn + centered.y * cs) + float2(0.68, 0.50);
 
-        float spread = 1.0 + 0.18 * uPulse;
-        float invR = 6.2 / (spread * spread);
+        float warpX = 0.17 * cos(swirled.y * 4.4 + uPhase * 0.78) + 0.07 * sin(swirled.x * 5.6 - uPhase * 0.54);
+        float warpY = 0.17 * sin(swirled.x * 4.0 - uPhase * 0.66) + 0.07 * cos(swirled.y * 5.0 + uPhase * 0.48);
+        float2 p = swirled + float2(warpX, warpY);
 
-        // Orbit localized colour pools across the visible lower deck (0.45..1.0) and upper seam.
-        float2 c0 = float2(0.24 + 0.34 * cos(uPhase * 0.68), 0.56 + 0.24 * sin(uPhase * 0.79));
-        float2 c1 = float2(0.76 + 0.34 * cos(uPhase * 0.54 + 1.57), 0.54 + 0.24 * sin(uPhase * 0.49 + 1.57));
-        float2 c2 = float2(0.28 + 0.34 * cos(uPhase * 0.46 + 3.14), 0.84 + 0.22 * sin(uPhase * 0.58 + 3.14));
-        float2 c3 = float2(0.74 + 0.34 * cos(uPhase * 0.38 + 4.71), 0.86 + 0.22 * sin(uPhase * 0.34 + 4.71));
+        float invR = 5.4;
+
+        // Wide orbits across the full player height and right-hand controls canvas so distinct colour ribbons flow visibly.
+        float2 c0 = float2(0.32 + 0.38 * cos(uPhase * 0.72), 0.28 + 0.30 * sin(uPhase * 0.84));
+        float2 c1 = float2(0.76 + 0.34 * cos(uPhase * 0.58 + 1.57), 0.30 + 0.32 * sin(uPhase * 0.52 + 1.57));
+        float2 c2 = float2(0.36 + 0.38 * cos(uPhase * 0.50 + 3.14), 0.76 + 0.28 * sin(uPhase * 0.64 + 3.14));
+        float2 c3 = float2(0.74 + 0.34 * cos(uPhase * 0.44 + 4.71), 0.74 + 0.30 * sin(uPhase * 0.40 + 4.71));
 
         float w0 = lobe(p, c0, invR);
         float w1 = lobe(p, c1, invR);
@@ -401,15 +409,15 @@ internal const val LIVING_MESH_SKSL = """
         float w3 = lobe(p, c3, invR);
 
         float3 avgCol = (uColor0 + uColor1 + uColor2 + uColor3) * 0.25;
-        float3 baseCol = avgCol * 0.26;
-        float boost = 1.18 + 0.22 * uPulse;
+        float3 baseCol = avgCol * 0.22;
+        float boost = 1.42;
         float3 accum = baseCol
-            + lift(uColor0, boost) * (w0 * 1.15)
-            + lift(uColor1, boost) * (w1 * 1.15)
-            + lift(uColor2, boost) * (w2 * 1.15)
-            + lift(uColor3, boost) * (w3 * 1.15);
-        float norm = 1.0 + 0.62 * (w0 + w1 + w2 + w3);
-        float3 col = clamp(accum / norm, 0.0, 0.90);
+            + lift(uColor0, boost) * (w0 * 1.32)
+            + lift(uColor1, boost) * (w1 * 1.32)
+            + lift(uColor2, boost) * (w2 * 1.32)
+            + lift(uColor3, boost) * (w3 * 1.32);
+        float norm = 1.0 + 0.56 * (w0 + w1 + w2 + w3);
+        float3 col = clamp(accum / norm, 0.0, 0.94);
         return half4(half3(col), 1.0);
     }
 """

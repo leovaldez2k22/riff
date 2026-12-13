@@ -54,6 +54,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -1739,40 +1742,72 @@ internal fun RedesignRemotePlayerBar(
                     }
                 }
 
-                // Right: Phone volume bar + "Play here instead" pink pill.
-                if (volume >= 0f) {
+                // Right: Phone volume bar (28 dp interactive hit target around 4 dp visual track + wheel + optimistic follow, owner #11)
+                // + "Play here instead" pink pill.
+                run {
+                    val effectiveVol = if (volume >= 0f) volume.coerceIn(0f, 1f) else 0.5f
+                    var holding by remember { mutableStateOf(false) }
+                    val follow = rememberSliderFollow(effectiveVol, holding)
+                    val shownVol = (follow.value ?: effectiveVol).coerceIn(0f, 1f)
+                    fun setVol(next: Float) {
+                        val v = next.coerceIn(0f, 1f)
+                        follow.value = v
+                        onVolumeChange(v)
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(RiffRedesignWifiSync.rbarVolGap),
                     ) {
                         RiffIcon(RiffIcons.Phone, tint = RiffColors.muted, modifier = Modifier.size(RiffRedesignWifiSync.rbarVolIcon))
                         val volShape = RoundedCornerShape(RiffRedesignWifiSync.rbarVolBarCorner)
-                        val clampedVol = volume.coerceIn(0f, 1f)
+                        @OptIn(ExperimentalComposeUiApi::class)
                         Box(
                             Modifier
-                                .size(RiffRedesignWifiSync.rbarVolBarWidth, RiffRedesignWifiSync.rbarVolBarHeight)
-                                .clip(volShape)
-                                .background(RiffColors.white.copy(alpha = RiffRedesignWifiSync.rbarVolTrackAlpha), volShape)
-                                .pointerInput(Unit) {
-                                    detectTapGestures { offset ->
-                                        onVolumeChange((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                                .width(RiffRedesignWifiSync.rbarVolBarWidth)
+                                .height(RiffRedesignWifiSync.rbarBtnSize)
+                                .onPointerEvent(PointerEventType.Scroll) { event ->
+                                    val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                                    if (delta != 0f) {
+                                        setVol(shownVol - (if (delta < 0f) -1f else 1f) * RiffPlayerBar.WHEEL_STEP)
+                                        event.changes.forEach { it.consume() }
                                     }
                                 }
                                 .pointerInput(Unit) {
-                                    detectHorizontalDragGestures { change, _ ->
+                                    detectTapGestures { offset ->
+                                        setVol(offset.x / size.width.coerceAtLeast(1))
+                                    }
+                                }
+                                .pointerInput(Unit) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { offset ->
+                                            holding = true
+                                            setVol(offset.x / size.width.coerceAtLeast(1))
+                                        },
+                                        onDragEnd = { holding = false },
+                                        onDragCancel = { holding = false },
+                                    ) { change, _ ->
                                         change.consume()
-                                        onVolumeChange((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                                        setVol(change.position.x / size.width.coerceAtLeast(1))
                                     }
                                 }
                                 .semantics { contentDescription = "Phone volume" },
+                            contentAlignment = Alignment.CenterStart,
                         ) {
                             Box(
                                 Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(clampedVol)
+                                    .fillMaxWidth()
+                                    .height(RiffRedesignWifiSync.rbarVolBarHeight)
                                     .clip(volShape)
-                                    .background(RiffColors.white, volShape),
-                            )
+                                    .background(RiffColors.white.copy(alpha = RiffRedesignWifiSync.rbarVolTrackAlpha), volShape),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(shownVol)
+                                        .clip(volShape)
+                                        .background(RiffColors.white, volShape),
+                                )
+                            }
                         }
                         RiffText("Phone volume", style = RiffRedesignWifiSync.rbarVolStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
                     }

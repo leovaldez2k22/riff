@@ -88,12 +88,18 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             metadata(digest)?.let{return@withContext it}
             var keepOriginal=false
             val image=ImageIO.createImageInputStream(ByteArrayInputStream(encoded)).use{stream->
-                val readers=ImageIO.getImageReaders(stream);require(readers.hasNext()){"Unsupported cover image"}
-                val reader=readers.next()
-                try{reader.input=stream;val w=reader.getWidth(0);val h=reader.getHeight(0);require(w>0&&h>0&&w.toLong()*h<=32_000_000){"Cover image dimensions exceed limit"}
-                    val parameter=reader.defaultReadParam;val sample=maxOf(1,(maxOf(w,h)+2047)/2048);parameter.setSourceSubsampling(sample,sample,0,0)
-                    keepOriginal=sample==1&&reader.formatName.lowercase() in setOf("jpeg","jpg");reader.read(0,parameter)
-                }finally{reader.dispose()}
+                val readers=ImageIO.getImageReaders(stream)
+                if (readers.hasNext()) {
+                    val reader=readers.next()
+                    try{reader.input=stream;val w=reader.getWidth(0);val h=reader.getHeight(0);require(w>0&&h>0&&w.toLong()*h<=32_000_000){"Cover image dimensions exceed limit"}
+                        val parameter=reader.defaultReadParam;val sample=maxOf(1,(maxOf(w,h)+2047)/2048);parameter.setSourceSubsampling(sample,sample,0,0)
+                        keepOriginal=sample==1&&reader.formatName.lowercase() in setOf("jpeg","jpg");reader.read(0,parameter)
+                    }finally{reader.dispose()}
+                } else {
+                    // Owner (#3): JDK ImageIO lacks a WebP reader, while YouTube Music/Google frequently serve WebP
+                    // covers (including mix covers and lh3/...-rw thumbnails). Decode via Skia as fallback.
+                    decodeWithSkia(encoded)
+                }
             }
             val opaque=BufferedImage(image.width,image.height,BufferedImage.TYPE_INT_RGB)
             opaque.createGraphics().useGraphics{g->g.color=RiffSurfaceColors.audioFallback;g.fillRect(0,0,opaque.width,opaque.height);g.drawImage(image,0,0,null)}
@@ -116,15 +122,24 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         }finally{mutex.unlock()}
     }
     /**
-     * Owner fix 6: the artwork key for an account avatar URL only if it is already cached (no request). The avatar is
-     * obtained through the same artwork cache when the account signs in; the sidebar never fetches.
+     * Owner fix 6 + first-visit perf (13 December 2026): the artwork key for an account avatar URL only if it is
+     * already cached (no request). Results are memoized in RAM so switching pages or typing in Search never repeats
+     * synchronous disk/JSON I/O on the UI thread.
      */
+    private val avatarKeyCache = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun cachedKeyForUrl(url: String): String? {
         if (!url.startsWith("https://")) return null
+        avatarKeyCache[url]?.let { cached -> return cached.takeIf { it.isNotEmpty() } }
+        knownKey(url)?.let { known ->
+            avatarKeyCache[url] = known
+            return known
+        }
         val ref = File(directory, com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$url") + ".ref")
         if (!ref.isFile || ref.length() > 128) return null
         val key = try { ref.readText().trim() } catch (_: Exception) { return null }
-        return key.takeIf { it.matches(Regex("[0-9a-f]{64}")) && metadata(it) != null }
+        val resolved = key.takeIf { it.matches(Regex("[0-9a-f]{64}")) && metadata(it) != null }
+        if (resolved != null) avatarKeyCache[url] = resolved
+        return resolved
     }
 
     /**
@@ -208,11 +223,10 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         val metadata=metadata(key)?:return@withContext null
         val bucket=artworkBucketPixels(pixels)
         /*
-         * The first two buckets are small surfaces, so they are decoded at the bucket's size (240 px and 512 px share
-         * one bitmap). The 1200 bucket is the player's: it keeps the size that surface actually asked for, capped at
-         * 1200, so a 1024 px deck is not upscaled while every large request still shares the one 1200 entry.
+         * Small and medium surfaces snap to their canonical bucket (128, 256, 512 px) so thumbnails and ~180 dp cards do
+         * not decode into 512 px (1 MB) bitmaps. The 1200 bucket keeps the requested size capped at 1200.
          */
-        val decodePixels=if(pixels<=ARTWORK_SIZE_BUCKETS[1])bucket else pixels.coerceAtMost(ARTWORK_SIZE_BUCKETS.last())
+        val decodePixels=if(pixels<=ARTWORK_SIZE_BUCKETS[ARTWORK_SIZE_BUCKETS.lastIndex-1])bucket else pixels.coerceAtMost(ARTWORK_SIZE_BUCKETS.last())
         val decoded=ImageIO.createImageInputStream(File(metadata.path)).use{stream->
             val readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())return@withContext null
             val reader=readers.next()
@@ -257,6 +271,33 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     /** Shorter side of a cached cover, so 16:9 thumbnails still upgrade when their center square is too small. */
     suspend fun minDimension(key:String):Int?=withContext(dispatcher){metadata(key)?.let{minOf(it.width,it.height)}}
     private fun boundedFile(file:File):ByteArray{require(file.length() in 1..16L*1024*1024);return file.inputStream().use{it.readNBytes(16*1024*1024+1)}.also{require(it.size<=16*1024*1024)}}
+    private fun decodeWithSkia(encoded: ByteArray): BufferedImage {
+        val skia = runCatching { org.jetbrains.skia.Image.makeFromEncoded(encoded) }.getOrNull()
+            ?: throw IllegalArgumentException("Unsupported cover image")
+        try {
+            val w = skia.width
+            val h = skia.height
+            require(w > 0 && h > 0 && w.toLong() * h <= 32_000_000) { "Cover image dimensions exceed limit" }
+            val sample = maxOf(1, (maxOf(w, h) + 2047) / 2048)
+            val tw = (w / sample).coerceAtLeast(1)
+            val th = (h / sample).coerceAtLeast(1)
+            return org.jetbrains.skia.Bitmap.makeFromImage(skia).use { bmp ->
+                val out = BufferedImage(tw, th, BufferedImage.TYPE_INT_ARGB)
+                val pixels = IntArray(tw * th)
+                for (y in 0 until th) {
+                    val sy = (y * sample).coerceAtMost(h - 1)
+                    val row = y * tw
+                    for (x in 0 until tw) {
+                        pixels[row + x] = bmp.getColor((x * sample).coerceAtMost(w - 1), sy)
+                    }
+                }
+                out.setRGB(0, 0, tw, th, pixels, 0, tw)
+                out
+            }
+        } finally {
+            skia.close()
+        }
+    }
     /*
      * Audit W10 (22 November 2026): the cover request was waited for with a blocking get, which cancelling the screen
      * could not stop, so two covers already scrolled away held both artwork slots for up to 25 s. The wait now suspends
@@ -266,7 +307,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         networkFetches.incrementAndGet()
         var uri=initial
         repeat(5){
-            val host=uri.host?.lowercase().orEmpty();require(uri.scheme=="https"&&uri.userInfo==null&&listOf("ytimg.com","ggpht.com","googleusercontent.com").any{host==it||host.endsWith(".$it")}){"Unsupported artwork host"}
+            val host=uri.host?.lowercase().orEmpty();require(uri.scheme=="https"&&uri.userInfo==null&&listOf("ytimg.com","ggpht.com","googleusercontent.com","gstatic.com","music.youtube.com").any{host==it||host.endsWith(".$it")}){"Unsupported artwork host"}
             val exchange=http.sendAsync(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).GET().build(),HttpResponse.BodyHandler<ByteArray>{BoundedMediaBody(16L*1024*1024)})
             val response=try{withinProviderDeadline(25_000){exchange.await()}}catch(error:Throwable){exchange.cancel(true);throw error}
             if(response.statusCode() in 300..399){uri=uri.resolve(response.headers().firstValue("Location").orElseThrow());return@repeat}
@@ -318,8 +359,8 @@ private const val ARTWORK_MEMORY_LIMIT_BYTES=64L*1024*1024
 private const val ARTWORK_EVICTION_COOLDOWN_MS=60_000L
 private const val MAX_URL_REFS=4096
 private const val METADATA_CACHE_ENTRIES=512
-/** UI-14: the three sizes a decoded cover is kept at; a request snaps up to the smallest bucket that fits. */
-internal val ARTWORK_SIZE_BUCKETS=intArrayOf(128,512,1200)
+/** UI-14 + RAM audit: four canonical sizes a decoded cover is kept at; a request snaps up to the smallest bucket that fits. */
+internal val ARTWORK_SIZE_BUCKETS=intArrayOf(128,256,512,1200)
 internal fun artworkBucketPixels(pixels:Int):Int=ARTWORK_SIZE_BUCKETS.firstOrNull{it>=pixels}?:ARTWORK_SIZE_BUCKETS.last()
 /**
  * The memory keys a request may be answered from, smallest bucket first: its own bucket and any larger one, then the

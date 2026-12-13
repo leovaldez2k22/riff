@@ -10,8 +10,11 @@ import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 
 /**
  * Port of Android `PageColour` (`app/src/main/java/com/musicglass/personal/PageColour.kt`) for cover-driven,
@@ -105,19 +108,73 @@ internal fun rememberArtworkTone(track: SongItem): State<Color> {
 /** The player's colour for the surfaces above it (the chip faces and the Play pill's text read it). */
 internal val LocalPageTint = androidx.compose.runtime.compositionLocalOf { RiffColors.ink }
 
+/**
+ * Owner (#2): album & playlist backdrop tinting that extracts colour from the actual rendered cover (including custom
+ * playlist art, WebP/YouTube fallback covers, and mosaic art) and runs through [pageTone] so dark covers are lifted
+ * instead of collapsing into pitch black behind the song list.
+ */
+@Composable
+internal fun rememberCollectionTone(track: SongItem, fallbackKey: String? = null): State<Color> {
+    val motion = LocalMotionPolicy.current
+    val repoColour by rememberArtworkColour(track)
+    val coverBitmap = rememberTrackArtworkBitmap(track, requestPixels = 256, fallbackKey = fallbackKey)
+    val bitmapColour by produceState<Color?>(
+        initialValue = coverBitmap?.let { CollectionBitmapColourCache.get(it) },
+        coverBitmap,
+    ) {
+        val bmp = coverBitmap ?: run { value = null; return@produceState }
+        value = CollectionBitmapColourCache.get(bmp) ?: withContext(Dispatchers.Default) {
+            extractBitmapDominantColor(bmp).also { CollectionBitmapColourCache.put(bmp, it) }
+        }
+    }
+    val resolved = bitmapColour ?: repoColour
+    return animateColorAsState(
+        pageTone(resolved),
+        GlassMotion.timed(GlassMotion.artworkMs, motion),
+        label = "collection tone",
+    )
+}
+
+private object CollectionBitmapColourCache {
+    private val map = object : LinkedHashMap<ImageBitmap, Color>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ImageBitmap, Color>?): Boolean = size > 16
+    }
+    fun get(image: ImageBitmap): Color? = synchronized(map) { map[image] }
+    fun put(image: ImageBitmap, color: Color) = synchronized(map) { map[image] = color }
+}
+
+internal fun extractBitmapDominantColor(image: ImageBitmap, side: Int = 64): Color {
+    val src = image.toPixelMap()
+    val sw = src.width.coerceAtLeast(1)
+    val sh = src.height.coerceAtLeast(1)
+    val w = side.coerceAtMost(sw).coerceAtLeast(1)
+    val h = side.coerceAtMost(sh).coerceAtLeast(1)
+    val pixels = IntArray(w * h)
+    for (y in 0 until h) {
+        val sy = ((y + 0.5f) * sh / h).toInt().coerceIn(0, sh - 1)
+        val row = y * w
+        for (x in 0 until w) {
+            val sx = ((x + 0.5f) * sw / w).toInt().coerceIn(0, sw - 1)
+            pixels[row + x] = src[sx, sy].toArgb()
+        }
+    }
+    return Color(dominantArtworkRgb(pixels) or 0xFF000000.toInt())
+}
+
 /** Returns the actual cover colour once cached, reading synchronously from RAM cache when available. */
 @Composable internal fun rememberArtworkColour(track:SongItem):State<Color> {
     val repository=LocalArtworkRepository.current
-    val initial=androidx.compose.runtime.remember(track.artworkKey,track.artworkUrl,track.dominantColor,repository) {
+    val effectiveUrl = track.artworkUrl ?: youtubeFallbackArtwork(track)
+    val initial=androidx.compose.runtime.remember(track.artworkKey,effectiveUrl,track.dominantColor,repository) {
         // Lag audit (11 December 2026): memory only while composing; the cache files are read below, off the UI thread.
-        val key=track.artworkKey?:track.artworkUrl?.let{repository?.knownKey(it)}
+        val key=track.artworkKey?:effectiveUrl?.let{repository?.knownKey(it)}
         key?.takeIf{it.matches(ARTWORK_KEY)}?.let{repository?.metadataInMemory(it)?.dominant}?.let{Color(it or 0xFF000000.toInt())}?:track.dominantColor
     }
-    return produceState(initial,track.artworkKey,track.artworkUrl,track.dominantColor,repository) {
+    return produceState(initial,track.artworkKey,effectiveUrl,track.dominantColor,repository) {
         value=initial
-        if(repository!=null&&(track.artworkKey!=null||track.artworkUrl!=null))try {
+        if(repository!=null&&(track.artworkKey!=null||effectiveUrl!=null))try {
             val colour=withContext(Dispatchers.IO) {
-                val key=repository.obtain(track.record()).artworkKey
+                val key=repository.obtain(track.copy(artworkUrl=effectiveUrl).record()).artworkKey
                 key?.let{repository.metadata(it)?.dominant}?.let{Color(it or 0xFF000000.toInt())}
             }
             colour?.let{value=it}

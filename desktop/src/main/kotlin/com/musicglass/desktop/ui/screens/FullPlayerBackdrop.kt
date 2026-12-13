@@ -23,11 +23,9 @@ import kotlin.math.roundToInt
 
 internal data class PreparedPlayerBackdrop(val blurred: ImageBitmap, val edgeLightness: Float)
 
-/** Small LRU cache keyed by artwork identity so reopening the Full Player is 0ms on frame 0. */
+/** Weak cache keyed by artwork identity so reopening Full Player is 0ms while never pinning evicted 1200 px covers. */
 private object PlayerBackdropCache {
-    private val map = object : LinkedHashMap<ImageBitmap, PreparedPlayerBackdrop>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ImageBitmap, PreparedPlayerBackdrop>?): Boolean = size > 8
-    }
+    private val map = java.util.WeakHashMap<ImageBitmap, PreparedPlayerBackdrop>()
     fun get(image: ImageBitmap): PreparedPlayerBackdrop? = synchronized(map) { map[image] }
     fun put(image: ImageBitmap, value: PreparedPlayerBackdrop) = synchronized(map) { map[image] = value }
 }

@@ -5,19 +5,42 @@ import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 
+private fun readFontBytes(resource: String): ByteArray =
+    checkNotNull(Thread.currentThread().contextClassLoader?.getResourceAsStream(resource) ?: RiffTypographyMarker::class.java.classLoader.getResourceAsStream(resource)) {
+        "Missing font resource: $resource"
+    }.use { it.readBytes() }
+
+private object RiffTypographyMarker
+
+private val sfRegularBytes: ByteArray by lazy { readFontBytes("fonts/sf_pro_display_regular.otf") }
+private val sfMediumBytes: ByteArray by lazy { readFontBytes("fonts/sf_pro_display_medium.otf") }
+private val sfBoldBytes: ByteArray by lazy { readFontBytes("fonts/sf_pro_display_bold.otf") }
+
+/** Warm SF Pro Display font bytes and Skia's DirectWrite FontMgr off the UI thread during launch. */
+internal fun prewarmStartupFonts() {
+    val files = listOf(sfRegularBytes, sfMediumBytes, sfBoldBytes)
+    SfProDisplayFamily
+    val mgr = org.jetbrains.skia.FontMgr.default
+    for (bytes in files) {
+        org.jetbrains.skia.Data.makeFromBytes(bytes).use { data ->
+            mgr.makeFromData(data)?.close()
+        }
+    }
+}
+
 /**
  * Redesign v2 (T1.1): SF Pro Display everywhere, matching the locked mockups' `@font-face` mapping
  * (400 Regular, 500/600 Medium, 700/800 Bold; no synthesized bold). One lazy family shared by all readers.
  */
 internal val SfProDisplayFamily: FontFamily by lazy {
     FontFamily(
-        Font("fonts/sf_pro_display_regular.otf", FontWeight.Light),
-        Font("fonts/sf_pro_display_regular.otf", FontWeight.Normal),
-        Font("fonts/sf_pro_display_medium.otf", FontWeight.Medium),
-        Font("fonts/sf_pro_display_medium.otf", FontWeight.SemiBold),
-        Font("fonts/sf_pro_display_bold.otf", FontWeight.Bold),
-        Font("fonts/sf_pro_display_bold.otf", FontWeight.ExtraBold),
-        Font("fonts/sf_pro_display_bold.otf", FontWeight.Black),
+        Font("sf_pro_display_regular.otf", sfRegularBytes, FontWeight.Light),
+        Font("sf_pro_display_regular.otf", sfRegularBytes, FontWeight.Normal),
+        Font("sf_pro_display_medium.otf", sfMediumBytes, FontWeight.Medium),
+        Font("sf_pro_display_medium.otf", sfMediumBytes, FontWeight.SemiBold),
+        Font("sf_pro_display_bold.otf", sfBoldBytes, FontWeight.Bold),
+        Font("sf_pro_display_bold.otf", sfBoldBytes, FontWeight.ExtraBold),
+        Font("sf_pro_display_bold.otf", sfBoldBytes, FontWeight.Black),
     )
 }
 

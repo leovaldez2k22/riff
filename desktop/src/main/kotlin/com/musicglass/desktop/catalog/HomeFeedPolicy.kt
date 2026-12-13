@@ -62,8 +62,9 @@ internal fun parseHomeSections(root:JsonElement):List<ProviderHomeSection> {
                 val header=(shelf["header"] as? JsonObject)?.get("musicCarouselShelfBasicHeaderRenderer") as? JsonObject
                 val title=catalogText(header?.get("title")).ifBlank{catalogText(shelf["title"])}
                 val cards=(shelf["contents"] as? JsonArray)?.flatMap(::parseCatalogCards)?.distinctBy{it.key()}.orEmpty()
-                val endpoint=catalogRenderer(header,"browseEndpoint")
-                val more=endpoint?.get("browseId")?.textOrNull?.let{ProviderMoreEndpoint(it,endpoint["params"]?.textOrNull)}
+                // Owner (#14): read the shelf's actual "See all" / moreContentButton endpoint rather than blindly
+                // grabbing the first browseEndpoint inside header (which on Listen again can be the user's UC profile).
+                val more=catalogShelfMore(shelf)
                 if(title.isNotBlank()&&cards.isNotEmpty())sections+=ProviderHomeSection(title,cards,more)
             }
             node.values.forEach(::visit)

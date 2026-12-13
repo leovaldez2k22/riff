@@ -494,7 +494,7 @@ internal class HostContext(
     internal val m4aExport=M4aExportController(this,m4aBackend?:NativeM4aBackend())
     internal val homeFeed=HomeFeedController(this)
     internal val providerLibrary=ProviderLibraryController(this)
-    private val providerCommands = ProviderCommands(this)
+    internal val providerCommands = ProviderCommands(this)
     private val lyricsCommands = LyricsCommands(this)
     private val shellCommands = ShellCommands(this)
     init {
@@ -618,12 +618,24 @@ internal class HostContext(
                     override fun speedDialPins(): List<ProviderHomeCard> = snapshot.speedDialPins
                     override fun applyPin(card: ProviderHomeCard): Boolean = enqueueAndAwait {
                         if (!snapshot.running) return@enqueueAndAwait false
-                        runCatching { handle(DesktopCommand.PinHomeCard(card, true)); true }.getOrDefault(false)
+                        runCatching {
+                            // Owner (#10): make room if at the 27-pin cap and persist immediately so synced pins survive restart.
+                            if (snapshot.speedDialPins.none { it.key() == card.key() } && snapshot.speedDialPins.size >= SPEED_DIAL_SIZE) {
+                                mutableState.value = snapshot.copy(speedDialPins = snapshot.speedDialPins.dropLast(1))
+                            }
+                            handle(DesktopCommand.PinHomeCard(card, true))
+                            persist(snapshot)
+                            true
+                        }.getOrDefault(false)
                     }
                     override fun removePin(key: String): Boolean = enqueueAndAwait {
                         if (!snapshot.running) return@enqueueAndAwait false
                         val card = snapshot.speedDialPins.firstOrNull { it.key() == key } ?: return@enqueueAndAwait true
-                        runCatching { handle(DesktopCommand.PinHomeCard(card, false)); true }.getOrDefault(false)
+                        runCatching {
+                            handle(DesktopCommand.PinHomeCard(card, false))
+                            persist(snapshot)
+                            true
+                        }.getOrDefault(false)
                     }
                     override fun recentSearches(scope: String): List<String> = snapshot.recentSearches[scope].orEmpty()
                     override fun applySearch(scope: String, query: String): Boolean = enqueueAndAwait {
@@ -686,7 +698,16 @@ internal class HostContext(
                         peer = peer,
                         session = session,
                         snapshotProvider = { snapshot },
-                        dispatch = { cmd -> enqueue { if (snapshot.running) runCatching { handle(cmd, routeToPhone = false) } } },
+                        dispatch = { cmd ->
+                            enqueue {
+                                if (snapshot.running) {
+                                    runCatching {
+                                        handle(cmd, routeToPhone = false)
+                                        if (cmd is DesktopCommand.SetVolume) persist(snapshot)
+                                    }
+                                }
+                            }
+                        },
                         dispatchSync = { cmd -> dispatch(cmd) },
                         isTouchRemoteEnabled = { wifiSync.phones.isTouchRemoteEnabled() },
                         watchers = playbackCoordinator.queueWatchers,
@@ -705,12 +726,23 @@ internal class HostContext(
                         }
                     }
                 }
+                // Owner (#10): push Speed Dial pin edits almost immediately while connected instead of waiting 1.5 s.
+                scope.launch(Dispatchers.IO) {
+                    state.map { it.speedDialPins }.distinctUntilChanged().drop(1).collectLatest {
+                        if (snapshot.running && wifiSync.phones.isEnabled() && wifiSync.state.value.connectedPhoneIds.isNotEmpty()) {
+                            kotlinx.coroutines.delay(150L)
+                            if (snapshot.running && wifiSync.phones.isEnabled() && wifiSync.state.value.connectedPhoneIds.isNotEmpty()) {
+                                runCatching { wifiSync.notifyLocalDataChanged() }
+                            }
+                        }
+                    }
+                }
                 scope.launch(Dispatchers.IO) {
                     state.map { s ->
                         listOf(
                             s.libraryPlaylists, s.libraryCount, s.encore, s.historyPrivacy,
                             s.isCurrentTrackSaved, s.neverPlayEntries, s.notInterestedEntries,
-                            s.accountLikes, s.speedDialPins, s.recentSearches,
+                            s.accountLikes, s.recentSearches,
                         )
                     }.distinctUntilChanged().drop(1).collectLatest {
                         if (snapshot.running && wifiSync.phones.isEnabled() && wifiSync.state.value.connectedPhoneIds.isNotEmpty()) {
@@ -1637,6 +1669,24 @@ internal class HostContext(
     }
 
     private fun sendPlayerCommandToPhone(command: DesktopCommand): Boolean {
+        // Owner (#11): volume control works whenever a phone is targeted or projecting lyrics while connected,
+        // even if nowPlaying hasn't reported a fresh volume yet.
+        if (command is DesktopCommand.SetVolume) {
+            val volumeTarget = snapshot.remoteTargetPeerId ?: snapshot.projectedLyricsPeerId ?: return false
+            if (volumeTarget !in snapshot.wifiSync.connectedPhoneIds) return false
+            if (!command.fraction.isFinite()) return true
+            val volume = command.fraction.coerceIn(0f, 1f)
+            pendingRemoteVolume?.cancel(false)
+            pendingRemoteVolume = timer.schedule({
+                enqueue {
+                    val active = snapshot.remoteTargetPeerId ?: snapshot.projectedLyricsPeerId
+                    if (snapshot.running && active == volumeTarget) {
+                        wifiSync.sendRemote(volumeTarget, RemoteCommand.SetVolume(volume))
+                    }
+                }
+            }, 60, TimeUnit.MILLISECONDS)
+            return true
+        }
         val target = snapshot.remoteTargetPeerId ?: return false
         val now = snapshot.wifiSync.nowPlayingFor(target) ?: return false
         val remote = when (command) {
@@ -1650,19 +1700,6 @@ internal class HostContext(
                 val position = command.positionMs.coerceIn(0L, now.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
                 mutableState.value = snapshot.copy(remoteSeek = RemotePhoneSeek(now.songId, position, System.nanoTime()))
                 RemoteCommand.Seek(position)
-            }
-            is DesktopCommand.SetVolume -> {
-                if (now.volume < 0 || !command.fraction.isFinite()) return true
-                val volume = command.fraction.coerceIn(0f, 1f)
-                pendingRemoteVolume?.cancel(false)
-                pendingRemoteVolume = timer.schedule({
-                    enqueue {
-                        if (snapshot.running && snapshot.remoteTargetPeerId == target) {
-                            wifiSync.sendRemote(target, RemoteCommand.SetVolume(volume))
-                        }
-                    }
-                }, 120, TimeUnit.MILLISECONDS)
-                return true
             }
             is DesktopCommand.PlayTrack -> return sendSelectionToPhone(listOf(command.track), 0)
             is DesktopCommand.PlayCollection -> return sendSelectionToPhone(command.tracks, command.startIndex)

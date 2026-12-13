@@ -508,7 +508,12 @@ internal fun SearchRedesignPills(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (dimmed) Modifier.alpha(RiffRedesignSearch.pillsDimmedAlpha) else Modifier)
+            .graphicsLayer {
+                if (dimmed) {
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                    alpha = RiffRedesignSearch.pillsDimmedAlpha
+                }
+            }
             .horizontalScroll(rememberScrollState())
             .testTag("redesign_search_pills"),
         verticalAlignment = Alignment.CenterVertically,
@@ -634,7 +639,7 @@ private fun SearchLanding(
     }
     var selectedKind by remember { mutableStateOf("All") }
 
-    val listState = rememberLazyListState()
+    val listState = rememberRiffLazyListState()
     DisposableEffect(listState) { onListState(listState); onDispose { } }
     val scrollOffset = LocalRedesignScrollOffset.current
     LaunchedEffect(scrollOffset) {
@@ -741,7 +746,7 @@ private fun SearchLanding(
                                 { dispatch(DesktopCommand.PlayTrack(card.song(owner))) }
                             } else null,
                         ) {
-                            Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 512))
+                            Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 256))
                         }
                     }
                 }
@@ -1176,9 +1181,9 @@ private fun SearchMoodTile(
                     .align(Alignment.TopEnd)
                     .offset(x = RiffRedesignSearch.moodArtOffsetX, y = RiffRedesignSearch.moodArtOffsetY)
                     .graphicsLayer { rotationZ = RiffRedesignSearch.moodArtAngle }
-                    .shadow(RiffRedesignSearch.moodArtShadow, artShape)
                     .size(RiffRedesignSearch.moodArtSize)
                     .clip(artShape)
+                    .border(RiffRedesignShell.hairline, Color.Black.copy(alpha = 0.28f), artShape)
                     .background(RiffPageColour.slot),
             ) {
                 Box(Modifier.fillMaxSize().trackArtwork(artTrack, requestPixels = 256))
@@ -1584,7 +1589,7 @@ internal fun SearchStage(
     val blocks = remember(ordered) { searchShelfBlocks(ordered.cards, ordered.top) }
     val also = remember(ordered) { alsoCalled(ordered.top, ordered.cards) }
     val hasResults = ordered.top != null || ordered.cards.isNotEmpty() || ordered.songs.isNotEmpty()
-    val listState = rememberLazyListState()
+    val listState = rememberRiffLazyListState()
     DisposableEffect(listState) { onListState(listState); onDispose { } }
     var activeTag by remember(query, initialFilter) { mutableStateOf(initialFilter) }
     val record = rememberRecentRecorder(recents, query)
@@ -1929,7 +1934,7 @@ private fun SearchResultsShelf(
                 } else null,
                 modifier = Modifier.testTag("search_tile:${card.title}"),
             ) {
-                Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 512))
+                Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 256))
             }
         }
     }
@@ -1959,7 +1964,7 @@ private fun SearchVideoResultCard(
                 .clip(shape)
                 .background(RiffPageColour.slot),
         ) {
-            Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 512))
+            Box(Modifier.fillMaxSize().trackArtwork(card.song(owner), requestPixels = 256))
         }
         Spacer(Modifier.height(RiffRedesignShell.coverTitleTop))
         RiffText(card.title, style = RiffRedesignShell.rowTitleStyle, color = RiffColors.white, tracked = false, maxLines = 1)

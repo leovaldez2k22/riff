@@ -114,21 +114,25 @@ class WaveBListsAndArtworkTest {
 
     @Test fun artworkCacheSnapsToBucketsAndReusesALargerBitmap()=runBlocking {
         val cache=temp.newFolder("buckets");val repo=ArtworkRepository(cache,temp.newFolder("buckets-incoming"))
-        assertEquals(setOf(128,512),listOf(96,128,240,512).map(::artworkBucketPixels).toSet())
+        assertEquals(setOf(128,256,512),listOf(96,128,160,240,256,384,512).map(::artworkBucketPixels).toSet())
         assertEquals(1200,artworkBucketPixels(700));assertEquals(1200,artworkBucketPixels(2048))
         val key=repo.ingest(png(640,640){x,y->0xFF000000.toInt() or (x shl 8) or y}).key
         val small=repo.bitmap(key,96)!!
         assertSame(small,repo.bitmap(key,128)!!,"96 and 128 share the 128 bucket (one decode)")
-        val medium=repo.bitmap(key,240)!!
-        assertSame(medium,repo.bitmap(key,512)!!,"240 and 512 share the 512 bucket")
-        assertNotSame(small,medium)
-        assertEquals(2,repo.memoryEntries(key),"four requested sizes cost two entries")
+        val card=repo.bitmap(key,160)!!
+        assertSame(card,repo.bitmap(key,256)!!,"160 and 256 share the 256 bucket")
+        val medium=repo.bitmap(key,320)!!
+        assertSame(medium,repo.bitmap(key,512)!!,"320 and 512 share the 512 bucket")
+        assertNotSame(small,card)
+        assertNotSame(card,medium)
+        assertEquals(3,repo.memoryEntries(key),"six requested sizes cost three entries")
         repo.bitmap(key,1200)
-        assertEquals(3,repo.memoryEntries(key),"the third canonical bucket is the ceiling")
-        // A cover decoded once at 512 answers a 96 request without decoding again.
+        assertEquals(4,repo.memoryEntries(key),"the fourth canonical bucket is the ceiling")
+        // A cover decoded once at 512 answers a 96 or 240 request without decoding again.
         val other=repo.ingest(png(320,320){_,_->0xFF334455.toInt()}).key
         val big=repo.bitmap(other,512)!!
         assertSame(big,repo.cachedBitmap(other,96),"a larger cached bucket serves a smaller request")
+        assertSame(big,repo.cachedBitmap(other,240),"a larger cached bucket serves a 240 request")
         assertEquals(1,repo.memoryEntries(other))
     }
 
