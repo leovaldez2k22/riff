@@ -62,6 +62,7 @@ internal object RiffRedesignRadio {
     val lampTop = 202.dp
     val lampSize = 8.dp
     val lampGlowRadius = 14.dp
+    const val lampGlowAlpha = 0.28f
     val lampColor = Color(0xFFFF4D5E)
 
     /** Building brick wall (.building). */

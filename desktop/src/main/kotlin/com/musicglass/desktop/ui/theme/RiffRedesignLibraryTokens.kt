@@ -72,6 +72,7 @@ internal object RiffRedesignLibrary {
     val tileShadow = 14.dp
     val frontBorderWidth = 2.dp
     const val frontBorderAlpha = 0.90f
+    const val backBorderAlpha = 0.38f
     val frontShadow = 24.dp
     const val playlistTab1Inset = 0.08f
     const val playlistTab1Height = 0.10f

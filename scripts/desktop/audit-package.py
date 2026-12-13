@@ -41,7 +41,11 @@ built=root/'desktop/build/native/riff_windows.dll'
 assert bridge.read_bytes()==built.read_bytes()
 audio_bridge=bridge.with_name('riff_audio.dll')
 assert audio_bridge.is_file() and audio_bridge.read_bytes()==(root/'desktop/build/native/riff_audio.dll').read_bytes(),'Packaged audio bridge is stale'
-report={'distribution':str(app),'mainJar':jar.name,'mainJarSha256':hashlib.sha256(jar.read_bytes()).hexdigest(),'windowsBridgeSha256':hashlib.sha256(bridge.read_bytes()).hexdigest(),'audioBridgeSha256':hashlib.sha256(audio_bridge.read_bytes()).hexdigest(),'testHarnessExcluded':True,'iconLicenseAndProvenanceMatch':True,'launcherPresent':True,'visibleApplicationLaunched':False,'packagedProtocol':protocol,'currentTransitionClassesPresent':True}
+webview_bridge=bridge.with_name('riff_webview.dll')
+assert webview_bridge.is_file() and webview_bridge.read_bytes()==(root/'desktop/build/native/riff_webview.dll').read_bytes(),'Packaged webview bridge is stale'
+webview_loader=bridge.with_name('WebView2Loader.dll')
+assert webview_loader.is_file() and webview_loader.read_bytes()==(root/'desktop/build/native/WebView2Loader.dll').read_bytes(),'Packaged WebView2Loader is stale'
+report={'distribution':str(app),'mainJar':jar.name,'mainJarSha256':hashlib.sha256(jar.read_bytes()).hexdigest(),'windowsBridgeSha256':hashlib.sha256(bridge.read_bytes()).hexdigest(),'audioBridgeSha256':hashlib.sha256(audio_bridge.read_bytes()).hexdigest(),'webviewBridgeSha256':hashlib.sha256(webview_bridge.read_bytes()).hexdigest(),'testHarnessExcluded':True,'iconLicenseAndProvenanceMatch':True,'launcherPresent':True,'visibleApplicationLaunched':False,'packagedProtocol':protocol,'currentTransitionClassesPresent':True}
 report_path=(root/args.report).resolve()
 report_path.parent.mkdir(parents=True,exist_ok=True)
 report_path.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')

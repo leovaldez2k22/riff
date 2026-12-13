@@ -201,6 +201,7 @@ internal object RiffRedesignPlayer {
     val queueIconSlot = 40.dp
     val queueIconSize = 22.dp
     const val queueRowHoverAlpha = 0.08f
+    const val queueDragRowBgAlpha = 0.72f
     const val queueSubAlpha = 0.60f
     const val queueInAlpha = 0.42f
     const val queueHandleAlpha = 0.45f

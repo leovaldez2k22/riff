@@ -403,7 +403,7 @@ private object RailIcons {
         accents: List<String> = emptyList(),
         accentWidth: Float = 2.0f,
         solids: List<String> = emptyList(),
-    ): ImageVector = ImageVector.Builder("Rail.$name", 24.dp, 24.dp, GRID, GRID).apply {
+    ): ImageVector = ImageVector.Builder("Rail.$name", RiffRedesignShell.railTabIcon, RiffRedesignShell.railTabIcon, GRID, GRID).apply {
         fun nodes(path: String) = PathParser().parsePathString(path).toNodes()
         bodies.forEach { path ->
             addPath(nodes(path), fill = ink, fillAlpha = fillAlpha)

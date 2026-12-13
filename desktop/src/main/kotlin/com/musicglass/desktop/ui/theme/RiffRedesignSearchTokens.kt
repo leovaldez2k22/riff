@@ -79,6 +79,7 @@ internal object RiffRedesignSearch {
     val moodArtShadow = 10.dp
     const val moodSheenTopAlpha = 0.10f
     const val moodSheenBottomAlpha = 0.18f
+    const val moodArtRimAlpha = 0.28f
     const val moodFallbackSaturation = 0.45f
     const val moodFallbackLightness = 0.28f
 

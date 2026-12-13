@@ -988,7 +988,7 @@ internal fun ArtistRecordShelf(
     val shelfMotion = LocalMotionPolicy.current
     val shown by animateFloatAsState(
         activeIndex.toFloat(),
-        if (shelfMotion.reduced) snap() else spring(RiffMotionTokens.shelfDamping, RiffMotionTokens.shelfStiffness),
+        shelfSpring(shelfMotion),
         label = "record shelf",
     )
 

@@ -313,7 +313,14 @@ val packageRiffMsi = tasks.register<Exec>("packageRiffMsi") {
         check(!root.resolve("RiffAcceptance.exe").exists()) { "The app image is an acceptance image; rebuild it without -PriffAcceptanceImage" }
         // A class archive left by a smoke run of the image belongs to that folder's session; the installed app writes its own.
         listOf("app/riff-app.jsa", "app/riff-app.jsa.key").map(root::resolve).forEach { if (it.exists()) { it.setWritable(true); check(it.delete()) { "Could not remove ${it.name}" } } }
-        check(root.resolve("RiffAudioWorker.exe").isFile && root.resolve("app/native/riff_audio.dll").isFile) { "The app image is incomplete" }
+        val requiredNativeDlls = listOf(
+            "riff_webview.dll", "WebView2Loader.dll", "riff_windows.dll", "riff_audio.dll",
+            "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll",
+        )
+        val missingDlls = requiredNativeDlls.filterNot { root.resolve("app/native/$it").isFile }
+        check(root.resolve("RiffAudioWorker.exe").isFile && missingDlls.isEmpty()) {
+            "The app image is incomplete (missing native DLLs: $missingDlls)"
+        }
         val stagedDir = wixStaged.get().asFile
         stagedDir.deleteRecursively()
         stagedDir.mkdirs()
@@ -607,11 +614,17 @@ tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDi
         check(appJars.any { jar -> ZipFile(jar).use { it.getEntry("com/sun/jna/win32/DLLCallback.class") != null } }) {
             "JNA win32 Java classes missing from packaged JARs"
         }
+        val requiredNativeDlls = listOf(
+            "riff_webview.dll", "WebView2Loader.dll", "riff_windows.dll", "riff_audio.dll",
+            "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll",
+        )
         copy {
             from(layout.buildDirectory.dir("native"))
-            include("riff_webview.dll", "WebView2Loader.dll", "riff_windows.dll", "riff_audio.dll", "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll")
+            include(requiredNativeDlls)
             into(nativeDir)
         }
+        val missingNativeDlls = requiredNativeDlls.filterNot { nativeDir.resolve(it).isFile }
+        check(missingNativeDlls.isEmpty()) { "Required native DLLs missing from app/native: $missingNativeDlls" }
         copy { from(rootProject.file("licenses/CPPWINRT-MIT.txt"));from(rootProject.file("LICENSE"));from(rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"));from(rootProject.file("licenses/SOUNDTOUCH-LGPL-2.1.txt"));from(rootProject.file("native/riff-audio/vendor/soundtouch-2.4.1.tar.gz"));from(rootProject.file("native/riff-audio/README.md"));from(rootProject.file("native/riff-audio/dependencies.json"));into(appDir.resolve("native/licenses")) }
         copy { from(rootProject.file("native/riff-windows/README.md"));from(rootProject.file("native/riff-windows/dependencies.json"));into(appDir.resolve("native/licenses/riff-windows")) }
         val cfg = appDir.resolve("Riff.cfg")

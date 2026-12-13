@@ -612,7 +612,7 @@ private fun RadioSkyHeader(
             val lampR = RiffRedesignRadio.lampSize.toPx() / 2f
             val lampCenter = Offset(size.width * RiffRedesignRadio.lampXFraction + lampR, RiffRedesignRadio.lampTop.toPx() + lampR)
             val lampGlow = RiffRedesignRadio.lampGlowRadius.toPx()
-            drawCircle(RiffRedesignRadio.lampColor.copy(alpha = lampAlpha * 0.28f), radius = lampGlow, center = lampCenter)
+            drawCircle(RiffRedesignRadio.lampColor.copy(alpha = lampAlpha * RiffRedesignRadio.lampGlowAlpha), radius = lampGlow, center = lampCenter)
             drawCircle(RiffRedesignRadio.lampColor.copy(alpha = lampAlpha), radius = lampR, center = lampCenter)
         }
 
