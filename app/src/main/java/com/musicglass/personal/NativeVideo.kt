@@ -1,9 +1,6 @@
 package com.musicglass.personal
 
-import android.graphics.Outline
 import android.view.SurfaceView
-import android.view.View
-import android.view.ViewOutlineProvider
 import androidx.compose.runtime.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -16,12 +13,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Size
 import kotlinx.coroutines.flow.first
-import kotlin.math.abs
 
 /**
- * [zoom]: the full-screen pinch zoom. The surface keeps its fit size and takes the zoom (or song pause [scale]) as its
- * own view scale and translation (a SurfaceView does not follow a Compose graphicsLayer), so scaling never resizes the
- * video's buffers.
+ * [zoom]: the full-screen pinch zoom. The surface keeps its fit size and takes the zoom (or song play/pause [scale]) as
+ * its own view scale and translation (a SurfaceView does not follow a Compose graphicsLayer), so scaling never resizes
+ * the video's buffers.
  */
 @Composable internal fun NativeSongVideo(
     playback: PlaybackGateway,
@@ -29,22 +25,15 @@ import kotlin.math.abs
     fill: Boolean = false,
     zoom: VideoZoom? = null,
     scale: Float = 1f,
-    cornerRadiusPx: Float = 0f,
 ) {
     val context = LocalContext.current
     val frosted = LocalFrostedBackdrop.current
-    val corner = remember { floatArrayOf(0f) }
     val surface = remember(context) {
         SurfaceView(context).apply {
             layoutParams = android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             )
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, corner[0])
-                }
-            }
         }
     }
     DisposableEffect(frosted) {
@@ -76,13 +65,6 @@ import kotlin.math.abs
                 if (zoom == null) {
                     view.scaleX = scale
                     view.scaleY = scale
-                    val radius = cornerRadiusPx.coerceAtLeast(0f)
-                    val shouldClip = radius > .5f
-                    if (abs(corner[0] - radius) > .5f || view.clipToOutline != shouldClip) {
-                        corner[0] = if (shouldClip) radius else 0f
-                        view.clipToOutline = shouldClip
-                        view.invalidateOutline()
-                    }
                 }
             },
         )
