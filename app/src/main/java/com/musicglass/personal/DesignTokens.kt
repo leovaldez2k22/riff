@@ -276,6 +276,7 @@ internal object RiffTouchRemote {
     val rowAction = 44.dp
     val queueHeading = 15.sp.scaled()
     val menuIcon = 20.dp
+    val volumeIcon = 18.dp
     val swipeThreshold = 70.dp
     val dragAnchorAdjustment = 7.dp
     val dragScrollEdge = 54.dp

@@ -323,6 +323,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val preferences = LocalAccessibilitySettings.current
     // Feature 2: the player's glass bends its own backdrop, the blurred cover.
     val playerGlass = rememberRiffBackdrop()
+    val playerGlassActive = playerGlass.takeUnless { state.video || state.live }
     // Feature 34.2: the cover's own colours, blurred, under the whole panel; the video and live radio stay on black.
     val interactiveNow by rememberUpdatedState(interactive)
     val panelPlaying by remember(playback) { derivedStateOf { interactiveNow && playback.state.playing } }
@@ -332,6 +333,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     Box(Modifier.fillMaxWidth().fillMaxHeight()) {
         val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
         if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living, overrideImages = animatedBackdrop?.takeIf { it.first == state.mediaId }?.second)
+        CompositionLocalProvider(LocalRiffBackdrop provides playerGlassActive, LocalPageBackdrop provides playerGlassActive) {
         val hero: @Composable (Modifier) -> Unit = { heroModifier -> Box(heroModifier
             .then(if ((interactive || dragging) && !allowScroll && !queueOpen) Modifier.pointerInput(state.mediaId,queueOpen) {
             var pull = 0f
@@ -575,6 +577,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                 verticalArrangement = Arrangement.SpaceBetween) {
                 controls()
             }
+        }
         }
         }
     }

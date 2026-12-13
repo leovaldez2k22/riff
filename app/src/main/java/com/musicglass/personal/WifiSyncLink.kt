@@ -45,6 +45,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -119,8 +121,8 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
         if (manager.isVolumeFixed) return
         val stream = AudioManager.STREAM_MUSIC
         val steps = manager.getStreamMaxVolume(stream)
-        runCatching { manager.setStreamVolume(stream, (fraction * steps).roundToInt(), 0) }
-        onPlayback(playback.state)
+        runCatching { manager.setStreamVolume(stream, (fraction * steps).roundToInt().coerceIn(0, steps), 0) }
+        onPlayback(playback.state, force = true)
     }
 
     fun watchLocalVolume(): () -> Unit {
@@ -532,6 +534,14 @@ internal suspend fun discoverLaptopViaMdns(
             while (true) {
                 delay(5_000)
                 if (playback.state.playing) link.onPlayback(playback.state)
+            }
+        }
+        // Owner (#10): push Speed Dial pin changes to the connected PC right away instead of waiting for the 60 s tick.
+        launch {
+            val pins = SpeedDialPins.get(context)
+            snapshotFlow { pins.cards }.drop(1).collectLatest {
+                delay(150)
+                link.pushChanges()
             }
         }
         snapshotFlow { playback.state }.collect { link.onPlayback(it) }

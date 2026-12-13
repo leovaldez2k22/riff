@@ -16,7 +16,11 @@ import androidx.compose.ui.unit.dp
     // The pop-out look (RiffMenu); the glass draws its own rim.
     val panel=modifier.widthIn(min=RiffMenu.minWidth,max=RiffMenu.maxWidth).clip(RoundedCornerShape(RiffMenu.corner))
     DropdownMenu(expanded,onDismissRequest,if(expanded) panel.frostedPopupBackground(RiffMenu.corner) else panel,shape=RoundedCornerShape(RiffMenu.corner),
-        containerColor=androidx.compose.ui.graphics.Color.Transparent,tonalElevation=0.dp,shadowElevation=16.dp,content=content)
+        containerColor=androidx.compose.ui.graphics.Color.Transparent,tonalElevation=0.dp,shadowElevation=16.dp) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalRiffBackdrop provides null, LocalPageBackdrop provides null) {
+            content()
+        }
+    }
 }
 @Composable internal fun SongActionItem(label:String,onClick:()->Unit) {
     val icon=when(label) {

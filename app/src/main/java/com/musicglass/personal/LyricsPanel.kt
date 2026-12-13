@@ -129,6 +129,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = .075f })
         }
+        CompositionLocalProvider(LocalRiffBackdrop provides lyricsGlass, LocalPageBackdrop provides lyricsGlass) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             if (sharing) Row(Modifier.fillMaxWidth().padding(start = RiffSpace.rowGap,end = 20.dp,top = RiffSpace.item,bottom = 10.dp).testTag("lyrics_share_header"),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -290,6 +291,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                 }
                 IconButton(onClick = { uiHaptic(HapticCue.Skip); playback.next() },enabled = state.queue.size > 1) { Icon(Icons.Rounded.FastForward,string(R.string.next_track),tint = Muted) }
             }
+        }
         }
     }
     val shareLines = remember(songLyrics,shareRange) {

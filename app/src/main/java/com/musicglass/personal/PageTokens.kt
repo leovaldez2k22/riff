@@ -596,3 +596,15 @@ internal object WidePlayer {
     val controlsGap = 8.dp
     val controlsEnd = 24.dp
 }
+
+/** Frosted alert dialog layout geometry (Material 3 AlertDialog metrics, FrostedPopup.kt). */
+internal object RiffDialog {
+    val minWidth = 280.dp
+    val maxWidth = 560.dp
+    val padding = 24.dp
+    val titleBottom = 16.dp
+    val textBottom = 24.dp
+    val buttonGap = 8.dp
+    val buttonRowGap = 12.dp
+    val bodyText = RiffMenu.text.copy(fontSize = 16.sp, lineHeight = 22.sp)
+}

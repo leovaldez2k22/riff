@@ -84,18 +84,22 @@ private class UnfoldShape(val progress: Float, val anchor: androidx.compose.ui.g
     if (expanded || visible) {
         Popup(popupPositionProvider=positioner, onDismissRequest=onDismissRequest,
             properties=PopupProperties(focusable=true)) {
+            val menuBackdrop = rememberRiffBackdrop()
             Box(Modifier.width(with(density) {(window.width-2*margin).toDp()}.coerceIn(1.dp,RiffMenu.maxWidth))
                 .heightIn(max=with(density) {(window.height-top-bottom-2*margin).coerceAtLeast(1).toDp()})
                 .testTag("player_action_menu").semantics {this.paneTitle=paneTitle;testTagsAsResourceId=true}
                 .graphicsLayer {
                     shape=UnfoldShape(progress.value,origin);clip=true
                     shadowElevation=16.dp.toPx()*progress.value.coerceIn(0f,1f)
-                }.frostedPopupBackground()) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=8.dp)
-                    .graphicsLayer {
-                        alpha=motionRamp(progress.value,.18f,.85f)
-                        translationY=(1-progress.value)*4.dp.toPx()
-                    },content=content)
+                }) {
+                Box(Modifier.matchParentSize().riffBackdropSource(menuBackdrop).frostedPopupBackground())
+                CompositionLocalProvider(LocalRiffBackdrop provides menuBackdrop, LocalPageBackdrop provides menuBackdrop) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical=8.dp)
+                        .graphicsLayer {
+                            alpha=motionRamp(progress.value,.18f,.85f)
+                            translationY=(1-progress.value)*4.dp.toPx()
+                        },content=content)
+                }
             }
         }
     }

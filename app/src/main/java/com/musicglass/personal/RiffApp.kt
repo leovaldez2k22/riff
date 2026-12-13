@@ -336,6 +336,8 @@ internal fun RiffApp() {
     val glassStyle=rememberGlassStyle(accessibility)
     // Feature 2: the screens' background, for glass inside a page.
     val pageBackdrop=rememberRiffBackdrop()
+    // Immediate background beneath top-level overlays (such as GlassNotice), covering the active player, lyrics, or shell.
+    val overlayBackdrop=rememberRiffBackdrop()
     val frostedBackdrop=remember(backdropLayer) {FrostedBackdrop(backdropLayer)}
     val appView=androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.SideEffect {frostedBackdrop.view=appView}
@@ -366,6 +368,7 @@ internal fun RiffApp() {
             .frostedBackdropSource(frostedBackdrop)
             .onSizeChanged { area = it }
             .semantics { testTagsAsResourceId = true }) {
+            Box(Modifier.fillMaxSize().then(if (frostedBackdrop.surfaceViews == 0) Modifier.riffBackdropSource(overlayBackdrop) else Modifier)) {
             GlassScene(glassBackdrop) {
                 Box(Modifier.fillMaxSize().then(pagePreview)) {
                 ShellScene(model, compact, sceneHasChrome, playback, collections, provider,
@@ -409,14 +412,18 @@ internal fun RiffApp() {
                 modifier = if (model.sheet.isNotEmpty() && !paned) playerArea.playerBackPreview(backGesture) else playerArea) {
             CompositionLocalProvider(LocalLyricsVisibilityScope provides this) {
             if (showPlayer) {
-                if (inRoom) RadioRoomHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, rooms, playback, provider, miniBounds,
-                    onFailureAction = { if (it == FailureAction.Skip) playback.next() else if (it == FailureAction.SignIn) { model.sheet = ""; model.push(Route.Account) } else playback.retry() },
-                    onNotice = { scope.launch { snackbar.showSnackbar(it) } })
-                else if (inEpisode) EpisodePlayerHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, rooms, playback, provider, miniBounds, miniElementBounds,
-                    onFailureAction = { if (it == FailureAction.Skip) playback.next() else if (it == FailureAction.SignIn) { model.sheet = ""; model.push(Route.Account) } else playback.retry() },
-                    onNotice = { scope.launch { snackbar.showSnackbar(it) } },
-                    onDrag = { delta, time -> if (!paned) player.dragFull(delta, time, area.height) },
-                    onRelease = { velocity -> if (!paned) player.releaseFull(velocity, model.sheet.isNotEmpty(), motion, area.height) { model.sheet = "" } })
+                if (inRoom) CompositionLocalProvider(LocalRiffBackdrop provides null, LocalPageBackdrop provides null) {
+                    RadioRoomHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, rooms, playback, provider, miniBounds,
+                        onFailureAction = { if (it == FailureAction.Skip) playback.next() else if (it == FailureAction.SignIn) { model.sheet = ""; model.push(Route.Account) } else playback.retry() },
+                        onNotice = { scope.launch { snackbar.showSnackbar(it) } })
+                }
+                else if (inEpisode) CompositionLocalProvider(LocalRiffBackdrop provides null, LocalPageBackdrop provides null) {
+                    EpisodePlayerHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, rooms, playback, provider, miniBounds, miniElementBounds,
+                        onFailureAction = { if (it == FailureAction.Skip) playback.next() else if (it == FailureAction.SignIn) { model.sheet = ""; model.push(Route.Account) } else playback.retry() },
+                        onNotice = { scope.launch { snackbar.showSnackbar(it) } },
+                        onDrag = { delta, time -> if (!paned) player.dragFull(delta, time, area.height) },
+                        onRelease = { velocity -> if (!paned) player.releaseFull(velocity, model.sheet.isNotEmpty(), motion, area.height) { model.sheet = "" } })
+                }
                 else PlayerMorphHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, compact, playerOutput, collections,
                     bottomInset / density, miniBounds, miniElementBounds, player.draggingFull, provider,
                     onNotice = { scope.launch { snackbar.showSnackbar(it) } },
@@ -480,11 +487,14 @@ internal fun RiffApp() {
             }
             CardPeekLayer(cardPeek, model, provider, playback, onNotice = { scope.launch { snackbar.showSnackbar(it) } })
             RestoreOffer(onNotice = { scope.launch { snackbar.showSnackbar(it) } }, onRestored = { scope.launch { collections.reload() } })
-            // Feature 2: snack bars are one panel of Menu glass over the page; a dark tint in the same shape keeps them
-            // readable over bright covers. Not Material's Snackbar: it pads its own container inside whatever it is
-            // given, which drew a dark box inside the glass (phone checks 29 Oct, bug 10).
+            }
+            // Feature 2: snack bars are one panel of Menu glass over the immediate background (player, lyrics, or shell);
+            // a dark tint in the same shape keeps them readable over bright covers. Not Material's Snackbar: it pads its
+            // own container inside whatever it is given, which drew a dark box inside the glass (phone checks 29 Oct, bug 10).
             SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter)
-                .padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = 12.dp)) { data -> GlassNotice(data) }
+                .padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = 12.dp)) { data ->
+                GlassNotice(data, backdrop = overlayBackdrop.takeIf { frostedBackdrop.surfaceViews == 0 })
+            }
         }
         }
         }

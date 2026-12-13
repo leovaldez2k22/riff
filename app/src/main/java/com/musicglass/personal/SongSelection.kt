@@ -153,6 +153,7 @@ internal fun playlistSelectionTracks(tracks: List<ProviderTrack>) = tracks.filte
     val playlistable = playlistSelectionTracks(selection.tracks)
     val shape = RoundedCornerShape(RiffRadius.card)
     // The count has a line of its own, so it never squeezes to one letter's width beside the actions (owner's screenshot).
+    CompositionLocalProvider(LocalRiffBackdrop provides null, LocalPageBackdrop provides null) {
     Column(modifier.fillMaxWidth().clip(shape).frostedPopupBackground(RiffRadius.card)
         .padding(horizontal = RiffSpace.tight, vertical = RiffSpace.tight).testTag("selection_bar")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -186,6 +187,7 @@ internal fun playlistSelectionTracks(tracks: List<ProviderTrack>) = tracks.filte
                 if (playlistable.isEmpty()) uiHaptic(HapticCue.Reject) else { uiHaptic(); picking = playlistable }
             }
         }
+    }
     }
 }
 

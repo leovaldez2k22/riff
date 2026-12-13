@@ -110,27 +110,55 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable internal fun FrostedAlertDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,
     text:@Composable ()->Unit,confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null,
     modifier:Modifier=Modifier) {
     // The pop-out look (RiffMenu): the menus' panel and type, so a dialog and a menu read as one family.
-    AlertDialog(onDismissRequest=onDismissRequest,title={ProvideTextStyle(RiffMenu.title,title)},
-        text={ProvideTextStyle(RiffMenu.text.copy(fontSize=16.sp,lineHeight=22.sp),text)},confirmButton=confirmButton,
-        dismissButton=dismissButton,modifier=modifier.clip(RoundedCornerShape(RiffMenu.corner)).frostedPopupBackground(RiffMenu.corner)
-            // A dialog is a window of its own, outside RiffApp's semantics, so its tags are named here for UI Automator
-            // (the benchmarks' clean start could not find the restore offer's Not now, 31 Oct).
-            .semantics {testTagsAsResourceId=true},containerColor=Color.Transparent,
-        tonalElevation=0.dp,shape=RoundedCornerShape(RiffMenu.corner),titleContentColor=White,textContentColor=White.copy(alpha=.85f))
+    // Record the frosted dialog surface into a local backdrop so glass controls inside (BentoTile, GlassSegmented)
+    // refract the dialog's immediate background instead of leaking the main window's Home backdrop.
+    val dialogBackdrop=rememberRiffBackdrop()
+    val shape=RoundedCornerShape(RiffMenu.corner)
+    BasicAlertDialog(onDismissRequest=onDismissRequest,
+        // A dialog is a window of its own, outside RiffApp's semantics, so its tags are named here for UI Automator
+        // (the benchmarks' clean start could not find the restore offer's Not now, 31 Oct).
+        modifier=modifier.semantics {testTagsAsResourceId=true}) {
+        Box(Modifier.widthIn(min=RiffDialog.minWidth,max=RiffDialog.maxWidth).clip(shape)) {
+            Box(Modifier.matchParentSize().riffBackdropSource(dialogBackdrop).frostedPopupBackground(RiffMenu.corner))
+            CompositionLocalProvider(LocalRiffBackdrop provides dialogBackdrop,LocalPageBackdrop provides dialogBackdrop) {
+                Column(Modifier.padding(RiffDialog.padding)) {
+                    CompositionLocalProvider(LocalContentColor provides White) {
+                        ProvideTextStyle(RiffMenu.title) {
+                            Box(Modifier.padding(bottom=RiffDialog.titleBottom)) {title()}
+                        }
+                    }
+                    CompositionLocalProvider(LocalContentColor provides White.copy(alpha=.85f)) {
+                        ProvideTextStyle(RiffDialog.bodyText) {
+                            Box(Modifier.weight(1f,fill=false).padding(bottom=RiffDialog.textBottom)) {text()}
+                        }
+                    }
+                    Box(Modifier.align(androidx.compose.ui.Alignment.End)) {
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffDialog.buttonGap),
+                            verticalArrangement=Arrangement.spacedBy(RiffDialog.buttonRowGap)) {
+                            dismissButton?.invoke()
+                            confirmButton()
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
  * A notice at the top of the screen ("Liked on YouTube Music"): one panel of Menu glass with its words and action on
  * it, and a dark tint in the same shape so it stays readable over a bright cover (phone checks 29 Oct, bug 10).
+ * [backdrop] is the immediate layer underneath the notice (the active player, lyrics, or shell scene).
  */
-@Composable internal fun GlassNotice(data:SnackbarData) {
+@Composable internal fun GlassNotice(data:SnackbarData,backdrop:RiffBackdrop?=LocalRiffBackdrop.current) {
     val shape=RoundedCornerShape(RiffRadius.card)
-    // Drawn after GlassScene closes, so outside the scene it reads: Kyant glass (8.3, notices).
-    Row(Modifier.padding(horizontal=RiffSpace.block).fillMaxWidth().riffGlass(GlassRole.Menu,RiffRadius.card,kyant=true)
+    // Drawn after the overlay backdrop closes, so it bends whatever screen or player sits directly beneath it.
+    Row(Modifier.padding(horizontal=RiffSpace.block).fillMaxWidth().riffGlass(GlassRole.Menu,RiffRadius.card,backdrop=backdrop,kyant=true)
         .clip(shape).background(Color(0xFF171C27).copy(alpha=.35f)).heightIn(min=RiffSpace.touch).padding(start=RiffSpace.block,end=RiffSpace.tight),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
         Text(data.visuals.message,color=White,style=RiffText.body,modifier=Modifier.weight(1f).padding(vertical=RiffSpace.rowGap))
@@ -149,13 +177,19 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
 @Composable internal fun GlassSheet(onDismissRequest:()->Unit, content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit) {
     val corner=RiffGlassPopup.corner
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(topStart=corner,topEnd=corner)
+    val sheetBackdrop=rememberRiffBackdrop()
     androidx.compose.material3.ModalBottomSheet(onDismissRequest=onDismissRequest,containerColor=Color.Transparent,
         scrimColor=Color.Black.copy(alpha=.55f),shape=shape,dragHandle=null,
         contentWindowInsets={androidx.compose.foundation.layout.WindowInsets(0)}) {
-        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().clip(shape).frostedPopupBackground(corner).navigationBarsPadding()) {
-            androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical=RiffSpace.rowGap)
-                .size(RiffSheet.handle).clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill)).background(White.copy(alpha=.4f)))
-            content()
+        Box(Modifier.fillMaxWidth().clip(shape)) {
+            Box(Modifier.matchParentSize().riffBackdropSource(sheetBackdrop).frostedPopupBackground(corner))
+            CompositionLocalProvider(LocalRiffBackdrop provides sheetBackdrop,LocalPageBackdrop provides sheetBackdrop) {
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                    androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical=RiffSpace.rowGap)
+                        .size(RiffSheet.handle).clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill)).background(White.copy(alpha=.4f)))
+                    content()
+                }
+            }
         }
     }
 }
