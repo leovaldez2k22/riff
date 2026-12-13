@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +60,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -418,6 +421,35 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                         }
                         IconButton(onClick = hapticClick { onRemote(RemoteCommand.Next) }, modifier = Modifier.testTag("wifi_remote_next")) {
                             Icon(Icons.Rounded.SkipNext, string(R.string.widget_next), tint = White, modifier = Modifier.size(RiffTouchRemote.skipIcon))
+                        }
+                    }
+                    // Owner (#11): allow adjusting PC volume directly from the Wi-Fi sync remote screen.
+                    val remoteVol = nowPlaying?.volume?.takeIf { it >= 0f }
+                    if (remoteVol != null) {
+                        var slidingVol by remember { mutableStateOf(false) }
+                        var draftVol by remember { mutableFloatStateOf(remoteVol) }
+                        LaunchedEffect(remoteVol) { if (!slidingVol) draftVol = remoteVol }
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = RiffSpace.tight),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.VolumeDown, null, tint = Muted, modifier = Modifier.size(18.dp))
+                            ThinSlider(
+                                value = if (slidingVol) draftVol else remoteVol,
+                                onValueChange = { next ->
+                                    val clamped = next.coerceIn(0f, 1f)
+                                    slidingVol = true
+                                    draftVol = clamped
+                                    onRemote(RemoteCommand.SetVolume(clamped))
+                                },
+                                valueRange = 0f..1f,
+                                onValueChangeFinished = {
+                                    slidingVol = false
+                                    onRemote(RemoteCommand.SetVolume(draftVol.coerceIn(0f, 1f)))
+                                },
+                                modifier = Modifier.weight(1f).padding(horizontal = RiffSpace.tight).testTag("wifi_remote_volume"),
+                            )
+                            Icon(Icons.Rounded.VolumeUp, null, tint = Muted, modifier = Modifier.size(18.dp))
                         }
                     }
                 }

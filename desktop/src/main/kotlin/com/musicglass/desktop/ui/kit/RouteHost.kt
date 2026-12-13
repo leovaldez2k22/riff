@@ -29,7 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
  * drawn, takes no clicks and runs no endless animations ([LocalPageHidden]); showing it is a fade, not a build.
  * Every other page comes and goes as before.
  */
-internal val KEPT_ROUTES = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library)
+internal val KEPT_ROUTES = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library, WorkspaceRoute.Search)
 
 /** True inside a kept page that is not on screen: endless animations hold still there. */
 internal val LocalPageHidden = androidx.compose.runtime.compositionLocalOf { false }
@@ -43,7 +43,8 @@ internal fun keptPageContent(route:WorkspaceRoute,snapshot:HostSnapshot):Any? = 
     WorkspaceRoute.Home -> listOf(snapshot.homeFeed,snapshot.homeMood,snapshot.homeMoods,snapshot.speedDialPins,snapshot.accountState,snapshot.notInterestedEntries)
     WorkspaceRoute.Podcasts -> listOf(snapshot.podcastFeed,snapshot.podcastGenre,snapshot.accountState)
     WorkspaceRoute.Radio -> listOf(snapshot.radioFeed,snapshot.radioCategory,snapshot.accountState)
-    WorkspaceRoute.Library -> listOf(snapshot.accountLibrary,snapshot.accountState,snapshot.initialized)
+    WorkspaceRoute.Library -> listOf(snapshot.accountLibrary,snapshot.accountState,snapshot.initialized,snapshot.downloads,snapshot.savedPodcasts)
+    WorkspaceRoute.Search -> listOf(snapshot.searchQuery,snapshot.suggestions,snapshot.searchStatus,snapshot.searchTopResult,snapshot.searchCards,snapshot.searchMode,snapshot.exploreMoods,snapshot.exploreNewReleases,snapshot.chartsData,snapshot.accountState)
     else -> snapshot
 }
 
@@ -65,11 +66,33 @@ private val NO_SNAPSHOT=HostSnapshot()
     val shownKept=entry.route.takeIf{it in KEPT_ROUTES&&entry.args.copy(origin=null)==RouteArgs()}
     val kept=remember{mutableStateListOf<WorkspaceRoute>()}
     if(shownKept!=null&&shownKept !in kept)SideEffect{if(shownKept !in kept)kept+=shownKept}
-    // Lag audit (11 December 2026): the others are built a few seconds after start, one at a time, no longer after a
-    // wait of up to 45 s for the off-screen warm-up (which no longer draws them).
+    // Lag audit (11 December 2026) + first-visit GPU warm-up (13 December 2026): prebuild secondary sidebar routes
+    // shortly after startup settles, and submit 2 invisible ModulateAlpha GPU draw frames behind the active page so
+    // Skia Direct3D shaders, glyph atlases and decoded textures are warm before the first click.
+    var warmingRoute by remember { mutableStateOf<WorkspaceRoute?>(null) }
+    val prebuiltRoutes = remember { mutableSetOf<WorkspaceRoute>() }
     LaunchedEffect(Unit){
+        snapshotFlow { startupCoveringState.value }.first { !it }
         delay(KEEP_PREBUILD_DELAY_MS)
-        for(route in KEPT_ROUTES){if(route !in kept){kept+=route;delay(KEEP_PREBUILD_GAP_MS)}}
+        for(route in KEPT_ROUTES){
+            if(route !in kept){
+                // Don't prebuild a background section on the UI thread while the Full Player is open or animating in.
+                snapshotFlow { snapshot.value.playerOpen }.first { !it }
+                if(route !in kept){
+                    prebuiltRoutes += route
+                    kept += route
+                    // Let the newly composed page settle its reveal rows, then run 2 invisible GPU draw frames.
+                    repeat(5) { withFrameNanos {} }
+                    if (snapshot.value.currentRoute != route && !snapshot.value.playerOpen) {
+                        warmingRoute = route
+                        withFrameNanos {}
+                        withFrameNanos {}
+                        warmingRoute = null
+                    }
+                    delay(KEEP_PREBUILD_GAP_MS)
+                }
+            }
+        }
     }
     // A section clicked before it was built shows its empty ground for one frame and is built on the next, so the rail
     // answers the click at once (lag audit, 11 December 2026). The first page of all (on launch) is built at once.
@@ -83,6 +106,7 @@ private val NO_SNAPSHOT=HostSnapshot()
     Layout(content={
         for(route in built)key(route){
             val shown=route==shownKept
+            val warming=!shown && route==warmingRoute
             val pageEntry=remember(route){NavEntry(route,RouteArgs(),"kept-${route.name}")}
             val shownNow=rememberUpdatedState(shown)
             val pageSnapshot=remember(route,snapshot){
@@ -97,19 +121,28 @@ private val NO_SNAPSHOT=HostSnapshot()
             val fade=remember(route){Animatable(1f)}
             LaunchedEffect(shown){if(shown&&!policy.reduced){fade.snapTo(0f);fade.animateTo(1f,GlassMotion.timed(GlassMotion.screenMs,policy))}}
             CompositionLocalProvider(LocalPageHidden provides !shown,LocalPageTitleFocus provides if(shown)titleFocus else quietTitle) {
-                RevealedRowsScope {
+                RevealedRowsScope(prebuilt = remember { route in prebuiltRoutes }) {
                 Box(Modifier.fillMaxSize()
-                    // Hidden: no semantics, and Tab or arrow keys never move focus into it.
-                    .then(if(shown)Modifier else Modifier.clearAndSetSemantics{}.focusProperties{onEnter={cancelFocusChange()}}.focusGroup())
-                    .drawWithContent{if(shown)drawContent()}
-                    // Owner, 12 December 2026: a rail section rises and grows into place as it fades in.
+                    // Keep focusProperties/focusGroup structurally stable across shown toggles so the modifier chain
+                    // (and its graphicsLayer) is never detached & rebuilt on the first frame of a tab switch.
+                    .focusProperties{canFocus=shown;onEnter={if(!shown)cancelFocusChange()}}
+                    .focusGroup()
+                    .then(if(shown)Modifier else Modifier.clearAndSetSemantics{})
+                    .drawWithContent{if(shown||warming)drawContent()}
+                    // Owner, 12 December 2026 + 13 December 2026: ModulateAlpha avoids allocating/tearing down a
+                    // full-window Direct3D offscreen FBO on every kept-page entrance animation.
                     .graphicsLayer{
-                        val p=fade.value
-                        alpha=p
-                        if(p<1f){
-                            val s=RiffMotionTokens.keptPageEnterScale+(1f-RiffMotionTokens.keptPageEnterScale)*p
-                            scaleX=s;scaleY=s
-                            translationY=(1f-p)*RiffMotionTokens.keptPageRise.toPx()
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                        if (warming) {
+                            alpha = 0.002f
+                        } else {
+                            val p=fade.value
+                            alpha=p
+                            if(p<1f){
+                                val s=RiffMotionTokens.keptPageEnterScale+(1f-RiffMotionTokens.keptPageEnterScale)*p
+                                scaleX=s;scaleY=s
+                                translationY=(1f-p)*RiffMotionTokens.keptPageRise.toPx()
+                            }
                         }
                     }) {content(pageEntry,pageSnapshot)}
                 }
@@ -127,9 +160,14 @@ private val NO_SNAPSHOT=HostSnapshot()
         val placeables=measurables.map{it.measure(constraints)}
         layout(constraints.maxWidth,constraints.maxHeight){
             placeables.forEachIndexed{index,placeable->
-                // A kept page not on screen is laid out beside the window, so it is neither seen nor clicked.
-                val onScreen=index>=built.size||built[index]==shownKept
-                placeable.placeRelative(if(onScreen)0 else constraints.maxWidth+placeable.width,0)
+                val route = built.getOrNull(index)
+                // A kept page warming on the GPU sits at (0,0) behind the active page at alpha=0.002f for 2 frames;
+                // otherwise hidden kept pages stay off-window so they receive no pointer events.
+                val onScreen = index >= built.size || route == shownKept
+                val isWarming = route != null && route == warmingRoute && route != shownKept
+                val x = if (onScreen || isWarming) 0 else constraints.maxWidth + placeable.width
+                val z = if (isWarming) -1f else 0f
+                placeable.placeRelative(x, 0, zIndex = z)
             }
         }
     }
@@ -162,6 +200,9 @@ internal fun Modifier.riffEdgeFade():Modifier=this
  * Lag audit (11 December 2026): a kept page's first-visit row ramp, read in its own scope. Read in [RouteHost]'s content,
  * its 24 frames recomposed every kept page's wrapper, not just the one being built.
  */
-@Composable private fun RevealedRowsScope(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalRevealedRows provides rememberRevealedRows(firstVisit = remember { !startupCovering }), content = content)
+@Composable private fun RevealedRowsScope(prebuilt: Boolean = false, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalRevealedRows provides rememberRevealedRows(firstVisit = remember { !startupCovering }, step = if (prebuilt) 6 else 3),
+        content = content,
+    )
 }

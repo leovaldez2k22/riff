@@ -278,15 +278,16 @@ private fun strictNotInterestedToken(node:JsonElement?):String? = when(node) {
 }
 internal fun notInterestedToken(node:JsonElement?):String? = strictNotInterestedToken(node) ?: catalogValue(node,"feedbackToken")
 /**
- * Owner, 9 December 2026 (Home thumbnails missing): as the phone's `providerThumbnail` (ProviderArtwork.kt), only a
- * picture on a host the artwork cache will fetch (ytimg, ggpht, googleusercontent) counts, and the biggest by area
- * wins. The desktop took the widest https URL on any host, so a tile whose widest URL was elsewhere stayed blank.
+ * Owner, 9 December 2026 (Home thumbnails missing) + 13 December 2026 (#3 mix covers): only pictures on hosts the
+ * artwork cache will fetch (ytimg, ggpht, googleusercontent, gstatic, music.youtube.com) count, protocol-relative
+ * `//...` URLs are upgraded to `https://`, and the biggest by area wins.
  */
 internal fun providerThumbnail(node:JsonElement?):String? {
     val urls=mutableListOf<Pair<String,Long>>()
     fun size(value:JsonObject,key:String)=((value[key] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()?:1L).coerceIn(1,16_384)
+    fun normalize(raw:String):String = if (raw.startsWith("//")) "https:$raw" else raw
     fun visit(value:JsonElement?){when(value){
-        is JsonObject->{val url=value["url"]?.textOrNull
+        is JsonObject->{val url=value["url"]?.textOrNull?.let(::normalize)
             if(url!=null&&providerArtworkHostAllowed(url))urls+=url to size(value,"width")*size(value,"height")
             else value.values.forEach(::visit)}
         is JsonArray->value.forEach(::visit)
@@ -297,7 +298,8 @@ internal fun providerThumbnail(node:JsonElement?):String? {
 internal fun providerArtworkHostAllowed(url:String):Boolean {
     val uri=runCatching{java.net.URI(url)}.getOrNull()?:return false
     val host=uri.host?.lowercase()?:return false
-    return uri.scheme=="https"&&uri.userInfo==null&&listOf("ytimg.com","ggpht.com","googleusercontent.com").any{host==it||host.endsWith(".$it")}
+    return uri.scheme=="https"&&uri.userInfo==null&&
+        listOf("ytimg.com","ggpht.com","googleusercontent.com","gstatic.com","music.youtube.com").any{host==it||host.endsWith(".$it")}
 }
 internal class ProviderUnavailableException(message:String):java.io.IOException(message)
 internal data class DesktopCatalogPage(val cards:List<ProviderHomeCard>,val next:String?,val title:String="",val cached:Boolean=false,val raw:String?=null,val sections:List<ProviderHomeSection> = emptyList(),val moods:List<HomeMood> = emptyList(),val artworkUrl:String?=null,val subtitle:String="",val editable:Boolean=false,
@@ -412,6 +414,8 @@ internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):Desk
     val headerTitle=catalogText(header?.get("title"))
     val headerSubtitle=catalogText(header?.get("subtitle"))
     val headerArtwork=providerThumbnail(header?.get("thumbnail"))
+        ?:providerThumbnail(header?.get("foregroundThumbnail"))
+        ?:providerThumbnail(header?.get("thumbnailRenderer"))
     val (headerArtistName,headerArtistId)=if(albumId!=null)albumHeaderArtist(header,headerSubtitle) else ("" to null)
     val parsedCards=(contents?.flatMap{parseCatalogCards(it,albumId!=null)}?:parseCatalogCards(root,albumId!=null)).map{
         if(albumId!=null&&it.videoId!=null) {

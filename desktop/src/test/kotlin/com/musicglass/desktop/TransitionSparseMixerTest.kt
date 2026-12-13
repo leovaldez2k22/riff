@@ -73,4 +73,41 @@ class TransitionSparseMixerTest {
   assertFailsWith<IllegalStateException>{deck.seekTo(96000)}
  }
 
+ @Test fun automixBeatModelUnloadsAfterIdleCooldownAndReloadsOnDemand(){
+  val root=kotlin.io.path.createTempDirectory("riff-automix-idle-").toFile()
+  val created=java.util.concurrent.atomic.AtomicInteger()
+  val closed=java.util.concurrent.atomic.AtomicInteger()
+  try{
+   DesktopAutomixAnalysis(
+    directory=root,
+    decoderFactory=PcmDecoderFactory{SilenceFixtureDecoder(60_000,{.2f})},
+    decoderVersion={"idle-test"},
+    modelFactory={
+     created.incrementAndGet()
+     object:BeatLogits,AutoCloseable{
+      override fun run(spect:FloatArray,frames:Int)=FloatArray(frames) to FloatArray(frames)
+      override fun close(){closed.incrementAndGet()}
+     }
+    },
+    pollMs=10,
+    waitMs=1000,
+    idleUnloadMs=150,
+   ).use{analysis->
+    val firstFile=File(root,"a.wav").apply{writeBytes(ByteArray(32){1})}
+    val secondFile=File(root,"b.wav").apply{writeBytes(ByteArray(32){2})}
+    val done1=CountDownLatch(1)
+    assertTrue(analysis.prime(BlendMode.Automix,tailOnly=true,input={AnalysisFileLease.borrowed(firstFile)},done={done1.countDown()}))
+    assertTrue(done1.await(10,TimeUnit.SECONDS))
+    assertEquals(1,created.get(),"first uncached Automix pass loads the beat model")
+    await("beat model to unload after idle cooldown"){closed.get()==1&&!analysis.hasLoadedModel()}
+
+    val done2=CountDownLatch(1)
+    assertTrue(analysis.prime(BlendMode.Automix,tailOnly=true,input={AnalysisFileLease.borrowed(secondFile)},done={done2.countDown()}))
+    assertTrue(done2.await(10,TimeUnit.SECONDS))
+    assertEquals(2,created.get(),"a subsequent uncached pass lazily reloads the beat model")
+    await("reloaded beat model to unload again after idle cooldown"){closed.get()==2&&!analysis.hasLoadedModel()}
+   }
+  }finally{root.deleteRecursively()}
+ }
+
 }

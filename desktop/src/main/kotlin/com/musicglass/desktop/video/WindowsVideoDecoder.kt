@@ -1,7 +1,9 @@
 package com.musicglass.desktop
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
 import com.sun.jna.Library
 import com.sun.jna.Memory
 import com.sun.jna.Native
@@ -198,14 +200,16 @@ internal class WindowsVideoDecoder(
         }
 
         private fun decodeLoop() {
-            val opened = runCatching { openStream() }.getOrNull()
-            if (opened == null) {
+            var opened: NativeVideoStream = runCatching { openStream() }.getOrNull() ?: run {
                 if (!closed && finished.compareAndSet(false, true)) runCatching { onError(VideoOpenException()) }
                 return
             }
             stream.set(opened)
             val intervalNanos = 1_000_000_000L / maxFps
             var nextFrameAt = 0L
+            var framesInPass = 0
+            var minPtsMs = Long.MAX_VALUE
+            var maxPtsMs = Long.MIN_VALUE
             try {
                 if (closed) return
                 while (true) {
@@ -216,6 +220,9 @@ internal class WindowsVideoDecoder(
                     when (val read = opened.readFrame()) {
                         is NativeVideoRead.Frame -> {
                             if (closed) return
+                            framesInPass++
+                            if (read.ptsMs < minPtsMs) minPtsMs = read.ptsMs
+                            if (read.ptsMs > maxPtsMs) maxPtsMs = read.ptsMs
                             if (live) {
                                 if (showLive(read)) bgraToImageBitmap(read.pixels, read.width, read.height)?.let(onFrame)
                                 continue
@@ -235,10 +242,16 @@ internal class WindowsVideoDecoder(
                             waitUntil(System.nanoTime() + PENDING_RETRY_NANOS)
                         }
                         NativeVideoRead.Ended -> {
-                            if (!rewind(opened)) {
+                            val observedDurationMs = if (minPtsMs <= maxPtsMs) (maxPtsMs - minPtsMs).coerceAtLeast(0L) else 0L
+                            val next = rewindOrReopen(opened, framesInPass, observedDurationMs)
+                            if (next == null) {
                                 if (finished.compareAndSet(false, true)) runCatching { onEnded() }
                                 return
                             }
+                            opened = next
+                            framesInPass = 0
+                            minPtsMs = Long.MAX_VALUE
+                            maxPtsMs = Long.MIN_VALUE
                             nextFrameAt = 0L
                         }
                     }
@@ -288,11 +301,29 @@ internal class WindowsVideoDecoder(
             }
         }
 
-        /** Animated covers are one or two seconds: rewind them so the motion keeps looping. Long videos end instead. */
-        private fun rewind(current: NativeVideoStream): Boolean {
-            val duration = current.durationMs
-            if (duration <= 0L || duration > loopLimitMs) return false
-            return runCatching { current.seek(0L) }.getOrDefault(false)
+        /**
+         * Animated covers are short clips (often fragmented MP4s with `mvhd.duration == 0`, a non-zero `tfdt` PTS
+         * offset, and no seek table): rewind when the header or observed PTS span fits within [loopLimitMs], and fall
+         * back to reopening the stream if Media Foundation refuses `seek(0)` on an unindexed fragmented MP4. Long
+         * videos end instead.
+         */
+        private fun rewindOrReopen(current: NativeVideoStream, framesInPass: Int, observedDurationMs: Long): NativeVideoStream? {
+            if (closed || loopLimitMs <= 0L || framesInPass <= 0) return null
+            val effectiveDuration = if (current.durationMs > 0L) current.durationMs else observedDurationMs
+            if (effectiveDuration > loopLimitMs) return null
+            if (runCatching { current.seek(0L) }.getOrDefault(false)) return current
+            // Fragmented MP4s without a `sidx` seek table can fail `seek(0)` at EOF; reopen cleanly from frame 0.
+            if (closed) return null
+            val reopened = runCatching { openStream() }.getOrNull() ?: return null
+            val previous = lock.withLock {
+                if (closed) null else stream.getAndSet(reopened)
+            }
+            if (closed) {
+                runCatching { reopened.close() }
+                return null
+            }
+            if (previous != null && previous !== reopened) runCatching { previous.close() }
+            return reopened
         }
 
         /** Exactly one caller wins the handle: the worker's exit, or a close that could not join it in time. */
@@ -613,6 +644,8 @@ private class JnaVideoStream(
     // No monitor here: the native side serialises reader calls itself, and close must never wait on a blocked read.
     private val handle = AtomicLong(initialHandle)
     @Volatile private var ended = false
+    // Reused on the single decode thread so 30 fps frames do not allocate ~140 MB/s of transient ByteArrays.
+    private var scratch: ByteArray = EMPTY_BYTES
 
     override fun readFrame(): NativeVideoRead {
         val target = handle.get()
@@ -633,7 +666,10 @@ private class JnaVideoStream(
             val bytes = pixelWidth.toLong() * 4L * pixelHeight
             if (bytes > capacity.toLong()) throw VideoDecodeException(HRESULT_INVALID_ARGUMENT)
             if (endOfStream) ended = true
-            return NativeVideoRead.Frame(pixels.getByteArray(0, bytes.toInt()), pixelWidth, pixelHeight, pts.value)
+            val byteCount = bytes.toInt()
+            val buffer = if (scratch.size == byteCount) scratch else ByteArray(byteCount).also { scratch = it }
+            pixels.read(0, buffer, 0, byteCount)
+            return NativeVideoRead.Frame(buffer, pixelWidth, pixelHeight, pts.value)
         }
         if (endOfStream) {
             ended = true
@@ -671,7 +707,7 @@ private const val MAX_VIDEO_FPS = 120
 private const val MAX_FRAME_DIMENSION = 16_384
 private const val MAX_SOURCE_LENGTH = 4096
 private const val HTTPS_PREFIX_LENGTH = 8
-private const val SHORT_CLIP_LOOP_MS = 15_000L
+private const val SHORT_CLIP_LOOP_MS = 25_000L
 private const val CLOSE_JOIN_MS = 250L
 private const val PENDING_RETRY_NANOS = 4_000_000L
 private const val FLAG_EOF = 1
@@ -692,3 +728,52 @@ private const val DEFAULT_FRAME_STEP_MS = 33L
 private const val MAX_FRAME_STEP_MS = 200L
 
 private const val OPAQUE_BYTE: Byte = -1
+private val EMPTY_BYTES = ByteArray(0)
+private const val DEFAULT_RETAINED_VIDEO_FRAMES = 4
+
+/**
+ * Holds the active video [ImageBitmap] for Compose draw phase and explicitly closes retired native Skia bitmaps once
+ * [retainCount] newer frames have superseded them. Without explicit disposal, 30 fps video/animated covers accumulate
+ * hundreds of megabytes of off-heap Skia pixel buffers between G1GC cycles.
+ */
+internal class VideoFrameSlot(private val retainCount: Int = DEFAULT_RETAINED_VIDEO_FRAMES) {
+    val frame = mutableStateOf<ImageBitmap?>(null)
+    private val lock = Any()
+    private val retired = ArrayDeque<org.jetbrains.skia.Bitmap>(retainCount + 2)
+
+    fun update(next: ImageBitmap) {
+        val previous = frame.value
+        frame.value = next
+        if (previous != null && previous !== next) retire(previous)
+    }
+
+    fun clear() {
+        val previous = frame.value
+        frame.value = null
+        if (previous != null) retire(previous)
+    }
+
+    /** Closes all already-retired bitmaps after Compose has finished any frame that could have referenced them. */
+    fun drainRetired() {
+        val toClose = synchronized(lock) {
+            if (retired.isEmpty()) return
+            retired.toList().also { retired.clear() }
+        }
+        for (bitmap in toClose) {
+            runCatching { if (!bitmap.isClosed) bitmap.close() }
+        }
+    }
+
+    internal fun retiredCount(): Int = synchronized(lock) { retired.size }
+
+    private fun retire(bitmap: ImageBitmap) {
+        val skia = runCatching { bitmap.asSkiaBitmap() }.getOrNull() ?: return
+        val toClose = synchronized(lock) {
+            retired.addLast(skia)
+            if (retired.size > retainCount) retired.removeFirst() else null
+        }
+        if (toClose != null) {
+            runCatching { if (!toClose.isClosed) toClose.close() }
+        }
+    }
+}

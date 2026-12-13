@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -410,18 +411,17 @@ internal fun LibraryStage(
                     Modifier
                         .fillMaxWidth()
                         .height(RiffRedesignLibrary.fieldTopFadeHeight)
-                        .drawBehind {
+                        .drawWithCache {
                             val bleedLeft = RiffRedesignShell.contentLeft.toPx()
                             val bleedRight = RiffRedesignShell.edge.toPx()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.Black.copy(alpha = RiffRedesignLibrary.fieldTopFadeAlpha),
-                                    RiffRedesignLibrary.fieldTopFadeStop to Color.Black.copy(alpha = RiffRedesignLibrary.fieldTopFadeAlpha),
-                                    1f to Color.Transparent,
-                                ),
-                                topLeft = Offset(-bleedLeft, 0f),
-                                size = Size(size.width + bleedLeft + bleedRight, size.height),
+                            val fadeBrush = Brush.verticalGradient(
+                                0f to Color.Black.copy(alpha = RiffRedesignLibrary.fieldTopFadeAlpha),
+                                RiffRedesignLibrary.fieldTopFadeStop to Color.Black.copy(alpha = RiffRedesignLibrary.fieldTopFadeAlpha),
+                                1f to Color.Transparent,
                             )
+                            val topLeft = Offset(-bleedLeft, 0f)
+                            val drawSize = Size(size.width + bleedLeft + bleedRight, size.height)
+                            onDrawBehind { drawRect(brush = fadeBrush, topLeft = topLeft, size = drawSize) }
                         },
                 )
                 headerContent()
@@ -454,30 +454,32 @@ internal fun LibraryStage(
             )
         }
 
-        // G8 pop-out menu on Playlists' "+ New playlist" button.
-        PopOutMenu(
-            expanded = newPlaylistMenuOpen,
-            onDismissRequest = { newPlaylistMenuOpen = false },
-            anchor = newPlaylistAnchor,
-            paneTitle = "New playlist options",
-            entries = listOf(
-                PopOutMenuEntry.Action(
-                    label = "New playlist",
-                    icon = RiffIcons.Add,
-                    onClick = { creatingPlaylist = true },
+        // G8 pop-out menu on Playlists' "+ New playlist" button (mounted only when open).
+        if (newPlaylistMenuOpen) {
+            PopOutMenu(
+                expanded = true,
+                onDismissRequest = { newPlaylistMenuOpen = false },
+                anchor = newPlaylistAnchor,
+                paneTitle = "New playlist options",
+                entries = listOf(
+                    PopOutMenuEntry.Action(
+                        label = "New playlist",
+                        icon = RiffIcons.Add,
+                        onClick = { creatingPlaylist = true },
+                    ),
+                    PopOutMenuEntry.Action(
+                        label = "Import a playlist",
+                        icon = RiffIcons.Open,
+                        onClick = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist)) },
+                    ),
+                    PopOutMenuEntry.Action(
+                        label = "Blend with a friend",
+                        icon = RiffIcons.Encore,
+                        onClick = { dispatch(DesktopCommand.Blend(BlendAction.Open)) },
+                    ),
                 ),
-                PopOutMenuEntry.Action(
-                    label = "Import a playlist",
-                    icon = RiffIcons.Open,
-                    onClick = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist)) },
-                ),
-                PopOutMenuEntry.Action(
-                    label = "Blend with a friend",
-                    icon = RiffIcons.Encore,
-                    onClick = { dispatch(DesktopCommand.Blend(BlendAction.Open)) },
-                ),
-            ),
-        )
+            )
+        }
 
         if (creatingPlaylist) {
             NameDialog(
@@ -816,29 +818,27 @@ private fun LibraryListView(
     onOpenThisPc: () -> Unit,
     onPlayThisPc: () -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    val listState = rememberRiffLazyListState()
     val scope = rememberCoroutineScope()
     val accent = LocalAccent.current
     var query by rememberSaveable(selectedCategory) { mutableStateOf("") }
     var sortByName by rememberSaveable(selectedCategory) { mutableStateOf(true) }
 
-    val filtered = remember(items, query, sortByName) {
+    // Skip the O(N log N) sort when items already arrive in default A-to-Z / pinned order with no filter query.
+    val displayed = remember(items, query, sortByName) {
         val q = query.trim()
-        val matched = if (q.isEmpty()) items else items.filter {
-            it.title.contains(q, ignoreCase = true) || it.subtitle.contains(q, ignoreCase = true)
-        }
-        if (!sortByName) matched
-        else {
-            // Preserve pinned items first, or sort non-pinned alphabetically when user clicks A to Z after Recent.
-            matched.sortedWith(
+        if (q.isEmpty() && sortByName) {
+            items
+        } else {
+            val matched = if (q.isEmpty()) items else items.filter {
+                it.title.contains(q, ignoreCase = true) || it.subtitle.contains(q, ignoreCase = true)
+            }
+            if (!sortByName) matched
+            else matched.sortedWith(
                 compareByDescending<LibraryFieldItem> { it.pinned }
                     .thenBy { it.title.lowercase(Locale.US) },
             )
         }
-    }
-    // Keep exact input order when items already arrive in curated A-to-Z / pinned order unless Recent toggled.
-    val displayed = remember(items, filtered, query, sortByName) {
-        if (query.isBlank() && sortByName) items else filtered
     }
 
     val scrollOffset = LocalRedesignScrollOffset.current
@@ -1308,17 +1308,19 @@ private fun LibraryListItemRow(
         }
     }
 
-    PopOutMenu(
-        expanded = menuOpen,
-        onDismissRequest = { menuOpen = false },
-        anchor = menuAnchor,
-        paneTitle = "${item.title} options",
-        entries = listOf(
-            PopOutMenuEntry.Action("Open", RiffIcons.Open, onClick = onOpen),
-            PopOutMenuEntry.Action("Play", RiffIcons.Play, onClick = onPlay),
-            PopOutMenuEntry.Action("Add to queue", RiffIcons.Queue, onClick = onQueue),
-        ),
-    )
+    if (menuOpen) {
+        PopOutMenu(
+            expanded = true,
+            onDismissRequest = { menuOpen = false },
+            anchor = menuAnchor,
+            paneTitle = "${item.title} options",
+            entries = listOf(
+                PopOutMenuEntry.Action("Open", RiffIcons.Open, onClick = onOpen),
+                PopOutMenuEntry.Action("Play", RiffIcons.Play, onClick = onPlay),
+                PopOutMenuEntry.Action("Add to queue", RiffIcons.Queue, onClick = onQueue),
+            ),
+        )
+    }
 }
 
 @Composable

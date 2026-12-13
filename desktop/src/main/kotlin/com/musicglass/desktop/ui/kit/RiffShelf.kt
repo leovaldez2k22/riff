@@ -150,11 +150,15 @@ import kotlinx.coroutines.launch
 }
 
 /** The rail's last [RiffHome.railFade] fades to nothing, so tiles that run on past the window's edge melt away. */
-private fun Modifier.railFade():Modifier=graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}.drawWithContent{
-    drawContent()
-    val width=RiffHome.railFade.toPx().coerceAtMost(size.width)
-    drawRect(Brush.horizontalGradient(listOf(Color.Black,Color.Transparent),startX=size.width-width,endX=size.width),
-        topLeft=Offset(size.width-width,0f),size=Size(width,size.height),blendMode=BlendMode.DstIn)
+@Composable private fun Modifier.railFade():Modifier {
+    // Drop the D3D12 offscreen FBO whenever the parent kept page is hidden so inactive tabs hold zero shelf FBOs.
+    if (LocalPageHidden.current) return this
+    return graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}.drawWithContent{
+        drawContent()
+        val width=RiffHome.railFade.toPx().coerceAtMost(size.width)
+        drawRect(Brush.horizontalGradient(listOf(Color.Black,Color.Transparent),startX=size.width-width,endX=size.width),
+            topLeft=Offset(size.width-width,0f),size=Size(width,size.height),blendMode=BlendMode.DstIn)
+    }
 }
 
 /**

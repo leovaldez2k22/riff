@@ -482,21 +482,28 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
 @Composable private fun TheaterVideoSurface(source: String, quality: String, playing: Boolean, fill: Boolean, modifier: Modifier) {
     val choice = VideoQuality.of(checkedVideoQuality(quality))
     val (maxWidth, maxHeight) = effectiveVideoSize(choice)
-    var frame by remember(source) { mutableStateOf<ImageBitmap?>(null) }
+    val frameSlot = remember(source) { VideoFrameSlot() }
     var failed by remember(source) { mutableStateOf(false) }
     val session = remember(source, quality) { arrayOfNulls<DesktopVideoFrameSession>(1) }
     DisposableEffect(source, quality) {
         val decoder = DesktopVideoDecoders.current
         if (!decoder.available) { failed = true; return@DisposableEffect onDispose { } }
         val opened = decoder.open(source, maxSize = maxOf(maxWidth, maxHeight), maxFps = 30,
-            onFrame = { frame = it }, onEnded = { }, onError = { failed = true })
+            onFrame = { frameSlot.update(it) }, onEnded = { }, onError = { failed = true })
         session[0] = opened
-        onDispose { session[0] = null; runCatching { opened?.close() }; frame = null }
+        onDispose { session[0] = null; runCatching { opened?.close() }; frameSlot.clear() }
     }
     // Play and pause without reopening the decoder or flushing its buffer: only a quality change does that.
-    LaunchedEffect(playing, source, quality) { if (playing) session[0]?.play() else session[0]?.pause() }
+    LaunchedEffect(playing, source, quality) {
+        if (playing) session[0]?.play() else {
+            session[0]?.pause()
+            withFrameNanos {}
+            withFrameNanos {}
+            frameSlot.drainRetired()
+        }
+    }
     Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
-        val picture = frame
+        val picture = frameSlot.frame.value
         if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = if (fill) ContentScale.Crop else ContentScale.Fit)
         else if (failed) RiffText("Picture not available on this PC yet", style = RiffText.subtitle,
             color = RiffColors.white.copy(alpha = RiffOpacity.secondary))

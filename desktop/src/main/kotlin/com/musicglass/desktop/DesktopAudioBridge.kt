@@ -147,7 +147,16 @@ internal class DesktopAudioBridge(
         } else {
             val java = File(System.getProperty("java.home"), "bin/java${DesktopOs.executableSuffix}")
             check(java.isFile) { "No packaged worker launcher or development Java launcher" }
-            val args = mutableListOf(java.absolutePath)
+            val args = mutableListOf(
+                java.absolutePath,
+                // Keep the ~43 MB live audio worker from defaulting to a 256 MB initial / 4 GB max heap on 16 GB+ PCs.
+                "-Xms24m",
+                "-Xmx256m",
+                "-XX:+UseG1GC",
+                "-XX:MaxHeapFreeRatio=30",
+                "-XX:MinHeapFreeRatio=10",
+                "-XX:G1PeriodicGCInterval=30000",
+            )
             workerNativeDirectory()?.let { args += "-Driff.native.dir=$it" }
             args += listOf("-Driff.data.dir=${DesktopPaths.root.absolutePath}", "-cp", workerClassPath, workerMainClass)
             ProcessBuilder(args)

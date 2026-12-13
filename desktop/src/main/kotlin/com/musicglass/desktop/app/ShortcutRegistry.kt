@@ -43,9 +43,18 @@ internal object ShortcutRegistry {
             "next"->dispatch(DesktopCommand.NextTrack);"previous"->dispatch(DesktopCommand.PreviousTrack)
             "search"->onSearch();"search-find"->onSearch();"search-slash"->onSearch();"open"->onOpen();"quit"->onQuit();"help"->onHelp()
             "seek-back"->seek(-SEEK_STEP_MS);"seek-forward"->seek(SEEK_STEP_MS);"seek-back-far"->seek(-SEEK_FAR_MS);"seek-forward-far"->seek(SEEK_FAR_MS)
-            "volume-up"->dispatch(DesktopCommand.SetVolume((s.volume+.05f).coerceAtMost(1f)))
-            "volume-down"->dispatch(DesktopCommand.SetVolume((s.volume-.05f).coerceAtLeast(0f)))
-            "mute"->dispatch(DesktopCommand.SetVolume(if(s.volume>0)s.volume.let{0f}else .8f))
+            "volume-up"->{
+                val current = s.remotePhoneOutput()?.now?.volume?.takeIf { it >= 0f } ?: s.volume
+                dispatch(DesktopCommand.SetVolume((current+.05f).coerceAtMost(1f)))
+            }
+            "volume-down"->{
+                val current = s.remotePhoneOutput()?.now?.volume?.takeIf { it >= 0f } ?: s.volume
+                dispatch(DesktopCommand.SetVolume((current-.05f).coerceAtLeast(0f)))
+            }
+            "mute"->{
+                val current = s.remotePhoneOutput()?.now?.volume?.takeIf { it >= 0f } ?: s.volume
+                dispatch(DesktopCommand.SetVolume(if(current>0)0f else .8f))
+            }
             "mini"->dispatch(DesktopCommand.SetWindowMode(if(s.windowMode==WindowMode.Main)WindowMode.MiniCompact else WindowMode.Main))
             "settings"->dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings));"shuffle"->dispatch(DesktopCommand.ToggleShuffle)
             "repeat"->dispatch(DesktopCommand.ToggleRepeat);"queue"->dispatch(DesktopCommand.ToggleInspector(InspectorTab.Queue));"lyrics"->dispatch(DesktopCommand.ToggleInspector(InspectorTab.Lyrics))

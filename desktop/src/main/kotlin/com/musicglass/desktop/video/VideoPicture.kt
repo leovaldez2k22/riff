@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.ImageBitmap
 import com.metrolist.innertubex.extraction.ExtractedStream
 import java.io.File
@@ -24,7 +25,8 @@ internal enum class VideoPictureStatus { Off, Loading, Showing, Failed }
 
 /** One picture: the frame drawn now and what the screen should say while there is none. */
 internal class VideoPictureState {
-    val frame = mutableStateOf<ImageBitmap?>(null)
+    internal val frameSlot = VideoFrameSlot()
+    val frame = frameSlot.frame
     val status = mutableStateOf(VideoPictureStatus.Off)
 }
 
@@ -125,7 +127,7 @@ internal fun rememberVideoPicture(
     val session = remember { java.util.concurrent.atomic.AtomicReference<DesktopVideoFrameSession?>(null) }
     val key = videoId?.removePrefix("youtube:")?.removePrefix("yt:")?.takeIf { enabled && it.matches(VIDEO_ID) }
     DisposableEffect(key, maxHeight, host) {
-        state.frame.value = null
+        state.frameSlot.clear()
         state.status.value = if (key == null || host == null) VideoPictureStatus.Off else VideoPictureStatus.Loading
         if (key == null || host == null) return@DisposableEffect onDispose { }
         val decoder = DesktopVideoDecoders.current
@@ -157,7 +159,7 @@ internal fun rememberVideoPicture(
             if (opened == null) { state.status.value = VideoPictureStatus.Failed; return@launch }
             source = opened
             val size = maxOf(maxHeight * 16 / 9, maxHeight)
-            val onFrame: (ImageBitmap) -> Unit = { picture -> state.frame.value = picture; state.status.value = VideoPictureStatus.Showing }
+            val onFrame: (ImageBitmap) -> Unit = { picture -> state.frameSlot.update(picture); state.status.value = VideoPictureStatus.Showing }
             // A decoder that gives up (a seek into a part still downloading) is opened again on the same download and
             // finds its place from the clock; after [PICTURE_ATTEMPTS] the cover comes back.
             repeat(PICTURE_ATTEMPTS) { attempt ->
@@ -182,17 +184,25 @@ internal fun rememberVideoPicture(
                 }
                 if (attempt < PICTURE_ATTEMPTS - 1) kotlinx.coroutines.delay(PICTURE_RETRY_MS)
             }
-            state.frame.value = null
+            state.frameSlot.clear()
             state.status.value = VideoPictureStatus.Failed
         }
         onDispose {
             job.cancel()
             session.getAndSet(null)?.let { runCatching { it.close() } }
+            state.frameSlot.clear()
             source?.close()
             scope.cancel()
         }
     }
-    LaunchedEffect(playing, state.status.value) { session.get()?.let { if (playing) it.play() else it.pause() } }
+    LaunchedEffect(playing, state.status.value, key) {
+        session.get()?.let { if (playing) it.play() else it.pause() }
+        if (!playing || key == null) {
+            withFrameNanos {}
+            withFrameNanos {}
+            state.frameSlot.drainRetired()
+        }
+    }
     return state
 }
 
@@ -210,7 +220,7 @@ internal fun rememberLivePicture(videoId: String?, enabled: Boolean, playing: Bo
     val session = remember { java.util.concurrent.atomic.AtomicReference<DesktopVideoFrameSession?>(null) }
     val key = videoId?.removePrefix("youtube:")?.removePrefix("yt:")?.takeIf { enabled && it.matches(VIDEO_ID) }
     DisposableEffect(key, maxHeight, host) {
-        state.frame.value = null
+        state.frameSlot.clear()
         state.status.value = if (key == null || host == null) VideoPictureStatus.Off else VideoPictureStatus.Loading
         if (key == null || host == null) return@DisposableEffect onDispose { }
         val decoder = DesktopVideoDecoders.current
@@ -218,7 +228,7 @@ internal fun rememberLivePicture(videoId: String?, enabled: Boolean, playing: Bo
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val job: Job = scope.launch {
             val size = maxOf(maxHeight * 16 / 9, maxHeight)
-            val onFrame: (ImageBitmap) -> Unit = { picture -> state.frame.value = picture; state.status.value = VideoPictureStatus.Showing }
+            val onFrame: (ImageBitmap) -> Unit = { picture -> state.frameSlot.update(picture); state.status.value = VideoPictureStatus.Showing }
             repeat(PICTURE_ATTEMPTS) { attempt ->
                 val picture = try { host.videoProvider().openLivePicture(key, maxHeight) }
                     catch (cancel: CancellationException) { throw cancel } catch (_: Throwable) { null }
@@ -236,16 +246,24 @@ internal fun rememberLivePicture(videoId: String?, enabled: Boolean, playing: Bo
                 }
                 if (attempt < PICTURE_ATTEMPTS - 1) kotlinx.coroutines.delay(PICTURE_RETRY_MS)
             }
-            state.frame.value = null
+            state.frameSlot.clear()
             state.status.value = VideoPictureStatus.Failed
         }
         onDispose {
             job.cancel()
             session.getAndSet(null)?.let { runCatching { it.close() } }
+            state.frameSlot.clear()
             scope.cancel()
         }
     }
-    LaunchedEffect(playing, state.status.value) { session.get()?.let { if (playing) it.play() else it.pause() } }
+    LaunchedEffect(playing, state.status.value, key) {
+        session.get()?.let { if (playing) it.play() else it.pause() }
+        if (!playing || key == null) {
+            withFrameNanos {}
+            withFrameNanos {}
+            state.frameSlot.drainRetired()
+        }
+    }
     return state
 }
 

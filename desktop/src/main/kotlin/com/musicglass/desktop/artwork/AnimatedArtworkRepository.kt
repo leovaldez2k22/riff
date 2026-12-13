@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -215,37 +217,73 @@ internal fun rememberAnimatedCoverView(
     playing: Boolean,
 ): AnimatedCoverView {
     val repository = DesktopAnimatedArtwork.repository()
+    val cleanId = track.id.removePrefix("youtube:").removePrefix("yt:").trim()
     val cover by produceState<AnimatedCover?>(initialValue = null, track.id, track.album, enabled to wifiOnly) {
-        value = null
-        if (!enabled) return@produceState
+        if (!enabled) {
+            value = null
+            return@produceState
+        }
+        // Keep the active cover intact if metadata (such as album) enriches for the same track.
+        if (value?.videoId != cleanId) value = null
         repository.observe(track, enabled, wifiOnly).collect { value = it }
     }
-    val frame = remember { mutableStateOf<ImageBitmap?>(null) }
+    val frameSlot = remember { VideoFrameSlot() }
     val alpha = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(cover, playing) {
-        frame.value = null
+    val latestPlaying by rememberUpdatedState(playing)
+    var activeSession by remember { mutableStateOf<DesktopVideoFrameSession?>(null) }
+    // Keep the video session open across play/pause transitions so pausing freezes on the current frame instead of
+    // reverting to the static cover (owner bug #8). Only track/cover changes tear down the decoder.
+    LaunchedEffect(cover) {
+        frameSlot.clear()
         alpha.floatValue = 0f
-        val found = cover ?: return@LaunchedEffect
+        activeSession = null
+        val found = cover ?: run {
+            withFrameNanos {}
+            withFrameNanos {}
+            frameSlot.drainRetired()
+            return@LaunchedEffect
+        }
         val decoder = DesktopVideoDecoders.current
-        if (!playing || !decoder.available) return@LaunchedEffect
+        if (!decoder.available) return@LaunchedEffect
         val source = repository.playbackSource(found)
+        var opened: DesktopVideoFrameSession? = null
         val session = runCatching {
             decoder.open(
                 source = source,
-                onFrame = { bitmap -> frame.value = bitmap; alpha.floatValue = 1f },
+                maxSize = ANIMATED_COVER_MAX_SIZE,
+                onFrame = { bitmap ->
+                    frameSlot.update(bitmap)
+                    alpha.floatValue = 1f
+                    if (!latestPlaying) runCatching { opened?.pause() }
+                },
                 onEnded = { alpha.floatValue = 0f },
                 onError = { alpha.floatValue = 0f },
             )
         }.getOrNull() ?: return@LaunchedEffect
+        opened = session
+        activeSession = session
         try {
             runCatching { session.play() }
             while (true) kotlinx.coroutines.delay(1_000L) // motion: loop — the decoder owns its frame cadence
         } finally {
+            activeSession = null
             runCatching { session.close() }
+            frameSlot.clear()
             alpha.floatValue = 0f
         }
     }
-    return AnimatedCoverView(cover, frame, alpha)
+    LaunchedEffect(activeSession, playing) {
+        val session = activeSession ?: return@LaunchedEffect
+        if (playing) {
+            runCatching { session.play() }
+        } else if (frameSlot.frame.value != null) {
+            runCatching { session.pause() }
+            withFrameNanos {}
+            withFrameNanos {}
+            frameSlot.drainRetired()
+        }
+    }
+    return AnimatedCoverView(cover, frameSlot.frame, alpha)
 }
 
 /**
@@ -346,3 +384,5 @@ internal fun singleFileOf(base: URI, mediaText: String): URI? {
 }
 
 internal const val ANIMATED_HLS_MAX_HEIGHT = 1080
+/** Sharp on 1080p/1440p player cover surfaces while nearly halving per-frame BGRA bandwidth vs 1080x1080. */
+internal const val ANIMATED_COVER_MAX_SIZE = 800

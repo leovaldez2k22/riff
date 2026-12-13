@@ -163,7 +163,7 @@ fun main(rawArgs: Array<String>) {
             // opaque overlay covers it during the wave (it has been drawn once before the wave, so nothing is cold).
             var catalogStill by remember { mutableStateOf<DesktopCatalog?>(null) }
             var shellUndrawn by remember { mutableStateOf(false) }
-            remember { startupCovering = showStartupOverlay }
+            remember { updateStartupCovering(showStartupOverlay) }
             // BOOT-07: the cold-start end marker is printed once, after the overlay has finished and the shell is laid out.
             var startupOverlayFinished by remember { mutableStateOf(!showStartupOverlay) }
             val shellReadyMarkerPrinted = remember { java.util.concurrent.atomic.AtomicBoolean() }
@@ -319,14 +319,21 @@ fun main(rawArgs: Array<String>) {
                     // Owner, 11 December 2026: Windows scales each of these on the UI thread (0.1-0.2 s), so the larger
                     // set waits until the startup animation is over.
                     snapshotFlow { startupOverlayFinished }.first { it }
+                    withFrameNanos { }
                     window.iconImages = images
                 }
                 // BOOT-04: the tray (a JAXP parse, a 32 px raster and TrayIcon) and the global shortcuts are set up
                 // once the first frame is on screen, never in the composition that prepares it.
                 // ST1: on a cold launch they wait until the startup animation has finished, not to stall its frames.
-                LaunchedEffect(Unit) { withFrameNanos { }; StartupTrace.mark("window-frame"); UiThreadPriority.raiseRenderThreads(); snapshotFlow { startupOverlayFinished }.first { it }; osCoordinator.startDeferredOsHooks() }
-                // Start-up timeline: when Home first has something to show (the saved copy, the network's, or a failure).
+                LaunchedEffect(Unit) { withFrameNanos { }; StartupTrace.mark("window-frame"); UiThreadPriority.raiseRenderThreads(); snapshotFlow { startupOverlayFinished }.first { it }; withFrameNanos { }; osCoordinator.startDeferredOsHooks() }
+                // Start-up timeline: trigger Home's feed load as soon as the host initializes (while the startup wave
+                // plays), so the cached/network feed is ready before HomeStage even composes, instead of waiting ~350 ms
+                // in hold after the wave finishes.
                 LaunchedEffect(host) {
+                    val ready = host.state.first { it.initialized }
+                    if (ready.currentRoute == WorkspaceRoute.Home && ready.homeFeed == com.musicglass.data.PageState.Empty) {
+                        host.dispatch(DesktopCommand.LoadHome())
+                    }
                     host.state.first { it.homeFeed !is com.musicglass.data.PageState.Loading && it.homeFeed != com.musicglass.data.PageState.Empty }
                     StartupTrace.mark("home-feed")
                 }
@@ -491,7 +498,8 @@ fun main(rawArgs: Array<String>) {
                     if(shortcut==null)false else if(shortcut.id=="help"&&showShortcuts){showShortcuts=false;true}
                     else if(shortcut.id=="escape"&&showShortcuts){showShortcuts=false;true}
                     else if(shortcut.id=="mute") {
-                        if(hostSnapshot.volume>0){lastAudibleVolume=hostSnapshot.volume;host.dispatch(DesktopCommand.SetVolume(0f))}
+                        val activeVolume = hostSnapshot.remotePhoneOutput()?.now?.volume?.takeIf { it >= 0f } ?: hostSnapshot.volume
+                        if(activeVolume>0f){lastAudibleVolume=activeVolume;host.dispatch(DesktopCommand.SetVolume(0f))}
                         else host.dispatch(DesktopCommand.SetVolume(lastAudibleVolume))
                         true
                     }else ShortcutRegistry.execute(shortcut.id,hostSnapshot,host.clock.value.positionAt(System.nanoTime()),host::dispatch,
@@ -564,8 +572,31 @@ fun main(rawArgs: Array<String>) {
                     customAccentColor = hostSnapshot.customAccentColor,
                     artworkColor = hostSnapshot.currentTrack.takeIf { it.id.isNotBlank() }?.dominantColor,
                 )
+                val windowActive = windowVisible && !windowState.isMinimized
+                // Cap Skia's D3D12 GPU resource cache while active (128 MB) and purge unlocked GPU textures when
+                // minimized/hidden to tray (16 MB), restoring immediately on return.
+                LaunchedEffect(shellLaidOut, windowActive) {
+                    if (!shellLaidOut) return@LaunchedEffect
+                    if (windowActive) {
+                        applySkiaGpuCacheLimit(window, ACTIVE_SKIA_GPU_CACHE_BYTES)
+                    } else {
+                        kotlinx.coroutines.delay(250L)
+                        applySkiaGpuCacheLimit(window, MINIMIZED_SKIA_GPU_CACHE_BYTES, flush = true)
+                    }
+                }
+                var wasPlayerOpen by remember { mutableStateOf(false) }
+                LaunchedEffect(shellLaidOut, hostSnapshot.playerOpen) {
+                    if (!shellLaidOut) return@LaunchedEffect
+                    val open = hostSnapshot.playerOpen
+                    if (wasPlayerOpen && !open && windowActive) {
+                        kotlinx.coroutines.delay(450L)
+                        trimSkiaGpuCache(window)
+                    }
+                    wasPlayerOpen = open
+                }
                 CompositionLocalProvider(
-                    LocalLyricsVisible provides (windowVisible&&!windowState.isMinimized),
+                    LocalLyricsVisible provides windowActive,
+                    LocalWindowVisible provides windowActive,
                     LocalUiRefreshRate provides lyricsRefreshRate,
                     LocalTypingState provides typing,
                     LocalDesktopHost provides host,
@@ -605,7 +636,7 @@ fun main(rawArgs: Array<String>) {
                         rememberLivingGlow(shellState.currentTrack,shellState.homeMood?.title,
                             rememberPausedFor(shellState.playWhenReady),shellState.glassQuality),
                         ShellBackground.of(shellState.shellBackground),
-                        under = { RiffPlayerGhost(shellState, playbackPosition, host::dispatch) }) {
+                        under = { RiffPlayerGhost(shellState, playbackPosition, host::dispatch, Modifier.padding(overhang)) }) {
                     Box(Modifier.fillMaxSize().padding(overhang).onGloballyPositioned { if (!shellLaidOut) StartupTrace.mark("shell-composed"); shellLaidOut = true }) {
                         val fullPlayerBackdrop = rememberRiffBackdrop()
                         // Tie titlebar/backdrop mode directly to playerOpen so Main never recomposes or swaps
@@ -712,13 +743,13 @@ fun main(rawArgs: Array<String>) {
                             println("RIFF_UI_PRIORITY ui=${Thread.currentThread().priority} render=${UiThreadPriority.raiseRenderThreads()}")
                             shellUndrawn = false
                         },
-                        onDissolveStart = { StartupTrace.mark("dissolve"); shellUndrawn = false; startupCovering = false },
+                        onDissolveStart = { StartupTrace.mark("dissolve"); shellUndrawn = false },
                         onFinished = {
                             StartupTrace.mark("overlay-done")
                             shellStill = null
                             catalogStill = null
                             shellUndrawn = false
-                            startupCovering = false
+                            updateStartupCovering(false)
                             shellReady = true
                             startupOverlayFinished = true
                             showStartupOverlay = false

@@ -161,9 +161,12 @@ internal fun radioFloorOf(title: String, channel: RadioChannel): String =
     else title.lowercase().let { t -> floorWords.firstOrNull { (words) -> words.containsMatchIn(t) }?.second } ?: channel.category
 
 private val pictures = Regex("""[\p{So}\p{Cs}\p{Sk}\uFE0F\u200D\u20E3]+""")
+private val hashtags = Regex("""[+\s]*#\S+""")
+private val multiSpace = Regex("""\s+""")
+private val nonLetters = Regex("""[^\p{L}]+""")
 /** A stream's title without its little pictures and the dots, bars and spaces they leave. */
 internal fun radioTitle(title: String): String =
-    title.replace(pictures, " ").replace(Regex("""[+\s]*#\S+"""), " ").replace(Regex("""\s+"""), " ").replace(" ~ ", " ").trim()
+    title.replace(pictures, " ").replace(hashtags, " ").replace(multiSpace, " ").replace(" ~ ", " ").trim()
         .trim('-', '|', '•', '·', '~', ' ').ifBlank { title.trim() }
 
 /** A channel's page as stations: live ones only, the most listened to first, at most [RadioChannel.most] to a floor. */
@@ -204,7 +207,7 @@ internal fun radioAnswers(cards: List<ProviderHomeCard>, category: String = "Fea
 }
 
 /** What stays the same when a stream is started again: its words without numbers ("Chill House 2026"). */
-private fun roomWords(title: String) = title.lowercase().replace(Regex("""[^\p{L}]+"""), " ").trim()
+private fun roomWords(title: String) = title.lowercase().replace(nonLetters, " ").trim()
 
 /**
  * The station a kept room names, among [stations]. A room is kept by its channel handle; the title finds it again when

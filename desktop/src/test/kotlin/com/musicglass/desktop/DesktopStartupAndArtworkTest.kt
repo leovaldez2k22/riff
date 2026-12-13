@@ -61,18 +61,20 @@ class DesktopStartupAndArtworkTest {
             }
             // ST1: the wave holds its first frame for a few smooth frames once the shell is laid out.
             val hold = STARTUP_TEST_HOLD_FRAMES
-            for (frame in 1..25 + hold) render(frame)
-            scene.render((26 + hold) * 16_000_000L).use { image ->
+            val waveFrames = DESKTOP_WAVE_ARRIVAL_MS / 16
+            val midFrame = waveFrames / 2
+            for (frame in 1..midFrame + hold) render(frame)
+            scene.render((midFrame + 1 + hold) * 16_000_000L).use { image ->
                 Bitmap.makeFromImage(image).use { bitmap ->
                     assertTrue((bitmap.getColor(380, 300) and 0xff0000) > (ink and 0xff0000), "ambient light reaches the sides")
                 }
             }
             // The wave's last frame: the finished logo then holds while the shell is prepared beneath it.
-            for (frame in 27 + hold..45 + hold) render(frame)
-            scene.render((46 + hold) * 16_000_000L).use { image ->
+            for (frame in midFrame + 2 + hold until waveFrames + hold) render(frame)
+            scene.render((waveFrames + hold) * 16_000_000L).use { image ->
                 Bitmap.makeFromImage(image).use { bitmap ->
                     val ribbonColumns = (600..1000).filter { x -> (220..380).any { y -> bitmap.getColor(x, y) == rose } }
-                    assertTrue(ribbonColumns.last() - ribbonColumns.first() > 145, "the centered mark fills the larger icon footprint")
+                    assertTrue(ribbonColumns.isNotEmpty() && ribbonColumns.last() - ribbonColumns.first() > 145, "the centered mark fills the larger icon footprint")
                 }
             }
         } finally {

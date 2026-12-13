@@ -6,8 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.first
 
 /**
  * Owner, 10 December 2026: "how about opening a template page and then loading all the stuff in the page?" The first
@@ -28,17 +31,35 @@ internal val LocalRevealedRows = compositionLocalOf<androidx.compose.runtime.Sta
 internal val ALL_ROWS_REVEALED: androidx.compose.runtime.State<Int> = object : androidx.compose.runtime.State<Int> { override val value = Int.MAX_VALUE }
 
 /**
- * True while the start-up logo covers the window. Lag audit (11 December 2026): a page first built beneath it shows all
- * its rows at once; filling it row by row only kept the logo waiting for frames nobody could see.
+ * True while the start-up logo covers the window. While covered, Home composes only its above-the-fold rows
+ * ([STARTUP_ABOVE_FOLD_ROWS]: header, top band, Quick picks) so initial composition and Direct3D pipeline creation
+ * stay lean; below-the-fold shelves attach right after the dissolve finishes.
  */
+internal const val STARTUP_ABOVE_FOLD_ROWS = 4
 @Volatile internal var startupCovering = false
+internal val startupCoveringState = mutableStateOf(false)
+internal fun updateStartupCovering(covering: Boolean) {
+    startupCovering = covering
+    startupCoveringState.value = covering
+}
 
-/** The revealed-row count for a page being shown for the first time: 1, then one more each frame. */
-@Composable internal fun rememberRevealedRows(firstVisit: Boolean): androidx.compose.runtime.State<Int> {
-    if (!firstVisit) return ALL_ROWS_REVEALED
-    val shown = remember { mutableIntStateOf(1) }
+/** The revealed-row count for a page being shown for the first time, stepping by [step] rows per frame. */
+@Composable internal fun rememberRevealedRows(firstVisit: Boolean, step: Int = 1): androidx.compose.runtime.State<Int> {
+    val startedUnderLogo = remember { !firstVisit && startupCovering }
+    if (!firstVisit && !startedUnderLogo) return ALL_ROWS_REVEALED
+    if (startedUnderLogo) {
+        val shown = remember { mutableIntStateOf(STARTUP_ABOVE_FOLD_ROWS) }
+        LaunchedEffect(Unit) {
+            snapshotFlow { startupCoveringState.value }.first { !it }
+            withFrameNanos { }
+            shown.intValue = Int.MAX_VALUE
+        }
+        return shown
+    }
+    val stride = step.coerceAtLeast(1)
+    val shown = remember { mutableIntStateOf(stride) }
     LaunchedEffect(Unit) {
-        while (shown.intValue < REVEAL_ROWS) { withFrameNanos { }; shown.intValue++ }
+        while (shown.intValue < REVEAL_ROWS) { withFrameNanos { }; shown.intValue += stride }
         shown.intValue = Int.MAX_VALUE
     }
     return shown

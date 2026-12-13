@@ -107,11 +107,27 @@ internal fun HomeStage(
 
     val motion = LocalMotionPolicy.current
     val shelves = (state.feed as? PageState.Ready)?.items.orEmpty()
-    val speed = remember(state.pins, shelves) { withSpeedDialPins(state.pins, homeSpeedDialCandidates(emptyList(), shelves)) }
+    val feedKey = state.mood?.title.orEmpty()
+    val activeMood = state.mood
+    // Owner (#12): lock the display order and Speed Dial base once the initial Home page loads so scrolling down
+    // strictly appends continuation shelves below without rearranging categories already on screen.
+    val seenShelfOrder = remember(state.owner, feedKey) { mutableListOf<String>() }
+    val lockedSpeedBase = remember(state.owner, feedKey) { mutableStateOf<List<ProviderHomeCard>?>(null) }
+    val lockedTopMixTitle = remember(state.owner, feedKey) { mutableStateOf<String?>(null) }
+    val initialTopResolved = remember(state.owner, feedKey) { mutableStateOf(false) }
+
+    val speedBase = remember(shelves, state.owner, feedKey) {
+        if (shelves.isEmpty()) {
+            lockedSpeedBase.value = null
+            emptyList()
+        } else {
+            lockedSpeedBase.value ?: homeSpeedDialCandidates(emptyList(), shelves).also { lockedSpeedBase.value = it }
+        }
+    }
+    val speed = remember(state.pins, speedBase) { withSpeedDialPins(state.pins, speedBase) }
     val pinnedKeys = remember(state.pins) { state.pins.mapTo(HashSet()) { it.key() } }
     var moodsOpen by remember(state.owner) { mutableStateOf(false) }
     val categories = remember(state.moods) { state.moods.filterNot { it.title == "All" || it.title == "Speed dial" } }
-    val feedKey = state.mood?.title.orEmpty()
 
     val feedAlpha = remember { Animatable(RiffOpacity.opaque) }
     var lastFeedKey by remember { mutableStateOf(feedKey) }
@@ -127,10 +143,25 @@ internal fun HomeStage(
         }
     }
 
-    val activeMood = state.mood
-    val discoveryShelves = remember(shelves, speed, activeMood) {
+    val discoveryShelves = remember(shelves, speed, activeMood, state.owner, feedKey) {
         val raw = shelves.filterNot(::podcastShelf)
-        val ordered = if (activeMood != null) raw else homeOrderedShelves(raw)
+        if (raw.isEmpty()) {
+            seenShelfOrder.clear()
+            lockedTopMixTitle.value = null
+            initialTopResolved.value = false
+            return@remember emptyList()
+        }
+        val ordered = if (seenShelfOrder.isEmpty()) {
+            val initial = if (activeMood != null) raw else homeOrderedShelves(raw)
+            initial.forEach { seenShelfOrder.add(it.title) }
+            if (!initialTopResolved.value) {
+                lockedTopMixTitle.value = if (activeMood == null) initial.firstOrNull(::isMixesShelf)?.title else null
+                initialTopResolved.value = true
+            }
+            initial
+        } else {
+            stableAppendHomeShelves(raw, seenShelfOrder)
+        }
         ordered.mapNotNull { shelf ->
             when {
                 activeMood != null -> shelf
@@ -140,9 +171,10 @@ internal fun HomeStage(
         }
     }
 
-    // Extract "Mixed for you" shelf for the top band beside Speed dial (unfiltered Home only).
-    val providerMixShelf = remember(discoveryShelves, activeMood) {
-        if (activeMood == null) discoveryShelves.firstOrNull(::isMixesShelf) else null
+    // Extract "Mixed for you" shelf for the top band beside Speed dial (from initial page only; never hijack late pages).
+    val providerMixShelf = remember(discoveryShelves, activeMood, lockedTopMixTitle.value) {
+        val pinnedTitle = lockedTopMixTitle.value
+        if (activeMood == null && pinnedTitle != null) discoveryShelves.firstOrNull { it.title == pinnedTitle } else null
     }
     val topBandMixes = remember(providerMixShelf, state.mixes, state.owner, activeMood) {
         if (activeMood != null) {
@@ -340,10 +372,10 @@ internal fun HomeStage(
 
             itemsIndexed(
                 visibleShelves,
-                key = { _, entry -> "home-shelf:$feedKey:${entry.index}:${entry.shelf.title}" },
+                key = { _, entry -> "home-shelf:$feedKey:${entry.shelf.title}" },
             ) { listIdx, entry ->
                 val shelf = entry.shelf
-                val itemKey = "home-shelf:$feedKey:${entry.index}:${shelf.title}"
+                val itemKey = "home-shelf:$feedKey:${shelf.title}"
                 val topSpace = if (listIdx == 0 && activeMood != null) {
                     RiffRedesignHome.moodFirstShelfTop
                 } else {
@@ -1066,7 +1098,8 @@ private fun HomeCoversShelf(
                             source = "Home",
                             browseId = more.browseId,
                             params = more.params,
-                            kind = "albums",
+                            kind = if (listenAgainShelf(shelf)) "auto" else "albums",
+                            accountScope = owner.takeIf { it.startsWith("account_") },
                         ),
                     )
                 }
@@ -1260,6 +1293,7 @@ private fun HomeVideoShelf(
                             browseId = more.browseId,
                             params = more.params,
                             kind = "videos",
+                            accountScope = owner.takeIf { it.startsWith("account_") },
                         ),
                     )
                 }
@@ -1383,6 +1417,22 @@ internal fun homeOrderedShelves(shelves: List<ProviderHomeSection>): List<Provid
         else -> 5
     }
     return shelves.sortedBy { shelf -> rank(shelf) }
+}
+
+/**
+ * Owner (#12): preserves the display order of already-shown shelves across Home continuation loads, strictly appending
+ * newly arrived categories at the bottom instead of re-sorting them above existing shelves.
+ */
+internal fun stableAppendHomeShelves(
+    shelves: List<ProviderHomeSection>,
+    seenOrder: MutableList<String>,
+): List<ProviderHomeSection> {
+    val byTitle = shelves.associateBy { it.title }
+    val seenSet = seenOrder.toHashSet()
+    for (shelf in shelves) {
+        if (seenSet.add(shelf.title)) seenOrder.add(shelf.title)
+    }
+    return seenOrder.mapNotNull { byTitle[it] }
 }
 
 /** How far down the viewport a shelf counts as looked at (60 % so scrolled Forgotten favourites blooms when in view). */

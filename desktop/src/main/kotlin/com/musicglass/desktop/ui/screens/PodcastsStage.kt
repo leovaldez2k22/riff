@@ -319,6 +319,13 @@ internal fun PodcastsStage(
             PodcastShowTile(card.browseId.orEmpty(), card.title, card.subtitle, card.artworkUrl)
         }
     }
+    val filteredTopicSections = remember(readySections, flowShows) {
+        val shownBrowseIds = flowShows.mapTo(HashSet()) { it.id }
+        readySections.mapIndexedNotNull { idx, section ->
+            val remaining = section.cards.filterNot { it.kind == CatalogKind.Podcast && it.browseId in shownBrowseIds }
+            if (remaining.isEmpty()) null else Triple(idx, section, remaining)
+        }
+    }
 
     RiffLazyColumn(
         state = listState,
@@ -502,11 +509,8 @@ internal fun PodcastsStage(
                 )
             }
         } else {
-            val shownBrowseIds = flowShows.mapTo(mutableSetOf()) { it.id }
-            readySections.forEachIndexed { idx, section ->
-                val remaining = section.cards.filterNot { it.kind == CatalogKind.Podcast && it.browseId in shownBrowseIds }
-                if (remaining.isNotEmpty()) {
-                    item(key = "podcasts-feed-shelf-$idx") {
+            filteredTopicSections.forEach { (idx, section, remaining) ->
+                item(key = "podcasts-feed-shelf-$idx") {
                         val wideItems = remember(section, remaining) {
                             remaining.mapIndexed { cIdx, card ->
                                 PodcastWideEpisode(
@@ -535,7 +539,6 @@ internal fun PodcastsStage(
                             },
                         )
                     }
-                }
             }
         }
 
@@ -703,7 +706,7 @@ private fun PodcastEpisodeCarousel(
                                 onFrontChange(frontIndex + offset)
                             },
                     ) {
-                        Box(Modifier.fillMaxSize().trackArtwork(song, requestPixels = 512))
+                        Box(Modifier.fillMaxSize().trackArtwork(song, requestPixels = 256))
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = transform.third)))
                     }
                 }
@@ -729,7 +732,7 @@ private fun PodcastEpisodeCarousel(
                     .riffClickable(focusShape = shape, role = Role.Button, label = front.title, onClick = onPlay)
                     .testTag("stage_front"),
             ) {
-                Box(Modifier.fillMaxSize().trackArtwork(frontSong, requestPixels = 1024))
+                Box(Modifier.fillMaxSize().trackArtwork(frontSong, requestPixels = 512))
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -910,7 +913,7 @@ private fun PodcastFilmStrip(
                     else fallbackSong
                 }
                 Box(Modifier.size(RiffRedesignPodcasts.filmFrameWidth, RiffRedesignPodcasts.filmFrameHeight)) {
-                    Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512))
+                    Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 256))
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = RiffRedesignPodcasts.filmFrameDimAlpha)))
                 }
             }
@@ -1107,7 +1110,7 @@ private fun PodcastEpisodeRow(
                 .clip(thumbShape)
                 .background(RiffPageColour.slot),
         ) {
-            Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512))
+            Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 256))
             val showThumbBar = if (showLengthBar) item.heardFraction >= RiffRedesignPodcasts.finishedHeardThreshold else item.heardFraction > 0f
             if (showThumbBar) {
                 Box(
@@ -1372,7 +1375,7 @@ private fun PodcastShowsFlowSection(
                             .background(RiffPageColour.slot)
                             .riffClickable(focusShape = shape, role = Role.Button, label = tile.title) { center = idx },
                     ) {
-                        Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512))
+                        Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 256))
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimAlpha)))
                     }
                 }
@@ -1444,7 +1447,7 @@ private fun PodcastWideShelfSection(
                             .clip(picShape)
                             .background(RiffPageColour.slot),
                     ) {
-                        Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 512))
+                        Box(Modifier.fillMaxSize().trackArtwork(track, requestPixels = 256))
                         if (item.lengthLabel.isNotBlank()) {
                             Box(
                                 Modifier
@@ -1585,7 +1588,7 @@ private fun PodcastRedesignShowPage(
                                     state.newestEpisode?.let(onListen)
                                 },
                         ) {
-                            Box(Modifier.fillMaxSize().trackArtwork(newestTrack, requestPixels = 1024))
+                            Box(Modifier.fillMaxSize().trackArtwork(newestTrack, requestPixels = 512))
                             if (state.newestHeardFraction > 0f) {
                                 Box(
                                     Modifier

@@ -45,6 +45,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -529,6 +531,14 @@ internal suspend fun discoverLaptopViaMdns(
             while (true) {
                 delay(5_000)
                 if (playback.state.playing) link.onPlayback(playback.state)
+            }
+        }
+        // Owner (#10): push Speed Dial pin changes to the connected PC right away instead of waiting for the 60 s tick.
+        launch {
+            val pins = SpeedDialPins.get(context)
+            snapshotFlow { pins.cards }.drop(1).collectLatest {
+                delay(150)
+                link.pushChanges()
             }
         }
         snapshotFlow { playback.state }.collect { link.onPlayback(it) }

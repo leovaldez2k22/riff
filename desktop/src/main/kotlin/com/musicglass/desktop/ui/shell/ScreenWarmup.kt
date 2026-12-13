@@ -40,7 +40,7 @@ internal const val WARM_FRAMES = 12
  */
 internal const val WARM_PLAYER_FRAMES = 1
 /** After the warm-up thread starts, how long before the player is drawn (start-up's own work goes first). */
-internal const val WARM_PLAYER_DELAY_MS = 2_500L
+internal const val WARM_PLAYER_DELAY_MS = 400L
 /**
  * Profile (11 December 2026): Riff kept the whole laptop busy for about 8 s after its window appeared, and the warm-up
  * thread was its busiest thread after the compiler. Its drawing now waits until Riff's own CPU use has fallen below this
@@ -93,6 +93,9 @@ private fun awaitWarmFeed(host: DesktopHost, route: WorkspaceRoute) {
     val live = host.snapshot
     if (live.podcastFeed == PageState.Empty && route == WorkspaceRoute.Podcasts) host.dispatch(DesktopCommand.LoadPublicFeed(true, live.podcastGenre))
     if (live.radioFeed == PageState.Empty && route == WorkspaceRoute.Radio) host.dispatch(DesktopCommand.LoadPublicFeed(false, live.radioCategory))
+    if (route == WorkspaceRoute.Library && (live.accountState is AccountState.SignedIn || live.accountState is AccountState.Expired) && live.accountLibrary.pages.isEmpty()) {
+        host.dispatch(DesktopCommand.LoadAccountLibrary)
+    }
     val deadline = System.currentTimeMillis() + WARM_FEED_WAIT_MS
     while (!warmFeedSettled(host.snapshot, route) && System.currentTimeMillis() < deadline) Thread.sleep(WARM_FEED_POLL_MS)
 }
@@ -147,8 +150,23 @@ internal fun startScreenWarmup(
     // a quiet wait that ran to its 30 s limit and ten pages (about 45 s after launch), so an early first open was cold.
     // It is drawn first now, a few seconds after start-up, before the feeds and the pages.
     Thread.sleep(WARM_PLAYER_DELAY_MS)
-    if (host.snapshot.running && host.snapshot.currentTrack.id.isNotBlank()) warm("player", WARM_PLAYER_FRAMES) { live ->
+    // Skip the off-screen software player warm-up once RiffPlayerGhost has warmed the real GPU path; avoids wasted CPU
+    // and concurrent ImageComposeScene races while RouteHost prebuilds the kept sections.
+    if (host.snapshot.running && host.snapshot.currentTrack.id.isNotBlank() && PlayerGhostDraw.pending()) warm("player", WARM_PLAYER_FRAMES) { live ->
         RiffPlayerHost(warmPlayerSnapshot(live), playbackPosition, {}, overlayBackdrop = rememberRiffBackdrop()) {}
+    }
+    // Kick off non-blocking IO feed prefetches for all secondary sidebar tabs right away so RouteHost prebuilds
+    // real content (not empty loading skeletons) before the user clicks Podcasts, Radio, Library, or Search.
+    val initial = host.snapshot
+    if (initial.running) {
+        if (initial.podcastFeed == PageState.Empty) host.dispatch(DesktopCommand.LoadPublicFeed(true, initial.podcastGenre))
+        if (initial.radioFeed == PageState.Empty) host.dispatch(DesktopCommand.LoadPublicFeed(false, initial.radioCategory))
+        if ((initial.accountState is AccountState.SignedIn || initial.accountState is AccountState.Expired) && initial.accountLibrary.pages.isEmpty()) {
+            host.dispatch(DesktopCommand.LoadAccountLibrary)
+        }
+        if (initial.exploreMoods.isEmpty() && initial.exploreNewReleases.isEmpty()) {
+            host.dispatch(DesktopCommand.LoadExplore)
+        }
     }
     for (route in routes) {
         runCatching { awaitWarmFeed(host, route) }
@@ -180,12 +198,12 @@ internal fun warmAlbumState(): CatalogScreenState = CatalogScreenState(
 )
 
 /** Started this long after the startup animation ends, so it never competes with the first frames of Home. */
-internal const val SCREEN_WARMUP_DELAY_MS = 1_500L
+internal const val SCREEN_WARMUP_DELAY_MS = 600L
 
 /** The sidebar's main sections are built and kept this long after the window opens (RouteHost.kt), one every [KEEP_PREBUILD_GAP_MS]. */
-internal const val KEEP_PREBUILD_DELAY_MS = 4_000L
+internal const val KEEP_PREBUILD_DELAY_MS = 1_200L
 
-internal const val KEEP_PREBUILD_GAP_MS = 1_500L
+internal const val KEEP_PREBUILD_GAP_MS = 450L
 
 /**
  * First-visit measurement (11 December 2026, NavigationFirstVisitMeasurement, cold JVM, off screen): the first visit to a
@@ -193,10 +211,10 @@ internal const val KEEP_PREBUILD_GAP_MS = 1_500L
  * Settings 615 against 207, Search 577 against 172) while composing the same number of composables both times: the cost is
  * the page's code being loaded (up to 1,067 classes and 0.5 s of class loading on the UI thread for Search) and run
  * uncompiled, not the size of its tree. These pages are drawn here, off screen, in the real workspace, so their classes
- * are loaded and their code starts compiling before the first click. Kept pages are built in the window (RouteHost).
+ * are loaded and their code starts compiling before the first click. Kept pages (including Search) are built in the window (RouteHost).
  */
 internal val WARM_PAGE_ROUTES = listOf(
-    WorkspaceRoute.Search, WorkspaceRoute.Settings, WorkspaceRoute.ThisPc, WorkspaceRoute.WifiSync, WorkspaceRoute.Charts,
+    WorkspaceRoute.Settings, WorkspaceRoute.ThisPc, WorkspaceRoute.WifiSync, WorkspaceRoute.Charts,
     WorkspaceRoute.Encore, WorkspaceRoute.Downloads, WorkspaceRoute.History, WorkspaceRoute.Account, WorkspaceRoute.Diagnostics,
 )
 /** Frames each warmed page is drawn: the first builds it, the next two run its first effects and lazy rows. */

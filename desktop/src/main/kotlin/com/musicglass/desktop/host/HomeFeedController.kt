@@ -15,8 +15,10 @@ internal class HomeFeedController(private val host:HostContext) {
     internal var clock:()->java.time.ZonedDateTime={java.time.ZonedDateTime.now()}
     private var loadedWindow:java.time.Instant?=null
     private var windowWatch:Job?=null
-    /** Home is shown again: a feed from an earlier window is replaced, as the phone's cache is cleared at 06:00 and 18:00. */
-    fun shown(){if(requested&&loadedWindow!=null&&loadedWindow!=feedWindow(clock()))load(null)}
+    /** Home is shown again: refresh in place if a feed window turned over (06:00/18:00) or [PAGE_REVISIT_REFRESH_MS] elapsed. */
+    fun shown(nowMs:Long=System.currentTimeMillis()){
+        if(requested&&job?.isActive!=true&&((loadedWindow!=null&&loadedWindow!=feedWindow(clock()))||(fetchedAtMs>0L&&nowMs-fetchedAtMs>=PAGE_REVISIT_REFRESH_MS)))load(null,quiet=true)
+    }
     /** When the shown feed's first page last came from the network, for [returned]. */
     @Volatile private var fetchedAtMs=0L
     /**
@@ -129,3 +131,5 @@ internal class HomeFeedController(private val host:HostContext) {
 
 /** How long after Home's last fetch the window coming back into focus fetches it again ([HomeFeedController.returned]). */
 internal const val HOME_RETURN_REFRESH_MS=30L*60_000L
+/** How long after any feed's last fetch revisiting that page refreshes it in place from YouTube Music. */
+internal const val PAGE_REVISIT_REFRESH_MS=10L*60_000L

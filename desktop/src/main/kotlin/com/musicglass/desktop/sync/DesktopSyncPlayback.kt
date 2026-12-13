@@ -101,11 +101,17 @@ internal fun handoffFromDesktop(snapshot: HostSnapshot, positionMs: Long, accoun
     )
 }
 
-/** Builds desktop's live [NowPlaying] for a watching phone, or null when nothing transferable is loaded. */
+/** Builds desktop's live [NowPlaying] for a watching phone, including local tracks so remote sound/transport stays live. */
 internal fun nowPlayingFromDesktop(snapshot: HostSnapshot, positionMs: Long, nowMs: Long): NowPlaying? {
     val shown = snapshot.asPresented()
-    if (shown.currentEntryId == null) return null
-    val song = shown.currentTrack.toSyncSong() ?: return null
+    if (shown.currentEntryId == null || shown.currentTrack.id.isBlank()) return null
+    val song = shown.currentTrack.toSyncSong() ?: SyncSong(
+        id = shown.currentTrack.id.take(64),
+        title = shown.currentTrack.title.take(180),
+        artist = shown.currentTrack.artist.take(180),
+        artworkUrl = shown.currentTrack.artworkUrl.orEmpty().take(500),
+        durationMs = shown.currentTrack.durationMs.coerceAtLeast(0L),
+    )
     return NowPlaying(
         songId = song.id,
         title = song.title,

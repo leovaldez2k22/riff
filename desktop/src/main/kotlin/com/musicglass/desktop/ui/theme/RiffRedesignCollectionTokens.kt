@@ -1,6 +1,8 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -165,19 +167,25 @@ internal object RiffRedesignCollection {
     const val menuDividerAlpha = 0.10f
     val menuDisabledColor = Color(0xFFADB0BF).copy(alpha = 0.70f)
 
-    /** Typography matching 06-album.html and 07-playlist.html. */
+    /** Typography matching 06-album.html and 07-playlist.html, with per-glyph shadows for legibility on bright covers (#9). */
+    private val coverTitleShadow = Shadow(color = Color.Black.copy(alpha = 0.78f), offset = Offset(0f, 2f), blurRadius = 10f)
+    private val coverArtistShadow = Shadow(color = Color.Black.copy(alpha = 0.74f), offset = Offset(0f, 1.5f), blurRadius = 8f)
+    private val coverLineShadow = Shadow(color = Color.Black.copy(alpha = 0.72f), offset = Offset(0f, 1f), blurRadius = 6f)
+
     val coverTitleStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Bold,
         fontSize = mockSp(56f),
         lineHeight = mockSp(58.8f),
         letterSpacing = (-0.0286f).em,
+        shadow = coverTitleShadow,
     )
     val coverArtistStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
         fontWeight = FontWeight.Medium,
         fontSize = mockSp(26f),
         letterSpacing = 0.em,
+        shadow = coverArtistShadow,
     )
     val coverLineStyle = TextStyle(
         fontFamily = SfProDisplayFamily,
@@ -185,6 +193,7 @@ internal object RiffRedesignCollection {
         fontSize = mockSp(16f),
         letterSpacing = 0.em,
         fontFeatureSettings = "tnum",
+        shadow = coverLineShadow,
     )
     val playLabelStyle = TextStyle(
         fontFamily = SfProDisplayFamily,

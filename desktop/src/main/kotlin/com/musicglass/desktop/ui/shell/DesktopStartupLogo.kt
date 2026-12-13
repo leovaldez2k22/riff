@@ -26,8 +26,8 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-private const val DESKTOP_WAVE_ARRIVAL_MS = 740
-private const val DESKTOP_DISSOLVE_MS = 253
+internal const val DESKTOP_WAVE_ARRIVAL_MS = 480
+private const val DESKTOP_DISSOLVE_MS = 190
 private const val WAVE_ARRIVAL_REVEAL = 740f / 1150f
 /** The wave's stages drawn once before it plays, as fractions of its arrival, so every shape it draws has been drawn. */
 private val STARTUP_GPU_WARM_STAGES = floatArrayOf(.15f, .35f, .55f, .75f, 1f)
@@ -38,15 +38,15 @@ private val STARTUP_GPU_WARM_STAGES = floatArrayOf(.15f, .35f, .55f, .75f, 1f)
 private const val STARTUP_GPU_WARM_COVER = .999f
 /** How long the wave waits for the window's frame to be final, and the frames it then gives the re-layout. */
 private const val STARTUP_WINDOW_LIMIT_NANOS = 1_000_000_000L
-private const val STARTUP_WINDOW_SETTLE_FRAMES = 2
+private const val STARTUP_WINDOW_SETTLE_FRAMES = 1
 /**
  * The most one frame may move the wave or the fade, so a stalled frame never jumps it to the end. Owner, 12 December
  * 2026: 100 ms, up from 25. The real-window trace (perf-profile-2026-12-11.md) had Home ready at 5.6 s while the ~1 s
  * animation took 7.4 s, its frames ~180 ms apart on a busy machine; at 25 ms a frame the overlay lasted 41 frames at least.
  */
 internal const val STARTUP_MAX_FRAME_STEP_NANOS = 100_000_000L
-private const val STARTUP_SMOOTH_GAP_NANOS = 25_000_000L
-private const val STARTUP_SMOOTH_FRAMES = 4
+private const val STARTUP_SMOOTH_GAP_NANOS = 34_000_000L
+private const val STARTUP_SMOOTH_FRAMES = 2
 private const val STARTUP_SETTLE_LIMIT_NANOS = 1_000_000_000L
 /** How long the finished logo waits for the shell beneath it to be laid out before it dissolves anyway. */
 private const val STARTUP_READY_LIMIT_NANOS = 4_000_000_000L
@@ -56,8 +56,8 @@ private const val STARTUP_READY_LIMIT_NANOS = 4_000_000_000L
  * is revealed with its loading page and fills in when the feed arrives.
  */
 private const val STARTUP_CONTENT_LIMIT_NANOS = 1_000_000_000L
-/** Frames the finished logo holds over the newly drawn workspace before it fades: the draw's frame, and the next. */
-internal const val STARTUP_SHELL_DRAW_FRAMES = 2
+/** Frames the finished logo holds over the newly drawn workspace before waiting for smooth frames and fading. */
+internal const val STARTUP_SHELL_DRAW_FRAMES = 1
 
 /** Keep the wave visible across delayed paints while preserving its timing at ordinary refresh rates. */
 internal suspend fun animateDesktopStartupPhase(durationMs: Int, tracePhase: String? = null, onProgress: (Float) -> Unit) {

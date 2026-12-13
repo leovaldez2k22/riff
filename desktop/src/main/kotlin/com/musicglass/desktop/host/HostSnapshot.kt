@@ -140,7 +140,7 @@ internal sealed interface DesktopCommand {
     data object OpenThisPc : Shell
     data class OpenHistory(val scope: String? = null) : Shell
     data class OpenBrowse(val browseId: String, val params: String? = null, val title: String = "", val kind: String = "mood", val toneArgb: Long? = null) : Shell
-    data class OpenSeeAll(val title: String, val source: String, val browseId: String? = null, val params: String? = null, val kind: String = "albums") : Shell
+    data class OpenSeeAll(val title: String, val source: String, val browseId: String? = null, val params: String? = null, val kind: String = "albums", val accountScope: String? = null) : Shell
     data object OpenWifiSync : Shell
     data object OpenVideoPlayer : Shell
     data class Scrobble(val action:ScrobbleAction):Library

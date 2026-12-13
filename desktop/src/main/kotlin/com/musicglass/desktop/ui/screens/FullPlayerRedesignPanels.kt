@@ -3,10 +3,12 @@ package com.musicglass.desktop
 
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -25,12 +27,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -43,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -52,8 +57,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import com.musicglass.desktop.sync.toSyncSong
 import com.musicglass.sync.RemoteCommand
 import androidx.compose.ui.graphics.BlendMode
@@ -75,8 +82,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -101,6 +113,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -853,8 +866,7 @@ internal fun FullPlayerRedesignQueuePanel(
         else if (currentIndex < 0) entries
         else emptyList()
     }
-    val userUpcoming = remember(afterEntries) { afterEntries.filterNot { it.automatic } }
-    val autoplayEntries = remember(afterEntries) { afterEntries.filter { it.automatic } }
+    val (userUpcoming, autoplayEntries) = remember(afterEntries) { splitUpcomingAndAutoplay(afterEntries) }
 
     val computedSubtitle = remember(gallery?.queueSubtitle, slice, userUpcoming, remoteName) {
         gallery?.queueSubtitle ?: run {
@@ -915,22 +927,12 @@ internal fun FullPlayerRedesignQueuePanel(
             )
         }
 
+        // Queue body (matches Lyrics panel: avoid full-height CompositingStrategy.Offscreen DstIn FBO on every frame).
         Box(
             Modifier
                 .fillMaxSize()
                 .padding(start = bodyPadX, end = bodyPadX, top = bodyTop, bottom = bodyBottom)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.Black,
-                            RiffRedesignPlayer.queueFadeBottom to Color.Black,
-                            1f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                },
+                .clipToBounds(),
         ) {
             val fixtureItems = gallery?.queueItems
             if (fixtureItems != null) {
@@ -947,7 +949,6 @@ internal fun FullPlayerRedesignQueuePanel(
                             forceHovered = row.hovered,
                             onPlay = {},
                             onRemove = {},
-                            onDragSteps = {},
                         )
                     }
                     val autoRows = gallery.autoplayItems.orEmpty()
@@ -968,7 +969,6 @@ internal fun FullPlayerRedesignQueuePanel(
                                 forceHovered = row.hovered,
                                 onPlay = {},
                                 onRemove = {},
-                                onDragSteps = {},
                             )
                         }
                     }
@@ -985,38 +985,91 @@ internal fun FullPlayerRedesignQueuePanel(
                 val rUpcoming = if (rCurrentIdx >= 0 && rCurrentIdx + 1 < rQueue.entries.size) {
                     rQueue.entries.subList(rCurrentIdx + 1, rQueue.entries.size)
                 } else rQueue.entries
+                val rDraggableRows = remember(rQueue.entries, rUpcoming) {
+                    val fullIndexById = rQueue.entries.indices.associateBy { rQueue.entries[it].entryId }
+                    rUpcoming.mapIndexed { idx, entry ->
+                        RedesignDraggableRow(
+                            id = entry.entryId,
+                            title = entry.song.title,
+                            artist = entry.song.artist,
+                            artworkUrl = entry.song.artworkUrl,
+                            coverSize = RiffRedesignPlayer.queueCoverSizes[idx.coerceAtMost(RiffRedesignPlayer.queueCoverSizes.lastIndex)],
+                            queueIndex = fullIndexById[entry.entryId] ?: idx,
+                        )
+                    }
+                }
                 val queueTick by remember(position) { derivedStateOf { position.value / 30_000L } }
                 val (nowMs, positionMs) = remember(queueTick) {
                     System.currentTimeMillis() to Snapshot.withoutReadObservation { position.value }
                 }
                 val endsAt = queuePlaybackEndsAt(state.playing, state.repeatMode == RepeatMode.One, state.track.durationMs, positionMs, nowMs, 1f)
-                var cursorMs = endsAt
-                RiffLazyColumn(Modifier.fillMaxSize(), edgeFade = false) {
-                    itemsIndexed(rUpcoming, key = { _, e -> e.entryId }) { idx, entry ->
-                        val startMs = cursorMs
-                        cursorMs = cursorMs?.let { t -> entry.song.durationMs.takeIf { it > 0 }?.let { t + it } }
-                        val coverSize = RiffRedesignPlayer.queueCoverSizes[idx.coerceAtMost(RiffRedesignPlayer.queueCoverSizes.lastIndex)]
-                        RedesignQueueItemRow(
-                            title = entry.song.title,
-                            artist = entry.song.artist,
-                            artworkUrl = entry.song.artworkUrl,
-                            coverSize = coverSize,
-                            startTime = startMs?.let(::formatQueueClock12h).orEmpty(),
-                            inLabel = queueInLabel(startMs, nowMs),
-                            forceHovered = false,
-                            onPlay = { sendEdit { com.musicglass.sync.QueueEdit.Jump(it, rQueue.revision, entry.entryId) } },
-                            onRemove = { sendEdit { com.musicglass.sync.QueueEdit.Remove(it, rQueue.revision, entry.entryId) } },
-                            onDragSteps = { delta ->
-                                val realIdx = rQueue.entries.indexOfFirst { it.entryId == entry.entryId }
-                                if (realIdx >= 0) {
-                                    val target = (realIdx + delta).coerceIn(0, rQueue.entries.lastIndex)
-                                    if (target != realIdx) {
-                                        val afterId = if (target == 0) null else rQueue.entries[target - 1].entryId
-                                        sendEdit { com.musicglass.sync.QueueEdit.Move(it, rQueue.revision, entry.entryId, afterId) }
-                                    }
-                                }
-                            },
-                        )
+                val remoteStartTimes = remember(rUpcoming, endsAt) {
+                    var cursor = endsAt
+                    rUpcoming.map { entry ->
+                        val start = cursor
+                        cursor = cursor?.let { t -> entry.song.durationMs.takeIf { it > 0 }?.let { t + it } }
+                        start
+                    }
+                }
+                val remoteListState = rememberRiffLazyListState()
+                val latestRemoteQueue by rememberUpdatedState(rQueue)
+                RedesignDraggableQueueBox(
+                    listState = remoteListState,
+                    draggableRows = rDraggableRows,
+                    onMove = { draggedId, _, targetId, _ ->
+                        val q = latestRemoteQueue
+                        val ids = q.entries.map { it.entryId }
+                        val fromIdx = ids.indexOf(draggedId)
+                        val toIdx = ids.indexOf(targetId)
+                        if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                            val afterId = remoteQueueMoveAfterId(ids, fromIdx, toIdx)
+                            sendEdit { com.musicglass.sync.QueueEdit.Move(it, q.revision, draggedId, afterId) }
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                ) { draggingId, draggedHeightPx, registerRowBounds, registerHandleBounds, registerRemoveBounds, clearBounds ->
+                    val rowMotion = LocalMotionPolicy.current
+                    RiffLazyColumn(
+                        Modifier.fillMaxSize(),
+                        state = remoteListState,
+                        userScrollEnabled = draggingId == null,
+                        edgeFade = false,
+                    ) {
+                        itemsIndexed(rUpcoming, key = { _, e -> e.entryId }) { idx, entry ->
+                            val startMs = remoteStartTimes.getOrNull(idx)
+                            val coverSize = RiffRedesignPlayer.queueCoverSizes[idx.coerceAtMost(RiffRedesignPlayer.queueCoverSizes.lastIndex)]
+                            DisposableEffect(entry.entryId) { onDispose { clearBounds(entry.entryId) } }
+                            if (draggingId == entry.entryId) {
+                                RedesignQueueGhostSlot(
+                                    heightPx = draggedHeightPx,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
+                                        placementSpec = GlassMotion.settle(rowMotion),
+                                        fadeOutSpec = GlassMotion.exit(GlassMotion.selectionMs, rowMotion),
+                                    ),
+                                )
+                            } else {
+                                RedesignQueueItemRow(
+                                    title = entry.song.title,
+                                    artist = entry.song.artist,
+                                    artworkUrl = entry.song.artworkUrl,
+                                    coverSize = coverSize,
+                                    startTime = startMs?.let(::formatQueueClock12h).orEmpty(),
+                                    inLabel = queueInLabel(startMs, nowMs),
+                                    forceHovered = false,
+                                    onPlay = { sendEdit { com.musicglass.sync.QueueEdit.Jump(it, rQueue.revision, entry.entryId) } },
+                                    onRemove = { sendEdit { com.musicglass.sync.QueueEdit.Remove(it, rQueue.revision, entry.entryId) } },
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
+                                        placementSpec = GlassMotion.settle(rowMotion),
+                                        fadeOutSpec = GlassMotion.exit(GlassMotion.selectionMs, rowMotion),
+                                    ),
+                                    onRowBounds = { registerRowBounds(entry.entryId, it) },
+                                    onHandleBounds = { registerHandleBounds(entry.entryId, it) },
+                                    onRemoveBounds = { registerRemoveBounds(entry.entryId, it) },
+                                )
+                            }
+                        }
                     }
                 }
             } else {
@@ -1040,6 +1093,39 @@ internal fun FullPlayerRedesignQueuePanel(
                     afterEntries.indices.associate { afterEntries[it].queueId to allAfterStarts[it] }
                 }
                 val rev = slice?.queueRevision ?: 0L
+                val localDraggableRows = remember(entries, userUpcoming, autoplayEntries) {
+                    val fullIndexById = entries.indices.associateBy { entries[it].queueId }
+                    val autoSize = RiffRedesignPlayer.queueCoverSizes.last()
+                    buildList(userUpcoming.size + autoplayEntries.size) {
+                        userUpcoming.forEachIndexed { idx, entry ->
+                            add(
+                                RedesignDraggableRow(
+                                    id = entry.queueId,
+                                    title = entry.song.title,
+                                    artist = entry.song.artist,
+                                    artworkUrl = entry.song.artworkUrl,
+                                    coverSize = RiffRedesignPlayer.queueCoverSizes[idx.coerceAtMost(RiffRedesignPlayer.queueCoverSizes.lastIndex)],
+                                    queueIndex = fullIndexById[entry.queueId] ?: idx,
+                                ),
+                            )
+                        }
+                        autoplayEntries.forEach { entry ->
+                            add(
+                                RedesignDraggableRow(
+                                    id = entry.queueId,
+                                    title = entry.song.title,
+                                    artist = entry.song.artist,
+                                    artworkUrl = entry.song.artworkUrl,
+                                    coverSize = autoSize,
+                                    queueIndex = fullIndexById[entry.queueId] ?: 0,
+                                ),
+                            )
+                        }
+                    }
+                }
+                val latestEntries by rememberUpdatedState(entries)
+                val latestCurrentIndex by rememberUpdatedState(currentIndex)
+                val latestRevision by rememberUpdatedState(rev)
 
                 Column(Modifier.fillMaxSize()) {
                     if (slice?.lastRemovedQueueItem != null) {
@@ -1071,89 +1157,135 @@ internal fun FullPlayerRedesignQueuePanel(
                         // takes the list to their top; turning it off goes back to the top of Up next.
                         val queueListState = rememberRiffLazyListState()
                         LaunchedEffect(showPlayed) { queueListState.scrollToItem(0) }
-                        RiffLazyColumn(Modifier.weight(RiffRedesignShell.fullFraction).fillMaxWidth(), state = queueListState, edgeFade = false) {
-                            if (showPlayed && earlierEntries.isNotEmpty()) {
-                                item(key = "played_heading") {
-                                    RiffText(
-                                        "Played",
-                                        style = RiffRedesignPlayer.queueSecStyle,
-                                        color = RiffColors.white.copy(alpha = RiffRedesignPlayer.byAlpha),
-                                        tracked = false,
-                                        modifier = Modifier.padding(
-                                            horizontal = RiffRedesignPlayer.queueRowPadX,
-                                            vertical = RiffRedesignPlayer.queueRowPadY,
-                                        ),
-                                    )
+                        RedesignDraggableQueueBox(
+                            listState = queueListState,
+                            draggableRows = localDraggableRows,
+                            onMove = { draggedId, _, targetId, _ ->
+                                val live = latestEntries
+                                val fromIdx = live.indexOfFirst { it.queueId == draggedId }
+                                val toIdx = live.indexOfFirst { it.queueId == targetId }
+                                val minTarget = (latestCurrentIndex + 1).coerceAtLeast(0)
+                                if (fromIdx >= 0 && toIdx >= 0) {
+                                    val clamped = toIdx.coerceIn(minTarget, live.lastIndex)
+                                    if (clamped != fromIdx) {
+                                        dispatch(DesktopCommand.MoveQueueEntryToPosition(draggedId, clamped, latestRevision))
+                                    }
                                 }
-                                itemsIndexed(earlierEntries, key = { _, e -> "earlier:${e.queueId}" }) { _, entry ->
-                                    RedesignQueueItemRow(
-                                        title = entry.song.title,
-                                        artist = entry.song.artist,
-                                        artworkUrl = entry.song.artworkUrl,
-                                        coverSize = RiffRedesignPlayer.queueCoverSizes.last(),
-                                        startTime = "",
-                                        inLabel = null,
-                                        forceHovered = false,
-                                        onPlay = { dispatch(DesktopCommand.PlayQueueEntry(entry.queueId, rev)) },
-                                        onRemove = { dispatch(DesktopCommand.RemoveQueueEntry(entry.queueId)) },
-                                        onDragSteps = {},
-                                    )
+                            },
+                            modifier = Modifier.weight(RiffRedesignShell.fullFraction).fillMaxWidth(),
+                        ) { draggingId, draggedHeightPx, registerRowBounds, registerHandleBounds, registerRemoveBounds, clearBounds ->
+                            val rowMotion = LocalMotionPolicy.current
+                            RiffLazyColumn(
+                                Modifier.fillMaxSize(),
+                                state = queueListState,
+                                userScrollEnabled = draggingId == null,
+                                edgeFade = false,
+                            ) {
+                                if (showPlayed && earlierEntries.isNotEmpty()) {
+                                    item(key = "played_heading") {
+                                        RiffText(
+                                            "Played",
+                                            style = RiffRedesignPlayer.queueSecStyle,
+                                            color = RiffColors.white.copy(alpha = RiffRedesignPlayer.byAlpha),
+                                            tracked = false,
+                                            modifier = Modifier.padding(
+                                                horizontal = RiffRedesignPlayer.queueRowPadX,
+                                                vertical = RiffRedesignPlayer.queueRowPadY,
+                                            ),
+                                        )
+                                    }
+                                    itemsIndexed(earlierEntries, key = { _, e -> "earlier:${e.queueId}" }) { _, entry ->
+                                        RedesignQueueItemRow(
+                                            title = entry.song.title,
+                                            artist = entry.song.artist,
+                                            artworkUrl = entry.song.artworkUrl,
+                                            coverSize = RiffRedesignPlayer.queueCoverSizes.last(),
+                                            startTime = "",
+                                            inLabel = null,
+                                            forceHovered = false,
+                                            draggable = false,
+                                            onPlay = { dispatch(DesktopCommand.PlayQueueEntry(entry.queueId, rev)) },
+                                            onRemove = { dispatch(DesktopCommand.RemoveQueueEntry(entry.queueId)) },
+                                        )
+                                    }
                                 }
-                            }
-                            itemsIndexed(userUpcoming, key = { _, e -> e.queueId }) { idx, entry ->
-                                val coverSize = RiffRedesignPlayer.queueCoverSizes[idx.coerceAtMost(RiffRedesignPlayer.queueCoverSizes.lastIndex)]
-                                val startMs = startById[entry.queueId]
-                                RedesignQueueItemRow(
-                                    title = entry.song.title,
-                                    artist = entry.song.artist,
-                                    artworkUrl = entry.song.artworkUrl,
-                                    coverSize = coverSize,
-                                    startTime = startMs?.let(::formatQueueClock12h).orEmpty(),
-                                    inLabel = queueInLabel(startMs, nowMs),
-                                    forceHovered = false,
-                                    onPlay = { dispatch(DesktopCommand.PlayQueueEntry(entry.queueId, rev)) },
-                                    onRemove = { dispatch(DesktopCommand.RemoveQueueEntry(entry.queueId)) },
-                                    onDragSteps = { delta ->
-                                        val fullIdx = entries.indexOfFirst { it.queueId == entry.queueId }
-                                        if (fullIdx >= 0) {
-                                            val target = (fullIdx + delta).coerceIn((currentIndex + 1).coerceAtLeast(0), entries.lastIndex)
-                                            if (target != fullIdx) {
-                                                dispatch(DesktopCommand.MoveQueueEntryToPosition(entry.queueId, target, rev))
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                            if (autoplayEntries.isNotEmpty()) {
-                                item(key = "autoplay_heading") {
-                                    RedesignAutoplayHeader(
-                                        subtitle = "Songs like this, after the album",
-                                        onNewBatch = { dispatch(DesktopCommand.RefreshSuggestions) },
-                                    )
-                                }
-                                val autoSize = RiffRedesignPlayer.queueCoverSizes.last()
-                                itemsIndexed(autoplayEntries, key = { _, e -> "auto:${e.queueId}" }) { _, entry ->
+                                itemsIndexed(userUpcoming, key = { _, e -> e.queueId }) { idx, entry ->
+                                    val coverSize = RiffRedesignPlayer.queueCoverSizes[idx.coerceAtMost(RiffRedesignPlayer.queueCoverSizes.lastIndex)]
                                     val startMs = startById[entry.queueId]
-                                    RedesignQueueItemRow(
-                                        title = entry.song.title,
-                                        artist = entry.song.artist,
-                                        artworkUrl = entry.song.artworkUrl,
-                                        coverSize = autoSize,
-                                        startTime = startMs?.let(::formatQueueClock12h).orEmpty(),
-                                        inLabel = null,
-                                        forceHovered = false,
-                                        onPlay = { dispatch(DesktopCommand.PlayQueueEntry(entry.queueId, rev)) },
-                                        onRemove = { dispatch(DesktopCommand.RemoveQueueEntry(entry.queueId)) },
-                                        onDragSteps = { delta ->
-                                            val fullIdx = entries.indexOfFirst { it.queueId == entry.queueId }
-                                            if (fullIdx >= 0) {
-                                                val target = (fullIdx + delta).coerceIn((currentIndex + 1).coerceAtLeast(0), entries.lastIndex)
-                                                if (target != fullIdx) {
-                                                    dispatch(DesktopCommand.MoveQueueEntryToPosition(entry.queueId, target, rev))
-                                                }
-                                            }
-                                        },
-                                    )
+                                    DisposableEffect(entry.queueId) { onDispose { clearBounds(entry.queueId) } }
+                                    if (draggingId == entry.queueId) {
+                                        RedesignQueueGhostSlot(
+                                            heightPx = draggedHeightPx,
+                                            modifier = Modifier.animateItem(
+                                                fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
+                                                placementSpec = GlassMotion.settle(rowMotion),
+                                                fadeOutSpec = GlassMotion.exit(GlassMotion.selectionMs, rowMotion),
+                                            ),
+                                        )
+                                    } else {
+                                        RedesignQueueItemRow(
+                                            title = entry.song.title,
+                                            artist = entry.song.artist,
+                                            artworkUrl = entry.song.artworkUrl,
+                                            coverSize = coverSize,
+                                            startTime = startMs?.let(::formatQueueClock12h).orEmpty(),
+                                            inLabel = queueInLabel(startMs, nowMs),
+                                            forceHovered = false,
+                                            onPlay = { dispatch(DesktopCommand.PlayQueueEntry(entry.queueId, rev)) },
+                                            onRemove = { dispatch(DesktopCommand.RemoveQueueEntry(entry.queueId)) },
+                                            modifier = Modifier.animateItem(
+                                                fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
+                                                placementSpec = GlassMotion.settle(rowMotion),
+                                                fadeOutSpec = GlassMotion.exit(GlassMotion.selectionMs, rowMotion),
+                                            ),
+                                            onRowBounds = { registerRowBounds(entry.queueId, it) },
+                                            onHandleBounds = { registerHandleBounds(entry.queueId, it) },
+                                            onRemoveBounds = { registerRemoveBounds(entry.queueId, it) },
+                                        )
+                                    }
+                                }
+                                if (autoplayEntries.isNotEmpty()) {
+                                    item(key = "autoplay_heading") {
+                                        RedesignAutoplayHeader(
+                                            subtitle = "Songs like this, after the album",
+                                            onNewBatch = { dispatch(DesktopCommand.RefreshSuggestions) },
+                                        )
+                                    }
+                                    val autoSize = RiffRedesignPlayer.queueCoverSizes.last()
+                                    itemsIndexed(autoplayEntries, key = { _, e -> e.queueId }) { _, entry ->
+                                        val startMs = startById[entry.queueId]
+                                        DisposableEffect(entry.queueId) { onDispose { clearBounds(entry.queueId) } }
+                                        if (draggingId == entry.queueId) {
+                                            RedesignQueueGhostSlot(
+                                                heightPx = draggedHeightPx,
+                                                modifier = Modifier.animateItem(
+                                                    fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
+                                                    placementSpec = GlassMotion.settle(rowMotion),
+                                                    fadeOutSpec = GlassMotion.exit(GlassMotion.selectionMs, rowMotion),
+                                                ),
+                                            )
+                                        } else {
+                                            RedesignQueueItemRow(
+                                                title = entry.song.title,
+                                                artist = entry.song.artist,
+                                                artworkUrl = entry.song.artworkUrl,
+                                                coverSize = autoSize,
+                                                startTime = startMs?.let(::formatQueueClock12h).orEmpty(),
+                                                inLabel = null,
+                                                forceHovered = false,
+                                                onPlay = { dispatch(DesktopCommand.PlayQueueEntry(entry.queueId, rev)) },
+                                                onRemove = { dispatch(DesktopCommand.RemoveQueueEntry(entry.queueId)) },
+                                                modifier = Modifier.animateItem(
+                                                    fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
+                                                    placementSpec = GlassMotion.settle(rowMotion),
+                                                    fadeOutSpec = GlassMotion.exit(GlassMotion.selectionMs, rowMotion),
+                                                ),
+                                                onRowBounds = { registerRowBounds(entry.queueId, it) },
+                                                onHandleBounds = { registerHandleBounds(entry.queueId, it) },
+                                                onRemoveBounds = { registerRemoveBounds(entry.queueId, it) },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1207,6 +1339,342 @@ private fun RedesignAutoplayHeader(
     }
 }
 
+/**
+ * Splits [afterEntries] into Up next and trailing Autoplay while preserving true playback order when the user drags an
+ * Autoplay track up into Up next.
+ */
+internal fun splitUpcomingAndAutoplay(afterEntries: List<QueueEntry>): Pair<List<QueueEntry>, List<QueueEntry>> {
+    val split = afterEntries.indexOfLast { !it.automatic } + 1
+    return afterEntries.subList(0, split) to afterEntries.subList(split, afterEntries.size)
+}
+
+/**
+ * Computes the `afterEntryId` anchor for [com.musicglass.sync.QueueEdit.Move] when dragging the entry at [draggedIndex]
+ * onto [targetIndex]. Moving down lands after [targetIndex]; moving up lands before [targetIndex] (`null` for index 0).
+ */
+internal fun remoteQueueMoveAfterId(entryIds: List<String>, draggedIndex: Int, targetIndex: Int): String? {
+    require(draggedIndex in entryIds.indices && targetIndex in entryIds.indices && draggedIndex != targetIndex)
+    return when {
+        targetIndex > draggedIndex -> entryIds[targetIndex]
+        targetIndex == 0 -> null
+        else -> entryIds[targetIndex - 1]
+    }
+}
+
+private data class RedesignDraggableRow(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val artworkUrl: String?,
+    val coverSize: Dp,
+    val queueIndex: Int,
+)
+
+private class RedesignQueueDragSession(
+    val row: RedesignDraggableRow,
+    val grabOffsetY: Float,
+    val rowHeightPx: Float,
+    initialPointerY: Float,
+) {
+    var pointerYInViewport by mutableFloatStateOf(initialPointerY)
+}
+
+@Composable
+private fun RedesignQueueGhostSlot(heightPx: Float, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val heightDp = with(density) { heightPx.coerceAtLeast(1f).toDp() }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(heightDp)
+            .padding(horizontal = RiffRedesignPlayer.queueRowPadX, vertical = RiffRedesignPlayer.queueRowPadY)
+            .clip(RoundedCornerShape(RiffRedesignPlayer.queueRowCorner))
+            .background(RiffColors.white.copy(alpha = RiffOpacity.border)),
+    )
+}
+
+/**
+ * Container-level drag-to-reorder host for Redesign queue lists. Intercepts on [PointerEventPass.Initial] so neither
+ * `LazyColumn` scroll nor row clicks steal the drag, tracks pointer Y in viewport coordinates even if the original slot
+ * scrolls off-screen, auto-scrolls near the top/bottom edges, and renders a live insertion bar + floating dragged row.
+ */
+@Composable
+private fun RedesignDraggableQueueBox(
+    listState: LazyListState,
+    draggableRows: List<RedesignDraggableRow>,
+    onMove: (draggedId: String, draggedQueueIndex: Int, targetId: String, targetQueueIndex: Int) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (
+        draggingId: String?,
+        draggedHeightPx: Float,
+        registerRowBounds: (String, Rect) -> Unit,
+        registerHandleBounds: (String, Rect) -> Unit,
+        registerRemoveBounds: (String, Rect?) -> Unit,
+        clearBounds: (String) -> Unit,
+    ) -> Unit,
+) {
+    var dragSession by remember { mutableStateOf<RedesignQueueDragSession?>(null) }
+    val density = LocalDensity.current
+    val edgeZonePx = with(density) { RiffQueuePanel.edgeScrollZone.toPx() }
+    val viewportBoundsInWindow = remember { AtomicReference(Rect.Zero) }
+    var viewportHeightPx by remember { mutableFloatStateOf(0f) }
+    val rowRectsInWindow = remember { HashMap<String, Rect>() }
+    val handleRectsInWindow = remember { HashMap<String, Rect>() }
+    val removeRectsInWindow = remember { HashMap<String, Rect>() }
+    val latestRows by rememberUpdatedState(draggableRows)
+    val latestOnMove by rememberUpdatedState(onMove)
+
+    LaunchedEffect(draggableRows, dragSession) {
+        val active = dragSession ?: return@LaunchedEffect
+        if (draggableRows.none { it.id == active.row.id }) dragSession = null
+    }
+
+    LaunchedEffect(dragSession, edgeZonePx) {
+        val session = dragSession ?: return@LaunchedEffect
+        var lastFrameNanos = 0L
+        var fractionalPx = 0f
+        while (isActive && dragSession === session) {
+            val frameNanos = withFrameNanos { it }
+            if (lastFrameNanos == 0L) {
+                lastFrameNanos = frameNanos
+                continue
+            }
+            val dtSec = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, REDESIGN_DRAG_EDGE_MAX_DT_SEC)
+            lastFrameNanos = frameNanos
+            if (dtSec <= 0f) continue
+            val velocityPxPerSec = queueEdgeScrollVelocityPxPerSec(
+                pointerYInViewport = session.pointerYInViewport,
+                viewportHeightPx = viewportHeightPx,
+                edgeZonePx = edgeZonePx,
+                density = density.density,
+            )
+            if (velocityPxPerSec == 0f) {
+                fractionalPx = 0f
+                continue
+            }
+            val canScroll = if (velocityPxPerSec < 0f) listState.canScrollBackward else listState.canScrollForward
+            if (!canScroll) {
+                fractionalPx = 0f
+                continue
+            }
+            val desired = velocityPxPerSec * dtSec + fractionalPx
+            var consumed = 0f
+            listState.scroll(MutatePriority.UserInput) {
+                consumed = scrollBy(desired)
+            }
+            fractionalPx = if (consumed == 0f && abs(desired) >= 1f) 0f else desired - consumed
+        }
+    }
+
+    fun visibleDraggablePlaces(): List<QueueRowPlace> {
+        val byId = latestRows.associateBy { it.id }
+        val viewportStart = listState.layoutInfo.viewportStartOffset
+        return listState.layoutInfo.visibleItemsInfo
+            .filter { it.key is String && it.key in byId }
+            .map { QueueRowPlace(it.key as String, it.offset - viewportStart, it.size) }
+    }
+
+    fun commitDrop(session: RedesignQueueDragSession) {
+        val byId = latestRows.associateBy { it.id }
+        val draggedRow = byId[session.row.id] ?: return
+        val placed = visibleDraggablePlaces()
+        val draggedTopY = queueDraggedRowTopPx(
+            pointerYInViewport = session.pointerYInViewport,
+            grabOffsetY = session.grabOffsetY,
+            viewportHeightPx = viewportHeightPx,
+        )
+        val draggedCentreY = draggedTopY + session.rowHeightPx / 2f
+        val targetId = queueDropTargetAtViewportY(session.row.id, draggedCentreY, placed) ?: return
+        val targetRow = byId[targetId] ?: return
+        if (targetRow.queueIndex != draggedRow.queueIndex) {
+            latestOnMove(draggedRow.id, draggedRow.queueIndex, targetRow.id, targetRow.queueIndex)
+        }
+    }
+
+    Box(
+        modifier
+            .onGloballyPositioned { coords ->
+                val bounds = coords.boundsInWindow()
+                viewportBoundsInWindow.set(bounds)
+                viewportHeightPx = bounds.height
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val initialEvent = currentEvent
+                    if (initialEvent.buttons.isSecondaryPressed ||
+                        (initialEvent.button != null && initialEvent.button != PointerButton.Primary)
+                    ) return@awaitEachGesture
+                    val vp = viewportBoundsInWindow.get()
+                    if (vp == Rect.Zero) return@awaitEachGesture
+                    val downWindow = Offset(vp.left + down.position.x, vp.top + down.position.y)
+                    val hitRemove = removeRectsInWindow.values.any { rect ->
+                        downWindow.x in rect.left..rect.right && downWindow.y in rect.top..rect.bottom
+                    }
+                    if (hitRemove) return@awaitEachGesture
+
+                    val handleHitId = handleRectsInWindow.entries.firstOrNull { (_, rect) ->
+                        downWindow.x in rect.left..rect.right && downWindow.y in rect.top..rect.bottom
+                    }?.key
+                    val hitId = handleHitId ?: rowRectsInWindow.entries.firstOrNull { (_, rect) ->
+                        downWindow.x in rect.left..rect.right && downWindow.y in rect.top..rect.bottom
+                    }?.key ?: return@awaitEachGesture
+                    val onHandle = handleHitId != null
+                    val hitRow = latestRows.firstOrNull { it.id == hitId } ?: return@awaitEachGesture
+                    val rowRect = rowRectsInWindow[hitId] ?: return@awaitEachGesture
+
+                    val rowHeightPx = rowRect.height.coerceAtLeast(1f)
+                    val grabOffsetY = (downWindow.y - rowRect.top).coerceIn(0f, rowHeightPx)
+                    val touchSlop = viewConfiguration.touchSlop
+                    var activeSession: RedesignQueueDragSession? = null
+
+                    if (onHandle) {
+                        // Grabbing the drag handle lifts the row immediately and prevents accidental play-on-release.
+                        down.consume()
+                        activeSession = RedesignQueueDragSession(
+                            row = hitRow,
+                            grabOffsetY = grabOffsetY,
+                            rowHeightPx = rowHeightPx,
+                            initialPointerY = down.position.y,
+                        )
+                        dragSession = activeSession
+                    }
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            if (activeSession != null && dragSession !== activeSession) break
+                            if (!change.pressed) {
+                                if (activeSession != null) {
+                                    change.consume()
+                                    activeSession.pointerYInViewport = change.position.y
+                                    commitDrop(activeSession)
+                                }
+                                break
+                            }
+                            val currentY = change.position.y
+                            if (activeSession == null) {
+                                if (abs(currentY - down.position.y) >= touchSlop) {
+                                    change.consume()
+                                    activeSession = RedesignQueueDragSession(
+                                        row = hitRow,
+                                        grabOffsetY = grabOffsetY,
+                                        rowHeightPx = rowHeightPx,
+                                        initialPointerY = currentY,
+                                    )
+                                    dragSession = activeSession
+                                }
+                            } else {
+                                change.consume()
+                                activeSession.pointerYInViewport = currentY
+                            }
+                        }
+                    } finally {
+                        if (activeSession != null && dragSession === activeSession) {
+                            dragSession = null
+                        }
+                    }
+                }
+            }
+            .testTag("redesign_queue_list"),
+    ) {
+        content(
+            dragSession?.row?.id,
+            dragSession?.rowHeightPx ?: 0f,
+            { id, rect -> rowRectsInWindow[id] = rect },
+            { id, rect -> handleRectsInWindow[id] = rect },
+            { id, rect -> if (rect == null) removeRectsInWindow.remove(id) else removeRectsInWindow[id] = rect },
+            { id ->
+                rowRectsInWindow.remove(id)
+                handleRectsInWindow.remove(id)
+                removeRectsInWindow.remove(id)
+            },
+        )
+
+        val activeDrag = dragSession
+        if (activeDrag != null) {
+            val accent = LocalAccent.current
+            val dropIndicatorY by remember(activeDrag) {
+                derivedStateOf {
+                    val placed = visibleDraggablePlaces()
+                    val draggedTopY = queueDraggedRowTopPx(
+                        pointerYInViewport = activeDrag.pointerYInViewport,
+                        grabOffsetY = activeDrag.grabOffsetY,
+                        viewportHeightPx = viewportHeightPx,
+                    )
+                    val draggedCentreY = draggedTopY + activeDrag.rowHeightPx / 2f
+                    val targetId = queueDropTargetAtViewportY(activeDrag.row.id, draggedCentreY, placed)
+                        ?: return@derivedStateOf null
+                    val targetPlace = placed.firstOrNull { it.id == targetId } ?: return@derivedStateOf null
+                    val draggedIndex = latestRows.firstOrNull { it.id == activeDrag.row.id }?.queueIndex
+                    val targetIndex = latestRows.firstOrNull { it.id == targetId }?.queueIndex
+                    val rawY = if (draggedIndex != null && targetIndex != null && targetIndex > draggedIndex) {
+                        (targetPlace.top + targetPlace.height).toFloat()
+                    } else {
+                        targetPlace.top.toFloat()
+                    }
+                    val barH = with(density) { RiffQueuePanel.dropIndicatorHeight.toPx() }
+                    rawY.coerceIn(0f, (viewportHeightPx - barH).coerceAtLeast(0f))
+                }
+            }
+            dropIndicatorY?.let { yPx ->
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .zIndex(5f)
+                        .offset { IntOffset(0, yPx.roundToInt()) }
+                        .padding(horizontal = RiffRedesignPlayer.queueRowPadX)
+                        .height(RiffQueuePanel.dropIndicatorHeight)
+                        .clip(RoundedCornerShape(RiffQueuePanel.dropIndicatorHeight))
+                        .background(accent),
+                )
+            }
+
+            val rowShape = RoundedCornerShape(RiffRedesignPlayer.queueRowCorner)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .zIndex(10f)
+                    .offset {
+                        val topY = queueDraggedRowTopPx(
+                            pointerYInViewport = activeDrag.pointerYInViewport,
+                            grabOffsetY = activeDrag.grabOffsetY,
+                            viewportHeightPx = viewportHeightPx,
+                        )
+                        IntOffset(0, topY.roundToInt())
+                    }
+                    .graphicsLayer {
+                        scaleX = 1.015f
+                        scaleY = 1.015f
+                    }
+                    .shadow(RiffRedesignPlayer.queueCoverShadow, rowShape)
+                    .clip(rowShape)
+                    .background(RiffColors.ink.copy(alpha = 0.72f), rowShape)
+                    .background(RiffColors.white.copy(alpha = RiffRedesignPlayer.queueRowHoverAlpha), rowShape)
+                    .border(RiffDesktop.focusStroke, accent, rowShape),
+            ) {
+                RedesignQueueItemRow(
+                    title = activeDrag.row.title,
+                    artist = activeDrag.row.artist,
+                    artworkUrl = activeDrag.row.artworkUrl,
+                    coverSize = activeDrag.row.coverSize,
+                    startTime = "",
+                    inLabel = null,
+                    forceHovered = false,
+                    isDragged = true,
+                    onPlay = {},
+                    onRemove = {},
+                )
+            }
+        }
+    }
+}
+
+private const val REDESIGN_DRAG_EDGE_MAX_DT_SEC = 0.05f
+
 @Composable
 private fun RedesignQueueItemRow(
     title: String,
@@ -1218,7 +1686,12 @@ private fun RedesignQueueItemRow(
     forceHovered: Boolean,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
-    onDragSteps: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    draggable: Boolean = true,
+    isDragged: Boolean = false,
+    onRowBounds: ((Rect) -> Unit)? = null,
+    onHandleBounds: ((Rect) -> Unit)? = null,
+    onRemoveBounds: ((Rect?) -> Unit)? = null,
 ) {
     var pointerHovered by remember { mutableStateOf(false) }
     val hovered = forceHovered || pointerHovered
@@ -1232,22 +1705,27 @@ private fun RedesignQueueItemRow(
     val trackStub = remember(title, artworkUrl) {
         EmptyDesktopTrack.copy(id = "qrow:$title", title = title, artworkUrl = artworkUrl)
     }
-    val density = LocalDensity.current
-    val stepPx = with(density) { (coverSize + RiffRedesignPlayer.queueRowPadY * 2).toPx() }.coerceAtLeast(1f)
-    var dragAccumY by remember { mutableFloatStateOf(0f) }
 
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
+            .then(if (onRowBounds != null) Modifier.onGloballyPositioned { onRowBounds(it.boundsInWindow()) } else Modifier)
             .clip(rowShape)
             .background(
-                if (hovered) RiffColors.white.copy(alpha = RiffRedesignPlayer.queueRowHoverAlpha)
+                if (hovered && !isDragged) RiffColors.white.copy(alpha = RiffRedesignPlayer.queueRowHoverAlpha)
                 else Color.Transparent,
                 rowShape,
             )
             .onPointerEvent(PointerEventType.Enter) { pointerHovered = true }
             .onPointerEvent(PointerEventType.Exit) { pointerHovered = false }
-            .riffClickable(focusShape = rowShape, role = Role.Button, label = "Play $title", onClick = onPlay)
+            .then(
+                if (!isDragged) Modifier.riffClickable(
+                    focusShape = rowShape,
+                    role = Role.Button,
+                    label = "Play $title",
+                    onClick = onPlay,
+                ) else Modifier,
+            )
             .padding(horizontal = RiffRedesignPlayer.queueRowPadX, vertical = RiffRedesignPlayer.queueRowPadY),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RiffRedesignPlayer.queueRowGap),
@@ -1318,16 +1796,21 @@ private fun RedesignQueueItemRow(
                 .size(RiffRedesignPlayer.queueIconSlot)
                 .clip(CircleShape)
                 .then(
-                    if (hovered) Modifier.riffClickable(
-                        focusShape = CircleShape,
-                        role = Role.Button,
-                        label = "Remove $title from queue",
-                        onClick = onRemove,
-                    ) else Modifier,
+                    if (hovered && !isDragged) Modifier
+                        .then(if (onRemoveBounds != null) Modifier.onGloballyPositioned { onRemoveBounds(it.boundsInWindow()) } else Modifier)
+                        .riffClickable(
+                            focusShape = CircleShape,
+                            role = Role.Button,
+                            label = "Remove $title from queue",
+                            onClick = onRemove,
+                        ) else Modifier,
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (hovered) {
+            if (hovered && !isDragged) {
+                if (onRemoveBounds != null) {
+                    DisposableEffect(Unit) { onDispose { onRemoveBounds(null) } }
+                }
                 RiffIcon(
                     RiffIcons.Close,
                     tint = RiffColors.white.copy(alpha = RiffRedesignPlayer.cellsIconAlpha),
@@ -1335,31 +1818,26 @@ private fun RedesignQueueItemRow(
                 )
             }
         }
-        Box(
-            Modifier
-                .size(RiffRedesignPlayer.queueIconSlot)
-                .pointerInput(title, stepPx) {
-                    detectDragGestures(
-                        onDragStart = { dragAccumY = 0f },
-                        onDragEnd = {
-                            val steps = (dragAccumY / stepPx).roundToInt()
-                            if (steps != 0) onDragSteps(steps)
-                            dragAccumY = 0f
-                        },
-                        onDragCancel = { dragAccumY = 0f },
-                    ) { change, dragAmount ->
-                        change.consume()
-                        dragAccumY += dragAmount.y
-                    }
-                }
-                .semantics { contentDescription = "Reorder $title" },
-            contentAlignment = Alignment.Center,
-        ) {
-            RiffIcon(
-                RiffIcons.DragHandle,
-                tint = RiffColors.white.copy(alpha = RiffRedesignPlayer.queueHandleAlpha),
-                modifier = Modifier.size(RiffRedesignPlayer.queueIconSize),
-            )
+        if (draggable) {
+            Box(
+                Modifier
+                    .size(RiffRedesignPlayer.queueIconSlot)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .then(if (onHandleBounds != null) Modifier.onGloballyPositioned { onHandleBounds(it.boundsInWindow()) } else Modifier)
+                    .semantics { contentDescription = "Reorder $title" },
+                contentAlignment = Alignment.Center,
+            ) {
+                RiffIcon(
+                    RiffIcons.DragHandle,
+                    tint = if (isDragged) LocalAccent.current
+                    else RiffColors.white.copy(
+                        alpha = if (hovered) RiffRedesignPlayer.cellsIconAlpha else RiffRedesignPlayer.queueHandleAlpha,
+                    ),
+                    modifier = Modifier.size(RiffRedesignPlayer.queueIconSize),
+                )
+            }
+        } else {
+            Spacer(Modifier.size(RiffRedesignPlayer.queueIconSlot))
         }
     }
 }

@@ -246,6 +246,8 @@ compose.desktop {
                 // committed, on Windows, so 4 MiB costs address space only.
                 add("-Xss4m")
                 add("-XX:+UseG1GC")
+                add("-XX:MaxHeapFreeRatio=40")
+                add("-XX:MinHeapFreeRatio=15")
                 add("-XX:G1PeriodicGCInterval=30000")
             }.toTypedArray(),
         )
@@ -621,13 +623,23 @@ tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDi
         val mainBin = image.resolve("Riff.exe")
         val workerBin = image.resolve("RiffAudioWorker.exe")
         mainBin.copyTo(workerBin, overwrite = true)
-        // Keep the soaked audio worker launcher untouched by UI heap/GC flags (Lag audit Fix 7) and by the UI's
-        // accessibility start-up cost (BOOT-06): the worker neither draws nor exposes an accessibility tree.
+        // Keep the audio worker launcher separate from the UI's heap/stack/accessibility flags (BOOT-06) and bound its
+        // own heap cleanly so a ~43 MB live worker does not commit 350+ MB by JVM ergonomics default.
         val workerContent = content.lineSequence()
-            .filterNot { it.startsWith("java-options=-Xmx") || it.startsWith("java-options=-XX:+UseG1GC") || it.startsWith("java-options=-XX:G1PeriodicGCInterval=")
+            .filterNot { it.startsWith("java-options=-Xms") || it.startsWith("java-options=-Xmx") || it.startsWith("java-options=-Xss")
+                || it.startsWith("java-options=-XX:+UseG1GC") || it.startsWith("java-options=-XX:G1PeriodicGCInterval=")
+                || it.startsWith("java-options=-XX:MaxHeapFreeRatio=") || it.startsWith("java-options=-XX:MinHeapFreeRatio=")
                 || it.startsWith("java-options=--add-modules=jdk.accessibility") || it.startsWith("java-options=-Djavax.accessibility.assistive_technologies=")
                 || it.startsWith("java-options=-XX:+ExitOnOutOfMemoryError") }
-            .joinToString("\n") + "\njava-options=-XX:+ExitOnOutOfMemoryError\n"
+            .joinToString("\n") + "\n" + listOf(
+                "-Xms24m",
+                "-Xmx256m",
+                "-XX:+UseG1GC",
+                "-XX:MaxHeapFreeRatio=30",
+                "-XX:MinHeapFreeRatio=10",
+                "-XX:G1PeriodicGCInterval=30000",
+                "-XX:+ExitOnOutOfMemoryError",
+            ).joinToString("") { "java-options=$it\n" }
         appDir.resolve("RiffAudioWorker.cfg").writeText(workerContent.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.AudioWorkerMain"))
         // Start-up audit (11 December 2026), the UI launcher only (the soaked worker's launcher is left as it was):
         // - an application class-data archive beside the jars, written by the first whole session as it exits and mapped by
