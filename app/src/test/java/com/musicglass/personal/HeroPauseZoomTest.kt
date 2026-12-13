@@ -49,7 +49,9 @@ class HeroPauseZoomTest {
     }
 
     @Test fun motionSpecRespectsReducedMotion() {
-        assertTrue(GlassMotion.artworkPause(MotionPolicy(reduced = false, scale = 1f)) is SpringSpec)
+        val spec = GlassMotion.artworkPause(MotionPolicy(reduced = false, scale = 1f)) as SpringSpec
+        assertEquals(1f, spec.dampingRatio, .001f)
+        assertTrue("calm gradual spring stiffness", spec.stiffness <= 80f)
         assertTrue(GlassMotion.artworkPause(MotionPolicy(reduced = true, scale = 1f)) is SnapSpec)
     }
 
