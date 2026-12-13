@@ -520,7 +520,7 @@ private fun BoxScope.LibraryFieldTile(
             .clip(shape)
             .border(
                 width = if (isFront) RiffRedesignLibrary.frontBorderWidth else RiffRedesignShell.hairline,
-                color = if (isFront) RiffColors.white.copy(alpha = RiffRedesignLibrary.frontBorderAlpha) else Color.Black.copy(alpha = 0.38f),
+                color = if (isFront) RiffColors.white.copy(alpha = RiffRedesignLibrary.frontBorderAlpha) else Color.Black.copy(alpha = RiffRedesignLibrary.backBorderAlpha),
                 shape = shape,
             )
             .riffClickable(focusShape = shape, role = Role.Button, label = item.title, onClick = onClick)

@@ -167,6 +167,7 @@ class SyncBackupsAndSettingsTest {
                 addressProvider = { listOf(InetAddress.getLoopbackAddress()) },
                 announcerFactory = ::noopAnnouncer,
                 clock = { 1_700_999_000_000L },
+                todayProvider = { today.plusDays(1) },
             )
             controller.syncStore = DesktopSyncStore(db, controller.phones.identity().id, clock = { 1_700_999_000_000L })
             try {

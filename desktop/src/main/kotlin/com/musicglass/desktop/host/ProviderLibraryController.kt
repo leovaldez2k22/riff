@@ -34,7 +34,7 @@ internal class ProviderLibraryController(private val host:HostContext):AutoClose
         if(!force&&snapshot.accountLibrary.owner==token.scope&&(job?.isActive==true||snapshot.accountLibrary.pages.isNotEmpty()))return
         val storage=library?.accountCache?:run{mutableState.value=snapshot.copy(accountLibrary=AccountLibraryView());return}
         job?.cancel();val ticket=++generation
-        val keepExisting=snapshot.accountLibrary.owner==token.scope&&snapshot.accountLibrary.pages.isNotEmpty()
+        val keepExisting=lease!=null&&snapshot.accountLibrary.owner==token.scope&&snapshot.accountLibrary.pages.values.any{it is PageState.Ready||it is PageState.Empty}
         mutableState.value=snapshot.copy(accountLibrary=if(keepExisting)snapshot.accountLibrary.copy(refreshing=true,connected=lease!=null)else AccountLibraryView(token.scope,AccountLibraryKind.entries.associateWith{PageState.Loading},true,connected=lease!=null))
         job=scope.launch(Dispatchers.IO){
             fun current()=snapshot.running&&ticket==generation&&accounts.isCurrent(token)&&(lease==null||musicSessions.accepts(lease))

@@ -6,7 +6,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -46,7 +46,7 @@ internal class PageTitleFocusClaim(val generation: Int) {
     var claimed: Boolean = false
 }
 
-internal val LocalPageTitleFocus = staticCompositionLocalOf { PageTitleFocusClaim(0) }
+internal val LocalPageTitleFocus = compositionLocalOf { PageTitleFocusClaim(0) }
 
 @Composable internal fun Modifier.pageTitleFocus(enabled: Boolean = true): Modifier {
     if (!enabled) return this

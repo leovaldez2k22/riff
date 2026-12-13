@@ -12,6 +12,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.runtime.Composable
@@ -41,6 +44,10 @@ import kotlin.math.min
 internal fun stagger(index: Int, policy: MotionPolicy): Long =
     if (policy.reduced) 0L
     else (min(index * GlassMotion.staggerMs, GlassMotion.staggerMaxMs) * policy.scale).toLong()
+
+/** Spring for the artist page's record shelf; snaps when reduced motion is enabled. */
+internal fun shelfSpring(policy: MotionPolicy): AnimationSpec<Float> =
+    if (policy.reduced) snap() else spring(RiffMotionTokens.shelfDamping, RiffMotionTokens.shelfStiffness)
 
 /** Smooth alpha ramps with zero slope at both ends, also safe during reversal (the phone's `motionRamp`). */
 internal fun motionRamp(progress: Float, start: Float, end: Float): Float {

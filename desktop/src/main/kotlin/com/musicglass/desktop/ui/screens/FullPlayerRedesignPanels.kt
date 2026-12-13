@@ -1653,7 +1653,7 @@ private fun RedesignDraggableQueueBox(
                     }
                     .shadow(RiffRedesignPlayer.queueCoverShadow, rowShape)
                     .clip(rowShape)
-                    .background(RiffColors.ink.copy(alpha = 0.72f), rowShape)
+                    .background(RiffColors.ink.copy(alpha = RiffRedesignPlayer.queueDragRowBgAlpha), rowShape)
                     .background(RiffColors.white.copy(alpha = RiffRedesignPlayer.queueRowHoverAlpha), rowShape)
                     .border(RiffDesktop.focusStroke, accent, rowShape),
             ) {

@@ -580,7 +580,7 @@ fun main(rawArgs: Array<String>) {
                     if (windowActive) {
                         applySkiaGpuCacheLimit(window, ACTIVE_SKIA_GPU_CACHE_BYTES)
                     } else {
-                        kotlinx.coroutines.delay(250L)
+                        kotlinx.coroutines.delay(RiffMotionTokens.minimizeGpuTrimDelayMs)
                         applySkiaGpuCacheLimit(window, MINIMIZED_SKIA_GPU_CACHE_BYTES, flush = true)
                     }
                 }
@@ -589,7 +589,7 @@ fun main(rawArgs: Array<String>) {
                     if (!shellLaidOut) return@LaunchedEffect
                     val open = hostSnapshot.playerOpen
                     if (wasPlayerOpen && !open && windowActive) {
-                        kotlinx.coroutines.delay(450L)
+                        kotlinx.coroutines.delay(RiffMotionTokens.playerCloseGpuTrimDelayMs)
                         trimSkiaGpuCache(window)
                     }
                     wasPlayerOpen = open

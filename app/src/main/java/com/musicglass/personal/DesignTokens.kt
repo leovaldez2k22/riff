@@ -269,6 +269,7 @@ internal object RiffTouchRemote {
     val trackDetail = 11.sp.scaled()
     val skipIcon = 30.dp
     val playIcon = 36.dp
+    val volumeIcon = 18.dp
     val searchRow = 50.dp
     val searchArtwork = 36.dp
     val trackArtworkCorner = 6.dp

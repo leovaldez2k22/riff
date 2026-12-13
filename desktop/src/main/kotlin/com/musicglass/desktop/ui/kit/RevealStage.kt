@@ -73,14 +73,15 @@ internal class RevealingListScope(private val scope: LazyListScope, private val 
     private var next = 0
     private fun gate(index: Int, content: @Composable LazyItemScope.() -> Unit): @Composable LazyItemScope.() -> Unit {
         val limit = revealed
-        return if (limit == Int.MAX_VALUE) content else ({ if (index < limit) content() })
+        // Keep the same wrapper lambda shape when limit reaches Int.MAX_VALUE so Compose never changes
+        // the item's slot-table group key and tears down/rebuilds already-revealed rows (losing focus/state).
+        return { if (index < limit) content() }
     }
     override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) {
         scope.item(key, contentType, gate(next++, content))
     }
     override fun items(count: Int, key: ((Int) -> Any)?, contentType: (Int) -> Any?, itemContent: @Composable LazyItemScope.(Int) -> Unit) {
         val base = next; next += count; val limit = revealed
-        if (limit == Int.MAX_VALUE) { scope.items(count, key, contentType, itemContent); return }
         scope.items(count, key, contentType) { i -> if (base + i < limit) itemContent(i) }
     }
 }

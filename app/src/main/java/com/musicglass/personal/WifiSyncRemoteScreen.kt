@@ -60,7 +60,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -433,7 +432,7 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                             Modifier.fillMaxWidth().padding(top = RiffSpace.tight),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.VolumeDown, null, tint = Muted, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.VolumeDown, null, tint = Muted, modifier = Modifier.size(RiffTouchRemote.volumeIcon))
                             ThinSlider(
                                 value = if (slidingVol) draftVol else remoteVol,
                                 onValueChange = { next ->
@@ -449,7 +448,7 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                                 },
                                 modifier = Modifier.weight(1f).padding(horizontal = RiffSpace.tight).testTag("wifi_remote_volume"),
                             )
-                            Icon(Icons.Rounded.VolumeUp, null, tint = Muted, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.VolumeUp, null, tint = Muted, modifier = Modifier.size(RiffTouchRemote.volumeIcon))
                         }
                     }
                 }

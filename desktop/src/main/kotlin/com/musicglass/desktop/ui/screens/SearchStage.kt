@@ -136,7 +136,9 @@ internal fun SearchPage(
     val wheelLinePx = with(LocalDensity.current) { RiffScrolling.lineDistance.toPx() }
     // Found in the 10 December bug hunt: opening Search from the sidebar left the field unfocused, so typing went
     // nowhere. The page takes the field's focus whenever it opens, as Ctrl+K already did.
-    LaunchedEffect(focusGeneration) {
+    val hidden = LocalPageHidden.current
+    LaunchedEffect(focusGeneration, hidden) {
+        if (hidden) return@LaunchedEffect
         withFrameNanos {}
         runCatching { searchFocus.requestFocus() }
         if (focusGeneration > 0 && headerScrollPx > 0f) activeList?.scrollToItem(0)
@@ -1183,7 +1185,7 @@ private fun SearchMoodTile(
                     .graphicsLayer { rotationZ = RiffRedesignSearch.moodArtAngle }
                     .size(RiffRedesignSearch.moodArtSize)
                     .clip(artShape)
-                    .border(RiffRedesignShell.hairline, Color.Black.copy(alpha = 0.28f), artShape)
+                    .border(RiffRedesignShell.hairline, Color.Black.copy(alpha = RiffRedesignSearch.moodArtRimAlpha), artShape)
                     .background(RiffPageColour.slot),
             ) {
                 Box(Modifier.fillMaxSize().trackArtwork(artTrack, requestPixels = 256))

@@ -123,18 +123,12 @@ private val NO_SNAPSHOT=HostSnapshot()
             CompositionLocalProvider(LocalPageHidden provides !shown,LocalPageTitleFocus provides if(shown)titleFocus else quietTitle) {
                 RevealedRowsScope(prebuilt = remember { route in prebuiltRoutes }) {
                 Box(Modifier.fillMaxSize()
-                    // Keep focusProperties/focusGroup structurally stable across shown toggles so the modifier chain
-                    // (and its graphicsLayer) is never detached & rebuilt on the first frame of a tab switch.
-                    .focusProperties{canFocus=shown;onEnter={if(!shown)cancelFocusChange()}}
-                    .focusGroup()
-                    .then(if(shown)Modifier else Modifier.clearAndSetSemantics{})
-                    .drawWithContent{if(shown||warming)drawContent()}
-                    // Owner, 12 December 2026 + 13 December 2026: ModulateAlpha avoids allocating/tearing down a
-                    // full-window Direct3D offscreen FBO on every kept-page entrance animation.
+                    // Owner, 12 December 2026 + 13 December 2026: keep graphicsLayer first so toggling hidden
+                    // semantics/focus modifiers never detaches the layer, and use ModulateAlpha to avoid FBO churn.
                     .graphicsLayer{
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                         if (warming) {
-                            alpha = 0.002f
+                            alpha = RiffMotionTokens.keptPageWarmingAlpha
                         } else {
                             val p=fade.value
                             alpha=p
@@ -144,7 +138,10 @@ private val NO_SNAPSHOT=HostSnapshot()
                                 translationY=(1f-p)*RiffMotionTokens.keptPageRise.toPx()
                             }
                         }
-                    }) {content(pageEntry,pageSnapshot)}
+                    }
+                    // Hidden: no semantics, and Tab or arrow keys never move focus into it.
+                    .then(if(shown)Modifier else Modifier.clearAndSetSemantics{}.focusProperties{onEnter={cancelFocusChange()}}.focusGroup())
+                    .drawWithContent{if(shown||warming)drawContent()}) {content(pageEntry,pageSnapshot)}
                 }
             }
         }
@@ -161,7 +158,7 @@ private val NO_SNAPSHOT=HostSnapshot()
         layout(constraints.maxWidth,constraints.maxHeight){
             placeables.forEachIndexed{index,placeable->
                 val route = built.getOrNull(index)
-                // A kept page warming on the GPU sits at (0,0) behind the active page at alpha=0.002f for 2 frames;
+                // A kept page warming on the GPU sits at (0,0) behind the active page at warming alpha for 2 frames;
                 // otherwise hidden kept pages stay off-window so they receive no pointer events.
                 val onScreen = index >= built.size || route == shownKept
                 val isWarming = route != null && route == warmingRoute && route != shownKept
