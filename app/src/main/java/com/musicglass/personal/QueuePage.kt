@@ -146,6 +146,7 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .navigationBarsPadding().padding(start = RiffQueuePage.barEdge, end = RiffQueuePage.barEdge, bottom = RiffQueuePage.barBottom),
             contentAlignment = Alignment.Center) {
+            CompositionLocalProvider(LocalRiffBackdrop provides behindBar, LocalPageBackdrop provides behindBar) {
             Row(Modifier.widthIn(max = RiffQueuePage.barWidest).fillMaxWidth()
                 .heightIn(min = RiffQueuePage.bar).riffGlass(GlassRole.Bar, RiffQueuePage.bar / 2, backdrop = behindBar, kyant = true).clip(RoundedCornerShape(RiffQueuePage.bar / 2)).background(PageColour.bar)
                 .blockTouchesBelow().testTag("queue_bottom_bar")
@@ -159,6 +160,7 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
                 }
                 QueueActionButton(state.queue.size > 1, string(R.string.reshuffle_queue), Icons.Rounded.Autorenew, "queue_reshuffle") { reshuffled = true; uiHaptic(HapticCue.Spin); playback.reshuffleQueue() }
                 Edition.QueueOrderAction(playback)
+            }
             }
         }
     }
