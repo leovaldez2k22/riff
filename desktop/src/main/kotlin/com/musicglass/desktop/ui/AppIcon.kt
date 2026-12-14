@@ -16,6 +16,13 @@ import java.awt.geom.Ellipse2D
 import java.awt.geom.Path2D
 import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 
 /**
@@ -98,6 +105,61 @@ internal object AppIcon {
     /** Multi-resolution icon set for Windows titlebar, taskbar button, and Alt+Tab switcher. */
     fun windowImages(design: IconDesign, colour: AccentPreset): List<BufferedImage> =
         listOf(16, 24, 32, 48, 64, 128, 256).map { renderImage(design, colour, it) }
+
+    /**
+     * Encodes [design] in [colour] as a standard Vista+ multi-resolution PNG-in-ICO byte array (16..256 px) suitable
+     * for Win32 `LoadImageW`, `WM_SETICON`, and Windows `.lnk` Desktop/Start Menu/Taskbar shortcuts.
+     */
+    fun encodeIco(
+        design: IconDesign,
+        colour: AccentPreset,
+        sizes: List<Int> = listOf(16, 24, 32, 48, 64, 128, 256),
+    ): ByteArray {
+        require(sizes.isNotEmpty())
+        val frames = sizes.map { size ->
+            val clamped = size.coerceIn(16, 256)
+            val baos = ByteArrayOutputStream()
+            check(ImageIO.write(renderImage(design, colour, clamped), "png", baos)) { "Failed to encode PNG icon frame" }
+            clamped to baos.toByteArray()
+        }
+        val headerAndDirBytes = 6 + frames.size * 16
+        val totalBytes = headerAndDirBytes + frames.sumOf { it.second.size }
+        val buf = ByteBuffer.allocate(totalBytes).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putShort(0) // reserved
+        buf.putShort(1) // type = 1 (ICO)
+        buf.putShort(frames.size.toShort())
+        var offset = headerAndDirBytes
+        for ((size, png) in frames) {
+            val dim = if (size >= 256) 0 else size
+            buf.put(dim.toByte()) // width (0 = 256)
+            buf.put(dim.toByte()) // height (0 = 256)
+            buf.put(0) // color palette count
+            buf.put(0) // reserved
+            buf.putShort(1) // color planes
+            buf.putShort(32) // bits per pixel
+            buf.putInt(png.size)
+            buf.putInt(offset)
+            offset += png.size
+        }
+        for ((_, png) in frames) {
+            buf.put(png)
+        }
+        return buf.array()
+    }
+
+    /** Atomically writes a multi-resolution `.ico` file for [design] and [colour] to [target]. */
+    fun writeIco(design: IconDesign, colour: AccentPreset, target: File): File {
+        target.parentFile?.mkdirs()
+        val bytes = encodeIco(design, colour)
+        val tmp = File(target.parentFile, "${target.name}.${System.nanoTime()}.tmp")
+        try {
+            tmp.writeBytes(bytes)
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            tmp.delete()
+        }
+        return target
+    }
 
     /** Compose [Painter] for `Window(icon = ...)` and Settings previews (PLAN.md Task 15.3 signature). */
     fun painter(design: IconDesign, colour: AccentPreset, size: Int = 256): Painter =

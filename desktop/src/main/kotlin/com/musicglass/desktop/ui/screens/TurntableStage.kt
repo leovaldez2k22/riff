@@ -71,6 +71,7 @@ internal fun TurntableStage(
     onSeek: (Long) -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onLike: () -> Unit,
     modifier: Modifier = Modifier,
     animating: Boolean = false,
+    flightAlpha: () -> Float = { RiffOpacity.opaque },
 ) {
     val motion = LocalMotionPolicy.current
     var leaving by remember { mutableStateOf<BlendPartner?>(null) }
@@ -115,11 +116,11 @@ internal fun TurntableStage(
                 key(song.id) {
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (main) 1f else split.value }) {
                         if (main) Turntable(track, artwork, playing, liked, position, onSeek, onTogglePlay, onNext,
-                            onPrevious, onLike, Modifier.fillMaxSize(), shape = shape, animating = animating)
+                            onPrevious, onLike, Modifier.fillMaxSize(), shape = shape, animating = animating, flightAlpha = flightAlpha)
                         else Turntable(song, other?.artwork, playing, false, partnerPosition, onSeek = {},
                             onTogglePlay = onTogglePlay, onNext = {}, onPrevious = {}, onLike = {},
                             modifier = Modifier.fillMaxSize().semantics { contentDescription = "Blending turntable" },
-                            shape = other?.shape, animating = animating)
+                            shape = other?.shape, animating = animating, flightAlpha = flightAlpha)
                     }
                 }
             }

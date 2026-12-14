@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.geometry.Rect
 
@@ -59,6 +60,7 @@ private fun renderLikedMusic(size: Int): ImageBitmap {
         val scale = size / LIKED_MUSIC_VIEWPORT
         canvas.scale(scale, scale)
         canvas.drawPath(PathParser().parsePathString(LIKED_MUSIC_THUMB).toPath(), Paint().apply { color = LIKED_MUSIC_PINK; isAntiAlias = true })
+        image.asSkiaBitmap().setImmutable()
     }
 }
 

@@ -454,26 +454,52 @@ internal class VideoDecodeException(val hresult: Int) :
 internal class VideoOpenException : RuntimeException("Video source could not be opened")
 
 /**
- * Turns one top-down BGRA frame into an opaque Compose bitmap. The alpha type is [ColorAlphaType.OPAQUE] because MF's
- * RGB32 fourth byte is padding; a premultiplied read would make those frames invisible.
+ * Turns one top-down BGRA frame into an opaque `RGBA_8888` Compose bitmap matching [opaqueArtworkBitmap]'s exact
+ * [ColorType] and [ColorAlphaType]. Matching static artwork's `RGBA_8888` format prevents Skia Ganesh on Direct3D12
+ * from compiling a second set ofBGRA fragment pipeline state objects (480–520 ms synchronous render-thread stalls)
+ * when an animated cover arrives or closes. The alpha byte is forced opaque because Media Foundation's RGB32 leaves
+ * the fourth byte at 0.
  */
 internal fun bgraToImageBitmap(pixels: ByteArray, width: Int, height: Int): ImageBitmap? {
     if (width !in 1..MAX_FRAME_DIMENSION || height !in 1..MAX_FRAME_DIMENSION) return null
     val rowBytes = width * 4
-    if (pixels.size.toLong() < rowBytes.toLong() * height) return null
-    // Owner's bug round, 10 December 2026 (RA2): Media Foundation's RGB32 leaves the fourth byte at 0. Skia read that
-    // as a premultiplied clear pixel and added the frame to what lay under it, so the radio room's picture came out
-    // overexposed with its still showing through. Every pixel is made opaque.
-    var at = 3
-    val end = rowBytes * height
-    while (at < end) { pixels[at] = OPAQUE_BYTE; at += 4 }
-    val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
-    // Lag (10 December 2026): one copy into an immutable bitmap, which every draw shares, instead of a raster image
-    // copied again into a mutable bitmap and then once more on each draw.
-    val bitmap = org.jetbrains.skia.Bitmap()
-    if (!bitmap.installPixels(info, pixels, rowBytes)) { bitmap.close(); return null }
-    bitmap.setImmutable()
-    return bitmap.asComposeImageBitmap()
+    val totalBytesLong = rowBytes.toLong() * height
+    if (totalBytesLong > Int.MAX_VALUE || pixels.size.toLong() < totalBytesLong) return null
+    val byteCount = totalBytesLong.toInt()
+    val rgba = borrowVideoRgbaScratch(byteCount)
+    try {
+        var at = 0
+        while (at < byteCount) {
+            val b = pixels[at]
+            val g = pixels[at + 1]
+            val r = pixels[at + 2]
+            rgba[at] = r
+            rgba[at + 1] = g
+            rgba[at + 2] = b
+            rgba[at + 3] = OPAQUE_BYTE
+            at += 4
+        }
+        val info = ImageInfo(width, height, ColorType.RGBA_8888, ColorAlphaType.OPAQUE)
+        // installPixels copies rgba into Skia's native buffer; setImmutable lets every draw share one GPU texture.
+        val bitmap = org.jetbrains.skia.Bitmap()
+        if (!bitmap.installPixels(info, rgba, rowBytes)) { bitmap.close(); return null }
+        bitmap.setImmutable()
+        return bitmap.asComposeImageBitmap()
+    } finally {
+        returnVideoRgbaScratch(rgba)
+    }
+}
+
+private const val VIDEO_RGBA_SCRATCH_LIMIT = 16 * 1024 * 1024
+private val videoRgbaScratch = AtomicReference(ByteArray(0))
+
+private fun borrowVideoRgbaScratch(bytes: Int): ByteArray {
+    val pooled = videoRgbaScratch.getAndSet(EMPTY_BYTES)
+    return if (pooled.size == bytes) pooled else ByteArray(bytes)
+}
+
+private fun returnVideoRgbaScratch(bytes: ByteArray) {
+    if (bytes.size in 1..VIDEO_RGBA_SCRATCH_LIMIT) videoRgbaScratch.set(bytes)
 }
 
 private val LOOPBACK_VIDEO = Regex("""^http://127\.0\.0\.1:\d{1,5}/v/[0-9a-f]{32}$""")

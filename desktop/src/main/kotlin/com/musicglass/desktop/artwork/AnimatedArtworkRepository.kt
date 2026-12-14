@@ -10,12 +10,15 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -122,7 +125,7 @@ internal class AnimatedArtworkRepository(
             found
         }
         emit(resolved)
-    }
+    }.flowOn(Dispatchers.IO)
 
     /** The local cached file when present, else the provider URL the native decoder should stream. */
     suspend fun playbackSource(cover: AnimatedCover): String = withContext(Dispatchers.IO) {
@@ -215,6 +218,7 @@ internal fun rememberAnimatedCoverView(
     enabled: Boolean,
     wifiOnly: Boolean,
     playing: Boolean,
+    ready: State<Boolean>? = null,
 ): AnimatedCoverView {
     val repository = DesktopAnimatedArtwork.repository()
     val cleanId = track.id.removePrefix("youtube:").removePrefix("yt:").trim()
@@ -245,6 +249,9 @@ internal fun rememberAnimatedCoverView(
         }
         val decoder = DesktopVideoDecoders.current
         if (!decoder.available) return@LaunchedEffect
+        // Wait for the Full Player open morph to finish before starting Windows Media Foundation hardware DXVA so
+        // video decode initialization never contends with Skia Direct3D12 on the landing frame.
+        if (ready != null && !ready.value) snapshotFlow { ready.value }.first { it }
         val source = repository.playbackSource(found)
         var opened: DesktopVideoFrameSession? = null
         val session = runCatching {

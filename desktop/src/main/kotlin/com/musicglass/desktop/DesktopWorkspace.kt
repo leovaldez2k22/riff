@@ -177,7 +177,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 val homeAvatarKey = remember(hostSnapshot.accountState) {
                                     val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                    url?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
                                 }
                                 val homeMixOwner = hostSnapshot.accountToken?.scope ?: "guest"
                                 val homeState = remember(
@@ -225,7 +225,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 val libAvatarKey = remember(hostSnapshot.accountState) {
                                     val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                    url?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
                                 }
                                 val libCatalog = LocalDesktopCatalog.current
                                 val libPlayingFrom = remember(hostSnapshot.queueSourcePlaylistId, hostSnapshot.currentTrack.album, libCatalog.playlists, hostSnapshot.accountLibrary) {
@@ -295,7 +295,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 val podAvatarKey = remember(hostSnapshot.accountState) {
                                     val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                    url?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
                                 }
                                 PodcastsStage(
                                     feed = hostSnapshot.podcastFeed,
@@ -314,7 +314,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 val radioAvatarKey = remember(hostSnapshot.accountState) {
                                     val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                    url?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
                                 }
                                 RadioStage(
                                     feed = hostSnapshot.radioFeed,
@@ -352,7 +352,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 val chartsAvatarKey = remember(hostSnapshot.accountState) {
                                     val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                    url?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
                                 }
                                 ChartsStage(
                                     state = ChartsScreenState(
@@ -371,7 +371,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 val pcAvatarKey = remember(hostSnapshot.accountState) {
                                     val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                    url?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
                                 }
                                 ThisPcStage(
                                     state = ThisPcScreenState(
@@ -397,7 +397,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 val histAvatarKey = remember(hostSnapshot.accountState) {
                                     val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                    url?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
                                 }
                                 HistoryStage(
                                     source = host,
@@ -435,7 +435,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 val seeAllAvatarKey = remember(hostSnapshot.accountState) {
                                     val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                    url?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
                                 }
                                 val seeAllCatalog = CatalogScreenState(
                                     title = hostSnapshot.catalogTitle,
@@ -465,7 +465,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 val syncAvatarKey = remember(hostSnapshot.accountState) {
                                     val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+                                    url?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
                                 }
                                 WifiSyncRedesignPage(
                                     state = hostSnapshot.wifiSync,
@@ -643,7 +643,7 @@ internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCa
         ?: (s.accountState as? AccountState.Expired)?.profile?.name
     val avatarUrl = (s.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
         ?: (s.accountState as? AccountState.Expired)?.profile?.avatarUrl
-    val avatarKey = avatarUrl?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
+    val avatarKey = avatarUrl?.let { host.artworkRepository?.cachedKeyInMemory(it) ?: it }
     return SearchScreenState(
         query = s.searchQuery,
         catalog = catalog,

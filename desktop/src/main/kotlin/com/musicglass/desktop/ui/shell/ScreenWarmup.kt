@@ -40,7 +40,7 @@ internal const val WARM_FRAMES = 12
  */
 internal const val WARM_PLAYER_FRAMES = 1
 /** After the warm-up thread starts, how long before the player is drawn (start-up's own work goes first). */
-internal const val WARM_PLAYER_DELAY_MS = 400L
+internal const val WARM_PLAYER_DELAY_MS = 200L
 /**
  * Profile (11 December 2026): Riff kept the whole laptop busy for about 8 s after its window appeared, and the warm-up
  * thread was its busiest thread after the compiler. Its drawing now waits until Riff's own CPU use has fallen below this
@@ -48,30 +48,59 @@ internal const val WARM_PLAYER_DELAY_MS = 400L
  * load does not count, so a busy laptop does not hold it back for ever.
  */
 internal const val WARM_QUIET_PROCESS_LOAD = 0.10
-internal const val WARM_QUIET_CHECKS = 3
-private const val WARM_QUIET_POLL_MS = 500L
-internal const val WARM_QUIET_MAX_WAIT_MS = 30_000L
+internal const val WARM_QUIET_CHECKS = 2
+private const val WARM_QUIET_POLL_MS = 350L
+internal const val WARM_QUIET_MAX_WAIT_MS = 3_500L
 
 /**
- * Waits until this process's CPU use is low; returns false if the app closed meanwhile. First-visit measurement
- * (11 December 2026): it used to give up as soon as the listener opened another page, so whoever clicked around in the
- * first seconds (the usual case) got no warm-up at all and every page's first visit stayed cold.
+ * Waits until Riff's background startup work ([PlayerGhostDraw] and [RouteHostPrebuild]) has settled and JVM thread
+ * CPU usage drops below [WARM_QUIET_PROCESS_LOAD] (or [WARM_QUIET_MAX_WAIT_MS] elapses), using only standard
+ * `java.management` APIs (never `com.sun.management.OperatingSystemMXBean`, which is absent from the jlink MSI runtime).
  */
 private fun awaitProcessQuiet(host: DesktopHost): Boolean {
-    val bean = java.lang.management.ManagementFactory.getOperatingSystemMXBean() as? com.sun.management.OperatingSystemMXBean
+    val threads = runCatching { java.lang.management.ManagementFactory.getThreadMXBean() }.getOrNull()
+    val cpuSupported = runCatching { threads?.isThreadCpuTimeSupported == true && threads.isThreadCpuTimeEnabled }.getOrDefault(false)
+    val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+    fun totalThreadCpuNs(): Long {
+        if (!cpuSupported || threads == null) return -1L
+        var sum = 0L
+        for (id in threads.allThreadIds) {
+            val t = threads.getThreadCpuTime(id)
+            if (t > 0L) sum += t
+        }
+        return sum
+    }
     val deadline = System.currentTimeMillis() + WARM_QUIET_MAX_WAIT_MS
+    while ((!PlayerGhostDraw.finished() || !RouteHostPrebuild.finished()) && System.currentTimeMillis() < deadline) {
+        if (!host.snapshot.running) return false
+        Thread.sleep(WARM_QUIET_POLL_MS)
+    }
     var quiet = 0
+    var lastWall = System.nanoTime()
+    var lastCpu = totalThreadCpuNs()
     while (quiet < WARM_QUIET_CHECKS && System.currentTimeMillis() < deadline) {
         Thread.sleep(WARM_QUIET_POLL_MS)
         if (!host.snapshot.running) return false
-        val load = bean?.processCpuLoad ?: 0.0
+        if (host.snapshot.playerOpen) {
+            quiet = 0
+            lastWall = System.nanoTime()
+            lastCpu = totalThreadCpuNs()
+            continue
+        }
+        val nowWall = System.nanoTime()
+        val nowCpu = totalThreadCpuNs()
+        val load = if (lastCpu >= 0L && nowCpu >= lastCpu && nowWall > lastWall) {
+            (nowCpu - lastCpu).toDouble() / ((nowWall - lastWall).toDouble() * cores)
+        } else 0.0
+        lastWall = nowWall
+        lastCpu = nowCpu
         quiet = if (load in 0.0..WARM_QUIET_PROCESS_LOAD) quiet + 1 else 0
     }
     return true
 }
 private const val WARM_FRAME_NANOS = 16_666_667L
 /** Between warm frames, so the covers a section asks for are fetched and decoded into the shared cache meanwhile. */
-private const val WARM_FRAME_PAUSE_MS = 25L
+private const val WARM_FRAME_PAUSE_MS = 45L
 /** How long a section's feed is awaited before it is drawn with whatever it has. */
 private const val WARM_FEED_WAIT_MS = 15_000L
 private const val WARM_FEED_POLL_MS = 100L
@@ -142,21 +171,11 @@ internal fun startScreenWarmup(
         System.err.println("RIFF_WARMUP $name ms=${(System.nanoTime() - started) / 1_000_000}" +
             (outcome.exceptionOrNull()?.let { " failed=${it.javaClass.simpleName}: ${it.message?.take(160)}" } ?: ""))
     }
-    // Lag audit (11 December 2026): the kept sections are no longer drawn here. Drawn in software off screen (164
-    // frames over 35-45 s) they could not prepare the window's own GPU drawing and competed with the window for the
-    // processor; RouteHost now builds them in the window itself a few seconds after start. Their feeds are still
-    // asked for here, so a first visit finds them loaded. The rest stops as soon as the listener moves elsewhere.
-    // Owner, 12 December 2026 ("opening the player for the first time is also pretty poor"): the player came last, after
-    // a quiet wait that ran to its 30 s limit and ten pages (about 45 s after launch), so an early first open was cold.
-    // It is drawn first now, a few seconds after start-up, before the feeds and the pages.
-    Thread.sleep(WARM_PLAYER_DELAY_MS)
-    // Skip the off-screen software player warm-up once RiffPlayerGhost has warmed the real GPU path; avoids wasted CPU
-    // and concurrent ImageComposeScene races while RouteHost prebuilds the kept sections.
-    if (host.snapshot.running && host.snapshot.currentTrack.id.isNotBlank() && PlayerGhostDraw.pending()) warm("player", WARM_PLAYER_FRAMES) { live ->
-        RiffPlayerHost(warmPlayerSnapshot(live), playbackPosition, {}, overlayBackdrop = rememberRiffBackdrop()) {}
-    }
-    // Kick off non-blocking IO feed prefetches for all secondary sidebar tabs right away so RouteHost prebuilds
-    // real content (not empty loading skeletons) before the user clicks Podcasts, Radio, Library, or Search.
+    // Profile (13 December 2026): off-screen software warm("player") burned 5.6 s holding Compose's global snapshot
+    // lock on a MIN_PRIORITY thread while colliding with RiffPlayerGhost and the user's first player open.
+    // RiffPlayerGhost now warms the real GPU player exclusively; this thread only warms non-kept pages (Album, Settings,
+    // etc.) after both RiffPlayerGhost and RouteHost's kept-page prebuild finish, at NORM_PRIORITY - 1 to avoid
+    // priority inversion on the snapshot lock.
     val initial = host.snapshot
     if (initial.running) {
         if (initial.podcastFeed == PageState.Empty) host.dispatch(DesktopCommand.LoadPublicFeed(true, initial.podcastGenre))
@@ -168,19 +187,13 @@ internal fun startScreenWarmup(
             host.dispatch(DesktopCommand.LoadExplore)
         }
     }
-    for (route in routes) {
-        runCatching { awaitWarmFeed(host, route) }
-        if (!host.snapshot.running) return@Thread
-    }
     val waitStarted = System.nanoTime()
     if (!awaitProcessQuiet(host)) return@Thread
     System.err.println("RIFF_WARMUP quiet-wait ms=${(System.nanoTime() - waitStarted) / 1_000_000}")
-    // First-visit measurement (11 December 2026): every page that is not kept, drawn off screen in the real workspace.
-    warmPages(host, playbackPosition, constraints, widthPx, heightPx, density)
-    // The music player over a plain song (never the episode, video or radio players, which would open a picture), and
-    // an album page from made-up rows: drawn only, with a dispatch that does nothing.
+    // Warm Album/Playlist browser first (the most common non-kept first click from Home), then secondary non-kept pages.
     warm("album") { CatalogBrowserStage(warmAlbumState(), {}) }
-} finally { } }, "RiffScreenWarmup").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
+    warmPages(host, playbackPosition, constraints, widthPx, heightPx, density)
+} finally { } }, "RiffScreenWarmup").apply { isDaemon = true; priority = (Thread.NORM_PRIORITY - 1).coerceAtLeast(Thread.MIN_PRIORITY); start() }
 
 /** Paused and without the animated cover, which would fetch and decode a video for the song. */
 internal fun warmPlayerSnapshot(live: HostSnapshot): HostSnapshot = live.copy(
@@ -198,12 +211,12 @@ internal fun warmAlbumState(): CatalogScreenState = CatalogScreenState(
 )
 
 /** Started this long after the startup animation ends, so it never competes with the first frames of Home. */
-internal const val SCREEN_WARMUP_DELAY_MS = 600L
+internal const val SCREEN_WARMUP_DELAY_MS = 350L
 
 /** The sidebar's main sections are built and kept this long after the window opens (RouteHost.kt), one every [KEEP_PREBUILD_GAP_MS]. */
-internal const val KEEP_PREBUILD_DELAY_MS = 1_200L
+internal const val KEEP_PREBUILD_DELAY_MS = 400L
 
-internal const val KEEP_PREBUILD_GAP_MS = 450L
+internal const val KEEP_PREBUILD_GAP_MS = 200L
 
 /**
  * First-visit measurement (11 December 2026, NavigationFirstVisitMeasurement, cold JVM, off screen): the first visit to a

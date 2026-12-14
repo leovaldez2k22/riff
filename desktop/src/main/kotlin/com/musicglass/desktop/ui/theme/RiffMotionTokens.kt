@@ -38,9 +38,7 @@ internal object RiffMotionTokens {
      */
     val keptPageRise = 22.dp
     const val keptPageEnterScale = 0.975f
-    const val keptPageWarmingAlpha = 0.002f
     const val minimizeGpuTrimDelayMs = 250L
-    const val playerCloseGpuTrimDelayMs = 450L
     /** The artist page's record shelf glides between records on a spring with this damping and stiffness. */
     const val shelfDamping = 0.78f
     const val shelfStiffness = 260f

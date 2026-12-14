@@ -25,12 +25,15 @@ internal object StartupTrace {
     // The JVM's start in nanoTime's terms, so marks keep nanoTime's resolution.
     private val originNanos = System.nanoTime() - (System.currentTimeMillis() - jvmStartMs) * 1_000_000
     private val marks = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val shellReadyState = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val shellReadyFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = shellReadyState
     private val printEach = System.getProperty("riff.startupTrace") == "true"
     private val printed = java.util.concurrent.atomic.AtomicBoolean()
 
     fun mark(phase: String) {
         val at = (System.nanoTime() - originNanos) / 1_000_000
         if (marks.putIfAbsent(phase, at) == null && printEach) println("RIFF_STARTUP_MARK $phase ms=$at thread=${Thread.currentThread().name}")
+        if (phase == "shell-ready") shellReadyState.value = true
     }
 
     fun at(phase: String): Long? = marks[phase]
@@ -133,7 +136,7 @@ internal object StartupTrace {
         return top + riff + compose
     }
 
-    internal fun clearForTest() { marks.clear(); frameLog.clear(); printed.set(false) }
+    internal fun clearForTest() { marks.clear(); frameLog.clear(); printed.set(false); shellReadyState.value = false }
 }
 
 /**
@@ -161,6 +164,7 @@ internal object FirstPlayTrace {
 internal object FirstOpenTrace {
     private val seen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val sample = System.getenv("RIFF_STARTUP_SAMPLER") == "1"
+    val samplingEnabled: Boolean get() = sample
     fun first(name: String): Boolean = seen.add(name)
     private fun gcMs() = java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().sumOf { it.collectionTime.coerceAtLeast(0) }
     suspend fun frames(name: String) {

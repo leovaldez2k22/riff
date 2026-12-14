@@ -125,7 +125,13 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
 
 @Composable private fun SavedAccountAvatar(saved: SavedDesktopAccount, modifier: Modifier = Modifier) {
     val repository = LocalArtworkRepository.current
-    val key = remember(saved.avatarUrl, repository) { saved.avatarUrl?.let { repository?.cachedKeyForUrl(it) } }
+    val initialKey = remember(saved.avatarUrl, repository) { saved.avatarUrl?.let { repository?.cachedKeyInMemory(it) } }
+    val key by androidx.compose.runtime.produceState(initialKey, saved.avatarUrl, repository) {
+        if (value == null) {
+            val url = saved.avatarUrl ?: return@produceState
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repository?.cachedKeyForUrl(url) }
+        }
+    }
     Box(
         modifier.clip(CircleShape).background(RiffColors.brandRose)
             .then(if (key != null) Modifier.trackArtwork(EmptyDesktopTrack.copy(artworkKey = key)) else Modifier),
@@ -154,7 +160,13 @@ internal const val WEBVIEW2_HELP="https://developer.microsoft.com/microsoft-edge
 @Composable internal fun AccountPortrait(account:AccountState,modifier:Modifier=Modifier) {
     val profile=when(account){is AccountState.SignedIn->account.profile;is AccountState.Expired->account.profile;else->null}
     val repository=LocalArtworkRepository.current
-    val key=remember(profile?.avatarUrl,repository){profile?.avatarUrl?.let{repository?.cachedKeyForUrl(it)}}
+    val initialKey=remember(profile?.avatarUrl,repository){profile?.avatarUrl?.let{repository?.cachedKeyInMemory(it)}}
+    val key by androidx.compose.runtime.produceState(initialKey,profile?.avatarUrl,repository) {
+        if (value == null) {
+            val url = profile?.avatarUrl ?: return@produceState
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repository?.cachedKeyForUrl(url) }
+        }
+    }
     Box(modifier.clip(CircleShape).background(RiffColors.brandRose)
         .then(if(key!=null)Modifier.trackArtwork(EmptyDesktopTrack.copy(artworkKey=key))else Modifier),contentAlignment=Alignment.Center) {
         if(key==null)if(profile?.name?.isNotBlank()==true)RiffText(profile.name.take(1).uppercase(),style=RiffText.sectionHeading)

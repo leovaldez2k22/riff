@@ -1130,11 +1130,6 @@ private fun HomeForgottenShelf(
     val tileWidth = RiffRedesignHome.forgottenTile
     val pixels = remember(density.density) { artworkRequestPixels(with(density) { tileWidth.toPx() }) }
     val songs = remember(shelf, owner) { shelf.cards.filter { it.videoId != null }.map { it.song(owner) } }
-    val frontTone by animateFloatAsState(
-        targetValue = if (forgottenMuted(reached)) RiffOpacity.opaque else RiffOpacity.transparent,
-        animationSpec = GlassMotion.timed(GlassMotion.screenMs, LocalMotionPolicy.current),
-        label = "forgotten favourites",
-    )
     Column(
         Modifier
             .fillMaxWidth()
@@ -1161,16 +1156,16 @@ private fun HomeForgottenShelf(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(RiffRedesignHome.coverGap),
             ) {
-                shelf.cards.take(count).forEachIndexed { index, card ->
+                shelf.cards.take(count).forEach { card ->
                     HomeSquareCard(
                         card = card,
                         tileWidth = tileWidth,
                         pixels = pixels,
                         owner = owner,
                         dispatch = dispatch,
-                        // Owner, 11 December 2026: a stand-in cover (no picture of its own) stays black and white, like
-                        // the rest of the shelf; only a real cover blooms into colour.
-                        greyAmount = if (index == 0 && !card.artworkUrl.isNullOrBlank()) ({ frontTone }) else ({ RiffOpacity.opaque }),
+                        // Owner, 13 December 2026: every Forgotten favourites card (including Archive mix at index 0)
+                        // stays black and white at rest and blooms into colour on hover.
+                        greyAmount = { RiffOpacity.opaque },
                     )
                 }
             }
