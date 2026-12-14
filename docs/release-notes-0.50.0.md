@@ -82,7 +82,8 @@
 
 ## Candidate
 
-**0.50.0-rc5** (rebuilt 14 December 2026 from commit `29c8b5fb`, branch `redesign_control_panel_icons`, not pushed; APK output in `artifacts/release/0.50.0-rc5/`). Builds on rc4 (`1e3ba696`) with:
+**0.50.0-rc5** (rebuilt 14 December 2026 from commit `1078d12a`, branch `redesign_control_panel_icons`, not pushed; APK output in `artifacts/release/0.50.0-rc5/`). Builds on rc4 (`1e3ba696`) with:
+- **Continuous Home & mood/category pagination** (`1078d12a`): preserves YouTube Music's `continuation` token after the initial load for Home (`FEmusic_home`) and mood/category feeds (`homeHasMore`, `loadMoreHomeSections`, `invalidateHome`), automatically appending subsequent category shelves as you scroll near the bottom (`HomePage.kt`) with a Retry action if a continuation request fails.
 - **Scroll-driven bottom bar & mini-player morph** (`29c8b5fb`, verified on owner's physical phone): scrolling down past a small threshold smoothly shrinks the left navigation pill into a circular active-destination button while translating and narrowing the mini-player to dock inline between it and the right Search circle (hiding the secondary skip button and ellipsizing title/artist cleanly); scrolling up or tapping the collapsed left nav circle restores the full two-row layout. Configurable via **Settings → Look and feel → Collapse bar on scroll** (enabled by default).
 - **Streamlined Settings copy** (`29c8b5fb`): removed explanatory helper blurbs under Settings toggles and sub-pages, Settings main-page section tile summaries, preview badges, and the redundant main-page build footer (keeping build info in **Settings → About** and active status/warning messages intact).
 - **Immediate-background glass panels** (`5a140b04`, verified on owner's physical phone): `GlassNotice` refracts an overlay backdrop covering the active player, lyrics, queue, or shell (preserving video `SurfaceView` hole-punch); `FrostedAlertDialog`, `GlassSheet`, and `PlayerActionMenu` record their own frosted surfaces into local `RiffBackdrop`s so nested glass tiles and segmented controls never leak Home; and full-screen player/lyrics/queue/account surfaces scope `LocalRiffBackdrop` and `LocalPageBackdrop` locally.
@@ -92,15 +93,15 @@
   - Animated cover `ExoPlayer` capped at 720p (`MAX_ANIMATED_VIDEO_SIZE = 720`) with a compact 4 MiB `DefaultLoadControl` (`2 s`–`6 s` buffer, `0` back-buffer) and latched-frame guard on `onSurfaceTextureUpdated`.
   - Lowered `RIFF_AHEAD_BYTES` from `48 MiB` to `16 MiB` (reducing Dalvik `.LOS` spikes while still fitting whole 8–10 min Opus tracks in RAM), capped Coil 3 memory cache at `12%` of app heap (`trimArtworkMemoryCache()` on `trimProcessMemory`), trimmed `backdropCache` from 24 to 10 entries, shortened `:solver` idle unbind from 10 min to 2 min (`SOLVER_IDLE_MS`), added 2-minute idle close + `Edition.trimMemory()` for Riff+'s ONNX `OrtBeatLogits` session, consolidated 3 duplicate `Settings.System.CONTENT_URI` volume observers into one filtered `SystemVolumeObserver`, and shared one Media3 `StandaloneDatabaseProvider` across audio and animated-artwork caches plus `SQLiteDatabase.releaseMemory()` on memory trim.
 
-- Static checks (`static_checks.py`): **0 findings** across 440 files (73 reviewed sites, 395 raw measures in 31 screen files — lowered `PlayerPresentation.kt` to 50 and `ShellChrome.kt` to 6).
-- PR lane on `29c8b5fb` (`pr-20261214T051316Z`): **PASS_LOCAL** on all 9 gates across both editions (`script-tests`, `static`, `build`, `artifactIdentity`, `jvm`, `lint`, `release-content`, `apk`, `solver-seam`).
-- Emulator lanes on API 36 (`riff-glass-36`, headless, network off, `2a725a86`): Riff `82/82` **PASS_LOCAL** (`emulator-20261213T205259Z`), Riff+ `82/82` **PASS_LOCAL** (`emulator-20261213T211134Z`).
-- Clean candidate build (`29c8b5fb`, `build-release-candidate.ps1 -Offline`, `sourceState = clean`): Riff unit suite (`2,444` tests across 329 suites, 0 failures) & release lint **PASS**, Riff+ unit suite (`2,633` tests across 375 suites, 0 failures) & release lint **PASS**, release content check & license audit (`266` / `267` deps) **PASS**, `apksigner` pinned certificate (`e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) verified on both, `collect_results.py` **PASS_LOCAL** on both editions (`com.musicglass.personal`, `0.50.0` (39)).
+- Static checks (`static_checks.py` on `1078d12a`): **0 findings** across 440 files (73 reviewed sites, 395 raw measures in 31 screen files — lowered `PlayerPresentation.kt` to 50 and `ShellChrome.kt` to 6).
+- Focused Home tests (`HomePageTest`, `HomeLiveShelfTest`, `HomeOfflineTest`, `HomePrefetchTest` on `1078d12a`): **26/26 PASS** on Riff+.
+- Prior full PR lane (`pr-20261214T051316Z` on `29c8b5fb`): **PASS_LOCAL** on all 9 gates across both editions; prior clean candidate build (`29c8b5fb`): Riff `2,444` tests (`329` suites) & Riff+ `2,633` tests (`375` suites) **PASS_LOCAL**; emulator lanes on API 36 (`2a725a86`): Riff `82/82` & Riff+ `82/82` **PASS_LOCAL**.
+- Signed candidate rebuild (`1078d12a`, `build-release-candidate.ps1 -Offline -SkipChecks -SkipClean`, `sourceState = clean`): release content checks, license audits (`266` / `267` deps), and `apksigner` pinned certificate (`e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) **PASS** on both editions (`collect_results.py` marked `BLOCKED` because full unit/lint tasks were skipped on the fast rebuild per owner direction).
 
 | File | Package, version | Size | SHA-256 |
 |---|---|---:|---|
-| `riff-0.50.0.apk` (Riff) | `com.musicglass.personal`, 0.50.0 (39) | 12.7 MiB (`13,336,734 B`) | `75db72796910291b49ee375e95d5a85f9f4f8223af2713ed838877e0b4ba91fb` |
-| `riff-plus-0.50.0.apk` (Riff+) | `com.musicglass.personal`, 0.50.0 (39) | 130.7 MiB (`137,061,935 B`) | `219f5af96d2b4f7ad51f55393bc9ee6147be09902c9ff3cbb3d661f87ce9c1a4` |
+| `riff-0.50.0.apk` (Riff) | `com.musicglass.personal`, 0.50.0 (39) | 12.7 MiB (`13,336,738 B`) | `ce3f51a5fbbb38de77f88930cdaf500d5f29905c6074fd25780a6b4e2ee3c3f7` |
+| `riff-plus-0.50.0.apk` (Riff+) | `com.musicglass.personal`, 0.50.0 (39) | 130.7 MiB (`137,078,319 B`) | `9fbda5e33f2b70ee34d514bee854d95ad0d009dce70e5a481e8c4c6b1936f454` |
 
 ### rc4 (13 December build, superseded by rc5)
 
