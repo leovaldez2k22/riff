@@ -82,6 +82,26 @@
 
 ## Candidate
 
+**0.50.0-rc5** (built 14 December 2026 from commit `2a725a86`, branch `redesign_control_panel_icons`, not pushed; APK output in `artifacts/release/0.50.0-rc5/`). Builds on rc4 (`1e3ba696`) with:
+- **Immediate-background glass panels** (`5a140b04`, verified on owner's physical phone): `GlassNotice` refracts an overlay backdrop covering the active player, lyrics, queue, or shell (preserving video `SurfaceView` hole-punch); `FrostedAlertDialog`, `GlassSheet`, and `PlayerActionMenu` record their own frosted surfaces into local `RiffBackdrop`s so nested glass tiles and segmented controls never leak Home; and full-screen player/lyrics/queue/account surfaces scope `LocalRiffBackdrop` and `LocalPageBackdrop` locally.
+- **Wi-Fi sync updates ported from desktop** (`5a140b04`, verified on phone): instant Speed Dial pin push (`WifiSyncLink.kt`), clamped volume with immediate force-echo back to PC (`setLocalVolume`), and the PC volume slider on `WifiSyncRemoteScreen`.
+- **Playback RAM, GPU, and idle-overhead optimizations** (`2a725a86`, guided by live ADB profiling on the owner's phone):
+  - `LivingBackdrop` tuned to 20 fps (`49 ms` step, `45 ms` sleep — 1 wake/step on 60/90/120 Hz) and clipped below the opaque top 19% hero band in portrait (`PlayerBackdrop.kt`), eliminating ~67 fps double-rendering beats against 30 fps animated covers; occluded `ShellScene` + `VisibleGlassLabels` skip drawing while settled behind the opaque full-screen player/lyrics (`RiffApp.kt`).
+  - Animated cover `ExoPlayer` capped at 720p (`MAX_ANIMATED_VIDEO_SIZE = 720`) with a compact 4 MiB `DefaultLoadControl` (`2 s`–`6 s` buffer, `0` back-buffer) and latched-frame guard on `onSurfaceTextureUpdated`.
+  - Lowered `RIFF_AHEAD_BYTES` from `48 MiB` to `16 MiB` (reducing Dalvik `.LOS` spikes while still fitting whole 8–10 min Opus tracks in RAM), capped Coil 3 memory cache at `12%` of app heap (`trimArtworkMemoryCache()` on `trimProcessMemory`), trimmed `backdropCache` from 24 to 10 entries, shortened `:solver` idle unbind from 10 min to 2 min (`SOLVER_IDLE_MS`), added 2-minute idle close + `Edition.trimMemory()` for Riff+'s ONNX `OrtBeatLogits` session, consolidated 3 duplicate `Settings.System.CONTENT_URI` volume observers into one filtered `SystemVolumeObserver`, and shared one Media3 `StandaloneDatabaseProvider` across audio and animated-artwork caches plus `SQLiteDatabase.releaseMemory()` on memory trim.
+
+- Static checks (`static_checks.py`): **0 findings** across 439 files (73 reviewed sites, 406 raw measures in 31 screen files — lowered `FrostedPopup.kt` to 0).
+- PR lane on `2a725a86` (`pr-20261213T192943Z`): **PASS_LOCAL** on all 9 gates across both editions (`script-tests`, `static`, `build`, `artifactIdentity`, `jvm`, `lint`, `release-content`, `apk`, `solver-seam`).
+- Emulator lanes on API 36 (`riff-glass-36`, headless, network off, `2a725a86`): Riff `82/82` **PASS_LOCAL** (`emulator-20261213T205259Z`), Riff+ `82/82` **PASS_LOCAL** (`emulator-20261213T211134Z`).
+- Clean candidate build (`2a725a86`, `build-release-candidate.ps1`, `sourceState = clean`): Riff unit suite (`2,437` tests across 328 suites, 0 failures) & release lint **PASS**, Riff+ unit suite (`2,626` tests across 374 suites, 0 failures) & release lint **PASS**, release content check & license audit (`266` / `267` deps) **PASS**, `apksigner` pinned certificate (`e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) verified on both, `collect_results.py` **PASS_LOCAL** on both editions (`com.musicglass.personal`, `0.50.0` (39)).
+
+| File | Package, version | Size | SHA-256 |
+|---|---|---:|---|
+| `riff-0.50.0.apk` (Riff) | `com.musicglass.personal`, 0.50.0 (39) | 12.7 MiB (`13,321,594 B`) | `fe21c430e5e3eac7c0b72cc6083f9c37cfbc116d3dab6d0b83d24dfff7d1e9bb` |
+| `riff-plus-0.50.0.apk` (Riff+) | `com.musicglass.personal`, 0.50.0 (39) | 130.7 MiB (`137,063,315 B`) | `13058cb5faf73d6eda4c60958563e4712fa32fc28d877077106d339ddf38b963` |
+
+### rc4 (13 December build, superseded by rc5)
+
 **0.50.0-rc4** (rebuilt 13 December 2026 from commit `1e3ba696`, branch `redesign_control_panel_icons` rebased onto `phone-0.50.0-rc4` `02157673`, not pushed; APK output in `artifacts/release/0.50.0-rc4/`). Adds the owner-approved Direction A two-tone bottom navigation icons (`NavIcons.kt`), borderless full-bleed optical pause zoom (`1.05×` playing → `1.00×` paused, critically damped spring with sub-pixel settle threshold) on song covers, animated covers and video, and YouTube Music `gstatic.com` / `music.youtube.com` / protocol-relative mix artwork + header `thumbnailRenderer` fallback; all three were verified on the owner's physical phone (`10BE1D18C0000E5`) in a side-by-side debug build before rebuilding rc4.
 
 - Static checks (`static_checks.py`): **0 findings** across 438 files.
