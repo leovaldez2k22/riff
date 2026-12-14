@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -109,7 +110,7 @@ internal enum class ShellBackground(val key:String,val label:String,private val 
             val live=glow?.value?:LivingGlow(plumGlow,RiffOpacity.opaque)
             val brushes=LivingGlowBrushes(live,width,height)
             onDrawBehind {
-                drawRect(Color.Black)
+                drawOpaqueBlackNoClear()
                 if(quality==GlassQuality.Solid){
                     brushes.draw(this)
                 } else if(background==ShellBackground.Wash) {
@@ -163,8 +164,9 @@ internal class LivingGlowBrushes(glow:LivingGlow,width:Float,height:Float) {
         Box(Modifier.fillMaxSize()) {
             under()
             // Opaque, so nothing drawn by [under] shows; it also takes any pointer that no page control takes, so the
-            // hidden player's buttons never receive one. The backdrop paints over black as before.
-            Box(Modifier.fillMaxSize().drawBehind{drawRect(Color.Black)}.pointerInput(Unit){awaitPointerEventScope{while(true)awaitPointerEvent()}})
+            // hidden player's buttons never receive one. Split into two overlapping halves so Skia Ganesh does not
+            // optimize a fullscreen solid fill into a kDiscard clear that deletes [under]'s D3D12 shader-warming ops.
+            Box(Modifier.fillMaxSize().drawBehind{drawOpaqueBlackNoClear()}.pointerInput(Unit){awaitPointerEventScope{while(true)awaitPointerEvent()}})
             ShellBackdrop(track,quality,glow,Modifier.fillMaxSize().kyantBackdropSource(backdrop),background)
             content()
             SongDragPreview(drag)
@@ -211,6 +213,20 @@ internal fun washScrim(cells:IntArray,minimum:Float=WASH_MIN_SCRIM):Float {
 }
 internal const val WASH_MEAN_LIGHT=.08f
 internal const val WASH_MIN_SCRIM=.25f
+
+/**
+ * Covers the surface in solid black using two overlapping half-height rects instead of a single fullscreen solid fill.
+ * Skia Ganesh turns a single full-bounds opaque solid `drawRect` into a render-target `kDiscard` + `clear`, which
+ * drops every earlier main-surface op in the same `GrOpsTask` (including [com.musicglass.desktop.RiffPlayerGhost] and
+ * its shader primer) before Direct3D12 ever compiles their pipeline states.
+ */
+private fun DrawScope.drawOpaqueBlackNoClear() {
+    val half = (size.height * 0.5f).coerceAtLeast(1f)
+    val overlap = 2f
+    drawRect(Color.Black, topLeft = Offset.Zero, size = Size(size.width, (half + overlap).coerceAtMost(size.height)))
+    val bottomTop = (half - overlap).coerceAtLeast(0f)
+    drawRect(Color.Black, topLeft = Offset(0f, bottomTop), size = Size(size.width, (size.height - bottomTop).coerceAtLeast(0f)))
+}
 
 /** A gradient (owner, 22 November 2026): its fixed mesh stretched over the window, darkened only if it were too light. */
 @Composable private fun GradientBackdrop(cells:IntArray,modifier:Modifier) {

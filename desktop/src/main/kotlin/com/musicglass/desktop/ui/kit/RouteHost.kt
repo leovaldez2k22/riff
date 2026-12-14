@@ -10,6 +10,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
@@ -19,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.roundToInt
 
 /**
  * Owner, 10 December 2026: "the initial lag is still there ... how about opening a template page and then loading all
@@ -30,6 +33,8 @@ import androidx.compose.ui.graphics.graphicsLayer
  * Every other page comes and goes as before.
  */
 internal val KEPT_ROUTES = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library, WorkspaceRoute.Search)
+private const val PLAYER_GHOST_WAIT_LIMIT_MS = 4_000L
+private const val KEEP_PREBUILD_IDLE_MS = 1_200L
 
 /** True inside a kept page that is not on screen: endless animations hold still there. */
 internal val LocalPageHidden = androidx.compose.runtime.compositionLocalOf { false }
@@ -56,6 +61,13 @@ private val NO_SNAPSHOT=HostSnapshot()
 @Composable internal fun RouteHost(entry:NavEntry,snapshot:HostSnapshot,content:@Composable (NavEntry,HostSnapshot)->Unit)=
     RouteHost(entry,rememberUpdatedState(snapshot)){page,state->content(page,state.value)}
 
+/** Coordinates [RouteHost] kept-page prebuild completion with [startScreenWarmup] so they never contend. */
+internal object RouteHostPrebuild {
+    private val completed = kotlinx.coroutines.flow.MutableStateFlow(false)
+    fun finished(): Boolean = completed.value
+    fun markFinished() { completed.value = true }
+}
+
 /**
  * State split step 1 (11 December 2026): the host state arrives as a [State], so a change does not rerun this host; each
  * page gets a [State] of its own and reruns only where it reads it. A hidden kept page's [State] keeps its last value
@@ -63,35 +75,56 @@ private val NO_SNAPSHOT=HostSnapshot()
  */
 @Composable internal fun RouteHost(entry:NavEntry,snapshot:State<HostSnapshot>,content:@Composable (NavEntry,State<HostSnapshot>)->Unit) {
     val policy=LocalMotionPolicy.current
+    val playerCover = LocalPlayerCover.current
     val shownKept=entry.route.takeIf{it in KEPT_ROUTES&&entry.args.copy(origin=null)==RouteArgs()}
     val kept=remember{mutableStateListOf<WorkspaceRoute>()}
     if(shownKept!=null&&shownKept !in kept)SideEffect{if(shownKept !in kept)kept+=shownKept}
-    // Lag audit (11 December 2026) + first-visit GPU warm-up (13 December 2026): prebuild secondary sidebar routes
-    // shortly after startup settles, and submit 2 invisible ModulateAlpha GPU draw frames behind the active page so
-    // Skia Direct3D shaders, glyph atlases and decoded textures are warm before the first click.
-    var warmingRoute by remember { mutableStateOf<WorkspaceRoute?>(null) }
+    val lastInteractionAtMs = remember { java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()) }
+    val traceScope = rememberCoroutineScope()
+    LaunchedEffect(entry.route, entry.scrollKey) {
+        lastInteractionAtMs.set(System.currentTimeMillis())
+        // Diagnostics only (zero overhead when RIFF_STARTUP_SAMPLER != 1): record first-visit frame gaps & stacks per route.
+        if (System.getenv("RIFF_STARTUP_SAMPLER") == "1" && entry.route != WorkspaceRoute.Home) {
+            val tag = "route-${entry.route.name}"
+            val name = if (FirstOpenTrace.first(tag)) tag else if (FirstOpenTrace.first("$tag-2")) "$tag-2" else null
+            if (name != null) {
+                System.err.println("RIFF_ROUTE_SWITCH $name prebuilt=${entry.route in kept}")
+                traceScope.launch { FirstOpenTrace.frames(name) }
+            }
+        }
+    }
+    LaunchedEffect(snapshot, playerCover) {
+        snapshotFlow { snapshot.value.playerOpen || playerCover.value > 0.001f }.collect {
+            lastInteractionAtMs.set(System.currentTimeMillis())
+        }
+    }
+    // Lag audit (11 December 2026 + 13 December 2026): prebuild secondary sidebar routes strictly AFTER RiffPlayerGhost
+    // finishes and ONLY while the Full Player is completely closed AND the user has been idle for KEEP_PREBUILD_IDLE_MS
+    // (so background prebuild never collides with a player close or tab click!). Hidden kept pages stay off-window.
     val prebuiltRoutes = remember { mutableSetOf<WorkspaceRoute>() }
     LaunchedEffect(Unit){
         snapshotFlow { startupCoveringState.value }.first { !it }
+        withTimeoutOrNull(PLAYER_GHOST_WAIT_LIMIT_MS) { PlayerGhostDraw.finishedFlow.first { it } }
         delay(KEEP_PREBUILD_DELAY_MS)
-        for(route in KEPT_ROUTES){
-            if(route !in kept){
-                // Don't prebuild a background section on the UI thread while the Full Player is open or animating in.
-                snapshotFlow { snapshot.value.playerOpen }.first { !it }
+        try {
+            for(route in KEPT_ROUTES){
                 if(route !in kept){
-                    prebuiltRoutes += route
-                    kept += route
-                    // Let the newly composed page settle its reveal rows, then run 2 invisible GPU draw frames.
-                    repeat(5) { withFrameNanos {} }
-                    if (snapshot.value.currentRoute != route && !snapshot.value.playerOpen) {
-                        warmingRoute = route
-                        withFrameNanos {}
-                        withFrameNanos {}
-                        warmingRoute = null
+                    while (true) {
+                        snapshotFlow { !snapshot.value.playerOpen && playerCover.value <= 0.001f }.first { it }
+                        val sinceClick = System.currentTimeMillis() - lastInteractionAtMs.get()
+                        if (sinceClick >= KEEP_PREBUILD_IDLE_MS) break
+                        delay((KEEP_PREBUILD_IDLE_MS - sinceClick).coerceAtLeast(KEEP_PREBUILD_GAP_MS))
                     }
-                    delay(KEEP_PREBUILD_GAP_MS)
+                    if(route !in kept && !snapshot.value.playerOpen && playerCover.value <= 0.001f){
+                        prebuiltRoutes += route
+                        kept += route
+                        repeat(2) { withFrameNanos {} }
+                        delay(KEEP_PREBUILD_GAP_MS)
+                    }
                 }
             }
+        } finally {
+            RouteHostPrebuild.markFinished()
         }
     }
     // A section clicked before it was built shows its empty ground for one frame and is built on the next, so the rail
@@ -106,7 +139,6 @@ private val NO_SNAPSHOT=HostSnapshot()
     Layout(content={
         for(route in built)key(route){
             val shown=route==shownKept
-            val warming=!shown && route==warmingRoute
             val pageEntry=remember(route){NavEntry(route,RouteArgs(),"kept-${route.name}")}
             val shownNow=rememberUpdatedState(shown)
             val pageSnapshot=remember(route,snapshot){
@@ -127,21 +159,17 @@ private val NO_SNAPSHOT=HostSnapshot()
                     // semantics/focus modifiers never detaches the layer, and use ModulateAlpha to avoid FBO churn.
                     .graphicsLayer{
                         compositingStrategy = CompositingStrategy.ModulateAlpha
-                        if (warming) {
-                            alpha = RiffMotionTokens.keptPageWarmingAlpha
-                        } else {
-                            val p=fade.value
-                            alpha=p
-                            if(p<1f){
-                                val s=RiffMotionTokens.keptPageEnterScale+(1f-RiffMotionTokens.keptPageEnterScale)*p
-                                scaleX=s;scaleY=s
-                                translationY=(1f-p)*RiffMotionTokens.keptPageRise.toPx()
-                            }
+                        val p=fade.value
+                        alpha=p
+                        // Keep scale at 1.0f with integer-pixel rise so Skia reuses glyph atlas & shadow caches across
+                        // every frame of a page switch instead of re-rasterizing the full page at fractional scales.
+                        if(p<1f){
+                            translationY=((1f-p)*RiffMotionTokens.keptPageRise.toPx()).roundToInt().toFloat()
                         }
                     }
                     // Hidden: no semantics, and Tab or arrow keys never move focus into it.
                     .then(if(shown)Modifier else Modifier.clearAndSetSemantics{}.focusProperties{onEnter={cancelFocusChange()}}.focusGroup())
-                    .drawWithContent{if(shown||warming)drawContent()}) {content(pageEntry,pageSnapshot)}
+                    .drawWithContent{if(shown)drawContent()}) {content(pageEntry,pageSnapshot)}
                 }
             }
         }
@@ -158,13 +186,10 @@ private val NO_SNAPSHOT=HostSnapshot()
         layout(constraints.maxWidth,constraints.maxHeight){
             placeables.forEachIndexed{index,placeable->
                 val route = built.getOrNull(index)
-                // A kept page warming on the GPU sits at (0,0) behind the active page at warming alpha for 2 frames;
-                // otherwise hidden kept pages stay off-window so they receive no pointer events.
+                // Hidden kept pages stay strictly off-window so they never receive pointer events or paint behind Home.
                 val onScreen = index >= built.size || route == shownKept
-                val isWarming = route != null && route == warmingRoute && route != shownKept
-                val x = if (onScreen || isWarming) 0 else constraints.maxWidth + placeable.width
-                val z = if (isWarming) -1f else 0f
-                placeable.placeRelative(x, 0, zIndex = z)
+                val x = if (onScreen) 0 else constraints.maxWidth + placeable.width
+                placeable.placeRelative(x, 0)
             }
         }
     }

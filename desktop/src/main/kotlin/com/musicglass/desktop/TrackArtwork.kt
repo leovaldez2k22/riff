@@ -157,6 +157,9 @@ internal const val SHARP_ARTWORK_PIXELS=1200
 private const val SHARP_REQUEST_FLOOR=128
 private const val SHARP_MAX_LONG_SIDE=2048
 
+private val GOOGLE_WH_SIZE = Regex("=w(\\d+)-h(\\d+)")
+private val GOOGLE_SQUARE_SIZE = Regex("=s(\\d+)")
+
 /**
  * The same Google-hosted picture at [pixels] (capped at [SHARP_ARTWORK_PIXELS] on its shorter side) when [url] names a
  * smaller size, or null when it cannot be asked for larger or the surface is small. Non-square 16:9 thumbnails keep
@@ -167,7 +170,7 @@ internal fun sharperArtworkUrl(url:String?,pixels:Int):String? {
     val host=runCatching{java.net.URI(url).host?.lowercase()}.getOrNull()?:return null
     if(!(host.endsWith("googleusercontent.com")||host.endsWith("ggpht.com")))return null
     val size=minOf(pixels,SHARP_ARTWORK_PIXELS)
-    val sized=Regex("=w(\\d+)-h(\\d+)").find(url)
+    val sized=GOOGLE_WH_SIZE.find(url)
     if(sized!=null){
         val w=sized.groupValues[1].toIntOrNull()?:return null
         val h=sized.groupValues[2].toIntOrNull()?:return null
@@ -178,7 +181,7 @@ internal fun sharperArtworkUrl(url:String?,pixels:Int):String? {
         val targetH=(h*scale).toInt().coerceAtLeast(1)
         return url.replaceRange(sized.range,"=w$targetW-h$targetH")
     }
-    val square=Regex("=s(\\d+)").find(url)
+    val square=GOOGLE_SQUARE_SIZE.find(url)
     if(square!=null){
         if((square.groupValues[1].toIntOrNull()?:0)>=size)return null
         return url.replaceRange(square.range,"=s$size")
@@ -229,9 +232,11 @@ internal fun Modifier.paintTrackArtwork(image:ImageBitmap?,opacity:State<Float>,
     background(placeholder).drawBehind {
         if(image!=null&&size.width>0&&size.height>0){
             val crop=image.artworkCrop(size.width/size.height)
+            // Use bilinear filtering (FilterQuality.Low) instead of Medium: ArtworkRepository already bicubic-downscales
+            // covers to the display bucket, and Medium forces Skia Direct3D12 to generate full mipmap chains on first draw.
             drawImage(image,srcOffset=crop.topLeft,srcSize=crop.size,
                 dstSize=IntSize(size.width.toInt().coerceAtLeast(1),size.height.toInt().coerceAtLeast(1)),
-                alpha=opacity.value,filterQuality=FilterQuality.Medium)
+                alpha=opacity.value,filterQuality=FilterQuality.Low)
         }
     }
 

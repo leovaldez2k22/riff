@@ -123,6 +123,8 @@ internal fun Turntable(
     shape: SongShape? = null,
     /** True while the Full Player open/close morph is in flight: pauses spin ticks and avoids frame-0 bitmap stalls. */
     animating: Boolean = false,
+    /** Draw-phase flight opacity so the turntable fades in/out without allocating an offscreen saveLayer FBO. */
+    flightAlpha: () -> Float = { RiffOpacity.opaque },
 ) {
     val motion = LocalMotionPolicy.current
     val scope = rememberCoroutineScope()
@@ -213,6 +215,7 @@ internal fun Turntable(
                         CanvasDrawScope().draw(density, layoutDirection, Canvas(bmp), Size(side, side)) {
                             drawVinylStatic(DeckGeometry.of(Size(side, side)), grooves, sections)
                         }
+                        bmp.asSkiaBitmap().setImmutable()
                     }
                 }
             }
@@ -223,8 +226,8 @@ internal fun Turntable(
             val cached = remember {
                 TurntableBitmapCache.peekLabel(labelSidePx, artwork, track.dominantColor, ring)
             }
-            val label by produceState(cached, animating) {
-                if (value == null && !animating && labelSidePx >= 8) {
+            val label by produceState(cached) {
+                if (value == null && labelSidePx >= 8) {
                     value = withContext(Dispatchers.Default) {
                         TurntableBitmapCache.label(labelSidePx, artwork, track.dominantColor, ring) {
                             val side = labelSidePx.toFloat()
@@ -236,6 +239,7 @@ internal fun Turntable(
                                         drawLabelText(localDeck, ring, workerMeasurer, labelStyle)
                                     }
                                 }
+                                bmp.asSkiaBitmap().setImmutable()
                             }
                         }
                     }
@@ -333,16 +337,19 @@ internal fun Turntable(
             val art = VinylFrameArt(deck)
             onDrawBehind {
                 width = size.width
+                val fAlpha = flightAlpha().coerceIn(0f, 1f)
+                if (fAlpha <= 0.001f) return@onDrawBehind
                 // The part under the hand: the hovered ring, or where the held arm would drop.
                 val held = hold
                 val named = hovered ?: (held as? DeckHold.Arm)?.let { arm ->
                     deck.progressForRing((arm.point - deck.centre).getDistance())?.let { share ->
                         sections.lastOrNull { it.startMs <= share * duration } } }
                 translate(left = slide.value) {
-                    val detail = live.value
+                    val rawLive = live.value
+                    val detail = rawLive * fAlpha
                     val bitmap = vinyl.value
-                    if (detail < 1f || bitmap == null) drawRecordPreview(deck, preview)
-                    if (detail > 0f) {
+                    if (rawLive < 1f || bitmap == null) drawRecordPreview(deck, preview, fAlpha)
+                    if (detail > 0.001f) {
                         if (bitmap != null) {
                             // The cap raster is square with centre at VINYL_CAP_DECK.centre (offset left of 0.5 for the arm).
                             // Align the raster's own record centre onto deck.centre so vinyl, grooves, label and spindle match.
@@ -352,28 +359,29 @@ internal fun Turntable(
                             val dstY = (deck.centre.y - VINYL_CAP_DECK.centre.y * scale).roundToInt()
                             drawImage(bitmap,
                                 dstOffset = IntOffset(dstX, dstY),
-                                dstSize = IntSize(side, side), alpha = detail, filterQuality = FilterQuality.Medium)
+                                dstSize = IntSize(side, side), alpha = detail, filterQuality = FilterQuality.Low)
                         }
                         // Hovering (or holding the arm over) a section draws its lit ring live: two strokes, no raster.
                         if (named != null) drawSectionRingHighlight(deck, named, detail)
                         if (cachedLabel != null) {
                             drawRecordSpinning(deck, angle, cachedLabel, if (dust) specks else null, detail, art)
-                        } else if (detail >= 1f) {
-                            drawRecordLabelFace(deck, artwork, track.dominantColor)
+                        } else if (rawLive >= 1f) {
+                            drawRecordLabelFace(deck, artwork, track.dominantColor, fAlpha)
                         }
                     }
-                    if (detail >= 1f && named != null) drawSectionName(deck, named, measurer, labelStyle)
+                    if (rawLive >= 1f && fAlpha >= 0.99f && named != null) drawSectionName(deck, named, measurer, labelStyle)
                 }
             }
         }) { }
         Canvas(Modifier.matchParentSize().graphicsLayer {
-            alpha = live.value
+            val armAlpha = (live.value * flightAlpha()).coerceIn(0f, 1f)
+            alpha = armAlpha
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }.drawWithCache {
             val deck = DeckGeometry.of(size)
             val art = TonearmArt(deck)
             onDrawBehind {
-                if (live.value == 0f) return@onDrawBehind
+                if (live.value * flightAlpha() <= 0.001f) return@onDrawBehind
                 val shownMs = (hold as? DeckHold.Vinyl)?.previewMs ?: position.value
                 val arm = hold
                 val needle = when {
@@ -537,18 +545,18 @@ private fun DrawScope.drawRecordLabel(deck: DeckGeometry, artwork: ImageBitmap?,
     labelText()
 }
 
-private fun DrawScope.drawRecordLabelFace(deck: DeckGeometry, artwork: ImageBitmap?, fallback: Color) {
+private fun DrawScope.drawRecordLabelFace(deck: DeckGeometry, artwork: ImageBitmap?, fallback: Color, faceAlpha: Float = RiffOpacity.opaque) {
     val centre = deck.centre
     val radius = deck.radius * RiffTurntable.label
     if (artwork == null) {
-        drawCircle(fallback, radius, centre)
+        drawCircle(fallback, radius, centre, alpha = faceAlpha)
     } else {
         val side = minOf(artwork.width, artwork.height)
         val diameter = (radius * 2f).roundToInt().coerceAtLeast(1)
         clipPath(Path().apply { addOval(Rect(centre, radius)) }) {
             drawImage(artwork, IntOffset((artwork.width - side) / 2, (artwork.height - side) / 2), IntSize(side, side),
                 IntOffset((centre.x - radius).roundToInt(), (centre.y - radius).roundToInt()),
-                IntSize(diameter, diameter), filterQuality = FilterQuality.High)
+                IntSize(diameter, diameter), alpha = faceAlpha, filterQuality = FilterQuality.High)
         }
     }
 }
@@ -569,7 +577,7 @@ private fun DrawScope.drawRecordSpinning(deck: DeckGeometry, angle: Float, label
         drawImage(labelBitmap,
             dstOffset = IntOffset((c.x - labelDiam / 2f).roundToInt(), (c.y - labelDiam / 2f).roundToInt()),
             dstSize = IntSize(labelDiam, labelDiam),
-            alpha = alpha, filterQuality = FilterQuality.Medium)
+            alpha = alpha, filterQuality = FilterQuality.Low)
     }
     drawCircle(Color.Black.copy(alpha = RiffTurntable.armShadow * alpha), art.spindle * 1.6f, art.spindleShadow)
     drawCircle(art.spindleBrush, art.spindle, c, alpha = alpha)
@@ -786,16 +794,16 @@ internal object TurntableRasterStats {
 }
 
 /** The first visible deck is the neutral, pre-rendered vinyl in the live deck's geometry. */
-private fun DrawScope.drawRecordPreview(deck: DeckGeometry, preview: ImageBitmap?) {
+private fun DrawScope.drawRecordPreview(deck: DeckGeometry, preview: ImageBitmap?, previewAlpha: Float = RiffOpacity.opaque) {
     val centre = deck.centre
     val radius = deck.radius
     if (preview == null) {
-        drawCircle(RiffTurntable.mat, radius * RiffTurntable.matEdge, centre)
-        drawCircle(RiffTurntable.vinylDeep, radius, centre)
+        drawCircle(RiffTurntable.mat, radius * RiffTurntable.matEdge, centre, alpha = previewAlpha)
+        drawCircle(RiffTurntable.vinylDeep, radius, centre, alpha = previewAlpha)
     } else {
         val side = (radius * RiffTurntable.previewSidePerRadius).roundToInt().coerceAtLeast(1)
         drawImage(preview, dstOffset = IntOffset((centre.x - side / 2f).roundToInt(), (centre.y - side / 2f).roundToInt()),
-            dstSize = IntSize(side, side), filterQuality = FilterQuality.Medium)
+            dstSize = IntSize(side, side), alpha = previewAlpha, filterQuality = FilterQuality.Low)
     }
 }
 
@@ -803,17 +811,34 @@ internal object TurntablePreview {
     val image = lazy {
         checkNotNull(TurntablePreview::class.java.getResourceAsStream("/turntable-preview.png"))
             .use { it.readBytes().decodeToImageBitmap() }
+            .also { it.asSkiaBitmap().setImmutable() }
     }
     fun loaded(): ImageBitmap? = if (image.isInitialized()) image.value else null
 }
 
-/** Warm the bundled vinyl preview and turntable resources off the UI thread. */
+/** Warm the bundled vinyl preview, default vinyl platter raster, and turntable resources off the UI thread. */
 internal fun prewarmTurntableRuntime() {
     TurntablePreview.image.value
-    grooveRings(null)
+    val defaultGrooves = grooveRings(null)
     labelGrain()
     dustSpecks()
     DeckGeometry.of(Size(360f, 360f))
+    if (TurntableBitmapCache.peekVinyl(VINYL_CAP_PX, defaultGrooves, emptyList()) == null) {
+        TurntableBitmapCache.vinyl(VINYL_CAP_PX, defaultGrooves, emptyList()) {
+            val side = VINYL_CAP_PX.toFloat()
+            ImageBitmap(VINYL_CAP_PX, VINYL_CAP_PX).also { bmp ->
+                CanvasDrawScope().draw(
+                    androidx.compose.ui.unit.Density(1f),
+                    androidx.compose.ui.unit.LayoutDirection.Ltr,
+                    Canvas(bmp),
+                    Size(side, side),
+                ) {
+                    drawVinylStatic(DeckGeometry.of(Size(side, side)), defaultGrooves, emptyList())
+                }
+                bmp.asSkiaBitmap().setImmutable()
+            }
+        }
+    }
 }
 
 /** Small 2-entry LRU cache so reopening the Full Player reuses already-rendered vinyl and label bitmaps in 0ms. */

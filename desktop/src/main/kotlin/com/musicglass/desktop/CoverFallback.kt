@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
@@ -24,7 +23,7 @@ internal fun coverFallbackBitmap(key: String): ImageBitmap? {
     decodedFallbacks[index]?.let { return it }
     val name = "/cover-fallback/cover_fallback_%02d.webp".format(index + 1)
     val bytes = CoverFallbackResources::class.java.getResourceAsStream(name)?.use { it.readBytes() } ?: return null
-    val image = runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull() ?: return null
+    val image = runCatching { org.jetbrains.skia.Image.makeFromEncoded(bytes).use { it.toImmutableImageBitmap() } }.getOrNull() ?: return null
     return decodedFallbacks.putIfAbsent(index, image) ?: image
 }
 private object CoverFallbackResources

@@ -127,13 +127,15 @@ internal class ArtworkRepository(private val directory:File,private val incoming
      * synchronous disk/JSON I/O on the UI thread.
      */
     private val avatarKeyCache = java.util.concurrent.ConcurrentHashMap<String, String>()
-    fun cachedKeyForUrl(url: String): String? {
+    /** Memory-only lookup for already-resolved avatar URLs; never touches disk on the UI thread. */
+    fun cachedKeyInMemory(url: String): String? {
         if (!url.startsWith("https://")) return null
         avatarKeyCache[url]?.let { cached -> return cached.takeIf { it.isNotEmpty() } }
-        knownKey(url)?.let { known ->
-            avatarKeyCache[url] = known
-            return known
-        }
+        return knownKey(url)?.also { avatarKeyCache[url] = it }
+    }
+    fun cachedKeyForUrl(url: String): String? {
+        if (!url.startsWith("https://")) return null
+        cachedKeyInMemory(url)?.let { return it }
         val ref = File(directory, com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$url") + ".ref")
         if (!ref.isFile || ref.length() > 128) return null
         val key = try { ref.readText().trim() } catch (_: Exception) { return null }

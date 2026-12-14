@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -362,7 +363,7 @@ private fun EpisodeFilmPicture(film: EpisodeFilm, length: Long, at: () -> Long) 
     val image = sheet ?: return
     Box(Modifier.fillMaxSize().drawBehind {
         drawImage(image, srcOffset = IntOffset(spot.x, spot.y), srcSize = IntSize(level.width, level.height),
-            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium)
+            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Low)
     })
 }
 
@@ -412,6 +413,7 @@ private fun cropFrame(sheet: ImageBitmap, spot: FrameSpot, level: FrameLevel): I
     val out = ImageBitmap(level.width, level.height)
     androidx.compose.ui.graphics.Canvas(out).drawImageRect(sheet, IntOffset(spot.x, spot.y), IntSize(level.width, level.height),
         IntOffset.Zero, IntSize(level.width, level.height), androidx.compose.ui.graphics.Paint())
+    out.asSkiaBitmap().setImmutable()
     return out
 }
 
@@ -427,7 +429,7 @@ private fun DrawScope.drawFilm(pictures: Map<Int, ImageBitmap>, part: Float, fra
         val place = IntOffset((x + gap).roundToInt(), top.roundToInt())
         val room = IntSize((frame - 2 * gap).roundToInt(), high.roundToInt())
         val picture = pictures[k]
-        if (picture != null) drawImage(picture, dstOffset = place, dstSize = room, alpha = if (still) RiffEpisodePlayer.stillLight else 1f, filterQuality = FilterQuality.Medium)
+        if (picture != null) drawImage(picture, dstOffset = place, dstSize = room, alpha = if (still) RiffEpisodePlayer.stillLight else 1f, filterQuality = FilterQuality.Low)
         else drawRect(RiffPageColour.slot, Offset(place.x.toFloat(), place.y.toFloat()), Size(room.width.toFloat(), room.height.toFloat()))
     }
     // The holes run with the film.

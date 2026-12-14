@@ -84,6 +84,25 @@ fun main(rawArgs: Array<String>) {
     // Owner, 11 December 2026 (start-up time): loading the decoder's native library took the main thread 0.3-1 s before
     // the window opened; nothing reads the decoder until a cover or a video is shown, so it binds on its own thread.
     Thread({ runCatching { installWindowsVideoDecoder() } }, "RiffVideoDecoderInstall").apply { isDaemon = true; start() }
+    // Profile (13 December 2026): pre-warm Skia's DirectWrite system font collection (1.1 s on first Paragraph.layout)
+    // and parse the LivingBackdrop SkSL shader off the UI thread while Compose initializes.
+    Thread({
+        runCatching { LivingMeshShaderFactory.effect() }
+        runCatching { PlayerCoverEdgeFadeShaderFactory.effect() }
+        runCatching { prewarmTurntableRuntime() }
+        runCatching {
+            val mgr = org.jetbrains.skia.FontMgr.default
+            org.jetbrains.skia.paragraph.FontCollection().use { fc ->
+                fc.setDefaultFontManager(mgr)
+                org.jetbrains.skia.paragraph.ParagraphStyle().use { ps ->
+                    org.jetbrains.skia.paragraph.ParagraphBuilder(ps, fc).use { pb ->
+                        pb.addText("Riff \u2022 \u2728 0123")
+                        pb.build().use { it.layout(400f) }
+                    }
+                }
+            }
+        }
+    }, "RiffFontAndShaderWarmup").apply { isDaemon = true; start() }
     val instance=try {
         SingleInstance.acquire(DesktopPaths.root,launchValues)
     } catch(error:Throwable) {
@@ -312,6 +331,8 @@ fun main(rawArgs: Array<String>) {
                         maximized = windowState.placement == WindowPlacement.Maximized,
                     )
                 }
+                val windowIconHandles = remember { WindowsWindowIconHandles() }
+                DisposableEffect(window) { onDispose { windowIconHandles.close() } }
                 LaunchedEffect(iconDesign, iconPreset) {
                     val images = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         AppIcon.windowImages(iconDesign, iconPreset)
@@ -321,21 +342,46 @@ fun main(rawArgs: Array<String>) {
                     snapshotFlow { startupOverlayFinished }.first { it }
                     withFrameNanos { }
                     window.iconImages = images
+                    if (isWindowsOs) {
+                        val loadedHandles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                val icoFile = WindowsShortcutIconSync.syncIcon(iconDesign, iconPreset)
+                                windowIconHandles.loadFromDisk(icoFile)
+                            }.getOrNull()
+                        }
+                        if (loadedHandles != null) {
+                            windowIconHandles.applyLoaded(window, loadedHandles)
+                        }
+                    }
                 }
                 // BOOT-04: the tray (a JAXP parse, a 32 px raster and TrayIcon) and the global shortcuts are set up
                 // once the first frame is on screen, never in the composition that prepares it.
                 // ST1: on a cold launch they wait until the startup animation has finished, not to stall its frames.
                 LaunchedEffect(Unit) { withFrameNanos { }; StartupTrace.mark("window-frame"); UiThreadPriority.raiseRenderThreads(); snapshotFlow { startupOverlayFinished }.first { it }; withFrameNanos { }; osCoordinator.startDeferredOsHooks() }
                 // Start-up timeline: trigger Home's feed load as soon as the host initializes (while the startup wave
-                // plays), so the cached/network feed is ready before HomeStage even composes, instead of waiting ~350 ms
-                // in hold after the wave finishes.
+                // plays), then immediately kick off non-blocking IO prefetches for Podcasts, Radio, Library & Explore
+                // so secondary sidebar tabs prebuild with real content before the first click.
                 LaunchedEffect(host) {
                     val ready = host.state.first { it.initialized }
                     if (ready.currentRoute == WorkspaceRoute.Home && ready.homeFeed == com.musicglass.data.PageState.Empty) {
                         host.dispatch(DesktopCommand.LoadHome())
                     }
-                    host.state.first { it.homeFeed !is com.musicglass.data.PageState.Loading && it.homeFeed != com.musicglass.data.PageState.Empty }
+                    val settled = host.state.first { it.homeFeed !is com.musicglass.data.PageState.Loading && it.homeFeed != com.musicglass.data.PageState.Empty }
                     StartupTrace.mark("home-feed")
+                    if (settled.running) {
+                        if (settled.podcastFeed == com.musicglass.data.PageState.Empty) {
+                            host.dispatch(DesktopCommand.LoadPublicFeed(true, settled.podcastGenre))
+                        }
+                        if (settled.radioFeed == com.musicglass.data.PageState.Empty) {
+                            host.dispatch(DesktopCommand.LoadPublicFeed(false, settled.radioCategory))
+                        }
+                        if ((settled.accountState is AccountState.SignedIn || settled.accountState is AccountState.Expired) && settled.accountLibrary.pages.isEmpty()) {
+                            host.dispatch(DesktopCommand.LoadAccountLibrary)
+                        }
+                        if (settled.exploreMoods.isEmpty() && settled.exploreNewReleases.isEmpty()) {
+                            host.dispatch(DesktopCommand.LoadExplore)
+                        }
+                    }
                 }
                 LaunchedEffect(restoreGeneration) {
                     if(restoreGeneration>0) {withFrameNanos { };window.toFront();window.requestFocus()}
@@ -556,22 +602,11 @@ fun main(rawArgs: Array<String>) {
                 // Owner, 10 December 2026: play counts on every song row, from one lookup for the whole window.
     val playCounts = remember { PlayCounts(dataSaver = { host.snapshot.dataSaver }) }
     DisposableEffect(playCounts) { onDispose { playCounts.close() } }
-    // Owner, 10 December 2026: first visits froze the window; draw the main sections once off-screen first.
-                LaunchedEffect(Unit) {
-                    snapshotFlow { startupOverlayFinished }.first { it }
-                    kotlinx.coroutines.delay(SCREEN_WARMUP_DELAY_MS)
-                    val scale = window.graphicsConfiguration?.defaultTransform?.scaleX?.toFloat() ?: 1f
-                    startScreenWarmup(host, playbackPosition, constraints, (window.contentPane.width * scale).toInt().coerceAtLeast(1),
-                        (window.contentPane.height * scale).toInt().coerceAtLeast(1), androidx.compose.ui.unit.Density(scale))
-                }
+    // Profile (13 December 2026): off-screen software ImageComposeScene warmup burned 27 s holding JarFile and
+    // Compose's global Snapshot lock while compiling zero Direct3D12 shaders. Feeds are now prefetched directly in
+    // Main's startup hook above, RiffPlayerGhost warms real Direct3D12 shaders behind the opaque shell wall, and
+    // AppCDS (riff-app.jsa) handles fast classloading in the MSI without UI-thread lock contention.
                 val lyricsRefreshRate=remember(windowState.position){window.graphicsConfiguration?.device?.displayMode?.refreshRate?.toFloat()?.takeIf{it>0}?:60f}
-                val liveAccent = resolvedDesktopAccent(
-                    accent = hostSnapshot.accent,
-                    accentTint = hostSnapshot.accentTint,
-                    accentMode = hostSnapshot.accentMode,
-                    customAccentColor = hostSnapshot.customAccentColor,
-                    artworkColor = hostSnapshot.currentTrack.takeIf { it.id.isNotBlank() }?.dominantColor,
-                )
                 val windowActive = windowVisible && !windowState.isMinimized
                 // Cap Skia's D3D12 GPU resource cache while active (128 MB) and purge unlocked GPU textures when
                 // minimized/hidden to tray (16 MB), restoring immediately on return.
@@ -584,16 +619,15 @@ fun main(rawArgs: Array<String>) {
                         applySkiaGpuCacheLimit(window, MINIMIZED_SKIA_GPU_CACHE_BYTES, flush = true)
                     }
                 }
-                var wasPlayerOpen by remember { mutableStateOf(false) }
-                LaunchedEffect(shellLaidOut, hostSnapshot.playerOpen) {
-                    if (!shellLaidOut) return@LaunchedEffect
-                    val open = hostSnapshot.playerOpen
-                    if (wasPlayerOpen && !open && windowActive) {
-                        kotlinx.coroutines.delay(RiffMotionTokens.playerCloseGpuTrimDelayMs)
-                        trimSkiaGpuCache(window)
-                    }
-                    wasPlayerOpen = open
-                }
+                CompositionLocalProvider(LocalArtworkRepository provides host.artworkRepository) {
+                val resolvedTrackArtworkColor by rememberArtworkColour(hostSnapshot.currentTrack)
+                val liveAccent = resolvedDesktopAccent(
+                    accent = hostSnapshot.accent,
+                    accentTint = hostSnapshot.accentTint,
+                    accentMode = hostSnapshot.accentMode,
+                    customAccentColor = hostSnapshot.customAccentColor,
+                    artworkColor = hostSnapshot.currentTrack.takeIf { it.id.isNotBlank() }?.let { resolvedTrackArtworkColor },
+                )
                 CompositionLocalProvider(
                     LocalLyricsVisible provides windowActive,
                     LocalWindowVisible provides windowActive,
@@ -602,7 +636,6 @@ fun main(rawArgs: Array<String>) {
                     LocalDesktopHost provides host,
                     LocalDesktopWindow provides window,
                     LocalWindowFullScreen provides setWindowFullScreen,
-                    LocalArtworkRepository provides host.artworkRepository,
                     LocalPlayCounts provides playCounts,
                     LocalDesktopCatalog provides (catalogStill ?: desktopCatalog),
                     LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,frosted=hostSnapshot.frostedGlass,frost=hostSnapshot.frostIntensity),
@@ -619,7 +652,7 @@ fun main(rawArgs: Array<String>) {
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
                     val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
-                    CompositionLocalProvider(LocalSurfaceTint provides rememberSurfaceTint(hostSnapshot.currentTrack.dominantColor)) {
+                    CompositionLocalProvider(LocalSurfaceTint provides rememberSurfaceTint(resolvedTrackArtworkColor)) {
                     Box(Modifier.fillMaxSize().background(RiffStartup.backdrop)) {
                     // Owner, 11 December 2026 (start-up wave and time): on a cold launch the startup overlay is first the
                     // window's only content, so the window shows sooner and the wave plays on an idle UI thread; the shell
@@ -636,7 +669,10 @@ fun main(rawArgs: Array<String>) {
                         rememberLivingGlow(shellState.currentTrack,shellState.homeMood?.title,
                             rememberPausedFor(shellState.playWhenReady),shellState.glassQuality),
                         ShellBackground.of(shellState.shellBackground),
-                        under = { RiffPlayerGhost(shellState, playbackPosition, host::dispatch, Modifier.padding(overhang)) }) {
+                        under = {
+                            RiffPlayerGhost(shellState, playbackPosition, host::dispatch, Modifier.padding(overhang))
+                            RiffPageShaderPrimer(shellState, Modifier.padding(overhang))
+                        }) {
                     Box(Modifier.fillMaxSize().padding(overhang).onGloballyPositioned { if (!shellLaidOut) StartupTrace.mark("shell-composed"); shellLaidOut = true }) {
                         val fullPlayerBackdrop = rememberRiffBackdrop()
                         // Tie titlebar/backdrop mode directly to playerOpen so Main never recomposes or swaps
@@ -761,6 +797,7 @@ fun main(rawArgs: Array<String>) {
                     }
                     }
                     }
+                }
                 }
             }
         }
