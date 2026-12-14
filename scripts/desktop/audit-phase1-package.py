@@ -50,8 +50,9 @@ protocol=re.search(r'BUILD_ID = "(riff-audio/[0-9.]+)"',(root/'desktop/src/main/
 report={'workerProtocol':protocol,'native':{}}
 for path in (app/'native').glob('*.dll'):
  report['native'][path.name]={'bytes':path.stat().st_size,'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'imports':imports(path)}
-# Task 11.3 + T10.3 (BOOT-09): every native library the image ships, Riff's own three plus pre-extracted jnidispatch.dll.
-required={'riff_audio.dll','riff_windows.dll','riff_webview.dll','WebView2Loader.dll','jnidispatch.dll',
+# Task 11.3 + T10.3 (BOOT-09) + 11 Dec start-up audit: every native library the image ships, Riff's own plus
+# pre-extracted jnidispatch.dll and sqlitejdbc.dll.
+required={'riff_audio.dll','riff_windows.dll','riff_webview.dll','WebView2Loader.dll','jnidispatch.dll','sqlitejdbc.dll',
           'avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll'}
 assert set(report['native'])==required,f"native set changed: {sorted(set(report['native'])^required)}"
 # Runtime needs on a machine with no developer tools: each import is a DLL shipped beside it or one every Windows 10

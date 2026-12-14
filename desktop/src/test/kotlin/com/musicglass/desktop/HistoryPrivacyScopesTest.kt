@@ -36,6 +36,10 @@ class HistoryPrivacyScopesTest {
     }){data->
         assertEquals(data.store.privacy(Scopes.LOCAL),data.store.privacy(account))
         assertEquals(30,data.store.privacy(account).retentionDays)
+        // Lag audit (11 December 2026, 7eaac4c3): the start's retention pass runs on the library's own thread, so
+        // wait for it rather than expect the prune to be done when the controller returns.
+        val deadline=System.currentTimeMillis()+10_000
+        while(spans(data.history,account)!=1L&&System.currentTimeMillis()<deadline)Thread.sleep(20)
         assertEquals(1,spans(data.history,account))
         assertTrue(account in data.history.scopes())
     }
