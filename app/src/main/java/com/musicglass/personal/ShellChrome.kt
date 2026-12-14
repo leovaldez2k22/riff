@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import android.graphics.RenderEffect
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -11,11 +12,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +38,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -63,8 +67,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp as lerpFloat
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.layout
@@ -83,39 +92,70 @@ internal fun ChromeBar(model: ShellModel, compact: Boolean, playback: PlaybackGa
     onMiniElementBounds: (String, Rect) -> Unit,
     onNotice: (String) -> Unit,
     /** Feature 30: false on a wide window, where the rail has the tabs; [showMini] false where the pane has the player. */
-    tabs: Boolean = true, showMini: Boolean = model.miniVisible, output: PlaybackGateway = playback) {
-    val accessibility = LocalAccessibilitySettings.current
+    tabs: Boolean = true, showMini: Boolean = model.miniVisible, output: PlaybackGateway = playback,
+    collapsed: Boolean = false, onExpandNav: () -> Unit = {}) {
+    val motion = LocalMotionPolicy.current
     val navHeight = if (compact) 64.dp else 58.dp
+    val collapseTarget = if (collapsed && tabs && showMini) 1f else 0f
+    val collapseProgress by animateFloatAsState(collapseTarget, GlassMotion.chromeCollapse(motion), label = "chrome collapse")
+    val miniBar: @Composable (Modifier, () -> Float) -> Unit = { surfaceMod, collapseProvider ->
+        Surface(shape = RoundedCornerShape(RiffChromeCollapse.miniCorner), color = Color.Transparent,
+            modifier = surfaceMod.testTag("mini_player")
+                .riffGlass(GlassRole.Bar, kyant = true)
+                .onGloballyPositioned { if (miniMorph() < .001f) onMiniBounds(it.boundsInRoot()) }
+                .graphicsLayer { alpha = miniPlayerAlpha(miniMorph()) }
+                .pointerInput(model) {
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { change, amount ->
+                            onMiniDrag(amount, change.uptimeMillis)
+                            change.consume()
+                        }, onDragEnd = onMiniRelease,
+                        onDragCancel = onMiniRelease)
+                }) {
+            MiniPlayerContents(output, onOpen = { PerfTrace.action("player_open"); model.sheet = "mini" },
+                collapseProgress = collapseProvider,
+                onElementBounds = { name, bounds -> if (miniMorph() < .001f) onMiniElementBounds(name, bounds) })
+        }
+    }
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)
         .padding(bottom = (bottomInset + 10f).dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LinkedLaptopBanner(playback) { model.sheet = "mini" }
-        if (showMini) {
-            Surface(shape = RoundedCornerShape(32.dp), color = Color.Transparent,
-                modifier = Modifier.fillMaxWidth().height(62.dp).testTag("mini_player")
-                    .riffGlass(GlassRole.Bar, kyant = true)
-                    .onGloballyPositioned { if(miniMorph()<.001f) onMiniBounds(it.boundsInRoot()) }
-                    .graphicsLayer { alpha = miniPlayerAlpha(miniMorph()) }
-                    .pointerInput(model) {
-                        detectVerticalDragGestures(
-                            onVerticalDrag = { change, amount ->
-                                onMiniDrag(amount, change.uptimeMillis)
-                                change.consume()
-                            }, onDragEnd = onMiniRelease,
-                            onDragCancel = onMiniRelease)
-                    }) {
-                MiniPlayerContents(output, onOpen = { PerfTrace.action("player_open"); model.sheet = "mini" },
-                    onElementBounds = {name,bounds->if(miniMorph()<.001f) onMiniElementBounds(name,bounds)})
+        if (showMini && tabs) {
+            Layout(modifier = Modifier.fillMaxWidth(), content = {
+                Box(Modifier.graphicsLayer {
+                    alpha = 1f - motionRamp(miniMorph(), 0f, .5f)
+                }) { LiquidTabBar(model, compact, navHeight, collapseProgress = { collapseProgress }, onExpandNav = onExpandNav) }
+                miniBar(Modifier.fillMaxSize()) { collapseProgress }
+            }) { measurables, constraints ->
+                val geo = chromeCollapseLayout(
+                    rowWidth = constraints.maxWidth.toFloat(),
+                    miniExpandedHeight = RiffChromeCollapse.miniExpandedHeight.toPx(),
+                    navHeight = navHeight.toPx(),
+                    gap = RiffLiquidTabs.barGap.toPx(),
+                    progress = collapseProgress,
+                )
+                val tabPlaceable = measurables[0].measure(
+                    Constraints.fixed(constraints.maxWidth, geo.leftNavHeight.roundToInt().coerceAtLeast(1)))
+                val miniPlaceable = measurables[1].measure(
+                    Constraints.fixed(geo.miniWidth.roundToInt().coerceAtLeast(1), geo.miniHeight.roundToInt().coerceAtLeast(1)))
+                layout(constraints.maxWidth, geo.totalHeight.roundToInt().coerceAtLeast(1)) {
+                    tabPlaceable.placeRelative(0, geo.navY.roundToInt())
+                    miniPlaceable.placeRelative(geo.miniX.roundToInt(), geo.miniY.roundToInt())
+                }
             }
+        } else {
+            if (showMini) miniBar(Modifier.fillMaxWidth().height(RiffChromeCollapse.miniExpandedHeight)) { 0f }
+            if (tabs) Box(Modifier.graphicsLayer {
+                alpha = 1f - motionRamp(miniMorph(), 0f, .5f)
+            }) { LiquidTabBar(model, compact, navHeight) }
         }
-        if (tabs) Box(Modifier.graphicsLayer {
-            alpha = 1f - motionRamp(miniMorph(), 0f, .5f)
-        }) { LiquidTabBar(model, compact, navHeight) }
     }
 }
 
 @Composable
-internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.compose.ui.unit.Dp) {
+internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.compose.ui.unit.Dp,
+    collapseProgress: () -> Float = { 0f }, onExpandNav: () -> Unit = {}) {
     val names = listOf("Home", "Podcasts", "Radio", "Library", "Search")
     val accessibility = LocalAccessibilitySettings.current
     val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -126,8 +166,12 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
     // Owner, 13 Nov: Kyant's own pill and bar wherever the shell's scene carries a Kyant layer; Riff's pill otherwise.
     val scene = LocalRiffBackdrop.current; val sceneLayer = scene?.kyant
     if (!still && scene != null && sceneLayer != null && LocalGlassStyle.current.quality != GlassQuality.Solid) {
-        KyantLiquidTabBar(model, height, scene, sceneLayer); return
+        KyantLiquidTabBar(model, height, scene, sceneLayer, collapseProgress, onExpandNav); return
     }
+    var lastMainTab by remember { mutableStateOf("Home") }
+    if (model.tab != "Search") lastMainTab = model.tab
+    val latestCollapse by rememberUpdatedState(collapseProgress)
+    val latestExpand by rememberUpdatedState(onExpandNav)
     // Feature 1: the pill and its lens, moved by TabLensMotion (NavigationLens.kt) a frame at a time while anything moves;
     // the draws read [tick], so a moving pill redraws without recomposing the bar.
     val lens = remember { TabLensMotion() }
@@ -148,13 +192,41 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         }
     }
     val active = names.indexOf(model.tab).coerceAtLeast(0)
+    val p = collapseProgress().coerceIn(0f, 1f)
+    val expandedAlpha = chromeCollapseExpandedTabsAlpha(p)
+    val collapsedAlpha = chromeCollapseIconAlpha(p)
     BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(compact, rightToLeft, density, height) {
         awaitEachGesture {
             val width = size.width.toFloat()
             val searchWidth = height.value * density
-            val gap = 8f * density
+            val gap = RiffLiquidTabs.barGap.value * density
             fun logical(x: Float) = if (rightToLeft) width - x else x
             val down = awaitFirstDown(requireUnconsumed = false)
+            if (latestCollapse() > .5f) {
+                val lx = logical(down.position.x)
+                val onLeft = lx <= searchWidth
+                val onSearch = lx >= width - searchWidth
+                if (!onLeft && !onSearch) return@awaitEachGesture
+                var moved = false
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (abs(change.position.x - down.position.x) > viewConfiguration.touchSlop ||
+                        abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) moved = true
+                    if (!change.pressed) break
+                } while (true)
+                if (!moved) {
+                    if (onLeft) {
+                        uiHaptic(HapticCue.Selection)
+                        latestExpand()
+                    } else {
+                        val reset = model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
+                        uiHaptic(if (reset) HapticCue.Confirm else HapticCue.Selection)
+                        latestExpand()
+                    }
+                }
+                return@awaitEachGesture
+            }
             lens.down(logical(down.position.x), down.uptimeMillis); animate()
             var releasedX = down.position.x
             var lastHover = -1
@@ -181,12 +253,13 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
             uiHaptic(if (reset) HapticCue.Confirm else HapticCue.Selection)
         }
     }) {
-        val mainWidth = maxWidth - height - 8.dp
+        val mainWidth = maxWidth - height - RiffLiquidTabs.barGap
+        val leftNavWidth = lerp(mainWidth, height, p)
         val slot = mainWidth / 4
         val barWidth = maxWidth.value * density
         val barHeight = height.value * density
         // In composition, as in GlassSegmented: the pill's layer must not draw before the lens is placed.
-        lens.layout(slot.value * density, barHeight, (mainWidth.value + height.value / 2f) * density + 8f * density,
+        lens.layout(slot.value * density, barHeight, (mainWidth.value + height.value / 2f) * density + RiffLiquidTabs.barGap.value * density,
             barHeight, active, still)
         SideEffect { if (lens.moving) animate() }
         fun frame(): TabLensFrame {
@@ -196,14 +269,35 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         }
         // Feature 1: the tabs as drawn, for the lens over them.
         val tabsBackdrop = rememberRiffBackdrop()
-        Row(Modifier.fillMaxSize().riffBackdropSource(tabsBackdrop), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxSize().riffBackdropSource(tabsBackdrop), horizontalArrangement = Arrangement.SpaceBetween) {
             Surface(shape = RoundedCornerShape(height / 2), color = Color.Transparent,
-                modifier = Modifier.width(mainWidth).height(height).testTag("navigation").riffGlass(GlassRole.Bar, kyant = true)) {
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    names.take(4).forEach { name ->
-                        // The selected tab stays lit under a moving lens: the choice is made when the finger lets go.
-                        NavItem(name, names[active] == name, !largeText, Modifier.weight(1f)) {
-                            uiHaptic(HapticCue.Selection); model.selectFromTap(name, android.os.SystemClock.uptimeMillis())
+                modifier = Modifier.width(leftNavWidth).height(height).testTag("navigation").riffGlass(GlassRole.Bar, kyant = true)) {
+                Box(Modifier.fillMaxSize()) {
+                    if (expandedAlpha > .01f) {
+                        Row(Modifier.align(Alignment.CenterStart).requiredWidth(mainWidth).fillMaxHeight()
+                            .graphicsLayer { alpha = expandedAlpha }, verticalAlignment = Alignment.CenterVertically) {
+                            names.take(4).forEach { name ->
+                                // The selected tab stays lit under a moving lens: the choice is made when the finger lets go.
+                                NavItem(name, names[active] == name, !largeText, Modifier.weight(1f)) {
+                                    uiHaptic(HapticCue.Selection); model.selectFromTap(name, android.os.SystemClock.uptimeMillis())
+                                }
+                            }
+                        }
+                    }
+                    if (collapsedAlpha > .01f) {
+                        val shownTab = collapsedNavTabName(model.tab, lastMainTab)
+                        Box(Modifier.fillMaxSize().testTag("nav_collapsed_expand")
+                            .semantics {
+                                contentDescription = string(R.string.expand_navigation_bar)
+                                role = Role.Button
+                                onClick { onExpandNav(); true }
+                            }.graphicsLayer {
+                                alpha = collapsedAlpha
+                                val s = lerpFloat(.82f, 1f, collapsedAlpha); scaleX = s; scaleY = s
+                            }, contentAlignment = Alignment.Center) {
+                            Icon(NavIcons.forTab(shownTab), contentDescription = null,
+                                tint = if (active < 4) Pink else White,
+                                modifier = Modifier.size(RiffChromeCollapse.activeIconSize))
                         }
                     }
                 }
@@ -211,12 +305,18 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
             Surface(shape = CircleShape, color = Color.Transparent,
                 modifier = Modifier.size(height).testTag("nav_search").riffGlass(GlassRole.Button, kyant = true)) {
                 NavItem("Search", active == 4, false, Modifier.fillMaxSize()) {
-                    uiHaptic(HapticCue.Selection); model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
+                    uiHaptic(HapticCue.Selection)
+                    model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
+                    onExpandNav()
                 }
             }
         }
-        RestingPill(::frame, density, accessibility.solidControls)
-        if (lensShown && !still) TabLens(::frame, tabsBackdrop, LocalRiffBackdrop.current, barWidth, barHeight, density)
+        if (expandedAlpha > .01f) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha }) {
+                RestingPill(::frame, density, accessibility.solidControls)
+            }
+        }
+        if (lensShown && !still && expandedAlpha > .5f) TabLens(::frame, tabsBackdrop, LocalRiffBackdrop.current, barWidth, barHeight, density)
     }
 }
 

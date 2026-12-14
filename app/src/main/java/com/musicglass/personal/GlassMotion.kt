@@ -116,6 +116,12 @@ internal object GlassMotion {
 
     /** Sub-pixel settle threshold for [artworkPause] so the 5 % zoom never snaps across Compose's default 0.01f cutoff. */
     const val ARTWORK_PAUSE_THRESHOLD = .0005f
+    /** Scroll-driven morph between stacked mini-player + tab bar and single compact docked row. */
+    fun chromeCollapse(policy: MotionPolicy): FiniteAnimationSpec<Float> =
+        if (policy.reduced) snap() else spring(
+            dampingRatio = .92f,
+            stiffness = 320f / (policy.scale * policy.scale).coerceAtLeast(.01f),
+            visibilityThreshold = .001f)
     /** Settings tiles come in one after another, this far apart. */
     /** Something thrown along a row by a finger: it goes on and settles on a place. */
     fun <T> thrown(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else spring(dampingRatio = .87f, stiffness = 190f)

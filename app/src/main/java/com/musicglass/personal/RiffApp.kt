@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -345,6 +346,18 @@ internal fun RiffApp() {
     val frostedBackdrop=remember(backdropLayer) {FrostedBackdrop(backdropLayer)}
     val appView=androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.SideEffect {frostedBackdrop.view=appView}
+    val chromeCollapse = remember { ChromeCollapseController() }
+    val densityObj = LocalDensity.current
+    val canCollapseChrome = accessibility.collapseBottomBar && !railed && playerLoaded && !paned
+    androidx.compose.runtime.SideEffect {
+        chromeCollapse.setThresholds(
+            with(densityObj) { RiffChromeCollapse.collapseThreshold.toPx() },
+            with(densityObj) { RiffChromeCollapse.expandThreshold.toPx() },
+        )
+        chromeCollapse.enabled = canCollapseChrome
+    }
+    LaunchedEffect(model.screen.key, model.homeMood, canCollapseChrome) { chromeCollapse.reset() }
+    LaunchedEffect(playerSettled) { if (playerSettled) chromeCollapse.reset() }
     // Feature 22: the gesture previews the close of the player, or the way back from a pushed page.
     val backGesture = RiffBackHandler(enabled = !keyboardOpen && (model.sheet.isNotEmpty() || model.route.isNotEmpty() || model.tab != "Home" || model.homeMood.isNotEmpty()),
         reduced = motion.reduced) { model.back() }
@@ -381,7 +394,7 @@ internal fun RiffApp() {
             Box(Modifier.fillMaxSize().then(if (frostedBackdrop.surfaceViews == 0) Modifier.riffBackdropSource(overlayBackdrop) else Modifier)) {
             Box(Modifier.fillMaxSize().drawWithContent { if (!shellOccluded) drawContent() }) {
             GlassScene(glassBackdrop) {
-                Box(Modifier.fillMaxSize().then(pagePreview)) {
+                Box(Modifier.fillMaxSize().nestedScroll(chromeCollapse.connection).then(pagePreview)) {
                 ShellScene(model, compact, sceneHasChrome, playback, collections, provider,
                     ambient,
                     onNotice = { scope.launch { snackbar.showSnackbar(it) } },
@@ -412,7 +425,9 @@ internal fun RiffApp() {
                     onMiniElementBounds = { name, bounds -> miniElementBounds[name] = bounds },
                     onMiniDrag = { delta, time -> player.dragMini(delta, time, area.height) },
                     onMiniRelease = { player.releaseMini(model.sheet.isNotEmpty(), motion, area.height) { model.sheet = "mini" } },
-                    onNotice = { scope.launch { snackbar.showSnackbar(it) } })
+                    onNotice = { scope.launch { snackbar.showSnackbar(it) } },
+                    collapsed = chromeCollapse.collapsed && canCollapseChrome,
+                    onExpandNav = chromeCollapse::expand)
             }
             if (railed && showChrome) GlassRail(model, Modifier.align(Alignment.CenterStart)
                 .padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start).asPaddingValues()).padding(start = RiffShell.railEdge))

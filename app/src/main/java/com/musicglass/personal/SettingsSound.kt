@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.ShuffleOn
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Text
@@ -189,12 +190,6 @@ import kotlin.math.sin
             SettingIcon(Icons.Rounded.ShuffleOn, crossfade.enabled, tint = Lavender)
             Column(Modifier.weight(1f)) {
                 BentoTitle(string(R.string.blend_between_songs))
-                BentoHelp(when {
-                    !crossfade.enabled -> string(R.string.summary_no_crossfade)
-                    crossfade.mode == BlendMode.Crossfade -> string(R.string.blend_length_every_song, length.roundToInt())
-                    crossfade.mode == BlendMode.Smart -> string(R.string.blend_length_from_song)
-                    else -> string(R.string.blend_length_on_the_beat)
-                })
             }
             GlassSwitch(crossfade.enabled)
         }
@@ -293,17 +288,20 @@ import kotlin.math.sin
             {
                 BentoTile(Modifier.fillMaxWidth()) {
                     SettingsToggleRow(string(R.string.living_backdrop), preferences.livingBackdrop, preferences::updateLivingBackdrop,
-                        Icons.Rounded.AutoAwesome, "settings_living_backdrop", string(R.string.living_backdrop_help))
+                        Icons.Rounded.AutoAwesome, "settings_living_backdrop")
                     SettingsDivider()
                     SettingsToggleRow(string(R.string.animated_covers), preferences.animatedCovers, preferences::updateAnimatedCovers,
-                        Icons.Rounded.MotionPhotosAuto, "settings_animated_covers", string(R.string.animated_covers_help))
+                        Icons.Rounded.MotionPhotosAuto, "settings_animated_covers")
                     AnimatedVisibility(preferences.animatedCovers, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                         Column {
                             SettingsDivider()
                             SettingsToggleRow(string(R.string.animated_covers_wifi_only), preferences.animatedCoversWifiOnly, preferences::updateAnimatedCoversWifiOnly,
-                                Icons.Rounded.Wifi, "settings_animated_covers_wifi", string(R.string.animated_covers_wifi_only_help))
+                                Icons.Rounded.Wifi, "settings_animated_covers_wifi")
                         }
                     }
+                    SettingsDivider()
+                    SettingsToggleRow(string(R.string.collapse_bottom_bar), preferences.collapseBottomBar, preferences::updateCollapseBottomBar,
+                        Icons.Rounded.UnfoldLess, "settings_collapse_bottom_bar")
                 }
             },
             {
@@ -369,9 +367,6 @@ import kotlin.math.sin
             }
             Box(Modifier.align(Alignment.Center).fillMaxWidth(.62f).height(RiffSettings.glassPill)
                 .riffGlass(GlassRole.Bar, RiffRadius.pill, backdrop = stripes, kyant = true))
-            Text(string(R.string.settings_preview), color = White, fontSize = RiffType.detail, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(RiffSpace.item).background(Color.Black.copy(alpha = .25f), RoundedCornerShape(RiffRadius.pill))
-                    .padding(horizontal = RiffSpace.item, vertical = RiffSpace.tight / 2))
         }
     }
 }
@@ -406,7 +401,6 @@ private const val PREVIEW_REST_MS = 1_500L
     }
     val other = if (blur) White.copy(alpha = .22f) else White.copy(alpha = .4f)
     BentoTile(Modifier.fillMaxWidth(), tint = Mint, lit = true) {
-        BentoHelp(string(R.string.settings_preview), Mint)
         Column(Modifier.fillMaxWidth().padding(vertical = RiffSpace.item), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
             Text(string(R.string.lyrics_preview_before), color = other, fontSize = RiffSettings.lyricOther, fontWeight = FontWeight.SemiBold)
             SweptLyricLine(line, parts, RiffSettings.lyricLine) { clock() % (PREVIEW_SING_MS + PREVIEW_REST_MS) }
