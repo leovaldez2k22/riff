@@ -18,6 +18,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -179,7 +184,7 @@ internal fun SeekControl(playback: PlaybackGateway, mediaId: String, durationMs:
     val lyricAtThumb by remember(lyrics) { derivedStateOf { if (dragging) lyrics?.let { seekLyricLine(it, preview.toLong()) } else null } }
     Column {
         Edition.Visualizer(playback)
-        Edition.ReplayPeakSeek(playback, mediaId, durationMs) {
+        ReplayPeakBar(playback, mediaId, durationMs) {
             SeekSlider(playback, live, dragging, preview, duration, enabled = durationMs > 0 && !live,
                 description = if(live) LIVE_SEEK_EXPLANATION else string(R.string.position_x_of_x, elapsed, total),
                 onDrag = { dragging = true; preview = it }, onRelease = { if(dragging) playback.seekTo(preview.toLong()); dragging = false },
@@ -279,13 +284,16 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val fontScale = LocalDensity.current.fontScale
     val controlHeight = (viewportHeight.dp - navigationInset -
         heroHeight - 10.dp).coerceAtLeast((330f * fontScale.coerceIn(1f, 2f)).dp)
-    val allowScroll = viewportHeight < 730f || fontScale >= 1.3f
+    // Turned sideways the player is laid out like the desktop's: the cover on the left, the controls on the right,
+    // with no page to scroll (owner, 10 December 2026).
+    val wide = LocalWindowInfo.current.containerSize.let { it.width > it.height }
+    val allowScroll = !wide && (viewportHeight < 730f || fontScale >= 1.3f)
     val scrollState = rememberScrollState()
     // Q18-079: the open queue locks the player's scrolling, so it opens at the top, wherever Open queue was pressed.
     LaunchedEffect(queueOpen) { if (queueOpen) scrollState.scrollTo(0) }
     // Feature 33: how light the cover is under the status bar sets the status icons' colour and the close and
     // heading ink. The video, live radio and the open queue are on dark, so they ask for nothing.
-    val pictureLuminance = rememberTopLuminance(state.artworkUrl.takeUnless { state.video || state.live || queueOpen },
+    val pictureLuminance = rememberTopLuminance(state.artworkUrl.takeUnless { state.video || state.live || queueOpen || wide },
         LocalWindowInfo.current.containerSize.width.toFloat(), heroHeight.value * density, (statusInset + RiffSpace.touch).value * density)
     val lightPicture = rememberLightPicture(pictureLuminance) == true
     ReportStatusBar("player", if (interactive) lightPicture else null, STATUS_PRIORITY_PLAYER)
@@ -315,21 +323,18 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val preferences = LocalAccessibilitySettings.current
     // Feature 2: the player's glass bends its own backdrop, the blurred cover.
     val playerGlass = rememberRiffBackdrop()
+    val playerGlassActive = playerGlass.takeUnless { state.video || state.live }
     // Feature 34.2: the cover's own colours, blurred, under the whole panel; the video and live radio stay on black.
     val interactiveNow by rememberUpdatedState(interactive)
     val panelPlaying by remember(playback) { derivedStateOf { interactiveNow && playback.state.playing } }
     var videoCoverAlpha by remember(state.mediaId) { mutableFloatStateOf(0f) }
+    var animatedBackdrop by remember { mutableStateOf<Pair<String, PlayerBackdropImages>?>(null) }
     val living = rememberLivingBackdropState(panelPlaying && interactive, remotePlayer, dragging, queueOpen) { videoCoverAlpha }
     Box(Modifier.fillMaxWidth().fillMaxHeight()) {
-    val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
-    if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living)
-    Column(Modifier.fillMaxWidth().fillMaxHeight().preferredFrameRate(LocalUiRefreshRate.current)
-        .drawBehind {if(state.video || state.live) drawRect(Color.Black)}
-        .then(if(queueOpen) Modifier else Modifier.nestedScroll(swipeConnection))
-        .verticalScroll(scrollState, enabled = (interactive || dragging) && allowScroll && !queueOpen)
-        .padding(bottom = bottomSpace),
-        verticalArrangement = Arrangement.Top) {
-        Box(Modifier.fillMaxWidth().height(playerHeroHeight(viewportHeight, bottomSpace, queueOpen))
+        val queueShown = androidx.compose.animation.core.animateFloatAsState(if(queueOpen) 1f else 0f, GlassMotion.timed(GlassMotion.playerMs,motion), label="queue scrim")
+        if(!state.video && !state.live) PlayerBackdrop(state.artworkUrl, { artworkColor.value }, Modifier.matchParentSize(), glass = playerGlass, queueShown = { queueShown.value }, living = living, overrideImages = animatedBackdrop?.takeIf { it.first == state.mediaId }?.second)
+        CompositionLocalProvider(LocalRiffBackdrop provides playerGlassActive, LocalPageBackdrop provides playerGlassActive) {
+        val hero: @Composable (Modifier) -> Unit = { heroModifier -> Box(heroModifier
             .then(if ((interactive || dragging) && !allowScroll && !queueOpen) Modifier.pointerInput(state.mediaId,queueOpen) {
             var pull = 0f
             var lastTime = 0L
@@ -380,13 +385,22 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                         dragX = 0f
                     }, onDragCancel = { dragX = 0f })
                 }.doubleTapSeek(!state.live && renderer != 2 && itemId == state.mediaId, seekNudge, playback, state.durationMs)) {
-                    if(renderer==2) InlineYouTubeVideo(playback,itemId.removePrefix("yt:"),Modifier.fillMaxSize()) else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize()) else if(itemId==state.mediaId) HeroArtwork(
-                        mediaId = itemId, title = song.title, artist = song.artist, album = state.album,
-                        artworkUrl = itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
-                        playing = panelPlaying, interactive = interactive, dragging = dragging, queueOpen = queueOpen,
-                        modifier = Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility),
-                        onVideoAlphaChanged = { videoCoverAlpha = it }) else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
-                        Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility))
+                    HeroPauseZoom(playback, itemId.isNotBlank() && itemId == state.mediaId, interactive, queueOpen, renderer == 1, Modifier.fillMaxSize()) { videoScale ->
+                        if(renderer==2) InlineYouTubeVideo(playback,itemId.removePrefix("yt:"),Modifier.fillMaxSize())
+                        else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize(),scale=videoScale)
+                        else if(itemId==state.mediaId) HeroArtwork(
+                            mediaId = itemId, title = song.title, artist = song.artist, album = state.album,
+                            artworkUrl = itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                            playing = panelPlaying, interactive = interactive, dragging = dragging, queueOpen = queueOpen,
+                            modifier = Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility),
+                            onVideoAlphaChanged = { videoCoverAlpha = it },
+                            onAnimatedBackdropChanged = { imgs ->
+                                if (imgs != null) animatedBackdrop = itemId to imgs
+                                else if (animatedBackdrop?.first == itemId) animatedBackdrop = null
+                            })
+                        else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                            Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility))
+                    }
                     SeekNudgeOverlay(seekNudge)
                 }
             }
@@ -395,6 +409,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
             // No fade over the artwork (Q18-002, the owner's choice): the close button and the heading carry their own shadows.
             CompositionLocalProvider(LocalLightPicture provides lightPicture) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .then(if (wide) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier)
                 .padding(top = statusInset + 2.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = hapticClick(onClose),enabled=!queueOpen, modifier = Modifier.testTag("player_close")) {
@@ -408,11 +423,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
             }
             }
             }
-        // Where the page scrolls, the controls take the room they need: at a fixed height on a short screen the
-        // last rows were squeezed under the ones above them (Q13).
-        Column(Modifier.fillMaxWidth().then(if(allowScroll) Modifier.heightIn(min = controlHeight) else Modifier.height(controlHeight))
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.SpaceBetween) {
+        }
+        val controls: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().graphicsLayer {alpha=if(queueOpen) 0f else 1f}.then(if(queueOpen) Modifier.clearAndSetSemantics {} else Modifier), verticalAlignment = Alignment.CenterVertically) {
             songTransition.SongContentFade(Modifier.weight(1f)) {song->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -534,7 +546,40 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
             localPlaying = { !remotePlayer && playback.state.playing })
         PlayerStatus(playback, { uiHaptic(); sleepTimerVisible = true }, onFailureAction)
         }
-    }
+        if (wide) {
+            // Sideways, as on the desktop: the cover fills the left side from edge to edge and dissolves into the
+            // controls on the right, which always fit without scrolling (owner, 10 December 2026).
+            Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current)
+                .drawBehind {if(state.video || state.live) drawRect(Color.Black)}) {
+                if (queueOpen) hero(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing))
+                else {
+                    CompositionLocalProvider(LocalCoverFadeSideways provides true) {
+                        hero(Modifier.fillMaxHeight().fillMaxWidth(.56f).testTag("player_wide_artwork"))
+                    }
+                    WideControls(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.5f)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))
+                        .padding(start = WidePlayer.controlsGap, end = WidePlayer.controlsEnd, top = WidePlayer.controlsGap,
+                            bottom = WidePlayer.controlsGap).testTag("player_wide_controls"), controls)
+                }
+            }
+        } else {
+        Column(Modifier.fillMaxWidth().fillMaxHeight().preferredFrameRate(LocalUiRefreshRate.current)
+            .drawBehind {if(state.video || state.live) drawRect(Color.Black)}
+            .then(if(queueOpen) Modifier else Modifier.nestedScroll(swipeConnection))
+            .verticalScroll(scrollState, enabled = (interactive || dragging) && allowScroll && !queueOpen)
+            .padding(bottom = bottomSpace),
+            verticalArrangement = Arrangement.Top) {
+            hero(Modifier.fillMaxWidth().height(playerHeroHeight(viewportHeight, bottomSpace, queueOpen)))
+            // Where the page scrolls, the controls take the room they need: at a fixed height on a short screen the
+            // last rows were squeezed under the ones above them (Q13).
+            Column(Modifier.fillMaxWidth().then(if(allowScroll) Modifier.heightIn(min = controlHeight) else Modifier.height(controlHeight))
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.SpaceBetween) {
+                controls()
+            }
+        }
+        }
+        }
     }
     if (backgroundVisible) Edition.SongBackgroundPanel(state.title, state.artist) { backgroundVisible = false }
     if (singVisible) Edition.SingPanel(playback) { singVisible = false }

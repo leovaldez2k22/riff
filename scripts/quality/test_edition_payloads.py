@@ -20,10 +20,12 @@ CAMERA_FEATURE = "\n".join([
     "        A: http://schemas.android.com/apk/res/android:required(0x0101028e)=false"])
 
 
-def edition_manifest(edition, body, camera=None):
-    """A manifest as each edition ships it: Riff+ asks for the camera (feature 24) without requiring one; Riff does not."""
-    camera = edition == "plus" if camera is None else camera
-    permissions = sorted(name.format(package="com.musicglass.personal") for name in content.PERMISSIONS | (content.PLUS_PERMISSIONS if camera else set()))
+def edition_manifest(edition, body, camera=True, plus=None):
+    """A manifest as each edition ships it: both ask for the camera (QR scanner) without requiring one; Riff+ also asks
+    for physical activity."""
+    plus = edition == "plus" if plus is None else plus
+    names = content.PERMISSIONS | ({content.CAMERA} if camera else set()) | (content.PLUS_PERMISSIONS if plus else set())
+    permissions = sorted(name.format(package="com.musicglass.personal") for name in names)
     return manifest(body=body, permissions=permissions, extra=CAMERA_FEATURE if camera else "")
 
 
@@ -100,17 +102,19 @@ class EditionPayloadTest(unittest.TestCase):
         self.assertFalse(ok("riff", RIFF_LAUNCHER + "\n" + plus_launchers()), "Riff with Riff+'s icon entries")
         self.assertFalse(ok("riff", ""), "Riff without a launcher entry")
 
-    def test_only_riff_plus_asks_for_the_camera_and_never_requires_one(self):
+    def test_both_editions_ask_for_the_camera_and_never_require_one(self):
         encore = own_components()
 
-        def ok(edition, camera):
+        def ok(edition, camera=True, plus=None):
             launchers = plus_launchers() if edition == "plus" else RIFF_LAUNCHER
-            return all(passed for passed, _ in content.check_edition_components(edition_manifest(edition, encore + "\n" + launchers, camera), edition))
-        self.assertTrue(ok("plus", True))
-        self.assertTrue(ok("riff", False))
-        self.assertFalse(ok("plus", False), "Riff+ without the blend scanner's camera")
-        self.assertFalse(ok("riff", True), "Riff with a camera permission")
-        required = manifest(body=encore + "\n" + plus_launchers(), permissions=sorted(content.PERMISSIONS | content.PLUS_PERMISSIONS),
+            return all(passed for passed, _ in content.check_edition_components(edition_manifest(edition, encore + "\n" + launchers, camera, plus), edition))
+        self.assertTrue(ok("plus"))
+        self.assertTrue(ok("riff"))
+        self.assertFalse(ok("plus", camera=False), "Riff+ without the QR scanner's camera")
+        self.assertFalse(ok("riff", camera=False), "Riff without the QR scanner's camera")
+        self.assertFalse(ok("riff", plus=True), "Riff asking for Riff+'s physical activity")
+        self.assertFalse(ok("plus", plus=False), "Riff+ without physical activity")
+        required = manifest(body=encore + "\n" + plus_launchers(), permissions=sorted(content.PERMISSIONS | {content.CAMERA} | content.PLUS_PERMISSIONS),
                             extra=CAMERA_FEATURE.replace("=false", "=true"))
         self.assertFalse(all(passed for passed, _ in content.check_edition_components(required, "plus")), "a camera required to install")
         # The edition-neutral manifest check leaves the camera to the edition check.

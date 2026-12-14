@@ -143,4 +143,11 @@ class QueuePageTest {
         compose.onNodeWithTag("queue_reshuffle").performClick()
         assertEquals(listOf("reshuffleQueue()"), did)
     }
+
+    @Test fun tappingBottomBarBackgroundDoesNotTriggerSongBehindIt() {
+        show()
+        compose.onNodeWithTag("queue_bottom_bar").performTouchInput { click(center) }
+        compose.waitForIdle()
+        assertTrue("Expected no seekQueueItem from bottom bar background tap, got: $did", did.none { it.startsWith("seekQueueItem") })
+    }
 }

@@ -124,6 +124,8 @@ internal object RiffLibrary {
     val cover = 58.dp
     val coverCorner = 9.dp
     val coverGap = 14.dp
+    /** Widescreen thumbnail width for video list rows (Artist → Videos → See all). */
+    val videoThumb = 96.dp
     /** The list sinks into the page under the head over this far. */
     val soft = 18.dp
     val ground = Color.Black.copy(alpha = .27f)
@@ -570,4 +572,57 @@ internal object RiffFullPlayer {
     val skipTotal = TextStyle(fontFamily = InterDisplayFamily, fontSize = 22.sp.scaled(), lineHeight = 26.sp.scaled(), fontWeight = FontWeight.Bold, fontFeatureSettings = RiffText.TABULAR)
     val panelTitle = TextStyle(fontFamily = InterDisplayFamily, fontSize = 18.sp.scaled(), lineHeight = 22.sp.scaled(), fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp.scaled())
     val panelRow = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp.scaled(), lineHeight = 19.sp.scaled(), fontWeight = FontWeight.Medium)
+}
+
+/** Wi-Fi sync's device stage, link arc, check cells and sheet rows (10 December, after Gemini's concept). */
+internal object WifiSyncStage {
+    val device = 52.dp
+    val deviceIcon = 26.dp
+    val arcHeight = 30.dp
+    val arcStroke = 2.dp
+    val arcDash = 4.dp
+    val arcDot = 3.5.dp
+    val badgePadH = 8.dp
+    val badgePadV = 2.dp
+    val linkPadH = 6.dp
+    val cellPad = 6.dp
+    val pillIcon = 18.dp
+    val sheetRowGap = 3.dp
+    val hint = 10.sp
+}
+
+/** The player turned sideways: the room around its controls, beside the cover. */
+internal object WidePlayer {
+    val controlsGap = 8.dp
+    val controlsEnd = 24.dp
+}
+
+/** Frosted alert dialog layout geometry (Material 3 AlertDialog metrics, FrostedPopup.kt). */
+internal object RiffDialog {
+    val minWidth = 280.dp
+    val maxWidth = 560.dp
+    val padding = 24.dp
+    val titleBottom = 16.dp
+    val textBottom = 24.dp
+    val buttonGap = 8.dp
+    val buttonRowGap = 12.dp
+    val bodyText = RiffMenu.text.copy(fontSize = 16.sp, lineHeight = 22.sp)
+}
+
+/** Scroll-driven morph between stacked mini-player + bottom navigation bar and single docked compact row. */
+internal object RiffChromeCollapse {
+    val collapseThreshold = 44.dp
+    val expandThreshold = 28.dp
+    val miniExpandedHeight = 62.dp
+    val miniCorner = 32.dp
+    val miniExpandedPadH = 12.dp
+    val miniCompactPadStart = 8.dp
+    val miniCompactPadEnd = 4.dp
+    val miniExpandedArt = 40.dp
+    val miniCompactArt = 36.dp
+    val miniArtCorner = 10.dp
+    val miniExpandedTextStart = 12.dp
+    val miniCompactTextStart = 8.dp
+    val miniActionTouch = 48.dp
+    val activeIconSize = 23.dp
 }

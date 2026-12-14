@@ -81,6 +81,8 @@ class WifiSyncScreenUiTest {
 
     @Test fun masterAndPerLaptopSyncOffTogglesUpdateStoreAndDisableSyncNow() {
         seedPairedLaptop()
+        // The per-laptop switch shows only with two or more laptops (streamlined page, 10 December 2026).
+        seedPairedLaptop("laptop-2", "Studio")
         showScreen()
 
         val store = WifiSyncStore.get(context)
@@ -138,7 +140,10 @@ class WifiSyncScreenUiTest {
         seedPairedLaptop()
         showScreen()
 
-        compose.onNodeWithTag("wifi_sync_copy_laptop-1").performScrollTo().performClick()
+        // Copy settings sits in the laptop's ⋯ sheet.
+        compose.onNodeWithTag("wifi_sync_manage_laptop-1").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("wifi_sync_copy_laptop-1").performClick()
         compose.waitForIdle()
 
         compose.onNodeWithTag("wifi_sync_copy_dialog").assertIsDisplayed()
@@ -160,6 +165,25 @@ class WifiSyncScreenUiTest {
         compose.onNodeWithTag("wifi_sync_copy_opt_${CopiedSettings.BACKGROUND}").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("wifi_sync_copy_confirm").assertIsEnabled()
+    }
+
+    @Test fun oneLaptopShowsOnlyTheMasterSwitchUntilItsOwnIsOff() {
+        seedPairedLaptop()
+        showScreen()
+
+        compose.onNodeWithTag("wifi_sync_toggle_laptop-1").assertDoesNotExist()
+        compose.onNodeWithTag("wifi_sync_pair_open").performScrollTo().assertIsDisplayed()
+
+        // A laptop already turned off keeps its switch, so it can be turned on again.
+        WifiSyncStore.get(context).setLaptopSyncEnabled("laptop-1", false)
+        compose.waitForIdle()
+        compose.onNodeWithTag("wifi_sync_toggle_laptop-1").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun nothingPairedOffersPairAPc() {
+        showScreen()
+        compose.onNodeWithTag("wifi_sync_pair_open").performScrollTo().assertIsDisplayed()
+            .assertTextContains(context.getString(R.string.wifi_sync_pair_pc))
     }
 
     @Test fun collectionActionsStayHiddenWhenUnlinked() {

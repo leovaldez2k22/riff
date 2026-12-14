@@ -1,6 +1,14 @@
 package com.musicglass.personal
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.border
@@ -30,16 +38,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntSize
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
  * M2 (owner, 22 November 2026): the page background, Settings → Look & feel → Background. [Glow] is the time-of-day
@@ -89,14 +99,143 @@ internal fun washScrim(cells: IntArray, minimum: Float = WASH_MIN_SCRIM): Float 
 internal const val WASH_MEAN_LIGHT = .08f
 internal const val WASH_MIN_SCRIM = .25f
 
-private fun meshImage(cells: IntArray): ImageBitmap =
-    Bitmap.createBitmap(cells, BACKDROP_GRID, BACKDROP_GRID, Bitmap.Config.ARGB_8888).asImageBitmap()
+internal const val SMOOTH_MESH_PX = 160
 
-private fun DrawScope.drawMesh(image: ImageBitmap, scrim: Float) {
+private fun catmullRom(p0: Float, p1: Float, p2: Float, p3: Float, t: Float): Float {
+    val t2 = t * t
+    val t3 = t2 * t
+    return 0.5f * (
+        (2f * p1) +
+            (-p0 + p2) * t +
+            (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
+            (-p0 + 3f * p1 - 3f * p2 + p3) * t3
+        )
+}
+
+/** Interleaved gradient noise in [-0.5, +0.5] LSB for banding-free 8-bit gradients. */
+private fun ignDither(x: Int, y: Int): Float {
+    val dot = x * 0.06711056f + y * 0.00583715f
+    val f = 52.9829189f * (dot - floor(dot))
+    return (f - floor(f)) - 0.5f
+}
+
+/**
+ * Bicubic (Catmull-Rom) upsampling of a [grid] × [grid] colour mesh into a smooth, pre-dithered [outSize] × [outSize]
+ * bitmap so stretching a dark gradient full-screen never shows 6×6 bilinear blocks or 8-bit banding.
+ */
+internal fun smoothMeshBitmap(cells: IntArray, grid: Int = BACKDROP_GRID, outSize: Int = SMOOTH_MESH_PX): Bitmap {
+    if (cells.size < grid * grid || grid < 2 || outSize < 2) {
+        return Bitmap.createBitmap(cells, grid, grid, Bitmap.Config.ARGB_8888)
+    }
+    val rowR = FloatArray(grid * outSize)
+    val rowG = FloatArray(grid * outSize)
+    val rowB = FloatArray(grid * outSize)
+    val maxIdx = grid - 1
+    val step = maxIdx.toFloat() / (outSize - 1).toFloat()
+
+    // Pass 1: horizontal Catmull-Rom across each source row.
+    for (r in 0 until grid) {
+        val srcRow = r * grid
+        val dstRow = r * outSize
+        for (x in 0 until outSize) {
+            val u = x * step
+            val i1 = floor(u).toInt().coerceIn(0, maxIdx)
+            val t = u - i1
+            val c0 = cells[srcRow + (i1 - 1).coerceIn(0, maxIdx)]
+            val c1 = cells[srcRow + i1]
+            val c2 = cells[srcRow + (i1 + 1).coerceIn(0, maxIdx)]
+            val c3 = cells[srcRow + (i1 + 2).coerceIn(0, maxIdx)]
+            rowR[dstRow + x] = catmullRom((c0 shr 16 and 0xFF).toFloat(), (c1 shr 16 and 0xFF).toFloat(), (c2 shr 16 and 0xFF).toFloat(), (c3 shr 16 and 0xFF).toFloat(), t)
+            rowG[dstRow + x] = catmullRom((c0 shr 8 and 0xFF).toFloat(), (c1 shr 8 and 0xFF).toFloat(), (c2 shr 8 and 0xFF).toFloat(), (c3 shr 8 and 0xFF).toFloat(), t)
+            rowB[dstRow + x] = catmullRom((c0 and 0xFF).toFloat(), (c1 and 0xFF).toFloat(), (c2 and 0xFF).toFloat(), (c3 and 0xFF).toFloat(), t)
+        }
+    }
+
+    // Pass 2: vertical Catmull-Rom + subtle screen-space dither.
+    val pixels = IntArray(outSize * outSize)
+    for (y in 0 until outSize) {
+        val v = y * step
+        val j1 = floor(v).toInt().coerceIn(0, maxIdx)
+        val t = v - j1
+        val o0 = (j1 - 1).coerceIn(0, maxIdx) * outSize
+        val o1 = j1 * outSize
+        val o2 = (j1 + 1).coerceIn(0, maxIdx) * outSize
+        val o3 = (j1 + 2).coerceIn(0, maxIdx) * outSize
+        val dstRow = y * outSize
+        for (x in 0 until outSize) {
+            val d = ignDither(x, y)
+            val rr = (catmullRom(rowR[o0 + x], rowR[o1 + x], rowR[o2 + x], rowR[o3 + x], t) + d).roundToInt().coerceIn(0, 255)
+            val gg = (catmullRom(rowG[o0 + x], rowG[o1 + x], rowG[o2 + x], rowG[o3 + x], t) + d).roundToInt().coerceIn(0, 255)
+            val bb = (catmullRom(rowB[o0 + x], rowB[o1 + x], rowB[o2 + x], rowB[o3 + x], t) + d).roundToInt().coerceIn(0, 255)
+            pixels[dstRow + x] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
+        }
+    }
+    return Bitmap.createBitmap(pixels, outSize, outSize, Bitmap.Config.ARGB_8888)
+}
+
+private const val SMOOTH_MESH_AGSL = """
+    uniform shader uTex;
+    uniform float uScrim;
+    half4 main(float2 coord) {
+        half4 c = uTex.eval(coord);
+        float n = fract(52.9829189 * fract(dot(coord, float2(0.06711056, 0.00583715))));
+        float d = (n - 0.5) / 255.0;
+        float3 rgb = float3(c.rgb) * (1.0 - uScrim) + d;
+        return half4(half3(clamp(rgb, 0.0, 1.0)), 1.0);
+    }
+"""
+
+@RequiresApi(33)
+private class SmoothMeshShaderRenderer {
+    private val shader = RuntimeShader(SMOOTH_MESH_AGSL)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val matrix = Matrix()
+    private var lastBitmap: Bitmap? = null
+    private var bitmapShader: BitmapShader? = null
+
+    fun draw(canvas: android.graphics.Canvas, bitmap: Bitmap, width: Float, height: Float, scrim: Float, alpha: Float) {
+        if (width <= 0f || height <= 0f) return
+        val bs = if (lastBitmap === bitmap && bitmapShader != null) {
+            bitmapShader!!
+        } else {
+            BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                filterMode = BitmapShader.FILTER_MODE_LINEAR
+            }.also { lastBitmap = bitmap; bitmapShader = it }
+        }
+        matrix.reset()
+        matrix.setScale(width / bitmap.width.coerceAtLeast(1).toFloat(), height / bitmap.height.coerceAtLeast(1).toFloat())
+        bs.setLocalMatrix(matrix)
+        shader.setInputShader("uTex", bs)
+        shader.setFloatUniform("uScrim", scrim.coerceIn(0f, 1f))
+        paint.shader = shader
+        paint.alpha = (alpha * 255f).roundToInt().coerceIn(0, 255)
+        canvas.drawRect(0f, 0f, width, height, paint)
+    }
+}
+
+private val smoothFallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+
+private fun meshImage(cells: IntArray): ImageBitmap = smoothMeshBitmap(cells).asImageBitmap()
+
+@Composable internal fun rememberSmoothMeshRenderer(): Any? =
+    remember { if (Build.VERSION.SDK_INT >= 33) SmoothMeshShaderRenderer() else null }
+
+internal fun DrawScope.drawSmoothMesh(image: ImageBitmap, scrim: Float, alpha: Float = 1f, shaderRenderer: Any? = null) {
+    if (alpha <= 0.001f || size.width <= 0f || size.height <= 0f) return
+    val canvas = drawContext.canvas.nativeCanvas
+    val bitmap = image.asAndroidBitmap()
+    if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated && shaderRenderer is SmoothMeshShaderRenderer) {
+        shaderRenderer.draw(canvas, bitmap, size.width, size.height, scrim, alpha)
+    } else {
+        smoothFallbackPaint.alpha = (alpha * 255f).roundToInt().coerceIn(0, 255)
+        canvas.drawBitmap(bitmap, null, RectF(0f, 0f, size.width, size.height), smoothFallbackPaint)
+        if (scrim > 0f) drawRect(Color.Black.copy(alpha = scrim * alpha))
+    }
+}
+
+private fun DrawScope.drawMesh(image: ImageBitmap, scrim: Float, shaderRenderer: Any? = null) {
     drawRect(Color.Black)
-    // A 6×6 mesh stretched over the page reads as a heavy blur of the cover.
-    drawImage(image, dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1)), filterQuality = FilterQuality.Low)
-    if (scrim > 0f) drawRect(Color.Black.copy(alpha = scrim))
+    drawSmoothMesh(image, scrim, 1f, shaderRenderer)
 }
 
 /**
@@ -112,15 +251,17 @@ internal fun ShellBackdrop(background: ShellBackground, artworkUrl: () -> String
             preset != null -> {
                 val image = remember(background) { meshImage(preset) }
                 val scrim = remember(background) { washScrim(preset, minimum = 0f) }
-                Box(Modifier.fillMaxSize().drawBehind { drawMesh(image, scrim) })
+                val renderer = remember { if (Build.VERSION.SDK_INT >= 33) SmoothMeshShaderRenderer() else null }
+                Box(Modifier.fillMaxSize().drawBehind { drawMesh(image, scrim, renderer) })
             }
             background == ShellBackground.Wash -> {
                 // Only a new cover recomposes this, not every change to what is playing.
                 val url by remember { derivedStateOf(artworkUrl) }
                 val images = rememberPlayerBackdrop(url)
+                val renderer = remember { if (Build.VERSION.SDK_INT >= 33) SmoothMeshShaderRenderer() else null }
                 Crossfade(images, Modifier.fillMaxSize(), GlassMotion.timed(GlassMotion.ambientMs, LocalMotionPolicy.current), label = "page wash") { shown ->
                     if (shown == null) AmbientBackdrop(ambient)
-                    else Box(Modifier.fillMaxSize().drawBehind { drawMesh(shown.mesh, shown.wash) })
+                    else Box(Modifier.fillMaxSize().drawBehind { drawMesh(shown.mesh, shown.wash, renderer) })
                 }
             }
             else -> AmbientBackdrop(ambient)

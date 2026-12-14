@@ -28,7 +28,7 @@ class UiInteractionTest {
         assertEquals(HapticCue.DragEnd,tracker.finish());assertNull(tracker.finish())
     }
     @Test fun seekingTicksWherePassingTheMostReplayedMark() {
-        // Owner, 10 November 2026: Riff+ tells the bar where Most replayed is; passing it either way ticks once.
+        // Owner, 10 November 2026: the player tells the bar where Most replayed is; passing it either way ticks once.
         val tracker=SliderHapticTracker(SliderHaptics.Seek)
         assertEquals(HapticCue.Selection,tracker.change(10f,0f..100f,51f))
         val forward=(11..90).map {tracker.change(it.toFloat(),0f..100f,51f)}

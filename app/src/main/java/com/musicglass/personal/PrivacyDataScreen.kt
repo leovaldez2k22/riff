@@ -201,7 +201,7 @@ internal fun privacyOutcome(action: PrivacyAction, result: DataActionResult, ret
                 var suggestOn by remember(refresh) { mutableStateOf(searchSuggestionsOn(context)) }
                 SettingsToggleRow(string(R.string.search_suggestions), suggestOn,
                     { on -> uiHaptic(); setSearchSuggestionsOn(context, on); suggestOn = on },
-                    Icons.Rounded.Search, "privacy_search_suggestions", string(R.string.search_suggestions_detail))
+                    Icons.Rounded.Search, "privacy_search_suggestions")
                 SettingsDivider()
                 if (verified) SettingsLinkRow(string(R.string.clear_history_of_x, owner), found?.let { quantity(R.plurals.n_plays, it.accountPlays) }, Icons.Rounded.History,
                     "privacy_clear_account_history") { ask(PrivacyAction.ClearAccountHistory, found?.accountPlays ?: 0) }

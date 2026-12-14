@@ -12,6 +12,18 @@ internal data class Episode(val id: String, val title: String, val show: String 
     val track get() = ProviderTrack(id, title, show, picture, albumId = showId, album = show, isMusic = false, durationMs = (seconds * 1000L).takeIf { it > 0 })
 }
 
+/**
+ * The artist a music channel's name stands for: "AdelaMusicVEVO" is Adela, "Mitski - Topic" is Mitski. Names without such
+ * words come back as they are (trimmed).
+ */
+internal fun channelArtistName(channel: String): String {
+    var name = playerArtistLabel(channel).ifBlank { channel }.trim()
+    name = name.replace(Regex("\\s*-\\s*Topic$", RegexOption.IGNORE_CASE), "")
+    name = name.replace(Regex("\\s*VEVO$", RegexOption.IGNORE_CASE), "")
+    name = name.replace(Regex("(?<=\\S)\\s*(Official|Music|TV|Channel)$", RegexOption.IGNORE_CASE), "")
+    return name.trim().ifBlank { channel.trim() }
+}
+
 internal fun ProviderHomeCard.episode(): Episode? = videoId?.takeIf { kind == CatalogKind.Episode }?.let {
     Episode(it, title, album.ifBlank { subtitle }, albumId?.takeIf(::showId), artworkUrl, ((durationMs ?: 0L) / 1000).toInt(), facts?.count, facts?.date, facts?.description.orEmpty()) }
 /** On a show's own page its episodes do not say whose they are. */

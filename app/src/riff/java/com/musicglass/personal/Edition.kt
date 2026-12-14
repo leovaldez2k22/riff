@@ -14,8 +14,6 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun EqualizerPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, playback: PlaybackGateway?) = SoundSection(model, bottom)
     @androidx.compose.runtime.Composable
-    override fun ReplayPeakSeek(playback: PlaybackGateway, mediaId: String, durationMs: Long, slider: @androidx.compose.runtime.Composable () -> Unit) = slider()
-    @androidx.compose.runtime.Composable
     override fun downloadExport(onNotice: (String) -> Unit): ((ProviderTrack, String, Long) -> Unit)? = null
     override fun visualizerShown(context: Context): Boolean? = null
     override fun showVisualizer(context: Context, on: Boolean) = Unit

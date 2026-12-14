@@ -118,7 +118,7 @@ internal class OpeningShape(private val window: Rect, private val p: Float) : Sh
                 playback = playback, film = null, chapters = emptyList(),
                 onSoundOnly = { PlaybackModes.choose(context, station = true, watching = false); rooms.full = false },
                 onNotice = onNotice, onClose = { rooms.full = false },
-            ) { fill -> RoomPicture(shown, here = true, playback = playback, full = true, watch = true, dim = 0f, moving = false, settled = { true }, fill = fill) }
+            ) { zoom -> RoomPicture(shown, here = true, playback = playback, full = true, watch = true, dim = 0f, moving = false, settled = { true }, zoom = zoom) }
         }
     }
 }
@@ -151,7 +151,7 @@ private const val LEAVING = .35f; private const val WAITING = .62f; private cons
  * The station's picture. Listening, it is as high as the screen and drifts from side to side until a finger takes over;
  * watching, all of it shows, and the moving picture lies over it once there is one.
  */
-@Composable private fun RoomPicture(station: RadioStation, here: Boolean, playback: PlaybackGateway, full: Boolean, watch: Boolean, dim: Float, moving: Boolean, settled: () -> Boolean, fill: Boolean = false) {
+@Composable private fun RoomPicture(station: RadioStation, here: Boolean, playback: PlaybackGateway, full: Boolean, watch: Boolean, dim: Float, moving: Boolean, settled: () -> Boolean, zoom: VideoZoom? = null) {
     val motion = LocalMotionPolicy.current
     val whole by animateFloatAsState(if (watch) 1f else 0f, GlassMotion.timed(GlassMotion.screenMs, motion), label = "whole picture")
     val shade by animateFloatAsState(dim, GlassMotion.timed(if (dim == WAITING) GlassMotion.pressMs else GlassMotion.artworkMs, motion), label = "room light")
@@ -174,7 +174,7 @@ private const val LEAVING = .35f; private const val WAITING = .62f; private cons
         SideEffect { most = with(density) { ((wide - maxWidth) / 2).toPx() }.coerceAtLeast(0f) }
         Box(Modifier.align(Alignment.TopCenter).offset(y = top).wrapContentWidth(unbounded = true).requiredSize(wide, high).graphicsLayer { translationX = look.coerceIn(-most, most) }) {
             val moves = here && ready && watch && playback.state.video && playback.state.mediaId == "yt:" + station.id
-            if (moves) NativeSongVideo(playback, Modifier.fillMaxSize(), fill = fill)
+            if (moves) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom)
             if (!pictureCame(playback, station.id, moves)) AsyncImage(large, station.title, contentScale = ContentScale.Crop, onError = { if (large != station.middle) large = station.middle }, modifier = Modifier.fillMaxSize())
         }
         Spacer(Modifier.fillMaxSize().drawBehind { if (!full && shade > 0f) drawRect(RiffRadio.night.copy(alpha = shade)) })

@@ -147,4 +147,72 @@ class HomePageTest {
         assertFalse(homeUsesMoodTint("   "))
         assertTrue(homeUsesMoodTint("Relax"))
     }
+
+    private fun homePageJson(shelves: List<Pair<String, String>>, nextToken: String? = null, moodChip: String? = null): String {
+        val shelfNodes = shelves.joinToString(",") { (title, id) ->
+            """{"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"runs":[{"text":"$title"}]}}},"contents":[{"musicTwoRowItemRenderer":{"title":{"runs":[{"text":"$title Item"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"$id"}}}}]}}"""
+        }
+        val cont = nextToken?.let { ""","continuations":[{"nextContinuationData":{"continuation":"$it"}}]""" }.orEmpty()
+        val chips = moodChip?.let { ""","header":{"chipCloudRenderer":{"chips":[{"chipCloudChipRenderer":{"text":{"runs":[{"text":"$it"}]},"navigationEndpoint":{"browseEndpoint":{"browseId":"FEmusic_moods_and_genres_category","params":"ggMPOg1uX1JOQWZFeDByc2Jm"}}}}]}}""" }.orEmpty()
+        return """{"contents":[$shelfNodes]$cont$chips}"""
+    }
+
+    @Test fun homeLoadsAdditionalContinuationShelvesOnScrollAndUpdatesCache() {
+        val seenContinuations = mutableListOf<String?>()
+        val w = page(ShellModel()) { call ->
+            if (call.endpoint == "browse" && call.browseId == "FEmusic_moods_and_genres") return@page ProviderWorld.Reply("{}")
+            val token = call.continuation
+            seenContinuations += token
+            when (token) {
+                null -> ProviderWorld.Reply(homePageJson(listOf("Forgotten favourites" to "VLFF1", "Category One" to "VLC1"), nextToken = "ctok_2"))
+                "ctok_2" -> ProviderWorld.Reply(homePageJson(listOf("Category Two" to "VLC2"), nextToken = "ctok_3"))
+                "ctok_3" -> ProviderWorld.Reply(homePageJson(listOf("Category Three" to "VLC3"), nextToken = null))
+                else -> ProviderWorld.Reply("{}")
+            }
+        }
+        compose.waitUntil(5_000) { w.provider.cachedFeed("home:")?.any { it.title == "Category Three" } == true }
+        assertFalse(w.provider.homeHasMore(""))
+        assertEquals(listOf("Forgotten favourites", "Category One", "Category Two", "Category Three"), w.provider.cachedFeed("home:")?.map { it.title })
+        assertTrue("Requested continuations beyond page 1: $seenContinuations", listOf("ctok_2", "ctok_3").all { it in seenContinuations })
+    }
+
+    @Test fun homeContinuationFailureOffersRetryAndResumesLoading() {
+        val failSecond = java.util.concurrent.atomic.AtomicBoolean(true)
+        val w = page(ShellModel()) { call ->
+            if (call.endpoint == "browse" && call.browseId == "FEmusic_moods_and_genres") return@page ProviderWorld.Reply("{}")
+            when (call.continuation) {
+                null -> ProviderWorld.Reply(homePageJson(listOf("Forgotten favourites" to "VLFF1", "Shelf A" to "VLA1"), nextToken = "ctok_retry"))
+                "ctok_retry" -> if (failSecond.get()) ProviderWorld.Reply("{}", 400) else ProviderWorld.Reply(homePageJson(listOf("Shelf B" to "VLB1"), nextToken = null))
+                else -> ProviderWorld.Reply("{}")
+            }
+        }
+        compose.awaitTag("home_load_more_retry")
+        assertTrue(w.provider.homeHasMore(""))
+        failSecond.set(false)
+        compose.onNodeWithTag("home_list").performScrollToNode(hasTestTag("home_load_more_retry"))
+        compose.onNodeWithTag("home_load_more_retry").performClick()
+        compose.waitForIdle()
+        assertTrue("Expected retry call; calls=${w.calls.map { "${it.endpoint}:${it.browseId}:${it.continuation}" }}, cached=${w.provider.cachedFeed("home:")?.map { it.title }}",
+            w.provider.cachedFeed("home:")?.any { it.title == "Shelf B" } == true)
+        assertFalse(w.provider.homeHasMore(""))
+    }
+
+    @Test fun moodFeedPreservesContinuationAndLoadsMoreShelves() = runBlocking {
+        val w = ProviderWorld(context).also { world = it }
+        w.route = { call ->
+            when {
+                call.browseId == "FEmusic_home" -> ProviderWorld.Reply(homePageJson(listOf("Forgotten favourites" to "VLFF1"), moodChip = "Focus"))
+                call.browseId == "FEmusic_moods_and_genres" -> ProviderWorld.Reply("{}")
+                call.continuation == null -> ProviderWorld.Reply(homePageJson(listOf("Focus Page 1" to "VLF1"), nextToken = "mood_tok_2"))
+                call.continuation == "mood_tok_2" -> ProviderWorld.Reply(homePageJson(listOf("Focus Page 2" to "VLF2"), nextToken = null))
+                else -> ProviderWorld.Reply("{}")
+            }
+        }
+        val first = w.provider.homeSections("Focus").getOrThrow()
+        assertEquals(listOf("Focus Page 1"), first.map { it.title })
+        assertTrue(w.provider.homeHasMore("Focus"))
+        val second = w.provider.loadMoreHomeSections("Focus").getOrThrow()
+        assertEquals(listOf("Focus Page 1", "Focus Page 2"), second.map { it.title })
+        assertFalse(w.provider.homeHasMore("Focus"))
+    }
 }

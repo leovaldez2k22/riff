@@ -102,7 +102,6 @@ private fun serviceName(service: ScrobbleService) = when (service) {
     }
 
     SettingsPage(model, bottom, string(R.string.scrobbling)) {
-        item { Text(string(R.string.scrobbling_detail), color = Muted, fontSize = RiffType.detail) }
         if (!historyOn) item(key = "history_off") { BentoTile(Modifier.fillMaxWidth(), tag = "scrobble_history_off") { BentoHelp(string(R.string.scrobble_history_off), White) } }
         ScrobbleService.entries.filter(::scrobbleOffered).forEach { service ->
             item(key = service.key) {

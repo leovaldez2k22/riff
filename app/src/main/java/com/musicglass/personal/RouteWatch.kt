@@ -132,27 +132,23 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     }
     // Android 11 has no mode listener (API 31): a call there is still caught when a route comes back (inCall above).
     private val modes: Any? = if (android.os.Build.VERSION.SDK_INT >= 31) modeListener { mode -> if (inCall(mode)) cancel() } else null
-    private val volume = object : ContentObserver(handler) {
-        override fun onChange(selfChange: Boolean) {
-            val local = isLocal()
-            val enabled = prefs.getBoolean(MUTE_PAUSE_KEY, DEFAULT_PAUSE_ON_MUTE)
-            val level = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-            val previous = lastLevel; lastLevel = level
-            if (mutePaused && level > 0) {
-                val back = shouldResumeOnUnmute(enabled, true, player.playWhenReady, local, level) &&
-                    player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0
-                mutePaused = false
-                if (back) { events.append("unmute_resume"); player.play() }
-            } else if (shouldPauseOnMute(enabled, player.isPlaying, local, level, previous)) {
-                events.append("mute_pause"); player.pause(); mutePaused = true
-            }
+    private val stopVolume: () -> Unit = SystemVolumeObserver.watch(app) { level ->
+        val local = isLocal()
+        val enabled = prefs.getBoolean(MUTE_PAUSE_KEY, DEFAULT_PAUSE_ON_MUTE)
+        val previous = lastLevel; lastLevel = level
+        if (mutePaused && level > 0) {
+            val back = shouldResumeOnUnmute(enabled, true, player.playWhenReady, local, level) &&
+                player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0
+            mutePaused = false
+            if (back) { events.append("unmute_resume"); player.play() }
+        } else if (shouldPauseOnMute(enabled, player.isPlaying, local, level, previous)) {
+            events.append("mute_pause"); player.pause(); mutePaused = true
         }
     }
 
     init {
         audioManager.registerAudioDeviceCallback(devices, handler)
         if (android.os.Build.VERSION.SDK_INT >= 31) audioManager.addOnModeChangedListener(app.mainExecutor, modes as AudioManager.OnModeChangedListener)
-        app.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volume)
     }
 
     /** From the player's listener: a pause for becoming noisy may be resumed; any other change ends the wait. */
@@ -169,7 +165,7 @@ internal class RouteWatch(context: Context, private val player: Player, private 
         cancel()
         runCatching { audioManager.unregisterAudioDeviceCallback(devices) }
         if (android.os.Build.VERSION.SDK_INT >= 31) runCatching { audioManager.removeOnModeChangedListener(modes as AudioManager.OnModeChangedListener) }
-        runCatching { app.contentResolver.unregisterContentObserver(volume) }
+        runCatching { stopVolume() }
     }
 }
 

@@ -281,12 +281,8 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
                             onPreview = { argb -> choice = choice.copy(mode = AccentMode.Custom, customColor = argb) },
                             onPick = { argb -> pick(choice.copy(mode = AccentMode.Custom, customColor = argb)) },
                         )
-                        BentoHelp(string(R.string.accent_mode_custom_detail, string(choice.iconAccent.label)))
                     }
                 } else {
-                    if (choice.mode == AccentMode.MatchArtwork) {
-                        Box(Modifier.padding(top = RiffSpace.tight)) { BentoHelp(string(R.string.accent_mode_artwork_help)) }
-                    }
                     AccentPreset.entries.chunked(4).forEach { row ->
                         Row(Modifier.fillMaxWidth().padding(top = RiffSpace.item), horizontalArrangement = Arrangement.SpaceBetween) {
                             row.forEach { accent ->

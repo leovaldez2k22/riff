@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -179,5 +181,45 @@ class WifiSyncRemoteScreenUiTest {
         compose.waitForIdle()
         assertEquals(listOf(listOf(hit)), added)
         assertTrue(notices.any { it.contains("Found Song") })
+    }
+
+    @Test fun pcVolumeSliderShowsWhenReportedAndDispatchesSetVolume() {
+        val queueState = RemoteQueueState().apply { onSnapshot(sampleSnapshot()) }
+        val commands = mutableListOf<RemoteCommand>()
+        var reportedNow by mutableStateOf(sampleNow.copy(volume = -1f))
+
+        compose.setContent {
+            CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context)) {
+                RiffTheme {
+                    WifiSyncRemoteContent(
+                        laptopName = "Desk",
+                        nowPlaying = reportedNow,
+                        remoteQueue = queueState,
+                        bottom = 0.dp,
+                        onBack = {},
+                        onRemote = { commands += it },
+                        onMove = { _, _ -> },
+                        onRemove = {},
+                        onJump = {},
+                        onPlayNext = {},
+                        onAddTracks = {},
+                        searchTracks = { Result.success(emptyList()) },
+                        onNotice = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("wifi_remote_volume").assertDoesNotExist()
+
+        reportedNow = sampleNow.copy(volume = 0.4f)
+        compose.waitForIdle()
+        compose.onNodeWithTag("wifi_remote_volume").assertIsDisplayed()
+        compose.onNodeWithTag("wifi_remote_volume").performSemanticsAction(SemanticsActions.SetProgress) { it(0.75f) }
+        compose.waitForIdle()
+        assertTrue(
+            "expected SetVolume(0.75f), got $commands",
+            commands.any { it is RemoteCommand.SetVolume && kotlin.math.abs(it.volume - 0.75f) < 0.01f },
+        )
     }
 }

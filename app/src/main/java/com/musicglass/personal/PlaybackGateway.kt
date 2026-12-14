@@ -468,9 +468,13 @@ internal class MusicPlaybackGateway(context: Context,
         val at = entryIndex(player, index) ?: return@withPlayer
         player.seekTo(at,0);if(player.playbackState==Player.STATE_IDLE) player.prepare();player.play()
     } }
-    override fun attachVideo(surface:android.view.SurfaceView?)=withPlayer {
-        videoSurface=surface
-        if(surface==null) it.clearVideoSurface() else it.setVideoSurfaceView(surface)
+    override fun attachVideo(surface:android.view.SurfaceView?) {
+        if(surface!=null && videoSurface===surface && controller?.isConnected==true) return
+        withPlayer {
+            if(surface!=null && videoSurface===surface) return@withPlayer
+            videoSurface=surface
+            if(surface==null) it.clearVideoSurface() else it.setVideoSurfaceView(surface)
+        }
     }
     override fun detachVideo(surface:android.view.SurfaceView)=withPlayer {
         // During a video crossfade the retiring view must not detach the new view.

@@ -16,7 +16,7 @@ import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
-// Feature 4 (Riff+): the most-replayed lookup, apart from the seek bar that shows it (a screen file builds no HTTP client).
+// Feature 4 (both editions since 10 Dec 2026): the most-replayed lookup, apart from the seek bar that shows it (a screen file builds no HTTP client).
 private const val REPLAY_RESPONSE_LIMIT = 4_000_000L
 private const val REPLAY_MISS_RETRY_MS = 10 * 60_000L
 /** What is known for a song: its peak, or a miss that may be asked again after [REPLAY_MISS_RETRY_MS] (null peak). */
@@ -24,8 +24,10 @@ private data class ReplayAnswer(val peakMs: Long?, val atMs: Long)
 
 internal object ReplayPeaks {
     private val client by lazy {
-        // Its own client: no cookie jar, so no YouTube account cookie is ever sent with this request.
-        OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
+        // Its own client: no cookie jar, so no YouTube account cookie is ever sent with this request. Connections and
+        // threads are the artwork client's (cookies are a client's own, never the pool's).
+        OkHttpClient.Builder().connectionPool(artworkHttpClient.connectionPool).dispatcher(artworkHttpClient.dispatcher)
+            .connectTimeout(8, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS).cookieJar(CookieJar.NO_COOKIES).build()
     }
     private val answers = object : LinkedHashMap<String, ReplayAnswer>(16, .75f, true) {

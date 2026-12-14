@@ -57,12 +57,12 @@ internal sealed interface Route {
         override fun toString() = "EncoreDetail($kind)"
     }
     /** An album, a playlist, a podcast show or an artist (an id beginning UC). Made only through [collection]. */
-    class Collection internal constructor(val id: String, val title: String) : Route {
+    class Collection internal constructor(val id: String, val title: String, val videos: Boolean = false) : Route {
         override val wire get() = "collection"
         val isArtist get() = id.startsWith("UC")
-        override fun equals(other: Any?) = other is Collection && other.id == id && other.title == title
-        override fun hashCode() = 31 * id.hashCode() + title.hashCode()
-        override fun toString() = "Collection($id)"
+        override fun equals(other: Any?) = other is Collection && other.id == id && other.title == title && other.videos == videos
+        override fun hashCode() = (31 * id.hashCode() + title.hashCode()) * 31 + videos.hashCode()
+        override fun toString() = if (videos) "Collection($id,videos)" else "Collection($id)"
     }
     /**
      * Feature 8: everything behind an artist shelf's "See all" (albums, singles, videos): YouTube's own browse id and
@@ -83,8 +83,8 @@ internal sealed interface Route {
         private const val FIELD = '\u001f'
         private fun shownTitle(title: String?) = title.orEmpty().filter { c -> c >= ' ' && c != FIELD }.take(MAX_TITLE)
         /** Null when [id] is not a provider browse id. The title is display text only, cut to [MAX_TITLE]. */
-        fun collection(id: String?, title: String?): Collection? =
-            id?.takeIf(COLLECTION_ID::matches)?.let { Collection(it, shownTitle(title).ifBlank { string(R.string.collection) }) }
+        fun collection(id: String?, title: String?, videos: Boolean = false): Collection? =
+            id?.takeIf(COLLECTION_ID::matches)?.let { Collection(it, shownTitle(title).ifBlank { string(R.string.collection) }, videos = videos) }
         /** Null when [browseId] or [params] are not what YouTube sends; the title is display text only. */
         fun artistShelf(browseId: String?, params: String?, title: String?): ArtistShelf? {
             val id = browseId?.takeIf(COLLECTION_ID::matches) ?: return null
@@ -108,7 +108,8 @@ internal sealed interface Route {
             else -> SettingsSection.entries.firstOrNull { it.wire == wire }?.let(::Settings)
         }
         fun encode(route: Route): String = when (route) {
-            is Collection -> listOf(route.wire, route.id, route.title).joinToString(FIELD.toString())
+            is Collection -> if (route.videos) listOf(route.wire, route.id, route.title, "videos").joinToString(FIELD.toString())
+                else listOf(route.wire, route.id, route.title).joinToString(FIELD.toString())
             is ArtistShelf -> listOf(route.wire, route.browseId, route.params.orEmpty(), route.title).joinToString(FIELD.toString())
             is EncoreDetail -> listOf(route.wire, route.kind, route.key, route.title).joinToString(FIELD.toString())
             else -> route.wire
@@ -117,7 +118,11 @@ internal sealed interface Route {
         fun decode(text: String): Route? {
             val fields = text.split(FIELD)
             return when (fields[0]) {
-                "collection" -> fields.takeIf { it.size == 3 }?.let { collection(it[1], it[2]) }
+                "collection" -> when {
+                    fields.size == 3 -> collection(fields[1], fields[2])
+                    fields.size == 4 && fields[3] == "videos" -> collection(fields[1], fields[2], videos = true)
+                    else -> null
+                }
                 "artist_shelf" -> fields.takeIf { it.size == 4 }?.let { artistShelf(it[1], it[2], it[3]) }
                 "encore_detail" -> fields.takeIf { it.size == 4 }?.let { encoreDetail(it[1], it[2], it[3]) }
                 else -> fields.takeIf { it.size == 1 }?.let { plain(it[0]) }
@@ -347,14 +352,14 @@ internal class ShellModel {
     fun resetRoot(name: String) { RootTab.of(name)?.let { routes = routes - it } }
     fun push(route: Route) { routes = routes + (root to (routes[root].orEmpty() + route).takeLast(MAX_STACK_DEPTH)) }
     /** Opens an album, playlist, show or artist above the current screen. False, and nothing opens, when [id] is not a browse id. */
-    fun openCollection(id: String, title: String): Boolean {
-        val collection = Route.collection(id, title) ?: return false
+    fun openCollection(id: String, title: String, videos: Boolean = false): Boolean {
+        val collection = Route.collection(id, title, videos = videos) ?: return false
         push(collection); return true
     }
     /** Feature 8: opens an artist shelf's full list. False, and nothing opens, when YouTube sent no usable link. */
-    fun openArtistShelf(more: ProviderMoreEndpoint, title: String): Boolean {
-        // A playlist of songs ("VL…") is an ordinary collection, with its paging, sort and song menus.
-        if (more.browseId.startsWith("VL")) return openCollection(more.browseId, title)
+    fun openArtistShelf(more: ProviderMoreEndpoint, title: String, videos: Boolean = false): Boolean {
+        // A playlist of songs ("VL…") is an ordinary collection, with its paging, sort and song menus; videos stay in video mode.
+        if (more.browseId.startsWith("VL")) return openCollection(more.browseId, title, videos = videos)
         val shelf = Route.artistShelf(more.browseId, more.params, title) ?: return false
         push(shelf); return true
     }

@@ -20,7 +20,9 @@ internal enum class HapticCue { Selection, Click, Confirm, Reject, ToggleOn, Tog
     TickStrong, TickMedium, TickLight,
     /** Owner, 10 November 2026: moments of their own, each with its own feel (see [hapticRecipe]). */
     Play, Pause, Skip, SkipBack, Favorite, Queue, Download, Remove, Peek, PlayerOpen, PlayerClose, DragStep, Spin,
-    Check, SelectStart, Dismiss, Mark }
+    Check, SelectStart, Dismiss, Mark,
+    /** Owner, 12 December 2026: a pinched video reaches full screen; strong, so it is felt as a stop. */
+    VideoFullScreen }
 
 /** One pulse of a cue: an Android composition primitive at a strength (0 to 1), after [delayMs]. */
 internal data class HapticStep(val primitive: Int, val scale: Float, val delayMs: Int = 0)
@@ -64,8 +66,15 @@ internal fun hapticRecipe(cue: HapticCue): List<HapticStep> {
         HapticCue.SelectStart -> listOf(HapticStep(thud, .4f))
         HapticCue.Dismiss -> listOf(HapticStep(fall, .4f))
         HapticCue.Mark -> listOf(HapticStep(tick, .7f))
+        // Owner, 12 December: the first two-step version was too weak. Each primitive is only about 20 ms on the owner's phone,
+        // so this is a run of full-strength ones, about 110 ms: felt as one heavy knock.
+        HapticCue.VideoFullScreen -> listOf(HapticStep(rise, 1f), HapticStep(thud, 1f), HapticStep(click, 1f, 8), HapticStep(thud, 1f, 8), HapticStep(click, 1f, 8))
     }
 }
+
+/** Full screen reached: two 51 ms thuds at the vibrator's full amplitude, with a short gap so they are felt as two. */
+internal val VIDEO_FULL_SCREEN_TIMINGS = longArrayOf(0, 51, 60, 51)
+internal val VIDEO_FULL_SCREEN_AMPLITUDES = intArrayOf(0, 255, 0, 255)
 
 /** The owner's Haptic strength setting: a multiplier on every step, never past the primitive's full strength. */
 internal enum class HapticStrength(val key: String, val factor: Float) { Light("light", .6f), Normal("normal", 1f), Strong("strong", 1.45f) }
@@ -90,6 +99,13 @@ internal class SystemHapticPlayer(context: Context) : HapticPlayer {
         val v = vibrator ?: return false
         // Android's own Touch feedback switch: performHapticFeedback reads it by itself, a vibrator does not.
         if (Settings.System.getInt(app.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return true
+        // Owner, 12 December: full screen in the video player is two crisp thuds of 51 ms each at full amplitude. (Longer
+        // beats buzzed instead of knocking.) A phone without amplitude control gets the primitive recipe.
+        if (cue == HapticCue.VideoFullScreen && v.hasAmplitudeControl()) return runCatching {
+            val effect = VibrationEffect.createWaveform(VIDEO_FULL_SCREEN_TIMINGS, VIDEO_FULL_SCREEN_AMPLITUDES, -1)
+            if (Build.VERSION.SDK_INT >= 33) v.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)) else v.vibrate(effect)
+            true
+        }.getOrDefault(false)
         val steps = hapticRecipe(cue)
         if (!supported.getOrPut(cue) { v.areAllPrimitivesSupported(*steps.map { it.primitive }.distinct().toIntArray()) }) return false
         // Composing is inside as well: Android 11 says that it has every primitive, then throws at the low tick, which came with Android 12.
@@ -110,7 +126,7 @@ internal fun hapticConstant(cue: HapticCue, sdk: Int = Build.VERSION.SDK_INT): I
     HapticCue.Confirm, HapticCue.Favorite, HapticCue.Queue, HapticCue.Download -> HapticFeedbackConstants.CONFIRM
     HapticCue.Play, HapticCue.Skip, HapticCue.SkipBack, HapticCue.Check, HapticCue.Mark -> HapticFeedbackConstants.CONTEXT_CLICK
     HapticCue.Pause, HapticCue.DragStep, HapticCue.PlayerOpen, HapticCue.PlayerClose, HapticCue.Dismiss -> HapticFeedbackConstants.CLOCK_TICK
-    HapticCue.Remove, HapticCue.Peek, HapticCue.SelectStart -> HapticFeedbackConstants.LONG_PRESS
+    HapticCue.Remove, HapticCue.Peek, HapticCue.SelectStart, HapticCue.VideoFullScreen -> HapticFeedbackConstants.LONG_PRESS
     HapticCue.Spin -> HapticFeedbackConstants.VIRTUAL_KEY
     HapticCue.Reject -> HapticFeedbackConstants.REJECT
     HapticCue.DragStart -> if(sdk>=34) HapticFeedbackConstants.DRAG_START else HapticFeedbackConstants.LONG_PRESS
@@ -164,7 +180,7 @@ internal class SliderHapticTracker(private val mode: SliderHaptics) {
         val previous=last;last=value
         if(!dragging) {dragging=true;return HapticCue.Selection}
         return when(mode) {
-            // Owner, 10 November 2026: a tick where the drag passes the Most replayed mark (Riff+), nothing else.
+            // Owner, 10 November 2026: a tick where the drag passes the Most replayed mark, nothing else.
             SliderHaptics.Seek -> if(mark!=null && previous!=null && (previous-mark)*(value-mark)<=0f && previous!=value && previous!=mark) HapticCue.Mark else null
             SliderHaptics.Volume -> if(previous?.roundToInt()!=value.roundToInt()) if(value==range.start || value==range.endInclusive) HapticCue.Threshold else HapticCue.Selection else null
             SliderHaptics.Intensity -> previous?.let {markCrossed(it,value,range.start,.25f) {HapticCue.TickMedium}}

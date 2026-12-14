@@ -89,6 +89,9 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     }
     val shown=page?:provider.partialCollection(id)
     if(shown!=null && id.startsWith("UC")) {key(id) {ArtistPage(model,bottom,id,shown,provider,playback,onNotice,error) {retry++}};return}
+    if(shown!=null && shownRoute?.videos==true) {
+        key(id) {ArtistVideosScreen(model,bottom,id,routeTitle,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})};return
+    }
     if(shown!=null && (id.startsWith("MPRE") || id.startsWith("VL"))) {
         key(id) {ImmersiveCollectionDetail(model,bottom,shown,provider,playback,onNotice,complete=page!=null,loadingError=error,onRetry={retry++})};return
     }

@@ -29,8 +29,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * during it, stops restarting it after repeated crashes ([SolverHealth]), and unbinds after
  * [idleMs] without requests so its memory is released.
  */
+internal const val SOLVER_IDLE_MS = 2 * 60_000L
+
 internal class RemoteCipherClient(context: Context, private val onEvent: (String) -> Unit,
-                                  private val idleMs: Long = 10 * 60_000L) : CipherBackend {
+                                  private val idleMs: Long = SOLVER_IDLE_MS) : CipherBackend {
     private val app = context.applicationContext
     private val health = SolverHealth(SystemClock::elapsedRealtime)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

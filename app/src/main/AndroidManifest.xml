@@ -28,6 +28,10 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- Touch haptics (owner, 10 November 2026): richer feedback from Android's vibration primitives; granted at install. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The QR scanner (a PC's pairing code; Riff+'s blend codes), asked for only when Scan is pressed. Riff still installs
+         on a phone without a camera; pairing then uses Nearby or the address. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <application
         android:name=".RiffApplication"
         android:allowBackup="false"

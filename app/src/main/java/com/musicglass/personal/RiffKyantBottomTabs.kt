@@ -18,20 +18,24 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -50,11 +54,17 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -78,7 +88,8 @@ import kotlin.math.abs
  * for the pill alone, so the chosen tab's pink is the pill's; the pill reads the page and that copy together.
  * [KyantTabMotion] moves it.
  */
-@Composable internal fun KyantLiquidTabBar(model: ShellModel, height: Dp, page: RiffBackdrop, pageLayer: LayerBackdrop) {
+@Composable internal fun KyantLiquidTabBar(model: ShellModel, height: Dp, page: RiffBackdrop, pageLayer: LayerBackdrop,
+    collapseProgress: () -> Float = { 0f }, onExpandNav: () -> Unit = {}) {
     val names = listOf("Home", "Podcasts", "Radio", "Library", "Search")
     val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalDensity.current
@@ -87,6 +98,10 @@ import kotlin.math.abs
     val bends = style.quality != GlassQuality.Frost
     val motion = remember { KyantTabMotion() }
     var tick by remember { mutableLongStateOf(0L) }
+    var lastMainTab by remember { mutableStateOf("Home") }
+    if (model.tab != "Search") lastMainTab = model.tab
+    val latestCollapse by rememberUpdatedState(collapseProgress)
+    val latestExpand by rememberUpdatedState(onExpandNav)
     val scope = rememberCoroutineScope()
     val frames = remember { arrayOfNulls<Job>(1) }
     fun animate() {
@@ -100,6 +115,9 @@ import kotlin.math.abs
         }
     }
     val active = names.indexOf(model.tab).coerceAtLeast(0)
+    val p = collapseProgress().coerceIn(0f, 1f)
+    val expandedAlpha = chromeCollapseExpandedTabsAlpha(p)
+    val collapsedAlpha = chromeCollapseIconAlpha(p)
     val tabsLayer = rememberLayerBackdrop()
     DisposableEffect(page) { page.kyantReaders++; onDispose { page.kyantReaders-- } }
     BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(rightToLeft, density, height) {
@@ -107,6 +125,32 @@ import kotlin.math.abs
             val width = size.width.toFloat()
             fun logical(x: Float) = if (rightToLeft) width - x else x
             val down = awaitFirstDown(requireUnconsumed = false)
+            if (latestCollapse() > .5f) {
+                val lx = logical(down.position.x)
+                val circlePx = height.toPx()
+                val onLeft = lx <= circlePx
+                val onSearch = lx >= width - circlePx
+                if (!onLeft && !onSearch) return@awaitEachGesture
+                var moved = false
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (abs(change.position.x - down.position.x) > viewConfiguration.touchSlop ||
+                        abs(change.position.y - down.position.y) > viewConfiguration.touchSlop) moved = true
+                    if (!change.pressed) break
+                } while (true)
+                if (!moved) {
+                    if (onLeft) {
+                        uiHaptic(HapticCue.Selection)
+                        latestExpand()
+                    } else {
+                        val reset = model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
+                        uiHaptic(if (reset) HapticCue.Confirm else HapticCue.Selection)
+                        latestExpand()
+                    }
+                }
+                return@awaitEachGesture
+            }
             // Kyant: only the pill is dragged, and it presses the moment it is touched.
             val onPill = motion.down(logical(down.position.x)); animate()
             var x = down.position.x; var moved = false; var hover = motion.hovered()
@@ -135,6 +179,7 @@ import kotlin.math.abs
         }
     }) {
         val mainWidth = maxWidth - height - RiffLiquidTabs.barGap
+        val leftNavWidth = lerpDp(mainWidth, height, p)
         val slot = mainWidth / 4
         val barWidth = with(density) { maxWidth.toPx() }
         val barHeight = with(density) { height.toPx() }
@@ -156,44 +201,71 @@ import kotlin.math.abs
         val barLeft = if (rightToLeft) with(density) { (height + RiffLiquidTabs.barGap).toPx() } else 0f
         val searchLeft = if (rightToLeft) 0f else with(density) { (mainWidth + RiffLiquidTabs.barGap).toPx() }
         // The bar people see and touch: plain tabs on Kyant glass that grows while the pill is pressed, with Kyant's glow.
-        Row(Modifier.fillMaxSize().graphicsLayer { translationX = frame().panelShift }, horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap)) {
-            Surface(shape = capsule, color = Color.Transparent, modifier = Modifier.width(mainWidth).height(height).testTag("navigation")
+        Row(Modifier.fillMaxSize().graphicsLayer { translationX = frame().panelShift * expandedAlpha }, horizontalArrangement = Arrangement.SpaceBetween) {
+            Surface(shape = capsule, color = Color.Transparent, modifier = Modifier.width(leftNavWidth).height(height).testTag("navigation")
                 .riffGlass(GlassRole.Bar, kyant = true, kyantLayer = {
-                    val s = lerp(1f, 1f + grow / size.width.coerceAtLeast(1f), frame().press); scaleX = s; scaleY = s
+                    val s = lerp(1f, 1f + grow / size.width.coerceAtLeast(1f), frame().press * expandedAlpha); scaleX = s; scaleY = s
                 }).kyantGlow(barLeft) { frame() }) {
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    names.take(4).forEach { name ->
-                        NavItem(name, names[active] == name, !largeText, Modifier.weight(1f), tinted = false) {
-                            uiHaptic(HapticCue.Selection); model.selectFromTap(name, android.os.SystemClock.uptimeMillis())
+                Box(Modifier.fillMaxSize()) {
+                    if (expandedAlpha > .01f) {
+                        Row(Modifier.align(Alignment.CenterStart).requiredWidth(mainWidth).fillMaxHeight()
+                            .graphicsLayer { alpha = expandedAlpha }, verticalAlignment = Alignment.CenterVertically) {
+                            names.take(4).forEach { name ->
+                                NavItem(name, names[active] == name, !largeText, Modifier.weight(1f), tinted = false) {
+                                    uiHaptic(HapticCue.Selection); model.selectFromTap(name, android.os.SystemClock.uptimeMillis())
+                                }
+                            }
+                        }
+                    }
+                    if (collapsedAlpha > .01f) {
+                        val shownTab = collapsedNavTabName(model.tab, lastMainTab)
+                        Box(Modifier.fillMaxSize().testTag("nav_collapsed_expand")
+                            .semantics {
+                                contentDescription = string(R.string.expand_navigation_bar)
+                                role = Role.Button
+                                onClick { onExpandNav(); true }
+                            }.graphicsLayer {
+                                alpha = collapsedAlpha
+                                val s = lerp(.82f, 1f, collapsedAlpha); scaleX = s; scaleY = s
+                            }, contentAlignment = Alignment.Center) {
+                            Icon(NavIcons.forTab(shownTab), contentDescription = null,
+                                tint = if (active < 4) Pink else White,
+                                modifier = Modifier.size(RiffChromeCollapse.activeIconSize))
                         }
                     }
                 }
             }
             Surface(shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(height).testTag("nav_search").riffGlass(GlassRole.Button, kyant = true)
                 .kyantGlow(searchLeft) { frame() }) {
-                NavItem("Search", active == 4, false, Modifier.fillMaxSize(), tinted = false) {
-                    uiHaptic(HapticCue.Selection); model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
+                NavItem("Search", active == 4, false, Modifier.fillMaxSize(), tinted = expandedAlpha < .5f) {
+                    uiHaptic(HapticCue.Selection)
+                    model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
+                    onExpandNav()
                 }
             }
         }
         // Kyant's hidden copy: never seen on its own, recorded for the pill to read. As in the demo its glass is the
         // resting pill's height (56 of 64 dp there), so the popped pill, taller than the bar, bends that glass's lit top
         // and bottom edges into bands inside it; and it carries the bar's glow, so the light goes on inside the pill.
-        Row(Modifier.fillMaxSize().clearAndSetSemantics {}.alpha(0f).layerBackdrop(tabsLayer).graphicsLayer { translationX = frame().panelShift },
-            horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(mainWidth).height(copyHeight).tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }.kyantGlow(barLeft) { frame() }) {
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    names.take(4).forEach { name -> MagnifiedFace(name, !largeText, Modifier.weight(1f)) { frame().press } }
+        if (expandedAlpha > .01f) {
+            Row(Modifier.fillMaxSize().clearAndSetSemantics {}.alpha(0f).layerBackdrop(tabsLayer).graphicsLayer { translationX = frame().panelShift },
+                horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(mainWidth).height(copyHeight).tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }.kyantGlow(barLeft) { frame() }) {
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        names.take(4).forEach { name -> MagnifiedFace(name, !largeText, Modifier.weight(1f)) { frame().press } }
+                    }
+                }
+                Box(Modifier.width(height).height(copyHeight), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(copyHeight).tabsCopyGlass(pageLayer, CircleShape, style, bends) { frame().press }
+                        .kyantGlow(searchLeft + inset) { frame() }) {
+                        MagnifiedFace("Search", false, Modifier.fillMaxSize()) { frame().press }
+                    }
                 }
             }
-            Box(Modifier.width(height).height(copyHeight), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(copyHeight).tabsCopyGlass(pageLayer, CircleShape, style, bends) { frame().press }
-                    .kyantGlow(searchLeft + inset) { frame() }) {
-                    MagnifiedFace("Search", false, Modifier.fillMaxSize()) { frame().press }
-                }
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha }) {
+                KyantBottomPill({ frame() }, pageLayer, tabsLayer, barHeight, bends)
             }
         }
-        KyantBottomPill({ frame() }, pageLayer, tabsLayer, barHeight, bends)
     }
 }
 

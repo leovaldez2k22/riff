@@ -366,7 +366,7 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
 
     // Feature 2: the sign-in cards are glass over this backdrop.
     val signInBackdrop = rememberRiffBackdrop()
-    CompositionLocalProvider(LocalSignInBackdrop provides signInBackdrop) {
+    CompositionLocalProvider(LocalSignInBackdrop provides signInBackdrop, LocalRiffBackdrop provides signInBackdrop, LocalPageBackdrop provides signInBackdrop) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         SignInBackdrop(brightness.value, Modifier.riffBackdropSource(signInBackdrop))
         val width = maxWidth

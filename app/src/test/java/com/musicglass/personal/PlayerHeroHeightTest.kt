@@ -11,4 +11,12 @@ class PlayerHeroHeightTest {
         assertEquals(742.dp, playerHeroHeight(800f, 58.dp, queueOpen = true))
         assertEquals("landscape, short window: never less than the artwork had", 180.dp, playerHeroHeight(360f, 200.dp, queueOpen = true))
     }
+
+    /** Sideways (owner, 10 December 2026): the controls never scroll; too tall for the window, they shrink to fit. */
+    @Test fun sidewaysControlsShrinkOnlyWhenTheyDoNotFit() {
+        assertEquals(1f, fitScale(300, 400), 0f)
+        assertEquals(1f, fitScale(400, 400), 0f)
+        assertEquals(.8f, fitScale(500, 400), 1e-6f)
+        assertEquals(1f, fitScale(0, 400), 0f)
+    }
 }

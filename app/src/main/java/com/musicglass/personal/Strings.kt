@@ -38,18 +38,28 @@ internal fun quantity(@PluralsRes id: Int, count: Int, vararg args: Any?): Strin
 class RiffApplication : Application() {
     override fun attachBaseContext(base: Context) { super.attachBaseContext(base); AppStrings.install(resources) }
 
+    private var role = ProcessRole.Main
+
     /**
      * Q15A: every process records its own uncaught exceptions; the main process also reads, off the main thread,
      * how earlier processes ended. Neither waits for anything or sends anything.
      */
     override fun onCreate() {
         super.onCreate()
-        val role = processRole(getProcessName(), packageName)
+        role = processRole(getProcessName(), packageName)
         StartupDiagnostics.installTraceFile(this, role.name.lowercase())
         CrashRecorder.install(this, role)
         // Before anyone can ask for a picture: a widget or a headset button starts the app without its window.
         if (role == ProcessRole.Main) configureArtworkLoader(this)
+        // The preference files the first frames read are parsed while the activity is still being made.
+        if (role == ProcessRole.Main) warmStartupPreferences(this)
         if (role == ProcessRole.Main) Thread({ runCatching { recordProcessExits(this) } }, "riff-exit-records").start()
+    }
+
+    /** Android wants memory back: only caches that are a convenience are dropped ([trimProcessMemory]). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (role == ProcessRole.Main) trimProcessMemory(level)
     }
 }
 

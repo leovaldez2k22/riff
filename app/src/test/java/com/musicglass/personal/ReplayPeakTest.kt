@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Feature 4 (Riff+, owner 8 Nov 2026): the most-replayed part. The fixture copies the shape of the web `next`
+ * Feature 4 (owner 8 Nov 2026; both editions since 10 Dec 2026): the most-replayed part. The fixture copies the shape of the web `next`
  * answer seen on 8 Nov (100 buckets of `intensityScoreNormalized`, the first scored 1.0) with made-up numbers.
  */
 @RunWith(RobolectricTestRunner::class)

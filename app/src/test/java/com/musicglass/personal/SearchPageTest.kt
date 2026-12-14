@@ -134,6 +134,11 @@ class SearchPageTest {
         compose.onNode(hasTestTag("see_all") and hasAnySibling(hasText("Albums"))).performClick()
         compose.waitUntil(5_000) { model.searchFilter == "Albums" && compose.count("search_sort") == 1 }
         assertTrue(w.calls.last { it.endpoint == "search" }.field("params") != null)
+        // One kind is laid out a row of tiles per list item (not every tile in one item), at the list's width.
+        compose.awaitTag("catalog_album_MPREb_fixtureAlbum01")
+        val tile = compose.onNodeWithTag("catalog_album_MPREb_fixtureAlbum01").fetchSemanticsNode().boundsInRoot
+        val list = compose.onNodeWithTag("search_list").fetchSemanticsNode().boundsInRoot
+        assertTrue("Two tiles fit across 393 dp, so one tile takes under half the list: $tile in $list", tile.width < list.width / 2f && tile.left > list.left)
     }
     @Test fun nothingFoundUnderOneKindOffersEveryKind() {
         val model = ShellModel().apply { searchQuery = "fixture"; searchFilter = "Songs" }

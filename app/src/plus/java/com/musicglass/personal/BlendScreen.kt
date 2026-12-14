@@ -1,20 +1,8 @@
 package com.musicglass.personal
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.util.Size
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -27,13 +15,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -41,10 +27,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.zxing.PlanarYUVLuminanceSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,7 +39,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /** The friend's song names are looked up here, and carry on if the dialog closes. */
@@ -186,68 +167,9 @@ private sealed interface BlendOutcome {
     Image(bitmap, string(R.string.blend_code_description), modifier.background(Color.White), filterQuality = FilterQuality.None)
 }
 
-/**
- * The scanner: the back camera only while this is on screen (bound to the screen's lifecycle, so it stops in the
- * background and is released on close). Frames are read for a code and dropped; none is kept.
- */
-@Composable internal fun BlendScan(modifier: Modifier, onText: (String) -> Unit) {
-    val context = LocalContext.current
-    val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
-    var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
-    var asked by remember { mutableStateOf(false) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; asked = true }
-    when {
-        !hasCamera -> Text(string(R.string.blend_no_camera), color = Muted, modifier = Modifier.testTag("blend_no_camera"))
-        !granted -> Column {
-            Text(string(if (asked) R.string.blend_camera_denied else R.string.blend_camera_why), color = Muted, modifier = Modifier.testTag("blend_camera_permission"))
-            if (!asked) TextButton({ uiHaptic(); ask.launch(Manifest.permission.CAMERA) }) { Text(string(R.string.blend_allow_camera)) }
-        }
-        else -> BlendCamera(modifier, onText)
-    }
-}
-
-@Composable private fun BlendCamera(modifier: Modifier, onText: (String) -> Unit) {
-    val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current
-    val deliver by rememberUpdatedState(onText)
-    val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
-    DisposableEffect(lifecycle) {
-        val analysis = Executors.newSingleThreadExecutor()
-        val main = ContextCompat.getMainExecutor(context)
-        val future = ProcessCameraProvider.getInstance(context)
-        var bound: ProcessCameraProvider? = null
-        var disposed = false
-        var last: String? = null
-        future.addListener({
-            if (disposed || analysis.isShutdown) return@addListener
-            val cameras = runCatching { future.get() }.getOrNull() ?: return@addListener
-            if (disposed || analysis.isShutdown) return@addListener
-            val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
-            // 1080p: a code of 100 songs has about 120 squares a side, too fine for the default 640×480.
-            val frames = ImageAnalysis.Builder()
-                .setResolutionSelector(ResolutionSelector.Builder().setResolutionStrategy(
-                    ResolutionStrategy(Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build())
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-            frames.setAnalyzer(analysis) { image ->
-                val text = image.use(::qrInFrame)
-                if (text != null && text != last) { last = text; main.execute { deliver(text) } }
-            }
-            runCatching { cameras.unbindAll(); cameras.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, frames); bound = cameras }
-        }, main)
-        onDispose { disposed = true; runCatching { bound?.unbindAll() }; analysis.shutdown() }
-    }
-    AndroidView({ view }, modifier)
-}
-
-/** The brightness plane of a camera frame, read for a QR code; the frame itself is not kept. */
-private fun qrInFrame(image: ImageProxy): String? {
-    val plane = image.planes.firstOrNull() ?: return null
-    val width = image.width; val height = image.height
-    val buffer = plane.buffer; val stride = plane.rowStride
-    val luma = ByteArray(width * height)
-    for (row in 0 until height) { buffer.position(row * stride); buffer.get(luma, row * width, width) }
-    return readQr(PlanarYUVLuminanceSource(luma, width, height, 0, 0, width, height, false))
-}
+/** The scanner: the shared QR scanner, with the blend's own word for a phone that has no camera. */
+@Composable internal fun BlendScan(modifier: Modifier, onText: (String) -> Unit) =
+    QrScan(modifier, string(R.string.blend_no_camera), onText)
 
 /**
  * Makes the blend of this phone's songs and [theirs] and keeps it in Phone playlists for [owner]. The friend's songs

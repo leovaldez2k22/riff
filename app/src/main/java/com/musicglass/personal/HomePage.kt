@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,13 +60,17 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
     val profile = provider.accountProfile
     var feedReady by remember(mood, provider.authRevision, epoch) { mutableStateOf(provider.cachedFeed("home:$mood") != null) }
     var loading by remember(mood, provider.authRevision, epoch) { mutableStateOf(!feedReady) }
+    var loadingMore by remember(mood, provider.authRevision, epoch) { mutableStateOf(false) }
+    var hasMore by remember(mood, provider.authRevision, epoch) { mutableStateOf(provider.homeHasMore(mood)) }
+    var loadMoreFailed by remember(mood, provider.authRevision, epoch) { mutableStateOf(false) }
+    var loadMoreRetry by remember(mood, provider.authRevision, epoch) { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     // Pulled down at the top (owner, 13 Nov): the shelves on screen stay while the fresh feed loads.
     var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(provider.authRevision, mood, epoch, refresh) {
-        error = null; loading = provider.cachedFeed("home:$mood") == null && shelves.isEmpty()
-        provider.homeSections(mood).fold(onSuccess = { shelves = it; feedReady = true; if (mood.isNotBlank()) moodCovers.remember(mood, it) },
+        error = null; loadMoreFailed = false; loading = provider.cachedFeed("home:$mood") == null && shelves.isEmpty()
+        provider.homeSections(mood).fold(onSuccess = { shelves = it; feedReady = true; hasMore = provider.homeHasMore(mood); if (mood.isNotBlank()) moodCovers.remember(mood, it) },
             onFailure = { error = it.message ?: string(R.string.youtube_music_is_unavailable) })
         loading = false; refreshing = false
     }
@@ -86,12 +91,15 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
     // 5.3.2: the shelves and their keys are worked out when the feed changes, not on every recomposition. A shelf is keyed by its
     // title, so one inserted above leaves the others' state alone.
     val recentTitle = string(R.string.recently_played)
-    val ordered = remember(musicShelves, mood, recent, recentTitle) {
+    // A new place with each fresh feed, kept steady as more shelves append on scroll.
+    val livePlace = remember(mood, provider.authRevision, epoch, refresh) { LIVE_SHELF_PLACES.random() }
+    val ordered = remember(musicShelves, mood, recent, recentTitle, livePlace) {
         val sent = homeDiscoveryShelves(musicShelves).filter { it.cards.isNotEmpty() }
         if (!all) sent else {
             val own = orderedHomeShelves(sent); val named = own.indexOfLast { HomeShelfNames.kindOf(it.title) != null } + 1
             // Heard lately, where YouTube sent no Listen again.
-            if (recent.isEmpty() || musicShelves.any(::listenAgainShelf)) own else own.take(named) + ProviderHomeSection(recentTitle, recent.take(RECENT_SONGS)) + own.drop(named)
+            val withRecent = if (recent.isEmpty() || musicShelves.any(::listenAgainShelf)) own else own.take(named) + ProviderHomeSection(recentTitle, recent.take(RECENT_SONGS)) + own.drop(named)
+            withLiveShelfAt(withRecent, livePlace)
         }
     }
     val shelfKeys = remember(ordered) { occurrenceKeys(ordered) { "shelf:" + it.title } }
@@ -99,6 +107,28 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
 
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val list = key(mood) { rememberLazyListState() }
+    val nearBottom by remember(list, ordered.size) {
+        derivedStateOf {
+            if (ordered.isEmpty()) false
+            else {
+                val lastVisible = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                val total = list.layoutInfo.totalItemsCount
+                total > 0 && lastVisible >= total - 3
+            }
+        }
+    }
+    LaunchedEffect(nearBottom, hasMore, loading, loadMoreFailed, loadMoreRetry, ordered.size, mood, provider.authRevision, epoch) {
+        if (!nearBottom || !hasMore || loading || loadMoreFailed) return@LaunchedEffect
+        loadingMore = true
+        try {
+            provider.loadMoreHomeSections(mood).fold(
+                onSuccess = { merged -> shelves = merged; hasMore = provider.homeHasMore(mood); loadMoreFailed = false },
+                onFailure = { loadMoreFailed = true },
+            )
+        } finally {
+            loadingMore = false
+        }
+    }
     val tinted = homeUsesMoodTint(mood)
     // Only tinted while a mood is active; default Home shows the shell's dark glow (review 2.1, owner 5 Dec).
     val fronts = remember(mood) { mutableStateMapOf<Any, String?>() }
@@ -114,7 +144,7 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
 
     val pull = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = refreshing, state = pull,
-        onRefresh = { uiHaptic(); refreshing = true; provider.feedCache.invalidate(provider.feedKey("home:$mood")); refresh++ },
+        onRefresh = { uiHaptic(); refreshing = true; provider.invalidateHome(mood); refresh++ },
         modifier = Modifier.fillMaxSize().then(if (tinted) Modifier.drawBehind {
             drawRect(if (cover == null) moodFallback else tone!!.value)
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .3f))))
@@ -143,6 +173,20 @@ internal fun homeUsesMoodTint(mood: String): Boolean = mood.isNotBlank()
                 item(key = key, contentType = homeShelfKind(shelf)) {
                     HomeShelf(shelf, index == firstOwn, playingId, playing, reached = { list.layoutInfo.let { seen -> seen.visibleItemsInfo.any { it.key == key && it.offset < seen.viewportEndOffset * LOOK } } },
                         onCover = { fronts[key] = it }, onPlayAll = { from -> from.cards.mapNotNull { it.track() }.takeIf { it.isNotEmpty() }?.let { playback.playCollection(it, 0, from.title) } }, onOpen = ::open)
+                }
+            }
+            if (loadingMore) item(key = "home_loading_more", contentType = "state") {
+                Box(Modifier.fillMaxWidth().padding(vertical = RiffSpace.section).testTag("home_loading_more"), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Pink, modifier = Modifier.size(RiffSpace.icon), strokeWidth = RiffSpace.progressLine)
+                }
+            } else if (loadMoreFailed && hasMore) item(key = "home_load_more_retry", contentType = "state") {
+                Box(Modifier.fillMaxWidth().padding(vertical = RiffSpace.block), contentAlignment = Alignment.Center) {
+                    Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape)
+                        .clickable(role = Role.Button) { uiHaptic(); loadMoreFailed = false; loadMoreRetry++ }
+                        .padding(horizontal = RiffSpace.screenEdge).testTag("home_load_more_retry"),
+                        contentAlignment = Alignment.Center) {
+                        Text(string(R.string.retry), color = Pink, style = RiffArtist.title)
+                    }
                 }
             }
             if (!loading && error == null && speed.isEmpty() && ordered.isEmpty()) item(key = "empty", contentType = "state") { ContentEmpty(string(R.string.no_recommendations_available_search_for_musi), Modifier.padding(horizontal = RiffArtist.edge)) }
