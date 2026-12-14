@@ -16,6 +16,8 @@ internal fun homeDiscoveryShelves(shelves: List<ProviderHomeSection>) = shelves.
 
 /** Speed dial pages: three grids of nine. */
 internal const val SPEED_DIAL_SIZE = 27
+/** Upper bound on Home/mood continuation shelves kept in memory per feed. */
+internal const val MAX_HOME_SHELVES = 60
 
 /** Pinned cards come first, in the order they were pinned; the rest of speed dial fills in behind them. */
 internal fun withSpeedDialPins(pins: List<ProviderHomeCard>, candidates: List<ProviderHomeCard>) =

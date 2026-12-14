@@ -56,9 +56,11 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     fun cachedCollection(id:String):CatalogPage?=collectionCache.peek(feedKey(if(collectionNeedsAll(id)) collectionAllKey(id) else collectionPageKey(id)))
     fun checkFeedWindow()=feedCache.checkWindow()
     /** After an edit or a library change, both of a collection's entries are stale. */ fun dropCollection(id:String) {collectionCache.invalidate(feedKey(collectionPageKey(id)));collectionCache.invalidate(feedKey(collectionAllKey(id)))}
-    fun discardPageMemory() {cachedHome=emptyList();podcastEndpoint=null;feedCache.clear();collectionCache.clear();homeMoods=emptyList()}
+    fun discardPageMemory() {cachedHome=emptyList();podcastEndpoint=null;synchronized(cacheLock) {homeNext.clear()};feedCache.clear();collectionCache.clear();homeMoods=emptyList()}
     /** Memory pressure: pages and searches that are not on show are dropped; Home, Podcasts and Radio stay (no reload). */
     fun trimPageMemory():Int {val dropped=feedCache.trim()+collectionCache.trim();synchronized(cacheLock) {searchCache.clear()};return dropped}
+    private data class HomeNextPage(val browseId: String, val token: String, val seen: Set<String>, val emptyStreak: Int = 0)
+    private val homeNext = mutableMapOf<String, HomeNextPage>()
     private val searchCache = object : LinkedHashMap<String, Pair<Long, ProviderSearchPage>>(24, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, ProviderSearchPage>>?) =
             size > 24
@@ -72,7 +74,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     init {
         session.onReset {
             cachedHome = emptyList();podcastEndpoint=null
-            synchronized(cacheLock) { searchCache.clear() }
+            synchronized(cacheLock) { searchCache.clear(); homeNext.clear() }
             feedCache.clear();collectionCache.clear();homeMoods=emptyList()
         }
     }
@@ -333,16 +335,39 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         if (revision != authRevision) null else listOfNotNull(synced, web).maxByOrNull { it.quality }
     }
 
+    fun homeHasMore(mood: String = ""): Boolean = synchronized(cacheLock) { homeNext[feedKey("home:$mood")] != null }
+    fun invalidateHome(mood: String = "") { val key = feedKey("home:$mood"); synchronized(cacheLock) { homeNext.remove(key) }; feedCache.invalidate(key) }
     suspend fun homeSections()=homeSections("")
     suspend fun homeSections(mood:String):Result<List<ProviderHomeSection>> = providerResult {
-        feedCache.get(feedKey("home:$mood")) {
+        val key = feedKey("home:$mood")
+        feedCache.get(key) {
             if(mood.isBlank()) homeSectionsFresh().getOrThrow() else {
                 if(homeMoods.isEmpty()) homeSections().getOrThrow()
                 val tag=homeMoods.firstOrNull {it.title==mood}?:error("This mood is no longer available")
                 val page=requestCatalog(tag.browseId,params=tag.params)
+                synchronized(cacheLock) { if (page.next != null) homeNext[key] = HomeNextPage(tag.browseId, page.next, setOf(page.next)) else homeNext.remove(key) }
                 page.shelves.ifEmpty {listOf(ProviderHomeSection(mood,page.cards))}
             }
         }
+    }
+    suspend fun loadMoreHomeSections(mood: String = ""): Result<List<ProviderHomeSection>> = providerResult {
+        val revision = authRevision; val key = feedKey("home:$mood")
+        val next = synchronized(cacheLock) { homeNext[key] } ?: return@providerResult cachedFeed("home:$mood").orEmpty()
+        val more = withContext(dependencies.dispatchers.io) { innerTube.browse(YouTubeClient.WEB_REMIX, browseId = next.browseId, continuation = next.token, setLogin = signedIn) }
+        if (more.status.value >= 400) throw ProviderHttpException(more.status.value)
+        check(revision == authRevision) { string(R.string.account_changed_while_loading_home) }
+        val moreRoot = json.parseToJsonElement(more.bodyAsText()); providerEnvelopeError(moreRoot)?.let { throw it }
+        val incoming = parseHomeSections(moreRoot).ifEmpty { catalogPage(moreRoot).shelves }
+        val after = catalogContinuation(moreRoot)?.takeUnless { it in next.seen }
+        val current = feedCache.peek<List<ProviderHomeSection>>(key).orEmpty()
+        val added = incoming.filter { s -> current.none { it.title == s.title } }
+        val merged = current + added; val emptyStreak = if (added.isEmpty()) next.emptyStreak + 1 else 0
+        synchronized(cacheLock) {
+            if (after != null && merged.size < MAX_HOME_SHELVES && emptyStreak < 3) homeNext[key] = HomeNextPage(next.browseId, after, next.seen + after, emptyStreak)
+            else homeNext.remove(key)
+        }
+        feedCache.put(key, merged); if (mood.isBlank()) cachedHome = merged
+        merged
     }
     private suspend fun homeSectionsFresh(): Result<List<ProviderHomeSection>> = withContext(dependencies.dispatchers.io) {
         try {
@@ -354,6 +379,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             val root = json.parseToJsonElement(response.bodyAsText())
             val sections = parseHomeSections(root).toMutableList()
             var continuation=catalogContinuation(root)
+            val seenTokens = mutableSetOf<String>().apply { continuation?.let(::add) }
             var homePages=0
             while(sections.none {it.title.contains("forgotten fav",true)} && continuation!=null && homePages<3) {
                 val token=continuation;homePages++
@@ -361,9 +387,17 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
                 if(more.status.value>=400) break
                 val moreRoot=json.parseToJsonElement(more.bodyAsText())
                 sections.addAll(parseHomeSections(moreRoot).filter {s->sections.none {it.title==s.title}})
-                continuation=catalogContinuation(moreRoot)?.takeUnless {it==token}
+                continuation=catalogContinuation(moreRoot)?.takeUnless {it in seenTokens}
+                continuation?.let(seenTokens::add)
             }
-            if (revision == authRevision) {cachedHome = sections;podcastEndpoint=catalogBrowseFilter(root,"Podcasts");homeMoods=parseHomeMoods(root)
+            if (revision == authRevision) {
+                synchronized(cacheLock) {
+                    val key = feedKey("home:")
+                    if (continuation != null && sections.size < MAX_HOME_SHELVES)
+                        homeNext[key] = HomeNextPage("FEmusic_home", continuation, seenTokens.toSet())
+                    else homeNext.remove(key)
+                }
+                cachedHome = sections;podcastEndpoint=catalogBrowseFilter(root,"Podcasts");homeMoods=parseHomeMoods(root)
                 runtimeScope.launch {suspendCatching {
                     val extra=innerTube.browse(YouTubeClient.WEB_REMIX,browseId="FEmusic_moods_and_genres",setLogin=signedIn)
                     if(extra.status.value<400 && revision==authRevision) homeMoods=(homeMoods+parseHomeMoods(json.parseToJsonElement(extra.bodyAsText()))).distinctBy {it.title}
