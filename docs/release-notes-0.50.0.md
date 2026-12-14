@@ -1,6 +1,6 @@
 # Riff 0.50.0 (version code 39) — draft, not published
 
-**Android 11 or later**, 64-bit ARM phones. Riff and Riff+ use the same certificate as 0.20.0 to 0.45.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) and update 0.45.0 in place: downloads, the queue, history, pins, settings and placed widgets are kept. Riff for Windows is not part of this version.
+**Android 11 or later** (64-bit ARM phones) and **Windows 10 (22H2) or Windows 11** (x64). Riff and Riff+ use the same certificate as 0.20.0 to 0.45.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) and update 0.45.0 in place: downloads, the queue, history, pins, settings and placed widgets are kept. **Riff for Windows 0.50.0** (`Riff-0.50.0.msi`, unsigned) updates 0.45.0 in place and preserves existing data in `%LOCALAPPDATA%\Riff\stable\`.
 
 ## Pages and type
 
@@ -56,6 +56,12 @@
 - Fixed full-screen player controls failing to reappear on tap or failing to hide when locked, a tight **All** filter touch target in signed-out Library, an extra host state read during mini-player drag, a mid-measure list shift on the Radio building, and a track-change dark flash on the Living player background.
 - Phones older than Android 13 showed a speaker as the icon for themselves.
 
+## Riff for Windows 0.50.0
+
+- **Phone 0.50.0 parity (excluding Wrapped/Toybox):** **SF Pro Display** typography at 0.88× scale, two-tone output icons backed by WASAPI `PKEY_AudioEndpoint_FormFactor`, **Living player background** (SkSL shader + post-EQ bass pulse), cookie-free **Animated covers** (Apple Music / TIDAL) decoded via Windows Media Foundation (`IMFSourceReader` in `riff_windows.dll`), redesigned Queue, Artist page, **See all** (Drift & Posters), Album/Playlist play counts & track length, Home (Dark glow, cover-tile Moods, B&W `Archive mix` in Forgotten favourites), Search (rich recent finds & pill index), Library (Drift field + 50k-row Table), Radio Building & Radio Room (live-edge playback + **Go live**), Podcasts Film Stage & Episode Player (storyboard seek + `episode_progress`), Theater full-screen video player, Encore 14-body physics Heap & 24-hour Clock, and refreshed Mini Player & Tray.
+- **Full Player & navigation smoothness:** eliminated Direct3D12 PSO open/close stutter by unifying Media Foundation video frames to `RGBA_8888`, marking turntable/fallback rasters immutable with off-thread pre-rasterization, moving hero-cover rounded corners into the zero-FBO edge-fade SkSL shader, keeping `RiffFullPlayer` composed off-window with a unified offscreen `ControlsColumn` FBO, and deferring secondary page shader primers until idle. Fixed Windows 11 false-positive `SPI_GETSCREENREADER` screen-reader bridge overhead and page-flash regressions on Home.
+- **Icon sync, backdrop & packaging:** app icon style changes now update the Windows taskbar and shortcuts cleanly (`WindowsIconSync`), covers without pre-computed palette data derive their dominant colour and 36-cell backdrop mesh from decoded pixels, and the ProGuard-shrunk `Riff-0.50.0.msi` ships audio-only FFmpeg 8.1 DLLs, pre-extracted `jnidispatch.dll` and `sqlitejdbc.dll`, AppCDS (`riff-app.jsa`), and audio worker protocol `riff-audio/2.27` (`170.83 MiB` MSI).
+
 ## Known limits
 
 - Verified on Android 12 (API 31, Riff 80/80) and Android 16 (API 36, Riff 81/81 and Riff+ 81/81) emulators, plus full Riff (2,384) and Riff+ (2,578) unit suites and the PR lane (`PASS_LOCAL` on both editions). Living Background, SF Pro player stats, and Wrapped were also verified on the owner's physical phone.
@@ -78,6 +84,16 @@ Built on 6 December 2026 from commit `7b083ba4` (branch `phone-0.50.0-rc2`), in 
 |---|---|---:|---|
 | `riff-0.50.0.apk` (Riff) | `com.musicglass.personal`, 0.50.0 (39) | 12.2 MiB (`12,780,415 B`) | `b5056a9012c75f9e2103594dd6685c3238a16478303d16a62a308df29abb9596` |
 | `riff-plus-0.50.0.apk` (Riff+) | `com.musicglass.personal`, 0.50.0 (39) | 130.6 MiB (`136,963,575 B`) | `6be8e380df51d9073a6c0976fe65005d452a1b231c09b5a81ff7e64507563e81` |
+| `Riff-0.50.0.msi` (Windows x64, unsigned) | `Riff`, 0.50.0 (`340df78d`, `riff-audio/2.27`) | 170.83 MiB (`179,130,592 B`) | `5c17fb2eacab8ba63ba89486c9e2e86af54a710f79c815bf6591587b156822ec` |
+
+### Windows 0.50.0 verification (`desktop_first_play_handoff`, `340df78d`)
+
+- Desktop lane (`verify.py --lane desktop --offline`, `desktop-20261214T114724Z`): **PASS_LOCAL** (`compile: PASS`, `unit: PASS` across all `2,330` tests including `DesignLintTest`, `MotionLintTest`, `MsiPolishRoundTest`, `:desktop-data:test`, and `:riff-sync:test`, `provider-jvm: PASS`).
+- PR lane (`verify.py --lane pr`, `pr-20261214T120418Z`): **PASS_LOCAL** on all 9 gates across both Android editions (`script-tests`, `static` with 0 findings across 431 files, `build`, `artifactIdentity`, `jvm`, `lint`, `release-content`, `apk`, `solver-seam`).
+- Package & PE audits on the ProGuard release image: `scripts/desktop/audit-package.py` **PASS** (`riff-audio/2.27`, `desktop.jar` SHA-256 `f8bd1251eebe12c0c92ae75d8fecab3c4eb3fa1949d183d3371cb48af815fa36`, test harness excluded, licenses/provenance matched); `scripts/desktop/audit-phase1-package.py` **PASS** (10 native libraries, x64 PE32+ Windows 10/11 system imports only).
+- Interactive `RIFF_STARTUP_SAMPLER=1` verification on Windows 11 (Intel Iris Xe D3D12): Full Player open flight `20–49 ms` (0 slow frames), close `max=38 ms` (0 slow frames), reopen `max=30 ms` (frame `#0 = 12 ms`).
+- Installed ProGuard MSI smoke test on Windows 11 (`Riff-0.50.0.msi`, 14 December 2026): **PASS** — owner verified clean install, warm AppCDS restart, smooth Full Player open/close, playback, tab navigation, and preserved user data in `%LOCALAPPDATA%\Riff\stable\`.
+- Known Windows limits: installer is unsigned (Windows SmartScreen prompt expected) and in-app auto-updater stays off; 8-hour audio soak was not repeated for this UI/packaging polish pass.
 
 ## Verifying a package
 
