@@ -1,4 +1,4 @@
-# Riff 0.50.0 (version code 39) — draft, not published
+# Riff 0.50.0 (version code 39) — published 14 December 2026
 
 **Android 11 or later** (64-bit ARM phones) and **Windows 10 (22H2) or Windows 11** (x64). Riff and Riff+ use the same certificate as 0.20.0 to 0.45.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`) and update 0.45.0 in place: downloads, the queue, history, pins, settings and placed widgets are kept. **Riff for Windows 0.50.0** (`Riff-0.50.0.msi`, unsigned) updates 0.45.0 in place and preserves existing data in `%LOCALAPPDATA%\Riff\stable\`.
 
