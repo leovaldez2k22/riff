@@ -32,6 +32,8 @@ import kotlin.math.ceil
 internal class FrostedBackdrop(val layer:GraphicsLayer) {
     var origin by mutableStateOf(Offset.Zero)
     var readers by mutableIntStateOf(0)
+    /** Active video SurfaceViews underneath: never record a SurfaceView into an offscreen GraphicsLayer (breaks hole-punch). */
+    var surfaceViews by mutableIntStateOf(0)
     /** The app's window, whose frames the popups follow (phone checks 29 Oct, bug 11). */
     var view:android.view.View?=null
 }
@@ -40,7 +42,7 @@ internal val LocalFrostedIntensity = compositionLocalOf {1f}
 
 internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     onGloballyPositioned {backdrop.origin=it.positionOnScreen()}.drawWithContent {
-        if(backdrop.readers>0) {
+        if(backdrop.readers>0 && backdrop.surfaceViews==0) {
             backdrop.layer.record {this@drawWithContent.drawContent()}
             drawLayer(backdrop.layer)
         } else drawContent()
@@ -62,28 +64,29 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     // as it is. The listener is on the app's window whatever LocalView says: inside a dialog LocalView is the app's own
     // view, so the earlier "same window, nothing to follow" check left every dialog without it (found on the phone).
     // Only the popup's window draws again; with nothing changing beneath, nothing does.
+    val activeBackdrop = backdrop?.takeIf { it.surfaceViews == 0 }
     var appFrame by remember {mutableIntStateOf(0)}
-    DisposableEffect(backdrop) {
-        backdrop?.let {it.readers++}
-        val app=backdrop?.view
+    DisposableEffect(activeBackdrop) {
+        activeBackdrop?.let {it.readers++}
+        val app=activeBackdrop?.view
         val refresh=android.view.ViewTreeObserver.OnPreDrawListener {appFrame++; true}
         app?.viewTreeObserver?.addOnPreDrawListener(refresh)
         onDispose {
-            backdrop?.let {it.readers--}
+            activeBackdrop?.let {it.readers--}
             app?.viewTreeObserver?.takeIf {it.isAlive}?.removeOnPreDrawListener(refresh)
         }
     }
     // Phase 8.2: every pop-out is Kyant glass over the app beneath, lined up by screen positions (RiffKyantPopup.kt).
-    // Solid controls and a pop-out with nothing to read keep the opaque drawing below.
-    if(backdrop!=null && intensity>=0f && style.quality!=GlassQuality.Solid) {
-        val screen=remember(backdrop) {ScreenBackdrop(backdrop) {appFrame}}
+    // Solid controls and a pop-out with nothing to read (or over a live SurfaceView) keep the opaque drawing below.
+    if(activeBackdrop!=null && intensity>=0f && style.quality!=GlassQuality.Solid) {
+        val screen=remember(activeBackdrop) {ScreenBackdrop(activeBackdrop) {appFrame}}
         return kyantPopupGlass(screen,cornerRadius,intensity,style)
     }
     return onGloballyPositioned {origin=it.positionOnScreen()}.drawWithContent {
         appFrame // read so that the app's next frame draws this again
         if(intensity<0f) drawRect(Color(0xFF2A2B32)) else {
             // Android 11 cannot blur (RenderEffect is API 31): it draws the opaque tint, never the page unblurred.
-            if(backdrop!=null && android.os.Build.VERSION.SDK_INT>=31) {
+            if(activeBackdrop!=null && android.os.Build.VERSION.SDK_INT>=31) {
                 // The owner's frosted-glass blur, bent at the rim by the Menu lens.
                 val blur=RiffMenu.blur.value*density*intensity.coerceAtLeast(0f)
                 val reach=glassReach(blur)
@@ -91,8 +94,8 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
                 blurred.renderEffect=glassEffect(piece,spec,blur,reach,size.width,size.height,radius,density,1f)
                 val area=IntSize(ceil(size.width+2*reach).toInt(),ceil(size.height+2*reach).toInt())
                 val at=androidx.compose.ui.unit.Density(density,fontScale)
-                val offset=backdrop.origin-origin
-                blurred.record(at,androidx.compose.ui.unit.LayoutDirection.Ltr,area) {translate(offset.x+reach,offset.y+reach) {drawLayer(backdrop.layer)}}
+                val offset=activeBackdrop.origin-origin
+                blurred.record(at,androidx.compose.ui.unit.LayoutDirection.Ltr,area) {translate(offset.x+reach,offset.y+reach) {drawLayer(activeBackdrop.layer)}}
                 translate(-reach,-reach) {drawLayer(blurred)}
             } else drawRect(RiffMenu.tint.copy(alpha=.94f)) // Q18-046: nothing to blur, so the words beneath would show through.
             // A translucent tint keeps controls readable over bright covers, including at zero blur. Neutral grey, after
@@ -107,27 +110,55 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable internal fun FrostedAlertDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,
     text:@Composable ()->Unit,confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null,
     modifier:Modifier=Modifier) {
     // The pop-out look (RiffMenu): the menus' panel and type, so a dialog and a menu read as one family.
-    AlertDialog(onDismissRequest=onDismissRequest,title={ProvideTextStyle(RiffMenu.title,title)},
-        text={ProvideTextStyle(RiffMenu.text.copy(fontSize=16.sp,lineHeight=22.sp),text)},confirmButton=confirmButton,
-        dismissButton=dismissButton,modifier=modifier.clip(RoundedCornerShape(RiffMenu.corner)).frostedPopupBackground(RiffMenu.corner)
-            // A dialog is a window of its own, outside RiffApp's semantics, so its tags are named here for UI Automator
-            // (the benchmarks' clean start could not find the restore offer's Not now, 31 Oct).
-            .semantics {testTagsAsResourceId=true},containerColor=Color.Transparent,
-        tonalElevation=0.dp,shape=RoundedCornerShape(RiffMenu.corner),titleContentColor=White,textContentColor=White.copy(alpha=.85f))
+    // Record the frosted dialog surface into a local backdrop so glass controls inside (BentoTile, GlassSegmented)
+    // refract the dialog's immediate background instead of leaking the main window's Home backdrop.
+    val dialogBackdrop=rememberRiffBackdrop()
+    val shape=RoundedCornerShape(RiffMenu.corner)
+    BasicAlertDialog(onDismissRequest=onDismissRequest,
+        // A dialog is a window of its own, outside RiffApp's semantics, so its tags are named here for UI Automator
+        // (the benchmarks' clean start could not find the restore offer's Not now, 31 Oct).
+        modifier=modifier.semantics {testTagsAsResourceId=true}) {
+        Box(Modifier.widthIn(min=RiffDialog.minWidth,max=RiffDialog.maxWidth).clip(shape)) {
+            Box(Modifier.matchParentSize().riffBackdropSource(dialogBackdrop).frostedPopupBackground(RiffMenu.corner))
+            CompositionLocalProvider(LocalRiffBackdrop provides dialogBackdrop,LocalPageBackdrop provides dialogBackdrop) {
+                Column(Modifier.padding(RiffDialog.padding)) {
+                    CompositionLocalProvider(LocalContentColor provides White) {
+                        ProvideTextStyle(RiffMenu.title) {
+                            Box(Modifier.padding(bottom=RiffDialog.titleBottom)) {title()}
+                        }
+                    }
+                    CompositionLocalProvider(LocalContentColor provides White.copy(alpha=.85f)) {
+                        ProvideTextStyle(RiffDialog.bodyText) {
+                            Box(Modifier.weight(1f,fill=false).padding(bottom=RiffDialog.textBottom)) {text()}
+                        }
+                    }
+                    Box(Modifier.align(androidx.compose.ui.Alignment.End)) {
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffDialog.buttonGap),
+                            verticalArrangement=Arrangement.spacedBy(RiffDialog.buttonRowGap)) {
+                            dismissButton?.invoke()
+                            confirmButton()
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
  * A notice at the top of the screen ("Liked on YouTube Music"): one panel of Menu glass with its words and action on
  * it, and a dark tint in the same shape so it stays readable over a bright cover (phone checks 29 Oct, bug 10).
+ * [backdrop] is the immediate layer underneath the notice (the active player, lyrics, or shell scene).
  */
-@Composable internal fun GlassNotice(data:SnackbarData) {
+@Composable internal fun GlassNotice(data:SnackbarData,backdrop:RiffBackdrop?=LocalRiffBackdrop.current) {
     val shape=RoundedCornerShape(RiffRadius.card)
-    // Drawn after GlassScene closes, so outside the scene it reads: Kyant glass (8.3, notices).
-    Row(Modifier.padding(horizontal=RiffSpace.block).fillMaxWidth().riffGlass(GlassRole.Menu,RiffRadius.card,kyant=true)
+    // Drawn after the overlay backdrop closes, so it bends whatever screen or player sits directly beneath it.
+    Row(Modifier.padding(horizontal=RiffSpace.block).fillMaxWidth().riffGlass(GlassRole.Menu,RiffRadius.card,backdrop=backdrop,kyant=true)
         .clip(shape).background(Color(0xFF171C27).copy(alpha=.35f)).heightIn(min=RiffSpace.touch).padding(start=RiffSpace.block,end=RiffSpace.tight),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
         Text(data.visuals.message,color=White,style=RiffText.body,modifier=Modifier.weight(1f).padding(vertical=RiffSpace.rowGap))
@@ -146,13 +177,19 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
 @Composable internal fun GlassSheet(onDismissRequest:()->Unit, content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit) {
     val corner=RiffGlassPopup.corner
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(topStart=corner,topEnd=corner)
+    val sheetBackdrop=rememberRiffBackdrop()
     androidx.compose.material3.ModalBottomSheet(onDismissRequest=onDismissRequest,containerColor=Color.Transparent,
         scrimColor=Color.Black.copy(alpha=.55f),shape=shape,dragHandle=null,
         contentWindowInsets={androidx.compose.foundation.layout.WindowInsets(0)}) {
-        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().clip(shape).frostedPopupBackground(corner).navigationBarsPadding()) {
-            androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical=RiffSpace.rowGap)
-                .size(RiffSheet.handle).clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill)).background(White.copy(alpha=.4f)))
-            content()
+        Box(Modifier.fillMaxWidth().clip(shape)) {
+            Box(Modifier.matchParentSize().riffBackdropSource(sheetBackdrop).frostedPopupBackground(corner))
+            CompositionLocalProvider(LocalRiffBackdrop provides sheetBackdrop,LocalPageBackdrop provides sheetBackdrop) {
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                    androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical=RiffSpace.rowGap)
+                        .size(RiffSheet.handle).clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill)).background(White.copy(alpha=.4f)))
+                    content()
+                }
+            }
         }
     }
 }

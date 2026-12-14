@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.request.transformations
 import coil3.size.Precision
 
 /** Whether something may move by itself: not with animations off, not behind another window, not while the battery is saved. */
@@ -35,18 +36,56 @@ import coil3.size.Precision
 }
 
 /**
- * The cover as a few pixels, stretched: a soft ground of its colours without a blur effect, so Android 11 has it too. Null
- * has no picture and draws nothing.
+ * The cover as a soft ground of its colours, without a blur effect, so Android 11 has it too. Null has no picture and
+ * draws nothing. Until 12 December it was the cover at 12 pixels, stretched: over a whole panel (an album turned over
+ * on an artist page) its pixels showed as blocks (owner). It is now decoded small, enlarged and blurred once in software
+ * ([SoftCover]), so what is stretched has no edges left to show.
  */
 @Composable internal fun TinyCover(url: String?, modifier: Modifier = Modifier, alpha: Float = 1f) {
     if (url.isNullOrBlank()) return
     val context = LocalContext.current
     // A key of its own: without it the sharp picture already in memory is handed back.
     val request = remember(url, context) { ImageRequest.Builder(context).data(url).size(TINY_COVER_PX).precision(Precision.EXACT)
-        .memoryCacheKey("tiny:$url").crossfade(false).build() }
+        .transformations(SoftCover).memoryCacheKey("soft:$url").crossfade(false).build() }
     Image(rememberAsyncImagePainter(request, filterQuality = FilterQuality.High), null, modifier, contentScale = ContentScale.Crop, alpha = alpha)
 }
-private const val TINY_COVER_PX = 12
+private const val TINY_COVER_PX = 32
+internal const val SOFT_COVER_PX = 64
+internal const val SOFT_COVER_RADIUS = 6
+internal const val SOFT_COVER_PASSES = 3
+
+/** The small cover enlarged to [SOFT_COVER_PX] and box-blurred three times (close to a Gaussian): smooth when stretched. */
+internal object SoftCover : coil3.transform.Transformation() {
+    override val cacheKey = "soft-cover-$SOFT_COVER_PX-$SOFT_COVER_RADIUS-$SOFT_COVER_PASSES"
+    override suspend fun transform(input: android.graphics.Bitmap, size: coil3.size.Size): android.graphics.Bitmap {
+        val side = SOFT_COVER_PX
+        val scaled = android.graphics.Bitmap.createScaledBitmap(input, side, side, true)
+        val pixels = IntArray(side * side).also { scaled.getPixels(it, 0, side, 0, 0, side, side) }
+        val soft = softenPixels(pixels, side, side, SOFT_COVER_RADIUS, SOFT_COVER_PASSES)
+        return android.graphics.Bitmap.createBitmap(soft, side, side, android.graphics.Bitmap.Config.ARGB_8888)
+    }
+}
+
+/** [passes] separable box blurs of [radius] over ARGB [pixels], edges clamped. Pure, so it is tested on the JVM. */
+internal fun softenPixels(pixels: IntArray, width: Int, height: Int, radius: Int, passes: Int): IntArray {
+    var from = pixels.copyOf(); var to = IntArray(pixels.size)
+    fun pass(horizontal: Boolean) {
+        val lines = if (horizontal) height else width; val length = if (horizontal) width else height
+        for (line in 0 until lines) for (i in 0 until length) {
+            var a = 0; var r = 0; var g = 0; var b = 0
+            for (k in -radius..radius) {
+                val j = (i + k).coerceIn(0, length - 1)
+                val c = from[if (horizontal) line * width + j else j * width + line]
+                a += c ushr 24; r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF
+            }
+            val n = 2 * radius + 1
+            to[if (horizontal) line * width + i else i * width + line] = (a / n shl 24) or (r / n shl 16) or (g / n shl 8) or (b / n)
+        }
+        val t = from; from = to; to = t
+    }
+    repeat(passes) { pass(true); pass(false) }
+    return from
+}
 
 /** Three bars that dance while the song plays and stand while it is paused. */
 @Composable internal fun EqualizerMark(playing: Boolean, modifier: Modifier = Modifier) {

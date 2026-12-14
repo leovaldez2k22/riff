@@ -34,8 +34,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.VolumeDown
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -432,7 +432,7 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                             Modifier.fillMaxWidth().padding(top = RiffSpace.tight),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.VolumeDown, null, tint = Muted, modifier = Modifier.size(RiffTouchRemote.volumeIcon))
+                            Icon(Icons.AutoMirrored.Rounded.VolumeDown, null, tint = Muted, modifier = Modifier.size(RiffTouchRemote.volumeIcon))
                             ThinSlider(
                                 value = if (slidingVol) draftVol else remoteVol,
                                 onValueChange = { next ->
@@ -448,7 +448,7 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                                 },
                                 modifier = Modifier.weight(1f).padding(horizontal = RiffSpace.tight).testTag("wifi_remote_volume"),
                             )
-                            Icon(Icons.Rounded.VolumeUp, null, tint = Muted, modifier = Modifier.size(RiffTouchRemote.volumeIcon))
+                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = Muted, modifier = Modifier.size(RiffTouchRemote.volumeIcon))
                         }
                     }
                 }

@@ -33,7 +33,7 @@ import androidx.compose.ui.semantics.semantics
         Spacer(Modifier.height(RiffSpace.rowGap))
         Switch(string(R.string.encore_recap), null, recap, "encore_recap_toggle") {
             if (!recap && Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else set(!recap) }
-        Switch(string(R.string.encore_find_genres), string(if (finding) R.string.encore_finding_genres else R.string.encore_find_genres_detail), genres, "encore_genres_toggle") { onGenres(!genres) }
+        Switch(string(R.string.encore_find_genres), if (finding) string(R.string.encore_finding_genres) else null, genres, "encore_genres_toggle") { onGenres(!genres) }
         if (estimated) Text(string(R.string.encore_estimated), color = RiffEncorePage.soft, style = RiffEncorePage.line, modifier = Modifier.padding(top = RiffSpace.rowGap))
     }
 }

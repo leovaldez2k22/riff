@@ -269,7 +269,6 @@ internal object RiffTouchRemote {
     val trackDetail = 11.sp.scaled()
     val skipIcon = 30.dp
     val playIcon = 36.dp
-    val volumeIcon = 18.dp
     val searchRow = 50.dp
     val searchArtwork = 36.dp
     val trackArtworkCorner = 6.dp
@@ -277,6 +276,7 @@ internal object RiffTouchRemote {
     val rowAction = 44.dp
     val queueHeading = 15.sp.scaled()
     val menuIcon = 20.dp
+    val volumeIcon = 18.dp
     val swipeThreshold = 70.dp
     val dragAnchorAdjustment = 7.dp
     val dragScrollEdge = 54.dp
@@ -475,7 +475,7 @@ internal object RiffSelection {
     val action = 64.dp
 }
 
-/** Feature 4 (Riff+): the most-replayed mark on the seek bar. */
+/** Feature 4: the most-replayed mark on the seek bar. */
 internal object RiffReplayPeak {
     val mark = androidx.compose.ui.unit.DpSize(2.dp, 10.dp)
     val markCorner = 1.dp

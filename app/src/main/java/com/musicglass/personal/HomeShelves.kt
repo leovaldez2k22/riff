@@ -59,7 +59,7 @@ internal object HomeShelfNames {
 }
 
 internal fun homeShelfKind(shelf: ProviderHomeSection): HomeShelfKind {
-    val songs = shelf.cards.count { it.track() != null && !it.musicVideo }; val wide = shelf.cards.count { it.musicVideo || it.facts?.wide == true || it.kind == CatalogKind.Live }
+    val songs = shelf.cards.count { it.track() != null && !it.musicVideo && it.kind != CatalogKind.Live }; val wide = shelf.cards.count { it.musicVideo || it.facts?.wide == true || it.kind == CatalogKind.Live }
     val byContent = when { songs * 2 > shelf.cards.size -> HomeShelfKind.Songs; wide * 2 > shelf.cards.size -> HomeShelfKind.Wide; else -> HomeShelfKind.Covers }
     // A name only counts where the cards are what it promises: rows of songs need songs.
     return when (val named = HomeShelfNames.kindOf(shelf.title)) {
@@ -73,6 +73,27 @@ internal fun homeShelfKind(shelf: ProviderHomeSection): HomeShelfKind {
  * Mixes, quick picks, forgotten favourites and albums first; then YouTube's own shelves in YouTube's order. Riff+ has mixes of its
  * own in front ([ownMixes]), so there YouTube's stay among the rest.
  */
+/**
+ * YouTube Music's own shelf of live stations (owner, 12 December: separate from Radio): at least two of its cards, and at
+ * least half, are on air. Its name does not count: "Live performances" is recorded concerts, which play as songs (seen on
+ * the owner's phone, 12 December). Where YouTube sends no such shelf, Home has none (owner: no stand-in from Radio).
+ */
+internal fun liveHomeShelf(shelf: ProviderHomeSection): Boolean {
+    val live = shelf.cards.count { it.kind == CatalogKind.Live && it.videoId != null }
+    return live >= 2 && live * 2 >= shelf.cards.size
+}
+
+/** Where Home puts the live shelf: a place from the 6th to the 10th, drawn again with each fresh feed (owner, 12 December). */
+internal val LIVE_SHELF_PLACES = 5..9
+
+/** [shelves] with the first live shelf moved to [place] (0-based), or to the end when there are fewer. Others keep their order. */
+internal fun withLiveShelfAt(shelves: List<ProviderHomeSection>, place: Int): List<ProviderHomeSection> {
+    val at = shelves.indexOfFirst(::liveHomeShelf).takeIf { it >= 0 } ?: return shelves
+    val rest = shelves.toMutableList(); val live = rest.removeAt(at)
+    rest.add(place.coerceIn(0, rest.size), live)
+    return rest
+}
+
 internal fun orderedHomeShelves(shelves: List<ProviderHomeSection>, ownMixes: Boolean = Edition.plus): List<ProviderHomeSection> {
     val first = listOfNotNull(HomeShelfKind.Mixes.takeUnless { ownMixes }, HomeShelfKind.QuickPicks, HomeShelfKind.Forgotten, HomeShelfKind.Albums)
     return shelves.sortedBy { shelf -> first.indexOf(HomeShelfNames.kindOf(shelf.title)).let { if (it < 0) first.size else it } }

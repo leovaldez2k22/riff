@@ -30,11 +30,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal const val LIVING_BACKDROP_FRAME_MS = 33L
+internal const val LIVING_BACKDROP_FRAME_MS = 49L
+/**
+ * After each step the clock sleeps this long before it asks for a frame again. Waiting frame by frame woke the main
+ * thread on every vsync (120 times a second on a 120 Hz panel) to draw 20; sleeping first, the next frame that comes
+ * is the one to draw on at 60, 90, and 120 Hz. Slow 6–13 s orbits stay fluid at 20 fps while preventing 67 fps double-
+ * rendering beats against 30 fps animated covers.
+ */
+internal const val LIVING_BACKDROP_SLEEP_MS = LIVING_BACKDROP_FRAME_MS - 4
 internal const val LIVING_BACKDROP_ALPHA = .92f
 /** How long the wash takes to travel from the last cover's palette to the new one (the artwork palette's fade). */
 internal val LIVING_ANCHOR_FADE_MS = GlassMotion.artworkMs.toLong()
@@ -97,11 +105,13 @@ internal fun quadrantAnchors(deck: IntArray, grid: Int = BACKDROP_GRID): IntArra
         return dr * dr + dg * dg + db * db
     }
     var maxSpread = 0
+    var totalSpread = 0L
     for (i in 0 until 4) for (j in i + 1 until 4) {
         val d = colorDistSq(out[i], out[j])
         if (d > maxSpread) maxSpread = d
+        totalSpread += d
     }
-    if (maxSpread >= 6_400) return out // Already well-separated (>= 80 RGB Euclidean).
+    if (maxSpread >= 6_400 && totalSpread / 6L >= 3_600L) return out // Already 4 well-separated colours.
 
     // Greedy farthest-colour selection across all cells so washed-out covers retain vivid distinct pools.
     val picked = IntArray(4)
@@ -124,7 +134,97 @@ internal fun quadrantAnchors(deck: IntArray, grid: Int = BACKDROP_GRID): IntArra
         }
         picked[k] = best
     }
-    return picked
+    return harmonizeLivingAnchors(picked)
+}
+
+/**
+ * Ensures the 4 living-backdrop anchors have enough hue/tonal separation to drift visibly even on
+ * single-colour or monochrome covers, while preserving multi-colour palettes untouched.
+ */
+internal fun harmonizeLivingAnchors(anchors: IntArray): IntArray {
+    if (anchors.size < 4) return anchors
+    fun colorDistSq(a: Int, b: Int): Int {
+        val dr = ((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)
+        val dg = ((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)
+        val db = (a and 0xFF) - (b and 0xFF)
+        return dr * dr + dg * dg + db * db
+    }
+    var maxSpread = 0
+    var totalSpread = 0L
+    for (i in 0 until 4) for (j in i + 1 until 4) {
+        val d = colorDistSq(anchors[i], anchors[j])
+        if (d > maxSpread) maxSpread = d
+        totalSpread += d
+    }
+    if (maxSpread >= 6_400 && totalSpread / 6L >= 3_600L) return anchors
+
+    val base = anchors[0]
+    val hsl = argbToHsl(base)
+    val h = hsl[0]; val s = hsl[1]; val l = hsl[2]
+    val out = IntArray(4)
+
+    if (s < 0.12f) {
+        // Monochrome / near-achromatic cover: spread across 4 cohesive luminance tones (no invented rainbow hues).
+        val tintS = s.coerceAtMost(0.08f)
+        val levels = when {
+            l < 0.30f -> floatArrayOf(0.11f, 0.30f, 0.05f, 0.21f)
+            l > 0.70f -> floatArrayOf(0.84f, 0.58f, 0.92f, 0.70f)
+            else -> floatArrayOf(l, (l + 0.20f).coerceAtMost(0.84f), (l - 0.20f).coerceAtLeast(0.09f), (l + 0.09f).coerceAtMost(0.76f))
+        }
+        for (i in 0 until 4) out[i] = hslToArgb(h, tintS, levels[i])
+        return out
+    }
+
+    // Chromatic single-colour cover: keep the authentic hue and derive analogous + tonal companions.
+    val baseL = l.coerceIn(0.18f, 0.76f)
+    val highL = if (l > 0.68f) (l + 0.08f).coerceAtMost(0.86f) else (baseL + 0.17f).coerceAtMost(0.78f)
+    val deepL = if (l > 0.68f) (l - 0.26f).coerceAtLeast(0.24f) else (baseL * 0.54f).coerceIn(0.08f, 0.44f)
+    val midL = if (l > 0.68f) (l - 0.14f).coerceAtLeast(0.36f) else (baseL * 0.84f + 0.05f).coerceIn(0.15f, 0.64f)
+
+    out[0] = hslToArgb(h, s.coerceIn(0.22f, 0.95f), baseL)
+    out[1] = hslToArgb((h + 28f) % 360f, (s * 1.14f).coerceIn(0.28f, 0.96f), highL)
+    out[2] = hslToArgb((h + 332f) % 360f, (s * 1.18f).coerceIn(0.26f, 0.96f), deepL)
+    // Preserve a genuinely distinct secondary cover colour if present; otherwise add a rich analogous ribbon.
+    val distinctSecondary = anchors.drop(1).maxByOrNull { colorDistSq(it, base) }?.takeIf { colorDistSq(it, base) >= 3_600 }
+    out[3] = distinctSecondary ?: hslToArgb((h + 46f) % 360f, (s * 1.08f).coerceIn(0.24f, 0.92f), midL)
+    return out
+}
+
+private fun argbToHsl(argb: Int): FloatArray {
+    val r = ((argb shr 16) and 0xFF) / 255f
+    val g = ((argb shr 8) and 0xFF) / 255f
+    val b = (argb and 0xFF) / 255f
+    val max = maxOf(r, g, b); val min = minOf(r, g, b)
+    val d = max - min
+    val l = (max + min) * 0.5f
+    val s = if (d < 1e-5f) 0f else d / (1f - kotlin.math.abs(2f * l - 1f)).coerceAtLeast(1e-5f)
+    val h = when {
+        d < 1e-5f -> 0f
+        max == r -> 60f * (((g - b) / d) % 6f)
+        max == g -> 60f * (((b - r) / d) + 2f)
+        else -> 60f * (((r - g) / d) + 4f)
+    }.let { if (it < 0f) it + 360f else it }
+    return floatArrayOf(h, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f))
+}
+
+private fun hslToArgb(hDeg: Float, s: Float, l: Float): Int {
+    val h = ((hDeg % 360f) + 360f) % 360f
+    val sat = s.coerceIn(0f, 1f); val lum = l.coerceIn(0f, 1f)
+    val c = (1f - kotlin.math.abs(2f * lum - 1f)) * sat
+    val x = c * (1f - kotlin.math.abs((h / 60f) % 2f - 1f))
+    val m = lum - c * 0.5f
+    val (r1, g1, b1) = when {
+        h < 60f -> Triple(c, x, 0f)
+        h < 120f -> Triple(x, c, 0f)
+        h < 180f -> Triple(0f, c, x)
+        h < 240f -> Triple(0f, x, c)
+        h < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    val ri = ((r1 + m) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val gi = ((g1 + m) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val bi = ((b1 + m) * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return (0xFF shl 24) or (ri shl 16) or (gi shl 8) or bi
 }
 
 /** Pure frame-clock gate: 0 fps when disabled, reduced motion, power saver, paused, dragging, or queue open. */
@@ -243,12 +343,11 @@ internal fun rememberLivingBackdropState(
         dragging = dragging,
         queueOpen = queueOpen,
     )
-    val pulse = Edition.rememberArtworkPulse(active = active, remote = remote)
+    // No audio-reactive bass pulse: steady fluid colour shifting with zero throbbing.
     val latestPreferences by rememberUpdatedState(preferences)
     val latestMotion by rememberUpdatedState(motion)
     val latestPowerSave by rememberUpdatedState(powerSave)
     val latestVideoAlpha by rememberUpdatedState(videoAlpha)
-    val latestPulse by rememberUpdatedState(pulse)
     // Keep one stable state instance across recompositions so phase never resets or decouples from the frame loop.
     val state = remember {
         LivingBackdropState(
@@ -256,7 +355,7 @@ internal fun rememberLivingBackdropState(
             reducedProvider = { latestMotion.reduced },
             powerSaveProvider = { latestPowerSave },
             videoAlphaProvider = { latestVideoAlpha() },
-            pulseProvider = { latestPulse() },
+            pulseProvider = { 0f },
         )
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -266,15 +365,11 @@ internal fun rememberLivingBackdropState(
             var last = 0L
             while (true) {
                 val now = withFrameMillis { it }
-                if (last == 0L) {
-                    last = now
-                    continue
-                }
-                val dt = now - last
-                if (dt < LIVING_BACKDROP_FRAME_MS) continue
+                val dt = if (last == 0L) 0L else now - last
+                if (last != 0L && dt < LIVING_BACKDROP_FRAME_MS) continue
                 last = now
-                val stepSec = (dt.coerceAtMost(100L) / 1000f) * (1f + 0.85f * state.pulse())
-                state.phase.floatValue = (state.phase.floatValue + stepSec) % 3600f
+                if (dt > 0L) state.phase.floatValue = (state.phase.floatValue + dt.coerceAtMost(100L) / 1000f) % 3600f
+                delay(LIVING_BACKDROP_SLEEP_MS)
             }
         }
     }
@@ -286,7 +381,7 @@ internal fun rememberLivingBackdropState(
  * once per frame: the palette in [LivingBackdropState] is the one animated transition shared by both covers, so the
  * outgoing and incoming backdrops can never paint two differently-timed washes over each other.
  */
-internal fun DrawScope.drawLivingBackdrop(state: LivingBackdropState, alpha: Float) {
+internal fun DrawScope.drawLivingBackdrop(state: LivingBackdropState, alpha: Float, startY: Float = 0f) {
     if (!state.hasAnchors() || alpha <= 0.001f) return
     val vis = state.visibility() * alpha * LIVING_BACKDROP_ALPHA
     if (vis <= 0.001f) return
@@ -296,9 +391,9 @@ internal fun DrawScope.drawLivingBackdrop(state: LivingBackdropState, alpha: Flo
     val canvas = drawContext.canvas.nativeCanvas
     if (Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated) {
         val renderer = (state.shaderRenderer as? LivingMeshShader) ?: LivingMeshShader().also { state.shaderRenderer = it }
-        renderer.draw(canvas, size.width, size.height, phase, pulse, anchors, vis)
+        renderer.draw(canvas, size.width, size.height, phase, pulse, anchors, vis, startY)
     } else {
-        state.lissajous.draw(canvas, size.width, size.height, phase, pulse, anchors, vis)
+        state.lissajous.draw(canvas, size.width, size.height, phase, pulse, anchors, vis, startY)
     }
 }
 
@@ -307,7 +402,7 @@ internal class LissajousBackdropPainter {
     private val cachedColors = IntArray(4)
     private var initialized = false
     private val shaders = arrayOfNulls<RadialGradient>(4)
-    private val paints = Array(4) { Paint(Paint.ANTI_ALIAS_FLAG) }
+    private val paints = Array(4) { Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG) }
     private val matrices = Array(4) { Matrix() }
 
     private fun ensureShaders(anchors: IntArray) {
@@ -325,17 +420,20 @@ internal class LissajousBackdropPainter {
         }
     }
 
-    fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, phaseSec: Float, pulse: Float, anchors: IntArray, alpha: Float) {
+    fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, phaseSec: Float, pulse: Float, anchors: IntArray, alpha: Float, startY: Float = 0f) {
         if (width <= 0f || height <= 0f) return
+        val top = startY.coerceIn(0f, height)
+        if (top >= height) return
         ensureShaders(anchors)
         val paintAlpha = (alpha * 255f).toInt().coerceIn(0, 255)
-        val baseRadius = maxOf(width, height) * (0.58f + 0.14f * pulse)
+        // Steady radius with wider, faster orbits: noticeable colour shifting with zero throbbing.
+        val baseRadius = maxOf(width, height) * 0.62f
         val twoPi = (2.0 * PI).toFloat()
         for (i in 0 until 4) {
             val period = PERIODS[i]
             val angle = (phaseSec / period) * twoPi + PHASE_OFFSETS[i]
-            val cx = width * (BASE_X[i] + 0.22f * cos(angle))
-            val cy = height * (BASE_Y[i] + 0.20f * sin(angle * FREQ_Y[i]))
+            val cx = width * (BASE_X[i] + 0.30f * cos(angle))
+            val cy = height * (BASE_Y[i] + 0.26f * sin(angle * FREQ_Y[i]))
             val m = matrices[i]
             m.reset()
             m.setScale(baseRadius, baseRadius)
@@ -344,15 +442,15 @@ internal class LissajousBackdropPainter {
             grad.setLocalMatrix(m)
             paints[i].shader = grad
             paints[i].alpha = paintAlpha
-            canvas.drawRect(0f, 0f, width, height, paints[i])
+            canvas.drawRect(0f, top, width, height, paints[i])
         }
     }
 
     private companion object {
-        val PERIODS = floatArrayOf(8f, 11f, 14f, 17f)
+        val PERIODS = floatArrayOf(6.0f, 8.2f, 10.5f, 13.0f)
         val PHASE_OFFSETS = floatArrayOf(0f, 1.57f, 3.14f, 4.71f)
-        val BASE_X = floatArrayOf(0.24f, 0.76f, 0.28f, 0.74f)
-        val BASE_Y = floatArrayOf(0.56f, 0.52f, 0.86f, 0.88f)
+        val BASE_X = floatArrayOf(0.48f, 0.52f, 0.46f, 0.54f)
+        val BASE_Y = floatArrayOf(0.60f, 0.58f, 0.80f, 0.82f)
         val FREQ_Y = floatArrayOf(1.13f, 0.89f, 1.27f, 0.79f)
     }
 }
@@ -361,13 +459,14 @@ internal class LissajousBackdropPainter {
 @RequiresApi(33)
 internal class LivingMeshShader {
     private val shader = RuntimeShader(LIVING_MESH_AGSL)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
 
-    fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, phaseSec: Float, pulse: Float, anchors: IntArray, alpha: Float) {
+    fun draw(canvas: android.graphics.Canvas, width: Float, height: Float, phaseSec: Float, pulse: Float, anchors: IntArray, alpha: Float, startY: Float = 0f) {
         if (width <= 0f || height <= 0f) return
+        val top = startY.coerceIn(0f, height)
+        if (top >= height) return
         shader.setFloatUniform("uSize", width, height)
         shader.setFloatUniform("uPhase", phaseSec)
-        shader.setFloatUniform("uPulse", pulse)
         setColorUniform("uColor0", anchors[0])
         setColorUniform("uColor1", anchors[1])
         setColorUniform("uColor2", anchors[2])
@@ -375,7 +474,7 @@ internal class LivingMeshShader {
         // Re-bind shader after uniform updates so HWUI/Skia always snapshots the fresh phase uniform.
         paint.shader = shader
         paint.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
-        canvas.drawRect(0f, 0f, width, height, paint)
+        canvas.drawRect(0f, top, width, height, paint)
     }
 
     private fun setColorUniform(name: String, argb: Int) {
@@ -391,7 +490,6 @@ internal class LivingMeshShader {
 internal const val LIVING_MESH_AGSL = """
     uniform float2 uSize;
     uniform float uPhase;
-    uniform float uPulse;
     uniform float3 uColor0;
     uniform float3 uColor1;
     uniform float3 uColor2;
@@ -402,42 +500,48 @@ internal const val LIVING_MESH_AGSL = """
         return exp(-dot(d, d) * invRadiusSq);
     }
 
-    float3 lift(float3 c, float boost) {
+    float3 lift(float3 c) {
         float lum = dot(c, float3(0.299, 0.587, 0.114));
-        float3 sat = mix(float3(lum), c, 1.35);
-        return clamp(sat * boost, 0.0, 0.92);
+        float3 sat = mix(float3(lum), c, 1.48);
+        return clamp(sat * 1.16, 0.0, 0.92);
+    }
+
+    float ditherNoise(float2 coord) {
+        float n = fract(52.9829189 * fract(dot(coord, float2(0.06711056, 0.00583715))));
+        return (n - 0.5) / 255.0;
     }
 
     half4 main(float2 coord) {
         float2 uv = coord / max(uSize, float2(1.0));
-        float warpX = 0.11 * cos(uv.y * 4.2 + uPhase * 0.62) + 0.04 * sin(uv.x * 5.0 - uPhase * 0.41);
-        float warpY = 0.11 * sin(uv.x * 3.8 - uPhase * 0.53) + 0.04 * cos(uv.y * 4.6 + uPhase * 0.37);
+        // Noticeable fluid domain-warped colour drift without any brightness pulsing or throbbing.
+        float warpX = 0.15 * cos(uv.y * 3.9 + uPhase * 0.88) + 0.06 * sin(uv.x * 4.6 - uPhase * 0.61);
+        float warpY = 0.15 * sin(uv.x * 3.6 - uPhase * 0.76) + 0.06 * cos(uv.y * 4.3 + uPhase * 0.54);
         float2 p = uv + float2(warpX, warpY);
 
-        float spread = 1.0 + 0.18 * uPulse;
-        float invR = 6.2 / (spread * spread);
+        float invR = 5.4;
 
-        // Orbit localized colour pools across the visible lower deck (0.45..1.0) and upper seam.
-        float2 c0 = float2(0.24 + 0.34 * cos(uPhase * 0.68), 0.56 + 0.24 * sin(uPhase * 0.79));
-        float2 c1 = float2(0.76 + 0.34 * cos(uPhase * 0.54 + 1.57), 0.54 + 0.24 * sin(uPhase * 0.49 + 1.57));
-        float2 c2 = float2(0.28 + 0.34 * cos(uPhase * 0.46 + 3.14), 0.84 + 0.22 * sin(uPhase * 0.58 + 3.14));
-        float2 c3 = float2(0.74 + 0.34 * cos(uPhase * 0.38 + 4.71), 0.86 + 0.22 * sin(uPhase * 0.34 + 4.71));
+        // Wide colour pools sweeping smoothly across the lower deck and upper seam.
+        float2 c0 = float2(0.50 + 0.44 * cos(uPhase * 0.92), 0.64 + 0.28 * sin(uPhase * 1.07));
+        float2 c1 = float2(0.50 + 0.44 * cos(uPhase * 0.74 + 1.57), 0.62 + 0.28 * sin(uPhase * 0.68 + 1.57));
+        float2 c2 = float2(0.50 + 0.44 * cos(uPhase * 0.64 + 3.14), 0.80 + 0.24 * sin(uPhase * 0.82 + 3.14));
+        float2 c3 = float2(0.50 + 0.44 * cos(uPhase * 0.54 + 4.71), 0.78 + 0.24 * sin(uPhase * 0.51 + 4.71));
 
         float w0 = lobe(p, c0, invR);
         float w1 = lobe(p, c1, invR);
         float w2 = lobe(p, c2, invR);
         float w3 = lobe(p, c3, invR);
 
-        float3 avgCol = (uColor0 + uColor1 + uColor2 + uColor3) * 0.25;
-        float3 baseCol = avgCol * 0.26;
-        float boost = 1.18 + 0.22 * uPulse;
-        float3 accum = baseCol
-            + lift(uColor0, boost) * (w0 * 1.15)
-            + lift(uColor1, boost) * (w1 * 1.15)
-            + lift(uColor2, boost) * (w2 * 1.15)
-            + lift(uColor3, boost) * (w3 * 1.15);
-        float norm = 1.0 + 0.62 * (w0 + w1 + w2 + w3);
-        float3 col = clamp(accum / norm, 0.0, 0.90);
+        float3 l0 = lift(uColor0);
+        float3 l1 = lift(uColor1);
+        float3 l2 = lift(uColor2);
+        float3 l3 = lift(uColor3);
+        float3 avgCol = (l0 + l1 + l2 + l3) * 0.25;
+
+        // Constant-energy normalized blend: hues shift vividly while overall luminance stays completely steady.
+        float baseW = 0.12;
+        float wSum = baseW + w0 + w1 + w2 + w3;
+        float3 col = (avgCol * baseW + l0 * w0 + l1 * w1 + l2 * w2 + l3 * w3) / wSum;
+        col = clamp(col + ditherNoise(coord), 0.0, 0.90);
         return half4(half3(col), 1.0);
     }
 """

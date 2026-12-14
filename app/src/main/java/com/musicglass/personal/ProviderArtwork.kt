@@ -6,12 +6,20 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+private fun isTrustedArtworkHost(host: String): Boolean =
+    host == "ytimg.com" || host.endsWith(".ytimg.com") ||
+    host == "ggpht.com" || host.endsWith(".ggpht.com") ||
+    host == "googleusercontent.com" || host.endsWith(".googleusercontent.com") ||
+    host == "gstatic.com" || host.endsWith(".gstatic.com") ||
+    host == "music.youtube.com"
+
 internal fun validProviderArtworkUrl(url: String?): String? {
-    val uri = url?.let { runCatching { URI(it) }.getOrNull() } ?: return null
+    val normalized = url?.trim()?.takeIf(String::isNotEmpty)?.let {
+        if (it.startsWith("//")) "https:$it" else it
+    } ?: return null
+    val uri = runCatching { URI(normalized) }.getOrNull() ?: return null
     val host = uri.host?.lowercase() ?: return null
-    return url.takeIf { uri.scheme == "https" && uri.userInfo == null &&
-        (host == "ytimg.com" || host.endsWith(".ytimg.com") || host == "ggpht.com" || host.endsWith(".ggpht.com") ||
-        host == "googleusercontent.com" || host.endsWith(".googleusercontent.com")) }
+    return normalized.takeIf { uri.scheme.equals("https", ignoreCase = true) && uri.userInfo == null && isTrustedArtworkHost(host) }
 }
 
 private data class ArtworkCandidate(val url: String, val pixels: Long)
@@ -20,14 +28,9 @@ private data class ArtworkCandidate(val url: String, val pixels: Long)
 internal fun providerThumbnail(node: JsonElement?): String? {
     fun candidates(value: JsonElement?): List<ArtworkCandidate> = when (value) {
         is JsonObject -> {
-            val url = runCatching { value["url"]?.jsonPrimitive?.content }.getOrNull()
-            val uri = url?.let { runCatching { URI(it) }.getOrNull() }
-            val host = uri?.host?.lowercase().orEmpty()
-            val valid = uri?.scheme == "https" && uri.userInfo == null &&
-                (host == "ytimg.com" || host.endsWith(".ytimg.com") ||
-                    host == "ggpht.com" || host.endsWith(".ggpht.com") ||
-                    host == "googleusercontent.com" || host.endsWith(".googleusercontent.com"))
-            if (valid && url != null) {
+            val rawUrl = runCatching { value["url"]?.jsonPrimitive?.content }.getOrNull()
+            val url = validProviderArtworkUrl(rawUrl)
+            if (url != null) {
                 fun size(key: String) = runCatching {
                     value[key]?.jsonPrimitive?.content?.toLongOrNull()
                 }.getOrNull()?.coerceIn(1, 16_384) ?: 1L

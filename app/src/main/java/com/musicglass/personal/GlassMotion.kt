@@ -82,6 +82,8 @@ internal object GlassMotion {
             stiffness = Spring.StiffnessLow / (policy.scale * policy.scale).coerceAtLeast(.01f))
     const val artworkMs = 520
     const val ambientMs = 1200
+    /** The dot on Wi-Fi sync's link arc breathes once each way in this time. */
+    const val linkBreatheMs = 900
 
     /** Material 3 "standard": starts promptly and spends longer settling, which is what reads as calm. */
     val calmEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
@@ -105,6 +107,21 @@ internal object GlassMotion {
         if (policy.reduced) snap() else spring(
             dampingRatio = .42f,
             stiffness = Spring.StiffnessMedium / (policy.scale * policy.scale).coerceAtLeast(.01f))
+    /** Player cover art and video zooming out gradually while paused and restoring calmly when playback resumes. */
+    fun artworkPause(policy: MotionPolicy): FiniteAnimationSpec<Float> =
+        if (policy.reduced) snap() else spring(
+            dampingRatio = 1f,
+            stiffness = 115f / (policy.scale * policy.scale).coerceAtLeast(.01f),
+            visibilityThreshold = ARTWORK_PAUSE_THRESHOLD)
+
+    /** Sub-pixel settle threshold for [artworkPause] so the 5 % zoom never snaps across Compose's default 0.01f cutoff. */
+    const val ARTWORK_PAUSE_THRESHOLD = .0005f
+    /** Scroll-driven morph between stacked mini-player + tab bar and single compact docked row. */
+    fun chromeCollapse(policy: MotionPolicy): FiniteAnimationSpec<Float> =
+        if (policy.reduced) snap() else spring(
+            dampingRatio = .92f,
+            stiffness = 320f / (policy.scale * policy.scale).coerceAtLeast(.01f),
+            visibilityThreshold = .001f)
     /** Settings tiles come in one after another, this far apart. */
     /** Something thrown along a row by a finger: it goes on and settles on a place. */
     fun <T> thrown(policy: MotionPolicy): FiniteAnimationSpec<T> = if (policy.reduced) snap() else spring(dampingRatio = .87f, stiffness = 190f)

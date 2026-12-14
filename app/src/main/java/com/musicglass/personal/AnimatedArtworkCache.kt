@@ -19,6 +19,7 @@ import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.CancellationException
@@ -38,8 +39,9 @@ internal const val ANIMATED_ARTWORK_DIR = "animated-artwork-v1"
 internal const val ANIMATED_ARTWORK_URLS_FILE = "animated-artwork-urls-v1.tsv"
 internal const val ANIMATED_ARTWORK_MAX_BYTES = 150L * 1024 * 1024
 
-private const val MAX_ANIMATED_VIDEO_SIZE = 1280
+internal const val MAX_ANIMATED_VIDEO_SIZE = 720
 private const val MAX_ANIMATED_VIDEO_FPS = 30
+internal const val ANIMATED_COVER_BUFFER_BYTES = 4 * 1024 * 1024
 
 private const val MAX_URL_INDEX_ROWS = 512
 private const val URL_INDEX_TTL_MS = 14L * 86_400_000L
@@ -178,7 +180,7 @@ internal object AnimatedArtworkCache {
             SimpleCache(
                 dir,
                 LeastRecentlyUsedCacheEvictor(ANIMATED_ARTWORK_MAX_BYTES),
-                StandaloneDatabaseProvider(app),
+                MusicDiskCache.databaseProvider(app),
             ).also { cacheInstance = it }
         }
     }
@@ -287,7 +289,18 @@ internal class FreeFloorDataSink(
 }
 
 /**
- * Silent, audio-focus-free ExoPlayer capped to 1280p @ 30 fps with audio tracks disabled.
+ * Compact buffer policy for short silent looping animated covers (~5–8 s clips): avoids ExoPlayer's default 50 s
+ * video allocator pool while keeping seamless loop playback.
+ */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal fun animatedCoverLoadControl(): DefaultLoadControl = DefaultLoadControl.Builder()
+    .setBufferDurationsMs(2_000, 6_000, 500, 1_000)
+    .setTargetBufferBytes(ANIMATED_COVER_BUFFER_BYTES)
+    .setBackBuffer(0, false)
+    .build()
+
+/**
+ * Silent, audio-focus-free ExoPlayer capped to 720p @ 30 fps with audio tracks disabled and a compact 4 MiB buffer.
  * Never steals or ducks Riff's main playback session.
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
@@ -296,6 +309,7 @@ internal fun newAnimatedCoverPlayer(
     dataSourceFactory: DataSource.Factory,
 ): ExoPlayer = ExoPlayer.Builder(context.applicationContext)
     .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+    .setLoadControl(animatedCoverLoadControl())
     .build()
     .apply {
         volume = 0f

@@ -45,6 +45,9 @@ class QueueRemovalTest {
             }
         } as PlaybackGateway
         compose.setContent {MaterialTheme {InlineQueue(playback,provider,{},{},{})}}
+        // Scrolled to the end first: the bottom bar takes the taps over the rows behind it (Gemini, 9 Dec), and the
+        // list's end padding lifts the last row clear of it, as on a phone.
+        compose.onNodeWithTag("queue_list").performTouchInput {swipeUp()}
         compose.onNodeWithTag("queue_remove_2").assertIsDisplayed().performClick()
         compose.onNodeWithText("First copy").assertIsDisplayed()
         compose.onNodeWithText("Second copy").assertDoesNotExist()

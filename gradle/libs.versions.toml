@@ -29,7 +29,7 @@ kyant-backdrop = { module = "io.github.kyant0:backdrop", version = "2.0.1" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version = "1.31.1" }
 # Automix plan 0.3 (owner, 13 Nov, Q12): the same runtime for the PC, in the Riff+ unit tests only, so the model runs there.
 onnxruntime-jvm = { module = "com.microsoft.onnxruntime:onnxruntime", version = "1.31.1" }
-# Feature 24 (Riff+): the QR code a blend is exchanged with, and the camera that reads it. Apache 2.0.
+# The QR scanner (both editions since 10 Dec 2026; first Riff+'s blend, feature 24) and the camera that reads it. Apache 2.0.
 zxing-core = { module = "com.google.zxing:core", version = "3.5.3" }
 camera-camera2 = { module = "androidx.camera:camera-camera2", version = "1.4.2" }
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version = "1.4.2" }

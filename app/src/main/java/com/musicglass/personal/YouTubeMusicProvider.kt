@@ -120,6 +120,8 @@ internal class YouTubeMusicProvider(context: Context,
     fun cachedCollection(id:String)=catalog.cachedCollection(id)
     fun checkFeedWindow()=catalog.checkFeedWindow()
     fun discardPageMemory() {catalog.discardPageMemory();library.discardPageMemory()}
+    /** Android asked for memory back; see [ProviderCatalogRepository.trimPageMemory]. */
+    fun trimPageMemory()=catalog.trimPageMemory()
     suspend fun discover(query:String)=catalog.discover(query,null,"All")
     suspend fun discover(query:String,filter:String)=catalog.discover(query,null,filter)
     override suspend fun discover(query:String,token:String?,filter:String)=catalog.discover(query,token,filter)
@@ -136,6 +138,9 @@ internal class YouTubeMusicProvider(context: Context,
     suspend fun radioChannel(channel:RadioChannel)=catalog.radioChannel(channel)
     suspend fun homeSections()=catalog.homeSections("")
     override suspend fun homeSections(mood:String)=catalog.homeSections(mood)
+    fun homeHasMore(mood: String = "") = catalog.homeHasMore(mood)
+    fun invalidateHome(mood: String = "") = catalog.invalidateHome(mood)
+    suspend fun loadMoreHomeSections(mood: String = "") = catalog.loadMoreHomeSections(mood)
     suspend fun search(query:String)=catalog.search(query)
     suspend fun searchPage(query:String,nextToken:String?=null)=catalog.searchPage(query,nextToken)
     suspend fun searchSuggestions(query:String)=catalog.searchSuggestions(query)

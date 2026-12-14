@@ -16,6 +16,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
@@ -44,6 +47,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -75,7 +82,7 @@ import kotlin.math.abs
     onSoundOnly: () -> Unit,
     onNotice: (String) -> Unit,
     onClose: () -> Unit,
-    videoContent: @Composable BoxScope.(fill: Boolean) -> Unit,
+    videoContent: @Composable BoxScope.(zoom: VideoZoom) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
@@ -89,8 +96,12 @@ import kotlin.math.abs
     var unlockPrompt by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var chaptersOpen by remember { mutableStateOf(false) }
-    var fill by remember { mutableStateOf(false) }
-    var fitNotice by remember { mutableStateOf<String?>(null) }
+    var outputOpen by remember { mutableStateOf(false) }
+    // Pinch zoom (owner, 12 December 2026): fit to 3x, a strong vibration at full screen, one finger moves a zoomed picture.
+    val zoom = remember { VideoZoom() }
+    var pinching by remember { mutableStateOf(false) }
+    var zoomPill by remember { mutableStateOf(false) }
+    var zoomPillTick by remember { mutableIntStateOf(0) }
     var interactionTick by remember { mutableIntStateOf(0) }
 
     var scrubbing by remember { mutableStateOf(false) }
@@ -132,18 +143,26 @@ import kotlin.math.abs
         onDispose { activity.requestedOrientation = before; bars.show(WindowInsetsCompat.Type.systemBars()) }
     }
 
-    // Auto-hide controls after 3 s of playing unless paused, scrubbing, locked, TalkBack, or panel open.
-    LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, locked, talkBack, interactionTick) {
-        if (controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !locked && !talkBack) {
+    // Auto-hide controls after 3 s of playing unless paused, scrubbing, locked, TalkBack, or panel/output picker open.
+    LaunchedEffect(controlsVisible, playing, scrubbing, settingsOpen, chaptersOpen, outputOpen, locked, talkBack, interactionTick) {
+        if (controlsVisible && playing && !scrubbing && !settingsOpen && !chaptersOpen && !outputOpen && !locked && !talkBack) {
             delay(FS_HIDE_DELAY_MS)
             commitOverlay { controlsVisible = false }
+        }
+    }
+    // Re-hide system bars cleanly after closing the audio output picker or system output switcher.
+    LaunchedEffect(activity, outputOpen) {
+        if (activity != null && !outputOpen) {
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                .hide(WindowInsetsCompat.Type.systemBars())
         }
     }
     LaunchedEffect(unlockPrompt) {
         if (unlockPrompt && locked) { delay(FS_HIDE_DELAY_MS); commitOverlay { unlockPrompt = false } }
     }
-    LaunchedEffect(fitNotice) {
-        if (fitNotice != null) { delay(FS_HIDE_DELAY_MS / 2); commitOverlay { fitNotice = null } }
+    // The zoom pill stays while pinching and for the controls' delay after, long enough to tap it back to fit.
+    LaunchedEffect(zoomPill, pinching, zoomPillTick) {
+        if (zoomPill && !pinching) { delay(FS_HIDE_DELAY_MS); commitOverlay { zoomPill = false } }
     }
 
     fun seekClamped(targetMs: Long) {
@@ -164,10 +183,13 @@ import kotlin.math.abs
     }
 
     val dragClosePx = with(density) { RiffFullPlayer.dragClose.toPx() }
-    Box(Modifier.fillMaxSize().background(Color.Black).testTag("fs_player")) {
-        videoContent(fill)
+    // Never let popups over full-screen video record the root SurfaceView into an offscreen frosted GraphicsLayer.
+    CompositionLocalProvider(LocalFrostedBackdrop provides null) {
+    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { zoom.screen = it.toSize() }.testTag("fs_player")) {
+        videoContent(zoom)
 
-        // Gesture capture layer: single tap (0.25 s), double tap left/right thirds, drag down to leave, pinch to fill/fit.
+        // Gesture capture layer: single tap (0.25 s), double tap left/right thirds, drag down to leave (at fit size), pinch to
+        // zoom, one finger to move a zoomed picture.
         Box(Modifier.fillMaxSize().testTag("fs_gesture_surface")
             .pointerInput(locked, talkBack, isLive, durationMs) {
                 awaitEachGesture {
@@ -177,37 +199,39 @@ import kotlin.math.abs
                     var draggedDown = 0f
                     var pinched = false
                     var moved = false
-                    var maxScale = 1f
-                    var minScale = 1f
+                    // A drag that starts on a zoomed picture moves it; only a picture at its fit size can be dragged away.
+                    val panning = zoom.zoomed
+                    val centre = Offset(size.width / 2f, size.height / 2f)
+                    zoom.holdPx = VIDEO_FILL_HOLD_DP.dp.toPx(); zoom.letGoPx = VIDEO_FILL_LET_GO_DP.dp.toPx()
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.count { it.pressed }
                         if (!locked && !talkBack && pressed >= 2) {
-                            val zoom = event.calculateZoom()
-                            if (zoom != 1f) {
-                                pinched = true
-                                maxScale = maxOf(maxScale, zoom)
-                                minScale = minOf(minScale, zoom)
+                            val factor = event.calculateZoom()
+                            val pan = if (zoom.locked) Offset.Zero else event.calculatePan()
+                            // Centroid size is the fingers' mean distance from their middle: twice it is roughly their spread.
+                            val spread = 2f * (event.calculateCentroidSize(useCurrent = true) - event.calculateCentroidSize(useCurrent = false))
+                            if (factor != 1f || pan != Offset.Zero) {
+                                if (!pinched) { pinched = true; pinching = true; zoomPill = true }
+                                if (zoom.zoomBy(factor, event.calculateCentroid(useCurrent = true) - centre, pan, spread)) uiHaptic(HapticCue.VideoFullScreen)
                                 event.changes.forEach { it.consume() }
                             }
-                        } else if (!locked && !talkBack && pressed == 1) {
+                        } else if (!locked && !talkBack && pressed == 1 && !pinched) {
                             val c = event.changes.first()
                             val delta = c.position - downPos
                             if (delta.getDistance() > viewConfiguration.touchSlop) moved = true
-                            if (delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
+                            if (panning) { if (moved) { zoom.panBy(c.positionChange()); c.consume() } }
+                            else if (delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
                         }
                         if (pressed == 0) break
                     }
                     if (pinched) {
-                        val nextFill = if (maxScale > 1.05f) true else if (minScale < .95f) false else fill
-                        if (nextFill != fill) {
-                            fill = nextFill
-                            fitNotice = string(if (fill) R.string.fs_fill_screen else R.string.fs_fit_screen)
-                            uiHaptic(HapticCue.Selection)
-                        }
+                        pinching = false
+                        if (zoom.settle()) uiHaptic(HapticCue.VideoFullScreen)
+                        zoomPillTick++
                         return@awaitEachGesture
                     }
-                    if (!locked && !talkBack && draggedDown >= dragClosePx) { uiHaptic(); onClose(); return@awaitEachGesture }
+                    if (!locked && !talkBack && !panning && draggedDown >= dragClosePx) { uiHaptic(); onClose(); return@awaitEachGesture }
                     if (moved) return@awaitEachGesture
                     if (locked) { commitOverlay { unlockPrompt = true }; return@awaitEachGesture }
                     if (talkBack) { commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }; return@awaitEachGesture }
@@ -240,11 +264,8 @@ import kotlin.math.abs
                 Text(label, color = White, style = RiffFullPlayer.skipTotal)
             }
         }
-        fitNotice?.let { msg ->
-            Box(Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block).clip(CircleShape).background(RiffFullPlayer.pill)
-                .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_fit_notice")) {
-                Text(msg, color = White, style = RiffFullPlayer.subtitle)
-            }
+        if (zoomPill && !locked) ZoomPill(zoom, Modifier.align(Alignment.TopCenter).padding(top = RiffSpace.block)) {
+            uiHaptic(HapticCue.Selection); commitOverlay { zoom.reset(); zoomPillTick++ }
         }
 
         // Scrubbing chapter name at top
@@ -283,7 +304,8 @@ import kotlin.math.abs
                         Text(title, color = White, style = RiffFullPlayer.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (subtitle.isNotBlank()) Text(subtitle, color = Muted, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    FullScreenAudioControls(onNotice, { playback.state.playing }) { interactionTick++ }
+                    FullScreenAudioControls(onNotice, { playback.state.playing }, onInteraction = { interactionTick++ },
+                        onPickerOpenChange = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } })
                     RoomButton(Icons.Rounded.Settings, string(R.string.fs_settings), "fs_settings", ground = RiffFullPlayer.pill, size = RiffSpace.touch) {
                         uiHaptic(); commitOverlay { interactionTick++; settingsOpen = true; chaptersOpen = false }
                     }
@@ -339,6 +361,7 @@ import kotlin.math.abs
             FullScreenChaptersPanel(chapters, at, onSeek = { seekClamped(it); playback.resume() }, onClose = { commitOverlay { chaptersOpen = false; interactionTick++ } })
         }
     }
+    }
 }
 
 private const val LOCKED_LINE_PX = 3f
@@ -350,23 +373,24 @@ private const val LOCKED_LINE_PX = 3f
     val now by rememberUpdatedState(at)
     val second by remember { derivedStateOf { now() / 1000L } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-        if (isLive) {
-            Box(Modifier.clip(CircleShape).background(RiffFullPlayer.liveBadge).padding(horizontal = RiffFullPlayer.badgePadH, vertical = RiffFullPlayer.badgePadV).testTag("fs_live_badge")) {
-                Text(string(R.string.fs_live_badge), color = White, style = RiffFullPlayer.badge)
-            }
-            if (shouldShowGoLive(liveOffsetMs)) {
-                Text(formatBehindLive(liveOffsetMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_behind_text"))
-                GoLiveButton(onGoLive)
-            }
-        } else {
-            Text(episodeClock(second * 1000L) + " / " + episodeClock(durationMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_clock"))
-            val currentChapter = chapters.getOrNull(chapterAt(chapters, second * 1000L))?.title.orEmpty()
-            if (currentChapter.isNotBlank()) {
-                Text(currentChapter, color = White, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).heightIn(min = RiffSpace.touch).wrapContentHeight().clickable(role = Role.Button, onClick = onChapters).testTag("fs_chapter_pill"))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            if (isLive) {
+                Box(Modifier.clip(CircleShape).background(RiffFullPlayer.liveBadge).padding(horizontal = RiffFullPlayer.badgePadH, vertical = RiffFullPlayer.badgePadV).testTag("fs_live_badge")) {
+                    Text(string(R.string.fs_live_badge), color = White, style = RiffFullPlayer.badge)
+                }
+                if (shouldShowGoLive(liveOffsetMs)) {
+                    Text(formatBehindLive(liveOffsetMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_behind_text"))
+                    GoLiveButton(onGoLive)
+                }
+            } else {
+                Text(episodeClock(second * 1000L) + " / " + episodeClock(durationMs), color = White, style = RiffFullPlayer.clock, modifier = Modifier.testTag("fs_clock"))
+                val currentChapter = chapters.getOrNull(chapterAt(chapters, second * 1000L))?.title.orEmpty()
+                if (currentChapter.isNotBlank()) {
+                    Text(currentChapter, color = White, style = RiffFullPlayer.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).heightIn(min = RiffSpace.touch).wrapContentHeight().clickable(role = Role.Button, onClick = onChapters).testTag("fs_chapter_pill"))
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
         if (!isLive) {
             Box(Modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill).clickable(role = Role.Button, onClick = onSettings)
                 .padding(horizontal = RiffSpace.rowGap).testTag("fs_speed"), contentAlignment = Alignment.Center) {
@@ -419,5 +443,22 @@ private const val LOCKED_LINE_PX = 3f
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         Icon(Icons.Rounded.LockOpen, null, tint = White, modifier = Modifier.size(RiffSpace.icon))
         Text(unlockText, color = White, style = RiffArtist.title)
+    }
+}
+
+/** The zoom while pinching, and for a moment after: "1.4×", or Fit screen and Fill screen at those two sizes. A tap fits it again. */
+@Composable private fun ZoomPill(zoom: VideoZoom, modifier: Modifier, onFit: () -> Unit) {
+    val label = when {
+        !zoom.zoomed -> string(R.string.fs_fit_screen)
+        zoom.atFill -> string(R.string.fs_fill_screen)
+        // The phone's own locale, read so a change of language redraws the pill (lint: NonObservableLocale).
+        else -> string(R.string.fs_zoom_level, String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales[0], "%.1f", zoom.scale))
+    }
+    val spoken = string(R.string.fs_zoom_reset, label)
+    Box(modifier.heightIn(min = RiffSpace.touch).clip(CircleShape).background(RiffFullPlayer.pill)
+        .clickable(role = Role.Button, enabled = zoom.zoomed, onClick = onFit)
+        .semantics { contentDescription = spoken }
+        .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_zoom_pill"), contentAlignment = Alignment.Center) {
+        Text(label, color = White, style = RiffFullPlayer.subtitle)
     }
 }

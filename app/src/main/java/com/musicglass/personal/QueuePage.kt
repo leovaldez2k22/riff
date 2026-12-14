@@ -143,24 +143,31 @@ private const val QUEUE_CLOCK_SLACK_MS = 20_000L
         val minute by remember(playback) { derivedStateOf { playback.positionMs / 60_000 } }
         val left = remember(state.queue, state.index, state.durationMs, minute) { queueTimeLeft(state.queue, state.index, state.durationMs, minute * 60_000) }
         val ends = remember(rows, playingAt, end, speed, state.repeat) { queueEndsAt(rows.drop(playingAt + 1).map { it.value }, end, speed, state.repeat != 0) }
-        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = RiffQueuePage.barEdge, end = RiffQueuePage.barEdge, bottom = RiffQueuePage.barBottom).widthIn(max = RiffQueuePage.barWidest).fillMaxWidth()
-            .heightIn(min = RiffQueuePage.bar).riffGlass(GlassRole.Bar, RiffQueuePage.bar / 2, backdrop = behindBar, kyant = true).clip(RoundedCornerShape(RiffQueuePage.bar / 2)).background(PageColour.bar)
-            .padding(horizontal = RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
-            QueueModeButton(state.shuffle, RoundedTransportIcons.Shuffle, string(R.string.shuffle)) { uiHaptic(HapticCue.Spin); playback.toggleShuffle() }
-            QueueModeButton(state.repeat != 0, if (state.repeat == 1) RoundedTransportIcons.RepeatOne else RoundedTransportIcons.Repeat, string(R.string.repeat), hapticClick(playback::cycleRepeat))
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
-                if (left != null) Text(queueTimeLeftLabel(left.copy(autoplay = false)), color = White, style = RiffQueuePage.bold, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.testTag("queue_time_left"))
-                val under = if (ends != null) string(R.string.queue_ends_at, clock.format(Date(ends))) else if (left?.autoplay == true) string(R.string.queue_autoplay_on) else null
-                if (under != null) Text(under, color = PageColour.dim, style = RiffQueuePage.small, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.testTag("queue_ends_at"))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .navigationBarsPadding().padding(start = RiffQueuePage.barEdge, end = RiffQueuePage.barEdge, bottom = RiffQueuePage.barBottom),
+            contentAlignment = Alignment.Center) {
+            CompositionLocalProvider(LocalRiffBackdrop provides behindBar, LocalPageBackdrop provides behindBar) {
+            Row(Modifier.widthIn(max = RiffQueuePage.barWidest).fillMaxWidth()
+                .heightIn(min = RiffQueuePage.bar).riffGlass(GlassRole.Bar, RiffQueuePage.bar / 2, backdrop = behindBar, kyant = true).clip(RoundedCornerShape(RiffQueuePage.bar / 2)).background(PageColour.bar)
+                .blockTouchesBelow().testTag("queue_bottom_bar")
+                .padding(horizontal = RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
+                QueueModeButton(state.shuffle, RoundedTransportIcons.Shuffle, string(R.string.shuffle)) { uiHaptic(HapticCue.Spin); playback.toggleShuffle() }
+                QueueModeButton(state.repeat != 0, if (state.repeat == 1) RoundedTransportIcons.RepeatOne else RoundedTransportIcons.Repeat, string(R.string.repeat), hapticClick(playback::cycleRepeat))
+                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (left != null) Text(queueTimeLeftLabel(left.copy(autoplay = false)), color = White, style = RiffQueuePage.bold, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.testTag("queue_time_left"))
+                    val under = if (ends != null) string(R.string.queue_ends_at, clock.format(Date(ends))) else if (left?.autoplay == true) string(R.string.queue_autoplay_on) else null
+                    if (under != null) Text(under, color = PageColour.dim, style = RiffQueuePage.small, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.testTag("queue_ends_at"))
+                }
+                QueueActionButton(state.queue.size > 1, string(R.string.reshuffle_queue), Icons.Rounded.Autorenew, "queue_reshuffle") { reshuffled = true; uiHaptic(HapticCue.Spin); playback.reshuffleQueue() }
+                Edition.QueueOrderAction(playback)
             }
-            QueueActionButton(state.queue.size > 1, string(R.string.reshuffle_queue), Icons.Rounded.Autorenew, "queue_reshuffle") { reshuffled = true; uiHaptic(HapticCue.Spin); playback.reshuffleQueue() }
-            Edition.QueueOrderAction(playback)
+            }
         }
     }
 }
 
 @Composable private fun QueueHeader(state: PlaybackUiState, history: Boolean, onHistory: () -> Unit, onClose: () -> Unit, tone: State<Color>, modifier: Modifier) {
-    Row(modifier.fillMaxWidth().drawBehind { drawRect(Brush.verticalGradient(0f to tone.value, .82f to tone.value, 1f to tone.value.copy(alpha = 0f))) }
+    Row(modifier.fillMaxWidth().blockTouchesBelow().drawBehind { drawRect(Brush.verticalGradient(0f to tone.value, .82f to tone.value, 1f to tone.value.copy(alpha = 0f))) }
         .statusBarsPadding().padding(horizontal = RiffQueuePage.barEdge).padding(top = RiffSpace.progressLine, bottom = RiffSpace.rowPad).heightIn(min = RiffQueuePage.header), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(RiffQueuePage.round).clip(CircleShape).background(PageColour.button).clickable(onClick = hapticClick(onClose), role = Role.Button).testTag("queue_back"), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.ExpandMore, string(R.string.close_queue), tint = White) }

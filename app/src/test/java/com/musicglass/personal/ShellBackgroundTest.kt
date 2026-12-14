@@ -48,4 +48,15 @@ class ShellBackgroundTest {
         val again = AccessibilitySettings(context)
         assertEquals(ShellBackground.Wash, again.background); assertEquals(ShellBackground.Ember, again.lastGradient)
     }
+
+    @Test fun `smoothMeshBitmap upsamples a 6x6 mesh to high resolution`() {
+        val bmp = smoothMeshBitmap(ShellBackground.Nightshade.mesh!!)
+        try {
+            assertEquals(SMOOTH_MESH_PX, bmp.width)
+            assertEquals(SMOOTH_MESH_PX, bmp.height)
+            assertTrue(bmp.getPixel(SMOOTH_MESH_PX / 2, SMOOTH_MESH_PX / 2) ushr 24 == 0xFF)
+        } finally {
+            bmp.recycle()
+        }
+    }
 }

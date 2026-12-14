@@ -223,7 +223,7 @@ internal fun catalogPage(root: JsonElement): CatalogPage {
     visit(root)
     return CatalogPage(parseCatalogCards(root),catalogContinuation(root),catalogText(header?.get("title")),
         catalogText(header?.get("subtitle")) .ifBlank { catalogText(header?.get("description")) },
-        providerThumbnail(header?.get("thumbnail")) ?: providerThumbnail(header?.get("foregroundThumbnail")),shelves,
+        providerThumbnail(header?.get("thumbnail")) ?: providerThumbnail(header?.get("foregroundThumbnail")) ?: providerThumbnail(header?.get("thumbnailRenderer")),shelves,
         catalogText(catalogRenderer(root,"musicDescriptionShelfRenderer")?.get("description")).ifBlank {catalogText(header?.get("description"))},
         collectionShelf(root)?.let(::catalogContinuation),orderedCollectionTracks(root),
         catalogText(header?.get("straplineText")).ifBlank {catalogText(header?.get("strapline"))}.ifBlank {artistRun?.get("text")?.textOrNull.orEmpty()},

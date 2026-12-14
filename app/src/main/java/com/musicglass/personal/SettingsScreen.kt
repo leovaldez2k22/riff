@@ -59,46 +59,20 @@ import kotlinx.coroutines.withContext
     val audio=remember(context) {AudioBoostSettings(context)}
     val crossfade=remember(context) {CrossfadeSettings.get(context)}
     val dataSaver=remember(context) {DataSaverSettings(context)}
-    val store=remember(context) {OfflineMusicStore.get(context)}
-    val storeRevision by store.revision.collectAsStateWithLifecycle()
-    val smartDownloads=remember(storeRevision) {store.smartEnabled}
-    val hidden=remember(context) {NotInterestedStore.get(context)}
     val moods=remember(context) {MoodStore.get(context)}
-    val equalizerOn=remember(context) {Edition.plus && EqualizerSettings.read(EqualizerSettings.prefs(context)).enabled}
     var query by rememberSaveable {mutableStateOf("")}
     val mood=activeMood(builtInMoods+moods.kept,currentMoodValues(crossfade,audio,dataSaver),moods.chosen)
     val automix=crossfade.enabled && (!Edition.plus || crossfade.mode==BlendMode.Automix)
-    val wifiStore = remember(context) { WifiSyncStore.get(context) }
-    val wifiConnected = wifiSyncLink?.connected
-    val wifiCount = remember(wifiConnected) { if (wifiSyncShown) wifiStore.laptops().size else 0 }
-    val soundSummary = if (audio.enabled) string(R.string.summary_boost_x, audio.percent)
-        else string(if (equalizerOn) R.string.settings_eq_on else R.string.summary_no_boost)
-    val playbackSummary = if (!crossfade.enabled) string(R.string.summary_no_crossfade) else when (crossfade.mode) {
-        BlendMode.Crossfade -> string(R.string.summary_crossfade_x, crossfade.seconds)
-        BlendMode.Smart -> string(R.string.smart_crossfade)
-        else -> string(R.string.blend_automix_short)
-    }
-    val devicesSummary = when {
-        wifiSyncShown && wifiConnected != null -> string(R.string.summary_device_linked, wifiConnected.name)
-        wifiSyncShown && wifiCount > 0 -> string(R.string.summary_devices_paired, wifiCount)
-        audio.bluetoothResume -> string(R.string.summary_bluetooth_resume_on)
-        else -> string(R.string.summary_bluetooth_resume_off)
-    }
     val tiles=listOf(
-        SettingsTile(SettingsSection.Sound,"sound",R.string.settings_sound,Icons.Rounded.GraphicEq,Pink,R.string.settings_keywords_sound,soundSummary),
-        SettingsTile(SettingsSection.Playback,"playback",R.string.settings_playback,Icons.Rounded.ShuffleOn,Lavender,R.string.settings_keywords_playback,playbackSummary),
-        SettingsTile(SettingsSection.Devices,"devices",R.string.settings_devices,Icons.Rounded.Devices,Sky,R.string.settings_keywords_devices,devicesSummary),
-        SettingsTile(SettingsSection.Look,"look",R.string.settings_look_and_feel,Icons.Rounded.Opacity,Lavender,R.string.settings_keywords_look,
-            string(R.string.summary_glass_x,(preferences.glassIntensity*100).toInt())),
-        SettingsTile(SettingsSection.Lyrics,"lyrics",R.string.settings_lyrics,Icons.Rounded.Lyrics,Mint,R.string.settings_keywords_lyrics,
-            string(if(preferences.playerLyricLine) R.string.summary_lyric_line_on else R.string.summary_lyric_line_off)),
-        SettingsTile(SettingsSection.Downloads,"downloads",R.string.settings_downloads_and_data,Icons.Rounded.DownloadDone,Sky,R.string.settings_keywords_downloads,
-            string(if(dataSaver.enabled) R.string.summary_data_saver_on else if(smartDownloads) R.string.summary_smart_downloads_on else R.string.summary_data_saver_off)),
-        SettingsTile(SettingsSection.Library,"library",R.string.settings_library_and_privacy,Icons.Rounded.Lock,Coral,R.string.settings_keywords_library,
-            hidden.entries.size.takeIf {it>0}?.let {string(R.string.summary_x_not_interested,it)} ?: string(R.string.summary_x_widgets,riffWidgetChoices.size)),
-        SettingsTile(SettingsSection.About,"about",R.string.about,Icons.Rounded.Info,Stone,R.string.settings_keywords_about,
-            BuildConfig.VERSION_NAME))
-    fun matches(tile:SettingsTile)=query.isBlank() || listOf(string(tile.title),tile.summary,string(tile.keywords)).any {it.contains(query.trim(),ignoreCase=true)}
+        SettingsTile(SettingsSection.Sound,"sound",R.string.settings_sound,Icons.Rounded.GraphicEq,Pink,R.string.settings_keywords_sound),
+        SettingsTile(SettingsSection.Playback,"playback",R.string.settings_playback,Icons.Rounded.ShuffleOn,Lavender,R.string.settings_keywords_playback),
+        SettingsTile(SettingsSection.Devices,"devices",R.string.settings_devices,Icons.Rounded.Devices,Sky,R.string.settings_keywords_devices),
+        SettingsTile(SettingsSection.Look,"look",R.string.settings_look_and_feel,Icons.Rounded.Opacity,Lavender,R.string.settings_keywords_look),
+        SettingsTile(SettingsSection.Lyrics,"lyrics",R.string.settings_lyrics,Icons.Rounded.Lyrics,Mint,R.string.settings_keywords_lyrics),
+        SettingsTile(SettingsSection.Downloads,"downloads",R.string.settings_downloads_and_data,Icons.Rounded.DownloadDone,Sky,R.string.settings_keywords_downloads),
+        SettingsTile(SettingsSection.Library,"library",R.string.settings_library_and_privacy,Icons.Rounded.Lock,Coral,R.string.settings_keywords_library),
+        SettingsTile(SettingsSection.About,"about",R.string.about,Icons.Rounded.Info,Stone,R.string.settings_keywords_about))
+    fun matches(tile:SettingsTile)=query.isBlank() || listOf(string(tile.title),string(tile.keywords)).any {it.contains(query.trim(),ignoreCase=true)}
     ScreenList(model,bottom) {
         item {BackHeading(string(R.string.back),model::back);ScreenTitle(string(R.string.settings))}
         item {AccountCard(model,provider,Modifier.bentoEnter(0))}
@@ -134,15 +108,13 @@ import kotlinx.coroutines.withContext
                 }
             }
         }
-        item {Text(androidx.compose.ui.res.stringResource(R.string.about_build_identity, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildIdentity.current().shortId),color=Muted,fontSize=RiffType.detail,
-            modifier=Modifier.fillMaxWidth().padding(vertical=RiffSpace.screenEdge),textAlign=androidx.compose.ui.text.style.TextAlign.Center)}
     }
 }
 
 internal val SettingsSearchMatch = androidx.compose.ui.semantics.SemanticsPropertyKey<Boolean>("SettingsSearchMatch")
 
-/** One of the opening page's section tiles: its icon in its colour, its name, and what is set inside. */
-private class SettingsTile(val section:SettingsSection,val id:String,val title:Int,val icon:ImageVector,val tint:Color,val keywords:Int,val summary:String)
+/** One of the opening page's section tiles: its icon in its colour and its name. */
+private class SettingsTile(val section:SettingsSection,val id:String,val title:Int,val icon:ImageVector,val tint:Color,val keywords:Int)
 
 @Composable private fun SectionTile(tile:SettingsTile,match:Boolean,searching:Boolean,modifier:Modifier,onOpen:()->Unit) {
     val motion=LocalMotionPolicy.current
@@ -154,7 +126,6 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
         }
         Spacer(Modifier.weight(1f).heightIn(min=RiffSpace.item))
         BentoTitle(string(tile.title))
-        BentoHelp(tile.summary)
     }
 }
 

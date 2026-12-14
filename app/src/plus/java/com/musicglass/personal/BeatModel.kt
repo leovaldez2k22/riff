@@ -275,11 +275,17 @@ internal object BeatModel {
         if (failed) return null
         return synchronized(this) {
             model ?: run {
-                val loaded = if (present(context)) runCatching { OrtBeatLogits(context.assets.open(ASSET).use { it.readBytes() }) }.getOrNull() else null
+                val app = context.applicationContext
+                val loaded = if (present(app)) runCatching { OrtBeatLogits { app.assets.open(ASSET).use { it.readBytes() } } }.getOrNull() else null
                 if (loaded == null) failed = true
                 model = loaded
                 loaded
             }
         }
+    }
+
+    /** Releases the native ONNX session under memory pressure; next beat analysis lazily reloads it. */
+    fun trim() {
+        (model as? OrtBeatLogits)?.closeSession()
     }
 }

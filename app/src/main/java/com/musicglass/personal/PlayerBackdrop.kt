@@ -122,8 +122,9 @@ internal fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int = BA
                 r += p shr 16 and 0xFF; g += p shr 8 and 0xFF; b += p and 0xFF; n++
             }
             for (i in 0 until length) {
+                val half = n / 2
                 target[if (horizontal) line * width + i else i * width + line] =
-                    (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+                    (0xFF shl 24) or (((r + half) / n) shl 16) or (((g + half) / n) shl 8) or ((b + half) / n)
                 val add = i + radius + 1
                 if (add < length) {
                     val p = source[if (horizontal) line * width + add else add * width + line]
@@ -184,8 +185,57 @@ internal fun backdropScrims(deck: IntArray, grid: Int = BACKDROP_GRID): Pair<Flo
     return (if (backdropIsWhite(lower)) backdropScrimAlpha(lower.maxOf(::backdropLight)) * BACKDROP_DECK_SCRIM_SHARE else 0f) to backdropScrimAlpha(deck.maxOf(::backdropLight))
 }
 
-// Two dozen covers: a skip through a queue keeps its backdrops, so a returning song does not recompute its palette.
-private val backdropCache = android.util.LruCache<String, PlayerBackdropImages>(24)
+// Ten recent covers: enough for instant prev/next skips without holding 24 backdrop bitmaps in memory.
+private val backdropCache = android.util.LruCache<String, PlayerBackdropImages>(10)
+
+internal fun cachedPlayerBackdrop(key: String): PlayerBackdropImages? = backdropCache.get(key)
+internal fun cachePlayerBackdrop(key: String, images: PlayerBackdropImages) { backdropCache.put(key, images) }
+/** Memory pressure ([trimProcessMemory]): the cached backdrops are made again from the cover when next shown. */
+internal fun trimPlayerBackdrops() = backdropCache.evictAll()
+
+/** Average relative luminance of [bitmap], used to skip blank/black fade-in frames from animated covers. */
+internal fun bitmapMeanLuminance(bitmap: Bitmap): Float {
+    val w = bitmap.width; val h = bitmap.height
+    if (w <= 0 || h <= 0) return 0f
+    val stepX = (w / 16).coerceAtLeast(1)
+    val stepY = (h / 16).coerceAtLeast(1)
+    var sum = 0.0; var count = 0
+    var y = stepY / 2
+    while (y < h) {
+        var x = stepX / 2
+        while (x < w) {
+            sum += backdropLight(bitmap.getPixel(x, y))
+            count++
+            x += stepX
+        }
+        y += stepY
+    }
+    return if (count == 0) 0f else (sum / count).toFloat()
+}
+
+internal fun backdropImagesFromBitmap(bitmap: Bitmap): PlayerBackdropImages = backdropImages(bitmap)
+
+/** Average colour of the bottom strip of [bitmap] so an album page's lower background melts into animated art. */
+internal fun bitmapBottomSeamTone(bitmap: Bitmap): Color {
+    val w = bitmap.width; val h = bitmap.height
+    if (w <= 0 || h <= 0) return Color.Black
+    val y0 = (h * 0.72f).toInt().coerceIn(0, h - 1)
+    val stepX = (w / 16).coerceAtLeast(1)
+    val stepY = ((h - y0) / 8).coerceAtLeast(1)
+    var r = 0L; var g = 0L; var b = 0L; var n = 0
+    var y = y0
+    while (y < h) {
+        var x = 0
+        while (x < w) {
+            val p = bitmap.getPixel(x, y)
+            r += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; b += p and 0xFF; n++
+            x += stepX
+        }
+        y += stepY
+    }
+    if (n == 0) return Color.Black
+    return Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt()).readableArtworkTone()
+}
 
 private fun backdropImages(bitmap: Bitmap): PlayerBackdropImages {
     val small = if (bitmap.width == BACKDROP_SAMPLE_PX && bitmap.height == BACKDROP_SAMPLE_PX) bitmap
@@ -193,12 +243,14 @@ private fun backdropImages(bitmap: Bitmap): PlayerBackdropImages {
     val pixels = IntArray(BACKDROP_SAMPLE_PX * BACKDROP_SAMPLE_PX)
     small.getPixels(pixels, 0, BACKDROP_SAMPLE_PX, 0, 0, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX)
     val deck = deckMesh(meshColors(pixels, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX)).map(::deckTone).toIntArray()
-    val mesh = Bitmap.createBitmap(deck, BACKDROP_GRID, BACKDROP_GRID, Bitmap.Config.ARGB_8888)
+    val mesh = smoothMeshBitmap(deck)
     val blurredPixels = boxBlur(pixels, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX)
     // Bake the top-edge fade directly into the blurred bitmap's alpha so draw time needs zero saveLayer/DstIn FBO.
     val fadeRows = (BACKDROP_SAMPLE_PX * BACKDROP_BLUR_FADE).toInt().coerceAtLeast(1)
     for (y in 0 until fadeRows) {
-        val alpha = ((y.toFloat() / fadeRows) * 255f).toInt().coerceIn(0, 255) shl 24
+        val t = ((y + 0.5f) / fadeRows).coerceIn(0f, 1f)
+        val eased = t * t * (3f - 2f * t)
+        val alpha = (eased * 255f + 0.5f).toInt().coerceIn(0, 255) shl 24
         val row = y * BACKDROP_SAMPLE_PX
         for (x in 0 until BACKDROP_SAMPLE_PX) {
             blurredPixels[row + x] = (blurredPixels[row + x] and 0x00FFFFFF) or alpha
@@ -234,12 +286,13 @@ internal fun rememberPlayerBackdrop(url: String?): PlayerBackdropImages? {
  * art faded into nothing.
  */
 @Composable
-internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null) =
-    PlayerBackdrop(url, { fallback }, modifier, glass, queueShown, living)
+internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null, overrideImages: PlayerBackdropImages? = null) =
+    PlayerBackdrop(url, { fallback }, modifier, glass, queueShown, living, overrideImages)
 
 @Composable
-internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null) {
-    val images = rememberPlayerBackdrop(url)
+internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modifier = Modifier, glass: RiffBackdrop? = null, queueShown: () -> Float = { 0f }, living: LivingBackdropState? = null, overrideImages: PlayerBackdropImages? = null) {
+    val staticImages = rememberPlayerBackdrop(url)
+    val images = overrideImages ?: staticImages
     // Give the wash the new cover's palette once the backdrop exists; LivingBackdropState eases it in from the last.
     LaunchedEffect(images, living) { living?.setTargetAnchors(images?.anchors) }
     val motion = LocalMotionPolicy.current
@@ -253,6 +306,8 @@ internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modif
         arrival.animateTo(1f, GlassMotion.timed(GlassMotion.ambientMs, motion))
         leaving = null
     }
+    val outgoingMeshRenderer = rememberSmoothMeshRenderer()
+    val incomingMeshRenderer = rememberSmoothMeshRenderer()
     // 7.2.3: Kyant records this canvas from outside, as a modifier, while the queue's Kyant pills read it.
     Canvas(modifier.then(if (glass == null) Modifier else Modifier.onGloballyPositioned { glass.origin = it.positionInRoot() }.kyantBackdropSource(glass))) {
         val progress = arrival.value
@@ -268,12 +323,14 @@ internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modif
             drawRect(tone)
             // Only the covers cross-fade: the old one stays whole under the new one, and fades out alone when the
             // next cover has not arrived. The wash and scrims are drawn once below, never once per cover.
-            outgoing?.let { drawBackdropCover(it, if (incoming == null) 1f - progress else 1f, washVisible) }
-            incoming?.let { drawBackdropCover(it, progress, washVisible) }
+            outgoing?.let { drawBackdropCover(it, if (incoming == null) 1f - progress else 1f, washVisible, outgoingMeshRenderer) }
+            incoming?.let { drawBackdropCover(it, progress, washVisible, incomingMeshRenderer) }
             if (layerAlpha > .001f) {
                 // The living colour drift sits over the static blur and under every legibility scrim, so its pools
-                // stay visible while white text keeps its contrast.
-                wash?.let { drawLivingBackdrop(it, layerAlpha) }
+                // stay visible while white text keeps its contrast. In portrait without an open queue, the top 20%
+                // of the panel is 100% covered by the opaque hero artwork, so skip rasterizing shader pixels there.
+                val hiddenTop = if (queue < 0.001f && size.height > size.width) size.height * 0.19f else 0f
+                wash?.let { drawLivingBackdrop(it, layerAlpha, startY = hiddenTop) }
                 drawBackdropScrims(outgoing, incoming, progress, queue, layerAlpha)
             }
         }
@@ -287,18 +344,18 @@ internal fun PlayerBackdrop(url: String?, fallback: () -> Color, modifier: Modif
 }
 
 /** The cover's own mesh and blurred copy. The wash and the scrims are drawn once for the whole panel, not per cover. */
-private fun DrawScope.drawBackdropCover(images: PlayerBackdropImages, alpha: Float, washVisible: Float) {
+private fun DrawScope.drawBackdropCover(images: PlayerBackdropImages, alpha: Float, washVisible: Float, meshRenderer: Any?) {
     if (alpha <= 0f) return
     val seam = size.height * BACKDROP_SEAM
     val deck = IntSize(size.width.toInt(), (size.height - seam).toInt().coerceAtLeast(1))
     // The mesh fills the whole panel, so the art's faded lower edge melts into it.
-    drawImage(images.mesh, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.Low)
+    drawSmoothMesh(images.mesh, scrim = 0f, alpha = alpha, shaderRenderer = meshRenderer)
     // The wash replaces most of the blur while it runs, so the still cover under it stays quiet.
     val blurAlpha = (BACKDROP_BLUR_ALPHA * (1f - 0.80f * washVisible)) * alpha
     // Top-edge fade is pre-baked into images.blurred's alpha channel in backdropImages(), avoiding saveLayer/DstIn per frame.
     if (blurAlpha > 0.001f) {
         drawImage(images.blurred, dstOffset = IntOffset(0, seam.toInt()), dstSize = deck, alpha = blurAlpha,
-            filterQuality = FilterQuality.Low)
+            filterQuality = FilterQuality.Medium)
     }
 }
 

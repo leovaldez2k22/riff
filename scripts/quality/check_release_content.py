@@ -46,8 +46,11 @@ LAUNCHER_ALIASES = {
                    "Crimson", "Orange", "Lime", "Mint", "Sky", "Indigo", "Magenta", "Gold")
 }
 LAUNCHER_DEFAULT = "com.musicglass.personal.LauncherARose"
-# Feature 24 (Riff+ only): camera for QR blend scanner; Phase 6.2 (owner approved 25 Nov): Physical activity for Running mode.
-PLUS_PERMISSIONS = {"android.permission.CAMERA", "android.permission.ACTIVITY_RECOGNITION"}
+# The camera, for the QR scanner: Riff+'s blend (feature 24) and, since 10 December 2026 (owner), pairing with a PC in
+# both editions. Asked only on Scan and never required to install. Checked per edition with the feature entry.
+CAMERA = "android.permission.CAMERA"
+# Phase 6.2 (owner approved 25 Nov): Physical activity for Running mode, Riff+ only.
+PLUS_PERMISSIONS = {"android.permission.ACTIVITY_RECOGNITION"}
 PERMISSIONS = {
     "android.permission.RECORD_AUDIO", "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK", "android.permission.INTERNET",
@@ -215,7 +218,7 @@ def check_manifest(manifest, package, rules, share_paths=None):
             f"{item.get('name')} [{item.get('authorities')}]" for item in granting) +
             (" (reviewed: cache/shared_lyrics only)" if len(granting) == 1 and is_reviewed_share(granting[0], package, share_paths) else " (not reviewed)")))
     wanted = {name.format(package=package) for name in PERMISSIONS}
-    asked = {item.get("name") for item in manifest.all("uses-permission") + manifest.all("uses-permission-sdk-23")} - PLUS_PERMISSIONS
+    asked = {item.get("name") for item in manifest.all("uses-permission") + manifest.all("uses-permission-sdk-23")} - PLUS_PERMISSIONS - {CAMERA}
     add(asked == wanted, "permissions are the reviewed list: " + ("yes" if asked == wanted else
         "added " + str(sorted(asked - wanted)) + " missing " + str(sorted(wanted - asked))))
     names = " ".join(str(item.get("name")) for item in components + manifest.all("meta-data")) + " " + " ".join(
@@ -339,12 +342,13 @@ def check_edition_components(manifest, edition):
         icons = "riff has one launcher entry and no icon entries: " + ("yes" if icons_ok else f"{len(aliases)} entries, {launchers} enabled launchers")
     permissions = {item.get("name") for item in manifest.all("uses-permission") + manifest.all("uses-permission-sdk-23")}
     camera_features = [item for item in manifest.all("uses-feature") if str(item.get("name") or "").startswith("android.hardware.camera")]
+    scanner = CAMERA in permissions and bool(camera_features) and all(item.get("required") == "false" for item in camera_features)
     if edition == "plus":
-        camera_ok = PLUS_PERMISSIONS.issubset(permissions) and bool(camera_features) and all(item.get("required") == "false" for item in camera_features)
-        camera = "plus asks for the camera (blend scanner), never requiring one: " + ("yes" if camera_ok else "no")
+        camera_ok = scanner and PLUS_PERMISSIONS.issubset(permissions)
+        camera = "plus asks for the camera (QR scanner) and physical activity, never requiring a camera: " + ("yes" if camera_ok else "no")
     else:
-        camera_ok = not (PLUS_PERMISSIONS & permissions) and not camera_features
-        camera = "riff has no camera permission or feature: " + ("yes" if camera_ok else "no")
+        camera_ok = scanner and not (PLUS_PERMISSIONS & permissions)
+        camera = "riff asks for the camera (QR scanner), never requiring one, and nothing of Riff+'s: " + ("yes" if camera_ok else "no")
     return [(icons_ok, icons), (camera_ok, camera),
             (required.issubset(names), f"{edition} keeps Encore widget and recap: " + ("yes" if required.issubset(names) else "missing")),
             (not telemetry, f"{edition} ONNX telemetry initializer absent: " + ("no" if telemetry else "yes"))]
