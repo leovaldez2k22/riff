@@ -608,3 +608,21 @@ internal object RiffDialog {
     val buttonRowGap = 12.dp
     val bodyText = RiffMenu.text.copy(fontSize = 16.sp, lineHeight = 22.sp)
 }
+
+/** Scroll-driven morph between stacked mini-player + bottom navigation bar and single docked compact row. */
+internal object RiffChromeCollapse {
+    val collapseThreshold = 44.dp
+    val expandThreshold = 28.dp
+    val miniExpandedHeight = 62.dp
+    val miniCorner = 32.dp
+    val miniExpandedPadH = 12.dp
+    val miniCompactPadStart = 8.dp
+    val miniCompactPadEnd = 4.dp
+    val miniExpandedArt = 40.dp
+    val miniCompactArt = 36.dp
+    val miniArtCorner = 10.dp
+    val miniExpandedTextStart = 12.dp
+    val miniCompactTextStart = 8.dp
+    val miniActionTouch = 48.dp
+    val activeIconSize = 23.dp
+}

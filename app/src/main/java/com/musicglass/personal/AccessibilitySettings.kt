@@ -69,9 +69,13 @@ internal class AccessibilitySettings(context: Context) {
     /** Restricts uncached animated cover lookups & streaming to unmetered Wi-Fi (default off). */
     var animatedCoversWifiOnly by mutableStateOf(prefs.getBoolean("animated_covers_wifi_only", false))
         private set
+    /** Collapses the bottom navigation bar and docks the mini player inline on scroll down (default on). */
+    var collapseBottomBar by mutableStateOf(prefs.getBoolean("collapse_bottom_bar", COLLAPSE_BOTTOM_BAR_DEFAULT))
+        private set
     fun updateLivingBackdrop(enabled: Boolean) { livingBackdrop = enabled; prefs.edit().putBoolean("living_backdrop", enabled).apply() }
     fun updateAnimatedCovers(enabled: Boolean) { animatedCovers = enabled; prefs.edit().putBoolean("animated_covers", enabled).apply() }
     fun updateAnimatedCoversWifiOnly(enabled: Boolean) { animatedCoversWifiOnly = enabled; prefs.edit().putBoolean("animated_covers_wifi_only", enabled).apply() }
+    fun updateCollapseBottomBar(enabled: Boolean) { collapseBottomBar = enabled; prefs.edit().putBoolean("collapse_bottom_bar", enabled).apply() }
     fun updateFrostedIntensity(value:Float) {frostedIntensity=value.coerceIn(0f,1.5f);prefs.edit().putFloat("frosted_intensity",frostedIntensity).apply()}
     fun updateFrostedGlass(enabled:Boolean) {frostedGlass=enabled;prefs.edit().putBoolean("frosted_glass",enabled).apply()}
     fun updateGlassIntensity(value:Float) {glassIntensity=value.coerceIn(0f,1.5f);prefs.edit().putFloat("glass_intensity",glassIntensity).apply()}
@@ -104,6 +108,7 @@ internal class AccessibilitySettings(context: Context) {
         livingBackdrop = prefs.getBoolean("living_backdrop", LIVING_BACKDROP_DEFAULT)
         animatedCovers = prefs.getBoolean("animated_covers", true)
         animatedCoversWifiOnly = prefs.getBoolean("animated_covers_wifi_only", false)
+        collapseBottomBar = prefs.getBoolean("collapse_bottom_bar", COLLAPSE_BOTTOM_BAR_DEFAULT)
         background = ShellBackground.of(prefs.getString("shell_background", null))
         lastGradient = ShellBackground.of(prefs.getString("last_gradient", null)).takeIf { it.gradient } ?: ShellBackground.Nightshade
     }
@@ -134,3 +139,5 @@ internal const val FROSTED_INTENSITY_DEFAULT = .10f
 internal const val GLASS_INTENSITY_DEFAULT = 1.5f
 /** Owner, 6 Dec 2026: the Living player background is on unless the user turns it off (zero network). */
 internal const val LIVING_BACKDROP_DEFAULT = true
+/** Owner, 14 Dec 2026: scroll-driven mini-player dock & bottom-bar collapse is enabled by default. */
+internal const val COLLAPSE_BOTTOM_BAR_DEFAULT = true

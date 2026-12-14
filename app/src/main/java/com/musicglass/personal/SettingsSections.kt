@@ -172,7 +172,6 @@ internal val PinkInk = Color(0xFF4B1528)
                 SettingIcon(Icons.Rounded.HighQuality, true, tint = Sky)
                 Column(Modifier.weight(1f)) {
                     BentoTitle(string(R.string.video_quality))
-                    BentoHelp(string(R.string.default_video_quality_help))
                 }
                 Text(string(dataSaver.videoQuality.labelRes), color = Pink, fontSize = RiffType.body, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.testTag("settings_video_quality_value"))
@@ -241,7 +240,7 @@ internal val PinkInk = Color(0xFF4B1528)
             {
                 // Q12A: shown only in a build that has a release feed. Off sends nothing, the manual check included.
                 val toggle: @Composable (Modifier) -> Unit = { m -> BentoToggle(string(R.string.check_for_updates), updates.enabled, updates::updateEnabled,
-                    Icons.Rounded.Update, "settings_check_updates", m, string(R.string.check_for_updates_detail, updates.feedHost.orEmpty())) }
+                    Icons.Rounded.Update, "settings_check_updates", m) }
                 Column(verticalArrangement = Arrangement.spacedBy(RiffSettings.tileGap)) {
                 if (updates.configured && !updates.enabled) toggle(Modifier.fillMaxWidth())
                 else if (updates.configured) BentoPair(toggle,

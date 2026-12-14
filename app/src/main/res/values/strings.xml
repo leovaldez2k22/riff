@@ -1740,4 +1740,6 @@
     <string name="storage_animated_artwork">Animated covers</string>
     <string name="storage_clear_animated_artwork_title">Clear animated covers?</string>
     <string name="storage_animated_artwork_cleared">Animated covers cleared.</string>
+    <string name="collapse_bottom_bar">Collapse bar on scroll</string>
+    <string name="expand_navigation_bar">Expand navigation bar</string>
 </resources>

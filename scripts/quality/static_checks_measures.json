@@ -18,7 +18,7 @@
  "NowPlaying.kt": 13,
  "OnDeviceScreen.kt": 4,
  "PlayerActionMenu.kt": 6,
- "PlayerPresentation.kt": 57,
+ "PlayerPresentation.kt": 50,
  "PlaylistEditing.kt": 2,
  "PrivacyDataScreen.kt": 5,
  "RiffApp.kt": 5,
@@ -27,7 +27,7 @@
  "SettingsScreen.kt": 7,
  "ShelfLayout.kt": 1,
  "ShelfSkeleton.kt": 26,
- "ShellChrome.kt": 10,
+ "ShellChrome.kt": 6,
  "SleepTimer.kt": 3,
  "SongActionMenu.kt": 4,
  "StartupLogo.kt": 2

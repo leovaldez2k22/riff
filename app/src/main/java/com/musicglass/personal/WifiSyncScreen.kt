@@ -342,7 +342,6 @@ internal object PendingWifiSyncQr {
     }
 
     SettingsPage(model, bottom, string(R.string.wifi_sync)) {
-        item { Text(string(R.string.wifi_sync_detail), color = Muted, fontSize = RiffType.detail) }
         item(key = "master_toggle") {
             BentoTile(Modifier.fillMaxWidth(), lit = syncEnabled, tag = "wifi_sync_master") {
                 SettingsToggleRow(string(R.string.wifi_sync_enabled_toggle), syncEnabled, { on ->

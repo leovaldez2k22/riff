@@ -124,12 +124,10 @@ internal suspend fun requestCollectionDownload(context:Context,tracks:List<Provi
         cacheBytes=withContext(Dispatchers.IO) {MusicDiskCache.get(context).cacheSpace}
     }
     SettingsToggleRow(string(R.string.smart_downloads),enabled,{value->enabled=value;uiHaptic(if(value) HapticCue.ToggleOn else HapticCue.ToggleOff)
-        scope.launch {withContext(Dispatchers.IO) {store.setSmart(value)}}},Icons.Rounded.AutoAwesome,"settings_smart_downloads",
-        string(R.string.up_to_250_recently_played_songs))
+        scope.launch {withContext(Dispatchers.IO) {store.setSmart(value)}}},Icons.Rounded.AutoAwesome,"settings_smart_downloads")
     SettingsDivider()
     SettingsToggleRow(string(R.string.allow_mobile_data),mobile,{value->mobile=value;uiHaptic(if(value) HapticCue.ToggleOn else HapticCue.ToggleOff)
-        scope.launch {withContext(Dispatchers.IO) {store.setAllowMobileData(value)}}},Icons.Rounded.DataUsage,"settings_download_mobile_data",
-        if(mobile) string(R.string.wi_fi_and_mobile_data) else string(R.string.unmetered_wi_fi_only))
+        scope.launch {withContext(Dispatchers.IO) {store.setAllowMobileData(value)}}},Icons.Rounded.DataUsage,"settings_download_mobile_data")
     SettingsDivider()
     Column(Modifier.padding(vertical=12.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
