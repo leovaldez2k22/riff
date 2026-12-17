@@ -22,8 +22,19 @@
 ## Known limits
 
 - **Riff for Windows is not part of 0.50.1**; it remains at 0.50.0 with its separately pinned provider.
+- **Android 11 (API 30) emulator timing:** `SeekTimingDeviceTest` failed its 500 ms seek-timing assertions on the API 30 emulator (Riff 68/69, Riff+ 67/69; ready times about 520–603 ms, with the `moving` checks under 1,000 ms). All other tests passed. This is the same known API 30 emulator timing behavior recorded for [0.50.0](release-notes-0.50.0.md) and 0.45.0, not a change in 0.50.1.
 - The limits listed for [0.50.0](release-notes-0.50.0.md) still apply, except where this page changes them.
 
 ## Candidate
 
-**0.50.1** (built from commit `1c742e2b`): signed candidate pending full verification. Verification results and file checksums are recorded below when the final candidate is built.
+**0.50.1** for Android (Riff and Riff+, version code 40), built from the final source commit.
+
+- **Unit suites:** Riff 2,453 tests (330 suites) and Riff+ 2,642 tests (376 suites), 0 failures, 0 errors, 0 skipped.
+- **PR lane** (`pr-20261217T104418Z` on `f680f251`): **PASS_LOCAL** on all 9 gates for both editions (script tests, static checks, build, artifact identity, JVM tests, release lint, release content, APK checks and solver seam).
+- **Emulator lanes** (headless x86_64 emulators, network off):
+  - **API 31:** Riff 81/81 **PASS_LOCAL** (`emulator-20261217T115305Z`); Riff+ 81/81 **PASS_LOCAL** (`emulator-20261217T120658Z`).
+  - **API 33:** Riff 81/81 **PASS_LOCAL** (`emulator-20261217T122159Z`); Riff+ 81/81 **PASS_LOCAL** (`emulator-20261217T123406Z`).
+  - **API 36:** Riff 82/82 **PASS_LOCAL** (`emulator-20261217T124754Z`); Riff+ 82/82 **PASS_LOCAL** (`emulator-20261217T130215Z`).
+  - **API 30:** Riff 68/69 (`emulator-20261217T113342Z`); Riff+ 67/69 (`emulator-20261217T131538Z`); the only failures are the known `SeekTimingDeviceTest` timing assertions listed under Known limits.
+
+Signed candidate files, sizes and SHA-256 checksums are recorded below when the 0.50.1 candidate is built.
