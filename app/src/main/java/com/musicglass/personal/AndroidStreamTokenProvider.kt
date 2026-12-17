@@ -86,11 +86,13 @@ internal class AndroidStreamTokenProvider(
                     if (!cachedPlayer) {
                         StartupDiagnostics.point(StartupDiagnostics.Stage.TokenWatch, StartupDiagnostics.Kind.Token)
                         stage = "watch"
+                        val userAgent = runtime.userAgent()
                         val page =
                             http
                                 .get("https://www.youtube.com/watch") {
                                     parameter("v", videoId)
-                                    header(HttpHeaders.UserAgent, TOKEN_USER_AGENT)
+                                    parameter("app", "desktop")
+                                    header(HttpHeaders.UserAgent, userAgent)
                                     header(HttpHeaders.Accept, "text/html")
                                     header("X-Goog-Visitor-Id", visitorData)
                                     header(HttpHeaders.Cookie, listOfNotNull(cookie, "SOCS=CAI").joinToString("; "))
@@ -99,7 +101,7 @@ internal class AndroidStreamTokenProvider(
                         StartupDiagnostics.point(StartupDiagnostics.Stage.TokenInterpreter, StartupDiagnostics.Kind.Token)
                         stage = "interpreter"
                         val interpreterUrl = requireTrustedAttestationInterpreterUrl(parseAttestationInterpreterUrl(attestation.challenge))
-                        val interpreter = http.get(interpreterUrl) { header(HttpHeaders.UserAgent, TOKEN_USER_AGENT) }.bounded(8 * 1024 * 1024)
+                        val interpreter = http.get(interpreterUrl) { header(HttpHeaders.UserAgent, userAgent) }.bounded(8 * 1024 * 1024)
                         val challengeData = parseAttestationChallengeData(attestation.challenge, interpreter)
                         StartupDiagnostics.point(StartupDiagnostics.Stage.TokenBrowser, StartupDiagnostics.Kind.Token)
                         stage = "browser"
@@ -123,7 +125,7 @@ internal class AndroidStreamTokenProvider(
                                 .post("https://www.youtube.com/api/jnn/v1/GenerateIT") {
                                     contentType(ContentType.parse("application/json+protobuf"))
                                     header(HttpHeaders.Accept, "application/json")
-                                    header(HttpHeaders.UserAgent, TOKEN_USER_AGENT)
+                                    header(HttpHeaders.UserAgent, userAgent)
                                     header("x-goog-api-key", "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw")
                                     header("x-user-agent", "grpc-web-javascript/0.1")
                                     setBody("[\"O43z0dpjhgX20SCx4KAo\",${Json.encodeToString(snapshot)}]")
@@ -292,4 +294,3 @@ internal fun tokenExpiry(
     return nowMs + (lifetime - minOf(600L, (lifetime / 10).coerceAtLeast(1))) * 1000
 }
 
-internal const val TOKEN_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"

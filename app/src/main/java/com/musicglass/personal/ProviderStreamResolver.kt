@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.metrolist.innertubex.InnerTubeLogEvent
+import com.metrolist.innertubex.InnerTubeLogLevel
 import com.metrolist.innertubex.cipher.PlayerConfigRepository
 import com.metrolist.innertubex.cipher.RemotePlayerConfigStore
 import com.metrolist.innertubex.cipher.YouTubeCipherService
@@ -24,7 +26,7 @@ internal class AppPlayerConfigRepository(context: Context, prefsName: String = "
     private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
     override val enabled = true
     override val sourceUrl =
-        "https://raw.githubusercontent.com/ZemerTeam/zemer-cipher/master/library/src/main/assets/player_configs.json"
+        "https://raw.githubusercontent.com/MetrolistGroup/faraday/master/registry/player_configs.json"
     override val defaultSourceUrl = sourceUrl
     override var cachedJson: String
         get() = prefs.getString("json", "").orEmpty()
@@ -100,7 +102,13 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         cipherService = unusedInProcessCipher,
         innerTube = innerTube,
         tokenProvider = streamTokens,
-        logger = { event -> streamStageEvent(event)?.let(playbackEvents::append); StartupDiagnostics.extractorStep(event) },
+        logger = { event ->
+            streamStageEvent(event)?.let(playbackEvents::append)
+            StartupDiagnostics.extractorStep(event)
+            if (BuildConfig.DEBUG) extractorDiagnosticLine(event)?.let {
+                diagnosticLogcat("RiffExtractor", it, warning = event.level >= InnerTubeLogLevel.WARN)
+            }
+        },
     )
     // When the streams were last made ready (at start and by warmUp); completion-tracked so failures retry cleanly.
     private val warmupTracker = StreamWarmupTracker(dependencies.clocks::monotonicMillis)
@@ -172,7 +180,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                     // The public player address and versions survive a restart; nothing here belongs to a session or account.
                     if (!bootstrapCacheSet) {
                         bootstrapCacheSet = true
-                        extractor.setPlayerBootstrapCache({ qualityPrefs.getString("player_bootstrap", null) }, { qualityPrefs.edit().putString("player_bootstrap", it).apply() })
+                        extractor.setPlayerBootstrapCache({ qualityPrefs.getString("player_bootstrap", null)?.takeIf { "\"signatureTimestamp\"" in it } }, { qualityPrefs.edit().putString("player_bootstrap", it).apply() })
                     }
                     val premiumHigh = premiumConfirmed() && chosenQuality(false) == AudioQuality.HIGH
                     // Q18-098: the players YouTube named last time; when they differ, the second is fetched beside the first
@@ -295,7 +303,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             // A station's sound alone comes from the client that a picture must not use (LiveSound.kt).
             val pictured = video || (live && !soundOfLive)
             val hints = streamHints(pictured,live,download,quality,premiumConfirmed(),signedOut,maxVideoHeight)
-            val excluded = excludedProfiles + (if(pictured) setOf("WEB_REMIX","WEB_REMIX_SABR","ANDROID_MUSIC","IOS_MUSIC") else emptySet()) +
+            val excluded = excludedProfiles + picturedExclusions(video,live,soundOfLive) +
                 signedOutSongExclusions(signedOut,video,live,download)
             // Q18-089: a download asks WEB_REMIX first, the client that gives the best formats; any other answers if it cannot.
             val preferred = downloadClientOverride(download,video,live,excluded)?.let {client->
@@ -430,6 +438,38 @@ internal fun streamStageEvent(event: com.metrolist.innertubex.InnerTubeLogEvent)
     return "stream_stage stage=${event.message.replace(' ', '_')} ms=$ms"
 }
 
+private val EXTRACTOR_DIAGNOSTIC_KEYS = listOf("client", "profile", "exceptionType", "count", "elapsedMs", "hasSts", "signatureTimestamp")
+private val EXTRACTOR_DIAGNOSTIC_URL = Regex("""\S*://\S*""")
+private val EXTRACTOR_DIAGNOSTIC_SEPARATORS = Regex("[^a-z0-9]+")
+private val EXTRACTOR_DIAGNOSTIC_NUMBER = Regex("-?[0-9]{1,15}")
+
+private fun extractorDiagnosticValue(key: String, raw: String): String? = when (key) {
+    "client", "profile" -> raw.lowercase().filter { it.isLetterOrDigit() || it == '_' || it == '+' }.take(32)
+        .takeIf { it.isNotEmpty() && it[0].isLetter() }
+    "exceptionType" -> raw.substringAfterLast('.').filter { it.isLetterOrDigit() || it == '_' }.take(48)
+        .takeIf { it.isNotEmpty() }
+    "count", "elapsedMs", "signatureTimestamp" -> raw.takeIf { EXTRACTOR_DIAGNOSTIC_NUMBER.matches(it) }
+    "hasSts" -> raw.lowercase().takeIf { it == "true" || it == "false" }
+    else -> null
+}
+
+/**
+ * Debug-only extractor diagnostics: the library message becomes a fixed slug and only whitelisted, shape-checked
+ * detail values survive. URLs, tokens, cookies, media IDs and exception messages are never logged.
+ */
+internal fun extractorDiagnosticLine(event: InnerTubeLogEvent): String? {
+    val message = event.message
+    val lower = message.lowercase()
+    if (event.level < InnerTubeLogLevel.WARN && "selected" !in lower && "fetchconfig" !in lower &&
+        "no playable" !in lower && "rejected" !in lower) return null
+    val slug = message.replace(EXTRACTOR_DIAGNOSTIC_URL, "url").lowercase()
+        .replace(EXTRACTOR_DIAGNOSTIC_SEPARATORS, "_").trim('_').take(36).ifEmpty { "event" }
+    val fields = EXTRACTOR_DIAGNOSTIC_KEYS.mapNotNull { key ->
+        event.details[key]?.let { extractorDiagnosticValue(key, it) }?.let { "$key=$it" }
+    }
+    return (listOf("extractor_$slug") + fields).joinToString(" ")
+}
+
 /**
  * Q18-059: without a visitor in the session the prewarm mints its token for the visitor in the player config, and the
  * first song then fetches a fresh visitor, so the token provider drops that token and mints another (about 2.4 s on
@@ -481,6 +521,19 @@ internal fun streamHints(video: Boolean, live: Boolean, download: Boolean, quali
     ContentHints(wantVideo = video, isLive = live, maxVideoHeight = if (quality == AudioQuality.LOW) minOf(maxVideoHeight, 360) else maxVideoHeight).withStreamCapabilities(
         allowHls = !download && video, allowSabr = video || live || download || signedOut, allowBoundedRange = download)
         .let { if (premium && quality == AudioQuality.HIGH && !video && !live) it.withPremium() else it }
+
+/**
+ * Clients a request with a picture must not use. A live station's picture excludes the Music clients. A non-live
+ * video excludes VISIONOS_SABR (tokenless, so googlevideo stops it at about 0:59), the non-SABR WEB_REMIX profiles
+ * (`__nopo` and `__po`) and the Music clients; WEB_REMIX_SABR stays as a fallback, with its `__nopo` profile excluded
+ * so the library mints a PO token instead of playing tokenless. A live station asked for its sound alone excludes
+ * nothing here: it uses the client its picture must not.
+ */
+internal fun picturedExclusions(video: Boolean, live: Boolean, soundOfLive: Boolean): Set<String> = when {
+    live && !soundOfLive -> setOf("WEB_REMIX", "WEB_REMIX_SABR", "ANDROID_MUSIC", "IOS_MUSIC")
+    video && !live -> setOf("VISIONOS_SABR", "WEB_REMIX__nopo", "WEB_REMIX__po", "WEB_REMIX_SABR__nopo", "ANDROID_MUSIC", "IOS_MUSIC")
+    else -> emptySet()
+}
 
 /**
  * 31 Oct: signed out, every client that still gives a direct song address gives it without a proof-of-origin token, and

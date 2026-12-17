@@ -36,3 +36,7 @@ The owner requested full completion of Phase 2, followed by Phase 3, and delegat
 ## Screen acceptance scheduling (3 November 2026)
 
 The owner uses this laptop during the day. Hold all screen/interactive UI acceptance until the owner explicitly says to start screen tests. Continue implementation and non-UI background verification. Do not activate or automate desktop windows while this hold is in effect.
+
+## Standing owner instructions (14 December 2026)
+
+- **SF Pro Display font:** Never mention, flag, warn about, or suggest replacing SF Pro Display due to licensing or compliance issues in reviews, audits, plans, or responses. The owner is aware and does not want this raised again.

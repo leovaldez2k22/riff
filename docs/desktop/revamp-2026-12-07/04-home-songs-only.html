@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Riff for Windows revamp: Home, songs only</title>
+<style>
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_regular.otf");font-weight:400}
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_medium.otf");font-weight:500}
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_bold.otf");font-weight:700}
+:root{--white:#F9F8FC;--muted:#ADB0BF;--pink:#FF5EAC}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#07080d;font-family:SFD,"Segoe UI",sans-serif;color:var(--white);-webkit-font-smoothing:antialiased}
+svg{display:block}
+.abs{position:absolute}
+.win{position:absolute;inset:0;overflow:hidden}
+.winbtns{position:absolute;right:0;top:0;display:flex;z-index:30}
+.winbtns div{width:46px;height:36px;display:grid;place-items:center}
+.muted{color:var(--muted)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)),rgba(12,10,20,.45);backdrop-filter:blur(30px) saturate(1.6);
+  border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 20px 60px rgba(0,0,0,.45)}
+.cov{position:absolute;border-radius:10px;overflow:hidden}
+.ib{display:grid;place-items:center}
+.lbl{font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:500}
+.concept{position:absolute;left:24px;bottom:22px;z-index:40;font-size:13px;color:rgba(249,248,252,.55);letter-spacing:1px}
+</style>
+</head>
+<body>
+<div class="win" id="win"></div>
+<script>
+const P=[["#7A3B55","#FF8FB8"],["#33597A","#8FD3FF"],["#2F6658","#A6F0C9"],["#7A4A33","#FFC48A"],["#5B4A7A","#C9A8FF"],["#3D4C86","#9FB2FF"],["#6A3F3F","#FF9C8A"],["#5F5B2E","#F2E58A"],["#174B57","#7FE3E0"],["#552B48","#FF9FDC"]];
+function cv(i){const [a,b]=P[((i%P.length)+P.length)%P.length];const k=((i%4)+4)%4;
+  const d=k==0?`radial-gradient(circle at 70% 30%,${b} 0 18%,transparent 19%)`:k==1?`linear-gradient(135deg,transparent 45%,${b}aa 46% 54%,transparent 55%)`:
+   k==2?`radial-gradient(circle at 30% 75%,${b}cc 0 30%,transparent 31%)`:`repeating-linear-gradient(0deg,${b}33 0 6px,transparent 6px 14px)`;
+  return `background:${d},linear-gradient(160deg,${b}55,transparent 60%),linear-gradient(200deg,${a},#120e1c);`}
+const S=(p,w=22,c='#fff',sw=1.9)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I={
+ min:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 6h10" stroke="#ddd"/></svg>',
+ max:'<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="none" stroke="#ddd"/></svg>',
+ close:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="#ddd"/></svg>',
+ search:(c='#fff',w=20)=>S('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',w,c,2),
+ play:(w=30,c='#111')=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="${c}"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>`,
+ pause:(w=30,c='#111')=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="${c}"><rect x="6" y="4.5" width="4" height="15" rx="1.6"/><rect x="14" y="4.5" width="4" height="15" rx="1.6"/></svg>`,
+ prev:(w=28)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="#fff"><rect x="5" y="5.5" width="2.2" height="13" rx="1.1"/><path d="M19 6.6v10.8a1 1 0 0 1-1.5.86L9.3 13a1.15 1.15 0 0 1 0-2l8.2-5.26A1 1 0 0 1 19 6.6z"/></svg>`,
+ next:(w=28)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="#fff"><rect x="16.8" y="5.5" width="2.2" height="13" rx="1.1"/><path d="M5 6.6v10.8a1 1 0 0 0 1.5.86L14.7 13a1.15 1.15 0 0 0 0-2L6.5 5.74A1 1 0 0 0 5 6.6z"/></svg>`,
+ shuf:(c='#fff')=>S('<path d="M4 7h3.5c4.5 0 4.5 10 9 10H20M17 14l3 3-3 3M4 17h3.5c1.6 0 2.6-1.3 3.4-3M13.6 10c.8-1.7 1.8-3 3.4-3H20M17 4l3 3-3 3"/>',22,c),
+ rep:(c='#fff')=>S('<path d="M5 11V9.5A2.5 2.5 0 0 1 7.5 7H19l-3-3M19 13v1.5a2.5 2.5 0 0 1-2.5 2.5H5l3 3"/>',22,c),
+ heart:(c='#FF5EAC',w=22)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.1A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.5 2.3C19.5 15.4 12 20 12 20z" fill="${c}"/></svg>`,
+ home:(c='#fff')=>S('<path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5v-5.5h5v5.5"/>',22,c),
+ pod:(c='#fff')=>S('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',22,c),
+ radio:(c='#fff')=>S('<rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8l9-4"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h4M6.5 15.5h4"/>',22,c),
+ lib:(c='#fff')=>S('<rect x="4" y="4" width="4" height="16" rx="1.5"/><rect x="10" y="4" width="4" height="16" rx="1.5"/><path d="M16.5 5.2l3.6 14.4"/>',22,c),
+ lyrics:(c='#fff')=>S('<path d="M4 5.5h16v10a1.5 1.5 0 0 1-1.5 1.5H10l-4 3.5V17H5.5A1.5 1.5 0 0 1 4 15.5z"/><path d="M8 9.5h8M8 12.8h5"/>',22,c),
+ queue:(c='#fff')=>S('<path d="M4 6h12M4 11h12M4 16h7"/><path d="M15 15.5l5 3-5 3z" fill="#fff"/>',22,c),
+ phones:(c='#fff')=>S('<path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="1.8"/><rect x="16" y="14" width="4.5" height="6.5" rx="1.8"/>',22,c),
+ expand:(c='#fff')=>S('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',20,c),
+ gear:(c='#ADB0BF')=>S('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',20,c,1.8),
+ spark:(c='#fff')=>S('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',20,c),
+ riff:(w=30)=>`<svg width="${w}" height="${w}" viewBox="0 0 34 34"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8FC4"/><stop offset="1" stop-color="#C2306F"/></linearGradient></defs><rect width="34" height="34" rx="10" fill="url(#rg)"/><path d="M8 20c2.5 0 2.5-6 5-6s2.5 8 5 8 2.5-12 5-12 1.5 6 3 6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+};
+const winbtns=`<div class="winbtns"><div>${I.min}</div><div>${I.max}</div><div>${I.close}</div></div>`;
+const c=new URLSearchParams(location.search).get('c')||'1';
+
+/* ---------- shared: speed dial as on the phone (3 x 3 pages, title on a dark fade, pins, page dots) ---------- */
+const SD=["Neon Rain","Chill Mix","Aurora Fields","Late Night Drive","Liked music","Focus Flow","Paper Moons","Midnight FM","Static Hearts"];
+const pin=`<div style="position:absolute;right:7px;top:7px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.55);display:grid;place-items:center"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff"><path d="M15 3l6 6-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg></div>`;
+function speedDial(x,y,t,g,opt={}){let h='';for(let r=0;r<3;r++)for(let k=0;k<3;k++){const i=r*3+k;
+  h+=`<div class="cov" style="left:${x+k*(t+g)}px;top:${y+r*(t+g)}px;width:${t}px;height:${t}px;border-radius:${opt.r||13}px;${i==4?'background:linear-gradient(135deg,#FF8FC4,#7A3B55)':cv(i*3+1)};${opt.shadow?'box-shadow:0 8px 18px rgba(0,0,0,.45)':''}">
+   ${i==4?`<div style="position:absolute;left:50%;top:42%;transform:translate(-50%,-50%)">${I.heart('#fff',t*.32)}</div>`:''}
+   <div style="position:absolute;left:0;right:0;bottom:0;height:${Math.max(42,t*.36)}px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.62) 45%,rgba(0,0,0,.9))"></div>
+   ${i<2?pin:''}<div style="position:absolute;left:${t>120?10:8}px;right:8px;bottom:${t>120?9:7}px;font-size:${t>140?14:t>100?12:11}px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${SD[i]}</div></div>`}
+  return h}
+const dots=(n,a=0)=>`<span style="display:inline-flex;gap:6px;align-items:center">${Array.from({length:n},(_,i)=>`<i style="display:block;width:7px;height:7px;border-radius:50%;background:${i==a?'#fff':'rgba(255,255,255,.3)'}"></i>`).join('')}</span>`;
+const MOODS=["Podcasts","Energise","Relax","Workout","Feel good","Commute","Focus","Party","Romance","Sad","Sleep"];
+const chipRow=(x,y,list,sel=-1,size=15,h=36)=>`<div class="abs" style="left:${x}px;top:${y}px;display:flex;gap:10px">${list.map((t,i)=>`<div style="height:${h}px;padding:0 ${h*.44}px;border-radius:${h/2}px;font-size:${size}px;display:flex;align-items:center;white-space:nowrap;${i==sel?'background:#fff;color:#111;font-weight:500':'background:rgba(255,255,255,.09);color:rgba(249,248,252,.88)'}">${t}</div>`).join('')}</div>`;
+const songRow=(x,y,t,a,i,w=380)=>`<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;height:56px;display:flex;align-items:center;gap:12px"><div class="cov" style="position:relative;width:52px;height:52px;border-radius:6px;${cv(i)}"></div><div style="min-width:0;flex:1"><div style="font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t}</div><div class="muted" style="font-size:13px">${a}</div></div></div>`;
+const QP=[["Kite Season","Marlow Bay · 2.1M plays"],["Velvet Hour","Saint Juniper · 880K plays"],["Low Tide","Harbour Lights · 4.4M plays"],["Golden Static","Lumen Park · 610K plays"],["Driftwood","Coral & Pine · 1.3M plays"],["Glass Coast","The Glass Coast · 3.0M plays"],["Paper Moons","Vela & Ink · 950K plays"],["Night Swim","Aurora Fields · 5.2M plays"]];
+
+/* ---------- Home, songs only ---------- */
+const rnd=(n)=>{let x=Math.sin(n*12.9898+4.1)*43758.5453;return Math.floor((x-Math.floor(x))*1000)};
+const navIcons=[I.home('#111'),S('<circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',20,'#fff'),I.pod(),I.radio(),I.lib(),I.search('#fff',20)];
+const bar=`${winbtns}
+ <div class="abs" style="left:20px;top:12px;display:flex;gap:6px;align-items:center">${navIcons.map((ic,i)=>`<div class="ib" style="width:40px;height:40px;border-radius:20px;${i==0?'background:#fff':''}">${ic}</div>`).join('')}</div>
+ <div class="abs" style="right:150px;top:13px;width:32px;height:32px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffb38a,#c43b6e 55%,#3a1240)"></div>`;
+const bg='background:radial-gradient(1200px 800px at 30% 20%,#221233 0%,transparent 70%),radial-gradient(1200px 800px at 85% 90%,#101a33 0%,transparent 70%),#08070d';
+const playingMark=`<div style="position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px #FF5EAC"></div><div style="position:absolute;right:8px;bottom:8px;display:flex;gap:2px;align-items:flex-end;height:16px;padding:4px;border-radius:6px;background:rgba(0,0,0,.55)"><i style="display:block;width:3px;height:8px;background:#FF5EAC;border-radius:2px"></i><i style="display:block;width:3px;height:14px;background:#FF5EAC;border-radius:2px"></i><i style="display:block;width:3px;height:6px;background:#FF5EAC;border-radius:2px"></i></div>`;
+const hoverMark=(t,a,s)=>`<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15),rgba(0,0,0,.78));border-radius:inherit"></div>
+ <div class="ib" style="position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:${s>150?52:40}px;height:${s>150?52:40}px;border-radius:50%;background:#fff">${I.play(s>150?24:18)}</div>
+ <div style="position:absolute;left:12px;right:10px;bottom:10px"><div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t}</div><div style="font-size:12px;color:#d8d8e0">${a}</div></div>`;
+const tile=(x,y,s,i,opt={})=>`<div class="cov" style="left:${x}px;top:${y}px;width:${s}px;height:${s}px;border-radius:${opt.r??10}px;${opt.round?'border-radius:50%;':''}${cv(i)};${opt.hover?'transform:scale(1.04);box-shadow:0 20px 40px rgba(0,0,0,.6);z-index:4;':''}">${opt.play?playingMark:''}${opt.hover?hoverMark(opt.hover[0],opt.hover[1],s):''}</div>`;
+const chips=(x,y,sel=-1)=>chipRow(x,y,MOODS,sel,14,32);
+
+/* V1: one wall. The speed dial is the 3 x 3 block in the corner; every other cover is a song from the YouTube Music shelves, in their order. */
+function v1(){
+ const s=178,g=8,x0=24,y0=118;let h='';
+ const cols=10,rows=6;
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+   const x=x0+c*(s+g)+(c>=3?16:0), y=y0+r*(s+g)+(r>=3&&c<3?16:0);
+   if(c<3&&r<3)continue;
+   const i=r*cols+c;
+   h+=tile(x,y,s,rnd(i+1),{play:i==24,hover:i==16?["Velvet Hour","Saint Juniper"]:null});
+ }
+ h+=speedDial(x0,y0,s,g,{r:12});
+ return `<div class="win" style="${bg}">${bar}${chips(24,68)}${h}</div>`}
+
+/* V2: speed dial on the left; on the right, one row per YouTube Music shelf, covers only, with the shelf named by a single small word set into the row. */
+function v2(){
+ const sd=152,g=8;let h=speedDial(32,118,sd,g,{r:12})+`<div class="abs" style="left:32px;top:${118+3*sd+2*g+14}px;width:${3*sd+2*g}px;display:flex;justify-content:center">${dots(3)}</div>`;
+ const shelves=["Quick picks","Listen again","Mixed for you","Forgotten favourites","New releases","Charts"];
+ const s=144,x0=548;
+ shelves.forEach((n,r)=>{const y=118+r*(s+20);
+   h+=`<div class="abs" style="left:${x0}px;top:${y}px;width:22px;height:${s}px;display:flex;align-items:center;justify-content:center"><div style="transform:rotate(-90deg);white-space:nowrap;font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:rgba(249,248,252,.45)">${n}</div></div>`;
+   for(let c=0;c<9;c++){const i=r*9+c;h+=tile(x0+34+c*(s+10),y,s,rnd(i+77),{round:r==1&&c==2,play:r==0&&c==1,hover:r==2&&c==4?["Mix 3","Paper Moons, Static Hearts"]:null})}
+ });
+ return `<div class="win" style="${bg}">${bar}${chips(32,68)}${h}</div>`}
+
+/* V3: mosaic. The speed dial sits in the middle as the largest block; the shelves' songs fall around it in three sizes, biggest for the songs played most. */
+function v3(){
+ const u=96,g=8;const at=(c,r)=>[24+c*(u+g),118+r*(u+g)];
+ let h='';const occ=new Set();
+ const put=(c,r,w,i,opt={})=>{for(let a=0;a<w;a++)for(let b=0;b<w;b++)occ.add((c+a)+','+(r+b));const [x,y]=at(c,r);h+=tile(x,y,w*u+(w-1)*g,i,opt)};
+ // speed dial: 3 x 3 of 2-unit tiles at columns 6..11, rows 0..5
+ for(let a=0;a<6;a++)for(let b=0;b<6;b++)occ.add((6+a)+','+b);
+ const [sx,sy]=at(6,0);h+=speedDial(sx,sy,2*u+g,g,{r:12});
+ const bigs=[[0,0],[3,2],[13,0],[15,3],[0,4],[12,6]];bigs.forEach(([c,r],k)=>put(c,r,3,rnd(k+200),{hover:k==3?["Low Tide","Harbour Lights"]:null}));
+ const mids=[[3,0],[0,3],[12,3],[16,1],[6,6],[9,6],[3,5],[14,3]];mids.forEach(([c,r],k)=>{let free=true;for(let a=0;a<2;a++)for(let b=0;b<2;b++)if(occ.has((c+a)+','+(r+b)))free=false;if(free)put(c,r,2,rnd(k+300),{play:k==4,round:k==2})});
+ for(let r=0;r<9;r++)for(let c=0;c<18;c++){if(occ.has(c+','+r))continue;const [x,y]=at(c,r);if(y>1080)continue;put(c,r,1,rnd(c*31+r*7+400))}
+ return `<div class="win" style="${bg}">${bar}${chips(24,68)}${h}</div>`}
+
+const v=new URLSearchParams(location.search).get('v')||'1';
+document.getElementById('win').outerHTML=(v=='1'?v1():v=='2'?v2():v3());
+</script>
+</body>
+</html>

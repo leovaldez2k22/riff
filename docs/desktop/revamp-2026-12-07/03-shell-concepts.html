@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Riff for Windows revamp: shell concepts v2</title>
+<style>
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_regular.otf");font-weight:400}
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_medium.otf");font-weight:500}
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_bold.otf");font-weight:700}
+:root{--white:#F9F8FC;--muted:#ADB0BF;--pink:#FF5EAC}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#07080d;font-family:SFD,"Segoe UI",sans-serif;color:var(--white);-webkit-font-smoothing:antialiased}
+svg{display:block}
+.abs{position:absolute}
+.win{position:absolute;inset:0;overflow:hidden}
+.winbtns{position:absolute;right:0;top:0;display:flex;z-index:30}
+.winbtns div{width:46px;height:36px;display:grid;place-items:center}
+.muted{color:var(--muted)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)),rgba(12,10,20,.45);backdrop-filter:blur(30px) saturate(1.6);
+  border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 20px 60px rgba(0,0,0,.45)}
+.cov{position:absolute;border-radius:10px;overflow:hidden}
+.ib{display:grid;place-items:center}
+.lbl{font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:500}
+.concept{position:absolute;left:24px;bottom:22px;z-index:40;font-size:13px;color:rgba(249,248,252,.55);letter-spacing:1px}
+</style>
+</head>
+<body>
+<div class="win" id="win"></div>
+<script>
+const P=[["#7A3B55","#FF8FB8"],["#33597A","#8FD3FF"],["#2F6658","#A6F0C9"],["#7A4A33","#FFC48A"],["#5B4A7A","#C9A8FF"],["#3D4C86","#9FB2FF"],["#6A3F3F","#FF9C8A"],["#5F5B2E","#F2E58A"],["#174B57","#7FE3E0"],["#552B48","#FF9FDC"]];
+function cv(i){const [a,b]=P[((i%P.length)+P.length)%P.length];const k=((i%4)+4)%4;
+  const d=k==0?`radial-gradient(circle at 70% 30%,${b} 0 18%,transparent 19%)`:k==1?`linear-gradient(135deg,transparent 45%,${b}aa 46% 54%,transparent 55%)`:
+   k==2?`radial-gradient(circle at 30% 75%,${b}cc 0 30%,transparent 31%)`:`repeating-linear-gradient(0deg,${b}33 0 6px,transparent 6px 14px)`;
+  return `background:${d},linear-gradient(160deg,${b}55,transparent 60%),linear-gradient(200deg,${a},#120e1c);`}
+const S=(p,w=22,c='#fff',sw=1.9)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I={
+ min:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 6h10" stroke="#ddd"/></svg>',
+ max:'<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="none" stroke="#ddd"/></svg>',
+ close:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="#ddd"/></svg>',
+ search:(c='#fff',w=20)=>S('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',w,c,2),
+ play:(w=30,c='#111')=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="${c}"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>`,
+ pause:(w=30,c='#111')=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="${c}"><rect x="6" y="4.5" width="4" height="15" rx="1.6"/><rect x="14" y="4.5" width="4" height="15" rx="1.6"/></svg>`,
+ prev:(w=28)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="#fff"><rect x="5" y="5.5" width="2.2" height="13" rx="1.1"/><path d="M19 6.6v10.8a1 1 0 0 1-1.5.86L9.3 13a1.15 1.15 0 0 1 0-2l8.2-5.26A1 1 0 0 1 19 6.6z"/></svg>`,
+ next:(w=28)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="#fff"><rect x="16.8" y="5.5" width="2.2" height="13" rx="1.1"/><path d="M5 6.6v10.8a1 1 0 0 0 1.5.86L14.7 13a1.15 1.15 0 0 0 0-2L6.5 5.74A1 1 0 0 0 5 6.6z"/></svg>`,
+ shuf:(c='#fff')=>S('<path d="M4 7h3.5c4.5 0 4.5 10 9 10H20M17 14l3 3-3 3M4 17h3.5c1.6 0 2.6-1.3 3.4-3M13.6 10c.8-1.7 1.8-3 3.4-3H20M17 4l3 3-3 3"/>',22,c),
+ rep:(c='#fff')=>S('<path d="M5 11V9.5A2.5 2.5 0 0 1 7.5 7H19l-3-3M19 13v1.5a2.5 2.5 0 0 1-2.5 2.5H5l3 3"/>',22,c),
+ heart:(c='#FF5EAC',w=22)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.1A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.5 2.3C19.5 15.4 12 20 12 20z" fill="${c}"/></svg>`,
+ home:(c='#fff')=>S('<path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5v-5.5h5v5.5"/>',22,c),
+ pod:(c='#fff')=>S('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',22,c),
+ radio:(c='#fff')=>S('<rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8l9-4"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h4M6.5 15.5h4"/>',22,c),
+ lib:(c='#fff')=>S('<rect x="4" y="4" width="4" height="16" rx="1.5"/><rect x="10" y="4" width="4" height="16" rx="1.5"/><path d="M16.5 5.2l3.6 14.4"/>',22,c),
+ lyrics:(c='#fff')=>S('<path d="M4 5.5h16v10a1.5 1.5 0 0 1-1.5 1.5H10l-4 3.5V17H5.5A1.5 1.5 0 0 1 4 15.5z"/><path d="M8 9.5h8M8 12.8h5"/>',22,c),
+ queue:(c='#fff')=>S('<path d="M4 6h12M4 11h12M4 16h7"/><path d="M15 15.5l5 3-5 3z" fill="#fff"/>',22,c),
+ phones:(c='#fff')=>S('<path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="1.8"/><rect x="16" y="14" width="4.5" height="6.5" rx="1.8"/>',22,c),
+ expand:(c='#fff')=>S('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',20,c),
+ gear:(c='#ADB0BF')=>S('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',20,c,1.8),
+ spark:(c='#fff')=>S('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',20,c),
+ riff:(w=30)=>`<svg width="${w}" height="${w}" viewBox="0 0 34 34"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8FC4"/><stop offset="1" stop-color="#C2306F"/></linearGradient></defs><rect width="34" height="34" rx="10" fill="url(#rg)"/><path d="M8 20c2.5 0 2.5-6 5-6s2.5 8 5 8 2.5-12 5-12 1.5 6 3 6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+};
+const winbtns=`<div class="winbtns"><div>${I.min}</div><div>${I.max}</div><div>${I.close}</div></div>`;
+const c=new URLSearchParams(location.search).get('c')||'1';
+
+/* ---------- shared: speed dial as on the phone (3 x 3 pages, title on a dark fade, pins, page dots) ---------- */
+const SD=["Neon Rain","Chill Mix","Aurora Fields","Late Night Drive","Liked music","Focus Flow","Paper Moons","Midnight FM","Static Hearts"];
+const pin=`<div style="position:absolute;right:7px;top:7px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.55);display:grid;place-items:center"><svg width="12" height="12" viewBox="0 0 24 24" fill="#fff"><path d="M15 3l6 6-3 1-4 4 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 4-4z"/></svg></div>`;
+function speedDial(x,y,t,g,opt={}){let h='';for(let r=0;r<3;r++)for(let k=0;k<3;k++){const i=r*3+k;
+  h+=`<div class="cov" style="left:${x+k*(t+g)}px;top:${y+r*(t+g)}px;width:${t}px;height:${t}px;border-radius:${opt.r||13}px;${i==4?'background:linear-gradient(135deg,#FF8FC4,#7A3B55)':cv(i*3+1)};${opt.shadow?'box-shadow:0 8px 18px rgba(0,0,0,.45)':''}">
+   ${i==4?`<div style="position:absolute;left:50%;top:42%;transform:translate(-50%,-50%)">${I.heart('#fff',t*.32)}</div>`:''}
+   <div style="position:absolute;left:0;right:0;bottom:0;height:${Math.max(42,t*.36)}px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.62) 45%,rgba(0,0,0,.9))"></div>
+   ${i<2?pin:''}<div style="position:absolute;left:${t>120?10:8}px;right:8px;bottom:${t>120?9:7}px;font-size:${t>140?14:t>100?12:11}px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${SD[i]}</div></div>`}
+  return h}
+const dots=(n,a=0)=>`<span style="display:inline-flex;gap:6px;align-items:center">${Array.from({length:n},(_,i)=>`<i style="display:block;width:7px;height:7px;border-radius:50%;background:${i==a?'#fff':'rgba(255,255,255,.3)'}"></i>`).join('')}</span>`;
+const MOODS=["Podcasts","Energise","Relax","Workout","Feel good","Commute","Focus","Party","Romance","Sad","Sleep"];
+const chipRow=(x,y,list,sel=-1,size=15,h=36)=>`<div class="abs" style="left:${x}px;top:${y}px;display:flex;gap:10px">${list.map((t,i)=>`<div style="height:${h}px;padding:0 ${h*.44}px;border-radius:${h/2}px;font-size:${size}px;display:flex;align-items:center;white-space:nowrap;${i==sel?'background:#fff;color:#111;font-weight:500':'background:rgba(255,255,255,.09);color:rgba(249,248,252,.88)'}">${t}</div>`).join('')}</div>`;
+const songRow=(x,y,t,a,i,w=380)=>`<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;height:56px;display:flex;align-items:center;gap:12px"><div class="cov" style="position:relative;width:52px;height:52px;border-radius:6px;${cv(i)}"></div><div style="min-width:0;flex:1"><div style="font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t}</div><div class="muted" style="font-size:13px">${a}</div></div></div>`;
+const QP=[["Kite Season","Marlow Bay · 2.1M plays"],["Velvet Hour","Saint Juniper · 880K plays"],["Low Tide","Harbour Lights · 4.4M plays"],["Golden Static","Lumen Park · 610K plays"],["Driftwood","Coral & Pine · 1.3M plays"],["Glass Coast","The Glass Coast · 3.0M plays"],["Paper Moons","Vela & Ink · 950K plays"],["Night Swim","Aurora Fields · 5.2M plays"]];
+
+/* ---------- Concept 1: The Now Line ---------- */
+function now(){
+ const cx=960,ay=262,cs=290;
+ let past='',next='';
+ const sizes=[170,136,108,86,68,54];
+ const pastT=["9:41 pm","9:37 pm","9:33 pm","9:29 pm","9:24 pm","9:20 pm"],nextT=["in 2 min","9:47 pm","9:51 pm","9:55 pm","9:58 pm","10:02 pm"];
+ const pastN=["Low Tide","Paper Moons","Kite Season","Velvet Hour","Driftwood","Golden Static"],nextN=["Static Hearts","Night Swim","Lumen","Harbour","Coral","Saint J."];
+ let x=cx-cs/2-44;
+ sizes.forEach((s,i)=>{x-=s;const op=1-i*.13;
+   past+=`<div class="cov" style="left:${x}px;top:${ay-s/2}px;width:${s}px;height:${s}px;${cv(i+3)};opacity:${op};border-radius:${s>100?12:8}px"></div>
+   <div class="abs" style="left:${x}px;top:${ay+s/2+10}px;width:${s}px;font-size:${i<3?14:12}px;opacity:${op}"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${pastN[i]}</div><div class="muted" style="font-size:12px">${pastT[i]}</div></div>`;x-=24;});
+ x=cx+cs/2+44;
+ sizes.forEach((s,i)=>{const op=1-i*.13;const auto=i>=3;
+   next+=`<div class="cov" style="left:${x}px;top:${ay-s/2}px;width:${s}px;height:${s}px;${cv(i+6)};opacity:${op};border-radius:${s>100?12:8}px;${auto?'outline:1.5px dashed rgba(255,255,255,.45);outline-offset:4px':''}"></div>
+   <div class="abs" style="left:${x}px;top:${ay+s/2+10}px;width:${s}px;font-size:${i<3?14:12}px;opacity:${op}"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${nextN[i]}</div><div class="muted" style="font-size:12px">${nextT[i]}</div></div>`;x+=s+24;});
+ let wave='';for(let i=0;i<110;i++){const h=6+Math.abs(Math.sin(i*.37)*18+Math.sin(i*.11)*12);wave+=`<i style="display:block;width:4px;height:${h}px;border-radius:2px;background:${i<42?'#FF5EAC':'rgba(255,255,255,.28)'}"></i>`}
+ const nav=["Home","Explore","Podcasts","Radio","Library","Encore"];
+ const sug=[["Kite Season","Marlow Bay · 2.1M plays"],["Chill Mix","Harbour Lights, Kite Season"],["Paper Moons","New release · Vela & Ink"],["Focus Flow","Playlist · 120 songs"],["Lo-fi Study","YouTube Music"]];
+ let cards='';sug.forEach(([t,s],i)=>{const lx=440+i*292;const lift=i==1;
+   cards+=`<div class="abs ${lift?'glass':''}" style="left:${lx+(lift?30:0)}px;top:${lift?818:840}px;width:272px;height:96px;border-radius:16px;${lift?'transform:rotate(-3deg);z-index:5':'background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.07)'}">
+     <div class="cov" style="left:10px;top:10px;width:76px;height:76px;${cv(i+1)}"></div>
+     <div class="abs" style="left:100px;top:22px;right:12px"><div style="font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t}</div><div class="muted" style="font-size:13px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s}</div></div></div>`});
+ return `<div class="win" style="background:radial-gradient(900px 560px at 50% 24%,#4a1640 0%,transparent 70%),radial-gradient(1400px 700px at 50% 115%,#141a3a 0%,transparent 70%),#08070d">
+ ${winbtns}
+ <div class="abs" style="left:24px;top:16px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px">${I.riff(28)}Riff</div>
+ <div class="abs" style="left:50%;transform:translateX(-50%);top:18px;display:flex;align-items:center;gap:10px;color:rgba(249,248,252,.5);font-size:16px">${I.search('rgba(249,248,252,.5)',18)}Just start typing to search songs, videos, albums, artists, podcasts</div>
+ <div class="abs" style="right:150px;top:12px;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffb38a,#c43b6e 55%,#3a1240)"></div>
+ <div class="abs" style="left:0;right:0;top:${ay}px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.16) 20%,rgba(255,255,255,.16) 80%,transparent)"></div>
+ <div class="lbl abs" style="left:${cx-600}px;top:76px">← Earlier tonight</div>
+ <div class="lbl abs" style="left:${cx+470}px;top:76px">Coming up →</div>
+ ${past}${next}
+ <div class="abs" style="left:${cx-1}px;top:54px;width:2px;height:380px;background:linear-gradient(180deg,transparent,#FF5EAC 15%,#FF5EAC 80%,transparent);box-shadow:0 0 18px #FF5EAC"></div>
+ <div class="cov" style="left:${cx-cs/2}px;top:${ay-cs/2}px;width:${cs}px;height:${cs}px;${cv(0)};border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.12),0 0 120px rgba(255,94,172,.25)"></div>
+ <div class="abs" style="left:${cx-300}px;width:600px;top:424px;text-align:center"><div style="font-size:30px;font-weight:700;letter-spacing:-.4px">Neon Rain</div><div class="muted" style="font-size:16px;margin-top:2px">Aurora Fields · Night Swim</div></div>
+ <div class="abs" style="left:${cx-330}px;width:660px;top:494px;height:36px;display:flex;align-items:center;gap:2px;justify-content:center">${wave}</div>
+ <div class="abs muted" style="left:${cx-372}px;top:504px;font-size:13px">1:24</div><div class="abs muted" style="left:${cx+342}px;top:504px;font-size:13px">3:46</div>
+ <div class="abs" style="left:${cx-190}px;width:380px;top:544px;display:flex;align-items:center;justify-content:space-between">
+  ${I.heart()}${I.prev(28)}<div class="ib" style="width:58px;height:58px;border-radius:50%;background:#fff">${I.pause(28)}</div>${I.next(28)}${I.lyrics()}</div>
+ <div class="abs" style="left:80px;right:80px;top:630px;height:1px;background:rgba(255,255,255,.08)"></div>
+ <div class="abs" style="left:80px;top:654px;display:flex;gap:30px;align-items:baseline">${nav.map((l,i)=>`<span style="font-size:${i==0?28:22}px;font-weight:${i==0?700:500};color:${i==0?'#fff':'rgba(249,248,252,.42)'}">${l}</span>`).join('')}</div>
+ <div class="abs muted" style="right:80px;top:664px;font-size:14px;display:flex;gap:18px;align-items:center">${I.phones('#ADB0BF')}Headphones<span style="opacity:.4">|</span>${I.gear()}</div>
+ <div class="abs" style="left:80px;top:712px;width:318px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:17px;font-weight:700">Speed dial</span>${dots(3)}</div>
+ ${speedDial(80,744,100,9)}
+ ${chipRow(440,712,MOODS,-1,14,32)}
+ <div class="abs" style="left:440px;top:768px;display:flex;align-items:baseline;gap:14px"><span style="font-size:20px;font-weight:700">Quick picks</span><span class="muted" style="font-size:13px">Start a radio from a song</span></div>
+ ${cards}
+ <div class="abs" style="left:440px;top:950px;display:flex;align-items:baseline;gap:14px"><span style="font-size:20px;font-weight:700">Listen again</span></div>
+ ${[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14].map(i=>`<div class="cov" style="left:${440+i*98}px;top:988px;width:86px;height:86px;${cv(i+2)};${i%5==2?'border-radius:50%':''}"></div>`).join('')}
+ <svg class="abs" style="left:0;top:0;z-index:6" width="1920" height="1080"><path d="M1032 826 C 1560 820, 1580 430, 1132 412" fill="none" stroke="#FF5EAC" stroke-width="2" stroke-dasharray="6 7" opacity=".85"/><line x1="${cx+cs/2+22}" y1="180" x2="${cx+cs/2+22}" y2="344" stroke="#FF5EAC" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round"/><circle cx="1124" cy="410" r="5" fill="#FF5EAC"/></svg>
+ <div class="abs" style="left:1136px;top:400px;font-size:13px;color:#FF8FC4;white-space:nowrap;z-index:6">drop here to play next</div>
+ <div class="concept" style="bottom:auto;top:52px">CONCEPT 1 · THE NOW LINE</div></div>`}
+
+/* ---------- Concept 2: Magazine + Island ---------- */
+function island(){
+ const nav=[["Home",I.home('#111'),1],["Explore",S('<circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',22,'#fff')],["Podcasts",I.pod()],["Radio",I.radio()],["Library",I.lib()],["Search",I.search('#fff',22)]];
+ return `<div class="win" style="background:radial-gradient(1200px 800px at 80% 30%,#5a2a2a 0%,transparent 65%),radial-gradient(1000px 800px at 10% 90%,#1d2450 0%,transparent 70%),linear-gradient(180deg,#1a1016,#0b0a10)">
+ ${winbtns}
+ <div class="abs" style="left:28px;top:18px">${I.riff(28)}</div>
+ <div class="abs" style="left:80px;top:21px;font-size:15px;color:rgba(249,248,252,.6)">Home</div>
+ <div class="lbl abs" style="left:96px;top:104px;color:#FFB48F">Tuesday · late evening</div>
+ <div class="abs" style="left:90px;top:132px;font-size:96px;line-height:94px;font-weight:700;letter-spacing:-3px">Slow lights,<br>late drives,<br><span style="color:#FFB48F">soft rain.</span></div>
+ <div class="abs muted" style="left:96px;top:432px;font-size:19px">A 52-minute set built from your week, starting with Neon Rain.</div>
+ <div class="abs" style="left:96px;top:480px;display:flex;gap:14px">
+   <div style="height:50px;padding:0 26px 0 20px;border-radius:25px;background:#fff;color:#111;display:flex;align-items:center;gap:8px;font-size:18px;font-weight:500">${I.play(22)}Play the set</div>
+   <div style="height:50px;padding:0 24px;border-radius:25px;border:1.5px solid rgba(255,255,255,.35);display:flex;align-items:center;font-size:18px">Another mood</div></div>
+ ${chipRow(96,574,MOODS,-1,15,38)}
+ <div class="abs" style="left:1306px;top:94px;width:516px;display:flex;justify-content:space-between;align-items:center"><span class="lbl" style="color:#fff">Speed dial</span>${dots(3)}</div>
+ ${speedDial(1306,124,166,9,{shadow:1,r:14})}
+ <div class="abs" style="left:96px;top:652px;right:96px;height:1px;background:rgba(255,255,255,.12)"></div>
+ <div class="abs" style="left:96px;top:676px;width:820px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:24px;font-weight:700">Quick picks</span><span class="muted" style="font-size:14px">Play all</span></div>
+ ${QP.slice(0,8).map(([t,a],i)=>songRow(96+(i>>2)*420,718+(i&3)*58,t,a,i+3)).join('')}
+ <div class="abs" style="left:956px;top:676px;width:440px;height:262px;border-radius:20px;overflow:hidden;${cv(1)}">
+   <div class="abs" style="inset:0;background:linear-gradient(90deg,rgba(0,0,0,.75),transparent)"></div>
+   <div class="abs" style="left:24px;bottom:22px;right:24px"><div class="lbl" style="color:#cfe9ff">Carry on · Podcast</div><div style="font-size:24px;font-weight:700;margin-top:6px">The Long Field, episode 41</div>
+   <div style="height:4px;border-radius:2px;background:rgba(255,255,255,.25);margin-top:14px"><div style="width:58%;height:4px;border-radius:2px;background:#fff"></div></div><div style="font-size:13px;margin-top:6px;opacity:.8">23 min left</div></div></div>
+ <div class="abs" style="left:1426px;top:676px;width:398px;height:262px;border-radius:20px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);padding:22px">
+   <div class="lbl">Explore</div>
+   ${[["New releases","Paper Moons, Static Hearts and 40 more"],["Charts","Top 100 · India"],["Moods & genres","Pop, Indie, Hip-hop, Lo-fi, Bollywood…"]].map(([t,s])=>`<div style="display:flex;align-items:center;justify-content:space-between;margin-top:16px"><div><div style="font-size:18px;font-weight:500">${t}</div><div class="muted" style="font-size:13px">${s}</div></div>${S('<path d="M9 5l7 7-7 7"/>',18,'#ADB0BF',2)}</div>`).join('')}</div>
+ <div class="abs glass" style="left:50%;transform:translateX(-50%);bottom:22px;width:960px;height:68px;border-radius:34px;display:flex;align-items:center;padding:0 12px 0 10px;background:rgba(10,8,14,.72)">
+   <div class="cov" style="position:relative;width:48px;height:48px;border-radius:24px;${cv(0)}"></div>
+   <div style="margin-left:12px;width:170px"><div style="font-size:15px;font-weight:500">Neon Rain</div><div class="muted" style="font-size:13px">Aurora Fields</div></div>
+   <div class="ib" style="width:44px;height:44px;border-radius:50%;background:#fff;position:relative">${I.pause(20)}<svg class="abs" style="left:-4px;top:-4px" width="52" height="52"><circle cx="26" cy="26" r="24" fill="none" stroke="#FFB48F" stroke-width="3" stroke-dasharray="${2*Math.PI*24*.37} 999" transform="rotate(-90 26 26)" stroke-linecap="round"/></svg></div>
+   <div style="width:1px;height:32px;background:rgba(255,255,255,.14);margin:0 14px"></div>
+   <div style="display:flex;gap:4px;flex:1">${nav.map(([n,ic,s])=>s?`<div style="height:44px;padding:0 16px 0 12px;border-radius:22px;background:#fff;color:#111;display:flex;align-items:center;gap:8px;font-weight:500;font-size:15px">${ic}${n}</div>`:`<div class="ib" style="width:44px;height:44px">${ic}</div>`).join('')}</div>
+   <div style="display:flex;gap:2px">${[I.lyrics(),I.queue(),I.phones(),I.expand()].map(x=>`<div class="ib" style="width:40px;height:44px">${x}</div>`).join('')}</div></div>
+ <div class="concept" style="bottom:42px">CONCEPT 2 · MAGAZINE + ISLAND</div></div>`}
+
+/* ---------- Concept 3: The Crate ---------- */
+function crate(){
+ const grooves='repeating-radial-gradient(circle at 50% 50%,#0d0d10 0 2px,#17171c 2px 3px)';
+ let spines='';const names=["Low Tide","Night Swim","Paper Moons","GAP","Harbour","Saint Juniper","Marlow Bay"];
+ let x=1336;names.forEach((n,i)=>{if(n=="GAP"){x+=200;return}const [a,b]=P[i%P.length];
+   spines+=`<div class="abs" style="left:${x}px;top:560px;width:40px;height:280px;border-radius:4px;background:linear-gradient(90deg,${a},${b}66 45%,${a});box-shadow:2px 0 0 rgba(0,0,0,.45),inset 1px 0 0 rgba(255,255,255,.15)">
+     <div style="position:absolute;left:50%;top:14px;transform:translateX(-50%) rotate(180deg);writing-mode:vertical-rl;font-size:13px;font-weight:500;white-space:nowrap;color:rgba(255,255,255,.88)">${n}</div></div>`;x+=44;});
+ const tabs=[["Home","#24212d",1],["Explore","#22283a"],["Podcasts","#1e2a2e"],["Radio","#2c2420"],["Library","#25223a"],["Encore","#2e2030"],["Settings","#202228"]];
+ // speed dial as a 3 x 3 cubby shelf
+ const sx=850,sy=346,t=128,g=12,pad=14;
+ let shelf=`<div class="abs" style="left:${sx}px;top:${sy}px;width:${3*t+2*g+2*pad}px;height:${3*t+2*g+2*pad}px;border-radius:10px;background:linear-gradient(160deg,#4a3528,#2a1c13);box-shadow:0 20px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.12)"></div>`;
+ for(let r=0;r<3;r++)for(let k=0;k<3;k++)shelf+=`<div class="abs" style="left:${sx+pad+k*(t+g)}px;top:${sy+pad+r*(t+g)}px;width:${t}px;height:${t}px;border-radius:4px;background:#140d09;box-shadow:inset 0 6px 12px rgba(0,0,0,.7)"></div>`;
+ shelf+=speedDial(sx+pad+6,sy+pad+6,t-12,g+12,{r:3});
+ return `<div class="win" style="background:radial-gradient(800px 700px at 22% 40%,#2a2030 0%,transparent 70%),radial-gradient(1200px 800px at 75% 60%,#1a1822 0%,transparent 70%),#0d0c11">
+ ${winbtns}
+ <div class="abs" style="left:28px;top:18px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px">${I.riff(28)}Riff</div>
+ <div class="abs" style="left:70px;top:110px;width:640px;height:600px;border-radius:28px;background:linear-gradient(160deg,#2a2731,#16151b);box-shadow:0 40px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.1)"></div>
+ <div class="abs" style="left:100px;top:140px;width:540px;height:540px;border-radius:50%;background:${grooves};box-shadow:0 0 0 10px #1f1e24,0 0 0 12px rgba(255,255,255,.06),0 20px 50px rgba(0,0,0,.6)"></div>
+ <div class="abs" style="left:100px;top:140px;width:540px;height:540px;border-radius:50%;background:conic-gradient(from 200deg,transparent 0 10%,rgba(255,255,255,.10) 14%,transparent 20% 60%,rgba(255,255,255,.07) 64%,transparent 70%)"></div>
+ <div class="abs" style="left:270px;top:310px;width:200px;height:200px;border-radius:50%;${cv(0)};box-shadow:0 0 0 2px rgba(0,0,0,.4)"></div>
+ <div class="abs" style="left:364px;top:404px;width:12px;height:12px;border-radius:50%;background:#ddd"></div>
+ <svg class="abs" style="left:0;top:0" width="800" height="760"><circle cx="660" cy="170" r="26" fill="#2f2c36" stroke="rgba(255,255,255,.15)"/><circle cx="660" cy="170" r="9" fill="#999"/>
+  <path d="M660 170 L 640 470 L 560 560" fill="none" stroke="#cfcfd6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="536" y="548" width="44" height="22" rx="5" transform="rotate(-40 558 559)" fill="#e9e9ee"/></svg>
+ <div class="abs" style="left:96px;top:650px;display:flex;gap:10px">${["33","45"].map((s,i)=>`<div style="width:44px;height:26px;border-radius:7px;display:grid;place-items:center;font-size:12px;background:${i?'#25232b':'#FF5EAC'};color:${i?'#888':'#1a0d1a'};font-weight:700">${s}</div>`).join('')}</div>
+ <div class="abs" style="left:76px;top:744px;width:640px"><div style="font-size:36px;font-weight:700;letter-spacing:-.6px">Neon Rain</div><div class="muted" style="font-size:18px;margin-top:2px">Aurora Fields · Night Swim</div></div>
+ <div class="abs" style="left:76px;top:836px;width:640px;display:flex;align-items:center;gap:14px"><span class="muted" style="font-size:13px">1:24</span>
+   <div style="flex:1;height:6px;border-radius:3px;background:#24222b;position:relative"><div style="position:absolute;left:0;top:0;bottom:0;width:37%;border-radius:3px;background:#FF5EAC"></div><div style="position:absolute;left:37%;top:-9px;width:14px;height:24px;margin-left:-7px;border-radius:4px;background:linear-gradient(#f4f4f7,#bdbdc6);box-shadow:0 3px 8px rgba(0,0,0,.5)"></div></div><span class="muted" style="font-size:13px">3:46</span></div>
+ <div class="abs" style="left:76px;top:880px;display:flex;gap:12px;align-items:center">
+   ${[I.shuf('#ADB0BF'),I.prev(26),I.pause(30,'#1a0d1a'),I.next(26),I.rep('#ADB0BF')].map((ic,i)=>`<div class="ib" style="width:${i==2?96:68}px;height:58px;border-radius:14px;background:${i==2?'#FF5EAC':'linear-gradient(#2b2932,#1d1c22)'};box-shadow:0 4px 0 ${i==2?'#a3306a':'#0b0a0e'},inset 0 1px 0 rgba(255,255,255,.12)">${ic}</div>`).join('')}
+   <div style="width:58px;height:58px;border-radius:50%;margin-left:18px;background:radial-gradient(circle at 40% 35%,#3a3842,#1b1a20);box-shadow:0 4px 10px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.15);position:relative"><i style="position:absolute;left:27px;top:6px;width:4px;height:14px;border-radius:2px;background:#FF5EAC;transform:rotate(40deg);transform-origin:2px 23px"></i></div>
+   <div class="muted" style="font-size:13px;line-height:16px">Vol<br>72</div></div>
+ <div class="abs" style="left:76px;top:974px;display:flex;align-items:center;gap:12px;font-size:14px"><span class="lbl" style="font-size:12px">On deck</span>
+   ${[6,7,8].map((i,k)=>`<div class="cov" style="position:relative;width:40px;height:40px;${cv(i)};border-radius:4px;margin-left:${k?-22:0}px;box-shadow:-3px 0 6px rgba(0,0,0,.5)"></div>`).join('')}<span>Static Hearts, then 12 more</span><span class="muted">· Headphones</span></div>
+ ${tabs.map(([n,col,s],i)=>`<div class="abs" style="left:${800+i*156}px;top:${s?74:82}px;width:150px;height:${s?60:52}px;border-radius:14px 14px 0 0;background:${col};padding:12px 18px;font-size:15px;font-weight:${s?700:500};color:${s?'#fff':'rgba(249,248,252,.6)'};box-shadow:inset 0 1px 0 rgba(255,255,255,.08)">${n}</div>`).join('')}
+ <div class="abs" style="left:812px;top:116px;width:1080px;height:940px;border-radius:20px;background:#1b1922;transform:rotate(.6deg)"></div>
+ <div class="abs" style="left:800px;top:126px;width:1090px;height:930px;border-radius:0 20px 20px 20px;background:linear-gradient(180deg,#24212d,#1c1a23);box-shadow:0 30px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06)"></div>
+ <div class="abs" style="left:850px;top:156px"><div style="font-size:44px;font-weight:700;letter-spacing:-1px">Good evening</div><div class="muted" style="font-size:17px;margin-top:2px">Your shelf on the left, tonight’s crate on the right.</div></div>
+ <div class="abs" style="right:80px;top:168px;height:46px;width:340px;border-radius:10px;background:#efe9dc;color:#3a3530;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:16px;font-family:Consolas,monospace;letter-spacing:1px;box-shadow:0 3px 0 #b8b0a0">${I.search('#3a3530',18)}DIG FOR…</div>
+ ${chipRow(850,254,MOODS,-1,14,34)}
+ <div class="abs" style="left:850px;top:314px;width:${3*t+2*g+2*pad}px;display:flex;justify-content:space-between;align-items:center"><span style="font-size:17px;font-weight:700">Speed dial</span>${dots(3)}</div>
+ ${shelf}
+ <div class="abs" style="left:850px;top:836px;font-size:17px;font-weight:700">Listen again</div>
+ ${[0,1,2,3,4].map(i=>`<div class="cov" style="left:${850+i*92}px;top:870px;width:80px;height:80px;${cv(i+4)};${i==2?'border-radius:50%':'border-radius:6px'}"></div>`).join('')}
+ <div class="abs" style="left:1320px;top:314px;font-size:17px;font-weight:700">Quick picks <span class="muted" style="font-weight:400;font-size:14px">· a crate of 48</span></div>
+ ${spines}
+ <div class="cov" style="left:1462px;top:352px;width:236px;height:236px;${cv(3)};border-radius:5px;transform:rotate(-3deg);box-shadow:0 40px 60px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.1);z-index:3"></div>
+ <div class="abs" style="left:1320px;top:760px;width:520px;height:230px;border-radius:12px;z-index:6;background:linear-gradient(180deg,#43302a,#24180f);box-shadow:inset 0 2px 0 rgba(255,255,255,.10),0 -10px 30px rgba(0,0,0,.45);padding:22px 24px">
+   <div class="lbl" style="font-size:12px;color:rgba(255,220,190,.6)">Pulled out</div>
+   <div style="font-size:22px;font-weight:700;margin-top:4px">Driftwood</div><div style="font-size:14px;color:rgba(255,230,210,.7)">Coral & Pine · 1.3M plays · not played since August</div>
+   <div style="display:flex;gap:10px;margin-top:16px"><div style="height:40px;padding:0 18px 0 14px;border-radius:20px;background:#fff;color:#111;display:flex;align-items:center;gap:6px;font-weight:500">${I.play(18)}Play</div><div style="height:40px;padding:0 18px;border-radius:20px;background:rgba(255,255,255,.14);display:flex;align-items:center">On deck next</div><div style="height:40px;padding:0 18px;border-radius:20px;background:rgba(255,255,255,.14);display:flex;align-items:center">Start radio</div></div></div>
+ <div class="concept">CONCEPT 3 · THE CRATE</div></div>`}
+
+document.getElementById('win').outerHTML=(c=='1'?now():c=='2'?island():crate());
+</script>
+</body>
+</html>

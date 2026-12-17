@@ -23,37 +23,45 @@ internal class AndroidTokenRuntime(private val context: Context, private val scr
 
     suspend fun evaluate(script: String): String = withContext(Dispatchers.Main.immediate) {
         require(script.length <= 12*1024*1024)
-        check(alive) { RENDERER_GONE }
-        if (web == null) {
-            web = WebView(context.applicationContext).apply {
-                settings.javaScriptEnabled = true
-                settings.allowFileAccess = false; settings.allowContentAccess = false
-                settings.blockNetworkLoads = true; settings.domStorageEnabled = false
-                settings.userAgentString = TOKEN_USER_AGENT
-                webViewClient = object : StrictWebViewClient() {
-                    override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) =
-                        WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
-                    override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
-                    override fun onPageFinished(v: WebView, url: String) { loaded = true }
-                    /**
-                     * Android may end this off-screen renderer while the app sits idle. Unhandled, that kills the whole
-                     * app process, playback included. Here it costs only a new attestation at the next lookup.
-                     */
-                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                        if (web === view) { web = null; loaded = false }
-                        gone.complete(Unit)
-                        view.destroy()
-                        return true
-                    }
-                }
-                loadDataWithBaseURL("https://www.youtube.com/robots.txt", "<!doctype html><html><head></head><body></body></html>", "text/html", "UTF-8", null)
-            }
-            StartupDiagnostics.await(StartupDiagnostics.Stage.WebviewLoad, StartupDiagnostics.Kind.Token) {
-                withTimeoutOrNull(10000) { while (!loaded) { check(alive) { RENDERER_GONE }; delay(25) } } ?: error("Token WebView load timed out")
-            }
-            eval(PAGE_BOUND_TOKEN_SCRIPT)
-        }
+        ensurePage()
         eval(script)
+    }
+    /** The engine's own user agent: BotGuard fingerprints it, so it must be sent unchanged with the attestation. */
+    suspend fun userAgent(): String = withContext(Dispatchers.Main.immediate) {
+        ensurePage()
+        val agent = web?.settings?.userAgentString.orEmpty()
+        check(agent.isNotBlank()) { "Token WebView has no user agent" }
+        agent
+    }
+    private suspend fun ensurePage() {
+        check(alive) { RENDERER_GONE }
+        if (web != null) return
+        web = WebView(context.applicationContext).apply {
+            settings.javaScriptEnabled = true
+            settings.allowFileAccess = false; settings.allowContentAccess = false
+            settings.blockNetworkLoads = true; settings.domStorageEnabled = false
+            webViewClient = object : StrictWebViewClient() {
+                override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) =
+                    WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+                override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
+                override fun onPageFinished(v: WebView, url: String) { loaded = true }
+                /**
+                 * Android may end this off-screen renderer while the app sits idle. Unhandled, that kills the whole
+                 * app process, playback included. Here it costs only a new attestation at the next lookup.
+                 */
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    if (web === view) { web = null; loaded = false }
+                    gone.complete(Unit)
+                    view.destroy()
+                    return true
+                }
+            }
+            loadDataWithBaseURL("https://www.youtube.com/robots.txt", "<!doctype html><html><head></head><body></body></html>", "text/html", "UTF-8", null)
+        }
+        StartupDiagnostics.await(StartupDiagnostics.Stage.WebviewLoad, StartupDiagnostics.Kind.Token) {
+            withTimeoutOrNull(10000) { while (!loaded) { check(alive) { RENDERER_GONE }; delay(25) } } ?: error("Token WebView load timed out")
+        }
+        eval(PAGE_BOUND_TOKEN_SCRIPT)
     }
     /** A renderer that has gone or stopped answering never calls back, so neither may be waited for without limit. */
     private suspend fun eval(script: String): String = StartupDiagnostics.await(StartupDiagnostics.Stage.Javascript, StartupDiagnostics.Kind.Token) {

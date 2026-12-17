@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Riff — Streamlined Wi-Fi Sync Concept</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Phone preview authentic Riff dark-glass tokens (scoped strictly inside .riff-phone) */
+    .riff-phone {
+      background: radial-gradient(120% 80% at 50% 0%, #1d2738 0%, #0d1018 52%, #07080d 100%);
+      color: #f6f7fb;
+    }
+    .riff-glass {
+      background: rgba(255, 255, 255, 0.065);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .riff-glass-mint {
+      background: linear-gradient(180deg, rgba(82, 224, 168, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
+      border: 1px solid rgba(82, 224, 168, 0.42);
+    }
+    .riff-glass-sky {
+      background: linear-gradient(180deg, rgba(69, 182, 254, 0.12) 0%, rgba(255, 255, 255, 0.05) 100%);
+      border: 1px solid rgba(69, 182, 254, 0.34);
+    }
+    .riff-pill-white {
+      background: #ffffff;
+      color: #0b0d13;
+    }
+    .riff-pill-glass {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+    }
+    .riff-pill-danger {
+      background: rgba(255, 79, 139, 0.16);
+      border: 1px solid rgba(255, 79, 139, 0.42);
+      color: #ff6b9d;
+    }
+    .riff-mint { color: #52e0a8; }
+    .riff-pink { color: #ff4f8b; }
+    .riff-sky { color: #45b6fe; }
+    .riff-muted { color: rgba(246, 247, 251, 0.62); }
+    .album-art-a {
+      background: linear-gradient(135deg, #ff4f8b 0%, #6f3df4 55%, #162238 100%);
+    }
+    .album-art-b {
+      background: linear-gradient(135deg, #22d3ee 0%, #3b82f6 50%, #1e1b4b 100%);
+    }
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-fast {
+      animation: spinSlow 0.8s linear infinite;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .pulse-dot {
+      animation: pulseDot 1.8s ease-in-out infinite;
+    }
+    .phone-scroll::-webkit-scrollbar { width: 4px; }
+    .phone-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Header -->
+    <header class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-[var(--border)]">
+      <div class="space-y-1">
+        <div class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+          <span class="w-2 h-2 rounded-full bg-[var(--success)]"></span>
+          Interactive UX Prototype · Riff Phone
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Streamlined Wi-Fi Sync Controls</h1>
+        <p class="text-sm text-[var(--muted-foreground)] max-w-2xl">
+          Click directly inside the phone mockup or toggle scenarios below to test 1-tap handoff, tappable link health, contextual primary actions, and consolidated device management.
+        </p>
+      </div>
+      <!-- View Tabs -->
+      <div class="inline-flex p-1 rounded-xl bg-[var(--card)] border border-[var(--border)] self-start md:self-auto overflow-x-auto max-w-full">
+        <button data-tab="sync" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap">Wi-Fi Sync Page</button>
+        <button data-tab="output" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap">Player Output Picker</button>
+        <button data-tab="compare" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap">Before vs. After</button>
+      </div>
+    </header>
+
+    <!-- Scenario Simulator Controls -->
+    <section id="scenario-bar" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 flex flex-wrap items-center gap-x-5 gap-y-3 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-[var(--muted-foreground)]">Link:</span>
+        <div class="inline-flex rounded-lg border border-[var(--border)] overflow-hidden">
+          <button data-link="online" class="sim-link px-2.5 py-1 font-medium transition">Online</button>
+          <button data-link="offline" class="sim-link px-2.5 py-1 font-medium transition">Offline</button>
+          <button data-link="unpaired" class="sim-link px-2.5 py-1 font-medium transition">Unpaired</button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-[var(--muted-foreground)]">Playback:</span>
+        <div class="inline-flex rounded-lg border border-[var(--border)] overflow-hidden">
+          <button data-play="phone" class="sim-play px-2.5 py-1 font-medium transition">Phone Playing</button>
+          <button data-play="pc" class="sim-play px-2.5 py-1 font-medium transition">PC Playing</button>
+          <button data-play="idle" class="sim-play px-2.5 py-1 font-medium transition">Idle</button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-[var(--muted-foreground)]">Paired PCs:</span>
+        <div class="inline-flex rounded-lg border border-[var(--border)] overflow-hidden">
+          <button data-pcs="1" class="sim-pcs px-2.5 py-1 font-medium transition">1 PC</button>
+          <button data-pcs="2" class="sim-pcs px-2.5 py-1 font-medium transition">2 PCs</button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 ml-auto">
+        <span class="text-[var(--muted-foreground)]">Nearby PC found:</span>
+        <button id="toggle-nearby" class="px-2.5 py-1 rounded-lg border border-[var(--border)] font-medium transition">Off</button>
+      </div>
+    </section>
+
+    <!-- Main Interactive Workspace (Sync & Output Tabs) -->
+    <main id="workspace-interactive" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left: Interactive Phone Mockup -->
+      <div class="lg:col-span-5 flex justify-center">
+        <div class="relative w-full max-w-[372px] rounded-[42px] p-[10px] bg-[var(--card)] border-2 border-[var(--border)] shadow-xl">
+          <!-- Phone Screen -->
+          <div class="riff-phone relative rounded-[34px] overflow-hidden h-[700px] flex flex-col">
+            <!-- Status bar -->
+            <div class="flex items-center justify-between px-6 pt-3 pb-1 text-xs font-semibold text-white/80 shrink-0">
+              <span>6:12</span>
+              <div class="w-20 h-4 rounded-full bg-black/70"></div>
+              <div class="flex items-center gap-1.5 text-white/80">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 18c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm-4.9-2.3l1.4 1.4C9.5 16.4 10.7 16 12 16s2.5.4 3.5 1.1l1.4-1.4C15.6 14.6 13.9 14 12 14s-3.6.6-4.9 1.7zm-2.8-2.8l1.4 1.4C7.3 13 9.5 12 12 12s4.7 1 6.3 2.3l1.4-1.4C17.6 11.1 14.9 10 12 10s-5.6 1.1-7.7 2.9z"/></svg>
+                <span>92%</span>
+              </div>
+            </div>
+
+            <!-- Toast Banner inside Phone -->
+            <div id="phone-toast" class="hidden absolute top-11 left-4 right-4 z-40 px-3.5 py-2.5 rounded-2xl bg-[#161c28]/95 border border-white/15 text-xs font-medium text-white shadow-lg flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-[#52e0a8] shrink-0"></span>
+              <span id="phone-toast-text"></span>
+            </div>
+
+            <!-- Dynamic Phone Content -->
+            <div id="phone-viewport" class="flex-1 overflow-y-auto phone-scroll px-4 pb-6 pt-1 relative"></div>
+
+            <!-- Phone Modal/Bottom Sheet Layer -->
+            <div id="phone-sheet-backdrop" class="hidden absolute inset-0 z-30 bg-black/60 backdrop-blur-[2px] flex items-end">
+              <div id="phone-sheet" class="w-full rounded-t-[28px] bg-[#141824] border-t border-white/15 p-4 pb-6 max-h-[82%] overflow-y-auto phone-scroll space-y-3"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Streamlining Ideas Walkthrough & Quick Triggers -->
+      <div class="lg:col-span-7 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold">Six Streamlining Changes — Click any to try live</h2>
+          <span class="text-xs text-[var(--muted-foreground)]">Syncs with mockup</span>
+        </div>
+
+        <div id="idea-cards" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Idea 1 -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)]">1 · Action Hierarchy</span>
+                <span class="text-xs text-[var(--muted-foreground)]">5 pills → 2 + ⋯</span>
+              </div>
+              <h3 class="text-sm font-semibold">Contextual Primary Pill + Overflow</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                The hero card adapts its single primary pill to what matters right now (<em>Continue on PC</em>, <em>Open remote</em>, <em>Sync now</em>, or <em>Retry</em>) and tucks rare maintenance actions into <strong>⋯</strong>.
+              </p>
+            </div>
+            <button onclick="tryIdea('manage')" class="self-start text-xs font-semibold text-[var(--link)] hover:underline">Open ⋯ Manage sheet →</button>
+          </div>
+
+          <!-- Idea 2 -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)]">2 · Health Check</span>
+                <span class="text-xs text-[var(--muted-foreground)]">2 tools → 1 tap</span>
+              </div>
+              <h3 class="text-sm font-semibold">Tappable Link Arc Health Drawer</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                Merges <em>Test connection</em> and <em>Diagnostics</em>. Tapping the Wi-Fi link pill in the Hero Card runs an inline 3-step check (mDNS → TCP → Auth + ping ms) with Diagnostics only if needed.
+              </p>
+            </div>
+            <button onclick="tryIdea('health')" class="self-start text-xs font-semibold text-[var(--link)] hover:underline">Tap the Wi-Fi link badge →</button>
+          </div>
+
+          <!-- Idea 3 -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)]">3 · Smart Toggles</span>
+                <span class="text-xs text-[var(--muted-foreground)]">2 switches → 1</span>
+              </div>
+              <h3 class="text-sm font-semibold">Hide Redundant Per-PC Switch</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                With 1 paired PC, only the master <em>Sync over Wi-Fi</em> toggle is shown. Per-PC sync toggles automatically appear only when 2+ PCs are paired.
+              </p>
+            </div>
+            <button onclick="tryIdea('multiPc')" class="self-start text-xs font-semibold text-[var(--link)] hover:underline">Compare 1 PC vs 2 PCs →</button>
+          </div>
+
+          <!-- Idea 4 -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)]">4 · Output Picker</span>
+                <span class="text-xs text-[var(--muted-foreground)]">Tab + Drag → 1 tap</span>
+              </div>
+              <h3 class="text-sm font-semibold">One-Tap Playback Handoff</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                Replaces the segmented tab + slide-to-move bar in <code>CastPicker</code> with direct target rows. Tap <em>Desk PC</em> to move audio there, or tap <em>This phone</em> to pull it back.
+              </p>
+            </div>
+            <button onclick="tryIdea('handoff')" class="self-start text-xs font-semibold text-[var(--link)] hover:underline">Try 1-tap handoff picker →</button>
+          </div>
+
+          <!-- Idea 5 -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)]">5 · Discovery</span>
+                <span class="text-xs text-[var(--muted-foreground)]">4 modals → 1 sheet</span>
+              </div>
+              <h3 class="text-sm font-semibold">Collapsed Unified Pair Sheet</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                Once paired, collapses <em>On this Wi-Fi</em> to a quiet <strong>+ Pair another PC</strong> pill (auto-surfacing only if a new PC appears nearby) opening one unified sheet for discovery, QR, and manual code.
+              </p>
+            </div>
+            <button onclick="tryIdea('pair')" class="self-start text-xs font-semibold text-[var(--link)] hover:underline">Open unified Pair sheet →</button>
+          </div>
+
+          <!-- Idea 6 -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)]">6 · Copy Settings</span>
+                <span class="text-xs text-[var(--muted-foreground)]">1-way → 2-way inline</span>
+              </div>
+              <h3 class="text-sm font-semibold">Bidirectional Copy + Quick Preset</h3>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                Inline direction switch (<strong>Phone → PC</strong> / <strong>PC → Phone</strong>) covering all 4 settings (Background, EQ, Crossfade, Automix) plus a 1-tap <em>Match PC</em> button.
+              </p>
+            </div>
+            <button onclick="tryIdea('copy')" class="self-start text-xs font-semibold text-[var(--link)] hover:underline">Open bidirectional Copy →</button>
+          </div>
+        </div>
+
+        <!-- Live State Telemetry Strip -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2">
+          <div class="flex items-center justify-between text-xs font-semibold">
+            <span>What Changed Dynamically in Current Scenario</span>
+            <span id="control-count-badge" class="px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-mono"></span>
+          </div>
+          <p id="scenario-note" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+        </div>
+      </div>
+    </main>
+
+    <!-- Before vs. After Comparison Tab -->
+    <section id="workspace-compare" class="hidden space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Before Card -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold">Current Control Surface</h2>
+            <span class="text-xs font-mono px-2.5 py-1 rounded-full border border-[var(--border)] text-[var(--muted-foreground)]">11+ visible controls</span>
+          </div>
+          <ul class="space-y-2.5 text-xs text-[var(--muted-foreground)]">
+            <li class="flex gap-2.5"><span class="text-[var(--error)] font-bold">×</span><span><strong>2 overlapping switches</strong> when 1 PC is paired (<em>Sync over Wi-Fi</em> + <em>Sync with this laptop</em>).</span></li>
+            <li class="flex gap-2.5"><span class="text-[var(--error)] font-bold">×</span><span><strong>4–5 equal-weight buttons</strong> always shown on every PC card (<em>Sync now</em>, <em>Copy settings</em>, <em>Test connection</em>, <em>Forget</em>, <em>Open remote</em>) even when offline.</span></li>
+            <li class="flex gap-2.5"><span class="text-[var(--error)] font-bold">×</span><span><strong>Test connection</strong> and <strong>Diagnostics</strong> live in two separate places with overlapping purpose.</span></li>
+            <li class="flex gap-2.5"><span class="text-[var(--error)] font-bold">×</span><span><strong>On this Wi-Fi</strong> card permanently occupies a full card even after the user already paired their PC.</span></li>
+            <li class="flex gap-2.5"><span class="text-[var(--error)] font-bold">×</span><span><strong>Handoff takes 3 gestures:</strong> Output pill → Segmented tab switch → Drag slider across bar.</span></li>
+            <li class="flex gap-2.5"><span class="text-[var(--error)] font-bold">×</span><span><strong>Sync now</strong> opens a separate one-shot WebSocket even when the live link is already connected.</span></li>
+          </ul>
+        </div>
+
+        <!-- After Card -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold">Streamlined Control Surface</h2>
+            <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)]">3 primary controls</span>
+          </div>
+          <ul class="space-y-2.5 text-xs text-[var(--muted-foreground)]">
+            <li class="flex gap-2.5"><span class="text-[var(--success)] font-bold">✓</span><span><strong>1 master switch</strong> for 1-PC setups; per-PC toggle surfaces automatically only for 2+ PCs.</span></li>
+            <li class="flex gap-2.5"><span class="text-[var(--success)] font-bold">✓</span><span><strong>1 contextual white pill</strong> (<em>Continue on PC</em> / <em>Open remote</em> / <em>Sync now</em> / <em>Retry</em>) + compact sync button + <strong>⋯ Manage</strong> sheet.</span></li>
+            <li class="flex gap-2.5"><span class="text-[var(--success)] font-bold">✓</span><span><strong>Tappable link status pill</strong> runs quick 3-step check inline and escalates to Diagnostics only on failure.</span></li>
+            <li class="flex gap-2.5"><span class="text-[var(--success)] font-bold">✓</span><span><strong>Pairing collapses</strong> to a single <em>+ Pair another PC</em> button unless a new unpaired PC appears on the Wi-Fi.</span></li>
+            <li class="flex gap-2.5"><span class="text-[var(--success)] font-bold">✓</span><span><strong>1-tap Handoff</strong> via direct Spotify-Connect-style device rows in the player Output Picker.</span></li>
+            <li class="flex gap-2.5"><span class="text-[var(--success)] font-bold">✓</span><span><strong>Reuses live socket</strong> for instant delta push + bidirectional inline <em>Copy settings</em>.</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Flow Comparison Table -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 overflow-x-auto">
+        <h3 class="text-sm font-bold mb-3">User Flow Effort Comparison</h3>
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="py-2 pr-4 font-semibold">Common Task</th>
+              <th class="py-2 pr-4 font-semibold">Current</th>
+              <th class="py-2 pr-4 font-semibold">Streamlined</th>
+              <th class="py-2 font-semibold">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border)]">
+            <tr>
+              <td class="py-2.5 pr-4 font-medium">Move playback Phone → PC</td>
+              <td class="py-2.5 pr-4 text-[var(--muted-foreground)]">Output → Switch tab → Drag bar (3 steps)</td>
+              <td class="py-2.5 pr-4 font-medium">Output → Tap Desk PC (2 taps, zero drag)</td>
+              <td class="py-2.5"><button onclick="tryIdea('handoff')" class="text-[var(--link)] font-semibold hover:underline">Demo</button></td>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-medium">Check why PC isn’t connecting</td>
+              <td class="py-2.5 pr-4 text-[var(--muted-foreground)]">Choose between Test Connection vs. Diagnostics</td>
+              <td class="py-2.5 pr-4 font-medium">Tap link badge → inline 3-step check + fix hint</td>
+              <td class="py-2.5"><button onclick="tryIdea('health')" class="text-[var(--link)] font-semibold hover:underline">Demo</button></td>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-medium">Copy EQ/Background to or from PC</td>
+              <td class="py-2.5 pr-4 text-[var(--muted-foreground)]">Phone → PC only, modal dialog</td>
+              <td class="py-2.5 pr-4 font-medium">Inline Phone ↔ PC toggle + 1-tap “Match PC”</td>
+              <td class="py-2.5"><button onclick="tryIdea('copy')" class="text-[var(--link)] font-semibold hover:underline">Demo</button></td>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-medium">Pair a second PC</td>
+              <td class="py-2.5 pr-4 text-[var(--muted-foreground)]">Permanent full card + 4 separate dialogs</td>
+              <td class="py-2.5 pr-4 font-medium">Single “+ Pair another PC” unified sheet</td>
+              <td class="py-2.5"><button onclick="tryIdea('pair')" class="text-[var(--link)] font-semibold hover:underline">Demo</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const state = {
+      tab: 'sync',           // 'sync' | 'output' | 'compare'
+      link: 'online',        // 'online' | 'offline' | 'unpaired'
+      play: 'phone',         // 'phone' | 'pc' | 'idle'
+      pcs: 1,                // 1 | 2
+      syncEnabled: true,
+      pc2SyncEnabled: true,
+      nearbyFound: false,
+      healthOpen: false,
+      healthChecking: false,
+      syncing: false,
+      syncedAgo: '2m ago',
+      lyricsProjected: false,
+      activeSheet: null,     // null | 'manage' | 'copy' | 'pair' | 'forget'
+      copyDir: 'toPc',       // 'toPc' | 'toPhone'
+      copyItems: { background: true, equalizer: true, crossfade: true, automix: true },
+      pairMode: 'discover',  // 'discover' | 'qr' | 'code'
+      toastTimer: null,
+    };
+
+    function showToast(msg) {
+      const box = document.getElementById('phone-toast');
+      const txt = document.getElementById('phone-toast-text');
+      txt.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => box.classList.add('hidden'), 2400);
+    }
+
+    function setTab(t) {
+      state.tab = t;
+      state.activeSheet = null;
+      render();
+    }
+
+    function tryIdea(kind) {
+      if (kind === 'manage') {
+        state.tab = 'sync';
+        state.link = 'online';
+        state.syncEnabled = true;
+        state.activeSheet = 'manage';
+      } else if (kind === 'health') {
+        state.tab = 'sync';
+        if (state.link === 'unpaired') state.link = 'online';
+        state.activeSheet = null;
+        state.healthOpen = true;
+        runHealthCheck();
+        return;
+      } else if (kind === 'multiPc') {
+        state.tab = 'sync';
+        if (state.link === 'unpaired') state.link = 'online';
+        state.pcs = state.pcs === 1 ? 2 : 1;
+        state.activeSheet = null;
+        showToast(state.pcs === 2 ? '2 PCs paired — per-PC switches appear' : '1 PC paired — redundant switch hidden');
+      } else if (kind === 'handoff') {
+        state.tab = 'output';
+        state.link = 'online';
+        state.syncEnabled = true;
+        state.activeSheet = null;
+      } else if (kind === 'pair') {
+        state.tab = 'sync';
+        state.activeSheet = 'pair';
+        state.pairMode = 'discover';
+      } else if (kind === 'copy') {
+        state.tab = 'sync';
+        state.link = 'online';
+        state.activeSheet = 'copy';
+      }
+      render();
+    }
+
+    function runHealthCheck() {
+      state.healthOpen = true;
+      state.healthChecking = true;
+      render();
+      setTimeout(() => {
+        state.healthChecking = false;
+        render();
+      }, 650);
+    }
+
+    function triggerSync() {
+      if (!state.syncEnabled || state.link !== 'online' || state.syncing) return;
+      state.syncing = true;
+      render();
+      setTimeout(() => {
+        state.syncing = false;
+        state.syncedAgo = 'just now';
+        showToast('Synced over live link (0.2s)');
+        render();
+      }, 700);
+    }
+
+    function triggerPrimaryAction() {
+      if (state.link === 'unpaired') {
+        state.activeSheet = 'pair';
+        render();
+        return;
+      }
+      if (state.link === 'offline') {
+        runHealthCheck();
+        showToast('Checking Wi-Fi for Desk PC…');
+        return;
+      }
+      if (state.play === 'phone') {
+        state.play = 'pc';
+        showToast('Continued playback on Desk PC');
+        render();
+      } else if (state.play === 'pc') {
+        showToast('Opened Touch Remote for Desk PC');
+      } else {
+        triggerSync();
+      }
+    }
+
+    function switchOutput(target) {
+      if (target === 'pc' && state.link !== 'online') {
+        showToast('Desk PC is offline');
+        return;
+      }
+      if (target === 'phone') {
+        const wasPc = state.play === 'pc';
+        state.play = 'phone';
+        showToast(wasPc ? 'Pulled playback to This phone' : 'Playing on This phone');
+      } else {
+        const wasPhone = state.play === 'phone';
+        state.play = 'pc';
+        showToast(wasPhone ? 'Moved playback to Desk PC' : 'Controlling Desk PC');
+      }
+      render();
+    }
+
+    function renderSyncPage() {
+      const online = state.link === 'online' && state.syncEnabled;
+      const unpaired = state.link === 'unpaired';
+      const arcColor = online ? '#52e0a8' : 'rgba(246,247,251,0.35)';
+
+      const primaryLabel = unpaired
+        ? 'Pair a PC'
+        : state.link === 'offline'
+          ? 'Retry connection'
+          : state.play === 'phone'
+            ? 'Continue on Desk PC'
+            : state.play === 'pc'
+              ? 'Open remote'
+              : (state.syncing ? 'Syncing…' : 'Sync now');
+
+      const linkBadgeText = !state.syncEnabled
+        ? 'Sync paused'
+        : unpaired
+          ? 'Not paired'
+          : online
+            ? 'Same Wi-Fi · 4 ms'
+            : 'Waiting for PC';
+
+      const phoneArt = state.play === 'phone'
+        ? `<div class="w-full h-full rounded-[6px] album-art-a flex items-end p-1"><div class="w-3 h-1 rounded-full bg-white/80"></div></div>`
+        : `<div class="w-full h-full rounded-[6px] bg-[#181c28] flex items-center justify-center text-[#52e0a8]">♪</div>`;
+
+      const pcArt = (online && state.play === 'pc')
+        ? `<div class="w-full h-full rounded-[5px] album-art-b flex items-end justify-between p-1.5"><span class="text-[10px] font-bold text-white/90">▶</span><div class="w-8 h-1 rounded-full bg-white/80"></div></div>`
+        : `<div class="w-full h-full rounded-[5px] bg-[#181c28] flex items-center justify-center text-white/40 text-xs">${unpaired ? '?' : 'PC'}</div>`;
+
+      const healthDrawer = state.healthOpen && !unpaired ? `
+        <div class="mt-3 p-3 rounded-2xl bg-black/35 border border-white/10 space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-white">Connection check</span>
+            <button onclick="state.healthOpen=false;render()" class="riff-muted hover:text-white">Hide</button>
+          </div>
+          ${state.healthChecking ? `
+            <div class="flex items-center gap-2 riff-muted py-1">
+              <span class="w-3 h-3 rounded-full border-2 border-[#52e0a8] border-t-transparent animate-spin-fast"></span>
+              Checking mDNS, TCP & paired key…
+            </div>
+          ` : `
+            <div class="grid grid-cols-3 gap-1.5 text-center">
+              <div class="p-1.5 rounded-xl bg-white/5">
+                <div class="${online ? 'riff-mint' : 'riff-pink'} font-bold">${online ? '✓' : '×'} mDNS</div>
+                <div class="text-[11px] riff-muted">${online ? 'Found' : 'Not seen'}</div>
+              </div>
+              <div class="p-1.5 rounded-xl bg-white/5">
+                <div class="${online ? 'riff-mint' : 'riff-pink'} font-bold">${online ? '✓' : '×'} TCP</div>
+                <div class="text-[11px] riff-muted">${online ? '4 ms' : 'Timeout'}</div>
+              </div>
+              <div class="p-1.5 rounded-xl bg-white/5">
+                <div class="${online ? 'riff-mint' : 'riff-muted'} font-bold">${online ? '✓' : '–'} Key</div>
+                <div class="text-[11px] riff-muted">${online ? 'Verified' : 'Skipped'}</div>
+              </div>
+            </div>
+            ${!online ? `
+              <div class="flex items-center justify-between pt-1">
+                <span class="riff-muted text-[11px]">Open Riff on Desk PC on the same Wi-Fi.</span>
+                <button onclick="showToast('Opened full Diagnostics log')" class="riff-sky font-semibold shrink-0 ml-2">Diagnostics</button>
+              </div>
+            ` : `
+              <div class="flex items-center justify-between pt-1 text-[11px] riff-muted">
+                <span>192.168.1.24:47120 · Live WebSocket</span>
+                <button onclick="showToast('Opened full Diagnostics log')" class="text-white/80 underline">Full log</button>
+              </div>
+            `}
+          `}
+        </div>
+      ` : '';
+
+      const nearbyBanner = state.nearbyFound && !unpaired ? `
+        <div class="riff-glass-sky rounded-3xl p-3.5 flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-semibold text-white">New PC spotted on Wi-Fi</div>
+            <div class="text-xs riff-muted">Studio Laptop · Tap to pair</div>
+          </div>
+          <button onclick="state.activeSheet='pair';state.pairMode='discover';render()" class="riff-pill-white px-3 py-1.5 rounded-full text-xs font-semibold shrink-0">Pair</button>
+        </div>
+      ` : '';
+
+      const secondPcCard = (!unpaired && state.pcs === 2) ? `
+        <div class="riff-glass rounded-3xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-white/35"></span>
+              <div>
+                <div class="text-sm font-semibold text-white">MacBook Air</div>
+                <div class="text-xs riff-muted">Offline · synced 2d ago</div>
+              </div>
+            </div>
+            <button onclick="state.pc2SyncEnabled=!state.pc2SyncEnabled;render()" aria-label="Toggle MacBook sync" class="w-11 h-6 rounded-full p-0.5 transition ${state.pc2SyncEnabled ? 'bg-[#52e0a8]' : 'bg-white/20'} flex items-center ${state.pc2SyncEnabled ? 'justify-end' : 'justify-start'}">
+              <span class="w-5 h-5 rounded-full bg-white shadow"></span>
+            </button>
+          </div>
+          <div class="flex items-center gap-2 pt-0.5">
+            <button onclick="showToast('Checking Wi-Fi for MacBook Air…')" class="riff-pill-glass px-3 py-1.5 rounded-full text-xs font-semibold">Retry</button>
+            <button onclick="state.activeSheet='manage';render()" class="riff-pill-glass px-3 py-1.5 rounded-full text-xs font-semibold">⋯ Manage</button>
+          </div>
+        </div>
+      ` : '';
+
+      return `
+        <div class="space-y-3.5">
+          <!-- Back + Title + Compact Master Switch -->
+          <div class="flex items-center justify-between pt-1">
+            <div>
+              <div class="text-xs riff-muted mb-0.5">‹ Settings</div>
+              <div class="text-2xl font-bold tracking-tight text-white">Wi-Fi sync</div>
+            </div>
+            <button onclick="state.syncEnabled=!state.syncEnabled;render()" class="flex items-center gap-2 px-3 py-1.5 rounded-full riff-glass text-xs font-semibold">
+              <span class="${state.syncEnabled ? 'riff-mint' : 'riff-muted'}">${state.syncEnabled ? 'On' : 'Off'}</span>
+              <span class="w-8 h-4.5 rounded-full p-0.5 transition ${state.syncEnabled ? 'bg-[#52e0a8]' : 'bg-white/20'} flex items-center ${state.syncEnabled ? 'justify-end' : 'justify-start'}">
+                <span class="w-3.5 h-3.5 rounded-full bg-white"></span>
+              </span>
+            </button>
+          </div>
+
+          <!-- Privacy Line -->
+          <div class="flex items-start gap-2 text-xs riff-muted leading-snug">
+            <span class="riff-mint mt-0.5">🔒</span>
+            <span>Library, history and playback stay in step over your Wi-Fi. Nothing leaves your network.</span>
+          </div>
+
+          <!-- Hero Pair Card -->
+          <div class="${online ? 'riff-glass-mint' : 'riff-glass'} rounded-3xl p-4 relative overflow-hidden">
+            <!-- Device Pair Stage -->
+            <div class="grid grid-cols-3 items-center gap-1 pt-1 pb-2">
+              <!-- Phone -->
+              <div class="flex flex-col items-center">
+                <div class="w-10 h-[68px] rounded-[10px] bg-gradient-to-b from-[#282b36] to-[#161820] border border-white/25 p-[3px]">
+                  ${phoneArt}
+                </div>
+                <div class="text-xs font-semibold text-white mt-2">This phone</div>
+                <div class="text-[11px] ${state.play === 'phone' ? 'riff-mint' : 'riff-muted'}">${state.play === 'phone' ? 'Playing' : 'Ready'}</div>
+              </div>
+
+              <!-- Tappable Link Arc (Merges Test Connection + Status) -->
+              <button onclick="${unpaired ? "state.activeSheet='pair';render()" : 'runHealthCheck()'}" class="flex flex-col items-center group focus:outline-none">
+                <svg class="w-full h-9" viewBox="0 0 100 36" fill="none">
+                  <path d="M 4 26 Q 50 4 96 26" stroke="${arcColor}" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round" />
+                  ${online ? '<circle cx="50" cy="15" r="3.5" fill="#52e0a8" class="pulse-dot" />' : ''}
+                </svg>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 group-hover:bg-white/20 transition text-[11px] font-semibold ${online ? 'riff-mint' : 'riff-muted'}">
+                  ${linkBadgeText}
+                </span>
+                ${!unpaired ? '<span class="text-[10px] text-white/40 mt-0.5">Tap to check</span>' : ''}
+              </button>
+
+              <!-- PC -->
+              <div class="flex flex-col items-center">
+                <div class="w-[82px] h-[54px] rounded-[8px] bg-gradient-to-b from-[#282b36] to-[#161820] border border-white/25 p-[3px]">
+                  ${pcArt}
+                </div>
+                <div class="w-3 h-1.5 bg-white/20"></div>
+                <div class="w-8 h-[3px] rounded-full bg-white/25"></div>
+                <div class="text-xs font-semibold text-white mt-1.5 truncate max-w-[96px]">${unpaired ? 'No PC paired' : 'Desk PC'}</div>
+                <div class="text-[11px] ${online ? 'riff-mint font-semibold' : 'riff-muted'}">${unpaired ? 'Tap Pair' : online ? 'Online · ' + state.syncedAgo : 'Offline'}</div>
+              </div>
+            </div>
+
+            <!-- Inline Health Drawer (on link tap) -->
+            ${healthDrawer}
+
+            <!-- Live PC Now Playing Mini Strip (only when PC is playing & online) -->
+            ${online && state.play === 'pc' ? `
+              <div class="mt-3 p-2.5 rounded-2xl bg-white/8 border border-white/12 flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl album-art-b shrink-0"></div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs font-semibold text-white truncate">Midnight City</div>
+                  <div class="text-[11px] riff-muted truncate">M83 · Playing on Desk PC</div>
+                </div>
+                <button onclick="switchOutput('phone')" class="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-semibold text-white shrink-0">Pull here</button>
+              </div>
+            ` : ''}
+
+            <!-- Streamlined Primary Action Bar: 1 Primary Pill + Sync Icon + ⋯ Manage -->
+            <div class="mt-3.5 flex items-center gap-2">
+              <button onclick="triggerPrimaryAction()" ${!state.syncEnabled && !unpaired ? 'disabled' : ''} class="flex-1 h-10 rounded-full riff-pill-white text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 ${!state.syncEnabled && !unpaired ? 'opacity-40' : ''}">
+                <span>${primaryLabel}</span>
+              </button>
+              ${!unpaired && online && state.play !== 'idle' ? `
+                <button onclick="triggerSync()" title="Sync now" class="w-10 h-10 rounded-full riff-pill-glass flex items-center justify-center shrink-0 transition active:scale-95">
+                  <svg class="w-4 h-4 ${state.syncing ? 'animate-spin-fast' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                </button>
+              ` : ''}
+              ${!unpaired ? `
+                <button onclick="state.activeSheet='manage';render()" title="Manage Desk PC" class="h-10 px-3.5 rounded-full riff-pill-glass text-xs font-bold flex items-center justify-center shrink-0 transition active:scale-95">
+                  ⋯
+                </button>
+              ` : ''}
+            </div>
+
+            <!-- Per-PC Toggle ONLY when 2+ PCs are paired -->
+            ${!unpaired && state.pcs === 2 ? `
+              <div class="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between text-xs">
+                <span class="riff-muted">Sync with Desk PC</span>
+                <span class="riff-mint font-semibold">Active</span>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Auto-surfaced nearby PC (only if discovered) -->
+          ${nearbyBanner}
+
+          <!-- Second PC card (when 2 PCs) -->
+          ${secondPcCard}
+
+          <!-- What stays in step (compact) -->
+          <div class="riff-glass rounded-3xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div class="text-sm font-semibold text-white">What stays in step</div>
+              <div class="text-xs ${online ? 'riff-mint' : 'riff-muted'}">${!state.syncEnabled ? 'Paused' : online ? 'Automatic' : 'Waiting'}</div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="p-2.5 rounded-2xl bg-white/5 flex items-center gap-2">
+                <span class="riff-mint">♥</span>
+                <div><div class="font-semibold text-white">Library</div><div class="text-[11px] riff-muted">${state.syncEnabled ? state.syncedAgo : 'Off'}</div></div>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-white/5 flex items-center gap-2">
+                <span class="riff-mint">↺</span>
+                <div><div class="font-semibold text-white">History</div><div class="text-[11px] riff-muted">${state.syncEnabled ? state.syncedAgo : 'Off'}</div></div>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-white/5 flex items-center gap-2">
+                <span class="riff-mint">✦</span>
+                <div><div class="font-semibold text-white">Encore</div><div class="text-[11px] riff-muted">${state.syncEnabled ? state.syncedAgo : 'Off'}</div></div>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-white/5 flex items-center gap-2">
+                <span class="riff-mint">♪</span>
+                <div><div class="font-semibold text-white">Playback</div><div class="text-[11px] ${online ? 'riff-mint' : 'riff-muted'}">${online ? 'Live' : 'Idle'}</div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Collapsed Pair Another PC footer pill -->
+          ${!unpaired ? `
+            <button onclick="state.activeSheet='pair';state.pairMode='discover';render()" class="w-full h-11 rounded-full riff-pill-glass text-xs font-semibold flex items-center justify-center gap-2 transition hover:bg-white/15">
+              <span>+ Pair another PC</span>
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderOutputPicker() {
+      const online = state.link === 'online' && state.syncEnabled;
+      const phoneActive = state.play === 'phone';
+      const pcActive = state.play === 'pc' && online;
+
+      return `
+        <div class="h-full flex flex-col justify-between">
+          <!-- Dimmed Now Playing Context Behind Pop-Out -->
+          <div class="pt-3 px-2 opacity-60 pointer-events-none select-none flex items-center gap-3">
+            <div class="w-12 h-12 rounded-xl ${pcActive ? 'album-art-b' : 'album-art-a'} shrink-0"></div>
+            <div>
+              <div class="text-sm font-bold text-white">${pcActive ? 'Midnight City' : 'Instant Crush'}</div>
+              <div class="text-xs riff-muted">${pcActive ? 'M83 · Desk PC' : 'Daft Punk · This phone'}</div>
+            </div>
+          </div>
+
+          <!-- Streamlined One-Tap Output Picker Pop-out -->
+          <div class="riff-glass rounded-[28px] p-4 space-y-3 bg-[#151a26]/92 border-white/20 shadow-2xl mb-2">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-xs font-semibold uppercase tracking-wider riff-muted">Audio output</div>
+                <div class="text-sm font-bold text-white">Tap a device to switch or move</div>
+              </div>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/10 riff-mint font-semibold">1-tap handoff</span>
+            </div>
+
+            <!-- Direct Target Row 1: This Phone -->
+            <button onclick="switchOutput('phone')" class="w-full text-left p-3 rounded-2xl transition flex items-center gap-3 ${phoneActive ? 'riff-glass-mint' : 'bg-white/6 border border-white/10 hover:bg-white/10'}">
+              <div class="w-10 h-10 rounded-full ${phoneActive ? 'bg-[#52e0a8]/20 riff-mint' : 'bg-white/10 text-white'} flex items-center justify-center text-base shrink-0">📱</div>
+              <div class="flex-1 min-w-0">
+                <div class="text-sm font-semibold text-white flex items-center gap-2">
+                  This phone
+                  ${phoneActive ? '<span class="text-[11px] riff-mint font-bold">Playing</span>' : ''}
+                </div>
+                <div class="text-xs riff-muted truncate">
+                  ${phoneActive ? 'Instant Crush · Pixel Buds Pro' : pcActive ? 'Tap to pull playback here' : 'Bluetooth & phone speakers'}
+                </div>
+              </div>
+              ${phoneActive ? '<span class="riff-mint text-sm font-bold">✓</span>' : '<span class="text-xs riff-muted font-semibold">Move</span>'}
+            </button>
+
+            <!-- Direct Target Row 2: Desk PC (if paired) -->
+            ${state.link !== 'unpaired' ? `
+              <div class="rounded-2xl transition ${pcActive ? 'riff-glass-mint' : 'bg-white/6 border border-white/10'} p-3 space-y-2.5">
+                <button onclick="switchOutput('pc')" class="w-full text-left flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-full ${pcActive ? 'bg-[#52e0a8]/20 riff-mint' : 'bg-white/10 text-white'} flex items-center justify-center text-base shrink-0">🖥️</div>
+                  <div class="flex-1 min-w-0">
+                    <div class="text-sm font-semibold text-white flex items-center gap-2">
+                      Desk PC
+                      ${pcActive ? '<span class="text-[11px] riff-mint font-bold">Playing</span>' : online ? '<span class="text-[11px] riff-muted">Linked</span>' : '<span class="text-[11px] riff-pink">Offline</span>'}
+                    </div>
+                    <div class="text-xs riff-muted truncate">
+                      ${!online ? 'Open Riff on Desk PC to link' : pcActive ? 'Midnight City · Controlling PC' : phoneActive ? 'Tap to continue on Desk PC' : 'Ready on same Wi-Fi'}
+                    </div>
+                  </div>
+                  ${pcActive ? '<span class="riff-mint text-sm font-bold">✓</span>' : online ? '<span class="text-xs text-white font-semibold">Move →</span>' : ''}
+                </button>
+
+                ${online ? `
+                  <div class="flex items-center gap-2 pl-12">
+                    <button onclick="state.lyricsProjected=!state.lyricsProjected;showToast(state.lyricsProjected?'Projecting lyrics on Desk PC':'Stopped lyrics projection');render()" class="px-3 py-1 rounded-full text-xs font-semibold transition ${state.lyricsProjected ? 'bg-[#52e0a8]/20 border border-[#52e0a8]/50 riff-mint' : 'riff-pill-glass'}">
+                      ${state.lyricsProjected ? '✓ Lyrics on PC' : 'Project lyrics'}
+                    </button>
+                    <button onclick="showToast('Opened Desk PC queue remote')" class="px-3 py-1 rounded-full riff-pill-glass text-xs font-semibold">Queue remote</button>
+                  </div>
+                ` : ''}
+              </div>
+            ` : `
+              <div class="p-3 rounded-2xl bg-white/5 border border-dashed border-white/15 text-xs riff-muted flex items-center justify-between">
+                <span>Pair a PC in Wi-Fi sync for 1-tap handoff</span>
+                <button onclick="setTab('sync')" class="riff-sky font-semibold shrink-0 ml-2">Pair</button>
+              </div>
+            `}
+
+            <!-- Divider + Cast / System -->
+            <div class="pt-1 border-t border-white/10 space-y-1.5">
+              <div class="text-[11px] font-semibold uppercase tracking-wider riff-muted px-1">Speakers & Bluetooth</div>
+              <button onclick="showToast('Opened Android system output switcher')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/8 flex items-center justify-between text-xs text-white">
+                <span>Bluetooth & wired devices</span>
+                <span class="riff-muted">›</span>
+              </button>
+              <button onclick="showToast('Casting to Living Room Speaker')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-white/8 flex items-center justify-between text-xs text-white">
+                <span>Living Room Speaker</span>
+                <span class="riff-muted">Cast</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Bottom Player Output Pill Anchor -->
+          <div class="flex items-center justify-around pt-1 pb-1 text-xs riff-muted">
+            <span>Lyrics</span>
+            <span class="px-3 py-1 rounded-full bg-white/15 text-white font-semibold">${pcActive ? '🖥️ Desk PC' : '📱 This phone'}</span>
+            <span>Queue</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSheet() {
+      const backdrop = document.getElementById('phone-sheet-backdrop');
+      const sheet = document.getElementById('phone-sheet');
+      if (!state.activeSheet) {
+        backdrop.classList.add('hidden');
+        return;
+      }
+      backdrop.classList.remove('hidden');
+
+      if (state.activeSheet === 'manage') {
+        sheet.innerHTML = `
+          <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-2"></div>
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-sm font-bold text-white">Manage Desk PC</div>
+              <div class="text-xs riff-muted">192.168.1.24 · synced ${state.syncedAgo}</div>
+            </div>
+            <button onclick="state.activeSheet=null;render()" class="text-xs riff-muted px-2 py-1">Done</button>
+          </div>
+          <div class="space-y-1.5 pt-1">
+            <button onclick="state.activeSheet='copy';render()" class="w-full text-left p-3 rounded-2xl bg-white/6 hover:bg-white/10 flex items-center justify-between text-xs">
+              <div><div class="font-semibold text-white">Copy settings</div><div class="riff-muted">Phone ↔ PC one-time copy</div></div>
+              <span class="riff-muted">›</span>
+            </button>
+            <button onclick="state.activeSheet=null;runHealthCheck()" class="w-full text-left p-3 rounded-2xl bg-white/6 hover:bg-white/10 flex items-center justify-between text-xs">
+              <div><div class="font-semibold text-white">Run connection check</div><div class="riff-muted">mDNS, ping & paired key test</div></div>
+              <span class="riff-muted">›</span>
+            </button>
+            <button onclick="showToast('Opened full Wi-Fi Sync Diagnostics')" class="w-full text-left p-3 rounded-2xl bg-white/6 hover:bg-white/10 flex items-center justify-between text-xs">
+              <div><div class="font-semibold text-white">Diagnostics</div><div class="riff-muted">Protocol version & sync cursors</div></div>
+              <span class="riff-muted">›</span>
+            </button>
+            <button onclick="state.activeSheet='forget';render()" class="w-full text-left p-3 rounded-2xl riff-pill-danger flex items-center justify-between text-xs font-semibold">
+              <span>Forget Desk PC</span>
+              <span>×</span>
+            </button>
+          </div>
+        `;
+      } else if (state.activeSheet === 'copy') {
+        const opts = [
+          ['background', 'Background'],
+          ['equalizer', 'Equalizer'],
+          ['crossfade', 'Crossfade'],
+          ['automix', 'Automix'],
+        ];
+        const anySelected = Object.values(state.copyItems).some(Boolean);
+        sheet.innerHTML = `
+          <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-2"></div>
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-bold text-white">Copy settings</div>
+            <button onclick="state.activeSheet=null;render()" class="text-xs riff-muted">Close</button>
+          </div>
+          <!-- Bidirectional Direction Selector -->
+          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-white/8 text-xs font-semibold">
+            <button onclick="state.copyDir='toPc';render()" class="py-1.5 rounded-full transition ${state.copyDir === 'toPc' ? 'riff-pill-white' : 'text-white/75'}">Phone → Desk PC</button>
+            <button onclick="state.copyDir='toPhone';render()" class="py-1.5 rounded-full transition ${state.copyDir === 'toPhone' ? 'riff-pill-white' : 'text-white/75'}">Desk PC → Phone</button>
+          </div>
+          <div class="text-xs riff-muted">One-time copy. Settings stay independent afterward.</div>
+          <div class="space-y-1.5">
+            ${opts.map(([k, label]) => `
+              <button onclick="state.copyItems['${k}']=!state.copyItems['${k}'];render()" class="w-full px-3 py-2.5 rounded-2xl bg-white/6 flex items-center justify-between text-xs text-white">
+                <span class="font-medium">${label}</span>
+                <span class="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold ${state.copyItems[k] ? 'bg-[#52e0a8] text-black' : 'border border-white/25 text-transparent'}">✓</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button ${!anySelected ? 'disabled' : ''} onclick="state.activeSheet=null;showToast(state.copyDir==='toPc'?'Copied settings to Desk PC':'Matched Desk PC look & audio');render()" class="flex-1 h-10 rounded-full riff-pill-white text-xs font-bold ${!anySelected ? 'opacity-40' : ''}">
+              ${state.copyDir === 'toPc' ? 'Copy to Desk PC' : 'Match Desk PC'}
+            </button>
+          </div>
+        `;
+      } else if (state.activeSheet === 'pair') {
+        sheet.innerHTML = `
+          <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-2"></div>
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-bold text-white">Pair a PC</div>
+            <button onclick="state.activeSheet=null;render()" class="text-xs riff-muted">Close</button>
+          </div>
+          <div class="grid grid-cols-3 gap-1 p-1 rounded-full bg-white/8 text-xs font-semibold">
+            <button onclick="state.pairMode='discover';render()" class="py-1.5 rounded-full ${state.pairMode === 'discover' ? 'riff-pill-white' : 'text-white/75'}">Nearby</button>
+            <button onclick="state.pairMode='qr';render()" class="py-1.5 rounded-full ${state.pairMode === 'qr' ? 'riff-pill-white' : 'text-white/75'}">Scan QR</button>
+            <button onclick="state.pairMode='code';render()" class="py-1.5 rounded-full ${state.pairMode === 'code' ? 'riff-pill-white' : 'text-white/75'}">Address</button>
+          </div>
+          ${state.pairMode === 'discover' ? `
+            <div class="space-y-2 pt-1">
+              <div class="text-xs riff-muted">Riff PCs on your Wi-Fi appear automatically:</div>
+              <button onclick="state.link='online';state.activeSheet=null;showToast('Paired with Studio Laptop (match 4821)');render()" class="w-full p-3 rounded-2xl bg-white/8 hover:bg-white/12 flex items-center justify-between text-xs text-white">
+                <div class="text-left"><div class="font-semibold">Studio Laptop</div><div class="riff-muted">192.168.1.42 · Tap for 1-tap Allow</div></div>
+                <span class="riff-mint font-bold">Pair →</span>
+              </button>
+            </div>
+          ` : state.pairMode === 'qr' ? `
+            <div class="p-6 rounded-2xl bg-black/50 border border-[#52e0a8]/40 text-center space-y-2">
+              <div class="w-24 h-24 mx-auto rounded-2xl border-2 border-dashed border-[#52e0a8] flex items-center justify-center text-xs riff-mint">Camera View</div>
+              <div class="text-xs riff-muted">Point at the QR in Riff PC → Settings → Devices</div>
+              <button onclick="state.link='online';state.activeSheet=null;showToast('QR scanned · Paired with Desk PC');render()" class="px-3.5 py-1.5 rounded-full riff-pill-white text-xs font-bold">Simulate QR scan</button>
+            </div>
+          ` : `
+            <div class="space-y-2.5 pt-1">
+              <input type="text" value="192.168.1.24" class="w-full px-3 py-2.5 rounded-xl bg-white/8 border border-white/15 text-xs text-white outline-none" />
+              <button onclick="state.link='online';state.activeSheet=null;showToast('Connected to 192.168.1.24 · Click Allow on PC');render()" class="w-full h-10 rounded-full riff-pill-white text-xs font-bold">Connect</button>
+            </div>
+          `}
+        `;
+      } else if (state.activeSheet === 'forget') {
+        sheet.innerHTML = `
+          <div class="w-10 h-1 rounded-full bg-white/25 mx-auto mb-2"></div>
+          <div class="text-sm font-bold text-white">Forget Desk PC?</div>
+          <p class="text-xs riff-muted">Your library stays on both devices. To reconnect later, pair again.</p>
+          <div class="flex gap-2 pt-1">
+            <button onclick="state.activeSheet='manage';render()" class="flex-1 h-10 rounded-full riff-pill-glass text-xs font-semibold">Cancel</button>
+            <button onclick="state.link='unpaired';state.activeSheet=null;showToast('Forgot Desk PC');render()" class="flex-1 h-10 rounded-full riff-pill-danger text-xs font-bold">Confirm forget</button>
+          </div>
+        `;
+      }
+    }
+
+    function updateTelemetry() {
+      const badge = document.getElementById('control-count-badge');
+      const note = document.getElementById('scenario-note');
+      if (state.tab === 'output') {
+        badge.textContent = '1-tap handoff active';
+        note.textContent = 'In the Player Output Picker, the segmented tab and drag-to-move bar are replaced by direct device rows. Tap "Desk PC" or "This phone" once to transfer playback immediately.';
+      } else if (state.link === 'unpaired') {
+        badge.textContent = '2 controls shown';
+        note.textContent = 'No PC is paired yet, so the hero card focuses cleanly on one "Pair a PC" action without showing disabled Sync, Copy, Test, or Forget buttons.';
+      } else if (state.link === 'offline') {
+        badge.textContent = 'Offline-aware controls';
+        note.textContent = 'Because Desk PC is offline, live-only actions stay tucked away and the primary pill becomes "Retry connection". Tapping the link badge runs the inline 3-step check.';
+      } else if (state.pcs === 2) {
+        badge.textContent = 'Multi-PC mode (2 PCs)';
+        note.textContent = 'With 2 PCs paired, per-PC sync switches appear automatically so you can pause one computer without turning off Wi-Fi sync globally.';
+      } else {
+        badge.textContent = '3 controls (down from 11)';
+        note.textContent = 'With 1 online PC, the redundant per-PC switch is hidden, Pairing is collapsed to a single footer pill, and the primary pill adapts automatically to "' + (state.play === 'phone' ? 'Continue on Desk PC' : state.play === 'pc' ? 'Open remote' : 'Sync now') + '".';
+      }
+    }
+
+    function render() {
+      // Tab button styling
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === state.tab;
+        btn.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap ' +
+          (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+      });
+
+      // Simulator toggle styling
+      document.querySelectorAll('.sim-link').forEach(btn => {
+        const active = btn.dataset.link === state.link;
+        btn.className = 'sim-link px-2.5 py-1 font-medium transition ' +
+          (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+      });
+      document.querySelectorAll('.sim-play').forEach(btn => {
+        const active = btn.dataset.play === state.play;
+        btn.className = 'sim-play px-2.5 py-1 font-medium transition ' +
+          (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+      });
+      document.querySelectorAll('.sim-pcs').forEach(btn => {
+        const active = Number(btn.dataset.pcs) === state.pcs;
+        btn.className = 'sim-pcs px-2.5 py-1 font-medium transition ' +
+          (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+      });
+
+      const nearbyBtn = document.getElementById('toggle-nearby');
+      nearbyBtn.textContent = state.nearbyFound ? 'On (Banner shown)' : 'Off';
+      nearbyBtn.className = 'px-2.5 py-1 rounded-lg border border-[var(--border)] font-medium transition ' +
+        (state.nearbyFound ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]');
+
+      // Show/hide tabs
+      const interactive = document.getElementById('workspace-interactive');
+      const compare = document.getElementById('workspace-compare');
+      const simBar = document.getElementById('scenario-bar');
+      if (state.tab === 'compare') {
+        interactive.classList.add('hidden');
+        simBar.classList.add('hidden');
+        compare.classList.remove('hidden');
+      } else {
+        interactive.classList.remove('hidden');
+        simBar.classList.remove('hidden');
+        compare.classList.add('hidden');
+        document.getElementById('phone-viewport').innerHTML =
+          state.tab === 'output' ? renderOutputPicker() : renderSyncPage();
+        renderSheet();
+        updateTelemetry();
+      }
+    }
+
+    // Bind controls
+    document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+    document.querySelectorAll('.sim-link').forEach(b => b.addEventListener('click', () => { state.link = b.dataset.link; state.activeSheet = null; render(); }));
+    document.querySelectorAll('.sim-play').forEach(b => b.addEventListener('click', () => { state.play = b.dataset.play; render(); }));
+    document.querySelectorAll('.sim-pcs').forEach(b => b.addEventListener('click', () => { state.pcs = Number(b.dataset.pcs); render(); }));
+    document.getElementById('toggle-nearby').addEventListener('click', () => { state.nearbyFound = !state.nearbyFound; render(); });
+    document.getElementById('phone-sheet-backdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'phone-sheet-backdrop') { state.activeSheet = null; render(); }
+    });
+
+    render();
+  </script>
+</body>
+</html>
