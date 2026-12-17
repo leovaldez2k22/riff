@@ -2,8 +2,8 @@
 
 Riff is licensed under GNU GPL version 3. See [LICENSE](LICENSE).
 
-The app depends on [InnerTubeX 0.11.2](https://github.com/MetrolistGroup/innertubex) and on
-[QuackJS 0.1.2](https://github.com/MetrolistGroup/quackjs), which InnerTubeX uses to run YouTube's
+The app depends on [InnerTubeX 0.13.2](https://github.com/MetrolistGroup/innertubex) and on
+[QuackJS 0.1.4](https://github.com/MetrolistGroup/quackjs), which InnerTubeX uses to run YouTube's
 challenges, each copyright its contributors and licensed under GNU GPL version 3. Both are fetched
 from JitPack at build time. Riff's Android stream attestation adapter and JavaScript runtime
 (`AndroidStreamTokenProvider.kt`, `AndroidTokenRuntime.kt`) are adapted from its GPL-3.0 harness

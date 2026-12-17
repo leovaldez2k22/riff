@@ -63,7 +63,7 @@ own extractor behind the `MediaExtractor` API. It needs nothing beyond `media3-e
 | Component | Version | License / source |
 |---|---|---|
 | Riff (this repository) | 0.10.0-rc1 | GNU GPL-3.0; root `LICENSE` |
-| InnerTubeX, QuackJS | 0.11.2, 0.1.2 (JitPack) | GNU GPL-3.0; [InnerTubeX](https://github.com/MetrolistGroup/innertubex), [QuackJS](https://github.com/MetrolistGroup/quackjs) |
+| InnerTubeX, QuackJS | 0.13.2, 0.1.4 (JitPack) | GNU GPL-3.0; [InnerTubeX](https://github.com/MetrolistGroup/innertubex), [QuackJS](https://github.com/MetrolistGroup/quackjs) |
 | AndroidX: Compose BOM, Activity, Media3 (with Cast), MediaRouter, Profile installer | 2026.09.00 (Kyant branch, 13 Nov; 2026.06.01 in 0.30.0), 1.13.0, 1.11.1, 1.8.1, 1.4.1 | Apache-2.0; [AndroidX](https://github.com/androidx/androidx) |
 | Google Play services Cast framework (through `media3-cast`) | 22.3.1 | Android Software Development Kit License; closed source |
 | Kotlin, kotlinx coroutines and serialization | 2.4.10, 1.11.0, 1.11.0 | Apache-2.0; [Kotlin](https://github.com/JetBrains/kotlin) |
@@ -130,6 +130,22 @@ sources for a release, as the GPL-3.0 corresponding-source duty may need, is sti
 Read from that InnerTubeX source: `validatedSourceUrlOrNull` still accepts only `MetrolistGroup/faraday`, so Riff's
 ZemerTeam address is still refused, and `configuredUrl()` then returns nothing. Riff therefore asks for no remote player
 config. The library's own addresses in its source are YouTube's, plus Faraday's on GitHub used only when configured.
+
+### InnerTubeX 0.13.2 and QuackJS 0.1.4 (17 December 2026)
+
+The same JitPack terms and GPL-3.0 duties apply to the 0.50.1 upgrade: builds fixed by hash in
+`gradle/verification-metadata.xml`, with no rebuild from source. Riff now uses the library's accepted
+`MetrolistGroup/faraday` player-config registry (`registry/player_configs.json`) in place of the refused ZemerTeam
+address. The 0.13.2 source has not been read or kept in this repository; keeping it for a release remains to do.
+
+| Artifact | SHA-256 |
+|---|---|
+| innertubex-android-0.13.2.aar | `c214cea680d26b285f15d1d136a7e4f94ebf6c8aebc41f5df132cbeea9241028` |
+| innertubex-android-0.13.2.module | `99288927ccbd6bab2003d402f6324191c8d5367ace979893afdc024022932845` |
+| innertubex-0.13.2.module | `ba20e62c60c446b08a9a48d606acd6bbc27adb96097ab36fad26675b12da6eed` |
+| quackjs-android-0.1.4.aar | `844bcc72f11c7e2b16af827561f35622231bbca06b5f7101fbcb900eb6dab836` |
+| quackjs-android-0.1.4.module | `e3eee881abe353131a992e868c3bccbdd254bd0ac7f56e9f9649b1c93bf192c8` |
+| quackjs-0.1.4.module | `a8826478610990e67d6b9f626838b24b353ae4db57e8d00a83296147600f0396` |
 
 ## Assets in the APK
 
