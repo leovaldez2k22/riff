@@ -50,11 +50,17 @@ class PlayerConfigBoundaryTest {
         Thread.sleep(200)
     }
 
-    @Test fun riffsConfiguredAddressIsRefusedByThePinnedLibrarySoNothingIsFetched() = runBlocking {
-        val session = signedInClient { error("no request expected: ${it.host}${it.endpoint}") }
-        val store = RemotePlayerConfigStore(session.http, AppPlayerConfigRepository(context, "player_config_boundary_test"))
-        assertNull(store.getSignatureTimestamp(player))
-        assertEquals(emptyList<ProviderWorld.Call>(), world!!.calls)
+    @Test fun riffsConfiguredAddressIsAcceptedAndLoadedByThePinnedLibrary() = runBlocking {
+        context.getSharedPreferences("player_config_boundary_test", Context.MODE_PRIVATE).edit().clear().commit()
+        val session = signedInClient { ProviderWorld.Reply(table) }
+        val repository = AppPlayerConfigRepository(context, "player_config_boundary_test")
+        assertEquals("https://raw.githubusercontent.com/MetrolistGroup/faraday/master/registry/player_configs.json", repository.sourceUrl)
+        assertEquals(20123, RemotePlayerConfigStore(session.http, repository).getSignatureTimestamp(player))
+        val call = world!!.calls.single()
+        assertEquals("raw.githubusercontent.com", call.host)
+        assertEquals("/MetrolistGroup/faraday/master/registry/player_configs.json", call.endpoint)
+        assertEquals(table, repository.cachedJson)
+        assertEquals(repository.sourceUrl, repository.cachedSourceUrl)
     }
 
     @Test fun aConfigRequestCarriesNoCookieAuthorisationVisitorOrAccount() = runBlocking {

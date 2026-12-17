@@ -1,6 +1,11 @@
 package com.musicglass.personal
 
 import com.metrolist.innertubex.extraction.AudioQuality
+import com.metrolist.innertubex.extraction.ContentHints
+import com.metrolist.innertubex.extraction.strategy.ClientSelectionRequest
+import com.metrolist.innertubex.extraction.strategy.ContentAwareFallbackStrategy
+import com.metrolist.innertubex.extraction.strategy.PlaybackTransportPreference
+import com.metrolist.innertubex.extraction.strategy.PoTokenProviderKind
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -34,6 +39,51 @@ class StreamQualityTest {
             signedOutSongExclusions(signedOut = true, video = true, live = false, download = false) +
                 signedOutSongExclusions(signedOut = true, video = false, live = true, download = false) +
                 signedOutSongExclusions(signedOut = true, video = false, live = false, download = true))
+    }
+
+    private fun selectedNames(hints: ContentHints, exclusions: Set<String>): Set<String> =
+        ContentAwareFallbackStrategy().selectClients(ClientSelectionRequest(
+            hints = hints,
+            authenticated = true,
+            premium = hints.premium,
+            availablePoTokenProviders = setOf(PoTokenProviderKind.WEBPAGE_ATTESTATION),
+            javaScriptRuntimeAvailable = true,
+            webViewAvailable = true,
+            fastPathOnly = false,
+            transportPreference = if (hints.isLive == true) PlaybackTransportPreference.HLS else PlaybackTransportPreference.SABR,
+            excludedClients = exclusions,
+        )).candidates.mapNotNullTo(mutableSetOf()) { it.manifest?.id }
+
+    @Test fun videoExcludesTokenlessVisionOsAndKeepsTokenizedSabrFallbacks() {
+        val hints = streamHints(video = true, live = false, download = false, quality = AudioQuality.HIGH, premium = false)
+        val exclusions = picturedExclusions(video = true, live = false, soundOfLive = false)
+        assertEquals(setOf("VISIONOS_SABR", "WEB_REMIX__nopo", "WEB_REMIX__po", "WEB_REMIX_SABR__nopo", "ANDROID_MUSIC", "IOS_MUSIC"), exclusions)
+        val selected = selectedNames(hints, exclusions)
+        assertTrue(selected.isNotEmpty())
+        assertFalse("VISIONOS_SABR is tokenless and stops at about 0:59", "VISIONOS_SABR" in selected)
+        assertFalse("the non-SABR WEB_REMIX profile stays excluded for video", "WEB_REMIX" in selected)
+        assertFalse("MWEB_SABR is not selected", "MWEB_SABR" in selected)
+        assertFalse("WEB_SAFARI_SABR is not selected", "WEB_SAFARI_SABR" in selected)
+        assertTrue(selected.toString(), "TVHTML5_SIMPLY_SABR" in selected)
+        assertTrue(selected.toString(), "WEB_SABR" in selected)
+        assertTrue("WEB_REMIX_SABR stays as a tokenized fallback: $selected", "WEB_REMIX_SABR" in selected)
+    }
+
+    @Test fun aStationWithAPictureStillExcludesEveryMusicClient() {
+        assertEquals(setOf("WEB_REMIX", "WEB_REMIX_SABR", "ANDROID_MUSIC", "IOS_MUSIC"),
+            picturedExclusions(video = false, live = true, soundOfLive = false))
+        assertEquals(setOf("WEB_REMIX", "WEB_REMIX_SABR", "ANDROID_MUSIC", "IOS_MUSIC"),
+            picturedExclusions(video = true, live = true, soundOfLive = false))
+        assertEquals("a station's sound alone keeps its clients", emptySet<String>(),
+            picturedExclusions(video = false, live = true, soundOfLive = true))
+        assertEquals(emptySet<String>(), picturedExclusions(video = false, live = false, soundOfLive = false))
+        val exclusions = picturedExclusions(video = true, live = true, soundOfLive = false)
+        val selected = selectedNames(
+            streamHints(video = true, live = true, download = false, quality = AudioQuality.HIGH, premium = false),
+            exclusions,
+        )
+        assertTrue(selected.isNotEmpty())
+        assertTrue(selected.toString(), listOf("WEB_REMIX", "WEB_REMIX_SABR", "ANDROID_MUSIC", "IOS_MUSIC").none { it in selected })
     }
 
     /** Stands for an exception R8 renamed in a release build. */

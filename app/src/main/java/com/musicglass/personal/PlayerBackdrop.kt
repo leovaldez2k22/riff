@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -57,8 +56,10 @@ private const val BACKDROP_BLUR_FADE = .35f
 internal const val BACKDROP_SCRIM_FROM = .35f
 internal const val BACKDROP_SCRIM_FULL = .6f
 internal const val BACKDROP_INK_LIGHT = .10f
-/** The player's own darkening on a white cover is this share of what the queue's needs: the owner found it a little too dark (6 Nov). */
-internal const val BACKDROP_DECK_SCRIM_SHARE = .75f
+/** The player's own darkening on a white cover is this share of what the queue's needs (lightened 16 Dec: the seam scrim no longer stacks on it). */
+internal const val BACKDROP_DECK_SCRIM_SHARE = .68f
+/** The fixed seam gradient's full strength below the cover; suppressed under a white cover's deck scrim so it is not darkened twice. */
+private const val BACKDROP_SEAM_SCRIM_ALPHA = .36f
 internal const val BACKDROP_WHITE_LIGHT = .70f
 internal const val BACKDROP_WHITE_COLOUR = .16f
 /** Where the player's scrim starts and where it is whole, as shares of the panel: a long, soft way down to the title. */
@@ -361,35 +362,42 @@ private fun DrawScope.drawBackdropCover(images: PlayerBackdropImages, alpha: Flo
 
 // Fixed brushes: their alpha is applied once per frame, so drawing the panel no longer builds two gradient shaders
 // (and their colours) on every frame of the living backdrop.
+// Compose sizes a ShaderBrush to DrawScope.size (the whole panel), not to the sub-rect passed to drawRect, so every
+// stop below is expressed in full-panel coordinates with explicit 0f/1f endpoints. The rects themselves only clip the
+// visible part of each gradient.
 private val SeamScrimBrush = Brush.verticalGradient(
     0f to Color.Transparent,
-    .28f to Color.Black.copy(alpha = .36f),
-    1f to Color.Black.copy(alpha = .36f),
+    BACKDROP_SEAM to Color.Transparent,
+    (BACKDROP_SEAM + .28f * (1f - BACKDROP_SEAM)) to Color.Black.copy(alpha = BACKDROP_SEAM_SCRIM_ALPHA),
+    1f to Color.Black.copy(alpha = BACKDROP_SEAM_SCRIM_ALPHA),
 )
+private fun deckScrimStop(fraction: Float) = BACKDROP_SCRIM_TOP + fraction * (BACKDROP_SCRIM_BOTTOM - BACKDROP_SCRIM_TOP)
 private val DeckScrimBrush = Brush.verticalGradient(
     0f to Color.Transparent,
-    .2f to Color.Black.copy(alpha = .07f),
-    .4f to Color.Black.copy(alpha = .28f),
-    .6f to Color.Black.copy(alpha = .58f),
-    .8f to Color.Black.copy(alpha = .86f),
+    deckScrimStop(0f) to Color.Transparent,
+    deckScrimStop(.2f) to Color.Black.copy(alpha = .07f),
+    deckScrimStop(.4f) to Color.Black.copy(alpha = .28f),
+    deckScrimStop(.6f) to Color.Black.copy(alpha = .58f),
+    deckScrimStop(.8f) to Color.Black.copy(alpha = .86f),
+    deckScrimStop(1f) to Color.Black,
     1f to Color.Black,
 )
 
 /** The legibility scrims over both covers, darkened by the deck [queue] share and faded by [alpha]. */
-private fun DrawScope.drawBackdropScrims(outgoing: PlayerBackdropImages?, incoming: PlayerBackdropImages?,
+internal fun DrawScope.drawBackdropScrims(outgoing: PlayerBackdropImages?, incoming: PlayerBackdropImages?,
     progress: Float, queue: Float, alpha: Float) {
     val seam = size.height * BACKDROP_SEAM
-    // A shared brush is sized to the rect but drawn in panel coordinates, so move the origin to the rect's top first.
-    translate(top = seam) { drawRect(SeamScrimBrush, size = Size(size.width, size.height - seam), alpha = alpha) }
+    // Scale the seam scrim down as the white cover's deck scrim takes over, so the lower deck is not darkened twice.
+    val deckShare = mixScrim(outgoing, incoming, progress) { it.deckScrim } * (1f - queue)
+    val seamAlpha = (1f - (deckShare / BACKDROP_SEAM_SCRIM_ALPHA).coerceIn(0f, 1f)) * alpha
+    if (seamAlpha > 0f) {
+        drawRect(SeamScrimBrush, topLeft = Offset(0f, seam), size = Size(size.width, size.height - seam), alpha = seamAlpha)
+    }
     // Under the art, which stays as it is: only what it fades into gets darker.
-    val deckScrim = mixScrim(outgoing, incoming, progress) { it.deckScrim } * (1f - queue) * alpha
+    val deckScrim = deckShare * alpha
     if (deckScrim > 0f) {
         val top = size.height * BACKDROP_SCRIM_TOP
-        val bottom = size.height * BACKDROP_SCRIM_BOTTOM
-        translate(top = top) { drawRect(DeckScrimBrush, size = Size(size.width, (bottom - top).coerceAtLeast(1f)), alpha = deckScrim) }
-        // The gradient's last stop is black; it clamps over the rest of the deck as it always has.
-        if (bottom < size.height) drawRect(Color.Black, topLeft = Offset(0f, bottom),
-            size = Size(size.width, size.height - bottom), alpha = deckScrim)
+        drawRect(DeckScrimBrush, topLeft = Offset(0f, top), size = Size(size.width, size.height - top), alpha = deckScrim)
     }
     val panelScrim = mixScrim(outgoing, incoming, progress) { it.panelScrim } * queue * alpha
     if (panelScrim > 0f) drawRect(Color.Black.copy(alpha = panelScrim))

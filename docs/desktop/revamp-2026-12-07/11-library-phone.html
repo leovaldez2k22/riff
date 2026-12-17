@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Riff for Windows revamp: Library like the phone</title>
+<style>
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_regular.otf");font-weight:400}
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_medium.otf");font-weight:500}
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_bold.otf");font-weight:700}
+:root{--white:#F9F8FC;--muted:#ADB0BF;--pink:#FF5EAC}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#07080d;font-family:SFD,"Segoe UI",sans-serif;color:var(--white);-webkit-font-smoothing:antialiased}
+svg{display:block}
+.abs{position:absolute}
+.win{position:absolute;inset:0;overflow:hidden}
+.winbtns{position:absolute;right:0;top:0;display:flex;z-index:30}
+.winbtns div{width:46px;height:36px;display:grid;place-items:center}
+.muted{color:var(--muted)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)),rgba(12,10,20,.45);backdrop-filter:blur(30px) saturate(1.6);
+  border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 20px 60px rgba(0,0,0,.45)}
+.cov{position:absolute;border-radius:10px;overflow:hidden}
+.ib{display:grid;place-items:center}
+.lbl{font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:500}
+.concept{position:absolute;left:24px;bottom:22px;z-index:40;font-size:13px;color:rgba(249,248,252,.55);letter-spacing:1px}
+</style>
+</head>
+<body>
+<div class="win" id="win"></div>
+<script>
+const P=[["#7A3B55","#FF8FB8"],["#33597A","#8FD3FF"],["#2F6658","#A6F0C9"],["#7A4A33","#FFC48A"],["#5B4A7A","#C9A8FF"],["#3D4C86","#9FB2FF"],["#6A3F3F","#FF9C8A"],["#5F5B2E","#F2E58A"],["#174B57","#7FE3E0"],["#552B48","#FF9FDC"]];
+function cv(i){const [a,b]=P[((i%P.length)+P.length)%P.length];const k=((i%4)+4)%4;
+  const d=k==0?`radial-gradient(circle at 70% 30%,${b} 0 18%,transparent 19%)`:k==1?`linear-gradient(135deg,transparent 45%,${b}aa 46% 54%,transparent 55%)`:
+   k==2?`radial-gradient(circle at 30% 75%,${b}cc 0 30%,transparent 31%)`:`repeating-linear-gradient(0deg,${b}33 0 6px,transparent 6px 14px)`;
+  return `background:${d},linear-gradient(160deg,${b}55,transparent 60%),linear-gradient(200deg,${a},#120e1c);`}
+const S=(p,w=22,c='#fff',sw=1.9)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I={
+ min:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 6h10" stroke="#ddd"/></svg>',
+ max:'<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="none" stroke="#ddd"/></svg>',
+ close:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="#ddd"/></svg>',
+ search:(c='#fff',w=20)=>S('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',w,c,2),
+ play:(w=30,c='#111')=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="${c}"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>`,
+ pause:(w=30,c='#111')=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="${c}"><rect x="6" y="4.5" width="4" height="15" rx="1.6"/><rect x="14" y="4.5" width="4" height="15" rx="1.6"/></svg>`,
+ prev:(w=28)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="#fff"><rect x="5" y="5.5" width="2.2" height="13" rx="1.1"/><path d="M19 6.6v10.8a1 1 0 0 1-1.5.86L9.3 13a1.15 1.15 0 0 1 0-2l8.2-5.26A1 1 0 0 1 19 6.6z"/></svg>`,
+ next:(w=28)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="#fff"><rect x="16.8" y="5.5" width="2.2" height="13" rx="1.1"/><path d="M5 6.6v10.8a1 1 0 0 0 1.5.86L14.7 13a1.15 1.15 0 0 0 0-2L6.5 5.74A1 1 0 0 0 5 6.6z"/></svg>`,
+ shuf:(c='#fff')=>S('<path d="M4 7h3.5c4.5 0 4.5 10 9 10H20M17 14l3 3-3 3M4 17h3.5c1.6 0 2.6-1.3 3.4-3M13.6 10c.8-1.7 1.8-3 3.4-3H20M17 4l3 3-3 3"/>',22,c),
+ rep:(c='#fff')=>S('<path d="M5 11V9.5A2.5 2.5 0 0 1 7.5 7H19l-3-3M19 13v1.5a2.5 2.5 0 0 1-2.5 2.5H5l3 3"/>',22,c),
+ heart:(c='#FF5EAC',w=22)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.1A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.5 2.3C19.5 15.4 12 20 12 20z" fill="${c}"/></svg>`,
+ home:(c='#fff')=>S('<path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5v-5.5h5v5.5"/>',22,c),
+ pod:(c='#fff')=>S('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',22,c),
+ radio:(c='#fff')=>S('<rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8l9-4"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h4M6.5 15.5h4"/>',22,c),
+ lib:(c='#fff')=>S('<rect x="4" y="4" width="4" height="16" rx="1.5"/><rect x="10" y="4" width="4" height="16" rx="1.5"/><path d="M16.5 5.2l3.6 14.4"/>',22,c),
+ lyrics:(c='#fff')=>S('<path d="M4 5.5h16v10a1.5 1.5 0 0 1-1.5 1.5H10l-4 3.5V17H5.5A1.5 1.5 0 0 1 4 15.5z"/><path d="M8 9.5h8M8 12.8h5"/>',22,c),
+ queue:(c='#fff')=>S('<path d="M4 6h12M4 11h12M4 16h7"/><path d="M15 15.5l5 3-5 3z" fill="#fff"/>',22,c),
+ phones:(c='#fff')=>S('<path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="1.8"/><rect x="16" y="14" width="4.5" height="6.5" rx="1.8"/>',22,c),
+ expand:(c='#fff')=>S('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',20,c),
+ gear:(c='#ADB0BF')=>S('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',20,c,1.8),
+ spark:(c='#fff')=>S('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',20,c),
+ riff:(w=30)=>`<svg width="${w}" height="${w}" viewBox="0 0 34 34"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8FC4"/><stop offset="1" stop-color="#C2306F"/></linearGradient></defs><rect width="34" height="34" rx="10" fill="url(#rg)"/><path d="M8 20c2.5 0 2.5-6 5-6s2.5 8 5 8 2.5-12 5-12 1.5 6 3 6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+};
+const winbtns=`<div class="winbtns"><div>${I.min}</div><div>${I.max}</div><div>${I.close}</div></div>`;
+const c=new URLSearchParams(location.search).get('c')||'1';
+
+
+const rnd=(n)=>{let x=Math.sin(n*12.9898+4.1)*43758.5453;return Math.floor((x-Math.floor(x))*1000)};
+const rim=(a=.5)=>`border:1px solid transparent;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)) padding-box,linear-gradient(rgba(18,11,30,.78),rgba(18,11,30,.78)) padding-box,linear-gradient(135deg,rgba(255,255,255,${a}),rgba(255,94,172,.35) 35%,rgba(120,170,255,.30) 70%,rgba(255,255,255,.08)) border-box;`;
+const glassBlur='backdrop-filter:blur(30px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 20px 50px rgba(0,0,0,.4);';
+const H=(x,y,t,size=28)=>`<div class="abs" style="left:${x}px;top:${y}px;font-size:${size}px;font-weight:700;letter-spacing:-.4px">${t}</div>`;
+function rail(){
+ const x=12,y=48,w=72;let h='';let cy=y+8;
+ h+=`<div class="abs" style="left:${x+w/2-18}px;top:${cy}px;width:36px;height:36px" class="ib"><div class="ib" style="width:36px;height:36px">${S('<path d="M9 5l7 7-7 7"/>',18,'#ADB0BF',2)}</div></div>`;cy+=44;
+ [[I.home('#fff')],[I.pod()],[I.radio()],[I.lib('#FF5EAC'),1]].forEach(([ic,sel])=>{
+   h+=`<div class="abs ib" style="left:${x+10}px;top:${cy}px;width:52px;height:48px;border-radius:24px;${sel?rim(.7)+'box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 6px 18px rgba(0,0,0,.3);background-color:rgba(255,255,255,.14)':''}">${ic}</div>`;cy+=52});
+ cy+=6;h+=`<div class="abs ib" style="left:${x+w/2-18}px;top:${cy}px;width:36px;height:36px">${I.more?I.more:S('<circle cx="12" cy="5.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="18.5" r="1.4"/>',20,'#fff',1.6)}</div>`;cy+=46;
+ h+=`<div class="abs ib" style="left:${x+16}px;top:${cy}px;width:40px;height:40px;border-radius:8px;background:#111">${S('<path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.3 1 2 2.6L12.5 10H19a1.6 1.6 0 0 1 1.6 1.9l-1.3 6.7A1.8 1.8 0 0 1 17.5 20H7"/>',22,'#FF5EAC',1.8)}</div>`;cy+=54;
+ for(let k=0;k<5;k++){h+=`<div class="cov" style="left:${x+16}px;top:${cy}px;width:40px;height:40px;border-radius:8px;${cv(rnd(k+900))};${k==1?'box-shadow:0 0 0 2px #FF5EAC':''}"></div>`;cy+=54}
+ h+=`<div class="abs ib" style="left:${x+16}px;top:${cy}px;width:40px;height:40px;border-radius:8px;background:rgba(255,255,255,.10);font-size:18px;font-weight:500">2</div>`;cy+=48;
+ return `<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;height:${cy-y+8}px;border-radius:22px;${rim(.45)}${glassBlur}"></div>`+h}
+
+
+/* ---------- Library 11: the phone's Library on the desktop: title + round head buttons, three shortcut buttons, chips, then the field of covers or the list ---------- */
+const v=new URLSearchParams(location.search).get('v')||'field';
+const L=124,RE=1872;
+const bg='background:radial-gradient(900px 520px at 12% 0%,rgba(110,40,140,.55),transparent 70%),radial-gradient(800px 600px at 70% 10%,rgba(60,30,120,.45),transparent 70%),radial-gradient(1000px 600px at 50% 100%,rgba(20,30,80,.5),transparent 70%),linear-gradient(180deg,#1b0f2c,#07060c 70%)';
+const pill=(t,sel,o={})=>`<div style="height:${o.h||44}px;padding:0 ${o.p||22}px;border-radius:${(o.h||44)/2}px;display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:${o.f||16}px;${sel?'background:rgba(120,70,170,.55);border:1.5px solid rgba(220,190,255,.55);box-shadow:0 0 18px rgba(160,100,255,.35)':'background:rgba(255,255,255,.04);border:1.5px solid rgba(255,255,255,.28)'}">${o.ic||''}${t}</div>`;
+const playB=(s=52,pause)=>`<div class="ib" style="width:${s}px;height:${s}px;border-radius:50%;background:#F9F8FC;box-shadow:0 8px 26px rgba(255,94,172,.35)">${pause?I.pause(s*.42,'#14101c'):I.play(s*.42,'#14101c')}</div>`;
+const LT='background:radial-gradient(circle at 68% 32%,rgba(255,214,170,.9) 0 20%,transparent 46%),linear-gradient(140deg,#ff7a59,#c2306b 52%,#3b1a5c)';
+const LIKED='background:#121016;';
+const thumb=`<svg width="26" height="26" viewBox="0 0 24 24" fill="#FF5EAC"><path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.3 1 2 2.6L12.5 10H19a1.6 1.6 0 0 1 1.6 1.9l-1.3 6.7A1.8 1.8 0 0 1 17.5 20H7z"/></svg>`;
+const hist=S('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5M12 8v4l3 2"/>',22,'#fff',2);
+const listI=S('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="#fff"/><circle cx="4.5" cy="12" r="1.2" fill="#fff"/><circle cx="4.5" cy="18" r="1.2" fill="#fff"/>',22,'#fff',2);
+const fieldI=S('<circle cx="8" cy="9" r="4"/><circle cx="16.5" cy="14.5" r="5"/><circle cx="7" cy="18" r="2"/>',22,'#fff',1.9);
+const shufI=I.shuf('#fff');
+const head=(b)=>`<div class="ib" style="width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)">${b}</div>`;
+
+function libTop(sel,buttons){
+ let h=`<div class="abs" style="left:12px;top:8px;display:flex;gap:4px">${[S('<path d="M15 5l-7 7 7 7"/>',18,'#fff',2),S('<path d="M9 5l7 7-7 7"/>',18,'rgba(255,255,255,.38)',2),S('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',16,'#fff',2)].map(i=>`<div class="ib" style="width:32px;height:30px">${i}</div>`).join('')}</div>`;
+ h+=H(L,46,'Library',60);
+ h+=`<div class="abs" style="right:584px;top:56px;display:flex;gap:12px">${buttons.map(head).join('')}</div>`;
+ h+=`<div class="abs" style="right:100px;top:58px;width:420px;height:48px;border-radius:24px;${rim(.45)}${glassBlur}display:flex;align-items:center;gap:12px;padding:0 10px 0 18px;color:rgba(249,248,252,.6);font-size:16px">${I.search('#fff',20)}Search<span style="margin-left:auto;font-size:12px;border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:3px 8px">Ctrl K</span></div>`;
+ h+=`<div class="abs" style="right:36px;top:56px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 50% 70%,#ffcf7a 0 12%,transparent 13%),linear-gradient(180deg,#3a1450,#c2306f 60%,#ff9a5c);box-shadow:0 0 0 2px rgba(255,255,255,.2),0 0 24px rgba(255,94,172,.35)"></div>`;
+ // the phone's three shortcut buttons: name and one line, equal widths
+ const SC=[['Downloads','312 songs · 1 downloading'],['On this PC','4,812 songs'],['Encore','6 h 40 min this week']];const w=(RE-L-2*16)/3;
+ SC.forEach(([t,s],k)=>{h+=`<div class="abs" style="left:${L+k*(w+16)}px;top:138px;width:${w}px;height:86px;border-radius:22px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10);display:flex;flex-direction:column;justify-content:center;padding:0 26px"><div style="font-size:21px;font-weight:600">${t}</div><div style="font-size:15px;color:#ADB0BF;margin-top:3px">${s}</div></div>`});
+ const CH=['All','Songs','Liked songs','Playlists','Albums','Artists','Podcasts'];
+ h+=`<div class="abs" style="left:${L}px;top:248px;display:flex;gap:12px">${CH.map((c,i)=>pill(c,i==sel)).join('')}</div>`;
+ return h}
+
+const ALL=[['Harbour Lights','Artist · 28.6K subscribers',cv(1),1],['Low Tide Hours','Album · Harbour Lights · 2026',LT,0],['Liked music','Playlist · Auto playlist',LIKED,0,1],['Marlow Bay','Artist · 1.18M subscribers',cv(8),1],['Kite Season','Album · Marlow Bay · 2025',cv(8),0],['Late Night Drive','Playlist · 64 songs',cv(5),0],['Velvet Hour','Single · Saint Juniper · 2025',cv(3),0],['The Night Shift','Podcast · Lumen Radio',cv(9),0],['Aurora Fields','Artist · 402K subscribers',cv(4),1],['Golden Static','Album · Lumen Park · 2024',cv(7),0],['Focus Flow','Playlist · 120 songs',cv(2),0],['Glass Coast','Album · The Glass Coast · 2023',cv(5),0],['Saint Juniper','Artist · 77K subscribers',cv(3),1],['Paper Moons','Album · Vela & Ink · 2022',cv(9),0],['Neon Rain','Playlist · YouTube Music',cv(6),0],['Driftwood','EP · Coral & Pine · 2024',cv(2),0],['Kesi Arden','Artist · 51K subscribers',cv(6),1],['Northbound','Album · Kesi Arden · 2025',cv(6),0],['Static Hearts','Playlist · 38 songs',cv(0),0],['Lumen Park','Artist · 220K subscribers',cv(7),1],['Midnight FM','Playlist · 51 songs',cv(4),0],['Coral & Pine','Artist · 64K subscribers',cv(2),1],['Night Swim','Single · Aurora Fields · 2025',cv(4),0],['Morning Commute','Playlist · 42 songs',cv(1),0]];
+
+/* the field: covers floating at different depths, the front one large with its name and play */
+function field(){
+ let h=libTop(0,[listI,hist]);
+ const cx=1000,cy=650;
+ // rings of covers around the front one; size and light fall with distance
+ const spots=[];
+ const ring=(n,r,s,o,off)=>{for(let i=0;i<n;i++){const a=off+i*2*Math.PI/n;spots.push([cx+Math.cos(a)*r*1.55,cy+Math.sin(a)*r*.78,s,o])}};
+ ring(18,600,96,.35,.1);ring(12,420,124,.55,.3);ring(10,270,150,.8,.2);
+ spots.sort((a,b)=>a[2]-b[2]);
+ spots.forEach(([x,y,s,o],k)=>{const it=ALL[(k*5+3)%ALL.length];if(Math.abs(x-cx)<s/2+150&&Math.abs(y-cy)<s/2+190)return;if(y-s/2<310||y+s/2>1080||x-s/2<104||x+s/2>RE+40)return;
+  h+=`<div class="cov" style="left:${x-s/2}px;top:${y-s/2}px;width:${s}px;height:${s}px;border-radius:${it[3]?'50%':Math.round(s*.1)+'px'};${it[2]};opacity:${o};filter:blur(${(1-o)*3}px);box-shadow:0 ${s*.12}px ${s*.3}px rgba(0,0,0,.5)">${it[4]?`<div class="abs ib" style="inset:0">${thumb}</div>`:''}</div>`});
+ const s=250;
+ h+=`<div class="abs" style="left:${cx-s*.7}px;top:${cy-s*.7}px;width:${s*1.4}px;height:${s*1.4}px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,94,172,.35),transparent);filter:blur(20px)"></div>`;
+ h+=`<div class="cov" style="left:${cx-s/2}px;top:${cy-s/2-40}px;width:${s}px;height:${s}px;border-radius:24px;${LT};box-shadow:0 30px 80px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.18)"></div>`;
+ h+=`<div class="abs" style="left:${cx-220}px;top:${cy+s/2-24}px;width:440px;height:72px;border-radius:36px;${rim(.5)}${glassBlur}display:flex;align-items:center;gap:14px;padding:0 10px 0 26px"><div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:600">Low Tide Hours</div><div class="muted" style="font-size:14px">Album · Harbour Lights · 2026</div></div>${playB(52)}</div>`;
+ return h}
+
+/* the list, as on the phone, in three columns */
+function list(sel,items,buttons){
+ let h=libTop(sel,buttons);
+ const cols=3,cw=(RE-L-2*36)/cols,y0=318,rh=88;
+ items.forEach(([t,s,c,round,liked],k)=>{const col=Math.floor(k/8),row=k%8;if(col>=cols)return;const x=L+col*(cw+36),y=y0+row*rh;const now=k==1;
+  h+=`<div class="abs" style="left:${x}px;top:${y}px;width:${cw}px;height:80px;border-radius:18px;display:flex;align-items:center;gap:18px;padding:0 12px;${now?'background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)':''}"><div class="cov" style="position:relative;flex:none;width:64px;height:64px;border-radius:${round?'50%':'10px'};${c}">${liked?`<div class="abs ib" style="inset:0">${thumb}</div>`:''}</div><div style="flex:1;min-width:0"><div style="font-size:18px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${now?'color:#FF8FC4':''}">${t}</div><div class="muted" style="font-size:14px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s}</div></div>${now?playB(44,1):''}</div>`});
+ return h}
+
+const SONGS=[['Kite Season','Marlow Bay · 3:41',cv(8)],['Low Tide','Harbour Lights · 3:59',LT],['Lanterns','Harbour Lights, Marlow Bay · 4:12',cv(2)],['Velvet Hour','Saint Juniper · 3:26',cv(3)],['Golden Static','Lumen Park · 3:33',cv(7)],['Driftwood','Coral & Pine · 4:01',cv(2)],['Glass Coast','The Glass Coast · 3:48',cv(5)],['Night Swim','Aurora Fields · 4:15',cv(4)],['Paper Moons','Vela & Ink · 3:10',cv(9)],['Northbound','Kesi Arden · 3:52',cv(6)],['Undertow','Harbour Lights · 3:41',cv(6)],['Marigold','June Avenue · 2:58',cv(3)],['Midnight Ferry','Coastline Club · 4:21',cv(1)],['Mirrorball','Sora Lane · 3:12',cv(9)],['Moonwalker','Kesi Arden · 3:47',cv(4)],['Morning Static','Lumen Park · 3:02',cv(5)],['Salt Road','Harbour Lights · 3:27',cv(8)],['Halftone','Sora Lane · 3:20',cv(1)],['Late Bloom','Ivo Mare · 3:18',cv(0)],['Lowlands','Northern Docks · 4:05',cv(6)],['Streetlamp Choir','Coastline Club · 3:39',cv(2)],['Undercurrent','Vela & Ink · 3:55',cv(7)],['Harbour Lights (Live)','Harbour Lights · 4:48',cv(5)],['First Light','Harbour Lights · 3:30',cv(9)]].map(([t,s,c])=>[t,s,c,0]);
+
+const body=v==='list'?list(0,ALL,[fieldI,hist]):v==='songs'?list(1,SONGS,[shufI,fieldI,hist]):field();
+document.getElementById('win').outerHTML=`<div class="win" style="${bg}">${winbtns}${rail()}${body}</div>`;
+</script>
+</body>
+</html>

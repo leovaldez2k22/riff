@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Riff for Windows revamp: Library</title>
+<style>
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_regular.otf");font-weight:400}
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_medium.otf");font-weight:500}
+@font-face{font-family:SFD;src:url("file:///C:/Users/KIIT0001/AppData/Local/Temp/claude/s/682152991783/scratchpad/fonts/sf_pro_display_bold.otf");font-weight:700}
+:root{--white:#F9F8FC;--muted:#ADB0BF;--pink:#FF5EAC}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#07080d;font-family:SFD,"Segoe UI",sans-serif;color:var(--white);-webkit-font-smoothing:antialiased}
+svg{display:block}
+.abs{position:absolute}
+.win{position:absolute;inset:0;overflow:hidden}
+.winbtns{position:absolute;right:0;top:0;display:flex;z-index:30}
+.winbtns div{width:46px;height:36px;display:grid;place-items:center}
+.muted{color:var(--muted)}
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)),rgba(12,10,20,.45);backdrop-filter:blur(30px) saturate(1.6);
+  border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 20px 60px rgba(0,0,0,.45)}
+.cov{position:absolute;border-radius:10px;overflow:hidden}
+.ib{display:grid;place-items:center}
+.lbl{font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);font-weight:500}
+.concept{position:absolute;left:24px;bottom:22px;z-index:40;font-size:13px;color:rgba(249,248,252,.55);letter-spacing:1px}
+</style>
+</head>
+<body>
+<div class="win" id="win"></div>
+<script>
+const P=[["#7A3B55","#FF8FB8"],["#33597A","#8FD3FF"],["#2F6658","#A6F0C9"],["#7A4A33","#FFC48A"],["#5B4A7A","#C9A8FF"],["#3D4C86","#9FB2FF"],["#6A3F3F","#FF9C8A"],["#5F5B2E","#F2E58A"],["#174B57","#7FE3E0"],["#552B48","#FF9FDC"]];
+function cv(i){const [a,b]=P[((i%P.length)+P.length)%P.length];const k=((i%4)+4)%4;
+  const d=k==0?`radial-gradient(circle at 70% 30%,${b} 0 18%,transparent 19%)`:k==1?`linear-gradient(135deg,transparent 45%,${b}aa 46% 54%,transparent 55%)`:
+   k==2?`radial-gradient(circle at 30% 75%,${b}cc 0 30%,transparent 31%)`:`repeating-linear-gradient(0deg,${b}33 0 6px,transparent 6px 14px)`;
+  return `background:${d},linear-gradient(160deg,${b}55,transparent 60%),linear-gradient(200deg,${a},#120e1c);`}
+const S=(p,w=22,c='#fff',sw=1.9)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const I={
+ min:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 6h10" stroke="#ddd"/></svg>',
+ max:'<svg width="12" height="12" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="none" stroke="#ddd"/></svg>',
+ close:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="#ddd"/></svg>',
+ search:(c='#fff',w=20)=>S('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',w,c,2),
+ play:(w=30,c='#111')=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="${c}"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>`,
+ pause:(w=30,c='#111')=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="${c}"><rect x="6" y="4.5" width="4" height="15" rx="1.6"/><rect x="14" y="4.5" width="4" height="15" rx="1.6"/></svg>`,
+ prev:(w=28)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="#fff"><rect x="5" y="5.5" width="2.2" height="13" rx="1.1"/><path d="M19 6.6v10.8a1 1 0 0 1-1.5.86L9.3 13a1.15 1.15 0 0 1 0-2l8.2-5.26A1 1 0 0 1 19 6.6z"/></svg>`,
+ next:(w=28)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="#fff"><rect x="16.8" y="5.5" width="2.2" height="13" rx="1.1"/><path d="M5 6.6v10.8a1 1 0 0 0 1.5.86L14.7 13a1.15 1.15 0 0 0 0-2L6.5 5.74A1 1 0 0 0 5 6.6z"/></svg>`,
+ shuf:(c='#fff')=>S('<path d="M4 7h3.5c4.5 0 4.5 10 9 10H20M17 14l3 3-3 3M4 17h3.5c1.6 0 2.6-1.3 3.4-3M13.6 10c.8-1.7 1.8-3 3.4-3H20M17 4l3 3-3 3"/>',22,c),
+ rep:(c='#fff')=>S('<path d="M5 11V9.5A2.5 2.5 0 0 1 7.5 7H19l-3-3M19 13v1.5a2.5 2.5 0 0 1-2.5 2.5H5l3 3"/>',22,c),
+ heart:(c='#FF5EAC',w=22)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.1A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.5 2.3C19.5 15.4 12 20 12 20z" fill="${c}"/></svg>`,
+ home:(c='#fff')=>S('<path d="M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5v-5.5h5v5.5"/>',22,c),
+ pod:(c='#fff')=>S('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',22,c),
+ radio:(c='#fff')=>S('<rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8l9-4"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h4M6.5 15.5h4"/>',22,c),
+ lib:(c='#fff')=>S('<rect x="4" y="4" width="4" height="16" rx="1.5"/><rect x="10" y="4" width="4" height="16" rx="1.5"/><path d="M16.5 5.2l3.6 14.4"/>',22,c),
+ lyrics:(c='#fff')=>S('<path d="M4 5.5h16v10a1.5 1.5 0 0 1-1.5 1.5H10l-4 3.5V17H5.5A1.5 1.5 0 0 1 4 15.5z"/><path d="M8 9.5h8M8 12.8h5"/>',22,c),
+ queue:(c='#fff')=>S('<path d="M4 6h12M4 11h12M4 16h7"/><path d="M15 15.5l5 3-5 3z" fill="#fff"/>',22,c),
+ phones:(c='#fff')=>S('<path d="M4.5 15v-3a7.5 7.5 0 0 1 15 0v3"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="1.8"/><rect x="16" y="14" width="4.5" height="6.5" rx="1.8"/>',22,c),
+ expand:(c='#fff')=>S('<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',20,c),
+ gear:(c='#ADB0BF')=>S('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',20,c,1.8),
+ spark:(c='#fff')=>S('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/>',20,c),
+ riff:(w=30)=>`<svg width="${w}" height="${w}" viewBox="0 0 34 34"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8FC4"/><stop offset="1" stop-color="#C2306F"/></linearGradient></defs><rect width="34" height="34" rx="10" fill="url(#rg)"/><path d="M8 20c2.5 0 2.5-6 5-6s2.5 8 5 8 2.5-12 5-12 1.5 6 3 6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+};
+const winbtns=`<div class="winbtns"><div>${I.min}</div><div>${I.max}</div><div>${I.close}</div></div>`;
+const c=new URLSearchParams(location.search).get('c')||'1';
+
+
+const rnd=(n)=>{let x=Math.sin(n*12.9898+4.1)*43758.5453;return Math.floor((x-Math.floor(x))*1000)};
+const rim=(a=.5)=>`border:1px solid transparent;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03)) padding-box,linear-gradient(rgba(18,11,30,.78),rgba(18,11,30,.78)) padding-box,linear-gradient(135deg,rgba(255,255,255,${a}),rgba(255,94,172,.35) 35%,rgba(120,170,255,.30) 70%,rgba(255,255,255,.08)) border-box;`;
+const glassBlur='backdrop-filter:blur(30px) saturate(1.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 20px 50px rgba(0,0,0,.4);';
+const H=(x,y,t,size=28)=>`<div class="abs" style="left:${x}px;top:${y}px;font-size:${size}px;font-weight:700;letter-spacing:-.4px">${t}</div>`;
+function rail(){
+ const x=12,y=48,w=72;let h='';let cy=y+8;
+ h+=`<div class="abs" style="left:${x+w/2-18}px;top:${cy}px;width:36px;height:36px" class="ib"><div class="ib" style="width:36px;height:36px">${S('<path d="M9 5l7 7-7 7"/>',18,'#ADB0BF',2)}</div></div>`;cy+=44;
+ [[I.home('#fff')],[I.pod()],[I.radio()],[I.lib('#FF5EAC'),1]].forEach(([ic,sel])=>{
+   h+=`<div class="abs ib" style="left:${x+10}px;top:${cy}px;width:52px;height:48px;border-radius:24px;${sel?rim(.7)+'box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 6px 18px rgba(0,0,0,.3);background-color:rgba(255,255,255,.14)':''}">${ic}</div>`;cy+=52});
+ cy+=6;h+=`<div class="abs ib" style="left:${x+w/2-18}px;top:${cy}px;width:36px;height:36px">${I.more?I.more:S('<circle cx="12" cy="5.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="18.5" r="1.4"/>',20,'#fff',1.6)}</div>`;cy+=46;
+ h+=`<div class="abs ib" style="left:${x+16}px;top:${cy}px;width:40px;height:40px;border-radius:8px;background:#111">${S('<path d="M7 11v9H4v-9zM7 11l4-7c1.5 0 2.3 1 2 2.6L12.5 10H19a1.6 1.6 0 0 1 1.6 1.9l-1.3 6.7A1.8 1.8 0 0 1 17.5 20H7"/>',22,'#FF5EAC',1.8)}</div>`;cy+=54;
+ for(let k=0;k<5;k++){h+=`<div class="cov" style="left:${x+16}px;top:${cy}px;width:40px;height:40px;border-radius:8px;${cv(rnd(k+900))};${k==1?'box-shadow:0 0 0 2px #FF5EAC':''}"></div>`;cy+=54}
+ h+=`<div class="abs ib" style="left:${x+16}px;top:${cy}px;width:40px;height:40px;border-radius:8px;background:rgba(255,255,255,.10);font-size:18px;font-weight:500">2</div>`;cy+=48;
+ return `<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;height:${cy-y+8}px;border-radius:22px;${rim(.45)}${glassBlur}"></div>`+h}
+
+/* ---------- Library 10: Home's frame, the phone's chips, three shortcut cards, shelves; Songs as a glass table; Downloads ---------- */
+const v=new URLSearchParams(location.search).get('v')||'all';
+const L=124,RE=1872;
+const bg='background:radial-gradient(900px 520px at 12% 0%,rgba(110,40,140,.55),transparent 70%),radial-gradient(800px 600px at 70% 10%,rgba(60,30,120,.45),transparent 70%),radial-gradient(1000px 600px at 50% 100%,rgba(20,30,80,.5),transparent 70%),linear-gradient(180deg,#1b0f2c,#07060c 70%)';
+const pill=(t,sel,o={})=>`<div style="height:${o.h||44}px;padding:0 ${o.p||22}px;border-radius:${(o.h||44)/2}px;display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:${o.f||16}px;${sel?'background:rgba(120,70,170,.55);border:1.5px solid rgba(220,190,255,.55);box-shadow:0 0 18px rgba(160,100,255,.35)':'background:rgba(255,255,255,.04);border:1.5px solid rgba(255,255,255,.28)'}">${o.ic||''}${t}</div>`;
+const more=S('<circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/>',20,'#ADB0BF',1.6);
+const playB=(s=52)=>`<div class="ib" style="width:${s}px;height:${s}px;border-radius:50%;background:#F9F8FC;box-shadow:0 8px 26px rgba(255,94,172,.35)">${I.play(s*.42,'#14101c')}</div>`;
+const LT='background:radial-gradient(circle at 68% 32%,rgba(255,214,170,.9) 0 20%,transparent 46%),linear-gradient(140deg,#ff7a59,#c2306b 52%,#3b1a5c)';
+const dl=(c='#fff',w=22)=>S('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',w,c,2);
+const pc=(c='#fff',w=22)=>S('<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>',w,c,1.9);
+const enc=(c='#fff',w=22)=>S('<path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/>',w,c,2.2);
+const folder=(c='#fff',w=18)=>S('<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M12 11v5M9.5 13.5h5"/>',w,c,1.9);
+const check=(on)=>`<div class="ib" style="width:20px;height:20px;border-radius:6px;${on?'background:#FF5EAC':'box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35)'}">${on?S('<path d="M6 12l4 4 8-8"/>',14,'#fff',3):''}</div>`;
+
+function frame(title){
+ let h=`<div class="abs" style="left:12px;top:8px;display:flex;gap:4px">${[S('<path d="M15 5l-7 7 7 7"/>',18,'#fff',2),S('<path d="M9 5l7 7-7 7"/>',18,'rgba(255,255,255,.38)',2),S('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',16,'#fff',2)].map(i=>`<div class="ib" style="width:32px;height:30px">${i}</div>`).join('')}</div>`;
+ h+=H(L,46,title,60);
+ h+=`<div class="abs" style="right:100px;top:58px;width:420px;height:48px;border-radius:24px;${rim(.45)}${glassBlur}display:flex;align-items:center;gap:12px;padding:0 10px 0 18px;color:rgba(249,248,252,.6);font-size:16px">${I.search('#fff',20)}Search<span style="margin-left:auto;font-size:12px;border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:3px 8px">Ctrl K</span></div>`;
+ h+=`<div class="abs" style="right:36px;top:56px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 50% 70%,#ffcf7a 0 12%,transparent 13%),linear-gradient(180deg,#3a1450,#c2306f 60%,#ff9a5c);box-shadow:0 0 0 2px rgba(255,255,255,.2),0 0 24px rgba(255,94,172,.35)"></div>`;
+ return h}
+const CH=['All','Songs','Liked songs','Playlists','Albums','Artists','Podcasts','History'];
+const chips=(sel)=>`<div class="abs" style="left:${L}px;top:138px;display:flex;gap:12px">${CH.map((c,i)=>pill(c,i==sel)).join('')}</div>`;
+
+/* All: three shortcut cards, then Playlists, Albums, Artists */
+function all(){
+ let h=frame('Library')+chips(0);
+ const SC=[['Downloads','312 songs · 1 downloading',dl,'#7FE3E0',`<div class="abs" style="right:26px;top:32px;width:56px;height:56px;border-radius:50%;background:conic-gradient(#7FE3E0 0 64%,rgba(255,255,255,.14) 64%);display:grid;place-items:center"><div style="width:46px;height:46px;border-radius:50%;background:rgba(20,16,30,.9);display:grid;place-items:center;font-size:13px">64%</div></div>`],
+  ['This PC','4,812 songs · 3 folders',pc,'#FFC48A',''],
+  ['Encore','6 h 40 min this week',enc,'#FF8FB8',`<div class="abs" style="right:26px;top:36px;display:flex;align-items:flex-end;gap:5px;height:48px">${[18,30,22,44,36,26,48].map((x,i)=>`<i style="display:block;width:7px;height:${x}px;border-radius:3px;background:${i==6?'#FF8FB8':'rgba(255,143,184,.4)'}"></i>`).join('')}</div>`]];
+ const cw=(RE-L-2*20)/3;
+ SC.forEach(([t,s,ic,c,extra],k)=>{const x=L+k*(cw+20);h+=`<div class="abs" style="left:${x}px;top:212px;width:${cw}px;height:120px;border-radius:24px;${rim(.45)}${glassBlur}"><div class="abs ib" style="left:22px;top:30px;width:60px;height:60px;border-radius:18px;background:${c}22;box-shadow:inset 0 0 0 1px ${c}66,0 0 24px ${c}33">${ic(c,26)}</div><div class="abs" style="left:102px;top:34px;font-size:24px;font-weight:700">${t}</div><div class="abs muted" style="left:102px;top:68px;font-size:15px">${s}</div>${extra}</div>`});
+ const shelf=(y,title,items,round)=>{let s=H(L,y,title,30)+`<div class="abs muted" style="right:48px;top:${y+8}px;font-size:15px">See all</div>`;items.forEach(([t,a,c],k)=>{const x=L+k*(160+30);if(x+160>RE)return;s+=`<div class="cov" style="left:${x}px;top:${y+52}px;width:160px;height:160px;border-radius:${round?'50%':'14px'};${c}"></div><div class="abs" style="left:${x}px;top:${y+222}px;width:160px;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:${round?'center':'left'}">${t}</div>${a?`<div class="abs muted" style="left:${x}px;top:${y+242}px;width:160px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a}</div>`:''}`});return s};
+ const liked='background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.25) 0 18%,transparent 40%),linear-gradient(140deg,#FF8FC4,#C2306F 60%,#3a1450)';
+ h+=shelf(370,'Playlists',[['Liked music','482 songs',liked],['Late Night Drive','Riff · 64 songs',cv(5)],['Chill Mix','YouTube Music',cv(1)],['Focus Flow','Riff · 120 songs',cv(8)],['Neon Rain','YouTube Music',cv(9)],['Paper Moons','Riff · 38 songs',cv(3)],['Static Hearts','YouTube Music',cv(6)],['Midnight FM','Riff · 51 songs',cv(4)],['Aurora Fields','YouTube Music',cv(2)]]);
+ h+=shelf(672,'Albums',[['Low Tide Hours','Harbour Lights',LT],['Kite Season','Marlow Bay',cv(8)],['Velvet Hour','Saint Juniper',cv(3)],['Golden Static','Lumen Park',cv(7)],['Driftwood','Coral & Pine',cv(2)],['Glass Coast','The Glass Coast',cv(5)],['Night Swim','Aurora Fields',cv(4)],['Paper Moons','Vela & Ink',cv(9)],['Northbound','Kesi Arden',cv(6)]]);
+ // Artists peek at the bottom edge, more as you scroll
+ h+=shelf(972,'Artists',[['Harbour Lights','',cv(1)],['Marlow Bay','',cv(8)],['Saint Juniper','',cv(3)],['Lumen Park','',cv(7)],['Coral & Pine','',cv(2)],['Aurora Fields','',cv(4)],['Kesi Arden','',cv(6)],['Vela & Ink','',cv(9)],['June Avenue','',cv(5)]],true);
+ return h}
+
+/* Songs: the paged table on glass, List / Table / Drift, an alphabet scrubber */
+function songs(){
+ let h=frame('Library')+chips(1);
+ h+=`<div class="abs" style="left:${L}px;top:212px;display:flex;align-items:center;gap:14px;font-size:16px"><span style="font-size:22px;font-weight:700">4,812 songs</span><span class="muted">· 3 folders on this PC</span></div>`;
+ h+=`<div class="abs" style="right:48px;top:204px;display:flex;gap:10px">${pill('Add music folder',false,{ic:folder()})}<div style="width:1px;background:rgba(255,255,255,.14);margin:6px 4px"></div>${['List','Table','Drift'].map((t,i)=>pill(t,i==1,{p:18})).join('')}</div>`;
+ const TX=L,TW=RE-L-40,ty=274;
+ h+=`<div class="abs" style="left:${TX}px;top:${ty}px;width:${TW}px;height:770px;border-radius:26px;${rim(.4)}${glassBlur}"></div>`;
+ const cols=[['',56],['Title',520],['Artist',300],['Album',320],['Plays',110],['Added',150],['',110]];
+ let cx=TX+20;const cxs=[];cols.forEach(([t,w])=>{cxs.push(cx);cx+=w});
+ h+=`<div class="abs" style="left:${TX}px;top:${ty}px;width:${TW}px;height:54px;border-bottom:1px solid rgba(255,255,255,.08)"></div>`;
+ cols.forEach(([t,w],i)=>{if(t)h+=`<div class="abs muted" style="left:${cxs[i]}px;top:${ty+18}px;font-size:13px;letter-spacing:1.5px;text-transform:uppercase;font-weight:500">${t}${t=='Title'?' '+S('<path d="M7 10l5 5 5-5"/>',12,'#ADB0BF',2.4).replace('<svg','<svg style="display:inline;vertical-align:-1px"'):''}</div>`});
+ h+=`<div class="abs muted" style="left:${cxs[6]+40}px;top:${ty+16}px">${S('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',16,'#ADB0BF',1.9)}</div>`;
+ const R=[['Kite Season','Marlow Bay','Kite Season',cv(8),'214','2 days','3:41'],['Lanterns','Harbour Lights, Marlow Bay','Lanterns EP',cv(2),'96','1 week','4:12'],['Late Bloom','Ivo Mare','Late Bloom',cv(0),'51','3 weeks','3:18'],['Low Tide','Harbour Lights','Low Tide Hours',LT,'388','Oct 14','3:59'],['Lowlands','Northern Docks','Lowlands',cv(6),'12','Nov 2','4:05'],['Lumen','Lumen Park','Golden Static',cv(7),'77','Oct 30','3:33'],['Marigold','June Avenue','Paper Moon Motel',cv(3),'140','Oct 22','2:58'],['Midnight Ferry','Coastline Club','Salt in the Wires',cv(1),'63','Nov 18','4:21'],['Mirrorball','Sora Lane','Halftone',cv(9),'29','Nov 20','3:12'],['Moonwalker','Kesi Arden','Northbound',cv(4),'88','Oct 11','3:47'],['Morning Static','Lumen Park','Golden Static',cv(5),'45','Oct 30','3:02']];
+ R.forEach(([t,a,al,c,p,ad,d],k)=>{const y=ty+62+k*62;const sel=k==3||k==4,play=k==3;
+  h+=`<div class="abs" style="left:${TX+8}px;top:${y}px;width:${TW-16}px;height:58px;border-radius:14px;${sel?'background:rgba(255,94,172,.10);box-shadow:inset 0 0 0 1px rgba(255,94,172,.25)':k==6?'background:rgba(255,255,255,.06)':''}"></div>`;
+  h+=`<div class="abs" style="left:${cxs[0]}px;top:${y+19}px">${check(sel)}</div>`;
+  h+=`<div class="abs" style="left:${cxs[1]}px;top:${y+7}px;display:flex;align-items:center;gap:14px"><div class="cov" style="position:relative;width:44px;height:44px;border-radius:9px;${c}"></div><span style="font-size:16px;font-weight:500;${play?'color:#FF8FC4':''}">${t}</span>${play?`<span style="display:flex;align-items:flex-end;gap:3px;height:14px">${[8,14,10].map(x=>`<i style="width:3px;height:${x}px;border-radius:2px;background:#FF5EAC"></i>`).join('')}</span>`:''}</div>`;
+  h+=`<div class="abs muted" style="left:${cxs[2]}px;top:${y+19}px;font-size:15px">${a}</div><div class="abs muted" style="left:${cxs[3]}px;top:${y+19}px;font-size:15px">${al}</div><div class="abs muted" style="left:${cxs[4]}px;top:${y+19}px;font-size:15px;font-variant-numeric:tabular-nums">${p}</div><div class="abs muted" style="left:${cxs[5]}px;top:${y+19}px;font-size:15px">${ad}</div><div class="abs muted" style="left:${cxs[6]+30}px;top:${y+19}px;font-size:15px;font-variant-numeric:tabular-nums">${d}</div>`;
+  if(k==6)h+=`<div class="abs ib" style="left:${TX+TW-70}px;top:${y+9}px;width:40px;height:40px">${more}</div>`});
+ // selection bar floating at the bottom of the table
+ h+=`<div class="abs" style="left:${TX+TW/2-330}px;top:${ty+770-84}px;width:660px;height:60px;border-radius:30px;${rim(.6)}${glassBlur}display:flex;align-items:center;gap:10px;padding:0 10px 0 24px;font-size:15px"><span style="font-weight:600">2 selected</span><span style="flex:1"></span>${['Play next','Add to queue','Add to playlist','Download'].map(t=>`<span style="height:40px;padding:0 14px;border-radius:20px;display:flex;align-items:center;background:rgba(255,255,255,.07)">${t}</span>`).join('')}<span class="ib" style="width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.07)">${S('<path d="M7 7l10 10M17 7L7 17"/>',14,'#fff',2)}</span></div>`;
+ // alphabet scrubber
+ const AZ='#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+ h+=`<div class="abs" style="left:${RE-24}px;top:${ty+20}px;width:22px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:500">${AZ.map(c=>`<span style="${c=='L'?'width:22px;height:22px;border-radius:50%;background:#FF5EAC;display:grid;place-items:center;color:#fff;box-shadow:0 0 12px #FF5EAC':'color:rgba(249,248,252,.55)'}">${c}</span>`).join('')}</div>`;
+ return h}
+
+/* Downloads: storage bar, active downloads with rings, the rest as rows */
+function downloads(){
+ let h=frame('Downloads');
+ h+=`<div class="abs ib" style="left:${L}px;top:138px;height:40px;padding:0 16px 0 10px;border-radius:20px;display:flex;align-items:center;gap:6px;font-size:15px;background:rgba(255,255,255,.05);border:1.5px solid rgba(255,255,255,.2)">${S('<path d="M15 5l-7 7 7 7"/>',16,'#fff',2)}Library</div>`;
+ // storage
+ h+=`<div class="abs" style="left:${L}px;top:204px;width:${RE-L}px;height:120px;border-radius:24px;${rim(.45)}${glassBlur}"></div>`;
+ h+=`<div class="abs" style="left:${L+28}px;top:228px;font-size:22px;font-weight:700">312 songs · 2.4 GB</div><div class="abs muted" style="left:${L+28}px;top:260px;font-size:15px">D:\\Riff downloads · 118 GB free</div>`;
+ const bw=760,bx=RE-28-bw;
+ h+=`<div class="abs" style="left:${bx}px;top:240px;width:${bw}px;height:14px;border-radius:7px;background:rgba(255,255,255,.10);overflow:hidden;display:flex"><i style="width:2%;background:#FF5EAC;box-shadow:0 0 12px #FF5EAC"></i><i style="width:46%;background:rgba(255,255,255,.35)"></i></div>`;
+ h+=`<div class="abs muted" style="left:${bx}px;top:266px;width:${bw}px;display:flex;gap:22px;font-size:13px"><span><b style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#FF5EAC;margin-right:6px"></b>Riff 2.4 GB</span><span><b style="display:inline-block;width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.35);margin-right:6px"></b>Other 108 GB</span><span style="margin-left:auto">Free 118 GB</span></div>`;
+ // downloading now
+ h+=H(L,356,'Downloading',30)+`<div class="abs" style="right:48px;top:356px;display:flex;gap:10px">${pill('Pause all',false,{h:40,p:16,f:15})}</div>`;
+ const D=[['Kite Season','Marlow Bay',cv(8),.64],['Velvet Hour','Saint Juniper',cv(3),.22],['Northbound','Kesi Arden',cv(6),0]];
+ const dw=(RE-L-2*20)/3;
+ D.forEach(([t,a,c,p],k)=>{const x=L+k*(dw+20);h+=`<div class="abs" style="left:${x}px;top:410px;width:${dw}px;height:112px;border-radius:22px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10);display:flex;align-items:center;gap:18px;padding:0 20px"><div class="cov" style="position:relative;width:72px;height:72px;border-radius:12px;${c}"></div><div style="flex:1"><div style="font-size:18px;font-weight:600">${t}</div><div class="muted" style="font-size:14px;margin-top:2px">${a}</div></div><div style="width:60px;height:60px;border-radius:50%;background:conic-gradient(#7FE3E0 0 ${p*100}%,rgba(255,255,255,.12) ${p*100}%);display:grid;place-items:center"><div style="width:50px;height:50px;border-radius:50%;background:#16121f;display:grid;place-items:center;font-size:13px;${p?'':'color:#ADB0BF'}">${p?Math.round(p*100)+'%':'Next'}</div></div></div>`});
+ // downloaded
+ h+=H(L,560,'Downloaded',30)+`<div class="abs" style="right:48px;top:556px;display:flex;gap:10px">${['Recently added','Size'].map((t,i)=>pill(t,i==0,{h:40,p:16,f:15})).join('')}</div>`;
+ const DL=[['Low Tide','Harbour Lights · Low Tide Hours',LT,'9.1 MB'],['Lanterns','Harbour Lights, Marlow Bay · Lanterns EP',cv(2),'9.6 MB'],['Golden Static','Lumen Park · Golden Static',cv(7),'8.2 MB'],['Driftwood','Coral & Pine · Driftwood',cv(2),'7.7 MB'],['Glass Coast','The Glass Coast · Glass Coast',cv(5),'10.4 MB'],['Night Swim','Aurora Fields · Night Swim',cv(4),'8.8 MB'],['Paper Moons','Vela & Ink · Paper Moons',cv(9),'7.9 MB'],['Undertow','Harbour Lights · Low Tide Hours',cv(6),'8.4 MB'],['Marigold','June Avenue · Paper Moon Motel',cv(3),'6.9 MB'],['Salt Road','Harbour Lights · Salt Road',cv(8),'7.3 MB'],['Moonwalker','Kesi Arden · Northbound',cv(4),'9.0 MB'],['Halftone','Sora Lane · Halftone',cv(1),'8.1 MB']];
+ const colW=(RE-L-30)/2;
+ DL.forEach(([t,a,c,sz],k)=>{const col=k%2,row=Math.floor(k/2);const x=L+col*(colW+30),y=612+row*70;h+=`<div class="abs" style="left:${x}px;top:${y}px;width:${colW}px;height:62px;border-radius:14px;display:flex;align-items:center;gap:16px;padding:0 12px;${k==0?'background:rgba(255,255,255,.06)':''}"><div class="cov" style="position:relative;width:46px;height:46px;border-radius:9px;${c}"></div><div style="flex:1"><div style="font-size:16px;font-weight:500">${t}</div><div class="muted" style="font-size:14px">${a}</div></div><span style="color:#7FE3E0">${S('<path d="M5 12l5 5 9-10"/>',18,'#7FE3E0',2.4)}</span><span class="muted" style="font-size:14px;width:70px;text-align:right">${sz}</span>${k==0?`<span class="ib" style="width:36px">${more}</span>`:'<span style="width:36px"></span>'}</div>`});
+ return h}
+
+const body=v==='songs'?songs():v==='downloads'?downloads():all();
+document.getElementById('win').outerHTML=`<div class="win" style="${bg}">${winbtns}${rail()}${body}</div>`;
+</script>
+</body>
+</html>
