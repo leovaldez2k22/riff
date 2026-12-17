@@ -2,13 +2,14 @@
 
 Newest first. Release candidates before 0.9.0-rc16 were recorded only in the README; their text is kept here unchanged. Detailed implementation and verification records are in `docs/`.
 
-## 0.50.1 (code 40) — not published
+## 0.50.1 (code 40) — published 17 December 2026
 
-Draft release notes: `docs/release-notes-0.50.1.md`. Android 11 or later (Riff and Riff+); Android-only patch, Riff for Windows stays at 0.50.0. Same phone certificate as 0.20.0 to 0.50.0.
+Release notes: `docs/release-notes-0.50.1.md`. Android 11 or later (Riff and Riff+); Android-only patch, with the unchanged Riff for Windows 0.50.0 installer (`Riff-0.50.0.msi`) included in the release. Same phone certificate as 0.20.0 to 0.50.0.
 
 - Stream attestation and playback: token requests send the token WebView's own user agent and request the desktop watch page (`app=desktop`); player configuration comes from the `MetrolistGroup/faraday` registry; cached player bootstrap without `signatureTimestamp` is ignored; video and live-with-picture requests exclude tokenless `VISIONOS_SABR` and non-SABR `WEB_REMIX` profiles while keeping tokenized `WEB_REMIX_SABR`; `innertubex` 0.11.2 to 0.13.2 (QuackJS 0.1.4); debug-only sanitized extractor diagnostics.
 - Player backdrop: fixed the sharp horizontal seam on white/off-white covers with full-panel gradient stops, suppressed the seam scrim under the deck scrim, and lowered the deck scrim share from 0.75 to 0.68; added pixel render tests.
 - Version **0.50.1** (code 40); `whats_new.json` card version 40.
+- Riff for Windows 0.50.0 (unsigned MSI, unchanged) is included in the 0.50.1 release assets.
 
 ## 0.50.0 (code 39) — published 14 December 2026
 
