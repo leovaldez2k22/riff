@@ -1,0 +1,29 @@
+# Riff 0.50.1 (version code 40)
+
+**Android 11 or later**, 64-bit ARM phones. **Android-only patch release:** Riff for Windows stays at 0.50.0. Both phone editions use the same certificate as 0.20.0 to 0.50.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so either **updates 0.50.0 in place**: downloads, the queue, history, pins, settings and placed widgets are kept.
+
+## Stream playback and attestation
+
+- **Token requests use the WebView's own user agent.** Riff no longer sets a spoofed Linux Chrome user agent in the token WebView; the attestation watch page asks for the desktop layout (`app=desktop`) and all three token requests send the WebView's own user agent. BotGuard fingerprints the engine, and the mismatched agent made YouTube reject tokens after roughly 1 MB of media.
+- **Player configuration** now comes from the `MetrolistGroup/faraday` registry (`player_configs.json`), the source the pinned extractor library accepts. A cached player bootstrap without `signatureTimestamp` is ignored instead of being reused.
+- **Video and live client selection:** a request with a picture excludes the tokenless `VISIONOS_SABR` profile and the non-SABR `WEB_REMIX` profiles, while keeping tokenized `WEB_REMIX_SABR` as a fallback. Live stations with a picture continue to exclude the Music clients; a live station asked for sound only is unchanged.
+- **InnerTubeX 0.13.2** (with QuackJS 0.1.4) replaces 0.11.2.
+- Debug builds log sanitized extractor diagnostics (`RiffExtractor`): the library message becomes a fixed slug and only whitelisted, shape-checked fields are kept. URLs, tokens, cookies, media IDs and exception messages are never logged.
+
+## Player backdrop
+
+- **No more seam across white covers.** The player backdrop's seam and deck gradients now use full-panel coordinates and smooth stops, so white and off-white covers no longer show a sharp horizontal line where the cover fades into the controls.
+- The seam scrim is suppressed under a white cover's deck scrim so the lower deck is darkened once, not twice, and the deck scrim share is lowered from 0.75 to 0.68. A pixel-level render test covers both white and non-white covers.
+
+## Version
+
+- Riff and Riff+ now build as **0.50.1** (version code 40). Both editions keep the same package, certificate and version code as 0.50.0.
+
+## Known limits
+
+- **Riff for Windows is not part of 0.50.1**; it remains at 0.50.0 with its separately pinned provider.
+- The limits listed for [0.50.0](release-notes-0.50.0.md) still apply, except where this page changes them.
+
+## Candidate
+
+**0.50.1** (built from commit `1c742e2b`): signed candidate pending full verification. Verification results and file checksums are recorded below when the final candidate is built.
