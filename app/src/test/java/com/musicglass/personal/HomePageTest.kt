@@ -191,7 +191,7 @@ class HomePageTest {
         failSecond.set(false)
         compose.onNodeWithTag("home_list").performScrollToNode(hasTestTag("home_load_more_retry"))
         compose.onNodeWithTag("home_load_more_retry").performClick()
-        compose.waitForIdle()
+        compose.waitUntil(5_000) { w.provider.cachedFeed("home:")?.any { it.title == "Shelf B" } == true }
         assertTrue("Expected retry call; calls=${w.calls.map { "${it.endpoint}:${it.browseId}:${it.continuation}" }}, cached=${w.provider.cachedFeed("home:")?.map { it.title }}",
             w.provider.cachedFeed("home:")?.any { it.title == "Shelf B" } == true)
         assertFalse(w.provider.homeHasMore(""))
