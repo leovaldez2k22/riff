@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://leovaldez2k22.github.io/riff/"><img src="docs/images/readme/hero.svg" alt="Riff 0.50.0: your music, alive on Android and Windows" width="100%" /></a>
+<a href="https://leovaldez2k22.github.io/riff/"><img src="docs/images/readme/hero.svg" alt="Riff 0.50.1: your music, alive on Android and Windows" width="100%" /></a>
 
 <br />
 
@@ -19,25 +19,27 @@ animated album covers, word-synced lyrics, DJ-style Automix blends, interactive 
 
 <br />
 
-<a href="https://github.com/leovaldez2k22/riff/releases/download/v0.50.0/riff-0.50.0.apk"><img src="https://img.shields.io/badge/Riff-APK%20·%2012.7%20MB-ff5eac?style=for-the-badge&logo=android&logoColor=white" alt="Download Riff 0.50.0 APK" height="42" /></a>
+<a href="https://github.com/leovaldez2k22/riff/releases/download/v0.50.1/riff-0.50.1.apk"><img src="https://img.shields.io/badge/Riff-APK%20·%2012.8%20MB-ff5eac?style=for-the-badge&logo=android&logoColor=white" alt="Download Riff 0.50.1 APK" height="42" /></a>
 &nbsp;
-<a href="https://github.com/leovaldez2k22/riff/releases/download/v0.50.0/riff-plus-0.50.0.apk"><img src="https://img.shields.io/badge/Riff+-APK%20·%20130.7%20MB-8b5cf6?style=for-the-badge&logo=android&logoColor=white" alt="Download Riff+ 0.50.0 APK" height="42" /></a>
+<a href="https://github.com/leovaldez2k22/riff/releases/download/v0.50.1/riff-plus-0.50.1.apk"><img src="https://img.shields.io/badge/Riff+-APK%20·%20130.8%20MB-8b5cf6?style=for-the-badge&logo=android&logoColor=white" alt="Download Riff+ 0.50.1 APK" height="42" /></a>
 &nbsp;
-<a href="https://github.com/leovaldez2k22/riff/releases/download/v0.50.0/Riff-0.50.0.msi"><img src="https://img.shields.io/badge/Windows-MSI%20·%20171%20MB-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Riff for Windows 0.50.0 MSI" height="42" /></a>
+<a href="https://github.com/leovaldez2k22/riff/releases/download/v0.50.1/Riff-0.50.0.msi"><img src="https://img.shields.io/badge/Windows-MSI%20·%20171%20MB-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Download Riff for Windows 0.50.0 MSI" height="42" /></a>
 &nbsp;
 <a href="https://leovaldez2k22.github.io/riff/"><img src="https://img.shields.io/badge/Explore-Interactive%20Site%20↗-1f1326?style=for-the-badge&logoColor=white" alt="Open interactive website" height="42" /></a>
 
-<sub>Free &amp; open source (GPLv3) · <a href="docs/release-notes-0.50.0.md">0.50.0 release notes</a> · <a href="CHANGELOG.md">changelog</a> · <a href="https://leovaldez2k22.github.io/riff/">interactive showcase</a></sub>
+<sub>Free &amp; open source (GPLv3) · <a href="docs/release-notes-0.50.1.md">0.50.1 release notes</a> · <a href="CHANGELOG.md">changelog</a> · <a href="https://leovaldez2k22.github.io/riff/">interactive showcase</a></sub>
 
 <br /><br />
 
-<img src="docs/images/readme/showcase.webp" alt="Riff 0.50.0 on Android: Home dark glow, Now Playing with Living backdrop, Encore physics cover heap, and Radio lit-window building" width="100%" />
+<img src="docs/images/readme/showcase.webp" alt="Riff 0.50.1 on Android: Home dark glow, Now Playing with Living backdrop, Encore physics cover heap, and Radio lit-window building" width="100%" />
 
 </div>
 
 <br />
 
-## ✨ What's New in 0.50.0
+## ✨ What's New in Riff 0.50.1
+
+<sub><b>0.50.1</b> is a focused Android patch (stream attestation and the white-cover player backdrop); Riff for Windows remains at 0.50.0. The highlights below cover the full 0.50 feature set.</sub>
 
 <table>
   <tr>
@@ -77,7 +79,7 @@ animated album covers, word-synced lyrics, DJ-style Automix blends, interactive 
 <table>
   <tr>
     <td width="36%" align="center">
-      <img src="docs/images/readme/scroll-bar-collapse.webp" alt="Riff 0.50.0 scroll-driven bottom bar collapse and docked mini-player recorded on Android" width="290" />
+      <img src="docs/images/readme/scroll-bar-collapse.webp" alt="Riff 0.50.1 scroll-driven bottom bar collapse and docked mini-player recorded on Android" width="290" />
     </td>
     <td valign="top">
       <h3>Scroll-driven navigation &amp; immediate-backdrop glass</h3>
@@ -87,14 +89,14 @@ animated album covers, word-synced lyrics, DJ-style Automix blends, interactive 
         <li><b>Continuous pagination:</b> Home and Mood feeds automatically stream more shelves as you scroll.</li>
         <li><b>Configurable:</b> toggle anytime in <b>Settings → Look &amp; feel → Collapse bar on scroll</b>.</li>
       </ul>
-      <sub>Recorded live on Android 16 running Riff+ 0.50.0 (account name blurred).</sub>
+      <sub>Recorded live on Android 16 running Riff+ 0.50.1 (account name blurred).</sub>
     </td>
   </tr>
 </table>
 
 <br />
 
-## 📱 Android 0.50.0 Gallery
+## 📱 Android 0.50.1 Gallery
 
 <div align="center">
 <table>
@@ -158,7 +160,7 @@ animated album covers, word-synced lyrics, DJ-style Automix blends, interactive 
 
 Both Android editions are free and share one package ID, version, and signing certificate — installing one replaces the other in place, and **Settings → About** lets you switch editions directly inside the app. **Riff for Windows** bundles every Riff+ feature in a single desktop installer (excluding Toybox/Wrapped).
 
-| Feature | **Riff** <sub>Android · 12.7 MB</sub> | **Riff+** <sub>Android · 130.7 MB</sub> | **Windows** <sub>MSI · 171 MB</sub> |
+| Feature | **Riff** <sub>Android · 12.8 MB</sub> | **Riff+** <sub>Android · 130.8 MB</sub> | **Windows** <sub>MSI · 171 MB</sub> |
 |---|:---:|:---:|:---:|
 | YouTube Music browsing, word-synced lyrics, downloads &amp; progressive Queue | ✅ | ✅ | ✅ |
 | Animated covers, Living backdrop, Radio Building &amp; Podcasts Film Stage (1080p) | ✅ | ✅ | ✅ |
@@ -175,7 +177,7 @@ Both Android editions are free and share one package ID, version, and signing ce
 ## 📦 Install & Verify
 
 ### Android (11 / API 30 or later, ARM64)
-Download either APK from the **[v0.50.0 release](https://github.com/leovaldez2k22/riff/releases/tag/v0.50.0)**. Both are signed with the same certificate as 0.20.0–0.45.0 and **update in place** while preserving downloads, queue, history, pins, and widgets:
+Download either APK from the **[v0.50.1 release](https://github.com/leovaldez2k22/riff/releases/tag/v0.50.1)**. Both are signed with the same certificate as 0.20.0–0.50.0 and **update in place** while preserving downloads, queue, history, pins, and widgets:
 
 ```text
 Pinned APK certificate SHA-256:
@@ -183,20 +185,20 @@ e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798
 ```
 
 ### Windows (10 22H2 / 11, x64)
-Download **[Riff-0.50.0.msi](https://github.com/leovaldez2k22/riff/releases/download/v0.50.0/Riff-0.50.0.msi)** and run it to install or upgrade 0.45.0 in place.
+Download **[Riff-0.50.0.msi](https://github.com/leovaldez2k22/riff/releases/download/v0.50.1/Riff-0.50.0.msi)** (the unchanged Windows 0.50.0 installer) and run it to install or upgrade in place.
 
 <details>
-<summary><b>0.50.0 SHA-256 checksums &amp; earlier releases</b></summary>
+<summary><b>0.50.1 SHA-256 checksums &amp; earlier releases</b></summary>
 <br />
 
 ```text
-ce3f51a5fbbb38de77f88930cdaf500d5f29905c6074fd25780a6b4e2ee3c3f7  riff-0.50.0.apk
-9fbda5e33f2b70ee34d514bee854d95ad0d009dce70e5a481e8c4c6b1936f454  riff-plus-0.50.0.apk
+df80ff93e1bee6b7be61ae8b4ed661ef61e154d333dc172d0e0d1a86388286e3  riff-0.50.1.apk
+7e2213766702a2d7b43851024e0ed1fd4ccee5c368bb6c21e41c02d6326e9939  riff-plus-0.50.1.apk
 5c17fb2eacab8ba63ba89486c9e2e86af54a710f79c815bf6591587b156822ec  Riff-0.50.0.msi
-2c033e4c76b6fd0a2e8247b60a52ad4abcee2449a99bf98cac1acde1778a42be  riff-0.50.0-source.zip
+beddc9f00389a9315395ca6a74df53d9c72819395924def9c37d448f76602493  riff-0.50.1-source.zip
 ```
 
-Earlier releases: [0.45.0](docs/release-notes-0.45.0.md) · [0.40.0](docs/release-notes-0.40.0.md) · [0.30.0](docs/release-notes-0.30.0.md) · [0.21.0](docs/release-notes-0.21.0.md) · [0.20.0](docs/release-notes-0.20.0.md) · [0.10.0](docs/release-notes-0.10.0.md).
+Earlier releases: [0.50.0](docs/release-notes-0.50.0.md) · [0.45.0](docs/release-notes-0.45.0.md) · [0.40.0](docs/release-notes-0.40.0.md) · [0.30.0](docs/release-notes-0.30.0.md) · [0.21.0](docs/release-notes-0.21.0.md) · [0.20.0](docs/release-notes-0.20.0.md) · [0.10.0](docs/release-notes-0.10.0.md).
 
 </details>
 
@@ -274,7 +276,7 @@ Release signing credentials stay outside Git ([release signing](docs/release-sig
 
 ## 📚 Documentation & License
 
-- **[Interactive Website](https://leovaldez2k22.github.io/riff/)** · [0.50.0 Release Notes](docs/release-notes-0.50.0.md) · [Features](docs/features.md) · [Privacy &amp; Permissions](docs/privacy.md) · [Security Policy](SECURITY.md)
+- **[Interactive Website](https://leovaldez2k22.github.io/riff/)** · [0.50.1 Release Notes](docs/release-notes-0.50.1.md) · [Features](docs/features.md) · [Privacy &amp; Permissions](docs/privacy.md) · [Security Policy](SECURITY.md)
 - **Quality:** [Architecture](docs/quality/architecture.md) · [Testing](docs/quality/testing.md) · [Security Review](docs/quality/security-review.md) · [Performance](docs/quality/performance.md) · [Docs Index](docs/README.md)
 - **Support:** [Report a bug](https://github.com/leovaldez2k22/riff/issues/new/choose) with app version, OS/device, steps to reproduce, and a diagnostics report from **Settings → About → Diagnostics**.
 - **License:** Licensed under the **[GNU GPL v3](LICENSE)**. See [NOTICE.md](NOTICE.md), [dependency license inventory](docs/dependency-license-inventory.md), and [asset provenance](licenses/placeholder-art.md).
