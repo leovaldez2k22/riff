@@ -11,7 +11,7 @@
 #   dist/ffmpeg-riff-audio-win64-lgpl-shared.zip (+ .sha256 + corresponding-source tarball)
 set -euo pipefail
 
-FFMPEG_COMMIT="${FFMPEG_COMMIT:-760d10603e}"
+FFMPEG_COMMIT="${FFMPEG_COMMIT:-760d10603ecd7ea1e47a5787b2c7d47d5bc257f2}"
 FFMPEG_REPO="${FFMPEG_REPO:-https://github.com/FFmpeg/FFmpeg.git}"
 WORK_DIR="${WORK_DIR:-$(pwd)/build/ffmpeg-audio-only}"
 OUT_DIR="${OUT_DIR:-$(pwd)/dist}"
