@@ -1,5 +1,5 @@
 from pathlib import Path
-import subprocess, shutil, json, hashlib, tarfile
+import subprocess, shutil, json, hashlib, tarfile, os
 root=Path.cwd();tools=root/'.toolchain/desktop-native'
 zig=next((tools/'zig-0.15.2').rglob('zig.exe'))
 deps={item['name']:item for item in json.loads((root/'native/riff-audio/dependencies.json').read_text(encoding='utf-8'))}
@@ -21,8 +21,12 @@ with tarfile.open(archive,'r:gz') as package:
         assert member.isfile() and not relative.is_absolute() and '..' not in relative.parts and all(':' not in part for part in relative.parts)
         target=sound/relative;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(package.extractfile(member).read())
 out=root/'desktop/build/native';out.mkdir(parents=True,exist_ok=True)
-print('Native SDK:',ff,flush=True)
-args=[str(zig),'c++','-target','x86_64-windows-gnu','-std=c++20','-O2','-shared','-fms-extensions',str(root/'native/riff-audio/riff_audio.cpp'),'-I'+str(ff/'include'),'-I'+str(root/'.toolchain/jdk-21.0.12.1+1/include'),'-I'+str(root/'.toolchain/jdk-21.0.12.1+1/include/win32'),'-L'+str(ff/'lib'),'-lavformat','-lavcodec','-lswresample','-lavutil','-lole32','-lavrt','-luuid','-lwinmm','-o',str(out/'riff_audio.dll')]
+jdk_dir=root/'.toolchain/jdk-21.0.12.1+1'
+if not (jdk_dir/'include/jni.h').is_file():
+    jdk_dir=Path(os.environ['JAVA_HOME'])
+assert (jdk_dir/'include/jni.h').is_file() and (jdk_dir/'include/win32/jni_md.h').is_file(),f'JNI headers missing in {jdk_dir}'
+print('Native SDK:',ff,'JDK:',jdk_dir,flush=True)
+args=[str(zig),'c++','-target','x86_64-windows-gnu','-std=c++20','-O2','-shared','-fms-extensions',str(root/'native/riff-audio/riff_audio.cpp'),'-I'+str(ff/'include'),'-I'+str(jdk_dir/'include'),'-I'+str(jdk_dir/'include/win32'),'-L'+str(ff/'lib'),'-lavformat','-lavcodec','-lswresample','-lavutil','-lole32','-lavrt','-luuid','-lwinmm','-o',str(out/'riff_audio.dll')]
 args[args.index('-I'+str(ff/'include')):args.index('-I'+str(ff/'include'))]=['-DSOUNDTOUCH_FLOAT_SAMPLES','-I'+str(sound/'include'),'-I'+str(sound/'source/SoundTouch')]+[str(p) for p in sorted((sound/'source/SoundTouch').glob('*.cpp'))]
 subprocess.run(args,check=True)
 for name in ('avutil-60.dll','swresample-6.dll','avcodec-62.dll','avformat-62.dll'):

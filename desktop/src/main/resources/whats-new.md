@@ -1,3 +1,8 @@
+# 0.50.1
+Encore now records and shows signed-in YouTube Music listening alongside local files, and updates automatically when switching accounts.
+Made from your listening mixes refresh as new listening accumulates, including songs played from offline downloads and top-bar search.
+Fixed an error opening Wi-Fi sync pairing QR codes in the Windows installer build.
+
 # 0.50.0
 Living player background and animated covers, plus native Windows video playback for Podcasts and Radio.
 Redesigned Home, Search, Library (with Drift cover field), Queue, Artist page, See all (Drift and Posters), Radio Building, Podcasts Film Stage and Encore Heap.

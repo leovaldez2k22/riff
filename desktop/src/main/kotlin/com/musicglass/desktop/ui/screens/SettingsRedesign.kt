@@ -245,7 +245,7 @@ private fun liveSectionSummary(
     SettingsTile.Lyrics -> if (state.playerLyricLine) "Line in the player" else if (state.lyricsBlur) "Blur on" else "Default"
     SettingsTile.Downloads -> if (state.dataSaver) "Data saver on" else "${state.unmeteredQuality.name} quality"
     SettingsTile.Library -> if (neverPlayCount > 0) "$neverPlayCount blocked" else "History & privacy"
-    SettingsTile.About -> DesktopBuildIdentity.version()?.toString() ?: "0.50.0"
+    SettingsTile.About -> DesktopBuildIdentity.version()?.toString() ?: "0.50.1"
 }
 
 /**
@@ -312,7 +312,7 @@ internal fun SettingsRedesignPage(
         ?: activeSoundMood?.let { "Mood on: ${it.name}" }
         ?: "Pick a sound mood"
     val buildLine = gallery?.buildLineOverride ?: run {
-        val ver = DesktopBuildIdentity.version()?.toString() ?: "0.50.0"
+        val ver = DesktopBuildIdentity.version()?.toString() ?: "0.50.1"
         "${DesktopBuildIdentity.displayName} $ver \u00b7 ${DesktopBuildIdentity.platformName}"
     }
 

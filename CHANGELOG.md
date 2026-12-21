@@ -9,7 +9,13 @@ Release notes: `docs/release-notes-0.50.1.md`. Android 11 or later (Riff and Rif
 - Stream attestation and playback: token requests send the token WebView's own user agent and request the desktop watch page (`app=desktop`); player configuration comes from the `MetrolistGroup/faraday` registry; cached player bootstrap without `signatureTimestamp` is ignored; video and live-with-picture requests exclude tokenless `VISIONOS_SABR` and non-SABR `WEB_REMIX` profiles while keeping tokenized `WEB_REMIX_SABR`; `innertubex` 0.11.2 to 0.13.2 (QuackJS 0.1.4); debug-only sanitized extractor diagnostics.
 - Player backdrop: fixed the sharp horizontal seam on white/off-white covers with full-panel gradient stops, suppressed the seam scrim under the deck scrim, and lowered the deck scrim share from 0.75 to 0.68; added pixel render tests.
 - Version **0.50.1** (code 40); `whats_new.json` card version 40.
-- Riff for Windows 0.50.0 (unsigned MSI, unchanged) is included in the 0.50.1 release assets.
+- Riff for Windows 0.50.0 (unsigned MSI, unchanged) was included in the initial 0.50.1 Android release assets.
+
+### Riff for Windows 0.50.1
+
+- **Encore recording & signed-in account scope:** Encore summary, item history, track lookup, genre lookup, and library projections now query the active signed-in account scope alongside local files (reacting automatically to account switches) instead of hardcoding `local` + `guest`; guarded the listening history writer against per-span exceptions and sanitized `durationMs`/`trackNumber` on upsert.
+- **Made from your listening mixes:** keyed `EncoreMixCache` with `encore_daily` song play counts so newly accumulated listening invalidates a previously cached empty mix list, added refresh triggers when play counts advance on Home / Home refresh / window return / backup import, preserved `sourceKind = "youtube"` for downloaded YouTube tracks, and attributed top-bar search and signed-in offline download playback to the active account scope.
+- **Wi-Fi sync QR pairing fix:** added `-keepclassmembers enum *` (`values()` / `valueOf(java.lang.String)`) and `-keep class com.google.zxing.**` to `desktop/proguard-rules.pro` so ProGuard 7.8.0 shrinking no longer throws `ErrorCorrectionLevel is not an enum class` when rendering Wi-Fi sync or Blend QR codes.
 
 ## 0.50.0 (code 39) — published 14 December 2026
 
