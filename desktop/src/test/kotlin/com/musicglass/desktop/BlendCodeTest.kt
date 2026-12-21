@@ -100,4 +100,20 @@ class BlendCodeTest {
         val sparse = blendLists(ids(5, 5), ids(7, 6))
         assertEquals(12, sparse.size)
     }
+
+    @Test fun desktopProguardRulesKeepEnumReflectionAndZxingForWifiSyncQr() {
+        val payload = com.musicglass.sync.encodeSyncPairingQr("192.168.1.10", 47120, "Riff PC")
+        val matrix = blendMatrix(payload)
+        assertTrue(matrix.width > 0 && matrix.height > 0)
+        val rulesFile = java.io.File("proguard-rules.pro").takeIf { it.isFile }
+            ?: java.io.File("desktop/proguard-rules.pro")
+        assertTrue("Expected desktop proguard-rules.pro at ${rulesFile.absolutePath}", rulesFile.isFile)
+        val rules = rulesFile.readText()
+        assertTrue("ProGuard must keep enum values()/valueOf() for ZXing ErrorCorrectionLevel",
+            rules.contains("-keepclassmembers enum *") &&
+                rules.contains("values();") &&
+                rules.contains("valueOf(java.lang.String);"))
+        assertTrue("ProGuard must keep com.google.zxing.** for Wi-Fi sync and Blend QR codes",
+            rules.contains("-keep class com.google.zxing.**"))
+    }
 }

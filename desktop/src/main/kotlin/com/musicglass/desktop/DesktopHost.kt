@@ -81,6 +81,7 @@ internal class DesktopHost(
             context.publicFeeds.returned(nowMs)
             context.providerLibrary.returned(nowMs)
             with(context.providerCommands) { context.returnedCatalog(nowMs) }
+            if (context.snapshot.currentRoute == WorkspaceRoute.Home) context.encoreMixes.load()
         }
     }
     val isAuthenticationConfigured get() = context.isAuthenticationConfigured
