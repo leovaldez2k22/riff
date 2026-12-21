@@ -7,6 +7,17 @@ name: Desktop Package MSI
 
 on:
   workflow_dispatch:
+    inputs:
+      draft_release_tag:
+        description: Optional existing Draft GitHub Release tag to attach the MSI and SHA256SUMS.txt to
+        required: false
+        default: ''
+        type: string
+      attach_run_id:
+        description: Optional prior Desktop Package MSI run ID to attach without rebuilding
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -17,6 +28,7 @@ concurrency:
 
 jobs:
   ffmpeg-win64:
+    if: ${{ inputs.attach_run_id == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -40,6 +52,7 @@ jobs:
           retention-days: 7
 
   package-msi:
+    if: ${{ inputs.attach_run_id == '' }}
     needs: ffmpeg-win64
     runs-on: windows-latest
     timeout-minutes: 60
@@ -167,7 +180,7 @@ jobs:
           $msi = Get-ChildItem -Path desktop/build/riff-installer -Filter "*.msi" | Select-Object -First 1
           if (-not $msi) { throw "No MSI produced in desktop/build/riff-installer" }
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $msi.FullName).Hash.ToLowerInvariant()
-          "$hash  $($msi.Name)" | Set-Content -Path artifacts/desktop/SHA256SUMS.txt -Encoding ASCII
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) "artifacts/desktop/SHA256SUMS.txt"), "$hash  $($msi.Name)`n", [System.Text.UTF8Encoding]::new($false))
           Write-Host "Built $($msi.Name) ($($msi.Length) bytes) SHA-256=$hash"
 
       - name: Upload Windows MSI and audit report
@@ -179,3 +192,50 @@ jobs:
             artifacts/desktop/SHA256SUMS.txt
             artifacts/desktop/package-audit.json
           retention-days: 14
+
+  attach-draft-release:
+    if: ${{ !cancelled() && inputs.draft_release_tag != '' && ((inputs.attach_run_id != '' && needs.package-msi.result == 'skipped') || (inputs.attach_run_id == '' && needs.package-msi.result == 'success')) }}
+    needs: [package-msi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download Windows MSI artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_RUN_ID: ${{ inputs.attach_run_id != '' && inputs.attach_run_id || github.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/riff-msi-art /tmp/riff-msi-upload
+          gh run download "$SOURCE_RUN_ID" --repo "${{ github.repository }}" -n riff-windows-msi -D /tmp/riff-msi-art
+          MSI_PATH="$(find /tmp/riff-msi-art -maxdepth 4 -type f -name '*.msi' | head -n 1)"
+          SUMS_PATH="$(find /tmp/riff-msi-art -maxdepth 4 -type f -name 'SHA256SUMS.txt' | head -n 1)"
+          test -n "$MSI_PATH" && test -f "$MSI_PATH"
+          test -n "$SUMS_PATH" && test -f "$SUMS_PATH"
+          MSI_NAME="$(basename "$MSI_PATH")"
+          cp "$MSI_PATH" "/tmp/riff-msi-upload/$MSI_NAME"
+          tr -d '\r' < "$SUMS_PATH" > /tmp/riff-msi-upload/SHA256SUMS.txt
+          (cd /tmp/riff-msi-upload && sha256sum -c SHA256SUMS.txt)
+          ls -lh /tmp/riff-msi-upload
+
+      - name: Upload verified MSI and checksums to Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.draft_release_tag }}
+        run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" --json isDraft --jq '.isDraft')"
+          if [ "$IS_DRAFT" != "true" ]; then
+            echo "Refusing to upload: release '$RELEASE_TAG' is not a draft (isDraft=$IS_DRAFT)" >&2
+            exit 1
+          fi
+          MSI_FILE="$(find /tmp/riff-msi-upload -maxdepth 1 -type f -name '*.msi' | head -n 1)"
+          gh release upload "$RELEASE_TAG" \
+            "$MSI_FILE" \
+            /tmp/riff-msi-upload/SHA256SUMS.txt \
+            --repo "${{ github.repository }}" \
+            --clobber
+          gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" --json isDraft,tagName,url,assets
+
