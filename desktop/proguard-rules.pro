@@ -56,6 +56,15 @@
 -keep class kotlinx.coroutines.** { *; }
 -keep class org.slf4j.** { *; }
 
+# Keep standard Enum reflection methods required by Enum.valueOf / EnumMap / EnumSet / ZXing
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
+# Keep ZXing QR code encoder/decoder (Wi-Fi sync pairing & Blend QR codes)
+-keep class com.google.zxing.** { *; }
+
 # Keep ICU4J Transliterator & dynamic class-loaded transliteration rules
 -keep class com.ibm.icu.text.** { *; }
 -keep class com.ibm.icu.impl.** { *; }

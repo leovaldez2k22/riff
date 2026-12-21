@@ -23,8 +23,10 @@ internal class EncoreMixController(private val host:HostContext) {
                 val genresOn=privacy.genreLookup
                 val value=EncoreRepository(EncoreReadDatabase(authority.store)).use{repository->
                     repository.database().snapshot {
+                        val scopeIn=scopes.joinToString(",","scope IN (",")"){"?"}
+                        val plays=repository.database().read("SELECT COALESCE(SUM(plays),0) FROM encore_daily WHERE $scopeIn AND kind='song'",scopes.toTypedArray()){c->if(c.moveToFirst())c.getLong(0)else 0L}
                         val key=EncoreMixKey(scopes,now.toLocalDate(),DayPart.of(now.hour),zone,repository.historyStart(scopes),genresOn,
-                            scopes.map{owner->repository.database().read("SELECT epoch FROM history_epoch WHERE scope=?",arrayOf(owner)){c->if(c.moveToFirst())c.getLong(0)else 0L}},blocks)
+                            scopes.map{owner->repository.database().read("SELECT epoch FROM history_epoch WHERE scope=?",arrayOf(owner)){c->if(c.moveToFirst())c.getLong(0)else 0L}},blocks,plays)
                         ensureActive()
                         cache.load(key){
                             EncoreMixer(repository.database(),scopes,now.toLocalDate(),now.hour,zone,

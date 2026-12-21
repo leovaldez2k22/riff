@@ -77,4 +77,19 @@ class PresentedListeningHistoryTest {
         assertEquals(0,data.history.summary(Scopes.LOCAL).plays)
         assertEquals(1,data.history.summary(Scopes.LOCAL).distinctTracks)
     }
+    @Test fun downloadedYouTubeTrackKeepsYouTubeSourceKindAndSanitizesFields(){
+        val downloaded=a.copy(id="youtube:dQw4w9WgXcQ",scope=Scopes.GUEST,sourcePath="C:\\Users\\demo\\downloads\\song.m4a",durationMs=-50L,trackNumber=0)
+        val record=downloaded.record()
+        assertEquals("youtube",record.sourceKind)
+        assertEquals(0L,record.durationMs)
+        assertNull(record.trackNumber)
+    }
+    @Test fun invalidSpanDoesNotKillSubsequentListeningRecording()=withLibrary{data,_->
+        val blank=a.copy(id="")
+        data.queueHeard(blank,ListeningSpan(Scopes.LOCAL,"bad-1","occ-bad","",System.currentTimeMillis(),5000),0L)
+        data.queueHeard(a,ListeningSpan(Scopes.LOCAL,"bad-2","occ-bad-2",a.id,System.currentTimeMillis(),9999),0L)
+        for(second in 0L..6)data.presented(anchor(second*48000,"a"),a)
+        awaitHeard(data,6000)
+        assertEquals(1,data.history.summary(Scopes.LOCAL).plays)
+    }
 }

@@ -1492,15 +1492,16 @@ internal fun openSearchArtist(name:String,id:String?,dispatch:HostCommandSink) {
 @Composable internal fun TopBarSearch(state:SearchScreenState,route:WorkspaceRoute,dispatch:HostCommandSink,
     focus:FocusRequester,focusGeneration:Int,modifier:Modifier=Modifier) {
     LaunchedEffect(focusGeneration) { if(focusGeneration>0){ withFrameNanos{}; focus.requestFocus() } }
+    val owner = searchRecentScope(LocalDesktopHost.current)
     fun showPage(){ if(route!=WorkspaceRoute.Search)dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search)) }
     SearchInput(state.query,{dispatch(DesktopCommand.SetSearchQuery(it));if(it.isNotBlank())showPage()},
         {query->if(query.isNotBlank()){dispatch(DesktopCommand.SubmitSearch(query));showPage()}},
         modifier,focus,state.suggestions,state.top,state.recent,
         onRemoveRecentSearch={dispatch(DesktopCommand.RemoveRecentSearch(it))},
         onOpenSearchResult={card->
-            if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song()))
-            else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it))}
-        },onPlaySearchResult={dispatch(DesktopCommand.PlayTrack(it.song()))},
+            if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song(owner)))
+            else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it,accountScope=owner.takeIf{s->s.startsWith("account_")}))}
+        },onPlaySearchResult={dispatch(DesktopCommand.PlayTrack(it.song(owner)))},
         placeholder="Search songs, albums, artists, podcasts")
 }
 
