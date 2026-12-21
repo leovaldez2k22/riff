@@ -1,0 +1,174 @@
+# Riff Desktop MSI packaging workflow (manual workflow_dispatch):
+# 1. Cross-compiles the pinned audio-only LGPLv3 FFmpeg 8.1 Windows x64 DLLs on ubuntu-latest.
+# 2. Provisions pinned Zig 0.15.2 and WebView2 SDK on windows-latest, compiles riff_audio.dll,
+#    riff_windows.dll, and riff_webview.dll, runs ProGuard 7.8.0 + jlink + WiX to build Riff-<ver>.msi,
+#    audits the packaged distributable, and smoke-tests ZXing QR encoding inside the shrunk release JAR.
+name: Desktop Package MSI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ffmpeg-win64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install MinGW-w64 cross-compiler and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 nasm make pkg-config git zip
+
+      - name: Build audio-only FFmpeg Windows x64 DLLs
+        run: bash scripts/desktop/build-ffmpeg-audio-only.sh
+
+      - name: Upload audio-only FFmpeg archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-win64-audio-only
+          path: |
+            dist/ffmpeg-riff-audio-win64-lgpl-shared.zip
+            dist/ffmpeg-riff-audio-win64-lgpl-shared.zip.sha256
+          retention-days: 7
+
+  package-msi:
+    needs: ffmpeg-win64
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+      - name: Download audio-only FFmpeg archive
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ffmpeg-win64-audio-only
+          path: .toolchain/ffmpeg-artifact
+
+      - name: Provision pinned native toolchains (Zig 0.15.2, FFmpeg, WebView2 SDK)
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, json, urllib.request, zipfile
+
+          root = Path('.toolchain/desktop-native')
+          root.mkdir(parents=True, exist_ok=True)
+          items = json.loads(Path('native/riff-audio/dependencies.json').read_text(encoding='utf-8'))
+
+          zig = next(i for i in items if i['name'] == 'zig-0.15.2')
+          zig_zip = root / Path(zig['url']).name
+          if not zig_zip.exists():
+              print('Downloading pinned Zig 0.15.2...', flush=True)
+              tmp = zig_zip.with_suffix('.download')
+              with urllib.request.urlopen(urllib.request.Request(zig['url'], headers={'User-Agent': 'Riff-desktop-msi-ci'}), timeout=180) as src, tmp.open('wb') as dst:
+                  while chunk := src.read(1024 * 1024):
+                      dst.write(chunk)
+              actual = hashlib.sha256(tmp.read_bytes()).hexdigest()
+              if tmp.stat().st_size != zig['bytes'] or actual != zig['sha256']:
+                  raise RuntimeError(f'Zig checksum/size mismatch: {tmp.stat().st_size} {actual}')
+              tmp.replace(zig_zip)
+          zig_dir = root / 'zig-0.15.2'
+          if not zig_dir.exists():
+              zig_dir.mkdir(parents=True, exist_ok=True)
+              with zipfile.ZipFile(zig_zip) as zf:
+                  zf.extractall(zig_dir)
+          print('Verified Zig:', next(zig_dir.rglob('zig.exe')), flush=True)
+
+          ff_art = Path('.toolchain/ffmpeg-artifact/ffmpeg-riff-audio-win64-lgpl-shared.zip')
+          ff_dir = root / 'ffmpeg-riff-audio-win64-lgpl-shared' / 'ffmpeg-8.1'
+          ff_dir.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(ff_art) as zf:
+              zf.extractall(ff_dir)
+          for dll in ('avutil-60.dll', 'swresample-6.dll', 'avcodec-62.dll', 'avformat-62.dll'):
+              assert (ff_dir / 'bin' / dll).is_file(), f'Missing FFmpeg DLL: {dll}'
+          print('Staged audio-only FFmpeg in:', ff_dir, flush=True)
+
+          (root / 'download-manifest.json').write_text(json.dumps(items, indent=2), encoding='utf-8')
+          PY
+          python scripts/desktop/prepare-webview2-sdk.py --download
+
+      - name: Build Windows MSI (:desktop:packageRiffMsi)
+        shell: pwsh
+        run: .\gradlew.bat -PriffDesktop=true :desktop:packageRiffMsi --console=plain
+
+      - name: Audit packaged release distributable
+        shell: pwsh
+        run: python scripts/desktop/audit-package.py --report artifacts/desktop/package-audit.json
+
+      - name: Smoke-test ZXing QR & Enum reflection in ProGuard-shrunk release JAR
+        shell: bash
+        run: |
+          APP_DIR="desktop/build/compose/binaries/main-release/app/Riff/app"
+          mkdir -p build/qr-smoke
+          cat <<'JAVA' > build/qr-smoke/QrSmoke.java
+          import com.google.zxing.BarcodeFormat;
+          import com.google.zxing.EncodeHintType;
+          import com.google.zxing.common.BitMatrix;
+          import com.google.zxing.qrcode.QRCodeWriter;
+          import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
+          import com.musicglass.sync.SyncHandshakeKt;
+          import java.lang.reflect.Method;
+          import java.util.Map;
+
+          public class QrSmoke {
+              public static void main(String[] args) throws Exception {
+                  ErrorCorrectionLevel lvl = ErrorCorrectionLevel.valueOf("M");
+                  if (lvl != ErrorCorrectionLevel.M) throw new AssertionError("Unexpected level: " + lvl);
+                  String payload = SyncHandshakeKt.encodeSyncPairingQr("192.168.1.10", 47120, "Riff PC");
+                  BitMatrix direct = new QRCodeWriter().encode(
+                      payload, BarcodeFormat.QR_CODE, 0, 0,
+                      Map.of(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M, EncodeHintType.MARGIN, 4));
+                  if (direct.getWidth() <= 0 || direct.getHeight() <= 0) throw new AssertionError("Empty direct QR");
+                  Class<?> blendCode = Class.forName("com.musicglass.desktop.BlendCodeKt");
+                  Method blendMatrix = null;
+                  for (Method m : blendCode.getDeclaredMethods()) {
+                      if (m.getName().startsWith("blendMatrix") && m.getParameterCount() == 1) {
+                          blendMatrix = m;
+                          break;
+                      }
+                  }
+                  if (blendMatrix == null) throw new AssertionError("blendMatrix missing from shrunk JAR");
+                  blendMatrix.setAccessible(true);
+                  BitMatrix viaBlend = (BitMatrix) blendMatrix.invoke(null, payload);
+                  if (viaBlend.getWidth() <= 0 || viaBlend.getHeight() <= 0) throw new AssertionError("Empty blend QR");
+                  System.out.println("Shrunk-JAR QR smoke PASS: " + viaBlend.getWidth() + "x" + viaBlend.getHeight() + " level=" + lvl);
+              }
+          }
+          JAVA
+          javac -cp "$APP_DIR/*" -d build/qr-smoke build/qr-smoke/QrSmoke.java
+          java -cp "build/qr-smoke;$APP_DIR/*" QrSmoke
+
+      - name: Compute MSI SHA-256 checksum
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts/desktop | Out-Null
+          $msi = Get-ChildItem -Path desktop/build/riff-installer -Filter "*.msi" | Select-Object -First 1
+          if (-not $msi) { throw "No MSI produced in desktop/build/riff-installer" }
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $msi.FullName).Hash.ToLowerInvariant()
+          "$hash  $($msi.Name)" | Set-Content -Path artifacts/desktop/SHA256SUMS.txt -Encoding ASCII
+          Write-Host "Built $($msi.Name) ($($msi.Length) bytes) SHA-256=$hash"
+
+      - name: Upload Windows MSI and audit report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: riff-windows-msi
+          path: |
+            desktop/build/riff-installer/*.msi
+            artifacts/desktop/SHA256SUMS.txt
+            artifacts/desktop/package-audit.json
+          retention-days: 14
