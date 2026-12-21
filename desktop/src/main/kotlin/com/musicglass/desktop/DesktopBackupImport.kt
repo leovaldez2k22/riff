@@ -37,6 +37,7 @@ internal fun HostContext.importAndroidBackup(){
             enqueue{if(snapshot.running){
                 try{
                     encoreMixes.accountChanged()
+                    if(snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     refreshNeverPlay()
                     applyBackupDeviceRecords(result.deviceRecords)
                     saveSettings();persistPlaybackSnapshot()

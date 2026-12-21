@@ -4,7 +4,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 internal data class EncoreMixKey(val scopes:List<String>,val day:LocalDate,val part:DayPart,val zone:ZoneId,
-    val historyStart:LocalDate?,val genresOn:Boolean,val epochs:List<Long>,val blocks:List<com.musicglass.data.NeverPlayEntry>)
+    val historyStart:LocalDate?,val genresOn:Boolean,val epochs:List<Long>,val blocks:List<com.musicglass.data.NeverPlayEntry>,
+    val plays:Long=0L)
 internal class EncoreMixCache {
     private val buildLock=Any()
     private var revision=0L

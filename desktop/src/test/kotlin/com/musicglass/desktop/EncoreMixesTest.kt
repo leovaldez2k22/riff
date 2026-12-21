@@ -104,10 +104,11 @@ class EncoreMixesTest {
         assertEquals(DayPart.Night, DayPart.of(4)); assertEquals(DayPart.Morning, DayPart.of(5)); assertEquals(DayPart.Evening, DayPart.of(23))
     }
 
-    private fun key(day:LocalDate=today,part:DayPart=DayPart.Morning,zone:ZoneId=ZoneOffset.UTC,start:LocalDate?=today.minusDays(3),scope:String=owner,genres:Boolean=false,epoch:Long=0)=EncoreMixKey(listOf(scope),day,part,zone,start,genres,listOf(epoch),emptyList())
+    private fun key(day:LocalDate=today,part:DayPart=DayPart.Morning,zone:ZoneId=ZoneOffset.UTC,start:LocalDate?=today.minusDays(3),scope:String=owner,genres:Boolean=false,epoch:Long=0,plays:Long=0)=EncoreMixKey(listOf(scope),day,part,zone,start,genres,listOf(epoch),emptyList(),plays)
     @Test fun theCacheIsKeyedByOwnerDayPartAndHistory(){
         val cache=EncoreMixCache();val a=key();cache.put(a,emptyList());assertNotNull(cache.get(a))
         assertNull(cache.get(key(start=null)));assertNull(cache.get(key(scope=Scopes.LOCAL)));assertNull(cache.get(key(day=today.plusDays(1))))
+        assertNull(cache.get(key(plays=1)))
         cache.clear();assertNull(cache.get(a))
     }
     @Test fun midnightTimezoneDayPartGenresAndClearRebuildButSecondOpenUsesCache(){
@@ -119,6 +120,7 @@ class EncoreMixesTest {
         load(key(part=DayPart.Evening));assertEquals(4,builds)
         load(key(genres=true));assertEquals(5,builds)
         load(key(epoch=1));assertEquals(6,builds)
+        load(key(plays=16));assertEquals(7,builds)
     }
     @Test fun limitsDuplicatesScopesAndReadOnlyState(){
         (1..60).forEach{s->repeat(2){play(today,9,s,"Band")}}

@@ -80,7 +80,7 @@ internal class ShellCommands(private val host: HostContext) {
                     }
                 }
                 DesktopCommand.RefreshPage -> when (snapshot.currentRoute) {
-                    WorkspaceRoute.Home -> homeFeed.load(null, quiet = snapshot.homeFeed is com.musicglass.data.PageState.Ready)
+                    WorkspaceRoute.Home -> { homeFeed.load(null, quiet = snapshot.homeFeed is com.musicglass.data.PageState.Ready); encoreMixes.load() }
                     WorkspaceRoute.Podcasts -> publicFeeds.load(DesktopCommand.LoadPublicFeed(true, snapshot.podcastGenre), quiet = snapshot.podcastFeed is com.musicglass.data.PageState.Ready)
                     WorkspaceRoute.Radio -> publicFeeds.load(DesktopCommand.LoadPublicFeed(false, snapshot.radioCategory), quiet = snapshot.radioFeed is com.musicglass.data.PageState.Ready)
                     WorkspaceRoute.Library -> providerLibrary.load(true)
