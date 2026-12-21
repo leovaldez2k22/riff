@@ -96,6 +96,13 @@ jobs:
               zf.extractall(ff_dir)
           for dll in ('avutil-60.dll', 'swresample-6.dll', 'avcodec-62.dll', 'avformat-62.dll'):
               assert (ff_dir / 'bin' / dll).is_file(), f'Missing FFmpeg DLL: {dll}'
+          import shutil
+          for lib in (ff_dir / 'bin').glob('*.lib'):
+              target = ff_dir / 'lib' / lib.name
+              if not target.is_file():
+                  shutil.copy2(lib, target)
+          for lib_name in ('avformat.lib', 'avcodec.lib', 'swresample.lib', 'avutil.lib'):
+              assert (ff_dir / 'lib' / lib_name).is_file(), f'Missing FFmpeg import lib: {lib_name}'
           print('Staged audio-only FFmpeg in:', ff_dir, flush=True)
 
           (root / 'download-manifest.json').write_text(json.dumps(items, indent=2), encoding='utf-8')

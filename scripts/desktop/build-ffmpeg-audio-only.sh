@@ -72,6 +72,7 @@ make install
 
 # Strip symbols and package ABI-compatible DLLs + headers + import libs + LGPLv3 license.
 x86_64-w64-mingw32-strip --strip-unneeded "$PREFIX"/bin/*.dll
+cp -f "$PREFIX"/bin/*.lib "$PREFIX/lib/" 2>/dev/null || true
 cp -f "$SRC_DIR/COPYING.LGPLv3" "$PREFIX/LICENSE.txt"
 
 ZIP_PATH="$OUT_DIR/ffmpeg-riff-audio-win64-lgpl-shared.zip"
