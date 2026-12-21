@@ -240,11 +240,11 @@ internal class HostContext(
     }
     internal val emptyGenreState=MutableStateFlow<GenreLookupState>(GenreLookupState.Idle)
     val genreLookupState:StateFlow<GenreLookupState> get()=library?.genres?.state?:emptyGenreState
-    suspend fun encoreGenreFacts(names:List<String>):Map<String,List<String>> = kotlinx.coroutines.withContext(Dispatchers.IO){library?.genres?.cached(listOf(Scopes.LOCAL,Scopes.GUEST),names)?:emptyMap()}
+    suspend fun encoreGenreFacts(names:List<String>):Map<String,List<String>> = kotlinx.coroutines.withContext(Dispatchers.IO){library?.genres?.cached(historyScopes(),names)?:emptyMap()}
 
     suspend fun encoreHistory(kind:String,key:String):com.musicglass.data.encore.EncoreHistory?=kotlinx.coroutines.withContext(Dispatchers.IO){
         val authority=library?:return@withContext null
-        com.musicglass.data.encore.EncoreRepository(com.musicglass.data.encore.EncoreReadDatabase(authority.store)).use{it.history(listOf(Scopes.LOCAL,Scopes.GUEST),kind,key,java.time.LocalDate.now())}
+        com.musicglass.data.encore.EncoreRepository(com.musicglass.data.encore.EncoreReadDatabase(authority.store)).use{it.history(historyScopes(),kind,key,java.time.LocalDate.now())}
     }
     private val encorePhotoTried=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     suspend fun encoreArtistPhoto(artist:com.musicglass.data.encore.EncoreItem):String?=kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -261,14 +261,22 @@ internal class HostContext(
     }
     suspend fun encoreTrack(id:String):SongItem?=kotlinx.coroutines.withContext(Dispatchers.IO){
         val authority=library?:return@withContext null
-        (authority.store.get(Scopes.GUEST,id)?:authority.store.get(Scopes.LOCAL,id))?.let(authority::song)
+        val candidates=(listOf(accounts.token.value.scope,Scopes.LOCAL,Scopes.GUEST)).distinct()
+        candidates.firstNotNullOfOrNull{authority.store.get(it,id)}?.let(authority::song)
     }
     suspend fun lookupLyricsForPhone(track: SongItem): LyricsDocument? = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val repo = lyricsRepository ?: return@withContext null
         (lyricsLookup.load(track, repo, false) as? LyricsLoadState.Loaded)?.document
     }
     fun observeEncore(period:com.musicglass.data.encore.EncorePeriod):kotlinx.coroutines.flow.Flow<com.musicglass.data.encore.EncoreSummary?> =
-        library?.observeEncore(period)?:kotlinx.coroutines.flow.flowOf(null)
+        kotlinx.coroutines.flow.channelFlow {
+            val authority=library
+            if(authority==null){send(null);return@channelFlow}
+            accounts.token.map{it.scope}.distinctUntilChanged().collectLatest{owner->
+                val scopes=listOf(Scopes.LOCAL,owner).distinct()
+                authority.observeEncore(period,scopes).collect{send(it)}
+            }
+        }
 
     internal var downloads:DesktopDownloads?=null
     internal var downloadRemovalGeneration=0L
@@ -533,8 +541,9 @@ internal class HostContext(
                         val downloads=if(projection.downloads==snapshot.downloads)snapshot.downloads else projection.downloads
                         if(playlists!==snapshot.libraryPlaylists)savedStateDirty=true
                         val mixSettingsChanged=projection.privacy!=snapshot.historyPrivacy
+                        val historyAdvanced=projection.encore.plays!=snapshot.encore?.plays
                         mutableState.value=snapshot.copy(libraryTracks=tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=scanIssues,downloads=downloads)
-                        if(mixSettingsChanged&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
+                        if((mixSettingsChanged||historyAdvanced)&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
                 }}},{message->scanStatusUpdates.trySend(message)})},kotlinx.coroutines.Dispatchers.IO.asExecutor())
             else null
@@ -872,7 +881,11 @@ internal class HostContext(
                 val entry=snapshot.queueEntries.firstOrNull { it.queueId==anchor.currentEntryId }?.takeIf{queueFields}
                 val presentation=anchor.presentation?.takeIf{p->queueFields&&snapshot.queueEntries.any{it.queueId==p.entryId}}
                 val presentedEntry=snapshot.queueEntries.firstOrNull{it.queueId==(presentation?.entryId?:entry?.queueId)}
-                if(entry!=null&&presentedEntry!=null) library?.presented(anchor,presentedEntry.song)
+                if(entry!=null&&presentedEntry!=null){
+                    val activeScope=accounts.token.value.scope
+                    val listeningSong=if(presentedEntry.song.scope==Scopes.GUEST&&activeScope.startsWith("account_"))presentedEntry.song.copy(scope=activeScope)else presentedEntry.song
+                    library?.presented(anchor,listeningSong)
+                }
                 // PLAN.md Task 3.1: every anchor moves the clock; the snapshot changes only with the entries or the sleep plan.
                 if(entry!=null) mutableClock.value=PlaybackClock(anchor.timelineEpoch,entry.queueId,anchor.contentPositionMs,anchor.monotonicTimestampNanos,
                     anchor.playbackRate,snapshot.isPlaying&&!snapshot.isBuffering,anchor.secondaryEntryId,anchor.secondaryPositionMs,presentation)

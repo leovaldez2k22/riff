@@ -120,7 +120,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         // Owner, 23 November 2026: the history settings reach every scope, signed-in accounts included, as on the phone.
         // Account scopes kept the defaults (save on, 90 days) before; they now take the choice made in Settings.
         applyChosenPrivacy()
-        historyJob=scope.launch{for((song,span,epoch) in heardChannel){heardWritten.incrementAndGet();if(chosenPrivacy(song.scope).saveHistory){if(store.get(song.scope,song.id)==null)store.upsert(song.record());history.record(span,epoch)}}}
+        historyJob=scope.launch{for((song,span,epoch) in heardChannel){heardWritten.incrementAndGet();if(song.id.isBlank())continue;try{if(chosenPrivacy(song.scope).saveHistory){if(store.get(song.scope,song.id)==null)store.upsert(song.record());history.record(span,epoch)}}catch(cancel:CancellationException){throw cancel}catch(error:Exception){progress("Listening history: ${error.message?.take(120)}")}}}
         // Lag audit (11 December 2026): the start's retention pass runs here with the daily ones, off the host's start.
         scope.launch{while(isActive){runCatching{retainAll()}.onFailure{progress("History retention: ${it.message?.take(100)}")};delay(HISTORY_RETAIN_EVERY_MS)}}
     }
@@ -204,15 +204,15 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
      * playlist edits, so it follows [SqliteLibraryRepository.historyRevisions]. The old `revisions` sampler refreshed
      * 29 queries every 2 s while a download wrote progress.
      */
-    fun observeEncore(period:com.musicglass.data.encore.EncorePeriod):Flow<com.musicglass.data.encore.EncoreSummary> = flow {
-        val scopes=listOf(Scopes.LOCAL,Scopes.GUEST)
-        com.musicglass.data.encore.EncoreRepository(com.musicglass.data.encore.EncoreReadDatabase(store),genres={names->genres.cached(scopes,names)}).use{repository->
+    fun observeEncore(period:com.musicglass.data.encore.EncorePeriod,scopes:List<String> = listOf(Scopes.LOCAL,Scopes.GUEST)):Flow<com.musicglass.data.encore.EncoreSummary> = flow {
+        val activeScopes=scopes.distinct().onEach(Scopes::validate)
+        com.musicglass.data.encore.EncoreRepository(com.musicglass.data.encore.EncoreReadDatabase(store),genres={names->genres.cached(activeScopes,names)}).use{repository->
             fun read():com.musicglass.data.encore.EncoreSummary {
                 val actual=if(period.range==com.musicglass.data.encore.EncoreRange.All)
-                    com.musicglass.data.encore.EncorePeriod.containing(period.range,period.end.minusDays(1),com.musicglass.data.encore.EncorePeriod.firstDayOfWeek(),repository.historyStart(scopes))else period
-                val value=repository.summary(scopes,actual,System.currentTimeMillis())
-                if(scopes.any{store.privacy(it).genreLookup}&&genreJob?.isActive!=true&&System.currentTimeMillis()-lastGenreCheck>=60000){
-                    val candidates=repository.genreArtists(scopes);lastGenreCheck=System.currentTimeMillis()
+                    com.musicglass.data.encore.EncorePeriod.containing(period.range,period.end.minusDays(1),com.musicglass.data.encore.EncorePeriod.firstDayOfWeek(),repository.historyStart(activeScopes))else period
+                val value=repository.summary(activeScopes,actual,System.currentTimeMillis())
+                if(activeScopes.any{store.privacy(it).genreLookup}&&genreJob?.isActive!=true&&System.currentTimeMillis()-lastGenreCheck>=60000){
+                    val candidates=repository.genreArtists(activeScopes);lastGenreCheck=System.currentTimeMillis()
                     genreJob=this@DesktopLibraryController.scope.launch{genres.refresh(candidates)}
                 }
                 return value
@@ -236,6 +236,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     private var cachedDownloads: List<DesktopDownloadItem> = emptyList()
     /** DATA-06: the history summary is a full scan (~405 ms on a large library); it follows history revisions only. */
     private var cachedHistoryRevision = -1L
+    private var cachedHistoryOwner: String? = null
     private var cachedHistorySummary: com.musicglass.data.EncoreSummary? = null
     private var cachedPrivacy: PrivacyPreferences = PrivacyPreferences()
     internal var playlistQueryCount = 0L
@@ -305,15 +306,16 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
             val historyRevision=store.historyRevisions.value
             val historySummary: com.musicglass.data.EncoreSummary
             val privacy: PrivacyPreferences
-            if(historyRevision==cachedHistoryRevision&&cachedHistorySummary!=null){
+            if(historyRevision==cachedHistoryRevision&&owner==cachedHistoryOwner&&cachedHistorySummary!=null){
                 historySummary=checkNotNull(cachedHistorySummary);privacy=cachedPrivacy
             }else{
                 historyQueryCount++
-                historySummary=history.summary(listOf(Scopes.LOCAL,Scopes.GUEST))
+                historySummary=history.summary(listOf(Scopes.LOCAL,owner).distinct())
                 privacy=store.privacy(Scopes.LOCAL)
                 cachedHistorySummary=historySummary
                 cachedPrivacy=privacy
                 cachedHistoryRevision=historyRevision
+                cachedHistoryOwner=owner
             }
             LibraryProjection(tracks,count,offset,list,historySummary,privacy,issues,downloads,projectionRevision,owner)
         }
@@ -323,4 +325,4 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     override fun close(){flushListening();heardChannel.close();watcher.close();runBlocking{withTimeoutOrNull(5000){historyJob.join();scope.coroutineContext[Job]?.children?.toList()?.let{jobs->jobs.forEach{it.cancel()};jobs.joinAll()};lyricsSearch?.invalidate()}};scope.cancel();genres.close();store.close()}
 }
 
-internal fun SongItem.record()=TrackRecord(scope,id,title,artist,album,durationMs,if(playbackSource.startsWith("youtube:")||playbackSource.startsWith("yt:"))"youtube"else"local",sourcePath?:id.takeIf{File(it).isAbsolute},artistId=artistId,albumId=albumId,artworkKey=artworkKey,artworkUrl=artworkUrl,available=available,isEpisode=isEpisode,isLive=isLive,isVideo=isVideo,trackNumber=trackNumber)
+internal fun SongItem.record()=TrackRecord(scope,id,title,artist,album,durationMs.coerceAtLeast(0L),if(id.startsWith("youtube:")||id.startsWith("yt:")||playbackSource.startsWith("youtube:")||playbackSource.startsWith("yt:"))"youtube"else"local",sourcePath?:id.takeIf{File(it).isAbsolute},artistId=artistId,albumId=albumId,artworkKey=artworkKey,artworkUrl=artworkUrl,available=available,isEpisode=isEpisode,isLive=isLive,isVideo=isVideo,trackNumber=trackNumber?.takeIf{it in 1..1000000})
