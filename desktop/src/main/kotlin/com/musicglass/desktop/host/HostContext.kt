@@ -398,6 +398,15 @@ internal class HostContext(
     internal val positionOwner=java.util.concurrent.atomic.AtomicLong()
     @Volatile internal var audioOperationPending=false
     /**
+     * N1 (22 December 2026): a held arrow key sends a seek every 33 ms, sooner than the engine finishes one. While a seek
+     * runs, only the newest position is kept and sent when it returns; reloading the queue for each reopened the song
+     * several times a second and could leave it stopped. Both belong to the actor.
+     */
+    internal var seekRunning=false
+    internal var queuedSeekMs:Long?=null
+    /** The pending load was started by a seek, so later seeks wait for it instead of starting it over. */
+    internal var loadRestartedForSeek=false
+    /**
      * The newest timeline epoch seen from the current worker. Owner, 21 November 2026: each worker counts its epochs from
      * 1, and only two restart paths reset this, so after the Music session's restart every anchor looked stale and the
      * clock stayed at 0:00 while music played (the queue revision floor had the same flaw). The value now belongs to one connection and starts again on any new one;
@@ -1066,6 +1075,7 @@ internal class HostContext(
         val owner=positionOwner.get()
         audioOperationGeneration.incrementAndGet()
         audioOperationPending=true
+        seekRunning=false;queuedSeekMs=null;loadRestartedForSeek=false
         mutableState.value=snapshot.copy(outputDeviceId=selected,playWhenReady=resume,busy=true,notificationMessage="Changing Windows audio output")
         persistPlaybackSnapshot()
         audioBridge.post(AudioCommand.CancelPendingOperation(audioBridge.nextId()))
@@ -1268,6 +1278,7 @@ internal class HostContext(
         val ticket=audioOperationGeneration.incrementAndGet()
         positionOwner.incrementAndGet()
         audioOperationPending=true
+        seekRunning=false;queuedSeekMs=null;loadRestartedForSeek=false
         selectIntent.set(null)
         syncClockCheckpoint()
         val intended=liveSnapshot.copy(isPlaying=false,playWhenReady=play&&snapshot.queueEntries.isNotEmpty(),isBuffering=play,busy=true)
@@ -1313,6 +1324,7 @@ internal class HostContext(
                     if(ticket!=audioOperationGeneration.get()||!snapshot.running)return@enqueue
                     lastEpoch=maxOf(lastEpoch,result.appliedStateRevision)
                     audioOperationPending=false
+                    loadRestartedForSeek=false
                     val length=duration(result)
                     val selectedId=entries.getOrNull(index)?.queueId
                     val resolved=entries.associateBy{it.queueId}
@@ -1328,9 +1340,13 @@ internal class HostContext(
                     audio(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
                     audioBridge.post(AudioCommand.SetVolume(audioBridge.nextId(),snapshot.volume))
                     fun settle(){
+                        // A seek or load started since owns the state now; it shows `isPlaying=false` while it runs, which
+                        // is not a wish to stop.
+                        if(ticket!=audioOperationGeneration.get())return
                         mutableState.value=snapshot.copy(playWhenReady=snapshot.isPlaying,isBuffering=false,busy=false)
                         checkQueue()
                     }
+                    queuedSeekMs?.let{target->queuedSeekMs=null;playback.seekAfterLoad(target);return@enqueue}
                     val owner=positionOwner.get()
                     if(snapshot.playWhenReady&&updated.isNotEmpty())audio(AudioCommand.SetPlaying(audioBridge.nextId(),true)){applyPlaybackResult(it,true,owner);settle()}
                     else settle()

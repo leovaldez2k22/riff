@@ -39,6 +39,17 @@ class Feature26UndoTest {
         assertEquals(DesktopCommand.UndoQueueAction,sent,"the newest removal's own Undo")
     }
 
+    /** Desktop list K3: the older Undo used to answer the newer notice, so the playlist song came back instead. */
+    @Test fun undoAnswersTheNoticeShownNotAnOlderOneStillWaiting() {
+        val waiting=HostSnapshot(playlistUndoAvailable=true,djUndoAvailable=true,pendingDownloadRemoval="guest" to "a",
+            lastRemovedQueueItem=0 to QueueEntry(song=FixtureTracks.all.first()),clearedSearches=listOf("old"))
+        mapOf(REMOVED_FROM_QUEUE to DesktopCommand.UndoQueueAction,DOWNLOAD_REMOVED to DesktopCommand.UndoDownloadRemoval,PLAYLIST_UPDATED to DesktopCommand.UndoPlaylistEdit,
+            DJ_ORDER_APPLIED to DesktopCommand.Dj(DjAction.Undo),SEARCHES_CLEARED to DesktopCommand.UndoClearSearchHistory).forEach { (notice,expected)->
+            var sent:DesktopCommand?=null;assertNotNull(noticeUndo(waiting.copy(notificationMessage=notice,undoMessage=notice)){sent=it},notice).invoke()
+            assertEquals(expected,sent,notice)
+        }
+    }
+
     @Test fun clearingRecentSearchesCanBeUndone() {
         val host=hosts.create()
         listOf("first","second").forEach{host.dispatch(DesktopCommand.SubmitSearch(it))}

@@ -72,6 +72,7 @@ internal class DesktopDownloads(
             }
         }
     }
+    @Volatile private var closing=false
     fun keyFor(song:SongItem):Pair<String,String>{
         require(canDownloadSong(song)){"Only public provider audio can be downloaded"}
         return Scopes.GUEST to song.id
@@ -251,9 +252,13 @@ internal class DesktopDownloads(
             recordMissingLength(original,sourceDurationMs)
             notifyCompleted(original)
         }catch(cancel:CancellationException){
-            repository.get(original.scope,original.trackId)?.let{job->repository.change(job.copy(state=DownloadState.Paused),setOf(DownloadState.Resolving,DownloadState.Transferring))}
+            // A song stopped by the app closing waits its turn again next time; only the listener pauses one.
+            val stopped=if(closing)DownloadState.Queued else DownloadState.Paused
+            repository.get(original.scope,original.trackId)?.let{job->repository.change(job.copy(state=stopped),setOf(DownloadState.Resolving,DownloadState.Transferring))}
             throw cancel
         }catch(error:Exception){
+            // Closing cuts the connection under the transfer, which then looks like a failed one.
+            if(closing){repository.get(original.scope,original.trackId)?.let{job->repository.change(job.copy(state=DownloadState.Queued),setOf(DownloadState.Resolving,DownloadState.Transferring))};return}
             val code=(error as? DownloadFailure)?.code?:if(error is IOException)"TRANSFER_FAILED"else"DECODE_OR_STORAGE_FAILED"
             // Types and code locations only, never a message (it may hold a URL), as RIFF_AUDIO_FAILURE does.
             if(error !is DownloadFailure)System.err.println("RIFF_DOWNLOAD_FAILURE code=$code status=${Regex("""^Media range HTTP (\d{3})$""").find(error.message.orEmpty())?.groupValues?.get(1)?:"-"} chain=${generateSequence(error as Throwable){it.cause}.take(6).joinToString(" > "){it.javaClass.simpleName}} at="+
@@ -268,6 +273,7 @@ internal class DesktopDownloads(
         }
     }
     override fun close(){
+        closing=true
         scope.cancel();runBlocking{withTimeout(10000){worker.join();scope.coroutineContext[Job]?.children?.toList()?.joinAll()}};wake.close();ownership.release();ownershipChannel.close()
     }
     companion object {

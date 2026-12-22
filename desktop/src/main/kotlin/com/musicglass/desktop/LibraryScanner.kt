@@ -6,8 +6,11 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import java.io.File
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardWatchEventKinds.*
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.atomic.AtomicLong
@@ -24,6 +27,26 @@ internal class DesktopMediaProbe(private val bridge:DesktopAudioBridge) {
         val identity=WindowsFileIdentity.of(file)
         return TrackRecord(Scopes.LOCAL,path,text("title")?:file.nameWithoutExtension,text("artist")?:"Unknown artist",text("album").orEmpty(),data["durationMs"]?.jsonPrimitive?.long?:0,
             sourcePath=path,fileIdentity=identity,codec=text("codec"),artworkUrl=text("artworkFile")?.let{"incoming:$it"},trackNumber=data["trackNumber"]?.jsonPrimitive?.intOrNull?.takeIf{it in 1..1000000})
+    }
+}
+
+/**
+ * N2 (22 December 2026): every path under [root], [depth] levels down, without following links. A folder Windows will not
+ * open goes to [unreadable] and is left out; `Files.walk` throws there, which ended the whole scan. Each comes with whether
+ * it is a folder, which Windows already said while listing: asking again made a scan half as slow again.
+ */
+internal fun readablePaths(root:Path,depth:Int,unreadable:(Path,Exception)->Unit={_,_->}):Sequence<Pair<Path,Boolean>> = sequence{
+    yield(root to Files.isDirectory(root,NOFOLLOW_LINKS))
+    val open=ArrayDeque<Pair<Path,Int>>();open.addLast(root to 0)
+    while(open.isNotEmpty()){
+        val (directory,level)=open.removeLast()
+        if(level>=depth)continue
+        val children=ArrayList<Pair<Path,Boolean>>()
+        try{Files.walkFileTree(directory,emptySet(),1,object:SimpleFileVisitor<Path>(){
+            override fun visitFile(file:Path,attrs:BasicFileAttributes)=FileVisitResult.CONTINUE.also{if(file!=directory)children.add(file to attrs.isDirectory)}
+            override fun visitFileFailed(file:Path,error:java.io.IOException)=if(file==directory)throw error else FileVisitResult.CONTINUE
+        })}catch(error:java.io.IOException){unreadable(directory,error);continue}
+        for(child in children){yield(child);if(child.second)open.addLast(child.first to level+1)}
     }
 }
 
@@ -62,16 +85,21 @@ internal class LibraryScanner(private val store:SqliteLibraryRepository,private 
             }
         }}
         try {
-            withContext(Dispatchers.IO){Files.walk(directory,if(root.recursive)64 else 1).use {paths->
-                val iterator=paths.iterator()
-                while(iterator.hasNext()) {
-                    ensureActive();val path=iterator.next()
-                    if(Files.isRegularFile(path,NOFOLLOW_LINKS)&&path.fileName.toString().substringAfterLast('.').lowercase() in SUPPORTED) {
+            withContext(Dispatchers.IO){
+                val paths=readablePaths(directory,if(root.recursive)64 else 1){folder,error->
+                    if(folder==directory)throw error
+                    // The songs already known in there stay as they are: not being allowed to look is not the same as gone.
+                    store.touchLocationsUnder(folder.toString(),root.id,generation)
+                    store.scanIssue(root.id,folder.toString(),"Windows does not let Riff read this folder");rejected.incrementAndGet()
+                }
+                for((path,folder) in paths) {
+                    ensureActive()
+                    if(!folder&&path.fileName.toString().substringAfterLast('.').lowercase() in SUPPORTED&&Files.isRegularFile(path,NOFOLLOW_LINKS)) {
                         check(discovered.incrementAndGet()<=1_000_000){"Library root exceeds the discovery limit"}
                         candidates.send(path.toFile())
                     }
                 }
-            }}
+            }
             candidates.close();consumers.joinAll();store.reconcile(root.id,generation)
             send(ScanProgress(root.id,discovered.get(),imported.get(),rejected.get(),complete=true))
         }finally{candidates.cancel();consumers.forEach{it.cancel()}}
@@ -84,20 +112,27 @@ internal class DirectoryWatchCoordinator(private val roots:()->List<LocalRoot>,p
     private val watcher=java.nio.file.FileSystems.getDefault().newWatchService()
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val keys=java.util.concurrent.ConcurrentHashMap<java.nio.file.WatchKey,LocalRoot>()
+    /** The folders in [keys], so finding one does not compare it with all the others (N9: 4.5 s for 4,000 folders). */
+    private val watched=java.util.concurrent.ConcurrentHashMap<Path,java.nio.file.WatchKey>()
     private val pending=java.util.concurrent.ConcurrentHashMap<String,Job>()
     init {scope.launch{while(isActive){val key=try{watcher.take()}catch(_:java.nio.file.ClosedWatchServiceException){break};val root=keys[key]
-        if(root!=null){key.pollEvents();pending[root.id]?.cancel();pending[root.id]=launch{delay(350);reconcile(root);register(root)}}
-        if(!key.reset())keys.remove(key)
+        // N2: launched on the scope, not inside this loop, so a folder that fails does not end the watching of all of them.
+        if(root!=null){key.pollEvents();pending[root.id]?.cancel();pending[root.id]=scope.launch{delay(350);guarded{reconcile(root);register(root)}}}
+        if(!key.reset()){keys.remove(key);(key.watchable() as? Path)?.let{watched.remove(it,key)}}
     }}
-        scope.launch{while(isActive){delay(5000);if(System.nanoTime()-periodicAfter<0)continue;roots().forEach{root->
+        scope.launch{while(isActive){delay(5000);if(System.nanoTime()-periodicAfter<0)continue;guarded{roots().forEach{root->
             if(keys.values.none{it.id==root.id}&&Files.isDirectory(File(root.path).toPath(),NOFOLLOW_LINKS)){register(root);reconcile(root)}
-        }}}
+        }}}}
     }
+    /** A failure here waits for the next change or check; the scan reports its own. */
+    private suspend fun guarded(work:suspend()->Unit){try{work()}catch(cancel:CancellationException){throw cancel}catch(_:Exception){}}
     fun register(root:LocalRoot){
         val directory=File(root.path).toPath();if(!Files.isDirectory(directory,NOFOLLOW_LINKS))return
-        Files.walk(directory,if(root.recursive)64 else 0).use{paths->paths.filter{Files.isDirectory(it,NOFOLLOW_LINKS)}.forEach{path->
-            if(keys.keys.none{it.watchable()==path})keys[path.register(watcher,ENTRY_CREATE,ENTRY_DELETE,ENTRY_MODIFY)]=root
-        }}
+        readablePaths(directory,if(root.recursive)64 else 0).filter{it.second}.forEach{(path,_)->
+            if(!watched.containsKey(path))try{
+                val key=path.register(watcher,ENTRY_CREATE,ENTRY_DELETE,ENTRY_MODIFY);keys[key]=root;watched[path]=key
+            }catch(_:java.io.IOException){}
+        }
     }
     /** Until then the periodic check above does not reconcile either; see [reconcileAll]. */
     @Volatile private var periodicAfter=System.nanoTime()
@@ -108,7 +143,7 @@ internal class DirectoryWatchCoordinator(private val roots:()->List<LocalRoot>,p
      */
     fun reconcileAll(delayMs:Long=0){
         if(delayMs>0)periodicAfter=System.nanoTime()+delayMs*1_000_000
-        roots().forEach{root->scope.launch{delay(delayMs);register(root);reconcile(root);register(root)}}
+        roots().forEach{root->scope.launch{delay(delayMs);guarded{register(root);reconcile(root);register(root)}}}
     }
-    override fun close(){watcher.close();scope.cancel();keys.keys.forEach{it.cancel()};keys.clear()}
+    override fun close(){watcher.close();scope.cancel();keys.keys.forEach{it.cancel()};keys.clear();watched.clear()}
 }

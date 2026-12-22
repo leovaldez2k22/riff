@@ -53,6 +53,23 @@ internal class PlaylistImportController(private val host:HostContext) {
         if(old.busy&&action !is PlaylistImportAction.Cancel)return
         val data=host.library?:run{host.mutableState.value=host.snapshot.copy(playlistImport=old.copy(message="Library storage is unavailable"));return}
         val previousJob=job;job?.cancel();val ticket=++generation
+        // A pick or a new name is instant. Shown as work, it took the whole list away and brought it back at row 1.
+        val edited=when(action){
+            is PlaylistImportAction.Rename->old.copy(name=action.name.filter{it>=' '}.take(300),message=null)
+            is PlaylistImportAction.Choose->old.copy(message=null,matches=old.matches.map{m->if(m.row.position!=action.position)m else m.copy(chosen=action.option?.let{m.options.getOrNull(it)})})
+            else->null
+        }
+        if(edited!=null){
+            host.mutableState.value=host.snapshot.copy(playlistImport=edited)
+            if(edited.id.isNotBlank()&&!edited.saved)job=host.scope.launch(Dispatchers.IO){
+                previousJob?.join()
+                try{PlaylistImportRepository(data.store).writeDraft(token.scope,edited.id,encodeImportDraft(edited))}
+                catch(c:CancellationException){throw c}
+                catch(e:Exception){host.enqueue{if(ticket==generation&&host.accounts.isCurrent(token)&&host.snapshot.running)
+                    host.mutableState.value=host.snapshot.copy(playlistImport=edited.copy(message=e.message?.take(240)?:"Import failed"))}}
+            }
+            return
+        }
         fun current()=ticket==generation&&host.accounts.isCurrent(token)&&host.snapshot.running
         fun show(s:PlaylistImportState){host.enqueue{if(current())host.mutableState.value=host.snapshot.copy(playlistImport=s)}}
         host.mutableState.value=host.snapshot.copy(playlistImport=old.copy(busy=true,message=null))
@@ -73,8 +90,7 @@ internal class PlaylistImportController(private val host:HostContext) {
                         PlaylistImportState(UUID.randomUUID().toString(),token.scope,lists,if(lists.size==1)0 else null,lists.singleOrNull()?.name.orEmpty())
                     }
                     is PlaylistImportAction.Pick->{require(action.index in old.lists.indices);old.copy(picked=action.index,name=old.lists[action.index].name,matches=emptyList())}
-                    is PlaylistImportAction.Rename->old.copy(name=action.name.filter{it>=' '}.take(300))
-                    is PlaylistImportAction.Choose->old.copy(matches=old.matches.map{m->if(m.row.position!=action.position)m else m.copy(chosen=action.option?.let{m.options.getOrNull(it)})})
+                    is PlaylistImportAction.Rename,is PlaylistImportAction.Choose->error("Applied above")
                     is PlaylistImportAction.Match->{
                         val list=old.lists[checkNotNull(old.picked)]
                         val rows=if(action.retry)old.matches.filter{it.failed}.map{it.row}else list.rows

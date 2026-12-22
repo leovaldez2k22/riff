@@ -1034,19 +1034,21 @@ private fun EncoreMiddleBand(
             )
         }
     }
-    var selectedDayIdx by remember(days) {
-        mutableIntStateOf(days.indexOfFirst { it.selected }.coerceAtLeast(0))
-    }
+    // The biggest day until the listener picks another; the pick stays when new listening updates the numbers.
+    val peakDayIdx = days.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val dayStands = gallery != null || summary?.bars.orEmpty().take(7).any { it.listenedMs > 0L }
+    var pickedDay by remember(summary?.period, gallery) { mutableStateOf<Int?>(null) }
+    val selectedDayIdx = pickedDay?.takeIf { it in days.indices } ?: peakDayIdx
 
     @Composable
     fun BiggestDayPanel(panelMod: Modifier) {
         EncoreDarkPanel(panelMod.testTag("encore_biggest")) {
             val activeDay = days.getOrNull(selectedDayIdx)
             val heading = gallery?.biggestDayHeading
-                ?: activeDay?.let { "${it.fullName} was your biggest day" }
+                ?: activeDay?.takeIf { dayStands }?.let { if (selectedDayIdx == peakDayIdx) "${it.fullName} was your biggest day" else it.fullName }
                 ?: "Biggest day"
             val sub = gallery?.biggestDaySub
-                ?: activeDay?.let { "${it.durationLabel} listened" }
+                ?: activeDay?.takeIf { dayStands }?.let { "${it.durationLabel} listened" }
                 ?: "No day stands out yet."
             RiffText(heading, style = RiffRedesignEncore.sectionTitleStyle, color = RiffColors.white, tracked = false)
             RiffText(
@@ -1129,7 +1131,7 @@ private fun EncoreMiddleBand(
                                 indication = null,
                                 role = Role.Tab,
                                 onClickLabel = day.fullName,
-                            ) { selectedDayIdx = idx },
+                            ) { pickedDay = idx },
                         verticalArrangement = Arrangement.spacedBy(RiffRedesignEncore.weekBarsGap, Alignment.Bottom),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -1167,7 +1169,8 @@ private fun EncoreMiddleBand(
     fun HourClockPanel(panelMod: Modifier) {
         val hourValues = gallery?.hourValues ?: summary?.hours?.map { (it / 60_000L).toInt() } ?: List(24) { 0 }
         val peak = gallery?.peakHour ?: (hourValues.indices.maxByOrNull { hourValues[it] } ?: 23)
-        var chosenHour by remember(hourValues, peak) { mutableIntStateOf(peak) }
+        val pickedHour = remember(summary?.period, gallery) { mutableStateOf<Int?>(null) }
+        val chosenHour = pickedHour.value ?: peak
         val maxVal = (hourValues.maxOrNull() ?: 1).coerceAtLeast(1)
         val topCover = summary?.top(EncoreKind.ALBUM)?.firstOrNull() ?: summary?.top(EncoreKind.SONG)?.firstOrNull()
         val measurer = rememberTextMeasurer()
@@ -1189,8 +1192,18 @@ private fun EncoreMiddleBand(
                 .padding(RiffRedesignEncore.panelPad)
                 .testTag("encore_dial"),
         ) {
-            val heading = gallery?.hourHeading ?: "Your hour is ${encore12HourLabel(chosenHour)}"
-            val sub = gallery?.hourSub ?: "Most of what you played around ${encore12HourLabel(chosenHour)}"
+            val minutes = hourValues.getOrElse(chosenHour) { 0 }
+            val heading = gallery?.hourHeading ?: when {
+                hourValues.all { it == 0 } -> "Your hour"
+                chosenHour == peak -> "Your hour is ${encore12HourLabel(chosenHour)}"
+                else -> encore12HourLabel(chosenHour)
+            }
+            val sub = gallery?.hourSub ?: when {
+                hourValues.all { it == 0 } -> "No hour stands out yet."
+                chosenHour == peak -> "Most of what you played around ${encore12HourLabel(chosenHour)}"
+                minutes == 0 -> "Almost nothing played around then"
+                else -> "${encoreShortTime(minutes * 60_000L)} listened around then"
+            }
             RiffText(heading, style = RiffRedesignEncore.sectionTitleStyle, color = RiffColors.white, tracked = false)
             RiffText(
                 sub,
@@ -1208,23 +1221,23 @@ private fun EncoreMiddleBand(
                 Box(
                     Modifier
                         .size(RiffRedesignEncore.clockSize)
-                        .pointerInput(hourValues) {
+                        .pointerInput(pickedHour) {
                             fun pick(at: Offset) {
                                 val r = size.width / 2f
                                 val dx = at.x - r
                                 val dy = at.y - r
                                 if (hypot(dx, dy) < r * 0.25f) return
-                                chosenHour = Math.floorMod((atan2(dx.toDouble(), -dy.toDouble()) / PI * 12.0).roundToInt(), 24)
+                                pickedHour.value = Math.floorMod((atan2(dx.toDouble(), -dy.toDouble()) / PI * 12.0).roundToInt(), 24)
                             }
                             detectTapGestures { pick(it) }
                         }
-                        .pointerInput(hourValues) {
+                        .pointerInput(pickedHour) {
                             fun pick(at: Offset) {
                                 val r = size.width / 2f
                                 val dx = at.x - r
                                 val dy = at.y - r
                                 if (hypot(dx, dy) < r * 0.25f) return
-                                chosenHour = Math.floorMod((atan2(dx.toDouble(), -dy.toDouble()) / PI * 12.0).roundToInt(), 24)
+                                pickedHour.value = Math.floorMod((atan2(dx.toDouble(), -dy.toDouble()) / PI * 12.0).roundToInt(), 24)
                             }
                             detectDragGestures { change, _ -> change.consume(); pick(change.position) }
                         },
@@ -1877,7 +1890,8 @@ private fun EncoreEndBand(
     onOpenItem: (EncoreItem) -> Unit,
 ) {
     val memories = gallery?.memories ?: remember(summary) {
-        val list = summary?.onThisDay?.take(5).orEmpty().ifEmpty { summary?.top(EncoreKind.ALBUM)?.take(5).orEmpty() }
+        // Only what was really played a year ago. It used to fall back to this period's top albums, which are the opposite.
+        val list = summary?.onThisDay?.take(5).orEmpty()
         list.mapIndexed { idx, item ->
             EncoreGalleryMemory(item.title, item.subtitle, item.artwork.orEmpty(), grey = idx != 2)
         }
@@ -1906,7 +1920,7 @@ private fun EncoreEndBand(
         EncoreDarkPanel(panelMod.clipToBounds().testTag("encore_memories")) {
             RiffText("You used to love these", style = RiffRedesignEncore.sectionTitleStyle, color = RiffColors.white, tracked = false)
             RiffText(
-                gallery?.memoriesSubtitle ?: "Played often earlier, not once lately",
+                gallery?.memoriesSubtitle ?: "What you played a year ago today",
                 style = RiffRedesignEncore.sectionSubStyle,
                 color = RiffColors.white.copy(alpha = RiffRedesignEncore.bodyAlpha),
                 tracked = false,
@@ -2186,7 +2200,7 @@ private fun EncoreEndBand(
     if (wide) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffRedesignEncore.bandGap)) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(RiffRedesignEncore.bandGap)) {
-                MemoriesPanel(Modifier.weight(1.25f).fillMaxHeight())
+                if (memories.isNotEmpty()) MemoriesPanel(Modifier.weight(1.25f).fillMaxHeight())
                 CoinsPanel(Modifier.weight(1f).fillMaxHeight())
             }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(RiffRedesignEncore.bandGap)) {
@@ -2196,7 +2210,7 @@ private fun EncoreEndBand(
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffRedesignEncore.bandGap)) {
-            MemoriesPanel(Modifier.fillMaxWidth())
+            if (memories.isNotEmpty()) MemoriesPanel(Modifier.fillMaxWidth())
             CoinsPanel(Modifier.fillMaxWidth())
             NextCoinPanel(Modifier.fillMaxWidth())
             PlayItBackPanel(Modifier.fillMaxWidth())

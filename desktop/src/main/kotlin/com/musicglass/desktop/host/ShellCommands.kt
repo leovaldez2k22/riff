@@ -306,10 +306,10 @@ internal class ShellCommands(private val host: HostContext) {
                     } else {
                         tracked {
                             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                val res = runCatching { lease.use { l -> ClipExporter.export(l.file, command.destination, command.cut, command.fade) } }
+                                val res = runCatching { lease.use { l -> ClipExporter.exportNamed(l.file, command.destination, command.cut, command.fade) } }
                                 enqueue {
                                     if (snapshot.running) mutableState.value = snapshot.copy(
-                                        notificationMessage = if (res.isSuccess) "Saved clip to ${command.destination.name}" else "Could not save clip: ${res.exceptionOrNull()?.message?.take(120) ?: "error"}",
+                                        notificationMessage = if (res.isSuccess) "Saved clip to ${res.getOrThrow().name}" else "Could not save clip: ${res.exceptionOrNull()?.message?.take(120) ?: "error"}",
                                     )
                                 }
                             }

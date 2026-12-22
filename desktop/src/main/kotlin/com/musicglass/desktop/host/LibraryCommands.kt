@@ -17,7 +17,7 @@ internal class LibraryCommands(private val host: HostContext) {
         val repository=checkNotNull(host.library){"Library unavailable"}.playlists
         val before=repository.snapshotLocal(playlistId(id),playlistScope(id))
         action(repository);undo=before
-        host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=true,notificationMessage="Local playlist updated",undoMessage="Local playlist updated",clearedSearches=null)
+        host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=true,notificationMessage=PLAYLIST_UPDATED,undoMessage=PLAYLIST_UPDATED,clearedSearches=null)
         val generation=++undoGeneration
         host.timer.schedule({host.enqueue{
             if(host.snapshot.running&&undoGeneration==generation) {
@@ -48,7 +48,7 @@ internal class LibraryCommands(private val host: HostContext) {
                     val seen=manager.repository.list().mapTo(hashSetOf()){it.scope to it.trackId}
                     var added=0;var skipped=0;var failed=0
                     for(song in command.tracks){
-                        if(!song.available||song.isLive||song.isEpisode||song.scope !in setOf("local","guest")||!song.playbackSource.startsWith("youtube:")){skipped++;continue}
+                        if(!canDownloadSong(song)){skipped++;continue}
                         val key=manager.keyFor(song)
                         if(!seen.add(key)){skipped++;continue}
                         try{manager.request(song);added++}catch(_:Exception){failed++}
@@ -172,7 +172,7 @@ internal class LibraryCommands(private val host: HostContext) {
             snapshot.pendingDownloadRemoval?.let { manager.remove(it.first, it.second) }
             val pending = scope to id
             val generation = ++downloadRemovalGeneration
-            mutableState.value = snapshot.copy(pendingDownloadRemoval = pending, notificationMessage = "Download removed", undoMessage = "Download removed", clearedSearches = null)
+            mutableState.value = snapshot.copy(pendingDownloadRemoval = pending, notificationMessage = DOWNLOAD_REMOVED, undoMessage = DOWNLOAD_REMOVED, clearedSearches = null)
             timer.schedule({
                 enqueue {
                     if (snapshot.running && generation == downloadRemovalGeneration) {

@@ -91,6 +91,8 @@ internal class HttpRangeByteSource(
     private val eagerLease: CompletableFuture<MediaLease>?=null,
     /** Cancels the coroutine behind [eagerLease] too; the future alone cannot interrupt it. */
     private val cancelEagerLease:(()->Unit)?=null,
+    /** The fill's wait after a failed request, longer with each one in a row; five times this once it has given up trying quickly. */
+    private val fillBackoffMs:Long=FILL_BACKOFF_MS,
 ) : CachedByteSource(durationMs) {
     private val file: File
     private val channel: FileChannel
@@ -321,15 +323,26 @@ internal class HttpRangeByteSource(
     }
     private fun fetch(block: Long,renewed:Boolean=false) {
         if(acquiredBlock(block))return
+        val seen=renewals
         val response=request(block)
         if(response.statusCode() in setOf(401,403)&&!renewed&&refreshLease!=null){
-            val fresh=refreshLease.invoke()
-            if(representationKey!=null&&fresh.representation!=representationKey)throw IOException("Media representation changed; reopen at content time")
-            if(representationKey==null&&validator==null)throw IOException("Media representation changed or cannot be proven; reopen at content time")
-            require(fresh.url.scheme=="https"||(fresh.url.host in setOf("127.0.0.1","localhost")&&fresh.url.scheme=="http"))
-            url=fresh.url;headers=fresh.headers;renewals++;fetch(block,true);return
+            renewAddress(seen);fetch(block,true);return
         }
         store(block,response)
+    }
+    private val renewGuard=Any()
+    /**
+     * Replaces an address the server refused. Playback and the fill may both find it expired: the first asks, the other
+     * waits for that answer ([seen] is the count of renewals when its refused request began). Never takes this source's
+     * lock, so playback goes on reading what is on disk while the fill asks.
+     */
+    private fun renewAddress(seen:Int):Unit=synchronized(renewGuard){
+        if(renewals!=seen)return
+        val fresh=checkNotNull(refreshLease).invoke()
+        if(representationKey!=null&&fresh.representation!=representationKey)throw IOException("Media representation changed; reopen at content time")
+        if(representationKey==null&&validator==null)throw IOException("Media representation changed or cannot be proven; reopen at content time")
+        require(fresh.url.scheme=="https"||(fresh.url.host in setOf("127.0.0.1","localhost")&&fresh.url.scheme=="http"))
+        headers=fresh.headers;url=fresh.url;renewals++
     }
     /** Validates one block's answer and writes it; the caller holds this source's lock. */
     private fun store(block: Long, response: HttpResponse<ByteArray>) {
@@ -477,6 +490,8 @@ internal class HttpRangeByteSource(
 
     private fun fillLoop() {
         var failures = 0
+        var longWaits = 0
+        var justRenewed = false
         while (!closed) {
             try {
                 // Playback first: no request while a read waits on the network, nor just after one.
@@ -489,10 +504,17 @@ internal class HttpRangeByteSource(
                     if (fullyLoaded || closed) return
                     Thread.sleep(FILL_WAIT_MS); continue
                 }
+                val seen = renewals
                 val response = request(block, background = true)
-                // An expired address is renewed by playback's own read; the fill waits for that rather than racing it,
-                // then carries on with the renewed address (audit W6: it used to stop for the rest of the song).
-                if (response.statusCode() in setOf(401, 403)) { if (!awaitRenewal()) return; failures = 0; continue }
+                // An expired address: the fill asks for the new one itself, while there is still music on disk. It used
+                // to leave that to playback, which then had to wait for the answer (audit W6: and before that it stopped).
+                if (response.statusCode() in setOf(401, 403)) {
+                    if (refreshLease == null) { if (!awaitRenewal()) return; continue }
+                    // The new address is refused as well: wait like after a long drop, instead of asking over and over.
+                    if (justRenewed) { justRenewed = false; failures = FILL_MAX_FAILURES; throw IOException("Address refused again") }
+                    try { renewAddress(seen) } catch (error: Exception) { failures = FILL_MAX_FAILURES; throw error }
+                    justRenewed = true; continue
+                }
                 synchronized(this) {
                     if (!closed && block !in complete) {
                         val before = networkBytes
@@ -501,21 +523,28 @@ internal class HttpRangeByteSource(
                     }
                 }
                 failures = 0
+                longWaits = 0
+                justRenewed = false
             } catch (_: InterruptedException) {
                 return
             } catch (error: Exception) {
                 if (closed) return
                 failures++
-                if (failures >= FILL_MAX_FAILURES) { if (!awaitRenewal()) return; failures = 0; continue }
-                try { Thread.sleep(FILL_BACKOFF_MS * failures) } catch (_: InterruptedException) { return }
+                // A dropped connection comes back: look again now and then, instead of leaving the rest of the song to playback.
+                if (failures >= FILL_MAX_FAILURES) {
+                    if (!awaitRenewal((fillBackoffMs * 5 shl longWaits.coerceAtMost(3)).coerceAtMost(FILL_RETRY_MAX_MS))) return
+                    longWaits++; failures = FILL_MAX_FAILURES - 1; continue
+                }
+                try { Thread.sleep(fillBackoffMs * failures) } catch (_: InterruptedException) { return }
             }
         }
     }
 
-    /** Waits until playback renews the address (true) or the source closes (false). */
-    private fun awaitRenewal(): Boolean {
+    /** Waits until playback renews the address or [atMostMs] have passed (true), or the source closes (false). */
+    private fun awaitRenewal(atMostMs: Long = Long.MAX_VALUE): Boolean {
         val seen = renewals
-        while (!closed && renewals == seen) Thread.sleep(FILL_WAIT_MS)
+        val started = System.nanoTime()
+        while (!closed && renewals == seen && (System.nanoTime() - started) / 1_000_000 < atMostMs) Thread.sleep(FILL_WAIT_MS)
         return !closed
     }
 
@@ -527,6 +556,8 @@ internal class HttpRangeByteSource(
         const val FILL_WAIT_MS = 1_000L
         const val FILL_BACKOFF_MS = 2_000L
         const val FILL_MAX_FAILURES = 6
+        /** After that many failures it tries less and less often, up to this wait. */
+        const val FILL_RETRY_MAX_MS = 60_000L
     }
 }
 

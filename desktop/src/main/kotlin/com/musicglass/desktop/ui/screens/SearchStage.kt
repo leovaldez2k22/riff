@@ -157,11 +157,12 @@ internal fun SearchPage(
     val owner = searchRecentScope(LocalDesktopHost.current)
     var fieldFocused by remember { mutableStateOf(false) }
     var dropdownDismissed by remember { mutableStateOf(false) }
-    var highlight by remember { mutableIntStateOf(0) }
+    // -1 until the arrow keys pick a row: Enter then searches for the words as typed (H1).
+    var highlight by remember { mutableIntStateOf(-1) }
     var fieldBounds by remember { mutableStateOf<Rect?>(null) }
 
     LaunchedEffect(state.query) {
-        highlight = 0
+        highlight = -1
         dropdownDismissed = false
     }
 
@@ -172,10 +173,12 @@ internal fun SearchPage(
         state.suggestions.results.take(RiffRedesignSearch.dropMaxResults)
     }
     val hasSuggestions = suggestionQueries.isNotEmpty() || quickResults.isNotEmpty()
-    val showTypingLanding = state.query.isBlank() ||
-        (state.cards.isEmpty() && state.matches.isEmpty() && state.top == null && state.status == null)
-    val typingOverlayOpen = showTypingLanding && state.query.isNotBlank() && !dropdownDismissed && hasSuggestions &&
-        (fieldFocused || (state.updating && state.cards.isEmpty() && state.matches.isEmpty() && state.top == null))
+    // H1/H2 (22 December 2026): the page and the list no longer wait for an empty `status`, which every key sets to
+    // "Searching…". The list opens over the page until something is found; a search that ends with nothing says so.
+    val nothingFound = state.cards.isEmpty() && state.matches.isEmpty() && state.top == null
+    val showTypingLanding = state.query.isBlank()
+    val typingOverlayOpen = state.query.isNotBlank() && nothingFound && hasSuggestions && !dropdownDismissed &&
+        (fieldFocused || state.updating)
     val totalDropRows = suggestionQueries.size + quickResults.size
 
     fun handleSearchKey(event: KeyEvent): Boolean {
@@ -189,7 +192,7 @@ internal fun SearchPage(
             }
             Key.DirectionUp -> {
                 if (typingOverlayOpen && totalDropRows > 0) {
-                    highlight = (highlight - 1).mod(totalDropRows)
+                    highlight = if (highlight < 0) totalDropRows - 1 else (highlight - 1).mod(totalDropRows)
                     true
                 } else false
             }

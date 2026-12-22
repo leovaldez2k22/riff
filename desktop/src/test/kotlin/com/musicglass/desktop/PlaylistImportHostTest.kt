@@ -3,6 +3,7 @@ package com.musicglass.desktop
 import com.musicglass.data.*
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 import org.junit.Test
 import kotlin.test.*
 
@@ -40,6 +41,23 @@ class PlaylistImportHostTest {
             r.act(PlaylistImportAction.Choose(1,0));r.act(PlaylistImportAction.Choose(2,1));assertNotNull(r.state.matches[1].chosen);r.act(PlaylistImportAction.Choose(2,null));assertNull(r.state.matches[1].chosen)
             r.act(PlaylistImportAction.Save("Chosen"));assertTrue(r.state.saved)
         }}finally{root.deleteRecursively()}
+    }
+    /** Desktop list M4: a pick was shown as work, which took the list away and brought it back at the top. */
+    @Test fun aPickNeverTakesTheListAwayAndQuickPicksAllCount() {
+        val root=kotlin.io.path.createTempDirectory("riff-import-pick-").toFile()
+        try{
+            PlaylistImportRig(root){listOf("song0000001","song0000002").map{EmptyDesktopTrack.copy(id="youtube:$it",title="First Light",artist="Band",durationMs=200000)}}.use{r->
+                val f=File(root,"mix.csv").apply{writeText("title,artist\nFirst Light,Band\nFirst Light,Band\nFirst Light,Band")}
+                r.act(PlaylistImportAction.Read(f));r.act(PlaylistImportAction.Match())
+                val busy=java.util.concurrent.atomic.AtomicBoolean();val scope=kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+                val watch=scope.launch{r.host.state.collect{if(it.playlistImport.busy)busy.set(true)}}
+                (1..3).forEach{row->r.host.dispatch(DesktopCommand.PlaylistImport(PlaylistImportAction.Choose(row,1),r.state.id))}
+                r.host.awaitIdle().get(20,TimeUnit.SECONDS);watch.cancel()
+                assertFalse(busy.get(),"the list stays while a song is picked")
+                assertTrue(r.state.matches.all{it.chosen?.videoId=="song0000002"},"every pick made in a row is kept")
+            }
+            PlaylistImportRig(root).use{r->r.await{r.state.matches.size==3};assertTrue(r.state.matches.all{it.chosen!=null},"the picks are there after a restart")}
+        }finally{root.deleteRecursively()}
     }
     @Test fun staleCommandsAndCancelCannotSaveAnotherDraftAndDropUsesThePreview() {
         val root=kotlin.io.path.createTempDirectory("riff-import-cancel-").toFile()

@@ -25,6 +25,21 @@ class HistoryAuthorityTest {
         history.record(span.copy(id="after-clear",occurrence="new-play"),history.epoch(Scopes.LOCAL))
         assertEquals(5000L,history.summary(Scopes.LOCAL).listenedMs)
     }
+    /** Desktop list J2, J8: the light read after each second of music gives the full summary's time and plays, and this week's own time. */
+    @Test fun totalsMatchTheFullSummaryAndCountTheWeekOnItsOwn()=withStore{store->
+        val history=HistoryRepository(store);val now=System.currentTimeMillis();val week=now-3*86_400_000L
+        store.setPrivacy(Scopes.LOCAL,PrivacyPreferences(retentionDays=0));store.setPrivacy(Scopes.GUEST,PrivacyPreferences(retentionDays=0))
+        history.record(ListeningSpan(Scopes.LOCAL,"1","old","a",now-20*86_400_000L,4_000))
+        history.record(ListeningSpan(Scopes.LOCAL,"2","new","a",now-86_400_000L,5_000))
+        history.record(ListeningSpan(Scopes.LOCAL,"2b","new","a",now-86_395_000L,2_000))
+        history.record(ListeningSpan(Scopes.LOCAL,"3","short","a",now-80_000_000L,3_000))
+        history.record(ListeningSpan(Scopes.GUEST,"4","guest","a",now-60_000L,4_500))
+        for(scopes in listOf(listOf(Scopes.LOCAL),listOf(Scopes.LOCAL,Scopes.GUEST))) {
+            val full=history.summary(scopes);val light=history.totals(scopes,week)
+            assertEquals(full.listenedMs,light.listenedMs);assertEquals(full.plays,light.plays)
+            assertEquals(if(scopes.size==1)10_000L else 14_500L,light.weekMs)
+        }
+    }
     @Test fun offThenOnCannotReacceptAnOlderQueuedWrite()=withStore{store->
         val history=HistoryRepository(store);val old=history.epoch(Scopes.LOCAL)
         store.setPrivacy(Scopes.LOCAL,PrivacyPreferences(saveHistory=false))

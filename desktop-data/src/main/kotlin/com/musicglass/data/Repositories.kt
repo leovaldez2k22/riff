@@ -302,6 +302,19 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
         // DATA-07: the cap/retention pass changed the row set; the next new occurrence re-reads count(*) once.
         retainedCounts.remove(scope)
     }
+    /**
+     * The same time and plays as an all-time [summary], and the time heard since [weekStartedMs]. This is read after
+     * every second of music, so it is one pass over the plays: the full summary also counts songs and artists and
+     * ranks a hundred of them, which took over a second with a long history and was never shown.
+     */
+    fun totals(scopes:List<String>,weekStartedMs:Long):ListeningTotals {
+        require(scopes.size in 1..3 && scopes.distinct().size==scopes.size);scopes.forEach(Scopes::validate)
+        val placeholders=scopes.joinToString(","){"?"};val owners=scopes.toTypedArray<Any>()
+        val (heard,plays)=store.query("SELECT COALESCE(sum(listened_ms),0),COALESCE(sum(listened_ms>=5000 OR estimated=1),0) FROM history_occurrence WHERE scope IN($placeholders)",*owners){it.getLong(1) to it.getLong(2)}.single()
+        val week=store.query("SELECT COALESCE(sum(listened_ms),0) FROM history_span WHERE scope IN($placeholders) AND started_ms>=?",*owners,weekStartedMs){it.getLong(1)}.single()
+        val lifetime=if(scopes.all{store.privacy(it).keepTotals})store.query("SELECT COALESCE(sum(listened_ms),0) FROM daily_total WHERE scope IN($placeholders)",*owners){it.getLong(1)}.single()else heard
+        return ListeningTotals(lifetime,plays,week)
+    }
     fun summary(scope:String,from:Long=0,until:Long=Long.MAX_VALUE):EncoreSummary=summary(listOf(scope),from,until)
     fun summary(scopes:List<String>,from:Long=0,until:Long=Long.MAX_VALUE):EncoreSummary {
         require(scopes.size in 1..3 && scopes.distinct().size==scopes.size);scopes.forEach(Scopes::validate)

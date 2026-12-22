@@ -65,14 +65,13 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
         add(MenuAction("m4a","Export as M4A",RiffIcons.Download){context.dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))})
         add(MenuAction("save-clip","Save a clip",RiffIcons.Download){
             val cut = clipFirstCut(song.durationMs)
-            val suggested = clipFileName(song.title, song.artist, cut, "m4a")
+            // N5: Windows' own save window, as the other exports use. The type follows from the download, so Riff adds it.
+            val suggested = clipFileName(song.title, song.artist, cut, "").removeSuffix(".")
             javax.swing.SwingUtilities.invokeLater {
-                val chooser = javax.swing.JFileChooser().apply {
-                    dialogTitle = "Save audio clip"
-                    selectedFile = java.io.File(suggested)
-                }
-                if (chooser.showSaveDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                    context.dispatch(DesktopCommand.SaveClip(song, chooser.selectedFile, cut, fade = false))
+                val owner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
+                    ?: java.awt.Frame.getFrames().firstOrNull { it.isShowing }
+                chooseDesktopSaveFile(owner, "Save audio clip", suggested)?.let { file ->
+                    context.dispatch(DesktopCommand.SaveClip(song, file, cut, fade = false))
                 }
             }
         })

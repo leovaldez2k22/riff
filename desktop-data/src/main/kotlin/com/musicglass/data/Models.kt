@@ -20,6 +20,8 @@ data class ScanProgress(val rootId:String,val discovered:Long,val imported:Long,
 data class ImportAudit(val digest:String,val imported:Long,val quarantined:Long,val backupPath:String,val reportPath:String)
 data class ListeningSpan(val scope:String,val id:String,val occurrence:String,val trackId:String,val startedMs:Long,val listenedMs:Long,val completed:Boolean=false)
 data class EncoreSummary(val listenedMs:Long,val plays:Long,val distinctTracks:Long,val distinctArtists:Long,val topTracks:List<Pair<TrackRecord,Long>>)
+/** What the app shows outside Encore: all listening, the plays it counts, and the listening since this week began. */
+data class ListeningTotals(val listenedMs:Long,val plays:Long,val weekMs:Long=0)
 data class PrivacyPreferences(val saveHistory:Boolean=true,val retentionDays:Int=90,val keepTotals:Boolean=false,val genreLookup:Boolean=false)
 data class SyncOperation(val scope:String,val id:String,val kind:String,val target:String,val state:String,val createdMs:Long)
 sealed interface PageState<out T> {

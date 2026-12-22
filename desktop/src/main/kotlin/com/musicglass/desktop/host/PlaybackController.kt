@@ -101,6 +101,8 @@ internal class PlaybackController(private val host: HostContext) {
                 }
                 is DesktopCommand.SetSleepTimer -> {
                     val plan = command.plan.restored(System.currentTimeMillis())
+                    // Kept at once: a queue still loading sends the plan it finds here, and used to send the old one over this.
+                    mutableState.value = snapshot.copy(sleep = plan)
                     audio(AudioCommand.SetSleepTimer(audioBridge.nextId(), plan)) {
                         mutableState.value = snapshot.copy(sleep = plan)
                         persistPlaybackSnapshot()
@@ -251,12 +253,27 @@ internal class PlaybackController(private val host: HostContext) {
             mutableState.value = snapshot.copy(playbackPositionMs = target, secondaryEntryId = null, secondaryPositionMs = 0)
             moveClockToSnapshot()
             persistPlaybackSnapshot()
+            // N1: the running seek, or the load the first seek restarted, takes the newest position when it returns.
+            if (seekRunning || loadRestartedForSeek) {
+                queuedSeekMs = target
+                return
+            }
             syncAudioQueue(snapshot.playWhenReady)
+            loadRestartedForSeek = true
             return
         }
+        sendSeek(target)
+    }
+
+    /** N1: the newest position asked for while a queue load was still running. */
+    fun seekAfterLoad(target: Long) = host.sendSeek(target)
+
+    private fun HostContext.sendSeek(target: Long) {
         val ticket = audioOperationGeneration.incrementAndGet()
         val requestedEpoch = lastEpoch + 1
         audioOperationPending = true
+        seekRunning = true
+        queuedSeekMs = null
         mutableState.value = snapshot.copy(isPlaying = false, busy = true, playbackPositionMs = target, secondaryEntryId = null, secondaryPositionMs = 0)
         moveClockToSnapshot()
         persistPlaybackSnapshot()
@@ -264,14 +281,22 @@ internal class PlaybackController(private val host: HostContext) {
             val result = audioBridge.sendCommand(AudioCommand.Seek(audioBridge.nextId(), target, requestedEpoch))
             enqueue {
                 if (ticket != audioOperationGeneration.get() || !snapshot.running) return@enqueue
+                val newest = queuedSeekMs
+                queuedSeekMs = null
+                seekRunning = false
                 if(!result.success&&result.supersededSeek()){
                     // A newer seek (or a restart) replaced this one: no error, no notice; the newer operation owns the flag.
                     audioOperationPending=false
+                    if (newest != null) sendSeek(newest)
                     return@enqueue
                 }
                 audioOperationPending = false
                 check(result.success) { result.error ?: "Seek failed" }
                 lastEpoch = maxOf(lastEpoch, result.appliedStateRevision)
+                if (newest != null) {
+                    sendSeek(newest)
+                    return@enqueue
+                }
                 val actual = result.details?.let { Json.parseToJsonElement(it).jsonObject["positionMs"]?.jsonPrimitive?.long } ?: target
                 mutableState.value = snapshot.copy(playbackPositionMs = actual, secondaryEntryId = null, secondaryPositionMs = 0, busy = false)
                 moveClockToSnapshot()

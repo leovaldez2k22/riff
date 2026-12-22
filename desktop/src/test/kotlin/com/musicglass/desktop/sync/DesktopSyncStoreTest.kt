@@ -36,6 +36,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -278,6 +279,54 @@ class DesktopSyncStoreTest {
                 phone2Session.close()
                 reader2.join(3_000)
                 reader3.join(3_000)
+            } finally {
+                controller.close()
+            }
+        }
+    }
+
+    /** Desktop list M6: the switch did nothing until the phone next lost its connection by itself. */
+    @Test fun turningAPhonesSyncOffEndsItsOpenConnection() {
+        val dir = folder.newFolder("sync-switch")
+        SqliteLibraryRepository(dir).use { db ->
+            val controller = DesktopWifiSyncController(
+                directory = dir,
+                port = 0,
+                addressProvider = { listOf(InetAddress.getLoopbackAddress()) },
+                announcerFactory = ::noopAnnouncer,
+            )
+            val desktopStore = DesktopSyncStore(db, controller.phones.identity().id)
+            controller.syncStore = desktopStore
+            try {
+                controller.confirmFirewallAndEnable()
+                val port = assertNotNull(controller.state.value.boundPort)
+                val code = assertNotNull(controller.openPairing())
+                val phoneId = SyncIdentity("phone-switch", "Phone")
+                val key = PhoneSync.pair(openLoopbackLink(port), phoneId, code)
+                awaitCondition { controller.phones.list().any { it.id == phoneId.id } }
+
+                fun open(store: MemorySyncStore): Pair<SyncSession, Thread> {
+                    val link = openLoopbackLink(port)
+                    val (channel, _) = PhoneSync.connect(link, phoneId, key)
+                    val session = SyncSession(key.id, channel, link, store, object : SyncPeerHandler {})
+                    return session to thread { runCatching { session.run() } }
+                }
+                val first = MemorySyncStore().apply { change(neverPlayRecord("whileOn1111", "While on", 200L, phoneId.id)) }
+                val (_, reader) = open(first)
+                awaitCondition { desktopStore.current(SyncKind.NeverPlay.key, "guest", "song:whileOn1111") != null }
+                assertTrue(reader.isAlive)
+
+                controller.setPhoneSyncEnabled(phoneId.id, true) // no change, so nothing is cut
+                Thread.sleep(200L)
+                assertTrue(reader.isAlive, "the same choice again leaves the connection alone")
+
+                controller.setPhoneSyncEnabled(phoneId.id, false)
+                reader.join(3_000)
+                assertFalse(reader.isAlive, "the open connection ends with the switch")
+                val (again, muted) = open(MemorySyncStore().apply { change(neverPlayRecord("whileOff111", "While off", 300L, phoneId.id)) })
+                Thread.sleep(300L)
+                assertNull(desktopStore.current(SyncKind.NeverPlay.key, "guest", "song:whileOff111"))
+                again.close(); muted.join(3_000)
             } finally {
                 controller.close()
             }

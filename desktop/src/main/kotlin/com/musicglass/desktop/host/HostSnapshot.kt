@@ -471,7 +471,7 @@ internal data class HostSnapshot(
     val libraryPlaylists:List<PlaylistItem> = emptyList(),
     val scanStatus:String?=null,
     val scanIssues:List<Pair<String,String>> = emptyList(),
-    val encore:EncoreSummary?=null,
+    val encore:ListeningTotals?=null,
     val encoreSeen:Set<String> = emptySet(),
     val historyPrivacy:PrivacyPreferences=PrivacyPreferences(),
     val sourceDescriptors: Map<String, DurableAudioSource> = emptyMap(),

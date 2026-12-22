@@ -32,8 +32,10 @@ class EncoreExportContractTest {
             val json=Json.parseToJsonElement(DesktopEncoreExport.json(summary)).jsonObject
             assertEquals(5000L,json.getValue("heardMs").jsonPrimitive.long);assertEquals(1,json.getValue("plays").jsonPrimitive.int)
             assertEquals(JsonNull,json.getValue("completion"));assertFalse(json.toString().contains("streamUrl"))
-            val file=File(directory,"encore.csv");DesktopEncoreExport.write(file,summary,"csv");assertEquals(csv,file.readText())
-            assertFailsWith<IllegalStateException>{DesktopEncoreExport.write(file,summary,"json")};assertEquals(csv,file.readText())
+            val file=File(directory,"encore.csv");DesktopEncoreExport.write(file,summary,"csv")
+            // The mark at the start tells Excel the file is UTF-8; without it names with accents came out garbled.
+            assertEquals("\uFEFF"+csv,file.readText())
+            assertFailsWith<IllegalStateException>{DesktopEncoreExport.write(file,summary,"json")};assertEquals("\uFEFF"+csv,file.readText())
             DesktopEncoreExport.write(file,summary,"json",replace=true);assertEquals(json,Json.parseToJsonElement(file.readText()))
             assertTrue(directory.listFiles().orEmpty().none{it.extension=="part"})
         }}finally{directory.deleteRecursively()}

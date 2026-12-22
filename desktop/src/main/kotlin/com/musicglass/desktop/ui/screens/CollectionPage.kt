@@ -199,6 +199,7 @@ internal fun CollectionPage(
     var moreOpen by remember { mutableStateOf(false) }
     var moreAnchor by remember { mutableStateOf<Rect?>(null) }
     var songMenuTarget by remember { mutableStateOf<Triple<SongItem, Int, Pair<Rect, Rect>>?>(null) }
+    var playlistSong by remember { mutableStateOf<SongItem?>(null) }
     var confirmRemove by remember { mutableStateOf<Pair<SongItem, AccountWriteAction.RemoveFromRemotePlaylist>?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -487,6 +488,8 @@ internal fun CollectionPage(
                 }
             }
 
+            playlistSong?.let { song -> PlaylistChooser(song, { playlistSong = null }, dispatch) }
+
             // Song context menu (06-album-menu.png).
             val openSongMenu = songMenuTarget
             if (openSongMenu != null) {
@@ -515,7 +518,7 @@ internal fun CollectionPage(
                     },
                     onAddToPlaylist = {
                         songMenuTarget = null
-                        dispatch(DesktopCommand.ToggleSavedTrack(song))
+                        playlistSong = song
                     },
                     onAddToQueue = {
                         songMenuTarget = null

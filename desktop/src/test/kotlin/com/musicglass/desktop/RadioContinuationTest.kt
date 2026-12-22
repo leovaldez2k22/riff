@@ -111,6 +111,37 @@ class RadioContinuationTest {
         } finally { bridge.close(); root.deleteRecursively() }
     }
 
+    /** Desktop list L3 and L4: a hidden song stays out of the radio, and "Queue end" keeps the end the listener set it on. */
+    @Test fun hiddenSongsStayOutAndQueueEndStopsTheRadioGrowing() = runBlocking {
+        val root = kotlin.io.path.createTempDirectory("radio-hidden").toFile()
+        val requests = CopyOnWriteArrayList<String?>()
+        val bridge = DesktopAudioBridge(runtimeFactory = { emit -> DesktopAudioRuntime(emit, { TestPcmOutput() }, PcmDecoderFactory { TestDecoderFactory.open(FixtureTracks.all.first().id) }) })
+        val seed = FixtureTracks.all.first().copy(id = "youtube:seed0000001", sourcePath = null, title = "Seed", artist = "Band")
+        val entry = QueueEntry("seed", seed)
+        try {
+            DesktopHost(audioBridge = bridge, directory = root, enableDataLayer = false,
+                initialState = HostSnapshot(currentTrack = seed, currentEntryId = entry.queueId, queueEntries = listOf(entry)),
+                describeSource = { key, _ -> DurableAudioSource.Provider(key) }, searchProvider = { emptyList() },
+                catalogGateway = { cmd ->
+                    requests += cmd.radioVideoId
+                    DesktopCatalogPage(listOf(ProviderHomeCard("Hidden", "One", null, videoId = "hidden00001"), ProviderHomeCard("Shown", "Two", null, videoId = "shown000001")), "more")
+                }).use { host ->
+                fun waitFor(condition: () -> Boolean) { val end = System.nanoTime() + 20_000_000_000; while (!condition()) { check(System.nanoTime() < end) { "Timed out" }; Thread.sleep(10) } }
+                host.dispatch(DesktopCommand.AccountWrite(AccountWriteAction.NotInterested(NotInterestedEntry("hidden00001", "Hidden", "One"))))
+                host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Queue)))
+                // Chosen while the queue is still loading: the choice stays (it used to go back to Off).
+                host.awaitIdle().get(); Thread.sleep(150)
+                assertEquals(SleepMode.Queue, host.snapshot.sleep.mode)
+                host.dispatch(DesktopCommand.ExtendRadio); host.awaitActor().get(); Thread.sleep(150)
+                assertEquals(emptyList(), requests.toList(), "nothing is asked for while Queue end is set")
+                assertEquals(1, host.snapshot.queueEntries.size)
+                host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan())); waitFor { host.snapshot.sleep.mode == SleepMode.Off }
+                host.dispatch(DesktopCommand.ExtendRadio); waitFor { host.snapshot.queueEntries.size > 1 }
+                assertEquals(listOf("youtube:seed0000001", "youtube:shown000001"), host.snapshot.queueEntries.map { it.song.id })
+            }
+        } finally { bridge.close(); root.deleteRecursively() }
+    }
+
     /** Task 13.12 (D34): multi-song collections do not start automatic radio, and only automatic entries skip when unavailable. */
     @Test fun multiSongCollectionDoesNotExtendAndOnlyAutomaticEntriesSkipWhenUnavailable() = runBlocking {
         val root = kotlin.io.path.createTempDirectory("radio-collection").toFile()

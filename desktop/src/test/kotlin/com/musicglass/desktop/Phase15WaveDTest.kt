@@ -244,6 +244,28 @@ class Phase15WaveDTest {
         assertEquals("ftypM4A ", String(m4aDest.readBytes(), 4, 8, Charsets.US_ASCII))
     }
 
+    /** Desktop list N5: an Opus clip was named .m4a, and a clip already there was replaced without asking. */
+    @Test fun aClipGetsTheTypeItReallyHasAndNeverReplacesAFile() {
+        val head = ByteArray(19).also {
+            "OpusHead".toByteArray(Charsets.US_ASCII).copyInto(it, 0)
+            it[8] = 1; it[9] = 2
+            ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(12, 48_000)
+        }
+        val source = temp.newFile("named-opus.ogg").apply {
+            outputStream().use { out ->
+                out.write(OggOpusCutter.buildPage(listOf(head), 0L, 42, 0, 0x02))
+                out.write(OggOpusCutter.buildPage(listOf("OpusTags".toByteArray(Charsets.US_ASCII) + ByteArray(8)), 0L, 42, 1, 0x00))
+                for (second in 1..20) out.write(OggOpusCutter.buildPage(listOf(ByteArray(40) { 1 }), second * 48_000L, 42, second + 1, if (second == 20) 0x04 else 0x00))
+            }
+        }
+        val opus = PcmDecoderFactory { FakeCodecDecoder("opus", 20_000L) }
+        val taken = File(temp.root, "Song clip.ogg").apply { writeText("mine") }
+        val made = ClipExporter.exportNamed(source, File(temp.root, "Song clip.m4a"), cut = clipCut(20_000L, 5_000L, 12_000L), decoderFactory = opus)
+        assertEquals("Song clip (2).ogg", made.name)
+        assertEquals("mine", taken.readText())
+        assertEquals("St. Vincent.ogg", ClipExporter.exportNamed(source, File(temp.root, "St. Vincent"), cut = clipCut(20_000L, 5_000L, 12_000L), decoderFactory = opus).name)
+    }
+
     private class FakeCodecDecoder(
         override val codecName: String,
         override val durationMs: Long,

@@ -776,12 +776,10 @@ internal object RedesignFixtures {
             savedPodcasts = podcasts,
             downloads = downloads,
             primaryLibraryFolderName = "Music",
-            encore = com.musicglass.data.EncoreSummary(
+            encore = com.musicglass.data.ListeningTotals(
                 listenedMs = (14L * 60L + 22L) * 60_000L,
                 plays = 212L,
-                distinctTracks = 98L,
-                distinctArtists = 34L,
-                topTracks = emptyList(),
+                weekMs = (14L * 60L + 22L) * 60_000L,
             ),
             queueSourcePlaylistId = "VL_lib_000",
             speedDialPins = listOf(

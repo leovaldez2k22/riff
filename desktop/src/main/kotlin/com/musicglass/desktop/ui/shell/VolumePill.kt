@@ -46,10 +46,13 @@ import kotlin.math.roundToInt
  * between them; the percentage on top in tabular figures, then a vertical liquid slider at 60 %. The wheel over the pill
  * or the icon moves it 5 % a notch; arrows move it 5 %, Shift 10 %. Its [anchor] is the speaker icon's bounds, moved up by
  * the gap so `Above` leaves the pill's bottom exactly one gap above the bar.
+ *
+ * [takeFocus] is false when the wheel over the speaker opened it: a pop-up with the focus also takes the mouse, so the
+ * wheel's next notches and the listener's next click were lost.
  */
 @Composable
 internal fun RiffVolumePill(expanded: Boolean, volume: Float, onVolumeChange: (Float) -> Unit, anchor: Rect?,
-    onDismiss: () -> Unit, onHover: (Boolean) -> Unit) {
+    onDismiss: () -> Unit, onHover: (Boolean) -> Unit, takeFocus: Boolean = true) {
     var held by remember { mutableStateOf(false) }
     // Owner, 20 November 2026 (volume lag): the thumb and the percentage follow the pointer, not the host's echo.
     val follow = rememberSliderFollow(volume, held)
@@ -63,7 +66,7 @@ internal fun RiffVolumePill(expanded: Boolean, volume: Float, onVolumeChange: (F
     LaunchedEffect(hovered, held) { onHover(hovered || held) }
     RiffGlassPopup(expanded = expanded, onDismissRequest = onDismiss, anchor = anchor,
         placement = PopupPlacement.Above, width = RiffPlayerBar.volumeWidth,
-        unfoldFrom = UnfoldOrigin.AnchorBottomEdge, clearPlayerBar = false, paneTitle = "Volume") {
+        unfoldFrom = UnfoldOrigin.AnchorBottomEdge, clearPlayerBar = false, paneTitle = "Volume", takeFocus = takeFocus) {
         Column(Modifier.fillMaxWidth().hoverable(pillSource)
             .onPointerEvent(PointerEventType.Enter) { onHover(true) }
             .onPointerEvent(PointerEventType.Scroll) { event ->
@@ -81,7 +84,7 @@ internal fun RiffVolumePill(expanded: Boolean, volume: Float, onVolumeChange: (F
             val sliderHeight = (RiffPlayerBar.volumeHeight - RiffPlayerBar.volumeChromeHeight)
                 .coerceAtLeast(RiffPlayerBar.volumeSliderMin)
             val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-            androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
+            androidx.compose.runtime.LaunchedEffect(takeFocus) { if (takeFocus) focus.requestFocus() }
             Box(Modifier.width(RiffPlayerBar.volumeSliderWidth).height(sliderHeight).focusRequester(focus)
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) false else when (event.key) {

@@ -118,7 +118,7 @@ private suspend fun <T> onLyricsAwt(action:()->T):T=suspendCancellableCoroutine{
             onLyricsAwt{if(!actions.copyPrepared(prepared))actions.copy(file);true}
         }else if(actions is AwtLyricsShareActions){
             val target=onLyricsAwt{actions.chooseSave(suggested)}
-            if(target==null)false else{withContext(Dispatchers.IO){DesktopEncoreExport.writeBytes(target,file.readBytes(),replace=false)};true}
+            if(target==null)false else{withContext(Dispatchers.IO){DesktopEncoreExport.writeBytes(freeFile(target),file.readBytes(),replace=false)};true}
         }else onLyricsAwt{actions.save(file,suggested)}
         status=if(!success)"Save cancelled"else if(copy)"Image copied"else "Image saved"
     }catch(cancel:CancellationException){throw cancel}catch(error:Exception){status=if(error is IllegalArgumentException)"Choose up to five lines with no more than 300 characters each."else if(error.message?.contains("already exists")==true)"That file exists. Choose a new filename."else if(copy)"Could not copy image. Try again."else "Could not save image. Choose another location."}finally{busy=false}}}

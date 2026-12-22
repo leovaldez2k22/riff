@@ -363,6 +363,15 @@ internal fun writePcmWav(file: File, samples: ShortArray, frames: Int, channels:
  *   and encodes to `.m4a` via [aacEncoder] (defaults to [NativeAudio.exportConvertAac]).
  */
 internal object ClipExporter {
+    /** N5: saves beside [picked] with the type the sound really has (`.ogg` for Opus), under a free name. */
+    fun exportNamed(source: File, picked: File, cut: ClipCut?, fade: Boolean = false,
+        decoderFactory: PcmDecoderFactory = PcmDecoderFactory { FfmpegPcmDecoder(it) }): File {
+        require(source.isFile) { "Downloaded audio file is unavailable" }
+        val extension = clipExtensionForCodec(decoderFactory.open(source.canonicalPath).use { it.codecName }, fade)
+        val name = if (picked.extension.lowercase() in LibraryScanner.SUPPORTED) picked.nameWithoutExtension else picked.name
+        return export(source, freeFile(File(picked.absoluteFile.parentFile, "$name.$extension")), cut, fade, decoderFactory)
+    }
+
     fun export(
         source: File,
         destination: File,

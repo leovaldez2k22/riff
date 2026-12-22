@@ -38,7 +38,8 @@ internal object DesktopEncoreExport {
     /** Same-volume forced staging; a failed Windows replacement leaves the previous export intact. */
     fun write(file:File,summary:com.musicglass.data.encore.EncoreSummary,format:String,replace:Boolean=false){
         require(format in setOf("csv","json"))
-        writeBytes(file,(if(format=="csv")csv(summary)else json(summary)).toByteArray(Charsets.UTF_8),replace)
+        // N6: Excel reads a CSV as the PC's older format unless the file starts with this mark.
+        writeBytes(file,(if(format=="csv")"\uFEFF"+csv(summary)else json(summary)).toByteArray(Charsets.UTF_8),replace)
     }
     fun png(bitmap:ImageBitmap):ByteArray {
         require(bitmap.width>0&&bitmap.height>0&&bitmap.width.toLong()*bitmap.height<=64000000)
@@ -59,7 +60,12 @@ internal object DesktopEncoreExport {
         val temporary=Files.createTempFile(parent,".riff-encore-",".part")
         try{
             FileChannel.open(temporary,WRITE,TRUNCATE_EXISTING).use{channel->val buffer=ByteBuffer.wrap(bytes);while(buffer.hasRemaining())channel.write(buffer);channel.force(true)}
-            if(replace)Files.move(temporary,target,ATOMIC_MOVE,REPLACE_EXISTING)else Files.createLink(target,temporary)
+            if(replace)Files.move(temporary,target,ATOMIC_MOVE,REPLACE_EXISTING)
+            else try{Files.createLink(target,temporary)}catch(error:Exception){
+                // N6: a FAT32 or exFAT stick has no links. A plain move does not replace a file that appeared meanwhile.
+                if(error is java.nio.file.FileAlreadyExistsException||(error !is java.io.IOException&&error !is UnsupportedOperationException))throw error
+                Files.move(temporary,target)
+            }
         }finally{Files.deleteIfExists(temporary)}
     }
 }

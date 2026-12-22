@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.graphics.Color
 
-internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val offset:Long,val playlists:List<PlaylistItem>,val encore:EncoreSummary,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0,val owner:String=Scopes.GUEST)
+internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val offset:Long,val playlists:List<PlaylistItem>,val encore:ListeningTotals,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0,val owner:String=Scopes.GUEST)
 
 /** The relational store is production authority. There is no fixture or file-store fallback. */
 /** History retention runs at start and then once a day (owner, 23 November 2026), as on the phone. */
@@ -237,7 +237,8 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     /** DATA-06: the history summary is a full scan (~405 ms on a large library); it follows history revisions only. */
     private var cachedHistoryRevision = -1L
     private var cachedHistoryOwner: String? = null
-    private var cachedHistorySummary: com.musicglass.data.EncoreSummary? = null
+    private var cachedTotals: ListeningTotals? = null
+    private var cachedWeekStart = Long.MIN_VALUE
     private var cachedPrivacy: PrivacyPreferences = PrivacyPreferences()
     internal var playlistQueryCount = 0L
     internal var downloadQueryCount = 0L
@@ -304,20 +305,23 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
             // history (or the track metadata its rollups name) write changes the summary, so everything else reuses
             // the last scan and the privacy choice. `historyRevisions` bumps on privacy writes too.
             val historyRevision=store.historyRevisions.value
-            val historySummary: com.musicglass.data.EncoreSummary
+            val weekStart=com.musicglass.data.encore.EncorePeriod.containing(com.musicglass.data.encore.EncoreRange.Week,java.time.LocalDate.now(),
+                com.musicglass.data.encore.EncorePeriod.firstDayOfWeek(),null).start.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val totals: ListeningTotals
             val privacy: PrivacyPreferences
-            if(historyRevision==cachedHistoryRevision&&owner==cachedHistoryOwner&&cachedHistorySummary!=null){
-                historySummary=checkNotNull(cachedHistorySummary);privacy=cachedPrivacy
+            if(historyRevision==cachedHistoryRevision&&owner==cachedHistoryOwner&&weekStart==cachedWeekStart&&cachedTotals!=null){
+                totals=checkNotNull(cachedTotals);privacy=cachedPrivacy
             }else{
                 historyQueryCount++
-                historySummary=history.summary(listOf(Scopes.LOCAL,owner).distinct())
+                totals=history.totals(listOf(Scopes.LOCAL,owner).distinct(),weekStart)
                 privacy=store.privacy(Scopes.LOCAL)
-                cachedHistorySummary=historySummary
+                cachedTotals=totals
+                cachedWeekStart=weekStart
                 cachedPrivacy=privacy
                 cachedHistoryRevision=historyRevision
                 cachedHistoryOwner=owner
             }
-            LibraryProjection(tracks,count,offset,list,historySummary,privacy,issues,downloads,projectionRevision,owner)
+            LibraryProjection(tracks,count,offset,list,totals,privacy,issues,downloads,projectionRevision,owner)
         }
         publish(projection)
     }

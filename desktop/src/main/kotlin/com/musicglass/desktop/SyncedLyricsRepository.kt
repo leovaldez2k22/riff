@@ -33,7 +33,7 @@ internal class SyncedLyricsRepository(private val store:SqliteLibraryRepository,
                 val file=File(audio.parentFile,audio.nameWithoutExtension+".$format")
                 if(file.isFile){
                     require(file.length()<=1_000_000){"Lyrics file exceeds size limit"}
-                    return@withContext accept(song,file.readText(),format,"Local ${format.uppercase()}",file.name)
+                    return@withContext accept(song,decodeTextFile(file.readBytes()),format,"Local ${format.uppercase()}",file.name)
                 }
             }
         }

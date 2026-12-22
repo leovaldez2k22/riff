@@ -14,9 +14,14 @@ import kotlin.test.*
 class WholeSongLoadingTest {
     private class Server(val bytes: ByteArray, val delayMs: Long = 0) : AutoCloseable {
         val requests = mutableListOf<Long>()
+        /** An error status to answer with in place of the song; 0 for none. */
+        @Volatile var refuse = 0
+        @Volatile var refused = 0
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             executor = java.util.concurrent.Executors.newFixedThreadPool(4)
             createContext("/audio") { request ->
+                val status = refuse
+                if (status != 0) { refused++; request.sendResponseHeaders(status, -1); request.close(); return@createContext }
                 val range = Regex("bytes=(\\d+)-(\\d+)").matchEntire(request.requestHeaders.getFirst("Range"))!!
                 val start = range.groupValues[1].toInt(); val end = minOf(range.groupValues[2].toInt(), bytes.lastIndex)
                 synchronized(requests) { requests += start / 262_144L }
@@ -135,6 +140,62 @@ class WholeSongLoadingTest {
                     Thread.sleep(800)
                     assertEquals(listOf(0L), server.seen(), "without loadWholeSong only what is read is fetched")
                     assertEquals(0L, source.backgroundBytes)
+                }
+            } finally { directory.deleteRecursively() }
+        }
+    }
+
+    /** Desktop list M2: a drop longer than the fill's quick retries used to end it for the rest of the song. */
+    @Test fun theFillGoesOnAfterALongConnectionDrop() {
+        val bytes = song(12)
+        val directory = kotlin.io.path.createTempDirectory("riff-whole-drop").toFile()
+        Server(bytes).use { server ->
+            try {
+                HttpRangeByteSource(server.uri, emptyMap(), directory, durationMs = 240_000, loadWholeSong = true, fillBackoffMs = 20).use { source ->
+                    val target = ByteArray(4096); source.readAt(0, target, 0, target.size)
+                    server.refuse = 503
+                    waitFor { server.refused >= HttpRangeByteSource.FILL_MAX_FAILURES }
+                    Thread.sleep(300)
+                    server.refuse = 0
+                    waitFor { source.fullyLoaded }
+                }
+            } finally { directory.deleteRecursively() }
+        }
+    }
+
+    /** Desktop list M3: an expired address was renewed only once playback had run into the gap. */
+    @Test fun theFillAsksForANewAddressItself() {
+        val bytes = song(12)
+        val directory = kotlin.io.path.createTempDirectory("riff-whole-renew").toFile()
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        Server(bytes).use { server ->
+            try {
+                HttpRangeByteSource(server.uri, emptyMap(), directory, durationMs = 240_000, representationKey = "song|opus", loadWholeSong = true,
+                    refreshLease = { asked.incrementAndGet(); server.refuse = 0; MediaLease(server.uri, emptyMap(), "song|opus") }).use { source ->
+                    val target = ByteArray(4096); source.readAt(0, target, 0, target.size)
+                    server.refuse = 403
+                    waitFor { source.fullyLoaded }
+                    assertTrue(asked.get() <= 1, "one new address is enough: ${asked.get()}")
+                }
+            } finally { directory.deleteRecursively() }
+        }
+    }
+
+    @Test fun aNewAddressThatIsRefusedTooIsNotAskedForOverAndOver() {
+        val bytes = song(12)
+        val directory = kotlin.io.path.createTempDirectory("riff-whole-refused").toFile()
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        Server(bytes).use { server ->
+            try {
+                HttpRangeByteSource(server.uri, emptyMap(), directory, durationMs = 240_000, representationKey = "song|opus", loadWholeSong = true, fillBackoffMs = 200,
+                    refreshLease = { asked.incrementAndGet(); MediaLease(server.uri, emptyMap(), "song|opus") }).use { source ->
+                    val target = ByteArray(4096); source.readAt(0, target, 0, target.size)
+                    server.refuse = 403
+                    waitFor { asked.get() > 0 }
+                    Thread.sleep(2_500)
+                    assertTrue(asked.get() in 1..3, "asked ${asked.get()} times in 2.5 s; waits of 1 s and 2 s lie between")
+                    server.refuse = 0
+                    waitFor { source.fullyLoaded }
                 }
             } finally { directory.deleteRecursively() }
         }

@@ -71,7 +71,18 @@ import kotlinx.coroutines.withContext
             val value = summary
             if (value != null) javax.swing.SwingUtilities.invokeLater {
                 chooseDesktopSaveFile(window, "Save Encore CSV", "riff-encore-${value.period.start}.csv")?.let { file ->
-                    scope.launch { try { withContext(Dispatchers.IO) { DesktopEncoreExport.write(file, value, "csv", false) } } catch (_: Exception) {} }
+                    scope.launch {
+                        val saved = try {
+                            val target = freeFile(file)
+                            withContext(Dispatchers.IO) { DesktopEncoreExport.write(target, value, "csv", false) }
+                            "Saved ${target.name}"
+                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                            throw cancel
+                        } catch (failure: Exception) {
+                            "The CSV could not be saved: ${failure.message?.take(120) ?: "unknown error"}"
+                        }
+                        dispatch(DesktopCommand.OsCapabilityNotice(saved))
+                    }
                 }
             }
         },

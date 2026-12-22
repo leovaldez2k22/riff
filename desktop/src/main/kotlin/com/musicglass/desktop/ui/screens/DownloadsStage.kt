@@ -178,7 +178,9 @@ internal fun DownloadsStage(
     }
     var search by remember(initialSearch) { mutableStateOf(initialSearch) }
     var sort by remember { mutableStateOf(DownloadsSort.Recent) }
-    var menuItem by remember(rows, effectiveExtra.initialMenuRowIndex) { mutableStateOf<DesktopDownloadItem?>(null) }
+    // Not keyed on the rows: they change about once a megabyte while something downloads, which closed the open menu.
+    var menuItem by remember(effectiveExtra.initialMenuRowIndex) { mutableStateOf<DesktopDownloadItem?>(null) }
+    var playlistSong by remember { mutableStateOf<SongItem?>(null) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
     var headerMoreOpen by remember { mutableStateOf(false) }
     var confirmRemoveAll by remember { mutableStateOf(false) }
@@ -307,6 +309,11 @@ internal fun DownloadsStage(
         if (idx != null && idx in filteredReady.indices && menuItem == null) {
             menuItem = filteredReady[idx]
         }
+    }
+
+    LaunchedEffect(rows) {
+        val open = menuItem?.job ?: return@LaunchedEffect
+        if (rows.none { it.job.scope == open.scope && it.job.trackId == open.trackId }) menuItem = null
     }
 
     BoxWithConstraints(
@@ -532,9 +539,7 @@ internal fun DownloadsStage(
                 },
                 onAddToPlaylist = {
                     menuItem = null
-                    catalog.playlists.firstOrNull()?.let { pl ->
-                        dispatch(DesktopCommand.AddToPlaylist(pl.id, activeMenu.song))
-                    }
+                    playlistSong = activeMenu.song
                 },
                 onGoToAlbum = {
                     menuItem = null
@@ -555,6 +560,8 @@ internal fun DownloadsStage(
                 },
             )
         }
+
+        playlistSong?.let { song -> PlaylistChooser(song, { playlistSong = null }, dispatch) }
 
         // Cover header More popup (.cmore).
         if (headerMoreOpen) {

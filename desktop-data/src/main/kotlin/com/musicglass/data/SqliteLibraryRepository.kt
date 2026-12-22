@@ -361,7 +361,9 @@ class SqliteLibraryRepository(
     fun observe(scope:String,text:String="",limit:Int=500):Flow<List<TrackRecord>> = revisions.mapLatest{withContext(Dispatchers.IO){if(text.isBlank())tracks(scope,limit)else search(scope,text,limit)}}.distinctUntilChanged()
     fun collection(scope:String,kind:String,id:String,limit:Int=500,offset:Long=0):List<TrackRecord>{
         require(kind in setOf("album","artist"));require(limit in 1..5000&&offset>=0)
-        return query("SELECT * FROM track WHERE scope=? AND ${kind}_id=? ORDER BY added_ms,id LIMIT ? OFFSET ?",Scopes.validate(scope),id,limit,offset,map=::track)
+        // N3: an album goes by its track numbers. Local songs without one follow by title; others keep the order they came in.
+        val order=if(kind=="album")"track_number IS NULL,track_number,CASE WHEN source_kind='local' THEN title END COLLATE NOCASE,added_ms,id" else "added_ms,id"
+        return query("SELECT * FROM track WHERE scope=? AND ${kind}_id=? ORDER BY $order LIMIT ? OFFSET ?",Scopes.validate(scope),id,limit,offset,map=::track)
     }
     fun collectionCount(scope:String,kind:String,id:String):Long {
         require(kind in setOf("album","artist"));return query("SELECT count(*) FROM track WHERE scope=? AND ${kind}_id=?",Scopes.validate(scope),id){it.getLong(1)}.single()
@@ -379,6 +381,11 @@ class SqliteLibraryRepository(
     /** Preserves an existing file location across a transient per-file read/probe error during a root scan. */
     fun touchLocationGeneration(path:String,root:String,generation:Long):Boolean=transaction{
         execute("UPDATE file_location SET generation=? WHERE path=? AND root_id=? AND available=1",generation,path,root)>0
+    }
+    /** The same for every file under [folder], which Windows would not let this scan open (N2). */
+    fun touchLocationsUnder(folder:String,root:String,generation:Long):Int=transaction{
+        val prefix=folder.trimEnd('\\','/')+java.io.File.separator
+        execute("UPDATE file_location SET generation=? WHERE root_id=? AND available=1 AND substr(path,1,?)=? COLLATE NOCASE",generation,root,prefix.length,prefix)
     }
     fun recordLocation(path:String,root:String?,trackId:String,identity:String,modified:Long,bytes:Long,generation:Long)=transaction{
         val previous=query("SELECT track_id FROM file_location WHERE path=?",path){it.getString(1)}.singleOrNull()

@@ -322,7 +322,7 @@ internal fun PlayerBar(
         val anchor = if (barBounds != Rect.Zero && volumeIcon != Rect.Zero)
             Rect(centreX - half, barOrigin.y - gap, centreX + half, barOrigin.y - gap) else null
         if (anchor != null) RiffVolumePill(true, volume, onVolumeChange, anchor, { volumeOpen = false; volumeHeld = false },
-            { volumeHeld = it })
+            { volumeHeld = it }, takeFocus = !volumeByWheel)
     }
 }
 }

@@ -60,6 +60,9 @@ import kotlinx.coroutines.delay
 
 internal const val REMOVED_FROM_QUEUE="Removed from queue"
 internal const val SEARCHES_CLEARED="Recent searches cleared"
+internal const val PLAYLIST_UPDATED="Local playlist updated"
+internal const val DJ_ORDER_APPLIED="DJ order applied"
+internal const val DOWNLOAD_REMOVED="Download removed"
 /** Android's removed_from_playlist and added_back_at_the_end, word for word. */
 internal const val REMOVED_FROM_PLAYLIST="Removed from playlist"
 internal const val ADDED_BACK_AT_THE_END="Added back, at the end of the playlist"
@@ -71,15 +74,15 @@ internal data class RemovedRemoteEntry(val playlistId:String,val videoId:String,
  */
 internal fun noticeUndo(snapshot:HostSnapshot, dispatch:HostCommandSink):(() -> Unit)? {
     if(snapshot.notificationMessage==null||snapshot.notificationMessage!=snapshot.undoMessage)return null
-    return when {
-        // First and keyed to its own words: an older undo state left behind must not answer this notice.
-        snapshot.removedRemoteEntry != null && snapshot.undoMessage == REMOVED_FROM_PLAYLIST -> snapshot.removedRemoteEntry.let { entry ->
+    // Each Undo belongs to the words it came with: an older undo state left behind must not answer a newer notice.
+    return when (snapshot.undoMessage) {
+        REMOVED_FROM_PLAYLIST -> snapshot.removedRemoteEntry?.let { entry ->
             { dispatch(DesktopCommand.AccountWrite(AccountWriteAction.AddBackToRemotePlaylist(entry.playlistId, entry.videoId, entry.token))) } }
-        snapshot.djUndoAvailable -> ({ dispatch(DesktopCommand.Dj(DjAction.Undo)) })
-        snapshot.playlistUndoAvailable -> ({ dispatch(DesktopCommand.UndoPlaylistEdit) })
-        snapshot.pendingDownloadRemoval != null -> ({ dispatch(DesktopCommand.UndoDownloadRemoval) })
-        snapshot.lastRemovedQueueItem != null -> ({ dispatch(DesktopCommand.UndoQueueAction) })
-        snapshot.clearedSearches != null -> ({ dispatch(DesktopCommand.UndoClearSearchHistory) })
+        DJ_ORDER_APPLIED -> if (snapshot.djUndoAvailable) ({ dispatch(DesktopCommand.Dj(DjAction.Undo)) }) else null
+        PLAYLIST_UPDATED -> if (snapshot.playlistUndoAvailable) ({ dispatch(DesktopCommand.UndoPlaylistEdit) }) else null
+        DOWNLOAD_REMOVED -> if (snapshot.pendingDownloadRemoval != null) ({ dispatch(DesktopCommand.UndoDownloadRemoval) }) else null
+        REMOVED_FROM_QUEUE -> if (snapshot.lastRemovedQueueItem != null) ({ dispatch(DesktopCommand.UndoQueueAction) }) else null
+        SEARCHES_CLEARED -> if (snapshot.clearedSearches != null) ({ dispatch(DesktopCommand.UndoClearSearchHistory) }) else null
         else -> null
     }
 }

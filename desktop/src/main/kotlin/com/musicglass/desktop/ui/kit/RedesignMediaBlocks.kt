@@ -3,6 +3,7 @@ package com.musicglass.desktop
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -28,12 +29,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,11 +62,12 @@ internal fun PlayingBars(
 ) {
     val motion = LocalMotionPolicy.current
     val accent = LocalAccent.current
-    val phase = if (motion.reduced || LocalPageHidden.current) {
-        RiffOpacity.transparent
-    } else {
-        val transition = rememberInfiniteTransition(label = "playing bars")
-        val value by transition.animateFloat(
+    // The bars dance only while the song is heard and the page can be seen: a paused song's bars used to redraw the
+    // window for as long as its page was open.
+    val audible = collectHostSlice(true) { it.playWhenReady && it.windowMode == WindowMode.Main && !it.playerOpen }
+    val moving = audible && !motion.reduced && !LocalPageHidden.current
+    val phase: State<Float>? = if (moving) {
+        rememberInfiniteTransition(label = "playing bars").animateFloat(
             initialValue = RiffOpacity.transparent,
             targetValue = RiffOpacity.opaque,
             animationSpec = infiniteRepeatable(
@@ -70,9 +76,10 @@ internal fun PlayingBars(
             ),
             label = "playing bars phase",
         )
-        value
-    }
-    val barShape = RoundedCornerShape(RiffRedesignShell.playingBarCorner)
+    } else null
+    // They settle to their resting heights from where they were, instead of jumping there.
+    val life = animateFloatAsState(if (moving) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "playing bars settle")
+    val lastPhase = remember { floatArrayOf(0f) }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -84,29 +91,29 @@ internal fun PlayingBars(
             .testTag("redesign_playing_bars"),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Row(
-            Modifier.padding(bottom = RiffRedesignShell.playingBarBottomPad),
-            horizontalArrangement = Arrangement.spacedBy(RiffRedesignShell.playingBarGap),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            for (index in RiffRedesignShell.playingBarRestFractions.indices) {
-                val fraction = if (motion.reduced) {
-                    RiffRedesignShell.playingBarRestFractions[index]
-                } else {
-                    val angle = ((phase + RiffRedesignShell.playingBarPhaseOffsets[index]) % RiffOpacity.opaque) * 2.0 * PI
-                    val wave = ((sin(angle) + 1.0) * 0.5).toFloat()
-                    RiffRedesignShell.playingBarMinFraction +
-                        (RiffOpacity.opaque - RiffRedesignShell.playingBarMinFraction) * wave
-                }
-                Box(
-                    Modifier
-                        .width(RiffRedesignShell.playingBarWidth)
-                        .height(RiffRedesignShell.playingBarMaxHeight * fraction)
-                        .clip(barShape)
-                        .background(accent),
+        val bars = RiffRedesignShell.playingBarRestFractions
+        // Read while drawing, so a frame of the dance repaints the three bars and rebuilds nothing.
+        Box(
+            Modifier.padding(bottom = RiffRedesignShell.playingBarBottomPad)
+                .size(
+                    width = RiffRedesignShell.playingBarWidth * bars.size + RiffRedesignShell.playingBarGap * (bars.size - 1),
+                    height = RiffRedesignShell.playingBarMaxHeight,
                 )
-            }
-        }
+                .drawBehind {
+                    phase?.let { lastPhase[0] = it.value }
+                    val width = RiffRedesignShell.playingBarWidth.toPx()
+                    val step = width + RiffRedesignShell.playingBarGap.toPx()
+                    val corner = CornerRadius(RiffRedesignShell.playingBarCorner.toPx())
+                    bars.forEachIndexed { index, rest ->
+                        val angle = ((lastPhase[0] + RiffRedesignShell.playingBarPhaseOffsets[index]) % RiffOpacity.opaque) * 2.0 * PI
+                        val wave = ((sin(angle) + 1.0) * 0.5).toFloat()
+                        val dancing = RiffRedesignShell.playingBarMinFraction +
+                            (RiffOpacity.opaque - RiffRedesignShell.playingBarMinFraction) * wave
+                        val height = size.height * (rest + (dancing - rest) * life.value)
+                        drawRoundRect(accent, Offset(step * index, size.height - height), Size(width, height), corner)
+                    }
+                },
+        )
     }
 }
 

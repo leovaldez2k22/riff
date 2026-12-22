@@ -44,6 +44,13 @@ internal class RadioContinuation(private val host: HostContext) {
 
     fun maybeExtend() = extend(onDemand = false)
 
+    /** Songs the listener marked "Not interested": Riff said it would not suggest them, so no round brings them back. */
+    private fun hidden(): Set<String> = host.snapshot.notInterestedEntries.asSequence().filter { it.song }
+        .mapTo(HashSet()) { it.key.removePrefix("youtube:") }
+
+    /** "Queue end" stops at the end of the queue the listener set it on; a radio that kept adding songs moved that end. */
+    private fun endIsSet() = host.snapshot.sleep.mode == SleepMode.Queue
+
     /** Q18-096: called when the listener scrolls to the end of the queue; extends up to [RADIO_QUEUE_LIMIT]. */
     fun extendOnDemand() = extend(onDemand = true)
 
@@ -68,7 +75,7 @@ internal class RadioContinuation(private val host: HostContext) {
 
     private fun drainBuffered(entries: List<QueueEntry>, blocked: List<com.musicglass.data.NeverPlayEntry>, wanted: Int): List<QueueEntry> {
         if (wanted <= 0 || candidates.isEmpty()) return emptyList()
-        val knownIds = entries.mapNotNull(::radioSeed).toMutableSet().apply { addAll(excluded) }
+        val knownIds = entries.mapNotNull(::radioSeed).toMutableSet().apply { addAll(excluded); addAll(hidden()) }
         val knownRecordings = entries.map { queueRecordingKey(it.song.title, it.song.artist, radioSeed(it) ?: it.song.id) }.toMutableSet()
         val picked = mutableListOf<QueueEntry>()
         while (picked.size < wanted && candidates.isNotEmpty()) {
@@ -85,6 +92,7 @@ internal class RadioContinuation(private val host: HostContext) {
     private fun extend(onDemand: Boolean): Unit = with(host) {
         if (!snapshot.running) return
         if (!onDemand && snapshot.repeatMode != RepeatMode.Off) return
+        if (endIsSet()) return
         val entries = snapshot.queueEntries
         ensureInitialSeed(entries)
         val seed = activeSeed ?: return
@@ -115,7 +123,7 @@ internal class RadioContinuation(private val host: HostContext) {
 
         val knownSnapshot = entries
         val blockedSnapshot = snapshot.neverPlayEntries
-        val skipSnapshot = excluded.toSet()
+        val skipSnapshot = excluded + hidden()
         val owner = seedOwner
 
         job = tracked {
@@ -137,6 +145,8 @@ internal class RadioContinuation(private val host: HostContext) {
                         if (!snapshot.running || gen != generation || !accounts.isCurrent(token) || snapshot.queueRevision != revision) return@enqueue
                         continuation = currentCursor
                         candidates.addAll(fresh)
+                        // Set while this round was on its way: what it found stays buffered for later.
+                        if (endIsSet()) return@enqueue
                         val additions = drainBuffered(snapshot.queueEntries, snapshot.neverPlayEntries, radioAdditions(snapshot.queueEntries.size, onDemand))
                         if (additions.isNotEmpty()) {
                             if (hitEnd && candidates.isEmpty()) ended = true
@@ -184,7 +194,7 @@ internal class RadioContinuation(private val host: HostContext) {
 
         val known = snapshot.queueEntries
         val blocked = snapshot.neverPlayEntries
-        val skip = excluded.toSet()
+        val skip = excluded + hidden()
         val owner = seedOwner
         val token = accounts.token.value
         val revision = snapshot.queueRevision

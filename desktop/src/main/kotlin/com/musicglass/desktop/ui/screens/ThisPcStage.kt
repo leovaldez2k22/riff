@@ -121,6 +121,7 @@ internal fun ThisPcStage(
     var query by rememberSaveable { mutableStateOf("") }
     var sortAsc by rememberSaveable { mutableStateOf(true) }
     var menuSong by remember { mutableStateOf<SongItem?>(null) }
+    var playlistSong by remember { mutableStateOf<SongItem?>(null) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
     var hiddenTrackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
@@ -534,9 +535,7 @@ internal fun ThisPcStage(
                 },
                 onAddToPlaylist = {
                     menuSong = null
-                    state.catalog.playlists.firstOrNull()?.let { pl ->
-                        dispatch(DesktopCommand.AddToPlaylist(pl.id, openSong))
-                    }
+                    playlistSong = openSong
                 },
                 onGoToAlbum = {
                     menuSong = null
@@ -567,6 +566,7 @@ internal fun ThisPcStage(
                 },
             )
         }
+        playlistSong?.let { song -> PlaylistChooser(song, { playlistSong = null }, dispatch) }
     }
 }
 

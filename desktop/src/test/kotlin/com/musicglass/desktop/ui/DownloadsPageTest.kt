@@ -68,6 +68,28 @@ class DownloadsPageTest {
         }
     }
 
+    /** Desktop list H4: each progress update, about one a megabyte, closed the open song menu. */
+    @Test fun theSongMenuStaysOpenWhileSomethingDownloads() = withOffscreenUi { ui ->
+        val shown = androidx.compose.runtime.mutableStateOf(rows)
+        val scene = ImageComposeScene(1440, 900, Density(1f), ui) {
+            RiffTheme(true) {
+                CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null, LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
+                    DownloadsStage(rows = shown.value, pending = null, folder = "/tmp/downloads", dispatch = {}, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        try {
+            val r = Rig(scene, mutableListOf())
+            r.settle()
+            r.click(r.tagged("downloads_row_more:0").first()); r.settle()
+            assertTrue(r.text("Remove download") != null, "the menu is open")
+            shown.value = rows.dropLast(1) + item(3, DownloadState.Transferring, 900_000L, 1_000_000L); r.settle()
+            assertTrue(r.text("Remove download") != null, "and stays open")
+            shown.value = rows.drop(1); r.settle()
+            assertTrue(r.text("Remove download") == null, "it closes when its song leaves the list")
+        } finally { scene.close() }
+    }
+
     private fun withPage(
         rows: List<DesktopDownloadItem> = this.rows,
         pending: Pair<String, String>? = null,

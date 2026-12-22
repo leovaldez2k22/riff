@@ -219,7 +219,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                 )
                             }
                             WorkspaceRoute.Discover -> CatalogBrowserStage()
-                            WorkspaceRoute.Library -> HostSlice(pageState, {s->listOf(s.accountLibrary,s.accountState,s.currentTrack.id,s.currentTrack.album,s.downloads,s.encore?.listenedMs,s.pendingDownloadRemoval,s.primaryLibraryFolderName,s.queueSourcePlaylistId,s.savedPodcasts,s.speedDialPins)}) { hostSnapshot ->
+                            WorkspaceRoute.Library -> HostSlice(pageState, {s->listOf(s.accountLibrary,s.accountState,s.currentTrack.id,s.currentTrack.album,s.downloads,s.encore?.weekMs,s.pendingDownloadRemoval,s.primaryLibraryFolderName,s.queueSourcePlaylistId,s.savedPodcasts,s.speedDialPins)}) { hostSnapshot ->
                                 val libAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
                                 val libAvatarKey = remember(hostSnapshot.accountState) {
@@ -246,7 +246,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                     libCatalog, hostSnapshot.downloads, hostSnapshot.pendingDownloadRemoval,
                                     libraryPages, collectionPages, hostSnapshot.accountLibrary, hostSnapshot.accountState,
                                     libAccountName, libAvatarKey, hostSnapshot.currentTrack.id, libPlayingFrom,
-                                    hostSnapshot.primaryLibraryFolderName, hostSnapshot.encore?.listenedMs,
+                                    hostSnapshot.primaryLibraryFolderName, hostSnapshot.encore?.weekMs,
                                     libPinnedKeys, hostSnapshot.savedPodcasts,
                                 ) {
                                     LibraryScreenState(
@@ -263,7 +263,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                         playingTrackId = hostSnapshot.currentTrack.id,
                                         playingFromTitle = libPlayingFrom,
                                         primaryFolderName = hostSnapshot.primaryLibraryFolderName,
-                                        encoreWeekMs = hostSnapshot.encore?.listenedMs ?: 0L,
+                                        encoreWeekMs = hostSnapshot.encore?.weekMs ?: 0L,
                                         pinnedKeys = libPinnedKeys,
                                         podcasts = hostSnapshot.savedPodcasts,
                                     )

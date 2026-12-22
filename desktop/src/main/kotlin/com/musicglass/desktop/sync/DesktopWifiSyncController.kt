@@ -337,9 +337,20 @@ internal class DesktopWifiSyncController(
         activeListener?.disconnectPeer(phoneId)
     }
 
-    fun setPhoneSyncEnabled(phoneId: String, enabled: Boolean) = synchronized(lock) {
-        phones.setPhoneSyncEnabled(phoneId, enabled)
-        publishLocked()
+    /**
+     * A connection decides once, as it opens, whether it carries data. So the switch closes the phone's open connection:
+     * the phone connects again within a few seconds, and that one follows the new choice.
+     */
+    fun setPhoneSyncEnabled(phoneId: String, enabled: Boolean) {
+        val open = synchronized(lock) {
+            val changed = phones.canSync(phoneId) != enabled
+            phones.setPhoneSyncEnabled(phoneId, enabled)
+            publishLocked()
+            activeSessions[phoneId].takeIf { changed }
+        } ?: return
+        // DESK-SYNC-04: close network sockets outside the controller state lock.
+        runCatching { open.close() }
+        synchronized(lock) { listener }?.disconnectPeer(phoneId)
     }
 
     /** Triggers an immediate sync push to [phoneId] if connected and allowed (PLAN.md Task 14.6). */

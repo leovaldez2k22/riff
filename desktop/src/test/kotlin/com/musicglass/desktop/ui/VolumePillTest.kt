@@ -129,6 +129,16 @@ class VolumePillTest {
         assertTrue(r.pill() != null, "the pill stays visible while the wheel is moving")
     }
 
+    /** Desktop list H3: the pill took the mouse as it opened, so later notches over the speaker and the next click were lost. */
+    @Test fun theWheelGoesOnOverTheSpeakerWithThePillOpen() = withPill { r ->
+        r.settle(2)
+        r.moveInto(r.icon())
+        val at = r.icon().boundsInRoot.center
+        repeat(6) { r.pointer(PointerEventType.Scroll, at, scroll = -1f); r.settle(3) }
+        assertEquals(listOf(.55f, .6f, .65f, .7f, .75f, .8f), r.volumes.map { Math.round(it * 100f) / 100f })
+        assertTrue(r.pill() != null)
+    }
+
     @Test fun restingOnTheSpeakerWithoutScrollingLeavesItClosed() = withPill(reduced = false) { r ->
         r.settle()
         r.moveInto(r.icon())
