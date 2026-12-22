@@ -3,16 +3,16 @@ agp = "9.4.1"
 kotlin = "2.4.10"
 # Kyant Phase 6.1 (13 Nov): Backdrop 2.0.1 is built on Compose 1.12.0; 2026.09.00 is the stable BOM with 1.12.1.
 composeBom = "2026.09.00"
-activityCompose = "1.13.0"
-coil = "3.3.0"
-media3 = "1.11.1"
-ktor = "3.6.0"
+activityCompose = "1.13.1"
+coil = "3.6.3"
+media3 = "1.11.2"
+ktor = "3.6.3"
 # Q14 chose the stable 1.5.0. Q18-023: 1.5.0's runner waits for ever after the first launch on the owner's Android 16
 # phone; 1.6.0-alpha01 (the only newer release on 19 October 2026) is tried for that. Back to stable once one ships.
 benchmark = "1.6.0-alpha01"
 profileinstaller = "1.4.1"
 # Feature 19: the version media3-cast 1.11.1 itself asks for.
-mediarouter = "1.8.1"
+mediarouter = "1.9.1"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -30,10 +30,10 @@ onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android"
 # Automix plan 0.3 (owner, 13 Nov, Q12): the same runtime for the PC, in the Riff+ unit tests only, so the model runs there.
 onnxruntime-jvm = { module = "com.microsoft.onnxruntime:onnxruntime", version = "1.31.1" }
 # The QR scanner (both editions since 10 Dec 2026; first Riff+'s blend, feature 24) and the camera that reads it. Apache 2.0.
-zxing-core = { module = "com.google.zxing:core", version = "3.5.3" }
-camera-camera2 = { module = "androidx.camera:camera-camera2", version = "1.4.2" }
-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version = "1.4.2" }
-camera-view = { module = "androidx.camera:camera-view", version = "1.4.2" }
+zxing-core = { module = "com.google.zxing:core", version = "3.5.4" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version = "1.7.0" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version = "1.7.0" }
+camera-view = { module = "androidx.camera:camera-view", version = "1.7.0" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
