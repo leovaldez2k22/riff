@@ -11,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -364,7 +365,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             }
         }
     }
-    private fun currentBoostGain() = boostGain(boostPrefs.getBoolean("enabled", false), boostPrefs.getInt("percent", 200))
+    private fun currentBoostGain() = maxOf(boostGain(boostPrefs.getBoolean("enabled", false), boostPrefs.getInt("percent", 200)), screenGain.value)
     private fun updateBoost() {
         audioEffects.setGain(currentBoostGain())
         tailAudioEffects?.setGain(currentBoostGain())
@@ -402,6 +403,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     fun start() {
         updateBoost()
         boostPrefs.registerOnSharedPreferenceChangeListener(boostListener)
+        scope.launch { screenGain.drop(1).collect { updateBoost() } }
         editionAudio.start()
     }
     /** The main player's renderers, with the equalizer and then the booster in its PCM stage. */

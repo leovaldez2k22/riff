@@ -82,6 +82,10 @@ import kotlin.math.abs
     onSoundOnly: () -> Unit,
     onNotice: (String) -> Unit,
     onClose: () -> Unit,
+    backSeconds: Int = FS_BACK_SECONDS,
+    forwardSeconds: Int = FS_FORWARD_SECONDS,
+    slides: FullScreenSlides? = null,
+    marks: List<BarMark> = emptyList(),
     videoContent: @Composable BoxScope.(zoom: VideoZoom) -> Unit,
 ) {
     val context = LocalContext.current
@@ -140,7 +144,7 @@ import kotlin.math.abs
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { activity.requestedOrientation = before; bars.show(WindowInsetsCompat.Type.systemBars()) }
+        onDispose { activity.requestedOrientation = before; bars.show(if (Edition.statusBar) WindowInsetsCompat.Type.systemBars() else WindowInsetsCompat.Type.navigationBars()) }
     }
 
     // Auto-hide controls after 3 s of playing unless paused, scrubbing, locked, TalkBack, or panel/output picker open.
@@ -177,7 +181,7 @@ import kotlin.math.abs
     fun triggerDoubleTap(forward: Boolean) {
         val total = doubleTap.tap(forward, SystemClock.uptimeMillis())
         skipFeedback = total
-        skipBy(if (forward) FS_FORWARD_SECONDS else -FS_BACK_SECONDS)
+        skipBy(if (forward) forwardSeconds else -backSeconds)
         skipJob?.cancel()
         skipJob = scope.launch { delay(FS_DOUBLE_TAP_CHAIN_MS); skipFeedback = 0; doubleTap.clear() }
     }
@@ -191,7 +195,7 @@ import kotlin.math.abs
         // Gesture capture layer: single tap (0.25 s), double tap left/right thirds, drag down to leave (at fit size), pinch to
         // zoom, one finger to move a zoomed picture.
         Box(Modifier.fillMaxSize().testTag("fs_gesture_surface")
-            .pointerInput(locked, talkBack, isLive, durationMs) {
+            .pointerInput(locked, talkBack, isLive, durationMs, slides) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val downPos = down.position
@@ -199,12 +203,17 @@ import kotlin.math.abs
                     var draggedDown = 0f
                     var pinched = false
                     var moved = false
+                    var slid = false
+                    var held = false
                     // A drag that starts on a zoomed picture moves it; only a picture at its fit size can be dragged away.
                     val panning = zoom.zoomed
                     val centre = Offset(size.width / 2f, size.height / 2f)
                     zoom.holdPx = VIDEO_FILL_HOLD_DP.dp.toPx(); zoom.letGoPx = VIDEO_FILL_LET_GO_DP.dp.toPx()
                     while (true) {
-                        val event = awaitPointerEvent()
+                        // A finger that stays where it came down holds the picture, for a player that does something with that.
+                        val waits = slides != null && !held && !moved && !pinched && !panning && !locked && !talkBack
+                        val event = if (waits) withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitPointerEvent() } else awaitPointerEvent()
+                        if (event == null) { held = true; slides?.hold(true); continue }
                         val pressed = event.changes.count { it.pressed }
                         if (!locked && !talkBack && pressed >= 2) {
                             val factor = event.calculateZoom()
@@ -221,10 +230,14 @@ import kotlin.math.abs
                             val delta = c.position - downPos
                             if (delta.getDistance() > viewConfiguration.touchSlop) moved = true
                             if (panning) { if (moved) { zoom.panBy(c.positionChange()); c.consume() } }
-                            else if (delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
+                            else if (held) Unit
+                            else if (moved && slides?.move(downPos, delta, size.toSize()) == true) { slid = true; c.consume() }
+                            else if (!slid && delta.y > 0f && abs(delta.y) > abs(delta.x) * 1.3f) draggedDown = delta.y
                         }
                         if (pressed == 0) break
                     }
+                    if (held) slides?.hold(false)
+                    if (moved) slides?.end(cancelled = pinched || !slid)
                     if (pinched) {
                         pinching = false
                         if (zoom.settle()) uiHaptic(HapticCue.VideoFullScreen)
@@ -232,7 +245,7 @@ import kotlin.math.abs
                         return@awaitEachGesture
                     }
                     if (!locked && !talkBack && !panning && draggedDown >= dragClosePx) { uiHaptic(); onClose(); return@awaitEachGesture }
-                    if (moved) return@awaitEachGesture
+                    if (moved || held) return@awaitEachGesture
                     if (locked) { commitOverlay { unlockPrompt = true }; return@awaitEachGesture }
                     if (talkBack) { commitOverlay { controlsVisible = !controlsVisible; interactionTick++ }; return@awaitEachGesture }
 
@@ -254,6 +267,8 @@ import kotlin.math.abs
                     }
                 }
             })
+
+        slides?.run { Marks() }
 
         // Growing double-tap total feedback on the left or right third
         if (skipFeedback != 0) {
@@ -313,12 +328,12 @@ import kotlin.math.abs
 
                 // Middle controls: -15 / play-pause (white circle) / +30
                 Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
-                    if (!isLive || durationMs > 0L) FsSkipButton(-FS_BACK_SECONDS) { skipBy(-FS_BACK_SECONDS) }
+                    if (!isLive || durationMs > 0L) FsSkipButton(-backSeconds) { skipBy(-backSeconds) }
                     RoomButton(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), "fs_play",
                         ground = White, tint = Color.Black, size = RiffFullPlayer.play, iconSize = RiffFullPlayer.playIcon) {
                         uiHaptic(); interactionTick++; playback.toggle()
                     }
-                    if (!isLive || durationMs > 0L) FsSkipButton(FS_FORWARD_SECONDS) { skipBy(FS_FORWARD_SECONDS) }
+                    if (!isLive || durationMs > 0L) FsSkipButton(forwardSeconds) { skipBy(forwardSeconds) }
                 }
 
                 // Bottom: timeline + bottom actions row
@@ -329,6 +344,7 @@ import kotlin.math.abs
                         onScrubStart = { scrubMs = it; scrubbing = true; interactionTick++ },
                         onScrubMove = { scrubMs = it; interactionTick++ },
                         onScrubEnd = { seekClamped(it); scrubbing = false; interactionTick++ },
+                        marks = marks,
                     )
                     BottomControlRow(isLive, durationMs, liveOffsetMs, chapters, speed, at,
                         onGoLive = { uiHaptic(); interactionTick++; playback.seekToLive() },

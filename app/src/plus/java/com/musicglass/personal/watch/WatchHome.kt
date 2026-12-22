@@ -98,7 +98,8 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     val places = model.kept(emptyList()) { places(model.owner, CONTINUE_LOOKED) }
     val begun = remember(places) { places.filter { !it.finished }.map { it.video }.take(CONTINUE_SHOWN) }
-    val page = remember(feed.page, hidden) { feed.page?.without(hidden) }
+    val withShorts = model.choices.on(WatchSwitch.ShowShorts)
+    val page = remember(feed.page, hidden, withShorts) { feed.page?.without(hidden, withShorts) }
     val videos = remember(page) { page?.videos.orEmpty() }; val shorts = remember(page) { page?.items.orEmpty().filterIsInstance<WatchShort>() }
     val topics = if (model.signedIn) home.page?.topics.orEmpty().filter { it.token != null || it.selected }.map { it.title } else model.topicsChosen.map { string(it.label) }
     WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }.takeIf { !choosing }) {

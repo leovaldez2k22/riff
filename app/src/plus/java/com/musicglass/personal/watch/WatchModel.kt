@@ -12,6 +12,7 @@ import com.musicglass.personal.PlaybackModes
 import com.musicglass.personal.ProviderTrack
 import com.musicglass.personal.R
 import com.musicglass.personal.YouTubeMusicProvider
+import com.musicglass.personal.screenGain
 import com.musicglass.personal.string
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,10 +30,11 @@ internal sealed interface WatchRoute {
     data class Channel(val id: String, val name: String) : WatchRoute
     data class Playlist(val id: String, val title: String) : WatchRoute
     data object History : WatchRoute
+    data object Settings : WatchRoute
 }
 private const val PART = "\u0001"
-private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h" }
-private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2]); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); else -> null } }
+private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; WatchRoute.Settings -> "s" }
+private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings; p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2]); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); else -> null } }
 
 /** Where the user is in Watch: the tab, and the pages opened over each tab. */
 @Stable internal class WatchNav(root: WatchRoot = WatchRoot.Home, stacks: Map<WatchRoot, List<WatchRoute>> = emptyMap()) {
@@ -56,10 +58,11 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
 
 /** What Watch holds for one account while it is open: its lists, what plays, and what the phone keeps. */
 @Stable internal class WatchModel(private val context: Context, val provider: YouTubeMusicProvider, val playback: PlaybackGateway, val store: WatchStore,
-    private val scope: CoroutineScope, val notice: (String) -> Unit) {
+    private val scope: CoroutineScope, private val extras: WatchExtras = WatchExtras.shared, val notice: (String) -> Unit) {
     val catalog = WatchCatalog(provider.sessionManager)
     val signedIn = provider.signedIn
     val owner: String = provider.storageScopeKey()
+    val choices = WatchChoices(context)
     private val feeds = HashMap<String, WatchFeed>()
     fun feed(key: String, load: suspend (String?) -> Result<WatchPage>): WatchFeed = feeds.getOrPut(key) { WatchFeed(scope, load) }
 
@@ -68,26 +71,28 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     var open by mutableStateOf(false)
     var full by mutableStateOf(false)
     var starting by mutableStateOf(false); private set
+    /** Why the video did not start; the play button tries again. */
+    var failed by mutableStateOf(false); private set
     private var job: Job? = null
 
     fun play(chosen: WatchVideo) {
         open = true
         if (video?.id == chosen.id && playback.state.mediaId == "yt:${chosen.id}") { playback.resume(); return }
         if (chosen.upcoming) { open = video != null; notice(string(R.string.watch_not_started)); return }
-        video = chosen; starting = true; playback.pause(); job?.cancel()
+        video = chosen; starting = true; failed = false; playback.pause(); job?.cancel()
         PlaybackModes.watch = true
         job = scope.launch {
             val from = if (chosen.live) 0L else withContext(Dispatchers.IO) { runCatching { store.place(owner, chosen.id) }.getOrDefault(0L) }
             val stream = provider.resolve(chosen.id, chosen.live, video = true)
             if (video?.id != chosen.id) return@launch
             starting = false
-            stream.fold({ playback.playProvider(watchTrack(chosen), it, from) }, { notice(it.message ?: string(R.string.watch_could_not_play)) })
+            stream.fold({ playback.playProvider(watchTrack(chosen), it, from) }, { failed = true })
         }
     }
     /** A Short plays round until another takes its place, and takes the place of a shrunk video. */
     fun playShort(short: WatchShort) {
         if (playback.state.mediaId == "yt:${short.id}" && shortId == short.id) { playback.resume(); return }
-        shortId = short.id; video = null; open = false; job?.cancel(); playback.pause(); PlaybackModes.watch = true
+        shortId = short.id; video = null; open = false; failed = false; screenGain.value = 1f; job?.cancel(); playback.pause(); PlaybackModes.watch = true
         job = scope.launch {
             val stream = provider.resolve(short.id, false, video = true)
             if (shortId != short.id) return@launch
@@ -108,7 +113,18 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
 
     /** The rest of what is known about the video once its page has come. */
     fun learned(details: WatchDetails) { if (video?.id == details.video.id) video = details.video.copy(live = video?.live == true || details.video.live, seconds = maxOf(details.video.seconds, video?.seconds ?: 0)) }
-    fun close() { job?.cancel(); starting = false; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; open = false; full = false }
+    fun close() { job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; open = false; full = false }
+
+    /** The marked parts of the video, and how many disliked it: both an outside guess, both there only when they answer. */
+    var skipper by mutableStateOf<WatchSkipper?>(null); private set
+    var dislikes by mutableStateOf<Long?>(null); private set
+    suspend fun askAround(chosen: WatchVideo) = coroutineScope {
+        skipper = null; dislikes = null
+        if (chosen.live) return@coroutineScope
+        if (choices.on(WatchSwitch.Dislikes)) launch { dislikes = extras.dislikes(chosen.id) }
+        if (choices.on(WatchSwitch.Parts)) launch { extras.parts(chosen.id).takeIf { it.isNotEmpty() }?.let { found -> skipper = WatchSkipper(found, brief = choices.on(WatchSwitch.PartsBrief), told = choices.on(WatchSwitch.PartsTold)) { choices.way(it) } } }
+        Unit
+    }
 
     fun change(what: WatchStore.() -> Unit) { scope.launch(Dispatchers.IO) { runCatching { store.what() } } }
 

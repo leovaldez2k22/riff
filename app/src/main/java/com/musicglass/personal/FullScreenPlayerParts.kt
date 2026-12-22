@@ -58,6 +58,7 @@ import kotlin.math.roundToInt
     onScrubMove: (Long) -> Unit,
     onScrubEnd: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    marks: List<BarMark> = emptyList(),
 ) {
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
@@ -144,6 +145,10 @@ import kotlin.math.roundToInt
                 drawRoundRect(RiffFullPlayer.track, Offset(0f, top), Size(size.width, h), r)
                 if (loadedFrac > 0f) drawRoundRect(RiffFullPlayer.loaded, Offset(0f, top), Size(size.width * loadedFrac, h), r)
                 if (playedFrac > 0f) drawRoundRect(RiffFullPlayer.pink, Offset(0f, top), Size(size.width * playedFrac, h), r)
+                if (maxMs > 0L) marks.forEach { m ->
+                    val from = (m.startMs.toFloat() / maxMs).coerceIn(0f, 1f) * size.width; val to = (m.endMs.toFloat() / maxMs).coerceIn(0f, 1f) * size.width
+                    drawRoundRect(m.color, Offset(from, top), Size((to - from).coerceAtLeast(h), h), r)
+                }
                 if (maxMs > 0L && chapters.size > 1) {
                     val gap = RiffFullPlayer.chapterGap.toPx()
                     chapters.drop(1).forEach { c ->

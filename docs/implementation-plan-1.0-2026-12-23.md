@@ -168,3 +168,14 @@ Newest last. Every entry says what was checked and how.
 - Signed in there is no Subscribe button yet: account changes wait for the owner's own test.
 
 Open: silent previews, SponsorBlock, dislikes, the approved full-screen gestures (Listen's full-screen player stands in), live chat, downloads and offline in Watch, private mode, Watch's settings, the hidden status bar, dragging along Watch's tab bar.
+
+**Phase 1, upgrades, first group.** Media3 1.11.2, Ktor 3.6.3, Coil 3.6.3, CameraX 1.7.0, mediarouter 1.9.1, ZXing 3.5.4, activity 1.13.1, Robolectric 4.18.1; Android and Windows compile. All unit tests: 2,464 Riff and 2,688 Riff+. `ExitDiagnosticsTest` (both editions) and one `ArtistPageTest` (Riff+) failed while another build used the laptop; in Riff+ both passed when run alone, the Riff failure was not rerun. Compose 2026.12, Backdrop 2.0.2 and Coil 3.7 need Android platform 37.1 or 37.2, which is not installed. Gradle 9.9.4 could not be downloaded (connection timed out), so Gradle, AGP, Kotlin, ONNX Runtime, innertubex and benchmark are still at the old versions. Kotlin 2.5 also needs the "Return in function with expression body" warnings fixed.
+
+**Phases 4 to 6, second part: UNFINISHED.** Written: full-screen slides (`WatchSlides`, `WatchFull`), more videos in full screen, sponsor skipping and dislikes (`WatchSkip`), a first settings page (`WatchSettings`), the status bar that slides away (`FullWindow`). Compiles in both editions. 57 of 58 focused tests pass. Not yet seen on a screen. To do before calling it done:
+
+1. `WatchScreenTest.inFullScreenAFingerSetsBrightnessLoudnessAndPlace` stops at `waitFor("watch_louder")`: the hint after the first volume slide is not found. The slides after it are therefore untested on a screen; their rules pass in `WatchSlidesTest`.
+2. Three findings of `static_checks.py`: position reads in `WatchFull.kt:99` and `WatchSkip.kt:137`, `OkHttpClient` in `WatchSkip.kt:91`.
+3. Look at it on the emulator, and at Shorts, Subs, You, search, channels, playlists and comments, which have not been looked at either.
+4. Skipping runs only while the app is on screen, and skips are not counted at SponsorBlock.
+
+The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01:22 also stopped a build of the Windows session; that session was told.

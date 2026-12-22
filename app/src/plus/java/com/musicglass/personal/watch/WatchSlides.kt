@@ -1,0 +1,56 @@
+package com.musicglass.personal.watch
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/** How far a finger goes for the whole of brightness or volume, as a part of the screen's height. */
+private const val WHOLE = .75f
+/** This far below nothing, brightness is the phone's own again. */
+private const val AUTO_AT = -.08f
+/** Each step past 100 % takes this much of the way. */
+private const val STEP_WAY = .12f
+private const val STEP = .25f
+internal const val LOUDEST = 2f
+internal const val DIMMEST = .01f
+/** One slide across the screen. */
+internal const val ACROSS_MS = 180_000L
+
+/** Brightness of the picture: null is the phone's own. One slide past the bottom goes there (owner, 22 December). */
+internal fun slidBrightness(from: Float, up: Float): Float? { val to = from + up / WHOLE; return if (to < AUTO_AT) null else to.coerceIn(DIMMEST, 1f) }
+
+/**
+ * Volume from 0 to 1, and past it to 2 in steps of 25 %. The first slide always stops at 100 %, wherever it began; one that
+ * begins after such a slide goes on. Lower than 100 %, it takes two again (owner, 22 December).
+ */
+@Stable internal class SlidVolume {
+    private var from = 0f; private var mayPass = false; private var armed = false
+    var level by mutableStateOf(0f); private set
+    fun begin(now: Float) { from = if (now <= 1f) now else 1f + (now - 1f) / STEP * STEP_WAY; level = now; mayPass = armed || now > 1f }
+    fun move(up: Float): Float {
+        val to = from + up / WHOLE
+        level = when { to <= 1f -> to.coerceAtLeast(0f); !mayPass -> 1f; else -> (1f + STEP * ((to - 1f) / STEP_WAY).roundToInt()).coerceAtMost(LOUDEST) }
+        return level
+    }
+    /** True when this slide stopped at the top, so the next one may go past it. */
+    fun end(): Boolean { val first = level == 1f && !armed; armed = level >= 1f; return first }
+    fun reset() { armed = false; mayPass = false; if (level > 1f) level = 1f }
+}
+
+/** Where a slide of [across] of the screen's width leads, from [fromMs]: three minutes for all of it, or the whole of a shorter video. */
+internal fun slidPlace(fromMs: Long, across: Float, lengthMs: Long): Long = (fromMs + (across * minOf(ACROSS_MS, lengthMs)).roundToLong()).coerceIn(0L, (lengthMs - 500).coerceAtLeast(0L))
+
+internal enum class Slide { Brightness, Volume, Place, More, Leave }
+
+/** What a slide is for, by where it began and which way it went first. */
+internal fun slideOf(x: Float, dx: Float, dy: Float, width: Float, live: Boolean): Slide? = when {
+    abs(dx) > abs(dy) * 1.3f -> Slide.Place.takeIf { !live }
+    x < width / 3f -> Slide.Brightness
+    x > width * 2 / 3f -> Slide.Volume
+    dy < 0 -> Slide.More
+    else -> Slide.Leave
+}

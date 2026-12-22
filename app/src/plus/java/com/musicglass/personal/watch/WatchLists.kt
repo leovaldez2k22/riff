@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WatchLater
@@ -150,7 +151,7 @@ private const val BANNER = 6.2f
                 Text(channel.name, color = if (one == null || on) White else WatchLook.dim, style = WatchLook.tab, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) } } } }
         channels.firstOrNull { it.id == one }?.let { channel -> item("open") { Box(Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge)) { PillAction(Icons.Rounded.Subscriptions, string(R.string.watch_open_channel), "watch_sub_open") { nav.open(WatchRoute.Channel(channel.id, channel.name)) } } } }
         if (watchFirst(feed)) return@LazyColumn
-        val shown = feed.page?.without(hidden); val shorts = shown?.items.orEmpty().filterIsInstance<WatchShort>()
+        val shown = feed.page?.without(hidden, model.choices.on(WatchSwitch.ShowShorts)); val shorts = shown?.items.orEmpty().filterIsInstance<WatchShort>()
         if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_subs_shorts")
             LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it) { s -> model.play(s.asVideo()) } } } }
         items(shown?.videos.orEmpty(), { it.key }, { "card" }) { WatchCard(it, model::play, onMenu, { v -> v.openChannel(nav) }) }; watchTail(feed)
@@ -187,6 +188,7 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
             val lists = own.page?.items.orEmpty().filterIsInstance<WatchPlaylist>().filter { it.id !in setOf("WL", "LL") }
             if (lists.isNotEmpty()) { item("lists") { WatchHeading(string(R.string.playlists), "watch_you_playlists") }; items(lists, { it.key }) { WatchPlaylistRow(it) { p -> nav.open(WatchRoute.Playlist(p.id, p.title)) } } }
         } else item("topics") { Way(Icons.Rounded.Tune, string(R.string.watch_change_topics), "watch_open_topics") { topics = true } }
+        item("settings") { Way(Icons.Rounded.Settings, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings) } }
     } }
     if (topics) GlassSheet({ topics = false }) { TopicChoice(model) { topics = false } }
 }

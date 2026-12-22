@@ -7,7 +7,8 @@ import kotlinx.coroutines.launch
 internal object Edition : EditionFeatures {
     override val plus = true
     @androidx.compose.runtime.Composable
-    override fun Sides(listen: @androidx.compose.runtime.Composable () -> Unit) = com.musicglass.personal.watch.WatchSides(listen)
+    override fun Sides(listen: @androidx.compose.runtime.Composable () -> Unit) { FullWindow(); com.musicglass.personal.watch.WatchSides(listen) }
+    override val statusBar = false
     override fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) {
         if (!historyEnabled(context)) return
         val now = System.currentTimeMillis()

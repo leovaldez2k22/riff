@@ -100,7 +100,7 @@ internal fun linkedVideo(typed: String): String? = typed.trim().takeIf { "youtu"
             }
             correction?.let { fix -> item("correction") { Text(string(if (fix.shown) R.string.showing_results_for_x else R.string.watch_did_you_mean_x, fix.query), color = WatchLook.accent, style = WatchLook.button, modifier = Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { ask(fix.query) }.padding(WatchLook.edge).testTag("watch_correction")) } }
             if (watchFirst(feed)) return@LazyColumn
-            val found = feed.page?.without(hidden)?.items.orEmpty(); val shorts = found.filterIsInstance<WatchShort>()
+            val found = feed.page?.without(hidden, model.choices.on(WatchSwitch.ShowShorts))?.items.orEmpty(); val shorts = found.filterIsInstance<WatchShort>()
             if (found.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_search_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
             val rest = found.filter { it !is WatchShort }; val before = if (shorts.isEmpty()) rest.size else minOf(SHORTS_AFTER, rest.size)
             items(rest.take(before), { it.key }, { it::class }) { WatchAny(it, model, nav, onMenu) }

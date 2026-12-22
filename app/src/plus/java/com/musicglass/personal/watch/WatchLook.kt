@@ -20,6 +20,13 @@ internal object WatchLook {
     val badge = Color.Black.copy(alpha = .78f)
     val slot = Color.White.copy(alpha = .08f)
     val live = Color(0xFFE5383B)
+    /** The two slides of full screen: daylight for brightness, blue for sound, fire past 100 %. */
+    val sun = Color(0xFFFFE27A)
+    val sunLow = Color(0xFFFF9F43)
+    val sound = Color(0xFF8FD6FF)
+    val soundLow = Color(0xFF6E7BFF)
+    val loud = Color(0xFFFFB03A)
+    val loudLow = Color(0xFFFF4D6D)
 
     val edge = 16.dp
     val barTop = 10.dp
@@ -70,6 +77,11 @@ internal object WatchLook {
     val field = 52.dp
     val card = 18.dp
     val flick = 56.dp
+    val levelIn = 64.dp
+    val setRow = 60.dp
+    val cardCorner = 26.dp
+    val levelWide = 46.dp
+    val levelHigh = 168.dp
     val channelFace = 72.dp
     val face = 56.dp
     val faceSlot = 72.dp

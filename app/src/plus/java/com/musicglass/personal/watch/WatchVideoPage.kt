@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,6 +86,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.musicglass.personal.*
 import com.musicglass.personal.R
@@ -98,16 +100,12 @@ import kotlinx.coroutines.delay
     LaunchedEffect(video.id, tries) { failed = null; model.catalog.details(video.id).onSuccess { details = it; model.learned(it) }.onFailure { failed = it } }
     val playing by remember(playback) { derivedStateOf { playback.state.watch && playback.state.playing } }
     KeepScreenOn(playing && PlaybackModes.watch)
-    if (model.full) {
-        FullScreenPlayer(title = video.title, subtitle = video.channel, isLive = video.live, playback = playback, film = null, chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
-            onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }) { zoom -> NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom) }
-        return
-    }
+    val feed = remember(video.id, details) { details?.related?.let { first -> model.feed("next:${video.id}") { token -> if (token == null) Result.success(first) else model.catalog.moreRelated(token) } } }
+    LaunchedEffect(feed) { feed?.start() }
+    val hidden = model.kept(emptySet()) { hidden(model.owner) }
+    if (model.full) { WatchFull(video, details, model, feed?.page?.without(hidden)?.items.orEmpty().filterIsInstance<WatchVideo>()); return }
     Column(Modifier.fillMaxSize().background(WatchLook.ground).blockTouchesBelow().statusBarsPadding().testTag("watch_video").semantics { paneTitle = video.title }) {
         Picture(video, model, onOptions = { options = true })
-        val feed = remember(video.id, details) { details?.related?.let { first -> model.feed("next:${video.id}") { token -> if (token == null) Result.success(first) else model.catalog.moreRelated(token) } } }
-        LaunchedEffect(feed) { feed?.start() }
-        val hidden = model.kept(emptySet()) { hidden(model.owner) }
         val list = rememberLazyListState(); LaunchedEffect(video.id) { list.scrollToItem(0) }
         feed?.let { LoadsMore(list, it) }
         Box(Modifier.weight(1f)) {
@@ -153,7 +151,7 @@ private const val CONTROLS_MS = 3_000L
     var fast by remember { mutableStateOf(false) }
     val came = pictureCame(playback, "yt:${video.id}", mine && PlaybackModes.picture)
     Box(Modifier.fillMaxWidth().aspectRatio(WIDE).background(Color.Black).testTag("watch_picture")
-        .pointerInput(video.id) { var moved = 0f; detectVerticalDragGestures(onDragStart = { moved = 0f }, onDragEnd = { if (moved < -WatchLook.flick.toPx()) model.full = true else if (moved > WatchLook.flick.toPx()) model.open = false }) { change, by -> moved += by; change.consume() } }
+        .pointerInput(video.id) { var moved = 0f; detectVerticalDragGestures(onDragStart = { moved = 0f }, onDragEnd = { if (moved < -WatchLook.flick.toPx()) { if (model.choices.on(WatchSwitch.UpOpens)) model.full = true } else if (moved > WatchLook.flick.toPx()) model.open = false }) { change, by -> moved += by; change.consume() } }
         .pointerInput(video.id, length) { detectTapGestures(onTap = { controls = !controls; touched++ }, onDoubleTap = { at -> if (video.live) Unit else if (at.x < size.width / 3f) skip(-SKIP_MS) else if (at.x > size.width * 2 / 3f) skip(SKIP_MS) else { playback.toggle() } },
             onLongPress = { if (!video.live && playback.state.playing) { fast = true; uiHaptic(HapticCue.Threshold) } }, onPress = { tryAwaitRelease(); fast = false }) }) {
         if (mine && PlaybackModes.watch) NativeSongVideo(playback, Modifier.fillMaxSize())
@@ -170,13 +168,16 @@ private const val CONTROLS_MS = 3_000L
                 Over(Icons.Rounded.Fullscreen, string(R.string.watch_full_screen), "watch_full", Modifier.align(Alignment.BottomEnd).padding(bottom = WatchLook.gap)) { model.full = true }
             }
         }
+        if (model.failed) Text(string(R.string.watch_could_not_play), color = Color.White, style = WatchLook.small, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.Center).padding(horizontal = WatchLook.touch).padding(top = WatchLook.bigPlay * 2).testTag("watch_failed"))
         if (waiting) CircularProgressIndicator(Modifier.align(Alignment.Center).size(WatchLook.bigPlayIcon), color = Color.White, strokeWidth = WatchLook.line)
         if (fast) Box(Modifier.align(Alignment.TopCenter).padding(WatchLook.gap).clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgePadH)) { Text(string(R.string.watch_fast), color = Color.White, style = WatchLook.length) }
-        if (!video.live && length > 0) SeekLine(playback, length, controls, { scrub }, { scrub = it; touched++ }, { scrub?.let(playback::seekTo); scrub = null })
+        SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = WatchLook.touch))
+        if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty(), controls, { scrub }, { scrub = it; touched++ }, { scrub?.let(playback::seekTo); scrub = null })
     }
 }
 /** Twice the speed for as long as the finger is down, then what it was. */
-@Composable private fun FastWhile(fast: Boolean, playback: PlaybackGateway) { var before by remember { mutableStateOf<Float?>(null) }
+@Composable internal fun FastWhile(fast: Boolean, playback: PlaybackGateway) { var before by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(fast) { if (fast) { before = playback.state.speed; playback.setPlaybackSpeed(2f) } else before?.let { playback.setPlaybackSpeed(it); before = null } } }
 @Composable private fun Over(icon: ImageVector, label: String, tag: String, modifier: Modifier, onClick: () -> Unit) = Box(modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(WatchLook.menuIcon)) }
 /** The clock ticks alone: only its own words are drawn again. */
@@ -186,7 +187,7 @@ private const val CONTROLS_MS = 3_000L
 }
 
 /** The line along the lower edge; a finger on it moves the video, and with the controls up it has a dot. */
-@Composable private fun BoxScope.SeekLine(playback: PlaybackGateway, length: Long, grown: Boolean, scrub: () -> Long?, onScrub: (Long) -> Unit, onDone: () -> Unit) {
+@Composable private fun BoxScope.SeekLine(playback: PlaybackGateway, length: Long, marks: List<BarMark>, grown: Boolean, scrub: () -> Long?, onScrub: (Long) -> Unit, onDone: () -> Unit) {
     val name = string(R.string.position); val second by remember(playback) { derivedStateOf { playback.positionMs / 1000 } }
     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (grown) WatchLook.seekTouch else WatchLook.line).then(if (!grown) Modifier else Modifier.pointerInput(length) { awaitEachGesture {
         val down = awaitFirstDown(); fun at(x: Float) = (length * (x / size.width).coerceIn(0f, 1f)).toLong()
@@ -196,6 +197,7 @@ private const val CONTROLS_MS = 3_000L
             fun line(part: Float, color: Color) = drawRect(color, Offset(0f, top), Size(size.width * part.coerceIn(0f, 1f), high))
             line(1f, Color.White.copy(alpha = .28f)); line(playback.bufferedMs.toFloat() / length, Color.White.copy(alpha = .3f))
             val at = (scrub() ?: playback.positionMs).toFloat() / length; line(at, WatchLook.accent)
+            marks.forEach { mark -> val from = size.width * (mark.startMs.toFloat() / length).coerceIn(0f, 1f); drawRect(mark.color, Offset(from, top), Size((size.width * ((mark.endMs - mark.startMs).toFloat() / length)).coerceIn(high, size.width), high)) }
             if (grown) drawCircle(WatchLook.accent, WatchLook.seekDot.toPx(), Offset((size.width * at).coerceIn(WatchLook.seekDot.toPx(), size.width - WatchLook.seekDot.toPx()), size.height - WatchLook.seekDot.toPx()))
         })
 }
@@ -235,6 +237,7 @@ private const val CONTROLS_MS = 3_000L
     // A plain row, for a lazy one would leave the likes, which come later, out of sight to the left.
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         details?.likes?.takeIf { it.isNotBlank() }?.let { likes -> Action(Icons.Rounded.ThumbUp, likes, "watch_likes", spoken = string(R.string.watch_likes_x, likes), onClick = null) }
+        model.dislikes?.let { count -> val about = "~" + shortNumber(count); Action(Icons.Rounded.ThumbDown, about, "watch_dislikes", spoken = string(R.string.watch_dislikes_x, shortNumber(count)), onClick = null) }
         Action(Icons.Rounded.Share, string(R.string.share), "watch_share") { shareVideo(context, video.id, video.title) }
         Action(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_sound", chosen = !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
         Action(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_timer") { timer = true }

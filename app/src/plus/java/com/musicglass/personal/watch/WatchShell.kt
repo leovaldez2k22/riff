@@ -96,7 +96,7 @@ import kotlinx.coroutines.launch
     val provider = remember(context) { YouTubeMusicProvider.shared(context) }
     val playback = remember(context) { MusicPlaybackGateway(context) }
     val accessibility = remember(context) { AccessibilitySettings(context) }
-    DisposableEffect(playback) { onDispose { playback.close() } }
+    DisposableEffect(playback) { onDispose { screenGain.value = 1f; playback.close() } }
     DisposableEffect(view, owner, accessibility) { UiHaptics.bind(view, owner.lifecycle, accessibility, SystemHapticPlayer(context)); onDispose { UiHaptics.unbind(view) } }
     DisposableEffect(owner, playback) {
         val observer = LifecycleEventObserver { _, event ->
@@ -114,17 +114,19 @@ import kotlinx.coroutines.launch
 }
 
 /** Everything of Watch that does not belong to the activity, so that tests can show it with a player of their own. */
-@Composable internal fun WatchScreen(provider: YouTubeMusicProvider, playback: PlaybackGateway, accessibility: AccessibilitySettings, store: WatchStore, onListen: () -> Unit) {
+@Composable internal fun WatchScreen(provider: YouTubeMusicProvider, playback: PlaybackGateway, accessibility: AccessibilitySettings, store: WatchStore, extras: WatchExtras = WatchExtras.shared, onListen: () -> Unit) {
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val nav = rememberSaveable(saver = WatchNav.Saver) { WatchNav() }
     // Another account means other lists; the video stays with whoever opened it.
-    val model = remember(provider, playback, provider.authRevision) { WatchModel(context, provider, playback, store, scope) { scope.launch { snackbar.showSnackbar(it) } } }
+    val model = remember(provider, playback, provider.authRevision) { WatchModel(context, provider, playback, store, scope, extras) { scope.launch { snackbar.showSnackbar(it) } } }
     val motion = rememberMotionPolicy(accessibility.reduceMotion, accessibility.motionPace)
     val backdrop = rememberRiffBackdrop(); val glass = rememberGlassStyle(accessibility)
     var menu by remember { mutableStateOf<WatchVideo?>(null) }
     LaunchedEffect(model, playback.state.mediaId, playback.state.watch) { model.adopt() }
     LaunchedEffect(playback.state.error) { playback.state.error?.let { if (playback.state.watch) snackbar.showSnackbar(it) } }
+    LaunchedEffect(model, model.video?.id) { model.video?.let { model.askAround(it) } }
+    SkipsParts(model.skipper, playback, "yt:${model.video?.id}")
     BackHandler(nav.canGoBack && !model.open) { nav.back() }
     BackHandler(model.open && !model.full) { model.open = false }
     CompositionLocalProvider(LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalGlassStyle provides glass,
@@ -137,7 +139,7 @@ import kotlinx.coroutines.launch
             GlassScene(backdrop) { WatchPages(model, nav, bottom, onListen, onMenu = { menu = it }) }
             if (!keyboard) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                 AnimatedVisibility(shrunk, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) { WatchMini(model) }
-                WatchTabs(nav)
+                WatchTabs(nav, model.choices.on(WatchSwitch.ShowShorts))
             }
             AnimatedVisibility(model.open && model.video != null, enter = if (motion.reduced) fadeIn() else slideInVertically(GlassMotion.timed(GlassMotion.playerMs, motion)) { it }, exit = if (motion.reduced) fadeOut() else slideOutVertically(GlassMotion.exit(GlassMotion.playerMs, motion)) { it }) {
                 WatchVideoPage(model, nav, onMenu = { menu = it }) }
@@ -162,6 +164,7 @@ import kotlinx.coroutines.launch
                 is WatchRoute.Channel -> WatchChannelScreen(route, model, nav, padding, onMenu)
                 is WatchRoute.Playlist -> WatchPlaylistScreen(route, model, nav, padding, onMenu)
                 WatchRoute.History -> WatchHistoryScreen(model, nav, padding, onMenu)
+                WatchRoute.Settings -> WatchSettingsScreen(model, nav, padding)
                 null -> when (root) {
                     WatchRoot.Home -> WatchHomeScreen(model, nav, padding, onListen, onMenu)
                     WatchRoot.Shorts -> WatchShortsScreen(model, nav, padding)
@@ -175,10 +178,12 @@ import kotlinx.coroutines.launch
 }
 
 private class WatchTabLook(val root: WatchRoot, val label: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-private val tabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcons.Home), WatchTabLook(WatchRoot.Shorts, R.string.watch_shorts, WatchIcons.Shorts), WatchTabLook(WatchRoot.Subs, R.string.watch_subs, WatchIcons.Subs), WatchTabLook(WatchRoot.You, R.string.watch_you, WatchIcons.You))
+private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcons.Home), WatchTabLook(WatchRoot.Shorts, R.string.watch_shorts, WatchIcons.Shorts), WatchTabLook(WatchRoot.Subs, R.string.watch_subs, WatchIcons.Subs), WatchTabLook(WatchRoot.You, R.string.watch_you, WatchIcons.You))
 
 /** The glass bar with its round Search button, as Listen's. */
-@Composable private fun WatchTabs(nav: WatchNav) {
+@Composable private fun WatchTabs(nav: WatchNav, shorts: Boolean) {
+    val tabs = remember(shorts) { allTabs.filter { shorts || it.root != WatchRoot.Shorts } }
+    LaunchedEffect(shorts, nav.root) { if (!shorts && nav.root == WatchRoot.Shorts) nav.choose(WatchRoot.Home) }
     val motion = LocalMotionPolicy.current; val solid = LocalAccessibilitySettings.current.solidControls
     val at = tabs.indexOfFirst { it.root == nav.root }
     val pill by animateFloatAsState((if (at < 0) tabs.lastIndex else at).toFloat(), GlassMotion.settle(motion), label = "watch tab"); val lit by animateFloatAsState(if (at < 0) 0f else 1f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "watch tab light")

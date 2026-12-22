@@ -16,7 +16,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasTestTag
 import androidx.test.core.app.ApplicationProvider
 import com.musicglass.personal.AccessibilitySettings
@@ -28,6 +33,11 @@ import com.musicglass.personal.ProviderTrack
 import com.musicglass.personal.ProviderWorld
 import com.musicglass.personal.ScriptedResolver
 import com.musicglass.personal.fixtureStream
+import com.musicglass.personal.screenGain
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,6 +56,9 @@ class WatchScreenTest {
     private var world: ProviderWorld? = null
     private val store by lazy { WatchStore(context, null) }
     private val player = NotedPlayer(); private var crossed = 0
+    /** Stands in for the two outside services: no parts, and 1,234 dislikes. */
+    private val outside = WatchExtras(client = OkHttpClient.Builder().addInterceptor { chain -> Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("")
+        .body((if (chain.request().url.encodedPath == "/votes") """{"dislikes":1234}""" else "[]").toResponseBody()).build() }.build())
     @After fun close() { world?.close(); store.close() }
 
     private fun fixture(name: String) = javaClass.getResource("/watch/$name.json")!!.readText()
@@ -61,7 +74,7 @@ class WatchScreenTest {
             "suggestqueries" in call.host -> ProviderWorld.Reply("""x(["s",[["sailing storm",0]]])""")
             else -> ProviderWorld.Reply("{}", 404) } }
         repeat(4) { (w.runtime.resolver as ScriptedResolver).enqueue().complete(Result.success(fixtureStream())) }
-        compose.setContent { WatchScreen(w.provider, player, AccessibilitySettings(context), store) { crossed++ } }
+        compose.setContent { WatchScreen(w.provider, player, AccessibilitySettings(context), store, outside) { crossed++ } }
     }
     /** A tag as it is, or with ":*" any that begins so. */
     private fun some(tag: String) = if (!tag.endsWith(":*")) hasTestTag(tag) else SemanticsMatcher("tag begins with $tag") { node -> node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(tag.dropLast(1)) == true }
@@ -95,13 +108,37 @@ class WatchScreenTest {
         compose.onNodeWithTag("watch_tab:Shorts").performClick(); waitFor("watch_short_page:ToPuVvVi6Sg")
     }
 
+    @Test fun inFullScreenAFingerSetsBrightnessLoudnessAndPlace() {
+        show(); waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_picture"); compose.waitUntil(5_000) { player.played != null }
+        compose.runOnIdle { player.state = player.state.copy(durationMs = 600_000) }; waitFor("watch_dislikes")
+        compose.onNodeWithTag("watch_picture").performTouchInput { swipeUp() }; waitFor("fs_gesture_surface"); val picture = compose.onNodeWithTag("fs_gesture_surface")
+        fun slide(x: Float, from: Float, to: Float, shows: String) { picture.performTouchInput { down(Offset(width * x, height * from)); repeat(10) { moveTo(Offset(width * x, height * (from + (to - from) * (it + 1) / 10))) } }; waitFor(shows); picture.performTouchInput { up() } }
+        slide(.1f, .5f, .3f, "watch_brightness"); compose.runOnIdle { assertTrue(context.getSharedPreferences("watch", Context.MODE_PRIVATE).getFloat("brightness", -1f) > 0f) }
+        slide(.1f, .2f, .95f, "watch_brightness"); compose.runOnIdle { assertEquals("Past the bottom it is the phone's own", -1f, context.getSharedPreferences("watch", Context.MODE_PRIVATE).getFloat("brightness", 0f)) }
+        slide(.9f, .75f, .02f, "watch_volume"); compose.runOnIdle { assertEquals("The first slide stops at 100 %", 1f, screenGain.value) }; waitFor("watch_louder")
+        slide(.9f, .75f, .02f, "watch_volume"); compose.runOnIdle { assertEquals(2f, screenGain.value) }
+        picture.performTouchInput { down(Offset(width * .4f, height * .3f)); repeat(10) { moveBy(Offset(width * .02f, 0f)) } }; waitFor("watch_place"); picture.performTouchInput { up() }; compose.runOnIdle { assertEquals(36_000f, player.sought.toFloat(), 1_500f) }
+        slide(.5f, .7f, .3f, "watch"); waitFor("watch_more_videos"); compose.onNodeWithTag("watch_more_close").performClick(); compose.waitUntil(5_000) { count("watch_more_videos") == 0 }
+        slide(.5f, .2f, .8f, "watch"); compose.waitUntil(5_000) { count("fs_player") == 0 }
+        compose.onNodeWithTag("watch_picture").performTouchInput { swipeDown() }; waitFor("watch_mini"); compose.onNodeWithTag("watch_mini_close").performClick(); compose.runOnIdle { assertEquals("A closed video takes its loudness with it", 1f, screenGain.value) }
+    }
+
+    @Test fun settingsChangeWhatTheyName() {
+        show(); waitFor("watch_card:*"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you"); compose.onNodeWithTag("watch_you").performScrollToNode(hasTestTag("watch_open_settings")); compose.onNodeWithTag("watch_open_settings").performClick()
+        waitFor("watch_settings"); val list = compose.onNodeWithTag("watch_settings")
+        list.performScrollToNode(hasTestTag("watch_part:sponsor")); compose.onNodeWithTag("watch_part:sponsor").performClick(); waitFor("watch_way:Leave"); compose.onNodeWithTag("watch_way:Leave").performClick()
+        compose.runOnIdle { assertEquals(PartWay.Leave, WatchChoices(context).way(PartKind.Sponsor)) }
+        list.performScrollToNode(hasTestTag("watch_set:shorts")); compose.onNodeWithTag("watch_set:shorts").performClick(); compose.waitUntil(5_000) { count("watch_tab:Shorts") == 0 }; assertEquals(1, count("watch_tab:Home"))
+    }
+
     @Test fun theWayBackToListenIsOnHome() { show(); waitFor("watch_listen"); compose.onNodeWithTag("watch_listen").performClick(); compose.runOnIdle { assertEquals(1, crossed) } }
 }
 
 internal class NotedPlayer : PlaybackGateway {
     override var state by mutableStateOf(PlaybackUiState()); override val positionMs = 0L; var pauses = 0; var played: ProviderTrack? = null
     override fun toggle() { state = state.copy(playing = !state.playing, wantsPlayback = !state.wantsPlayback) } ; override fun setSleepTimer(minutes: Int) {} ; override fun pause() { pauses++; state = state.copy(playing = false, wantsPlayback = false) } ; override fun resume() {} ; override fun next() {} ; override fun previous() {} ; override fun previousSong() {}
-    override fun seekTo(positionMs: Long) {} ; override fun toggleShuffle() {} ; override fun cycleRepeat() {} ; override fun moveQueueItem(from: Int, to: Int) {} ; override fun seekQueueItem(index: Int) {}
+    var sought = 0L
+    override fun seekTo(positionMs: Long) { sought = positionMs } ; override fun toggleShuffle() {} ; override fun cycleRepeat() {} ; override fun moveQueueItem(from: Int, to: Int) {} ; override fun seekQueueItem(index: Int) {}
     override fun enqueueProvider(track: ProviderTrack, stream: ProviderStream) {} ; override fun playSong(track: ProviderTrack) {} ; override fun restoreAudio(track: ProviderTrack, position: Long) {}
     override fun playAlbum(tracks: List<ProviderTrack>, index: Int) {} ; override fun playCollection(tracks: List<ProviderTrack>, index: Int, title: String, shuffle: Boolean) {} ; override fun stageLive(track: ProviderTrack) {}
     override fun replaceProvider(track: ProviderTrack, stream: ProviderStream, position: Long) {} ; override fun attachVideo(surface: android.view.SurfaceView?) {} ; override fun detachVideo(surface: android.view.SurfaceView) {}
