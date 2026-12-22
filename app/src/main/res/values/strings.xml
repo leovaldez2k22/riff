@@ -1569,6 +1569,9 @@
     <string name="best_match">Best match</string>
     <string name="start_radio">Start radio</string>
     <string name="search_everything">Search everything</string>
+    <string name="go_to_watch">Go to Watch</string>
+    <string name="showing_results_for_x">Showing results for “%1$s”</string>
+    <string name="search_x_instead">Search for “%1$s” instead</string>
     <string name="a_line_you_remember">A line you remember</string>
     <string name="remember_a_line">Remember a line?</string>
     <string name="songs_albums_artists">Songs, albums, artists</string>
@@ -1742,4 +1745,10 @@
     <string name="storage_animated_artwork_cleared">Animated covers cleared.</string>
     <string name="collapse_bottom_bar">Collapse bar on scroll</string>
     <string name="expand_navigation_bar">Expand navigation bar</string>
+    <string name="visual_effects">Visual effects</string>
+    <string name="visual_effects_automatic">Automatic</string>
+    <string name="visual_effects_full">Full</string>
+    <string name="visual_effects_light">Light</string>
+    <string name="visual_effects_full_help">Bending glass, moving backgrounds and blurred lyrics</string>
+    <string name="visual_effects_light_help">Frosted glass and still backgrounds, for smoother scrolling on slower phones</string>
 </resources>

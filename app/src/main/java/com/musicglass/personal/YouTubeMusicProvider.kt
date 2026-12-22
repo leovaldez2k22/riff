@@ -19,7 +19,9 @@ internal data class ProviderTrack(val videoId: String, val title: String, val ar
     val artistId: String? = null, val albumId: String? = null, val album: String = "",
     val isLive: Boolean = false, val isMusic: Boolean = true,
     /** The row's stated length, when YouTube Music shows one (the queue's time left, 13 Nov). */
-    val durationMs: Long? = null)
+    val durationMs: Long? = null,
+    /** 1.0: played in Watch. It stays out of Listen's saved queue, history, Encore and episode places. */
+    val watch: Boolean = false)
 @androidx.compose.runtime.Immutable
 internal data class ProviderSearchPage(val tracks: List<ProviderTrack>, val nextToken: String?)
 @androidx.compose.runtime.Immutable
@@ -73,7 +75,8 @@ internal class YouTubeMusicProvider(context: Context,
         fun checkExistingSession() {AppContainer.existing()?.existingProvider()?.checkSessionIfDue()}
         fun shared(context:Context):YouTubeMusicProvider=AppContainer.get(context).provider
     }
-    private val sessionManager = ProviderSessionManager(context, dependencies)
+    /** Also what Watch reads YouTube through, so both sides have one sign-in and one guard over it. */
+    internal val sessionManager = ProviderSessionManager(context, dependencies)
     /** For what is kept on the phone beside the account. */
     internal val appContext get() = sessionManager.appContext
     private val catalog = ProviderCatalogRepository(sessionManager)
@@ -124,6 +127,9 @@ internal class YouTubeMusicProvider(context: Context,
     fun trimPageMemory()=catalog.trimPageMemory()
     suspend fun discover(query:String)=catalog.discover(query,null,"All")
     suspend fun discover(query:String,filter:String)=catalog.discover(query,null,filter)
+    suspend fun discoverExact(query:String)=catalog.discover(query,null,"All",exact=true)
+    /** The songs beside an answer for everything, asked at the same moment. */
+    suspend fun discoverSongsBeside(query:String)=catalog.discover(query,null,"Songs",paced=false)
     override suspend fun discover(query:String,token:String?,filter:String)=catalog.discover(query,token,filter)
     suspend fun browseCatalog(id:String)=catalog.browseCatalog(id,null)
     suspend fun artistPhotoByName(name:String)=catalog.artistPhotoByName(name)

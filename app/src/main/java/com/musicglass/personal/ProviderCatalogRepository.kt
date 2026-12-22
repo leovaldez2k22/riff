@@ -26,6 +26,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
+/** YouTube's own mark for "search for these words as they are". */
+private const val EXACT_WORDS = "QgIIAQ=="
+
 /**
  * Everything that is only read from the provider and is the same for whoever asks: search, collections, the
  * home, podcast and radio feeds, recommendations and lyrics. Pages are kept in memory per session generation
@@ -68,6 +71,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     private val cacheLock = Any()
     private val searchPacer = Mutex()
     private var lastSearchMs = 0L
+    private val EXACT_WORDS = "QgIIAQ=="
     private val songsFilter = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
     private var cachedHome: List<ProviderHomeSection> = emptyList()
     private var podcastEndpoint: Pair<String,String?>? = null
@@ -126,7 +130,8 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     }
     suspend fun discover(query: String)=discover(query,null,"All")
     suspend fun discover(query: String, filter: String)=discover(query,null,filter)
-    suspend fun discover(query: String, token: String?, filter: String): Result<CatalogPage> = providerResult {
+    /** [exact] keeps YouTube from correcting the words. [paced] is off for the second of two questions asked at once. */
+    suspend fun discover(query: String, token: String?, filter: String, exact: Boolean = false, paced: Boolean = true): Result<CatalogPage> = providerResult {
         val revision = authRevision
         val params = when(filter) {
             "Songs" -> songsFilter
@@ -135,9 +140,9 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             "Artists" -> "EgWKAQIgAWoMEA4QChADEAQQCRAF"
             "Playlists" -> "Eg-KAQwIABAAGAAgACgBMABqChAEEAMQCRAFEAo%3D"
             "Podcasts" -> "EgWKAQJQAWoMEA4QChADEAQQCRAF"
-            else -> null
+            else -> if (exact) EXACT_WORDS else null
         }
-        paceSearch()
+        if (paced) paceSearch()
         val response = innerTube.search(YouTubeClient.WEB_REMIX,query = query.trim().take(100),params = params,
             continuation = token,setLogin = signedIn)
         if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
@@ -154,7 +159,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         val searchRoot = json.parseToJsonElement(response.bodyAsText())
         providerEnvelopeError(searchRoot)?.let { throw it }
         var page = catalogPage(searchRoot)
-        if(token==null && params!=null && page.cards.none(::matches)) {
+        if(token==null && params!=null && filter!="All" && page.cards.none(::matches)) {
             paceSearch()
             val mixed=innerTube.search(YouTubeClient.WEB_REMIX,query=query.trim().take(100),setLogin=signedIn)
             if(mixed.status.value<400) {

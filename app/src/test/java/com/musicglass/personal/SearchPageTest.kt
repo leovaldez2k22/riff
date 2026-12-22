@@ -140,6 +140,20 @@ class SearchPageTest {
         val list = compose.onNodeWithTag("search_list").fetchSemanticsNode().boundsInRoot
         assertTrue("Two tiles fit across 393 dp, so one tile takes under half the list: $tile in $list", tile.width < list.width / 2f && tile.left > list.left)
     }
+    @Test fun aTypingMistakeIsSaidAndTheTypedWordsCanStillBeSearched() {
+        val note = """{"showingResultsForRenderer":{"correctedQueryEndpoint":{"searchEndpoint":{"query":"fixture"}}}}"""
+        val model = ShellModel().apply { searchQuery = "fixtrue" }
+        val w = page(model) { call -> when (call.field("params")) {
+            null -> ProviderWorld.Reply("""{"note":$note,"answer":${providerFixture("search-mixed.json")}}""")
+            "QgIIAQ==" -> reply("search-mixed.json")
+            else -> reply("search-songs.json")
+        } }
+        compose.awaitTag("search_corrected"); compose.onNodeWithText("Showing results for “fixture”").assertExists()
+        assertEquals("The songs are asked for beside everything", 2, w.calls.count { it.endpoint == "search" })
+        compose.onNodeWithTag("search_exact").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.count("search_corrected") == 0 && compose.count("search_top_result") == 1 }
+        assertTrue("The words went out as they were typed", w.calls.any { it.field("params") == "QgIIAQ==" && it.field("query") == "fixtrue" })
+    }
     @Test fun nothingFoundUnderOneKindOffersEveryKind() {
         val model = ShellModel().apply { searchQuery = "fixture"; searchFilter = "Songs" }
         page(model) { reply("search-empty.json") }
