@@ -336,7 +336,7 @@ internal fun rememberLivingBackdropState(
     val motion = LocalMotionPolicy.current
     val powerSave = rememberPowerSaveMode()
     val active = livingBackdropShouldRun(
-        enabled = preferences.livingBackdrop,
+        enabled = preferences.livingBackdrop && !preferences.lightEffects,
         reducedMotion = motion.reduced,
         powerSave = powerSave,
         playing = playing,
@@ -351,7 +351,7 @@ internal fun rememberLivingBackdropState(
     // Keep one stable state instance across recompositions so phase never resets or decouples from the frame loop.
     val state = remember {
         LivingBackdropState(
-            enabledProvider = { latestPreferences.livingBackdrop },
+            enabledProvider = { latestPreferences.livingBackdrop && !latestPreferences.lightEffects },
             reducedProvider = { latestMotion.reduced },
             powerSaveProvider = { latestPowerSave },
             videoAlphaProvider = { latestVideoAlpha() },

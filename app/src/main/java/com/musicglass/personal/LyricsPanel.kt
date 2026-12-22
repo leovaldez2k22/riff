@@ -163,7 +163,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                 songLyrics != null && songLyrics.lines.isNotEmpty() -> {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val space = maxHeight / 3
-                        val blurOn = lyricsBlurOn(LocalAccessibilitySettings.current.lyricsBlur, motion.reduced, timed, follow, sharing)
+                        val blurOn = lyricsBlurOn(LocalAccessibilitySettings.current.let { it.lyricsBlur && !it.lightEffects }, motion.reduced, timed, follow, sharing)
                         val romanMode = if (canRomanize) LocalAccessibilitySettings.current.lyricsRoman else LyricsRomanMode.Original
                         LazyColumn(state = list,modifier = Modifier.fillMaxSize().lyricsEdgeFade().testTag("lyrics_list"),
                             contentPadding = PaddingValues(start = 28.dp,end = 28.dp,top = maxOf(24.dp,maxHeight * RiffLyrics.fadeTop),bottom = space),

@@ -144,9 +144,9 @@ internal fun glassReach(blurPx: Float): Float = if (blurPx <= 0f) 2f else ceil(3
  * Android 11 has no RenderEffect, so it cannot blur: Kyant would draw the page beneath unblurred, so its glass is solid.
  * Heat and battery saver no longer turn the glass down (owner, 13 Nov).
  */
-internal fun glassQuality(sdk: Int, solid: Boolean): GlassQuality = when {
+internal fun glassQuality(sdk: Int, solid: Boolean, light: Boolean = false): GlassQuality = when {
     solid || sdk < 31 -> GlassQuality.Solid
-    sdk < 33 -> GlassQuality.Frost
+    sdk < 33 || light -> GlassQuality.Frost
     else -> GlassQuality.Full
 }
 

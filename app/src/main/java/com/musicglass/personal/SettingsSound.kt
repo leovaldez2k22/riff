@@ -285,6 +285,7 @@ import kotlin.math.sin
                 GlassSampleTile()
             },
             { BackgroundTile(preferences) },
+            { VisualEffectsTile(preferences) },
             {
                 BentoTile(Modifier.fillMaxWidth()) {
                     SettingsToggleRow(string(R.string.living_backdrop), preferences.livingBackdrop, preferences::updateLivingBackdrop,
@@ -369,6 +370,14 @@ import kotlin.math.sin
                 .riffGlass(GlassRole.Bar, RiffRadius.pill, backdrop = stripes, kyant = true))
         }
     }
+}
+
+/** 1.0: how much the phone draws, and what Light leaves out. */
+@Composable private fun VisualEffectsTile(preferences: AccessibilitySettings) = BentoTile(Modifier.fillMaxWidth()) {
+    BentoTitle(string(R.string.visual_effects))
+    GlassSegmented(listOf(string(R.string.visual_effects_automatic), string(R.string.visual_effects_full), string(R.string.visual_effects_light)), preferences.visualEffects.ordinal,
+        { preferences.updateVisualEffects(VisualEffects.entries[it]) }, "settings_visual_effects")
+    BentoHelp(string(if (preferences.lightEffects) R.string.visual_effects_light_help else R.string.visual_effects_full_help))
 }
 
 /** Lyrics: a preview that sings a line as the player's lyric line does, then the switches. */

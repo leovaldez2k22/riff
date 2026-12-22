@@ -25,6 +25,14 @@ internal class AccessibilitySettings(context: Context) {
         runCatching { prefs.getBoolean("reduce_motion", false) }.getOrDefault(false))
         private set
 
+    /** 1.0: full or light effects; Automatic is light on a modest phone. */
+    var visualEffects by mutableStateOf(visualEffectsFrom(prefs.getString("visual_effects", null)))
+        private set
+    fun updateVisualEffects(value: VisualEffects) { visualEffects = value; prefs.edit().putString("visual_effects", value.key).apply() }
+    private val modest = DeviceClass.modest(context.applicationContext)
+    /** Frosted glass in place of bending glass, still backgrounds and no blurred lyrics; colours, shapes and layout stay. */
+    val lightEffects: Boolean get() = visualEffects == VisualEffects.Light || (visualEffects == VisualEffects.Automatic && modest)
+
     /** Feature 5: blur the lyric lines not being sung. */
     var lyricsBlur by mutableStateOf(prefs.getBoolean("lyrics_blur", true))
         private set
@@ -97,6 +105,7 @@ internal class AccessibilitySettings(context: Context) {
         solidControls = runCatching { prefs.getBoolean("solid_controls", false) }.getOrDefault(false)
         reduceMotion = runCatching { prefs.getBoolean("reduce_motion", false) }.getOrDefault(false)
         motionPace = motionPaceFrom(prefs.getString("motion_pace", null))
+        visualEffects = visualEffectsFrom(prefs.getString("visual_effects", null))
         lyricsBlur = prefs.getBoolean("lyrics_blur", true)
         playerLyricLine = prefs.getBoolean("player_lyric_line", true)
         playerStats = prefs.getBoolean("player_stats", false)

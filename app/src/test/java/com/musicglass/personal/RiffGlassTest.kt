@@ -40,6 +40,8 @@ class RiffGlassTest {
         // Heat and battery saver no longer change the glass (owner, 13 Nov): only Solid controls and Android 12 do.
         assertEquals(GlassQuality.Full, glassQuality(36, solid = false))
         assertEquals(GlassQuality.Full, glassQuality(33, solid = false))
+        assertEquals("Light effects frost and do not bend", GlassQuality.Frost, glassQuality(36, solid = false, light = true))
+        assertEquals(GlassQuality.Solid, glassQuality(36, solid = true, light = true))
     }
 
     @Test fun theGlassReadsFarEnoughForItsBlur() {
