@@ -16,6 +16,7 @@ For people building or changing it:
 - [README](../README.md): build, phones, check lanes
 - [Contributing](../CONTRIBUTING.md), [release signing](release-signing.md), [0.20.0 handover](handover-0.20.0.md) (moved to another laptop on 30 October 2026; 0.20.0 was published on 31 October, and its laptop setup notes still apply)
 - [Dependency license inventory](dependency-license-inventory.md) and its [CSV](dependency-license-audit.csv); [third-party notices](../NOTICE.md); [asset provenance](../licenses/placeholder-art.md)
+- **1.0, being built:** [implementation plan](implementation-plan-1.0-2026-12-23.md) (23 December) and the [approved Watch settings](watch-settings-1.0.md)
 - **0.40.0, released 28 November** (Automix overhaul → cache reduction → Wi-Fi sync → misc fixes M1–M3 → startup speed → Android 11 support → Riff+ features, appearance, ringtone fix, auto-reopen and mobile-data loading):
   - [Automix audit and improvement plan](automix-audit-and-improvement-plan-2026-11-13.md) (13 November): closed for 0.40.0; 4.3 deferred, 4.4 accepted on 23 November. [Mixer design note](automix-mixer-design-note-2026-11-20.md) for 4.2
   - [Cache reduction plan](cache-reduction-plan-2026-11-13.md) (13 November): every stage committed and checked on the phone, 23 November (Stage 4's mobile-data cap reversed in Phase 1b, 24 November)

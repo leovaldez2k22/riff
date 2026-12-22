@@ -1,0 +1,152 @@
+# Riff 1.0: implementation plan
+
+Written 23 December 2026 from the owner's decisions of 22 December. The owner asked for the plan and for work to start the same night, with decisions left to Claude ("take decisions on your own"). Decisions made that way are marked **Claude's call** and can be reversed.
+
+Branch `feature/riff-1.0`, worktree `.claude/worktrees/riff-1.0`, cut from `origin/main` (`b9b1b48f`). Windows work stays on `fix/desktop-list-1`.
+
+## What 1.0 is
+
+One release holding everything below. It is not split (owner). Version name `1.0.0`; the version code is set when the candidate is built.
+
+1. Newer tools and libraries.
+2. Search that always shows the song asked for.
+3. Smooth on phones with 4 GB of memory.
+4. **Watch**: a full YouTube side inside the full Riff.
+5. The Listen/Watch chooser, the meteor shower and the intro video.
+6. Riff becomes **Riff Lite**; Riff+ becomes **Riff**.
+7. Smart playlists, and Sing's model as a download.
+
+**Jellyfin comes after 1.0 (Claude's call).** The owner put it off on 23 December and did not say whether 1.0 waits for it. Nothing below depends on it.
+
+### Never without the owner
+
+Publishing, tags, pushes, anything written to a real YouTube account, and wording of public notices. Tests use a fake account or no account. `minSdk` stays 30.
+
+### Left out, do not re-propose
+
+Creating or uploading videos or Shorts, new-video notifications, voting on or adding SponsorBlock parts, Listen Together, new-release alerts, playing a music video in the song player without its picture (exists already), beat matching.
+
+## Design references
+
+| What | Where |
+|---|---|
+| Every Watch page, approved | (private page), source `artifacts/prototypes/watch-pages/` in the main checkout |
+| Watch settings, all rows and defaults | [watch-settings-1.0.md](watch-settings-1.0.md) |
+| Chooser (Light trails) | (private page) |
+| Meteor shower | (private page) |
+
+The mockups are private and the sources are git-ignored. Behaviour that matters is written out below.
+
+## How Watch fits into the code
+
+- **Edition:** Watch belongs to the full Riff only. Code goes in `app/src/plus/java/com/musicglass/personal/watch/`, with one seam on `EditionFeatures` (`watch: WatchSide?`, null in Lite) and small shared hooks in `main`. Lite must not grow: its APK size is checked before and after.
+- **Data:** a new `WatchCatalog` asks YouTube's own site API (`www.youtube.com/youtubei/v1`) through the existing `ProviderSessionManager.http` and `InnerTube` session, so sign-in, cookie rotation, account isolation and the stop on changed cookies all stay as they are. Listen's `ProviderCatalogRepository` is not changed.
+- **Parsing:** pure functions from JSON to small immutable models (`WatchVideo`, `WatchShort`, `WatchChannel`, `WatchPlaylist`, `WatchPage`). YouTube sends the same thing in several shapes, so the readers walk the tree and accept each known shape. Saved, scrubbed answers are test fixtures.
+- **Streams:** `ProviderStreamResolver` with `video = true`, unchanged. Watch only passes its own height limit.
+- **Playing:** a second `MediaSession` would fight Listen's for the notification and headset buttons. Watch therefore plays through the same service and player, as an item marked `watch`, and each side keeps its own saved queue. Switching sides saves one and restores the other, paused.
+- **Listen stays clean:** Watch items never reach listening history, Encore, scrobbling, Automix or music suggestions.
+- **Storage:** Watch's own preferences and tables are keyed by account scope like Listen's.
+- **Outside services:** SponsorBlock (first four characters of the video ID's SHA-256), Return YouTube Dislike (the video ID), DeArrow (hash prefix for titles, off by default). Never an account detail. Each can be switched off, and each failing leaves the video playing.
+
+## Phases
+
+Each phase ends with focused tests and a commit. The PR lane (`python scripts/quality/verify.py --lane pr`) runs after phases 1, 3, 8 and 11, because it checks both editions and takes long.
+
+### Phase 1: tools and libraries, alone
+
+No feature work in the same commits, so a regression can be traced to its upgrade.
+
+1. Baseline: all unit tests of both editions on the untouched branch, result recorded in the log.
+2. Small updates first: Media3 1.11.2, Ktor 3.6.3, Coil 3.7.0, Backdrop 2.0.2, Compose BOM 2026.12.00, Activity 1.13.1, CameraX 1.7.0, ZXing 3.5.4, MediaRouter 1.9.1, Robolectric 4.18.1.
+3. ONNX Runtime 1.32.0, with the model tests.
+4. innertubex 0.14.0, with the provider fixtures and a signed-out live check.
+5. Gradle 9.9.4, Android Gradle Plugin 9.5.3, Kotlin 2.4.21. Kotlin 2.5.0 is new and changes the compiler: tried last, kept only if everything passes.
+6. Checksums in `gradle/verification-metadata.xml` for each step; licence inventory updated.
+
+Any upgrade that fails and is not fixed quickly is left at its old version with the reason in the log. Desktop keeps its own `desktop-innertubex`.
+
+### Phase 2: search
+
+Findings of 22 December: the song asked for can be missing because the Songs answer is skipped when *any* song has the typed title.
+
+1. "All" always asks for Songs too, at the same time as the All answer, so it is no slower.
+2. Every song from Songs whose title is the typed words goes into the main results, not just one.
+3. Order: an artist the words name comes first (also when the words are part of its name and YouTube put it first: "taylor", "weeknd"); then same-titled songs, with artists the user listens to first; then YouTube's order, which stands in for most played.
+4. Songs that exist only as videos are mixed in with a small "Video" label.
+5. Typos: YouTube's own correction is shown as "Showing results for…" with a way back to the exact words.
+6. A link to the same search in Watch (added in phase 6).
+
+Tests: "everything is romantic" keeps Charli xcx's original; "after dark" keeps Mr.Kitty; "taylor" and "weeknd" keep the artist on top.
+
+### Phase 3: slower phones
+
+1. `DeviceClass`: decided once from memory (up to 4 GB, or Android's low-memory flag) and kept, so the look never changes in use.
+2. Setting "Visual effects": Automatic, Full, Light. Light has frosted instead of bending glass, a still background and simpler transitions, with the same colours, shapes and layout. Heat and battery saver still never turn glass down.
+3. Work off the first frame: measure start-up, Home scrolling, opening the player, lyrics and tab changes on an emulator limited to 4 GB, and fix what the traces show.
+4. A new Baseline Profile once Watch is in.
+
+Real numbers need real slow phones, which the owner is looking for. Emulator results are only a comparison.
+
+### Phase 4: the two sides
+
+1. `AppSide` (Listen, Watch), saved; settings for what opens first, showing only one side, and the second launcher icon.
+2. Watch's shell: its own tabs (Home, Shorts, Subs, You), round Search button, its own back stacks and saved state.
+3. Switching pauses what plays, both ways. Switching back never starts playback by itself.
+4. Links: ordinary YouTube links open in Watch, YouTube Music links in Listen.
+5. A plain cross-fade stands in for the meteor shower until phase 9.
+
+### Phase 5: Watch's data and Home
+
+1. Models, readers, fixtures; Home, search, channel, playlist, watch page, comments, Shorts and account lists.
+2. Home: edge-to-edge big previews, topic buttons, Shorts row, Continue watching, silent preview of the middle video on Wi-Fi, hold or three dots for the menu, tap Home for the top and again for new.
+3. Signed out: built from what was watched and followed in Riff, starting from at least three chosen topics.
+4. Loading, offline (downloads shown), empty and failed states.
+
+### Phase 6: the video page, full screen, search
+
+1. Video page: picture on top edge to edge; title, channel, actions, comments preview, Up next. Shrinks to a bar by button or by swiping down.
+2. Options: quality (separately for Wi-Fi and mobile data), speed, captions, audio language (original first), sleep timer, sound only, repeat. Double-tap 10 s, hold for 2×.
+3. Full screen: swiping up on a playing video opens it. Left third brightness (one swipe past the bottom is Auto; remembered), right third volume (a second swipe past the top reaches 125, 150, 175 and 200 %), sideways to seek (3 minutes per full swipe), middle for more videos or leaving, pinch to fill, touch lock.
+4. SponsorBlock with a choice per part, Undo; dislike estimates.
+5. Leaving Riff floats the video; screen off carries on as sound.
+6. Watch search as approved, with filters and a link to Listen.
+
+### Phase 7: the rest of Watch
+
+Shorts; comments and live chat; Subscriptions; the channel page; You with History, Watch later, Liked, playlists in the drift grid (reusing `DriftField`), Downloads; private mode.
+
+Account changes (like, subscribe, comment, playlists, history) are built against a fake account and stay behind a build flag until the owner has tried them on their own account.
+
+### Phase 8: Watch settings
+
+One Settings page with Listen | Watch on top, 13 tiles, search, a dot on changed settings and Undo per page, following [watch-settings-1.0.md](watch-settings-1.0.md). A setting is shown only once it works.
+
+### Phase 9: chooser, meteor shower, intro
+
+Slanted chooser with Light trails; 3D meteor shower, 1.6 s, longer only while the other side loads, with a lighter version for slower phones; on/off, and full every time or shorter after the first each day. Intro of about 15 s with Skip: a mockup goes to the owner first.
+
+### Phase 10: names, smart playlists, Sing
+
+1. Riff becomes "Riff Lite" and Riff+ becomes "Riff": launcher name, texts, update feed, release file names. The package and key stay the same. Lite says once: "Riff is now Riff Lite. Everything you have stays." with a button to get the full Riff.
+2. Installing the full Riff over Lite keeps the library: tested on an emulator before release.
+3. Sing's model (78.6 of the APK's 137 MB) downloads on first use, checked by SHA-256, and can be deleted in Settings.
+4. Smart playlists: ready-made ones and simple own rules.
+
+### Phase 11: finish
+
+Full PR lane, emulator lanes on API 30, 31, 33 and 36, upgrade test from 0.50.1, privacy page, licences, release notes. Then the owner's phone, volunteers with 4 GB phones, and the owner's decision to release.
+
+## Risks
+
+| Risk | What is done about it |
+|---|---|
+| YouTube changes an answer's shape | Readers accept several shapes and skip what they do not know; a live signed-out check can be run at any time |
+| Playback breaks before 1.0 | A small separate hotfix from `main` (owner) |
+| Watch makes Listen slower | Watch's code is not touched until Watch is opened; start-up is measured before and after |
+| Real account damage while testing | No test uses a real account; writes stay behind a flag |
+| No slow phone to test on | Emulator comparison now, volunteers before release |
+
+## Log
+
+Newest last. Every entry says what was checked and how.
+
