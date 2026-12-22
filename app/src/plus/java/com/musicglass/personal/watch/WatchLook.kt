@@ -1,0 +1,86 @@
+package com.musicglass.personal.watch
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.musicglass.personal.InterDisplayFamily
+import com.musicglass.personal.InterFamily
+
+/** Watch's measures and colours, from the pages the owner approved on 22 December 2026 (drawn 360 dp wide). */
+internal object WatchLook {
+    val accent = Color(0xFF7CC7FF)
+    val ground = Color(0xFF04070B)
+    val chosen = Color(0xFFFBFBFF)
+    val onChosen = Color(0xFF0A0C12)
+    val soft = Color.White.copy(alpha = .1f)
+    /** Second lines. */
+    val dim = Color.White.copy(alpha = .68f)
+    val badge = Color.Black.copy(alpha = .78f)
+    val slot = Color.White.copy(alpha = .08f)
+    val live = Color(0xFFE5383B)
+
+    val edge = 16.dp
+    val barTop = 10.dp
+    val glow = 320.dp
+    val round = 42.dp
+    val roundIcon = 21.dp
+    val chip = 36.dp
+    val chipEdge = 14.dp
+    val gap = 8.dp
+    val line = 3.dp
+    val avatar = 36.dp
+    val avatarGap = 11.dp
+    val textTop = 12.dp
+    val under = 22.dp
+    val headingTop = 6.dp
+    val badgeEdge = 12.dp
+    val badgeRise = 10.dp
+    val badgeCorner = 7.dp
+    val badgePadH = 6.dp
+    val badgePadV = 2.dp
+    val rowPicture = 146.dp
+    val rowCorner = 14.dp
+    val rowGap = 12.dp
+    val continueCard = 204.dp
+    val shortWide = 128.dp
+    val shortHigh = 216.dp
+    val shortCorner = 20.dp
+    val sheetPicture = 104.dp
+    val menuRow = 52.dp
+    val menuIcon = 24.dp
+    /** Placeholders for words are flat bars, never ovals (owner, 22 December). */
+    val barCorner = 3.dp
+    val barHigh = 13.dp
+    val barLow = 10.dp
+    val touch = 48.dp
+    val nav = 58.dp
+    val navEdge = 16.dp
+    val navRise = 10.dp
+    val navIcon = 23.dp
+    val mini = 60.dp
+    val miniCorner = 20.dp
+    val miniPicture = 80.dp
+    val miniPictureCorner = 12.dp
+    val bigPlay = 64.dp
+    val bigPlayIcon = 40.dp
+    val seekTouch = 28.dp
+    val seekDot = 7.dp
+    val field = 52.dp
+    val card = 18.dp
+    val flick = 56.dp
+    val channelFace = 72.dp
+    val face = 56.dp
+    val faceSlot = 72.dp
+
+    val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)
+    val heading = TextStyle(fontFamily = InterDisplayFamily, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
+    val name = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+    val page = TextStyle(fontFamily = InterDisplayFamily, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)
+    val small = TextStyle(fontFamily = InterFamily, fontSize = 12.sp, lineHeight = 16.sp)
+    val body = TextStyle(fontFamily = InterFamily, fontSize = 13.5.sp, lineHeight = 20.sp)
+    val button = TextStyle(fontFamily = InterFamily, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
+    val tab = TextStyle(fontFamily = InterFamily, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+    val length = TextStyle(fontFamily = InterFamily, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
+}

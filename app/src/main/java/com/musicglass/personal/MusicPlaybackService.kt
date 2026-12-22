@@ -517,7 +517,8 @@ class MusicPlaybackService : MediaLibraryService() {
             scrobbler.tick(delta,player.isPlaying,player.currentPosition) {scrobblePlay(player.currentMediaItem,player.duration.coerceAtLeast(0),offline.currentScope)}
             if(player.isPlaying) encore.heard(delta)
             if(player.isPlaying && sleepSongs.onLastSong) rearmSleepSong()
-            if(player.isPlaying && player.currentMediaItem?.mediaId?.startsWith("yt:")==true) {
+            if(player.isPlaying && isWatch(player.currentMediaItem)) Edition.watched(this@MusicPlaybackService,offline.currentScope,queue.trackFromItem(player.currentMediaItem!!),player.currentPosition,player.duration.coerceAtLeast(0))
+            else if(player.isPlaying && player.currentMediaItem?.mediaId?.startsWith("yt:")==true) {
                 val track=queue.trackFromItem(player.currentMediaItem!!);val id=track.videoId
                 val duration=player.duration.coerceAtLeast(0);val newPlay=id!=listeningId;listeningId=id
                 recordListened(newPlay) {withContext(Dispatchers.IO) {offline.listened(track,duration,delta,newPlay)}}
@@ -544,7 +545,7 @@ class MusicPlaybackService : MediaLibraryService() {
 
     /** A play counts once it has been heard for one tick (about 5 s); repeats of the same item count again. */
     private fun recordHistory(player: Player) {
-        val item=player.currentMediaItem?:return
+        val item=player.currentMediaItem?.takeUnless(::isWatch)?:return
         val m=item.mediaMetadata
         if(!plays.qualifies(item.mediaId,player.isPlaying,m.extras?.getBoolean("live")==true)) return
         if(!historyEnabled(this)) return

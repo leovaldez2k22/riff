@@ -1,0 +1,125 @@
+package com.musicglass.personal.watch
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NorthWest
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import com.musicglass.personal.ContentEmpty
+import com.musicglass.personal.GlassRole
+import com.musicglass.personal.R
+import com.musicglass.personal.White
+import com.musicglass.personal.riffGlass
+import com.musicglass.personal.string
+import com.musicglass.personal.uiHaptic
+import kotlinx.coroutines.delay
+
+private const val RECENT_WORDS = 12
+private fun prefs(context: Context) = context.getSharedPreferences("watch", Context.MODE_PRIVATE)
+internal fun recentWords(context: Context): List<String> = prefs(context).getString("searches", null).orEmpty().split('\n').filter { it.isNotBlank() }
+internal fun keepWords(context: Context, words: List<String>) = prefs(context).edit().putString("searches", words.map { it.replace('\n', ' ').trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(RECENT_WORDS).joinToString("\n")).apply()
+private val LINK = Regex("(?:youtu\\.be/|[?&]v=|/shorts/|/live/|/embed/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
+/** The video a pasted YouTube address leads to. */
+internal fun linkedVideo(typed: String): String? = typed.trim().takeIf { "youtu" in it }?.let { LINK.find(it)?.groupValues?.get(1) }
+
+/** Search over all of YouTube, its field at the bottom over the tabs as in Listen. */
+@Composable internal fun WatchSearchScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
+    val context = LocalContext.current; val focusManager = LocalFocusManager.current; val focus = remember { FocusRequester() }
+    var typed by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
+    var asked by rememberSaveable { mutableStateOf("") }; var filter by rememberSaveable { mutableStateOf(WatchFilter.All) }; var focused by remember { mutableStateOf(false) }
+    var recent by remember { mutableStateOf(recentWords(context)) }; var offered by remember { mutableStateOf(emptyList<String>()) }; var correction by remember(asked) { mutableStateOf<WatchCorrection?>(null) }
+    fun keep(words: List<String>) { recent = words; keepWords(context, words) }
+    fun ask(words: String) { val clean = words.trim(); if (clean.isEmpty()) return
+        focusManager.clearFocus(); val video = linkedVideo(clean); if (video != null) { model.play(WatchVideo(video, string(R.string.watch_video))); return }
+        typed = TextFieldValue(clean, TextRange(clean.length)); asked = clean; keep(listOf(clean) + recent) }
+    LaunchedEffect(typed.text, focused) { if (!focused || typed.text.isBlank() || typed.text == asked) offered = emptyList() else { delay(TYPING_MS); offered = model.catalog.suggestions(typed.text) } }
+    val feed = if (asked.isEmpty()) null else remember(model, asked, filter) { model.feed("search:${filter.name}:$asked") { token -> model.catalog.search(asked, filter, token).map { answer -> answer.correction?.let { correction = it }; answer.page } } }
+    LaunchedEffect(feed) { feed?.start() }
+    val list = rememberLazyListState(); feed?.let { LoadsMore(list, it) }; LaunchedEffect(asked, filter) { list.scrollToItem(0) }
+    TapAgain(nav, list) { runCatching { focus.requestFocus() } }
+    val typing = focused && typed.text.isNotBlank() && typed.text != asked; val hidden = model.kept(emptySet()) { hidden(model.owner) }
+    WatchGround(feed?.page?.videos?.firstOrNull()?.let { watchPicture(it.id, large = false) }) { Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().testTag("watch_search"), list, PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + WatchLook.field + WatchLook.under)) {
+            item("top") { WatchTop(string(R.string.search), "watch_search_title") }
+            if (typing) { items(offered, { "o:$it" }) { WordsRow(Icons.Rounded.Search, it, onAsk = { ask(it) }) { Icon(Icons.Rounded.NorthWest, string(R.string.watch_use_words), tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon).clickable { typed = TextFieldValue("$it ", TextRange(it.length + 1)) }) } }; return@LazyColumn }
+            if (feed == null || (focused && typed.text.isBlank())) {
+                if (recent.isEmpty()) item("none") { ContentEmpty(string(R.string.watch_search_empty), Modifier.padding(horizontal = WatchLook.edge)) }
+                else { item("recent") { WatchHeading(string(R.string.watch_recent_searches), "watch_recent") }
+                    items(recent, { "r:$it" }) { words -> WordsRow(Icons.Rounded.History, words, onAsk = { ask(words) }) { Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_remove_x, words), "watch_forget:$words") { keep(recent - words) }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon)) } } } }
+                return@LazyColumn
+            }
+            correction?.let { fix -> item("correction") { Text(string(if (fix.shown) R.string.showing_results_for_x else R.string.watch_did_you_mean_x, fix.query), color = WatchLook.accent, style = WatchLook.button, modifier = Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { ask(fix.query) }.padding(WatchLook.edge).testTag("watch_correction")) } }
+            if (watchFirst(feed)) return@LazyColumn
+            val found = feed.page?.without(hidden)?.items.orEmpty(); val shorts = found.filterIsInstance<WatchShort>()
+            if (found.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_search_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
+            val rest = found.filter { it !is WatchShort }; val before = if (shorts.isEmpty()) rest.size else minOf(SHORTS_AFTER, rest.size)
+            items(rest.take(before), { it.key }, { it::class }) { WatchAny(it, model, nav, onMenu) }
+            if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_search_shorts")
+                LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it) { s -> model.play(s.asVideo()) } } } }
+            items(rest.drop(before), { it.key }, { it::class }) { WatchAny(it, model, nav, onMenu) }; watchTail(feed)
+        }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = if (focused) WatchLook.gap else padding.calculateBottomPadding() - WatchLook.under + WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+            if (feed != null && !typing) WatchChips(WatchFilter.entries.take(FILTERS), filter, "watch_filter", { string(filterName(it)) }) { filter = it }
+            Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.navEdge).height(WatchLook.field).riffGlass(GlassRole.Bar, backdrop = null).clip(CircleShape).background(WatchLook.ground.copy(alpha = .72f)).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+                Icon(Icons.Rounded.Search, null, tint = WatchLook.dim); val name = string(R.string.watch_search_youtube)
+                BasicTextField(typed, { typed = it }, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = name }.testTag("watch_field"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { ask(typed.text) })) { field -> if (typed.text.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, maxLines = 1); field() }
+                if (typed.text.isNotEmpty()) Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.clear_search), "watch_field_clear") { typed = TextFieldValue(""); runCatching { focus.requestFocus() } }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, null, tint = White) }
+            }
+        }
+    } }
+}
+private const val TYPING_MS = 180L; private const val SHORTS_AFTER = 3; private const val FILTERS = 6
+private fun filterName(filter: WatchFilter) = when (filter) { WatchFilter.Videos -> R.string.videos; WatchFilter.Shorts -> R.string.watch_shorts; WatchFilter.Channels -> R.string.watch_channels; WatchFilter.Playlists -> R.string.playlists; WatchFilter.Live -> R.string.watch_live; else -> R.string.all }
+@Composable private fun WordsRow(icon: ImageVector, words: String, onAsk: () -> Unit, trailing: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); onAsk() }.padding(start = WatchLook.edge, end = WatchLook.gap).testTag("watch_words:$words"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.edge)) {
+    Icon(icon, null, tint = WatchLook.dim, modifier = Modifier.size(WatchLook.roundIcon)); Text(words, color = White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)); trailing() }

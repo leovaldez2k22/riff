@@ -40,6 +40,8 @@ import androidx.media3.session.SessionResult
     val artist: String = "",
     val album: String = "",
     val artistId: String? = null, val albumId: String? = null, val live: Boolean = false,val music:Boolean=true,
+    /** 1.0: a video of Watch's, which Listen's screens leave alone. */
+    val watch:Boolean=false,
     val embedded:Boolean=false,val video:Boolean=false,val videoAspectRatio:Float=16f/9f,
     val queueLoading: Boolean = false, val queueMessage: String = "", val queueTitle:String="",
     val mediaId: String = "",
@@ -345,7 +347,7 @@ internal class MusicPlaybackGateway(context: Context,
             artistId = player.currentMediaItem?.mediaMetadata?.extras?.getString("artistId"),
             albumId = player.currentMediaItem?.mediaMetadata?.extras?.getString("albumId"),
             live = player.isCurrentMediaItemLive || player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("live") == true,
-            music=player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("music",true)!=false,
+            music=player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("music",true)!=false,watch=isWatch(player.currentMediaItem),
             embedded=(embeddedId!=null && embeddedId==player.currentMediaItem?.mediaId),
             video=(embeddedId!=null && embeddedId==player.currentMediaItem?.mediaId) || player.currentMediaItem?.mediaMetadata?.extras?.getBoolean("video")==true,
             videoAspectRatio=player.videoSize.let {if(it.height>0) it.width*it.pixelWidthHeightRatio/it.height else 16f/9f},
@@ -586,7 +588,7 @@ internal class MusicPlaybackGateway(context: Context,
             putString("artist", track.artist)
             putString("artworkUrl", track.artworkUrl)
             putString("artistId",track.artistId);putString("albumId",track.albumId);putString("album",track.album)
-            putBoolean("live",track.isLive);putBoolean("music",track.isMusic);putBoolean("enqueue",enqueue)
+            putBoolean("live",track.isLive);putBoolean("music",track.isMusic);putBoolean("enqueue",enqueue);if(track.watch) putBoolean(WATCH_ITEM,true)
             putLong("position", startPositionMs.coerceAtLeast(0L))
             putBundle("headers", headers)
             YouTubeMusicProvider.shared(appContext).session.value.let {

@@ -1,0 +1,96 @@
+package com.musicglass.personal.watch
+
+import com.metrolist.innertubex.models.YouTubeClient
+import com.musicglass.personal.ProviderHttpException
+import com.musicglass.personal.ProviderSessionManager
+import com.musicglass.personal.R
+import com.musicglass.personal.providerEnvelopeError
+import com.musicglass.personal.string
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.content.TextContent
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
+
+/** The account's own lists at YouTube, by the id its site opens them with. */
+internal enum class WatchList(val browseId: String) {
+    Home("FEwhat_to_watch"), Subscriptions("FEsubscriptions"), Channels("FEchannels"), History("FEhistory"),
+    Playlists("FEplaylist_aggregation"), Later("VLWL"), Liked("VLLL")
+}
+
+/** What a search is narrowed to, with YouTube's own marks for it. */
+internal enum class WatchFilter(val params: String?) {
+    All(null), Videos("EgIQAQ%3D%3D"), Shorts("EgIQCQ%3D%3D"), Channels("EgIQAg%3D%3D"), Playlists("EgIQAw%3D%3D"), Live("EgJAAQ%3D%3D"),
+    Long("EgIYAg%3D%3D"), Week("EgIIAw%3D%3D"), Captions("EgIoAQ%3D%3D")
+}
+
+/**
+ * Reads YouTube for Watch, through the session Listen already keeps: the same sign-in, the same guard against changed
+ * cookies, and an answer for an account that is no longer the one signed in is dropped. It changes nothing at YouTube.
+ */
+internal class WatchCatalog(private val session: ProviderSessionManager) {
+    private val client = YouTubeClient.WEB
+    private val signedIn get() = session.signedIn
+
+    private suspend fun <T> ask(request: suspend () -> HttpResponse, read: (JsonElement) -> T): Result<T> = session.providerResult {
+        val revision = session.authRevision
+        val response = request()
+        if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
+        val root = session.json.parseToJsonElement(response.bodyAsText())
+        providerEnvelopeError(root)?.let { throw it }
+        check(revision == session.authRevision) { string(R.string.account_changed_while_loading) }
+        read(root)
+    }
+
+    /** One of the account's lists, or what [token] continues. Topics over Home are tokens too. */
+    suspend fun list(list: WatchList, token: String? = null): Result<WatchPage> =
+        ask({ session.innerTube.browse(client, browseId = list.browseId.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readPage)
+
+    suspend fun search(query: String, filter: WatchFilter = WatchFilter.All, token: String? = null): Result<WatchSearch> =
+        ask({ session.innerTube.search(client, query = query.trim().take(100).takeIf { token == null }, params = filter.params?.takeIf { token == null }, continuation = token, setLogin = signedIn) }, ::readSearch)
+
+    /** A channel, opened on the tab that [params] names, or on its home. */
+    suspend fun channel(id: String, params: String? = null): Result<WatchChannelPage> =
+        ask({ session.innerTube.browse(client, browseId = id, params = params, setLogin = signedIn) }) { root -> checkNotNull(readChannel(root, id)) { string(R.string.youtube_music_could_not_load_this_content) } }
+
+    /** More of a channel's tab, a playlist or an account list. */
+    suspend fun more(token: String): Result<WatchPage> = ask({ session.innerTube.browse(client, continuation = token, setLogin = signedIn) }, ::readPage)
+
+    suspend fun playlist(id: String): Result<WatchPage> =
+        ask({ session.innerTube.browse(client, browseId = if (id.startsWith("VL")) id else "VL$id", setLogin = signedIn) }, ::readPage)
+
+    /** Everything under a playing video. */
+    suspend fun details(videoId: String): Result<WatchDetails> =
+        ask({ session.innerTube.next(client, videoId = videoId) }) { root -> checkNotNull(readDetails(root, videoId)) { string(R.string.youtube_music_could_not_load_this_content) } }
+
+    suspend fun moreRelated(token: String): Result<WatchPage> = ask({ session.innerTube.next(client, videoId = null, continuation = token) }, ::readPage)
+
+    /** Comments, their other order, more of them, or the replies to one: each is a token of the page before. */
+    suspend fun comments(token: String): Result<WatchComments> = ask({ session.innerTube.next(client, videoId = null, continuation = token) }, ::readComments)
+
+    /** Shorts one after another, from YouTube's own endless row; [token] asks for what follows. It does not know who asks. */
+    suspend fun shorts(token: String? = null): Result<WatchPage> = ask({
+        val body = buildJsonObject {
+            put("context", session.json.encodeToJsonElement(client.toContext(session.innerTube.locale, session.innerTube.visitorData, null)))
+            if (token == null) put("sequenceParams", FIRST_SHORTS) else put("continuation", token)
+        }
+        session.http.post("https://www.youtube.com/youtubei/v1/reel/reel_watch_sequence?prettyPrint=false") { setBody(TextContent(body.toString(), ContentType.Application.Json)) }
+    }, ::readShorts)
+
+    /** What YouTube would finish [typed] with. Asked for without any account; nothing is said when it fails. */
+    suspend fun suggestions(typed: String): List<String> {
+        if (typed.isBlank()) return emptyList()
+        return session.providerResult {
+            val answer = session.http.get("https://suggestqueries-clients6.youtube.com/complete/search") { parameter("client", "youtube"); parameter("ds", "yt"); parameter("q", typed.trim().take(100)) }
+            readSuggestions(session.json, answer.bodyAsText())
+        }.getOrDefault(emptyList())
+    }
+    private companion object { const val FIRST_SHORTS = "CA8%3D" }
+}

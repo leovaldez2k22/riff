@@ -21,6 +21,12 @@
     {"file": "AccountScreen.kt", "contains": "CookieManager.getInstance().setAccept", "reason": "Turns cookies on for the sign-in WebView this screen hosts. It reads no cookie; the session is read by ProviderSessionManager."}
   ],
   "position": [
+    {"file": "WatchShell.kt", "contains": "size.width * (playback.positionMs.toFloat() / length)", "reason": "Watch's bar: the line under the shrunk video is read and drawn in drawBehind, so a tick only draws it again."},
+    {"file": "WatchShorts.kt", "contains": "size.width * (playback.positionMs.toFloat() / length)", "reason": "A Short's own line is read and drawn in drawBehind, so a tick only draws it again."},
+    {"file": "WatchVideoPage.kt", "contains": "playback.seekTo((playback.positionMs + by)", "reason": "Read once, when the user skips."},
+    {"file": "WatchVideoPage.kt", "contains": "derivedStateOf { ((scrub() ?: playback.positionMs) / 1000).toInt() }", "reason": "Inside derivedStateOf: the clock changes once a second, not on every tick."},
+    {"file": "WatchVideoPage.kt", "contains": "derivedStateOf { playback.positionMs / 1000 }", "reason": "Inside derivedStateOf: what a screen reader is told changes once a second."},
+    {"file": "WatchVideoPage.kt", "contains": "val at = (scrub() ?: playback.positionMs).toFloat() / length", "reason": "The seek line is read and drawn in drawBehind, so a tick only draws it again."},
     {"file": "PlayerLyricLine.kt", "contains": "snapshotFlow { playback.positionMs }", "reason": "The position is read in a collection effect for the player lyric line."},
     {"file": "NowPlaying.kt", "contains": "val position = if(live) 0f else if (dragging) preview else playback.positionMs", "reason": "SeekSlider: the seek bar alone, the one composable that redraws with the position on every tick."},
     {"file": "NowPlaying.kt", "contains": "derivedStateOf { playback.positionMs / 1000 }", "reason": "Inside derivedStateOf: the seek control and its clocks recompose once a second, not on every tick (3.4.3)."},
@@ -74,6 +80,7 @@
     {"file": "CardPeek.kt", "contains": "spring(dampingRatio = .55f, stiffness = 700f)", "reason": "Card peek follows a long-press. Follows a finger (gesture): it must answer at once, so it keeps its own timing."},
     {"file": "CardPeek.kt", "contains": "spring(dampingRatio = .7f, stiffness = 500f)", "reason": "Card peek's release. Follows a finger (gesture): it must answer at once, so it keeps its own timing."},
     {"file": "LyricsShare.kt", "contains": "tween(holdMs - 90, delayMillis = 90", "reason": "The share hold fills over the 650 ms a finger must hold. Follows a finger (gesture): it must answer at once, so it keeps its own timing."},
-    {"file": "ShelfSkeleton.kt", "contains": "infiniteRepeatable(tween(900", "reason": "Loading shimmer: a continuous loop, not a transition."}
+    {"file": "ShelfSkeleton.kt", "contains": "infiniteRepeatable(tween(900", "reason": "Loading shimmer: a continuous loop, not a transition."},
+    {"file": "WatchParts.kt", "contains": "infiniteRepeatable(tween(900", "reason": "Loading shimmer: a continuous loop, not a transition."}
   ]
 }

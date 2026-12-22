@@ -1,0 +1,152 @@
+package com.musicglass.personal.watch
+
+import androidx.compose.runtime.Immutable
+
+/** What Watch shows in its lists. Texts such as views and age are YouTube's own, already in the reader's language. */
+internal sealed interface WatchItem {
+    /** Unique among everything a list can hold. */
+    val key: String
+}
+
+@Immutable
+internal data class WatchVideo(
+    val id: String,
+    val title: String,
+    val channel: String = "",
+    val channelId: String? = null,
+    val avatar: String? = null,
+    val views: String = "",
+    val age: String = "",
+    /** 0 where YouTube shows no length: live, upcoming or unknown. */
+    val seconds: Int = 0,
+    val live: Boolean = false,
+    val upcoming: Boolean = false,
+    /** How much of it the account has watched, 0 to 100. */
+    val watched: Int = 0,
+    /** Only for members of its channel. */
+    val members: Boolean = false,
+    /** "4K", "CC" and the like. */
+    val marks: List<String> = emptyList(),
+) : WatchItem {
+    override val key get() = "v:$id"
+    val picture get() = watchPicture(id)
+}
+
+@Immutable
+internal data class WatchShort(val id: String, val title: String, val views: String = "", val channelId: String? = null) : WatchItem {
+    override val key get() = "s:$id"
+    val picture get() = "https://i.ytimg.com/vi/$id/oardefault.jpg"
+}
+
+@Immutable
+internal data class WatchChannel(
+    val id: String,
+    val name: String,
+    val avatar: String? = null,
+    val handle: String = "",
+    val subscribers: String = "",
+    /** Null when YouTube did not say, as for someone signed out. */
+    val subscribed: Boolean? = null,
+    val about: String = "",
+) : WatchItem {
+    override val key get() = "c:$id"
+}
+
+@Immutable
+internal data class WatchPlaylist(
+    val id: String,
+    val title: String,
+    val channel: String = "",
+    val channelId: String? = null,
+    /** "13 videos", as YouTube writes it. */
+    val count: String = "",
+    val picture: String? = null,
+) : WatchItem {
+    override val key get() = "p:$id"
+    /** YouTube's endless mixes, which belong to nobody. */
+    val mix get() = id.startsWith("RD")
+}
+
+/** A run of items; [title] is empty for the main list. */
+@Immutable
+internal data class WatchShelf(val title: String, val items: List<WatchItem>)
+
+/** One of the topic buttons over a feed. */
+@Immutable
+internal data class WatchTopic(val title: String, val token: String?, val selected: Boolean = false)
+
+@Immutable
+internal data class WatchPage(
+    val shelves: List<WatchShelf> = emptyList(),
+    /** Asks for more of the main list; null at its end. */
+    val next: String? = null,
+    val topics: List<WatchTopic> = emptyList(),
+) {
+    val items get() = shelves.flatMap { it.items }
+    val videos get() = items.filterIsInstance<WatchVideo>()
+}
+
+@Immutable
+internal data class WatchTab(val title: String, val params: String?, val selected: Boolean)
+
+@Immutable
+internal data class WatchChannelPage(val channel: WatchChannel, val banner: String?, val tabs: List<WatchTab>, val page: WatchPage)
+
+@Immutable
+internal data class WatchChapter(val title: String, val startSeconds: Int, val picture: String? = null)
+
+/** The page under a playing video. */
+@Immutable
+internal data class WatchDetails(
+    val video: WatchVideo,
+    val channel: WatchChannel?,
+    val likes: String = "",
+    val date: String = "",
+    val description: String = "",
+    val chapters: List<WatchChapter> = emptyList(),
+    /** Opens the comments; null when they are turned off. */
+    val comments: String? = null,
+    /** Opens the live chat; null when there is none. */
+    val chat: String? = null,
+    val related: WatchPage = WatchPage(),
+)
+
+@Immutable
+internal data class WatchComment(
+    val id: String,
+    val author: String,
+    val authorId: String?,
+    val avatar: String?,
+    val text: String,
+    val age: String = "",
+    val likes: String = "",
+    val replies: Int = 0,
+    val repliesToken: String? = null,
+    val byCreator: Boolean = false,
+    val verified: Boolean = false,
+    val hearted: Boolean = false,
+    val pinned: Boolean = false,
+)
+
+@Immutable
+internal data class WatchComments(
+    val list: List<WatchComment>,
+    val next: String? = null,
+    /** "5,283", as YouTube writes it; empty on later pages. */
+    val count: String = "",
+    /** Top first, then Newest. */
+    val sorts: List<WatchTopic> = emptyList(),
+)
+
+/** What YouTube thinks was meant; [shown] when these are already its results. */
+@Immutable
+internal data class WatchCorrection(val query: String, val shown: Boolean)
+
+@Immutable
+internal data class WatchSearch(val page: WatchPage, val correction: WatchCorrection? = null)
+
+private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+internal fun isVideoId(text: String?): Boolean = text != null && VIDEO_ID.matches(text)
+
+/** The 16:9 still of a video, without YouTube's signed resize parameters, which expire. */
+internal fun watchPicture(id: String, large: Boolean = true): String = "https://i.ytimg.com/vi/$id/${if (large) "hq720" else "mqdefault"}.jpg"

@@ -66,6 +66,13 @@ class PlaybackPersistenceTest {
         assertNull(snapshots.load(DEVICE_LOCAL_SCOPE_KEY))
     }
 
+    @Test fun aVideoOfTheOtherSideLeavesTheSavedQueueAsItWas() {
+        player.setMediaItems(listOf(song("fixtureA001"), song("fixtureA002"))); persistence.save(player)
+        val video = song("fixtureV001").let { item -> item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(Bundle(item.mediaMetadata.extras).apply { putBoolean(WATCH_ITEM, true) }).build()).build() }
+        player.setMediaItems(listOf(video)); persistence.save(player)
+        assertEquals(listOf("yt:fixtureA001", "yt:fixtureA002"), snapshots.load("owner-a")!!.snapshot.queue.map { it.mediaId })
+    }
+
     @Test fun onDeviceAudioBelongsToTheDeviceAndKeepsItsAddress() {
         player.setMediaItems(listOf(file(7), file(8)))
         persistence.save(player)

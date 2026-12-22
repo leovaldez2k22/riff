@@ -77,7 +77,7 @@ internal class EpisodePlaces(private val db: LibraryStateDb, private val epochs:
     }
 }
 
-internal fun isEpisode(item: MediaItem?) = item != null && item.mediaId.startsWith("yt:") && item.mediaMetadata.extras.let { it != null && !it.getBoolean("music", true) && !it.getBoolean("live") }
+internal fun isEpisode(item: MediaItem?) = item != null && item.mediaId.startsWith("yt:") && item.mediaMetadata.extras.let { it != null && !it.getBoolean("music", true) && !it.getBoolean("live") && !it.getBoolean(WATCH_ITEM) }
 
 /**
  * Follows the player: writes the place of an episode every ten seconds while it plays and whenever it stops, is moved in or is

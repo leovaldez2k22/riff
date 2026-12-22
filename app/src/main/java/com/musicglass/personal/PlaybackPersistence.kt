@@ -104,6 +104,8 @@ internal class PlaybackPersistence(private val snapshots: PlaybackSnapshotReposi
      */
     fun capture(player: Player, routine: Boolean = false): PendingSnapshot? {
         if (closed) return null
+        // Watch's video is in the player: Listen's saved queue stays as it was, to come back to.
+        if (isWatch(player.currentMediaItem)) { ticket = null; lastSent = null; return null }
         if (player.mediaItemCount == 0) {
             // An emptied queue clears only its own owner; another owner's saved queue is untouched.
             val cleared = sequence.incrementAndGet()

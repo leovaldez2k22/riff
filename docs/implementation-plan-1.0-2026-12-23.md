@@ -150,3 +150,21 @@ Full PR lane, emulator lanes on API 30, 31, 33 and 36, upgrade test from 0.50.1,
 
 Newest last. Every entry says what was checked and how.
 
+**23 December, night. Baseline.** All unit tests on the untouched branch: 2,453 for Riff and 2,642 for Riff+, none failed (27 minutes, both editions).
+
+**Order changed (my call).** Search and the first part of Watch were written before the upgrades, because the baseline run kept the build tools busy for the first half hour. The upgrades still get commits of their own.
+
+**Phase 2, search.** `SearchTogether.kt` asks for Songs together with All and joins them as planned (steps 1 to 5; 6 waits for phase 6). Songs has 500 ms after All before the page shows without it, and joins later. Tested on YouTube Music's real answers of 23 December, recorded in `resources/search/real-answers.tsv`. Seen in the app on an Android 12 emulator, signed out: "after dark" now has Mr.Kitty's song on top, and it plays.
+
+**Phase 3, slower phones, steps 1 and 2.** `DeviceClass` and Settings > Look and feel > Visual effects (Automatic, Full, Light). Light uses the frosted glass Android 12 already has, stops the living player background and does not blur lyrics. A phone with 4 GB or less, or that Android calls low on memory, gets it by itself. Measuring (step 3) and the new Baseline Profile (step 4) are open.
+
+**Phase 4, the two sides.** `WatchSides` shows one side at a time and remembers which. The switch is on Home, top right, in both. It pauses what plays; coming back to Listen brings its queue back paused. Open: what opens first, one side only, second launcher icon, ordinary YouTube links in Watch (YouTube Music links already go to Listen).
+
+**Phases 5 to 7, first part.** Built and seen working on the emulator with real YouTube answers, signed out: topics, Home, the video page (picture, title, channel, comments, Up next), the bar it shrinks to. Built and tested only with recorded answers: Shorts, Subs, You, history, channel pages, playlists, search. My calls:
+
+- Watch plays through Listen's service, with its items marked `watch`. Listen's history, statistics, saved queue and cache leave them alone.
+- Watch keeps no queue of its own, only how far each video got.
+- The bar shows a still, not the moving picture, for now.
+- Signed in there is no Subscribe button yet: account changes wait for the owner's own test.
+
+Open: silent previews, SponsorBlock, dislikes, the approved full-screen gestures (Listen's full-screen player stands in), live chat, downloads and offline in Watch, private mode, Watch's settings, the hidden status bar, dragging along Watch's tab bar.

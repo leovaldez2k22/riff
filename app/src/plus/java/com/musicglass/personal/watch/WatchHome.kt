@@ -1,0 +1,146 @@
+package com.musicglass.personal.watch
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import com.musicglass.personal.ContentEmpty
+import com.musicglass.personal.ContentProblem
+import com.musicglass.personal.LocalMotionPolicy
+import com.musicglass.personal.PillAction
+import com.musicglass.personal.R
+import com.musicglass.personal.White
+import com.musicglass.personal.rememberPageTone
+import com.musicglass.personal.string
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
+
+/** Something the phone keeps for this account, read again whenever it changes. */
+@Composable internal fun <T> WatchModel.kept(empty: T, read: WatchStore.() -> T): T {
+    val value by produceState(empty, this, store.revision) { value = withContext(Dispatchers.IO) { runCatching { store.read() }.getOrDefault(empty) } }
+    return value
+}
+
+/** The page behind a list: the colour of its first picture at the top, fading into Watch's near-black. */
+@Composable internal fun WatchGround(picture: String?, content: @Composable () -> Unit) {
+    val tone = rememberPageTone(picture)
+    Box(Modifier.fillMaxSize().background(WatchLook.ground)) {
+        Box(Modifier.fillMaxWidth().height(WatchLook.glow).background(Brush.verticalGradient(listOf(if (picture == null) Color.Transparent else tone.value, WatchLook.ground)))); content() }
+}
+
+/** Asks for the next page a few cards before the end is reached. */
+@Composable internal fun LoadsMore(list: LazyListState, feed: WatchFeed) = LaunchedEffect(list, feed) {
+    snapshotFlow { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - AHEAD } to feed.page?.next }.collect { (near, next) -> if (near && next != null) feed.more() } }
+private const val AHEAD = 6
+
+/** Tapping the open tab again: up to the top, and from the top anew. */
+@Composable internal fun TapAgain(nav: WatchNav, list: LazyListState, onFresh: () -> Unit) = LaunchedEffect(nav, list) {
+    snapshotFlow { nav.again }.drop(1).collect { if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.animateScrollToItem(0) else onFresh() } }
+
+/** The end of a paged list: turning, failed with a way on, or nothing. */
+internal fun LazyListScope.watchTail(feed: WatchFeed) {
+    if (feed.page == null) return
+    if (feed.failure != null) item("tail") { ContentProblem(feed.failure?.message, feed::retry, Modifier.padding(horizontal = WatchLook.edge)) }
+    else if (feed.loading && feed.page?.next != null) item("tail") { Box(Modifier.fillMaxWidth().padding(WatchLook.under), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(WatchLook.menuIcon), color = WatchLook.accent, strokeWidth = WatchLook.badgePadV) } }
+}
+/** Before the first page is there. True when it said something. */
+internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): Boolean {
+    if (feed.page != null) return false
+    item("first") { if (feed.failure != null) ContentProblem(feed.failure?.message, feed::retry, Modifier.padding(horizontal = WatchLook.edge)) else if (small) WatchRowsWaiting() else WatchWaiting() }
+    return true
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable internal fun WatchHomeScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onListen: () -> Unit, onMenu: (WatchVideo) -> Unit) {
+    val choosing = !model.signedIn && model.topicsChosen.size < LEAST_TOPICS
+    var topic by rememberSaveable { mutableStateOf<String?>(null) }
+    val home = remember(model, model.topicsChosen) { model.home() }
+    val feed = topic?.let { chosen -> topicFeed(model, home, chosen) } ?: home
+    val list = rememberLazyListState()
+    LaunchedEffect(feed, choosing) { if (!choosing) feed.start() }
+    LoadsMore(list, feed); TapAgain(nav, list) { feed.start(again = true) }
+    val hidden = model.kept(emptySet()) { hidden(model.owner) }
+    val places = model.kept(emptyList()) { places(model.owner, CONTINUE_LOOKED) }
+    val begun = remember(places) { places.filter { !it.finished }.map { it.video }.take(CONTINUE_SHOWN) }
+    val page = remember(feed.page, hidden) { feed.page?.without(hidden) }
+    val videos = remember(page) { page?.videos.orEmpty() }; val shorts = remember(page) { page?.items.orEmpty().filterIsInstance<WatchShort>() }
+    val topics = if (model.signedIn) home.page?.topics.orEmpty().filter { it.token != null || it.selected }.map { it.title } else model.topicsChosen.map { string(it.label) }
+    WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }.takeIf { !choosing }) {
+        PullToRefreshBox(feed.loading && feed.page != null && feed.page?.next == null, { feed.start(again = true) }, Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize().testTag("watch_home"), state = list, contentPadding = padding) {
+                item("top") { WatchTop(string(R.string.home), "watch_home_title") { WatchRound(Icons.Rounded.SwapHoriz, string(R.string.watch_go_to_listen), "watch_listen", onClick = onListen); WatchYouFace(model) { nav.choose(WatchRoot.You) } } }
+                if (choosing) { item("topics") { TopicPicker(model) }; return@LazyColumn }
+                if (topics.isNotEmpty()) item("chips") { val all = string(R.string.all); WatchChips(listOf(all) + topics.filter { it != all }, topic ?: all, "watch_topic", { it }) { topic = it.takeIf { it != all } } }
+                if (watchFirst(feed)) return@LazyColumn
+                if (videos.isEmpty() && shorts.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
+                @Composable fun card(video: WatchVideo) = WatchCard(video, model::play, onMenu, { it.openChannel(nav) })
+                videos.take(1).forEach { item(it.key, "card") { card(it) } }
+                if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts")
+                    LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it) { short -> model.play(short.asVideo()) } } } }
+                if (topic == null && begun.isNotEmpty()) item("continue") { WatchHeading(string(R.string.watch_continue), "watch_home_continue") { nav.open(WatchRoute.History) }
+                    LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(begun, { it.key }) { WatchContinueCard(it, model::play, onMenu) } } }
+                items(videos.drop(1), { it.key }, { "card" }) { card(it) }
+                watchTail(feed)
+            }
+        }
+    }
+}
+private const val CONTINUE_LOOKED = 40; private const val CONTINUE_SHOWN = 12
+internal fun WatchShort.asVideo() = WatchVideo(id, title, views = views, channelId = channelId)
+
+private fun topicFeed(model: WatchModel, home: WatchFeed, chosen: String): WatchFeed? =
+    if (model.signedIn) home.page?.topics?.firstOrNull { it.title == chosen }?.token?.let { first -> model.feed("home:$chosen") { token -> model.catalog.list(WatchList.Home, token ?: first) } }
+    else model.topicsChosen.firstOrNull { string(it.label) == chosen }?.let { subject -> model.feed("home:$chosen") { token -> model.catalog.search(subject.words, WatchFilter.All, token).map { it.page } } }
+
+/** Signed out and new: at least three subjects make the first Home. */
+@Composable private fun TopicPicker(model: WatchModel) = Column(Modifier.fillMaxWidth().padding(top = WatchLook.gap).testTag("watch_topics"), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+    Text(string(R.string.watch_pick_title), color = White, style = WatchLook.heading, modifier = Modifier.padding(horizontal = WatchLook.edge)); Text(string(R.string.watch_pick_body), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge)); TopicChoice(model) {}
+}
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun TopicChoice(model: WatchModel, onDone: () -> Unit) {
+    var picked by remember { mutableStateOf(model.topicsChosen) }
+    Column(Modifier.fillMaxWidth().padding(WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { WatchSubject.entries.forEach { one -> WatchChip(string(one.label), one in picked, "watch_pick:${one.name}") { picked = if (one in picked) picked - one else picked + one } } }
+        PillAction(Icons.Rounded.Check, if (picked.size < LEAST_TOPICS) string(R.string.watch_pick_more, LEAST_TOPICS - picked.size) else string(R.string.watch_pick_done), "watch_pick_done", light = true, enabled = picked.size >= LEAST_TOPICS) { model.chooseTopics(picked); onDone() }
+    }
+}
+@Composable internal fun WatchYouFace(model: WatchModel, onOpen: () -> Unit) {
+    val profile = model.provider.accountProfile.takeIf { model.signedIn }
+    Box(Modifier.size(WatchLook.touch).clickableRound(string(R.string.watch_you), "watch_face", onOpen), contentAlignment = Alignment.Center) { WatchFace(profile?.artworkUrl, profile?.name ?: "R", WatchLook.round) }
+}

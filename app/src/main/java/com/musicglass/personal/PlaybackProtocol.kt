@@ -1,5 +1,8 @@
 package com.musicglass.personal
 
+/** An item played in Watch, by its extras. */
+internal const val WATCH_ITEM = "watch"
+internal fun isWatch(item: androidx.media3.common.MediaItem?): Boolean = item?.mediaMetadata?.extras?.getBoolean(WATCH_ITEM) == true
 internal const val PLAY_PROVIDER_STREAM = "com.musicglass.personal.PLAY_PROVIDER_STREAM"
 internal const val PLAY_LOCAL_AUDIO = "com.musicglass.personal.PLAY_LOCAL_AUDIO"
 

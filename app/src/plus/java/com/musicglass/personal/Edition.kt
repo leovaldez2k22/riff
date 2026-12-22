@@ -6,6 +6,13 @@ import kotlinx.coroutines.launch
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal object Edition : EditionFeatures {
     override val plus = true
+    @androidx.compose.runtime.Composable
+    override fun Sides(listen: @androidx.compose.runtime.Composable () -> Unit) = com.musicglass.personal.watch.WatchSides(listen)
+    override fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) {
+        if (!historyEnabled(context)) return
+        val now = System.currentTimeMillis()
+        EncoreWriter.post { runCatching { com.musicglass.personal.watch.WatchStore.get(context).watched(scope, track, positionMs, durationMs, now) } }
+    }
     override val statsCommand = GET_NERD_STATS
     override val statsUi: EditionStatsUi = PlusStatsUi
     override fun createStats(): EditionPlaybackStats = NerdStatsCollector()

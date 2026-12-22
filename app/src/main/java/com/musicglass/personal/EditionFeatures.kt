@@ -5,6 +5,11 @@ import android.content.Context
 /** The capabilities supplied by the installed edition. Shared playback owns no model runtime. */
 internal interface EditionFeatures {
     val plus: Boolean
+    /** 1.0: Listen and Watch, one at a time. An edition without Watch is [listen] alone. */
+    @androidx.compose.runtime.Composable
+    fun Sides(listen: @androidx.compose.runtime.Composable () -> Unit) = listen()
+    /** 1.0: about every five seconds while a video of Watch's plays, also with the app closed. */
+    fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) = Unit
     val statsCommand: String?
     val statsUi: EditionStatsUi?
     fun createStats(): EditionPlaybackStats?
@@ -108,6 +113,9 @@ internal interface EditionFeatures {
     @androidx.compose.runtime.Composable
     fun rememberArtworkPulse(active: Boolean, remote: Boolean): () -> Float = { 0f }
 }
+
+/** The other side of the app, Listen's or Watch's; null where the edition has one side only. */
+internal val LocalOtherSide = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** The 16 startup animation variants matching Riff's 16 launcher icon designs. */
 internal enum class StartupStyle(val key: String) {

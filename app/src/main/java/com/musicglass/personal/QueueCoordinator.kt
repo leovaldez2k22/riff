@@ -58,7 +58,7 @@ internal fun providerStreamRequest(args: Bundle): ProviderStreamRequest? {
     if (bootstrap != null && (bootstrap.videoId != streamVideoId || runCatching { requireAllowedSabrUrl(bootstrap.serverAbrStreamingUrl) }.isFailure)) return null
     val track = ProviderTrack(videoId, args.getString("title").orEmpty().take(180),
         args.getString("artist").orEmpty().take(180), validProviderArtworkUrl(args.getString("artworkUrl")),
-        args.getString("artistId"), args.getString("albumId"), args.getString("album").orEmpty().take(180), args.getBoolean("live"), args.getBoolean("music", true))
+        args.getString("artistId"), args.getString("albumId"), args.getString("album").orEmpty().take(180), args.getBoolean("live"), args.getBoolean("music", true), watch = args.getBoolean(WATCH_ITEM))
     val headers = args.getBundle("headers")?.keySet()?.associateWith { key ->
         args.getBundle("headers")?.getString(key).orEmpty()
     }.orEmpty().filterKeys { it.lowercase() in STREAM_HEADERS }
@@ -126,7 +126,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     fun trackFromItem(item: MediaItem): ProviderTrack {
         val m = item.mediaMetadata; val e = m.extras
         return ProviderTrack(item.mediaId.removePrefix("yt:"), m.title?.toString().orEmpty(), m.artist?.toString().orEmpty(),
-            m.artworkUri?.toString(), e?.getString("artistId"), e?.getString("albumId"), m.albumTitle?.toString().orEmpty(), e?.getBoolean("live") == true, e?.getBoolean("music", true) != false, m.durationMs)
+            m.artworkUri?.toString(), e?.getString("artistId"), e?.getString("albumId"), m.albumTitle?.toString().orEmpty(), e?.getBoolean("live") == true, e?.getBoolean("music", true) != false, m.durationMs, watch = isWatch(item))
     }
     /** An entry whose stream is looked up only when the player reaches it. */
     fun catalogItem(track: ProviderTrack, entryId: String = newEntryId(), automatic: Boolean = false): MediaItem =
@@ -152,7 +152,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         val videoUri = stream.sabrVideoBootstrap?.let { Uri.parse("sabrvideo://${sabr(it)}") } ?: stream.videoUrl?.let(Uri::parse)
         videoUri?.let(::headers)
         held[slot] = Held(sabrKeys, headerUris)
-        val extra = Bundle().apply { putString(ENTRY_ID, entryId); putString("videoUri", videoUri?.toString()); putString("videoMimeType", stream.videoMimeType); putBoolean("video", videoUri != null || stream.includesVideo); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putString("profileId", stream.profileId); putString("sourceVideoId", stream.sourceVideoId ?: track.videoId); putBoolean("music", track.isMusic); putInt("itag", stream.itag); putInt("bitrate", stream.bitrate); putBoolean(AUTOMATIC, entryId in autoEntries) }
+        val extra = Bundle().apply { if (track.watch) putBoolean(WATCH_ITEM, true); putString(ENTRY_ID, entryId); putString("videoUri", videoUri?.toString()); putString("videoMimeType", stream.videoMimeType); putBoolean("video", videoUri != null || stream.includesVideo); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putString("profileId", stream.profileId); putString("sourceVideoId", stream.sourceVideoId ?: track.videoId); putBoolean("music", track.isMusic); putInt("itag", stream.itag); putInt("bitrate", stream.bitrate); putBoolean(AUTOMATIC, entryId in autoEntries) }
         val hls = stream.mimeType?.contains("mpegurl", true) == true
         // HLS forbids MediaItem custom cache keys; live/video also bypass the audio cache.
         val cacheKey = if (!hls && !track.isLive && !stream.includesVideo && videoUri == null)
