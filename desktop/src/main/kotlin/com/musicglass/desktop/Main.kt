@@ -2,6 +2,7 @@
 
 package com.musicglass.desktop
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +40,9 @@ import androidx.compose.ui.window.*
 import androidx.compose.foundation.window.WindowDraggableArea
 import java.awt.Dimension
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -145,7 +148,9 @@ fun main(rawArgs: Array<String>) {
             val hostState = remember(host) {
                 host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b }.onEach { RecompositionLog.noteSnapshot(it) }
             }.collectAsState(host.snapshot)
-            val hostSnapshot by hostState
+            // D2 (23 December 2026): the window shows none of the pages' own content, so feeds, searches, downloads and scans
+            // no longer rerun it. What is pressed reads the state of that moment ([DesktopHost.snapshot]).
+            val hostSnapshot by remember { frameState(hostState) }
             // PLAN.md Task 3.2: the shell never reads the position; the composables that show time take this State.
             val playbackPosition=rememberPlaybackPosition(host.clock)
             // PLAN.md Task 3.3: built off the UI thread by the host, not on each recomposition.
@@ -208,6 +213,9 @@ fun main(rawArgs: Array<String>) {
             var savedMainWindowPosition by remember { mutableStateOf(initialPosition) }
             var savedMainWindowPlacement by remember { mutableStateOf(if(restoredState.isMaximized)WindowPlacement.Maximized else WindowPlacement.Floating) }
             var appliedWindowMode by remember { mutableStateOf<WindowMode?>(null) }
+            // A9 (23 December 2026): changing between the window and the mini player fades out, resizes while nothing is
+            // shown, and fades in; the content keeps the old layout until the window has its new size.
+            val modeFade = remember { androidx.compose.animation.core.Animatable(1f) }
             // Audit F4: the mini-player's last place and each mini mode's last size, kept apart from the main window's.
             var miniGeometry by remember { mutableStateOf(restoredState) }
 
@@ -222,10 +230,16 @@ fun main(rawArgs: Array<String>) {
             // Owner, 12 December 2026 ("the top right controls ... are all visible during fullscreen"): while a picture
             // fills the screen the window's own strip (minimise, maximise, close, back, refresh) is not drawn.
             var windowFull by remember { mutableStateOf(false) }
+            // L8: the window's size and place while it is not maximised; a maximised window used to save its full-screen size as
+            // the normal one.
+            var floatingSize by remember { mutableStateOf(DpSize(restoredState.mainWidth.dp, restoredState.mainHeight.dp)) }
+            var floatingPosition by remember { mutableStateOf(initialPosition) }
             val saveWindowState: () -> Unit = {
                 val back = fullReturn.get()
-                val size = back?.size ?: windowState.size
-                val pos = back?.position ?: if(hostSnapshot.windowMode==WindowMode.Main)windowState.position else savedMainWindowPosition
+                val mainShown = hostSnapshot.windowMode == WindowMode.Main
+                val filled = mainShown && (back?.placement ?: windowState.placement) != WindowPlacement.Floating
+                val size = if (filled) floatingSize else back?.size ?: windowState.size
+                val pos = if (filled) floatingPosition else back?.position ?: if(hostSnapshot.windowMode==WindowMode.Main)windowState.position else savedMainWindowPosition
                 val x = if (pos is WindowPosition.Absolute) pos.x.value else null
                 val y = if (pos is WindowPosition.Absolute) pos.y.value else null
                 val isMax = (back?.placement ?: if(hostSnapshot.windowMode==WindowMode.Main)windowState.placement else savedMainWindowPlacement) == WindowPlacement.Maximized
@@ -246,6 +260,22 @@ fun main(rawArgs: Array<String>) {
                         inspectorWidthDp = hostSnapshot.inspectorWidthDp
                     )
                 )
+            }
+
+            LaunchedEffect(windowState) {
+                snapshotFlow { listOf(windowState.placement, windowState.size, windowState.position, windowState.isMinimized) }.collect {
+                    if (hostSnapshot.windowMode == WindowMode.Main && windowState.placement == WindowPlacement.Floating &&
+                        !windowState.isMinimized && fullReturn.get() == null) {
+                        floatingSize = windowState.size
+                        floatingPosition = windowState.position
+                    }
+                }
+            }
+            // L9: kept shortly after each change, so a crash or a Windows shutdown does not lose the window's place.
+            LaunchedEffect(windowState) {
+                snapshotFlow { listOf(windowState.placement, windowState.size, windowState.position, hostSnapshot.windowMode,
+                    hostSnapshot.isAlwaysOnTop, hostSnapshot.sidebarWidthDp, hostSnapshot.inspectorWidthDp) }
+                    .drop(1).collectLatest { kotlinx.coroutines.delay(1_500); saveWindowState() } // motion: loop, a pause before saving, not an animation
             }
 
             val quit: () -> Unit = {
@@ -389,6 +419,8 @@ fun main(rawArgs: Array<String>) {
                 LaunchedEffect(hostSnapshot.windowMode) {
                     val mode=hostSnapshot.windowMode
                     val leaving=appliedWindowMode
+                    val modeMotion=MotionPolicy(hostSnapshot.reducedMotion,motionPaceFrom(hostSnapshot.motionPace).factor)
+                    if(leaving!=null&&leaving!=mode&&!modeMotion.reduced)fadeMode(modeFade,0f,GlassMotion.leaving(GlassMotion.pressMs,modeMotion))
                     if(leaving!=null&&leaving!=WindowMode.Main&&leaving!=mode){
                         val at=windowState.position as? WindowPosition.Absolute
                         miniGeometry=miniGeometry.withMini(leaving,at?.x?.value,at?.y?.value,windowState.size.width.value,windowState.size.height.value)
@@ -430,6 +462,7 @@ fun main(rawArgs: Array<String>) {
                         }else windowState.size=DpSize(miniWidth.dp,miniHeight.dp)
                     }
                     appliedWindowMode=mode
+                    if(modeFade.value<1f)fadeMode(modeFade,1f,GlassMotion.timed(GlassMotion.selectionMs,modeMotion))
                 }
 
                 DisposableEffect(window, host) {
@@ -544,11 +577,11 @@ fun main(rawArgs: Array<String>) {
                     if(shortcut==null)false else if(shortcut.id=="help"&&showShortcuts){showShortcuts=false;true}
                     else if(shortcut.id=="escape"&&showShortcuts){showShortcuts=false;true}
                     else if(shortcut.id=="mute") {
-                        val activeVolume = hostSnapshot.remotePhoneOutput()?.now?.volume?.takeIf { it >= 0f } ?: hostSnapshot.volume
+                        val activeVolume = host.snapshot.remotePhoneOutput()?.now?.volume?.takeIf { it >= 0f } ?: host.snapshot.volume
                         if(activeVolume>0f){lastAudibleVolume=activeVolume;host.dispatch(DesktopCommand.SetVolume(0f))}
                         else host.dispatch(DesktopCommand.SetVolume(lastAudibleVolume))
                         true
-                    }else ShortcutRegistry.execute(shortcut.id,hostSnapshot,host.clock.value.positionAt(System.nanoTime()),host::dispatch,
+                    }else ShortcutRegistry.execute(shortcut.id,host.snapshot,host.clock.value.positionAt(System.nanoTime()),host::dispatch,
                         onSearch={host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));searchFocusGeneration++},
                         onQuit=quit,onHelp={showShortcuts=true},onOpen={java.awt.EventQueue.invokeLater {
                             val picker=java.awt.FileDialog(window,"Import audio",java.awt.FileDialog.LOAD)
@@ -588,14 +621,22 @@ fun main(rawArgs: Array<String>) {
                     }
                 }
 
-                val constraints = remember(windowState.size.width, windowState.size.height, hostSnapshot.inspectorTab,hostSnapshot.sidebarWidthDp,hostSnapshot.inspectorWidthDp) {
-                    WorkspaceLayoutCalculator.calculate(
-                        windowWidth = windowState.size.width,
-                        windowHeight = windowState.size.height,
-                        desiredInspectorTab = hostSnapshot.inspectorTab,
-                        userSidebarWidth = hostSnapshot.sidebarWidthDp.dp,
-                        userInspectorWidth = hostSnapshot.inspectorWidthDp.dp
-                    )
+                // D1 (23 December 2026): the workspace asks only whether the window is narrow and how wide its column may be, so a
+                // new layout is handed down when one of those changes and not for every step of a resize.
+                val constraints by remember {
+                    derivedStateOf(object : SnapshotMutationPolicy<WorkspaceConstraints> {
+                        override fun equivalent(a: WorkspaceConstraints, b: WorkspaceConstraints) =
+                            WorkspaceLayoutCalculator.narrowWindow(a.windowWidth) == WorkspaceLayoutCalculator.narrowWindow(b.windowWidth) &&
+                                a.mainContentMaxWidth == b.mainContentMaxWidth
+                    }) {
+                        WorkspaceLayoutCalculator.calculate(
+                            windowWidth = windowState.size.width,
+                            windowHeight = windowState.size.height,
+                            desiredInspectorTab = hostSnapshot.inspectorTab,
+                            userSidebarWidth = hostSnapshot.sidebarWidthDp.dp,
+                            userInspectorWidth = hostSnapshot.inspectorWidthDp.dp
+                        )
+                    }
                 }
 
 
@@ -606,7 +647,7 @@ fun main(rawArgs: Array<String>) {
     // Compose's global Snapshot lock while compiling zero Direct3D12 shaders. Feeds are now prefetched directly in
     // Main's startup hook above, RiffPlayerGhost warms real Direct3D12 shaders behind the opaque shell wall, and
     // AppCDS (riff-app.jsa) handles fast classloading in the MSI without UI-thread lock contention.
-                val lyricsRefreshRate=remember(windowState.position){window.graphicsConfiguration?.device?.displayMode?.refreshRate?.toFloat()?.takeIf{it>0}?:60f}
+                val lyricsRefreshRate by remember{derivedStateOf{windowState.position;window.graphicsConfiguration?.device?.displayMode?.refreshRate?.toFloat()?.takeIf{it>0}?:60f}}
                 val windowActive = windowVisible && !windowState.isMinimized
                 // Cap Skia's D3D12 GPU resource cache while active (128 MB) and purge unlocked GPU textures when
                 // minimized/hidden to tray (16 MB), restoring immediately on return.
@@ -651,20 +692,24 @@ fun main(rawArgs: Array<String>) {
                     } },
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
-                    val overhang = remember(windowState.placement, windowState.size, windowState.position) { maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized) }
+                    val overhang by remember { derivedStateOf(structuralEqualityPolicy()) {
+                        windowState.size; windowState.position
+                        maximizedOverhang(window, windowState.placement == WindowPlacement.Maximized)
+                    } }
                     CompositionLocalProvider(LocalSurfaceTint provides rememberSurfaceTint(resolvedTrackArtworkColor)) {
                     Box(Modifier.fillMaxSize().background(RiffStartup.backdrop)) {
                     // Owner, 11 December 2026 (start-up wave and time): on a cold launch the startup overlay is first the
                     // window's only content, so the window shows sooner and the wave plays on an idle UI thread; the shell
                     // composes beneath the finished logo (shellReady) and is drawn before the dissolve.
                     if (shellReady) {
-                    val shellState = shellStill ?: hostSnapshot
+                    val shellState = (shellStill ?: hostSnapshot).inMode(appliedWindowMode)
                     // State split step 1: the workspace is given the state itself and reads its own slices of it.
-                    val shellHostState = remember { derivedStateOf(referentialEqualityPolicy()) { shellStill ?: hostState.value } }
+                    val shellHostState = remember { derivedStateOf(referentialEqualityPolicy()) { (shellStill ?: hostState.value).inMode(appliedWindowMode) } }
                     // Owner's Wi-Fi window drag: one callback for the window's life (a new lambda every recomposition
                     // replaced this static local and recomposed everything beneath it; lag audit, 11 December 2026).
                     val dragArea: @Composable (Modifier) -> Unit = remember { { m -> WindowDraggableArea(m) { Box(Modifier.fillMaxSize()) } } }
-                    Box(Modifier.fillMaxSize().drawWithContent { if (!shellUndrawn) drawContent() }) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = modeFade.value }.drawWithContent { if (!shellUndrawn) drawContent() }) {
+                    LeavingPartsHost {
                     RiffShellSurface({shellState.currentTrack},shellState.glassQuality,
                         rememberLivingGlow(shellState.currentTrack,shellState.homeMood?.title,
                             rememberPausedFor(shellState.playWhenReady),shellState.glassQuality),
@@ -703,7 +748,7 @@ fun main(rawArgs: Array<String>) {
                             LocalPageBackdrop provides activeBackdrop,
                         ) {
                         // Redesign v2 (G2): transparent 32 dp strip with window controls only (main window).
-                        if (hostSnapshot.windowMode == WindowMode.Main && windowFull) {
+                        if (shellState.windowMode == WindowMode.Main && windowFull) {
                             // Nothing of the strip answers the mouse while it is not drawn.
                             DisposableEffect(Unit) {
                                 listOf(captionBounds, maximizeBounds, controlsBounds).forEach { it.set(java.awt.Rectangle()) }
@@ -711,7 +756,7 @@ fun main(rawArgs: Array<String>) {
                                 onDispose { }
                             }
                         }
-                        if (hostSnapshot.windowMode == WindowMode.Main && !windowFull) {
+                        if (shellState.windowMode == WindowMode.Main && !windowFull) {
                         TitleBar(
                             TitleBarState(
                                 mini = false,
@@ -746,17 +791,18 @@ fun main(rawArgs: Array<String>) {
                         }
                         // R4.21: one glass notice pill above the player bar, with Undo when one is available.
                         val undo = noticeUndo(hostSnapshot, host::dispatch)
-                        RiffNotice(hostSnapshot.notificationMessage,
+                        RiffNotice(hostSnapshot.notificationMessage, serial = hostSnapshot.noticeSerial,
                             undoLabel = if (undo != null) "Undo" else null,
                             onUndo = undo,
                             onDismiss = { host.dispatch(DesktopCommand.DismissNotification()) },
                             // Found in the 10 December bug hunt: over a player that fills the window (the radio room, the
                             // episode player) the pill covered its controls; there it stands at the top instead.
-                            modifier = if (hostSnapshot.playerOpen && hostSnapshot.windowMode == WindowMode.Main)
+                            modifier = if (hostSnapshot.playerOpen && shellState.windowMode == WindowMode.Main)
                                 Modifier.align(Alignment.TopCenter).padding(top = RiffNoticeTokens.overPlayerTop)
                             else Modifier.align(Alignment.BottomCenter).padding(
-                                bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, hostSnapshot.windowMode == WindowMode.Main) + RiffDesktop.rowInset))
+                                bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, shellState.windowMode == WindowMode.Main) + RiffDesktop.rowInset))
                         }
+                    }
                     }
                     }
                     }
@@ -768,8 +814,11 @@ fun main(rawArgs: Array<String>) {
                         shellLaidOut = shellLaidOut,
                         onPrepareShell = { shellReady = true },
                         // Home counts as ready once it shows a feed (the saved copy included) or has given up loading one.
-                        shellSettled = hostSnapshot.currentRoute != WorkspaceRoute.Home ||
-                            (hostSnapshot.homeFeed !is com.musicglass.data.PageState.Loading && hostSnapshot.homeFeed != com.musicglass.data.PageState.Empty),
+                        shellSettled = remember { derivedStateOf {
+                            val feed = hostState.value.homeFeed
+                            hostState.value.currentRoute != WorkspaceRoute.Home ||
+                                (feed !is com.musicglass.data.PageState.Loading && feed != com.musicglass.data.PageState.Empty)
+                        } }.value,
                         // Owner, 11 December 2026: the workspace now loads while the wave plays, so it is not held still; it
                         // is left undrawn beneath the opaque overlay while the wave plays. Owner, 12 December 2026: it is
                         // drawn once the wave is over, still beneath the logo, so the fade does not carry its first draw.
@@ -900,3 +949,9 @@ internal interface StartupMessageBox : com.sun.jna.win32.StdCallLibrary {
 
 /** MB_OK (0) | MB_ICONERROR (0x10) | MB_SETFOREGROUND (0x10000). */
 private const val MB_OK_ICON_ERROR_SET_FOREGROUND = 0x00010010
+
+/** A9: a hidden or minimised window draws no frames, so its size must not wait for a fade that cannot run. */
+private suspend fun fadeMode(fade: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, to: Float,
+    spec: androidx.compose.animation.core.FiniteAnimationSpec<Float>) {
+    if (kotlinx.coroutines.withTimeoutOrNull(600) { fade.animateTo(to, spec) } == null) fade.snapTo(to)
+}

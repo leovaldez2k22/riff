@@ -88,11 +88,11 @@ class NavigationControllerTest {
         val navigation = NavigationController()
         navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album"))
         val key = navigation.current.scrollKey
-        navigation.updateArgs { it.copy(collectionOffset = 500) }
+        navigation.updateArgs { it.copy(browseTitle = "Kept") }
         navigation.push(WorkspaceRoute.FocusedPlayer)
         navigation.back()
         assertEquals(key, navigation.current.scrollKey)
-        assertEquals(500L, navigation.current.args.collectionOffset)
+        assertEquals("Kept", navigation.current.args.browseTitle)
         assertEquals(3, navigation.size)
     }
 
@@ -111,21 +111,18 @@ class NavigationControllerTest {
         val host = hosts.create()
         host.dispatch(DesktopCommand.OpenAlbumDetail("album-1"))
         val album = host.snapshot.navigationEntry
-        host.dispatch(DesktopCommand.LocalCollectionPage(500))
+        host.dispatch(DesktopCommand.ReloadLocalCollection)
         host.dispatch(DesktopCommand.OpenArtistDetail("artist-1"))
         host.dispatch(DesktopCommand.OpenPlaylistDetail("playlist-1"))
-        host.dispatch(DesktopCommand.PlaylistPage("playlist-1", 1000))
         host.dispatch(DesktopCommand.NavigateBack)
         assertEquals("artist-1", host.snapshot.activeArtistId)
         assertNull(host.snapshot.activeAlbumId)
         host.dispatch(DesktopCommand.NavigateBack)
         assertEquals("album-1", host.snapshot.activeAlbumId)
         assertEquals(album.scrollKey, host.snapshot.navigationEntry.scrollKey)
-        assertEquals(500L, host.snapshot.navigationEntry.args.collectionOffset)
         host.dispatch(DesktopCommand.NavigateForward)
         host.dispatch(DesktopCommand.NavigateForward)
         assertEquals("playlist-1", host.snapshot.activePlaylistId)
-        assertEquals(1000L, host.snapshot.navigationEntry.args.playlistOffset)
         host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings))
         assertTrue(host.snapshot.canNavigateBack)
         assertFalse(host.snapshot.canNavigateForward)

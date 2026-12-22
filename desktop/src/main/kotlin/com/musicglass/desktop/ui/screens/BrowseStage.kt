@@ -311,7 +311,7 @@ internal fun BrowseStage(
         }
 
         if (state.subKinds.isNotEmpty()) {
-            item(key = "browse-pills") {
+            softItem(key = "browse-pills") {
                 BrowseSubKindPills(
                     pills = state.subKinds,
                     selected = selectedSubKind,
@@ -334,11 +334,11 @@ internal fun BrowseStage(
         }
 
         when {
-            state.isLoading -> item(key = "browse-loading") {
+            state.isLoading -> softItem(key = "browse-loading") {
                 Spacer(Modifier.height(RiffRedesignBrowse.shelfTop))
                 RiffText("Loading ${state.title}…", style = RiffRedesignBrowse.taglineStyle, color = RiffColors.muted, tracked = false)
             }
-            state.errorMessage != null -> item(key = "browse-error") {
+            state.errorMessage != null -> softItem(key = "browse-error") {
                 Spacer(Modifier.height(RiffRedesignBrowse.shelfTop))
                 RiffEmptyState(
                     icon = RiffIcons.Refresh,
@@ -349,7 +349,7 @@ internal fun BrowseStage(
                     alignStart = true,
                 )
             }
-            state.shelves.isEmpty() -> item(key = "browse-empty") {
+            state.shelves.isEmpty() -> softItem(key = "browse-empty") {
                 Spacer(Modifier.height(RiffRedesignBrowse.shelfTop))
                 RiffEmptyState(
                     icon = RiffIcons.Library,
@@ -362,7 +362,7 @@ internal fun BrowseStage(
             }
             else -> {
                 state.shelves.forEach { shelf ->
-                    item(key = shelf.id) {
+                    softItem(key = shelf.id) {
                         Column(Modifier.fillMaxWidth().padding(top = RiffRedesignBrowse.shelfTop)) {
                             when (shelf) {
                                 is BrowseShelf.Covers -> {
@@ -405,9 +405,6 @@ internal fun BrowseStage(
                                             if (songs.isNotEmpty() && idx in songs.indices) {
                                                 dispatch(DesktopCommand.PlayCollection(songs, idx))
                                             }
-                                        },
-                                        onMore = { song ->
-                                            dispatch(DesktopCommand.AddTrackToQueue(song))
                                         },
                                     )
                                 }
@@ -851,7 +848,6 @@ private fun BrowseSongsGrid(
     items: List<BrowseSongItem>,
     owner: String,
     onPlayAt: (Int) -> Unit,
-    onMore: (SongItem) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("browse_songs_grid")) {
         val cols = when {
@@ -874,7 +870,6 @@ private fun BrowseSongsGrid(
                                 item = item,
                                 owner = owner,
                                 onPlay = { onPlayAt(idx) },
-                                onMore = onMore,
                                 modifier = Modifier.weight(RiffRedesignShell.fullFraction),
                             )
                         } else {
@@ -892,9 +887,12 @@ private fun BrowseSongRow(
     item: BrowseSongItem,
     owner: String,
     onPlay: () -> Unit,
-    onMore: (SongItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // H12: the ⋮ button opens the song menu; it used to add the song to the queue without a word.
+    var menuRequests by remember { mutableStateOf(0) }
+    var menuAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val moreAt = rememberPlacedBounds()
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val rowShape = RoundedCornerShape(RiffRedesignBrowse.songRowCorner)
@@ -910,8 +908,11 @@ private fun BrowseSongRow(
         )
     }
 
+    Box(modifier) {
+    RiffSongContextMenu(song, openRequests = menuRequests, requestAnchor = menuAnchor) {
     Row(
-        modifier
+        Modifier
+            .fillMaxWidth()
             .height(RiffRedesignBrowse.songRowHeight)
             .clip(rowShape)
             .then(
@@ -965,8 +966,9 @@ private fun BrowseSongRow(
         Box(
             Modifier
                 .size(RiffRedesignBrowse.songMoreSize)
+                .placedBounds(moreAt)
                 .clip(CircleShape)
-                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Add ${item.title} to queue") { onMore(song) },
+                .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${item.title}") { menuAnchor = moreAt.inWindow(); menuRequests++ },
             contentAlignment = Alignment.Center,
         ) {
             RiffIcon(
@@ -975,6 +977,8 @@ private fun BrowseSongRow(
                 modifier = Modifier.size(RiffRedesignBrowse.songMoreIcon),
             )
         }
+    }
+    }
     }
 }
 

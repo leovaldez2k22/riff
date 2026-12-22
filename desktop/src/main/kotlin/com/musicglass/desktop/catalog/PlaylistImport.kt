@@ -215,7 +215,13 @@ private fun fold(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKD
 private fun words(text: String) = fold(text).split(Regex("[^\\p{L}\\p{N}]+")).filter(String::isNotEmpty)
 /** A title without what is in brackets, after " - " or after "feat.". */
 private fun baseTitle(text: String) = fold(text).replace(BRACKETS, " ").substringBefore(" - ").replace(FEATURING, "").trim()
-private fun versions(text: String) = words(text).filterTo(HashSet()) { it in VERSION_WORDS }
+private fun versions(text: String) = words(text).filter { it in VERSION_WORDS }.mapTo(HashSet()) { if (it == "remastered") "remaster" else it }
+/** M8: the same recording listed twice (the single and the album, say): title, version and artists agree, and the length does if known. */
+private fun sameSong(a: ImportCandidate, b: ImportCandidate): Boolean {
+    val (x, y) = a.durationMs to b.durationMs
+    return words(baseTitle(a.track.title)) == words(baseTitle(b.track.title)) && versions(a.track.title) == versions(b.track.title) &&
+        words(a.track.artist).toSet() == words(b.track.artist).toSet() && x != null && y != null && kotlin.math.abs(x - y) <= 5_000
+}
 
 private fun overlap(a: List<String>, b: List<String>): Double {
     if (a.isEmpty() || b.isEmpty()) return 0.0
@@ -243,7 +249,7 @@ internal const val IMPORT_POSSIBLE = .5
 internal fun classifyImport(row: ImportRow, found: List<ImportCandidate>): ImportMatch {
     val ranked = found.distinctBy { it.track.videoId }.map { it to importScore(row, it) }.sortedByDescending { it.second }
     val best = ranked.firstOrNull() ?: return ImportMatch(row, ImportStatus.Missing, null)
-    val next = ranked.getOrNull(1)?.second ?: 0.0
+    val next = ranked.drop(1).firstOrNull { !sameSong(best.first, it.first) }?.second ?: 0.0
     val options = ranked.filter { it.second >= IMPORT_POSSIBLE }.take(3).map { it.first.track }
     return when {
         best.second >= IMPORT_STRONG && best.second - next >= .1 -> ImportMatch(row, ImportStatus.Matched, best.first.track, options)
@@ -257,19 +263,24 @@ internal fun classifyImport(row: ImportRow, found: List<ImportCandidate>): Impor
  * is; a repeated row is searched once. A search that fails marks its row [ImportMatch.failed], to try again later.
  */
 internal suspend fun matchImport(rows: List<ImportRow>, search: suspend (String) -> Result<List<ImportCandidate>>,
-    pauseMs: Long = 350, progress: (Int) -> Unit = {}): List<ImportMatch> {
+    pauseMs: Long = 350, onMatch: (ImportMatch) -> Unit = {}, progress: (Int) -> Unit = {}): List<ImportMatch> {
     val answers = HashMap<String, Result<List<ImportCandidate>>>()
     return rows.mapIndexed { index, row ->
         progress(index)
-        row.localPath?.let { path->return@mapIndexed ImportMatch(row,ImportStatus.Matched,ImportTrack("",row.title,row.artist,localPath=path,durationMs=row.durationMs?:0)) }
-        row.videoId?.let { id -> return@mapIndexed ImportMatch(row, ImportStatus.Matched, ImportTrack(id, row.title.ifBlank { id }, row.artist,durationMs=row.durationMs?:0)) }
-        val query = listOf(baseTitle(row.title).ifBlank { row.title }, row.artist.substringBefore(',')).filter(String::isNotBlank).joinToString(" ")
-        val key = fold(query)
-        val answer = answers[key] ?: run {
-            if (answers.isNotEmpty()) delay(pauseMs)
-            runCatching { search(query) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; Result.failure(it) }
-                .also { answers[key] = it }
-        }
-        answer.fold(onSuccess = { classifyImport(row, it) }, onFailure = { ImportMatch(row, ImportStatus.Missing, null, failed = true) })
+        matchImportRow(row, answers, search, pauseMs).also(onMatch)
     }
+}
+
+private suspend fun matchImportRow(row: ImportRow, answers: HashMap<String, Result<List<ImportCandidate>>>,
+    search: suspend (String) -> Result<List<ImportCandidate>>, pauseMs: Long): ImportMatch {
+    row.localPath?.let { path->return ImportMatch(row,ImportStatus.Matched,ImportTrack("",row.title,row.artist,localPath=path,durationMs=row.durationMs?:0)) }
+    row.videoId?.let { id -> return ImportMatch(row, ImportStatus.Matched, ImportTrack(id, row.title.ifBlank { id }, row.artist,durationMs=row.durationMs?:0)) }
+    val query = listOf(baseTitle(row.title).ifBlank { row.title }, row.artist.substringBefore(',')).filter(String::isNotBlank).joinToString(" ")
+    val key = fold(query)
+    val answer = answers[key] ?: run {
+        if (answers.isNotEmpty()) delay(pauseMs)
+        runCatching { search(query) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; Result.failure(it) }
+            .also { answers[key] = it }
+    }
+    return answer.fold(onSuccess = { classifyImport(row, it) }, onFailure = { ImportMatch(row, ImportStatus.Missing, null, failed = true) })
 }

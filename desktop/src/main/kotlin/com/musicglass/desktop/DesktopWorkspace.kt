@@ -88,7 +88,9 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
             // T1.4: The floating glass rail and Search button sit first in focus order (Tab starts at Home)
             // and paint above the scrolling stage via zIndex so Kyant glass bends the live page behind them.
             // Track 13: hide the rail on Radio Room; Full Player overlays the workspace with its own opaque surface.
-            if (showChrome && !radioRoomOpen) {
+            // A8 (23 December 2026): the rail, the Back button and the bar slide and fade instead of blinking in and out.
+            val chromeMotion = LocalMotionPolicy.current
+            ShellPart(showChrome && !radioRoomOpen, Modifier.zIndex(RiffRedesignShell.railZIndex), chromeMotion, fromX = -1) {
                 RiffRailAndSearch(
                     activeSection = activeRailSection,
                     onNavigate = { route ->
@@ -101,7 +103,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                     readsPage = true,
                 )
             }
-            if (showChrome && frame.currentRoute in BACK_BUTTON_ROUTES && !frame.playerOpen && !radioRoomOpen) {
+            ShellPart(showChrome && frame.currentRoute in BACK_BUTTON_ROUTES && !frame.playerOpen && !radioRoomOpen,
+                Modifier.zIndex(RiffRedesignShell.playerBarZIndex), chromeMotion, fromX = -1) {
                 BackButton(
                     onClick = { host.dispatch(DesktopCommand.NavigateBack) },
                     icon = RiffIcons.Back,
@@ -326,11 +329,11 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                     onRoomOpenChanged = { radioRoomOpen = it },
                                 )
                             }
-                            WorkspaceRoute.AlbumDetail -> HostSlice(pageState, null) { hostSnapshot -> val catalog=LocalDesktopCatalog.current; val album=collectionScreenState(hostSnapshot,catalog,"album",shownEntry.args.albumId.orEmpty())
+                            WorkspaceRoute.AlbumDetail -> HostSlice(pageState, ::collectionFields) { hostSnapshot -> val catalog=LocalDesktopCatalog.current; val album=collectionScreenState(hostSnapshot,catalog,"album",shownEntry.args.albumId.orEmpty())
                                 AlbumDetailStage(album,host::dispatch,moreBy=remember(catalog,album.subtitle,album.id){moreByArtist(catalog,album.subtitle,album.id,album.title)}) }
-                            WorkspaceRoute.ArtistDetail -> HostSlice(pageState, null) { hostSnapshot -> val catalog=LocalDesktopCatalog.current; ArtistDetailStage(collectionScreenState(hostSnapshot,catalog,"artist",shownEntry.args.artistId.orEmpty()),catalog.albums.filter{it.id in catalog.artists.firstOrNull{artist->artist.id==shownEntry.args.artistId}?.albums.orEmpty()},collectionPages,host::dispatch) }
+                            WorkspaceRoute.ArtistDetail -> HostSlice(pageState, ::collectionFields) { hostSnapshot -> val catalog=LocalDesktopCatalog.current; ArtistDetailStage(collectionScreenState(hostSnapshot,catalog,"artist",shownEntry.args.artistId.orEmpty()),catalog.albums.filter{it.id in catalog.artists.firstOrNull{artist->artist.id==shownEntry.args.artistId}?.albums.orEmpty()},collectionPages,host::dispatch) }
                             WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(LocalDesktopCatalog.current.playlists.firstOrNull{it.id==shownEntry.args.playlistId},host::dispatch)
-                            WorkspaceRoute.FocusedPlayer -> HostSlice(pageState, null) { hostSnapshot -> NowPlayingStage(nowPlayingState(hostSnapshot),playbackPosition,host::dispatch) }
+                            WorkspaceRoute.FocusedPlayer -> HostSlice(pageState, {s->listOf(s.withoutPages())}) { hostSnapshot -> NowPlayingStage(nowPlayingState(hostSnapshot),playbackPosition,host::dispatch) }
                             WorkspaceRoute.ImportPlaylist -> HostSlice(pageState, {s->listOf(s.playlistImport)}) { hostSnapshot -> ImportStage(hostSnapshot.playlistImport,host::dispatch) }
                             WorkspaceRoute.Account -> HostSlice(pageState, {s->listOf(s.accountState,s.accountToken,s.musicSignIn,s.savedAccounts)}) { hostSnapshot -> AccountStage(hostSnapshot.accountState,hostSnapshot.musicSignIn,hostSnapshot.accountToken?:host.accounts.token.value,host::dispatch,savedAccounts=hostSnapshot.savedAccounts) }
                             WorkspaceRoute.SignIn -> HostSlice(pageState, {s->listOf(s.musicSignIn)}) { hostSnapshot -> SignInStage(hostSnapshot.musicSignIn,host::dispatch) }
@@ -365,7 +368,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                     dispatch = host::dispatch,
                                 )
                             }
-                            WorkspaceRoute.ThisPc -> HostSlice(pageState, {s->listOf(s.accountState,s.currentTrack.id,s.localTrackMetadata,s.watchedFolders)}) { hostSnapshot ->
+                            WorkspaceRoute.ThisPc -> HostSlice(pageState, {s->listOf(s.accountState,s.currentTrack.id,s.localTrackMetadata,s.watchedFolders,s.hiddenPcSongs,s.scanStatus,s.scanIssues)}) { hostSnapshot ->
                                 val pcAccountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name
                                 val pcAvatarKey = remember(hostSnapshot.accountState) {
@@ -383,6 +386,9 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                                         accountName = pcAccountName,
                                         avatarKey = pcAvatarKey,
                                         playingTrackId = hostSnapshot.currentTrack.id,
+                                        hidden = hostSnapshot.hiddenPcSongs,
+                                        scanStatus = hostSnapshot.scanStatus,
+                                        scanIssues = hostSnapshot.scanIssues,
                                     ),
                                     dispatch = host::dispatch,
                                     onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
@@ -481,7 +487,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                             }
                             // Owner's bug round, 10 December 2026 (FP2): one video player for music videos and episodes,
                             // the episode player's layout (a picture with an enlarge button into the Theater).
-                            WorkspaceRoute.VideoPlayer -> HostSlice(pageState, null) { hostSnapshot -> EpisodePlayerRedesign(
+                            WorkspaceRoute.VideoPlayer -> HostSlice(pageState, {s->listOf(s.withoutPages())}) { hostSnapshot -> EpisodePlayerRedesign(
                                 snapshot = hostSnapshot,
                                 position = playbackPosition,
                                 progress = { 1f },
@@ -524,29 +530,46 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
     }
 }
 
+/** A part of the shell that comes and goes: it slides in from the side it lives on ([fromX] or [fromY]) as it fades. */
+@Composable
+private fun ShellPart(visible: Boolean, modifier: Modifier, motion: MotionPolicy, fromX: Int = 0, fromY: Int = 0, content: @Composable () -> Unit) {
+    val enter = GlassMotion.timed<Float>(GlassMotion.screenMs, motion)
+    val exit = GlassMotion.leaving<Float>(GlassMotion.menuMs, motion)
+    val enterAt = GlassMotion.timed<androidx.compose.ui.unit.IntOffset>(GlassMotion.screenMs, motion)
+    val exitAt = GlassMotion.leaving<androidx.compose.ui.unit.IntOffset>(GlassMotion.menuMs, motion)
+    val away = with(androidx.compose.ui.platform.LocalDensity.current) { RiffMotionTokens.shellPartTravel.roundToPx() }
+        .let { androidx.compose.ui.unit.IntOffset(it * fromX, it * fromY) }
+    androidx.compose.animation.AnimatedVisibility(visible, modifier,
+        enter = androidx.compose.animation.fadeIn(enter) + androidx.compose.animation.slideIn(enterAt) { away },
+        exit = androidx.compose.animation.fadeOut(exit) + androidx.compose.animation.slideOut(exitAt) { away }) { content() }
+}
+
 /** State split step 1: the player bar, phone banner and overlays over the stage, reading the host state in their own scope. */
 @Composable
 private fun BoxScope.WorkspaceDockLayer(host: DesktopHost, hostState: State<HostSnapshot>, playbackPosition: State<Long>, loadedMs: State<Long?>?,
     showPlayerBar: Boolean, dockInset: androidx.compose.ui.unit.Dp, encoreCloseupState: MutableState<EncoreCloseupRequest?>) {
-        val hostSnapshot = hostState.value
+        val hostSnapshot = remember(hostState) { frameState(hostState) }.value
         var encoreCloseup by encoreCloseupState
         var barDeviceSheetOpen by remember { mutableStateOf(false) }
         val remoteOutput = hostSnapshot.remotePhoneOutput()
-        val output = fullPlayerState(hostSnapshot, null)
+        val output = remember(hostSnapshot) { fullPlayerState(hostSnapshot, null) }
         val outputPosition = rememberRemotePhonePosition(remoteOutput, hostSnapshot.remoteSeek, playbackPosition)
         val replay = output.replay
         val connected = hostSnapshot.wifiSync.connectedPhoneIds
         val linkedPlayback = remoteOutput != null || connected.any { hostSnapshot.wifiSync.nowPlayingFor(it)?.playing == true }
         // RA3: how far behind the broadcast a paused live station is heard, for its Go live buttons.
         TrackLiveEdge(hostSnapshot.currentTrack.id, hostSnapshot.currentTrack.isLive, hostSnapshot.isPlaying, hostSnapshot.isBuffering)
+        val chromeMotion = LocalMotionPolicy.current
         if (showPlayerBar) {
         if (hostSnapshot.currentRoute != WorkspaceRoute.WifiSync) {
             RemotePhoneBanner(hostSnapshot, host::dispatch,
                 Modifier.align(Alignment.BottomEnd).zIndex(RiffRedesignShell.playerBarZIndex).padding(end = dockInset, bottom = RiffPlayerBar.float + RiffPlayerBar.height + RiffSpace.tight))
         }
+        }
         // Owner, 19 November 2026 (Home picture): the bar runs the full width of the window, sidebar included; since
         // 20 November it floats as a liquid-glass card, the sidebar card's gap from the window's edges.
-        Row(Modifier.align(Alignment.BottomStart).zIndex(RiffRedesignShell.playerBarZIndex).fillMaxWidth()
+        ShellPart(showPlayerBar, Modifier.align(Alignment.BottomStart).zIndex(RiffRedesignShell.playerBarZIndex), chromeMotion, fromY = 1) {
+        Row(Modifier.fillMaxWidth()
             .padding(start = dockInset, end = dockInset, bottom = RiffPlayerBar.float),
             verticalAlignment = Alignment.Bottom) {
             PlayerBar(
@@ -580,6 +603,8 @@ private fun BoxScope.WorkspaceDockLayer(host: DesktopHost, hostState: State<Host
                 playbackFailure = hostSnapshot.playbackFailure.takeIf { remoteOutput == null })
         }
         }
+        // They leave under the player bar, where they stood.
+        LeavingPartsHost(RiffRedesignEncore.closeOverlayZIndex) {
         if (hostSnapshot.currentRoute == WorkspaceRoute.WifiSync && !hostSnapshot.playerOpen) {
             WifiSyncPairDialogOverlay(hostSnapshot.wifiSync, host::dispatch)
         }
@@ -610,12 +635,13 @@ private fun BoxScope.WorkspaceDockLayer(host: DesktopHost, hostState: State<Host
         if (!hostSnapshot.playerOpen) {
             BarRedesignDeviceSheetOverlay(barDeviceSheetOpen, hostSnapshot, host::dispatch) { barDeviceSheetOpen = false }
         }
+        }
 }
 
 /** State split step 1: the mini player, reading the host state in its own scope. */
 @Composable
 private fun MiniWorkspace(host: DesktopHost, hostState: State<HostSnapshot>, playbackPosition: State<Long>) {
-        val hostSnapshot = hostState.value
+        val hostSnapshot = remember(hostState) { frameState(hostState) }.value
         MiniPlayerContent(currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady, isBuffering = hostSnapshot.isBuffering, position = playbackPosition, volume = hostSnapshot.volume, isExpanded = hostSnapshot.windowMode == WindowMode.MiniExpanded, isAlwaysOnTop = hostSnapshot.isAlwaysOnTop,
             isSaved = hostSnapshot.isCurrentTrackSaved, onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) }, onNext = { host.dispatch(DesktopCommand.NextTrack) }, onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, onVolumeChange = { host.dispatch(DesktopCommand.SetVolume(it)) }, onToggleAlwaysOnTop = { host.dispatch(DesktopCommand.SetAlwaysOnTop(!hostSnapshot.isAlwaysOnTop)) }, onToggleExpand = {
                 val nextMode = if (hostSnapshot.windowMode == WindowMode.MiniExpanded) {
@@ -769,7 +795,15 @@ private fun SessionBannerSlot(host: DesktopHost, hostState: State<HostSnapshot>,
     val expired by rememberSlice(hostState) { s ->
         (s.accountState as? AccountState.Expired)?.takeIf { !s.sessionBannerDismissed && s.currentRoute in setOf(WorkspaceRoute.Home, WorkspaceRoute.Library) }
     }
-    expired?.let { Box(Modifier.padding(start=clearance,top=RiffDesktop.captionRowHeight)){SessionExpiredBanner(it.reason,host::dispatch)} }
+    // B5: it opens a gap and closes it, so the page under it moves instead of jumping.
+    val motion = LocalMotionPolicy.current
+    val last = remember { arrayOfNulls<AccountState.Expired>(1) }
+    expired?.let { last[0] = it }
+    androidx.compose.animation.AnimatedVisibility(expired != null,
+        enter = androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) + androidx.compose.animation.expandVertically(GlassMotion.timed(GlassMotion.screenMs, motion)),
+        exit = androidx.compose.animation.fadeOut(GlassMotion.leaving(GlassMotion.menuMs, motion)) + androidx.compose.animation.shrinkVertically(GlassMotion.leaving(GlassMotion.menuMs, motion))) {
+        last[0]?.let { Box(Modifier.padding(start=clearance,top=RiffDesktop.captionRowHeight)){SessionExpiredBanner(it.reason,host::dispatch)} }
+    }
 }
 
 /** State split step 1: the Blend layer, in its own scope. */

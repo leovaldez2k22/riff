@@ -85,9 +85,10 @@ import androidx.compose.ui.semantics.*
         }
         val fraction=((value-range.start)/span).coerceIn(0f,1f)
         Box(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget)
-            // One notch of the wheel is one step, down for less and up for more (R4.4).
+            // One notch of the wheel is one step, down for less and up for more (R4.4), unless a page took it to scroll (G1).
             .onPointerEvent(PointerEventType.Scroll){event->
-                val dy=event.changes.firstOrNull()?.scrollDelta?.y?:0f
+                val change=event.changes.firstOrNull()
+                val dy=change?.takeIf{!it.isConsumed}?.scrollDelta?.y?:0f
                 if(dy!=0f){set(if(dy<0f)value+step else value-step,commit=true);event.changes.forEach{it.consume()}}
             }
             .pointerInput(range,step){awaitEachGesture{

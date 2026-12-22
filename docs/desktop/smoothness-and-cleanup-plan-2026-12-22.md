@@ -1,6 +1,6 @@
 # Riff for Windows: smoothness and cleanup, full change list
 
-22 December 2026, seven more passes added the same day (sections G, H, J, K, L, M and N). It began as a review. **Fixing started on 22 December: 28 of the 139 problems are done and marked ✓; 111 are open.** See [Progress](#progress).
+22 December 2026, seven more passes added the same day (sections G, H, J, K, L, M and N). It began as a review. **Fixing started on 22 December: 28 of the original 139 problems are done and marked ✓.** A second batch is written but not fully tested, and nine more problems were found (section O). See [Progress](#progress).
 
 Paths are under `desktop/src/main/kotlin/com/musicglass/desktop/` unless they start with `docs/` or `desktop/`.
 
@@ -33,6 +33,12 @@ First batch, 22 December, on branch `fix/desktop-list-1`. Not released.
 | M6 | Turning a phone's sync off or on closes its open connection; the phone reconnects with the new choice. | New test on this computer, not with a real phone |
 
 **How this was tested.** The Gradle build still cannot run offline (see "Not done" below), so the app and its tests were compiled directly with the project's own Kotlin compiler and run without a window, sound or internet. So the Windows save windows (N5, N6) were not opened. Of 2,331 tests, 2,328 pass. The other three could not work here: two need code that the shipped app's shrinker removed, and one needs an Android library that is not on this laptop. The 12 test classes that need native parts or updater code were not run. The PR lane was not run, and the app was not opened.
+
+### Second batch, 23 December (stopped early)
+
+On the same branch, committed locally. Written in code and compiled: most of A, B, C and G; H5–H7, H10–H15; the rest of J, K, L, M and N except N16 and N17; D1–D4, D8, D9, D11, D12. **The full test suite was not run on this batch.** Only focused tests were, so these rows are not marked ✓ yet. Nothing was looked at in the running app.
+
+Still open: A11, C6, D5, D6, D7, D10, D13, all of E (dead code), F, N16, N17, and section O below.
 
 ## The short version
 
@@ -416,6 +422,22 @@ This pass covered skipping inside a song, music folders, lyrics timing and lyric
 | N17 | `LyricModels.kt:313-343,361-385` | **Check first.** Lyrics files can carry their own timing correction (`[offset:…]`). Riff adds it, while the usual rule is that a positive number shows the words *earlier*. The phone app does the same, and has a test for it. | Compare with a few real files, then change both apps together or neither. | S |
 
 **Checked and dismissed:** counting plays for Last.fm and ListenBrainz; opening Riff twice; keyboard shortcuts that work outside the app; the tray; keeping the PC awake; noticing a metered connection; M4A export; the visualiser when idle; start times in the queue at other speeds; search history (saved only on Enter); the lyric highlight; and moving covers.
+
+## O. Ninth pass: kept songs that vanish, and pages that lose their rows
+
+Found by reading the code on 23 December. **None of these is fixed yet**, and none was reproduced in the running app.
+
+| # | Where | Problem | Change |
+|---|---|---|---|
+| O1 | `DesktopCacheReduction.kt`, `DesktopLibraryController.kt` | **Every streamed song is removed from the cache three days after it was fetched, even one played daily.** Nothing marks a song as heard, so the daily clean-up takes them all for skipped. Settings promises 30 days. | Mark a song heard after 30 seconds, or half a short song. |
+| O2 | `DesktopCacheReduction.kt` | "Last played" is really the day the song was fetched. | Also use the time its folder was last opened. |
+| O3 | `ui/screens/StorageSettingsCard.kt` | Lyrics always show 0 B and cannot be cleared: the card measures a folder that is never used. | Measure and clear the lyrics in the database. |
+| O4 | `host/LibraryCommands.kt` `loadCollection` | Back to a local album or artist empties the page while it loads, and can lose the place in the list. | Keep the last few in memory. |
+| O5 | `host/ProviderCommands.kt` `browse`, `ui/screens/SeeAllStage.kt` | **Loading further rows on a See all page replaces the list with a loading page**, and an error replaces it for good. | Keep the rows and add under them. |
+| O6 | `host/HomeFeedController.kt` | When Home's next rows cannot be read, the whole page becomes an error page. | Keep the rows shown. |
+| O7 | `host/RadioContinuation.kt` `refresh` | Refreshing the queue offline removes the suggested songs and says nothing. | Put them back and say so. |
+| O8 | `host/QueueCommands.kt` `AddTracksToQueue` | One unavailable song makes the whole album fail to queue. | Add the ones that can play and say how many. |
+| O9 | `host/LibraryCommands.kt` `RemoveAllDownloads` | Removing all downloads saves once per song on the thread that also handles play and pause. | One save for all. |
 
 ## F. Stopping it from coming back
 

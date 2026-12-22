@@ -142,12 +142,13 @@ internal fun VideoLoadingSpinner(modifier: Modifier = Modifier) {
         return
     }
     val turning = rememberInfiniteTransition(label = "video loading")
-    val turn by turning.animateFloat(0f, 360f, infiniteRepeatable(tween(VIDEO_SPINNER_TURN_MS, easing = LinearEasing)), label = "turn")
-    val sweep by turning.animateFloat(VIDEO_SPINNER_MIN_SWEEP, VIDEO_SPINNER_MAX_SWEEP,
+    val turn = turning.animateFloat(0f, 360f, infiniteRepeatable(tween(VIDEO_SPINNER_TURN_MS, easing = LinearEasing)), label = "turn")
+    val sweep = turning.animateFloat(VIDEO_SPINNER_MIN_SWEEP, VIDEO_SPINNER_MAX_SWEEP,
         infiniteRepeatable(tween(VIDEO_SPINNER_SWEEP_MS), RepeatMode.Reverse), label = "sweep")
     Canvas(base) {
         val w = stroke.toPx()
-        drawArc(RiffColors.white, turn - 90f + (VIDEO_SPINNER_MAX_SWEEP - sweep) / 2f, sweep, false, style = Stroke(w, cap = StrokeCap.Round),
+        val arc = sweep.value
+        drawArc(RiffColors.white, turn.value - 90f + (VIDEO_SPINNER_MAX_SWEEP - arc) / 2f, arc, false, style = Stroke(w, cap = StrokeCap.Round),
             topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
             size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w))
     }

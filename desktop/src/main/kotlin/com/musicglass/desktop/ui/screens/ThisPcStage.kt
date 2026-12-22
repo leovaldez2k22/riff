@@ -58,6 +58,9 @@ internal data class ThisPcScreenState(
     val accountName: String? = null,
     val avatarKey: String? = null,
     val playingTrackId: String = "",
+    val hidden: Set<String> = emptySet(),
+    val scanStatus: String? = null,
+    val scanIssues: List<Pair<String, String>> = emptyList(),
 )
 
 private val THIS_PC_PILLS = listOf("Songs", "Albums", "Artists", "Playlists on this PC")
@@ -123,11 +126,13 @@ internal fun ThisPcStage(
     var menuSong by remember { mutableStateOf<SongItem?>(null) }
     var playlistSong by remember { mutableStateOf<SongItem?>(null) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
-    var hiddenTrackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // H10: kept in the settings, so a hidden song stays hidden after leaving the page or closing Riff.
+    val hiddenTrackIds = state.hidden
 
     val allSongs = remember(state.catalog.all, hiddenTrackIds) {
         state.catalog.all.filterNot { it.id in hiddenTrackIds }
     }
+    val hiddenCount = state.catalog.all.size - allSongs.size
     val allAlbums = state.catalog.albums
     val allArtists = state.catalog.artists
     val allPlaylists = state.catalog.playlists
@@ -173,13 +178,7 @@ internal fun ThisPcStage(
 
     fun pickFolder() {
         javax.swing.SwingUtilities.invokeLater {
-            val chooser = javax.swing.JFileChooser().apply {
-                fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY
-                dialogTitle = "Add music folder"
-            }
-            if (chooser.showOpenDialog(dialogOwner) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                dispatch(DesktopCommand.RegisterLibraryRoot(chooser.selectedFile))
-            }
+            chooseDesktopFolder(dialogOwner, "Add music folder", null)?.let { dispatch(DesktopCommand.RegisterLibraryRoot(it)) }
         }
     }
 
@@ -327,6 +326,7 @@ internal fun ThisPcStage(
                         }
                         ThisPcAddFolderCard(onClick = ::pickFolder)
                     }
+                    ThisPcScanReport(state.scanStatus, state.scanIssues)
                 }
 
                 item(key = "thispc-bar2") {
@@ -388,6 +388,13 @@ internal fun ThisPcStage(
                                         menuSong = song
                                     },
                                 )
+                            }
+                        }
+                        if (hiddenCount > 0) item(key = "thispc-hidden") {
+                            Row(Modifier.fillMaxWidth().padding(vertical = RiffSpace.item), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                                RiffText(counted(hiddenCount, "song") + " hidden from this page", color = RiffColors.muted)
+                                RiffLink("Show hidden songs", { dispatch(DesktopCommand.SetPcSongHidden(hiddenTrackIds, false)) })
                             }
                         }
                     }
@@ -525,10 +532,6 @@ internal fun ThisPcStage(
                 meta = state.metadata[openSong.id],
                 anchor = menuAnchor,
                 onDismiss = { menuSong = null },
-                onPlayNext = {
-                    menuSong = null
-                    dispatch(DesktopCommand.AddTrackToQueue(openSong))
-                },
                 onAddToQueue = {
                     menuSong = null
                     dispatch(DesktopCommand.AddTrackToQueue(openSong))
@@ -550,19 +553,15 @@ internal fun ThisPcStage(
                     val path = state.metadata[openSong.id]?.sourcePath ?: openSong.playbackSource
                     openPathInExplorer(path)
                 },
-                onEditDetails = {
-                    menuSong = null
-                    dispatch(DesktopCommand.OsCapabilityNotice("Edit song details for ${openSong.title}"))
-                },
                 onFileDetails = {
                     menuSong = null
                     val info = state.metadata[openSong.id]?.fileDetails ?: openSong.playbackSource
                     dispatch(DesktopCommand.OsCapabilityNotice(info))
                 },
-                onHideFromRiff = {
+                onHide = {
                     menuSong = null
-                    hiddenTrackIds = hiddenTrackIds + openSong.id
-                    dispatch(DesktopCommand.OsCapabilityNotice("Hidden \"${openSong.title}\" from Riff"))
+                    dispatch(DesktopCommand.SetPcSongHidden(setOf(openSong.id), true))
+                    dispatch(DesktopCommand.OsCapabilityNotice("\"${openSong.title}\" is hidden here. Show hidden songs, at the end of the list, brings it back."))
                 },
             )
         }
@@ -1158,6 +1157,7 @@ private fun ThisPcSongTableRow(
             .background(rowBg)
             .hoverable(interaction)
             .riffClickable(focusShape = shape, role = Role.Button, label = song.title, onClick = onPlay)
+            .opensMenu(onOpenMenu)
             .padding(horizontal = RiffRedesignThisPc.rowPadX)
             .testTag("this_pc_row:$index"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1506,15 +1506,13 @@ private fun ThisPcSongMenuPopup(
     meta: LocalTrackMetadata?,
     anchor: Rect?,
     onDismiss: () -> Unit,
-    onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onGoToAlbum: () -> Unit,
     onGoToArtist: () -> Unit,
     onShowInExplorer: () -> Unit,
-    onEditDetails: () -> Unit,
     onFileDetails: () -> Unit,
-    onHideFromRiff: () -> Unit,
+    onHide: () -> Unit,
 ) {
     val density = LocalDensity.current
     val gapX = with(density) { RiffRedesignThisPc.menuOffsetFromMoreX.roundToPx() }
@@ -1552,6 +1550,7 @@ private fun ThisPcSongMenuPopup(
     ) {
         Column(
             Modifier
+                .comesAndGoes(MENU_FROM_END)
                 .width(RiffRedesignThisPc.menuWidth)
                 .riffGlass(
                     role = RiffGlassRole.Popup,
@@ -1567,7 +1566,6 @@ private fun ThisPcSongMenuPopup(
                 .padding(vertical = RiffRedesignThisPc.menuPadY)
                 .testTag("this_pc_song_menu"),
         ) {
-            ThisPcMenuRow(RiffIcons.PlayNext, "Play next", onClick = onPlayNext)
             ThisPcMenuRow(RiffIcons.Queue, "Add to queue", onClick = onAddToQueue)
             ThisPcMenuRow(RiffIcons.ListBulleted, "Add to playlist", onClick = onAddToPlaylist)
             ThisPcMenuDivider()
@@ -1575,10 +1573,9 @@ private fun ThisPcSongMenuPopup(
             ThisPcMenuRow(RiffIcons.Account, "Go to artist", onClick = onGoToArtist)
             ThisPcMenuDivider()
             ThisPcMenuRow(RiffIcons.Folder, "Show in Explorer", onClick = onShowInExplorer)
-            ThisPcMenuRow(RiffIcons.Tag, "Edit song details", onClick = onEditDetails)
             ThisPcMenuRow(RiffIcons.Info, "File details", value = meta?.fileDetails, onClick = onFileDetails)
             ThisPcMenuDivider()
-            ThisPcMenuRow(RiffIcons.EyeOff, "Hide from Riff", destructive = true, onClick = onHideFromRiff)
+            ThisPcMenuRow(RiffIcons.EyeOff, "Hide from this page", destructive = true, onClick = onHide)
         }
     }
 }
@@ -1656,3 +1653,22 @@ private fun formatPcBytes(bytes: Long): String {
         else -> "$bytes B"
     }
 }
+
+/** N13: how the last scan of the music folders is going, and the files Riff could not read. */
+@Composable
+private fun ThisPcScanReport(status: String?, issues: List<Pair<String, String>>) {
+    if (status == null && issues.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = RiffSpace.item).testTag("this_pc_scan_report"), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            status?.let { RiffText(it, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1) }
+            if (issues.isNotEmpty()) RiffLink(if (open) "Hide the list" else counted(issues.size, "file") + " could not be read", { open = !open })
+        }
+        if (open) issues.take(SCAN_ISSUES_SHOWN).forEach { (path, reason) ->
+            RiffText("${File(path).name}: $reason", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 2)
+        }
+        if (open && issues.size > SCAN_ISSUES_SHOWN) RiffText("and ${issues.size - SCAN_ISSUES_SHOWN} more", style = RiffText.subtitle, color = RiffColors.muted)
+    }
+}
+
+private const val SCAN_ISSUES_SHOWN = 20

@@ -29,7 +29,7 @@ internal fun HostContext.openSongLink(song: SongItem, album: Boolean) {
         enqueue {
             if (!snapshot.running) return@enqueue
             if (found != null) open(found)
-            else mutableState.value = snapshot.copy(notificationMessage = if (album) ALBUM_UNAVAILABLE else ARTIST_UNAVAILABLE)
+            else mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = if (album) ALBUM_UNAVAILABLE else ARTIST_UNAVAILABLE)
         }
     }
 }

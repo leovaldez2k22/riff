@@ -17,7 +17,7 @@ import androidx.compose.ui.window.PopupProperties
 @Composable internal fun AccountWriteOverlay(view:AccountWriteView,dispatch:HostCommandSink){
     if(view.phase==AccountWritePhase.Idle)return
     Popup(alignment=Alignment.Center,onDismissRequest={dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Dismiss))},properties=PopupProperties(focusable=true)){
-        AccountWritePanel(view,dispatch)
+        androidx.compose.foundation.layout.Box(Modifier.comesAndGoes(sheet=true)){AccountWritePanel(view,dispatch)}
     }
 }
 @Composable internal fun AccountWritePanel(view:AccountWriteView,dispatch:HostCommandSink){

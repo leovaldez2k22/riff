@@ -44,7 +44,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
     val body:@Composable ()->Unit = {
         Box(modifier.height(RiffDesktop.iconTarget).clip(RiffGlassButton.shape)
             .onPointerEvent(PointerEventType.Enter){hovered=true}.onPointerEvent(PointerEventType.Exit){hovered=false}
-            .riffClickable(enabled=enabled,role=Role.Button,label=text,onClick=onClick).focusable()
+            .riffClickable(enabled=enabled,role=Role.Button,label=text,onClick=onClick)
             .then(if(enabled)Modifier else Modifier.alpha(RiffOpacity.quiet))
             .semantics{if(!enabled)disabled()}) {
             ButtonFace(emphasis,enabled,hovered,pressed=false) {
@@ -92,7 +92,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
                 val on=index==chosen
                 Box(Modifier.height(RiffDesktop.iconTarget).clip(RoundedCornerShape(RiffRadius.pill))
                     .onGloballyPositioned{coords->bounds[index]=coords.boundsInParent()}
-                    .riffClickable(role=Role.RadioButton,label=label){onSelect(index)}.focusable()
+                    .riffClickable(role=Role.RadioButton,label=label){onSelect(index)}
                     .semantics{this.selected=on;role=Role.RadioButton}) {
                     if(soft)Box(Modifier.riffGlass(RiffGlassRole.Chip,RoundedCornerShape(RiffRadius.pill),
                         tint=if(on)RiffColors.white else RiffColors.white.copy(alpha=RiffHome.softFill))
@@ -122,7 +122,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
 @Composable internal fun RiffLink(text:String,onClick:()->Unit,modifier:Modifier=Modifier) {
     var hovered by remember{mutableStateOf(false)}
     val accent=LocalAccent.current
-    Box(modifier.riffClickable(role=Role.Button,label=text,onClick=onClick).focusable()
+    Box(modifier.riffClickable(role=Role.Button,label=text,onClick=onClick)
         .onPointerEvent(PointerEventType.Enter){hovered=true}.onPointerEvent(PointerEventType.Exit){hovered=false}
         .drawWithContent{drawContent();if(hovered)drawLine(accent,Offset(0f,size.height),Offset(size.width,size.height),RiffDesktop.hairline.toPx())}) {
         RiffText(text,style=RiffText.subtitle,color=accent)
@@ -134,7 +134,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
     var hovered by remember{mutableStateOf(false)}
     Box(modifier.height(RiffDesktop.iconTarget).clip(RoundedCornerShape(RiffRadius.pill))
         .onPointerEvent(PointerEventType.Enter){hovered=true}.onPointerEvent(PointerEventType.Exit){hovered=false}
-        .riffClickable(enabled=enabled,role=role,label=text,onClick=onClick).focusable()
+        .riffClickable(enabled=enabled,role=role,label=text,onClick=onClick)
         .then(if(enabled)Modifier else Modifier.alpha(RiffOpacity.quiet))
         .semantics{this.selected=selected;if(!enabled)disabled()}) {
         ChipFace(selected,hovered) {

@@ -51,7 +51,7 @@ internal object Feature28StatesGallery {
         OffscreenGallery.renderScreen("28-states/$name", IntSize(1440, 900), 1f, settled = waitFrames()) { Shell(content) }
 
     private fun collection(page: PageState<SongItem>) =
-        CollectionScreenState("album-1", "album", "Night Drive", "Riff Fixtures", emptyList(), page, 0, 0)
+        CollectionScreenState("album-1", "album", "Night Drive", "Riff Fixtures", emptyList(), page, 0)
 
     fun render(): List<File> = listOf(
         shot("Home-Loading") { HomeStage(home(PageState.Loading), {}, null) },

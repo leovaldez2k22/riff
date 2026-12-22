@@ -113,7 +113,10 @@ internal class DesktopWindowStateManager(
      * Prevents windows from rendering off-screen after monitor disconnection.
      */
     private fun defaultRecord():WindowGeometryRecord {
-        val rect=clampToScreenWorkArea(0,0,1280,800)
+        // L10: the very first window opens in the middle of the main screen, not in its corner.
+        val area=workAreas().firstOrNull{it.width>0&&it.height>0}
+        val rect=if(area==null)clampToScreenWorkArea(0,0,1280,800)
+            else clampToScreenWorkArea(area.x+(area.width-1280)/2,area.y+(area.height-800)/2,1280,800)
         return WindowGeometryRecord(mainWidth=rect.width.toFloat(),mainHeight=rect.height.toFloat(),mainX=rect.x.toFloat(),mainY=rect.y.toFloat())
     }
     fun clampToScreenWorkArea(x: Int, y: Int, width: Int, height: Int): Rectangle {

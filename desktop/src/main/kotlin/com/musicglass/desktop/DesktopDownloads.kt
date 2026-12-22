@@ -84,6 +84,15 @@ internal class DesktopDownloads(
         else->null
     }
     fun request(track:TrackRecord){if(repository.get(track.scope,track.id)==null){locations.retain(repository.list().map{it.scope to it.trackId}.toSet());locations.bind(track.scope,track.id)};repository.request(track);wake.trySend(Unit)}
+    /** A selection: one save of the folder index and one of the library (K8). Returns how many were taken. */
+    fun requestAll(songs:List<SongItem>):Int {
+        val tracks=songs.mapNotNull{song->runCatching{val key=keyFor(song);song.record().copy(scope=key.first)}.getOrNull()}
+        if(tracks.isEmpty())return 0
+        val jobs=repository.list().mapTo(HashSet()){it.scope to it.trackId}
+        val fresh=tracks.map{it.scope to it.id}.filter{it !in jobs}
+        if(fresh.isNotEmpty()){locations.retain(jobs);locations.bindAll(fresh)}
+        return repository.requestAll(tracks).also{wake.trySend(Unit)}
+    }
     fun pause(scope:String,id:String)=synchronized(guard){
         val job=repository.get(scope,id)?:return@synchronized
         if(job.state in setOf(DownloadState.Queued,DownloadState.Resolving,DownloadState.Transferring,DownloadState.Verifying)){
@@ -120,10 +129,12 @@ internal class DesktopDownloads(
     fun exportSource(song:SongItem):DownloadExportLease=synchronized(guard){
         val key=keyFor(song);lease(key)
     }
-    private fun lease(key:Pair<String,String>):DownloadExportLease=synchronized(guard){
+    /** Holds the file of a song whose lyrics are being looked up; nothing reads its sound, so it is not read in full. */
+    fun holdForLyrics(song:SongItem):DownloadExportLease=lease(keyFor(song),whole=false)
+    private fun lease(key:Pair<String,String>,whole:Boolean=true):DownloadExportLease=synchronized(guard){
         val job=repository.get(key.first,key.second)
         check(job?.state==DownloadState.Complete){"Song is not downloaded"}
-        val source=file(job,false);check(valid(source,job)){"Download failed its integrity check"}
+        val source=file(job,false);check(if(whole)valid(source,job)else soundAtStart(source,job)){"Download failed its integrity check"}
         exportLeases[key]=(exportLeases[key]?:0)+1
         DownloadExportLease(source){synchronized(guard){val n=(exportLeases[key]?:1)-1;if(n==0)exportLeases.remove(key)else exportLeases[key]=n};wake.trySend(Unit)}
     }
@@ -139,13 +150,20 @@ internal class DesktopDownloads(
     /** False while the job's download folder (an unplugged drive, say) cannot be reached. */
     private fun storageReachable(job:DownloadJob)=locations.folder(job.scope,job.trackId).isDirectory
     private fun valid(path:File,job:DownloadJob)=path.isFile&&!Files.isSymbolicLink(path.toPath())&&path.length()==job.bytes&&job.sha256!=null&&digest(path)==job.sha256
+    /**
+     * K1: at start a finished song is taken as good when its size is right and nothing has written to it since it was
+     * checked; every song was read in full before, on every start. Playing or exporting it still checks the whole file.
+     */
+    private fun untouched(path:File,job:DownloadJob)=path.isFile&&!Files.isSymbolicLink(path.toPath())&&path.length()==job.bytes&&job.sha256!=null&&
+        path.lastModified() in 1..job.updatedMs+UNTOUCHED_SLACK_MS
+    private fun soundAtStart(path:File,job:DownloadJob)=untouched(path,job)||valid(path,job)
     private fun recover(){
         val jobs=repository.list()
         for(job in jobs)try{
             when(job.state){
                 // Audit W7 (22 November 2026): with its folder unreachable a finished song is left as it is, not failed.
                 DownloadState.Complete->if(!storageReachable(job))Unit
-                    else if(!valid(file(job,false),job))repository.change(job.copy(state=DownloadState.Failed,errorCode="INTEGRITY_FAILED"),setOf(job.state))else notifyCompleted(job)
+                    else if(!soundAtStart(file(job,false),job))repository.change(job.copy(state=DownloadState.Failed,errorCode="INTEGRITY_FAILED"),setOf(job.state))else notifyCompleted(job)
                 // A song failed while its drive was away (or by the earlier rule) comes back once its checked file is there.
                 DownloadState.Failed->if(job.sha256!=null&&job.errorCode in setOf("INTEGRITY_FAILED","STORAGE_UNAVAILABLE")&&storageReachable(job)&&valid(file(job,false),job)){
                     if(repository.change(job.copy(state=DownloadState.Complete,errorCode=null),setOf(job.state)))notifyCompleted(job)}
@@ -301,3 +319,5 @@ internal class DownloadExportLease(val file:File,private val release:()->Unit):A
     private val closed=java.util.concurrent.atomic.AtomicBoolean()
     override fun close(){if(closed.compareAndSet(false,true))release()}
 }
+/** Clocks and drives round times; a file written this soon after its check is still the checked one. */
+private const val UNTOUCHED_SLACK_MS=3_000L

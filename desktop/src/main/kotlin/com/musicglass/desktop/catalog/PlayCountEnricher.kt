@@ -29,6 +29,7 @@ internal const val PLAY_COUNT_QUEUE_CHUNK = 25
 internal const val PLAY_COUNT_MAX_ALBUMS = 8
 internal const val PLAY_COUNT_MAX_PLAYER_FALLBACKS = 40
 internal const val PLAY_COUNT_MAX_CACHE = 1024
+private const val UNANSWERED_REST_NANOS = 60_000_000_000L
 private const val PLAY_COUNT_MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 private val playCountJson = Json { ignoreUnknownKeys = true; isLenient = true }
 private val VIEWS_SUFFIX = Regex("""\bviews?\b""", RegexOption.IGNORE_CASE)
@@ -133,6 +134,9 @@ internal class PlayCountEnricher(
     private val lock = Any()
     private val attempted = LinkedHashSet<String>()
     private val inFlight = HashSet<String>()
+    /** N7: lookups YouTube did not answer. A song is only remembered as having no count when everything was answered. */
+    private val unanswered = java.util.concurrent.atomic.AtomicLong()
+    @Volatile private var restUntilNanos = 0L
 
     /** Launches enrichment in the enricher's own scope so UI recompositions never cancel in-flight lookups. */
     fun enqueue(cards: List<ProviderHomeCard>, dataSaver: Boolean) {
@@ -143,7 +147,8 @@ internal class PlayCountEnricher(
     }
 
     suspend fun enrich(cards: List<ProviderHomeCard>, dataSaver: Boolean) {
-        if (dataSaver) return
+        if (dataSaver || restUntilNanos != 0L && System.nanoTime() < restUntilNanos) return
+        val before = unanswered.get()
         val pending = synchronized(lock) {
             cards.asSequence()
                 .filter {
@@ -213,8 +218,10 @@ internal class PlayCountEnricher(
                 }
             }
 
-            // Only mark tracks attempted after all passes completed without cancellation.
-            synchronized(lock) {
+            // Only mark tracks attempted after all passes completed without cancellation and without an unanswered lookup;
+            // after one of those, nothing is asked for a minute, and then the songs still without a count are.
+            if (unanswered.get() != before) restUntilNanos = System.nanoTime() + UNANSWERED_REST_NANOS
+            else synchronized(lock) {
                 pending.forEach { card ->
                     val id = card.videoId!!
                     attempted += id
@@ -326,10 +333,11 @@ internal class PlayCountEnricher(
     }
 
     private suspend fun postJson(url: String, jsonBody: String): String? = try {
-        fetch.post(url, jsonBody)
+        fetch.post(url, jsonBody).also { if (it == null) unanswered.incrementAndGet() }
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {
+        unanswered.incrementAndGet()
         null
     }
 

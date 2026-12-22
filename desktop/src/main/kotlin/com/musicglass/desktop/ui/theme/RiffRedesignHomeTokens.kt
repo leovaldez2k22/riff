@@ -45,6 +45,8 @@ internal object RiffRedesignHome {
     val dialDotsGap = 8.dp
     val dialDotSize = 7.dp
     const val dialDotOffAlpha = 0.28f
+    /** C5: how much wider than a plain dot the dot of the page on show is. */
+    const val dialDotStretch = 1.6f
     val dialNavTop = 12.dp
     val dialNavGap = 12.dp
     val dialNavBtnSize = 34.dp

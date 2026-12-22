@@ -59,8 +59,9 @@ internal class PlaybackController(private val host: HostContext) {
                 }
                 is DesktopCommand.PlayCollection -> if (command.tracks.isNotEmpty()) { FirstPlayTrace.asked()
                     cancelLinkedResolution()
-                    val entries = command.tracks.map { QueueEntry(song = it) }
-                    val selected=entries[command.startIndex.coerceIn(entries.indices)].queueId
+                    val (tracks, start) = queueShare(command.tracks, command.startIndex, snapshot.isShuffle)
+                    val entries = tracks.map { QueueEntry(song = it) }
+                    val selected=entries[start].queueId
                     mutableState.value=snapshot.copy(neverPlayOverride=selected, queueSourcePlaylistId=null)
                     queueOrder.loaded(snapshot.isShuffle,entries.map{it.queueId}.takeIf{snapshot.isShuffle})
                     val order=if(snapshot.isShuffle)queueOrder.reshuffle(entries.map{it.queueId},selected)else entries.map{it.queueId}
@@ -359,3 +360,18 @@ internal class PlaybackController(private val host: HostContext) {
 
 /** From this far into a song, Previous starts it again instead of going back a song (owner, 10 December 2026). */
 internal const val PREVIOUS_RESTARTS_FROM_MS = 10_000L
+
+/**
+ * J6 (23 December 2026): a queue holds [AudioProtocol.MAX_QUEUE_ENTRIES] songs and a library may hold more. In order, that
+ * many are taken from the chosen song on (reaching back when the end is near); with shuffle on, a random share of them all.
+ */
+internal fun queueShare(tracks: List<SongItem>, startIndex: Int, shuffled: Boolean, most: Int = AudioProtocol.MAX_QUEUE_ENTRIES): Pair<List<SongItem>, Int> {
+    val start = startIndex.coerceIn(tracks.indices)
+    if (tracks.size <= most) return tracks to start
+    if (!shuffled) {
+        val from = start.coerceAtMost(tracks.size - most)
+        return tracks.subList(from, from + most).toList() to start - from
+    }
+    val chosen = (tracks.indices - start).shuffled().take(most - 1).plus(start).sorted()
+    return chosen.map(tracks::get) to chosen.indexOf(start)
+}

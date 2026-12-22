@@ -35,7 +35,7 @@ class KeptRoutesTest {
 
     @Test fun anyOtherPageIsBuiltForEachVisit() {
         val builds = mutableMapOf<String, Int>()
-        val shown = mutableStateOf(NavEntry(WorkspaceRoute.Settings, RouteArgs(), "nav-1"))
+        val shown = mutableStateOf(NavEntry(WorkspaceRoute.History, RouteArgs(), "nav-1"))
         val scene = ImageComposeScene(800, 600, Density(1f)) {
             RouteHost(shown.value) { entry -> remember { builds.merge(entry.route.name, 1, Int::plus) } }
         }
@@ -43,9 +43,9 @@ class KeptRoutesTest {
             var frame = 0L
             fun frames(n: Int) = repeat(n) { scene.render(frame); frame += 1_000_000_000L }
             frames(2)
-            shown.value = NavEntry(WorkspaceRoute.Downloads, RouteArgs(), "nav-2"); frames(2)
-            shown.value = NavEntry(WorkspaceRoute.Settings, RouteArgs(), "nav-3"); frames(2)
-            assertEquals(2, builds["Settings"])
+            shown.value = NavEntry(WorkspaceRoute.Account, RouteArgs(), "nav-2"); frames(2)
+            shown.value = NavEntry(WorkspaceRoute.History, RouteArgs(), "nav-3"); frames(2)
+            assertEquals(2, builds["History"])
         } finally { scene.close() }
     }
 
@@ -74,8 +74,8 @@ class KeptRoutesTest {
         val base = HostSnapshot()
         val playing = base.copy(isPlaying = !base.isPlaying)
         val podcasts = base.copy(podcastFeed = com.musicglass.data.PageState.Loading)
-        kotlin.test.assertEquals(keptPageContent(WorkspaceRoute.Home, base), keptPageContent(WorkspaceRoute.Home, playing))
-        kotlin.test.assertEquals(keptPageContent(WorkspaceRoute.Home, base), keptPageContent(WorkspaceRoute.Home, podcasts))
-        kotlin.test.assertNotEquals(keptPageContent(WorkspaceRoute.Podcasts, base), keptPageContent(WorkspaceRoute.Podcasts, podcasts))
+        kotlin.test.assertTrue(keptPageUnchanged(WorkspaceRoute.Home, base, playing))
+        kotlin.test.assertTrue(keptPageUnchanged(WorkspaceRoute.Home, base, podcasts))
+        kotlin.test.assertFalse(keptPageUnchanged(WorkspaceRoute.Podcasts, base, podcasts))
     }
 }

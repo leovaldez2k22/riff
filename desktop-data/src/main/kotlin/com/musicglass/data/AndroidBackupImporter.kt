@@ -222,7 +222,11 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
                 }
                 requireFile(phoneSongs.keys.all{it in phoneLists},"Phone song has no playlist")
                 val phoneRepo=PlaylistImportRepository(copy)
-                for((key,list) in phoneLists){val (scope,pid)=key;val id=phonePlaylistId(pid);val songs=phoneSongs[key].orEmpty()
+                for((key,list) in phoneLists){val (scope,pid)=key;val songs=phoneSongs[key].orEmpty()
+                    // L1: a playlist made on a PC comes back as one, not as a signed-out list.
+                    val pcList=if(scope==Scopes.GUEST)pcListOf(pid)else null
+                    if(pcList!=null){val (new,old)=restorePcList(copy,pcList,list.str("name",300).ifBlank{"Playlist"},songs,list.number("at")?:0);added+=new;present+=old;continue}
+                    val id=phonePlaylistId(pid)
                     if(phoneRepo.playlist(scope,id)!=null)present+=1+songs.size
                     else { phoneRepo.save(scope,id,list.str("name",300).ifBlank{"Playlist"},songs,list.number("at")?:0);added+=1+songs.size }
                 }
@@ -234,6 +238,22 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
         }
         onProgress(1f)
         ImportResult(added,present,result.second,device,preview.notImported+listOf("expired_play" to expired,"history_full" to full,"never_play_full" to blockedFull).filter{it.second>0}.toMap())
+    }
+    /** How many records were new and how many were there already. "Saved locally" gains the songs it lacks. */
+    private fun restorePcList(store:SqliteLibraryRepository,id:String,name:String,songs:List<TrackRecord>,at:Long):Pair<Int,Int> {
+        val lists=PlaylistRepository(store)
+        if(id==PlaylistRepository.SAVED_PLAYLIST){
+            val missing=songs.filterNot{lists.isSaved(it.id)}.distinctBy{it.id}
+            missing.forEach{lists.toggleSaved(store.get(Scopes.LOCAL,it.id)?:it.copy(scope=Scopes.LOCAL))}
+            return missing.size to songs.size-missing.size
+        }
+        if(lists.list(Scopes.LOCAL).any{it.id==id})return 0 to 1+songs.size
+        store.execute("INSERT INTO playlist VALUES(?,?,?,?,?,NULL)",Scopes.LOCAL,id,name,"",at.coerceAtLeast(0))
+        songs.forEachIndexed{i,song->
+            if(store.get(Scopes.LOCAL,song.id)==null)store.upsert(song.copy(scope=Scopes.LOCAL))
+            store.execute("INSERT INTO playlist_entry VALUES(?,?,?,?,?)",Scopes.LOCAL,id,java.util.UUID.nameUUIDFromBytes("$id:$i".toByteArray()).toString(),i,song.id)
+        }
+        return 1+songs.size to 0
     }
     private fun track(owner:ImportOwner,o:JsonObject,id:String,local:Boolean=false)=TrackRecord(owner.scope,id,o.str("title"),o.str("artist"),o.str("album"),o.number("dur")?:0,
         sourceKind=if(local)"local" else "youtube",available=!local,artworkUrl=o.str("artwork",512).ifBlank{null},artistId=o.str("artistId",64).ifBlank{null},albumId=o.str("albumId",64).ifBlank{null},addedMs=0,isEpisode=!o.flag("music",true))

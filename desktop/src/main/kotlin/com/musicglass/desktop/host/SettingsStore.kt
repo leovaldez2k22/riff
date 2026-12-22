@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -17,6 +18,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import com.musicglass.desktop.automix.BlendMode
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
@@ -100,6 +102,7 @@ internal data class DesktopSettings(
     val videoQuality:String=DEFAULT_VIDEO_QUALITY_KEY,
     /** Redesign v2 T3.5: chosen country ISO code for YouTube Music Charts (default Global / ZZ). */
     val chartsCountry:String=DEFAULT_CHARTS_COUNTRY,
+    val hiddenPcSongs:Set<String> = emptySet(),
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("savedSoundMoods",encodeSoundMoods(savedSoundMoods));put("chosenSoundMood",chosenSoundMood);put("showStatsForNerds",showStatsForNerds)
@@ -112,6 +115,7 @@ internal data class DesktopSettings(
         put("searchSuggestions", searchSuggestionsEnabled); put("lyricsRomanMode", lyricsRomanMode.name)
         put("livingBackdrop", livingBackdrop); put("animatedCovers", animatedCovers); put("animatedCoversWifiOnly", animatedCoversWifiOnly)
         put("videoQuality", videoQuality)
+        put("hiddenPcSongs", JsonArray(hiddenPcSongs.map(::JsonPrimitive)))
         put("chartsCountry", chartsCountry)
     }
 
@@ -180,6 +184,7 @@ internal data class DesktopSettings(
                 animatedCovers = field("animatedCovers") { it.booleanOrNull } ?: d.animatedCovers,
                 animatedCoversWifiOnly = field("animatedCoversWifiOnly") { it.booleanOrNull } ?: d.animatedCoversWifiOnly,
                 videoQuality = field("videoQuality") { it.contentOrNull }?.let(::checkedVideoQuality) ?: d.videoQuality,
+                hiddenPcSongs = runCatching { json["hiddenPcSongs"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { id -> id.length in 1..512 } }?.takeLast(MAX_HIDDEN_PC_SONGS)?.toSet() }.getOrNull() ?: d.hiddenPcSongs,
                 chartsCountry = field("chartsCountry") { it.contentOrNull }?.let(::checkedChartsCountry) ?: d.chartsCountry,
             )
         }
@@ -201,6 +206,7 @@ internal data class DesktopSettings(
             livingBackdrop = snapshot.livingBackdrop, animatedCovers = snapshot.animatedCovers,
             animatedCoversWifiOnly = snapshot.animatedCoversWifiOnly,
             videoQuality = snapshot.videoQuality,
+            hiddenPcSongs = snapshot.hiddenPcSongs,
             chartsCountry = snapshot.chartsCountry,
         )
     }
@@ -223,6 +229,7 @@ internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
     livingBackdrop = settings.livingBackdrop, animatedCovers = settings.animatedCovers,
     animatedCoversWifiOnly = settings.animatedCoversWifiOnly,
     videoQuality = settings.videoQuality,
+    hiddenPcSongs = settings.hiddenPcSongs,
     chartsCountry = settings.chartsCountry,
 )
 
@@ -293,3 +300,6 @@ internal class SettingsStore(directory: File) {
 
     companion object { const val FILE_NAME = "settings.json" }
 }
+
+/** The most songs the On this PC page can hide. */
+internal const val MAX_HIDDEN_PC_SONGS = 5_000

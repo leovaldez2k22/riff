@@ -176,7 +176,7 @@ class WaveCQueueArtistCollectionTest {
                 facts = CardFacts(count = "${100 - index}M plays", number = (100 - index) * 1_000_000L))
         }
         val state = CollectionScreenState("artist-bars", "artist", "Bars Artist", "2.1M subscribers", emptyList(),
-            PageState.Ready(emptyList()), 0, 0, shelves = listOf(ProviderHomeSection("Top songs", cards)))
+            PageState.Ready(emptyList()), 0, shelves = listOf(ProviderHomeSection("Top songs", cards)))
         assertEquals(ARTIST_PLAY_BARS, 5)
         val scene = ImageComposeScene(1440, 900, Density(1f), ui) {
             RiffTheme(true) {

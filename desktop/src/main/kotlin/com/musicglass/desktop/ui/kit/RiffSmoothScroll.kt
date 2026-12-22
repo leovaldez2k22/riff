@@ -244,7 +244,7 @@ internal fun Modifier.riffSmoothWheelScroll(
             } else {
                 if (shift) 0f else change.scrollDelta.y
             }
-            if (rawDelta == 0f) return@onPointerEvent
+            if (rawDelta == 0f || WheelClaim.held) return@onPointerEvent
             val awt = event.awtEventOrNull as? MouseWheelEvent
             if (latestReduced) {
                 // In reduced-motion mode, only translate Shift+vertical-wheel into direct horizontal shelf scrolls.
@@ -262,4 +262,23 @@ internal fun Modifier.riffSmoothWheelScroll(
             event.changes.forEach { it.consume() }
             controller.enqueue(deltaPx, System.nanoTime(), scope, scrollable, latestOnUserScroll)
         }
+}
+
+/**
+ * Desktop list G1 (23 December 2026): a page takes the wheel before anything on it, so a control that wants the wheel for
+ * itself while the pointer is over it says so with [claimWheel]. Ordinary sliders do not: the page scrolls past them.
+ */
+internal object WheelClaim {
+    private val holders = HashSet<Any>()
+    val held: Boolean get() = holders.isNotEmpty()
+    fun take(holder: Any) { holders += holder }
+    fun release(holder: Any) { holders -= holder }
+}
+
+@Composable
+internal fun Modifier.claimWheel(): Modifier {
+    val holder = remember { Any() }
+    DisposableEffect(holder) { onDispose { WheelClaim.release(holder) } }
+    return onPointerEvent(PointerEventType.Enter) { WheelClaim.take(holder) }
+        .onPointerEvent(PointerEventType.Exit) { WheelClaim.release(holder) }
 }

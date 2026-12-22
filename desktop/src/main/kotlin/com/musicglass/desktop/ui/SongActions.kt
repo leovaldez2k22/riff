@@ -16,6 +16,8 @@ internal data class ActionContext(
     val connectedPhones:List<com.musicglass.desktop.sync.PairedPhoneRecord> = emptyList(),
     /** The speed dial's card keys; null where the menu can't pin (owner, 11 December 2026: the phone's menu can). */
     val speedDialKeys:Set<String>?=null,
+    /** N14: opens the dialog that chooses which part of the song to save. */
+    val onSaveClip:(()->Unit)?=null,
 )
 
 /** A YouTube song as a speed-dial card, as the full player pins it; null for a song with no YouTube ID. */
@@ -63,18 +65,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
         add(MenuAction("download","Download song",RiffIcons.Download){context.dispatch(DesktopCommand.DownloadTrack(song))})
     if(context.downloaded&&!song.isEpisode&&!song.isLive&&song.scope in setOf("local","guest")){
         add(MenuAction("m4a","Export as M4A",RiffIcons.Download){context.dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))})
-        add(MenuAction("save-clip","Save a clip",RiffIcons.Download){
-            val cut = clipFirstCut(song.durationMs)
-            // N5: Windows' own save window, as the other exports use. The type follows from the download, so Riff adds it.
-            val suggested = clipFileName(song.title, song.artist, cut, "").removeSuffix(".")
-            javax.swing.SwingUtilities.invokeLater {
-                val owner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().activeWindow
-                    ?: java.awt.Frame.getFrames().firstOrNull { it.isShowing }
-                chooseDesktopSaveFile(owner, "Save audio clip", suggested)?.let { file ->
-                    context.dispatch(DesktopCommand.SaveClip(song, file, cut, fade = false))
-                }
-            }
-        })
+        context.onSaveClip?.let{choose->add(MenuAction("save-clip","Save a clip",RiffIcons.Download,run=choose))}
     }
     if(!song.isEpisode&&!song.isLive&&(context.downloaded||song.sourcePath!=null)){
         add(MenuAction("sounds-like","Sounds like this",RiffIcons.GraphicEq){context.dispatch(DesktopCommand.SoundsLikeThis(song))})
@@ -109,6 +100,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     val host=LocalDesktopHost.current
     if(host==null){content();return}
     var choosing by remember {mutableStateOf(false)}
+    var clipping by remember {mutableStateOf(false)}
     // Owner, 12 December 2026: a song the pointer rests on for a moment is prepared, so its click plays sooner.
     val current by androidx.compose.runtime.rememberUpdatedState(song)
     var resting by remember {mutableStateOf(false)}
@@ -128,8 +120,9 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
         }
     }) {
         // Lag audit, 27 November 2026: the host state is read and the actions built only while this menu is open.
-        RiffLazyContextMenu(openRequests,requestAnchor,{songMenuActions(host,song,extraActions,selectionKey){choosing=true}},content)
+        RiffLazyContextMenu(openRequests,requestAnchor,{songMenuActions(host,song,extraActions,selectionKey,clip={clipping=true}){choosing=true}},content)
         if(choosing)PlaylistChooser(song,{choosing=false},host::dispatch)
+        if(clipping)SaveClipDialog(song,{clipping=false},host::dispatch)
     }
 }
 
@@ -144,7 +137,7 @@ private data class SongMenuSlice(
     val speedDialKeys:Set<String>,
 )
 
-@Composable private fun songMenuActions(host:DesktopHost,song:SongItem,extraActions:List<MenuAction>,selectionKey:String,choose:()->Unit):List<MenuAction> {
+@Composable private fun songMenuActions(host:DesktopHost,song:SongItem,extraActions:List<MenuAction>,selectionKey:String,clip:()->Unit,choose:()->Unit):List<MenuAction> {
     val selection=LocalRowSelection.current
     val selectionActions=if(selection==null)emptyList()else listOf(MenuAction("select",if(selectionKey in selection.selected)"Unselect"else"Select"){selection.toggle(selectionKey)})
     val observedToken by host.accounts.token.collectAsState()
@@ -163,7 +156,7 @@ private data class SongMenuSlice(
     }
     val token=menuSlice.accountToken?:observedToken
     val copy=rememberSongLinkCopy(host::dispatch)
-    return songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=menuSlice.neverPlay,accountToken=token,accountConnected=menuSlice.accountConnected,accountLiked=menuSlice.accountLiked,
+    return songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,onSaveClip=clip,neverPlay=menuSlice.neverPlay,accountToken=token,accountConnected=menuSlice.accountConnected,accountLiked=menuSlice.accountLiked,
         downloaded=menuSlice.downloaded,copyText=copy,saved=menuSlice.saved,connectedPhones=menuSlice.connectedPhones,speedDialKeys=menuSlice.speedDialKeys))+selectionActions+extraActions
 }
 

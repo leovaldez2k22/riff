@@ -73,11 +73,11 @@ internal class ProviderCommands(private val host: HostContext) {
                 DesktopCommand.CancelMusicSignIn -> {accountRuntime.cancel();navigate(WorkspaceRoute.Account)}
                 is DesktopCommand.SwitchSavedAccount -> {
                     if (!accounts.isCurrent(command.expected)) {
-                        mutableState.value = snapshot.copy(notificationMessage = "The account changed. Review it before switching.")
+                        mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "The account changed. Review it before switching.")
                         return
                     }
                     try { persistPlaybackSnapshot() } catch (_: Exception) {
-                        mutableState.value = snapshot.copy(notificationMessage = "Could not switch accounts safely. Try again.")
+                        mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Could not switch accounts safely. Try again.")
                         return
                     }
                     accountRuntime.switchAccount(command.scope, command.expected, command.owner)
@@ -88,8 +88,8 @@ internal class ProviderCommands(private val host: HostContext) {
                 }
                 DesktopCommand.DismissSessionBanner -> mutableState.value=snapshot.copy(sessionBannerDismissed=true)
                 is DesktopCommand.ConfirmSignOut -> {
-                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="The account changed. Review it before signing out.");return}
-                    try{persistPlaybackSnapshot()}catch(_:Exception){mutableState.value=snapshot.copy(notificationMessage="Could not sign out safely. Try again.");return}
+                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="The account changed. Review it before signing out.");return}
+                    try{persistPlaybackSnapshot()}catch(_:Exception){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Could not sign out safely. Try again.");return}
                     accountRuntime.signOut(command.expected)
                     scope.launch(Dispatchers.IO){runCatching{cacheStore.remove(CacheRules.ofScope(cacheStore.entries(),command.expected.scope))}}
 
@@ -120,7 +120,7 @@ internal class ProviderCommands(private val host: HostContext) {
             return
         }
         target as DesktopSharedTarget.Song
-        mutableState.value = snapshot.copy(notificationMessage = "Resolving the linked recording…")
+        mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Resolving the linked recording…")
         linkJob = scope.launch(Dispatchers.IO) {
             try {
                 val stream = publicCatalogProvider.value.resolve(target.videoId)
@@ -140,7 +140,7 @@ internal class ProviderCommands(private val host: HostContext) {
             } catch (error: Exception) {
                 enqueue {
                     if (ticket == linkGeneration.get() && accounts.isCurrent(token)) {
-                        mutableState.value = snapshot.copy(notificationMessage = "The linked recording could not be opened (${error.javaClass.simpleName})")
+                        mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "The linked recording could not be opened (${error.javaClass.simpleName})")
                     }
                 }
             }

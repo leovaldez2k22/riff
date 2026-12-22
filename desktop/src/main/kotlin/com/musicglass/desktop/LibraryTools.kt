@@ -52,27 +52,6 @@ internal fun <T> collectHostSlice(default:T,selector:(HostSnapshot)->T):T =
 internal fun <T> collectHostSlice(key1:Any?,default:T,selector:(HostSnapshot)->T):T =
     LocalDesktopHost.current?.collectSlice(key1,selector)?.value?:default
 
-private data class LibraryToolsSlice(val libraryOffset:Long,val libraryTrackCount:Int,val libraryCount:Long,val scanStatus:String?,val scanIssues:List<Pair<String,String>>)
-
-@Composable internal fun LibraryTools(){
-    val host=LocalDesktopHost.current?:return
-    val dialogOwner=LocalDesktopWindow.current
-    val state by host.collectSlice{LibraryToolsSlice(it.libraryOffset,it.libraryTracks.size,it.libraryCount,it.scanStatus,it.scanIssues)}
-    var creating by remember{mutableStateOf(false)}
-    Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius),horizontalAlignment=Alignment.End){
-        // Recovery R3.6: the tools live in the Library header now, so they wrap rather than overflow at a narrow width.
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item,Alignment.End),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            RiffButton("Add music folder",{javax.swing.SwingUtilities.invokeLater{val chooser=javax.swing.JFileChooser().apply{fileSelectionMode=javax.swing.JFileChooser.DIRECTORIES_ONLY;dialogTitle="Add music folder"};if(chooser.showOpenDialog(dialogOwner)==javax.swing.JFileChooser.APPROVE_OPTION)host.dispatch(DesktopCommand.RegisterLibraryRoot(chooser.selectedFile))}})
-            RiffLink("Import playlist",{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist))})
-            RiffButton("New playlist",{creating=true})
-            if(state.libraryOffset>0)RiffButton("Previous 500",{host.dispatch(DesktopCommand.PreviousLibraryPage)})
-            if(state.libraryOffset+state.libraryTrackCount<state.libraryCount)RiffButton("Next 500 (${state.libraryOffset+state.libraryTrackCount}/${state.libraryCount})",{host.dispatch(DesktopCommand.LoadMoreLibrary)})
-        }
-        state.scanStatus?.let{RiffText(it, style=RiffText.subtitle, color=RiffColors.muted)}
-        state.scanIssues.take(10).forEach{(path,reason)->RiffText("${java.io.File(path).name}: $reason", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)}
-    }
-    NameDialog("New local playlist", "", {creating=false}, expanded=creating){host.dispatch(DesktopCommand.CreatePlaylist(it));creating=false}
-}
 @Composable internal fun NameDialog(title:String, initial:String, onDismiss:()->Unit, expanded:Boolean=true, onSave:(String)->Unit){
     var text by remember(title,initial){mutableStateOf(initial)}
     // Kept composed while it folds away (expanded=false): each opening starts from the initial name again.
@@ -99,19 +78,6 @@ private data class LibraryToolsSlice(val libraryOffset:Long,val libraryTrackCoun
         }
         LaunchedEffect(Unit){withFrameNanos{};focus.requestFocus()}
     }
-}
-@Composable internal fun PlaylistEditTools(playlist:PlaylistItem,dispatch:HostCommandSink){
-    var rename by remember{mutableStateOf(false)}
-    val copyAccount=collectHostSlice<Pair<Boolean,AccountToken?>>(false to null){(it.accountState is AccountState.SignedIn) to it.accountToken}
-    Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-        if(copyAccount.first&&playlist.scope in setOf("local","guest",copyAccount.second?.scope))RiffButton("Copy to YouTube Music",{copyAccount.second?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Copy(playlist.scope,playlist.storageId,it)))}})
-        RiffButton("Rename",{rename=true})
-        var sorting by remember{mutableStateOf(false)}
-        RiffButton("Sort",{sorting=true})
-        if(sorting)RiffMenuPopup(TrackSort.entries.map{sort->MenuAction(sort.name,sort.name.lowercase().replace('_',' ')){dispatch(DesktopCommand.SortPlaylist(playlist.id,sort));sorting=false}}){sorting=false}
-        RiffButton("Delete local playlist",{dispatch(DesktopCommand.DeletePlaylist(playlist.id));dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))})
-    }
-    if(rename)NameDialog("Rename playlist", playlist.name, {rename=false}){dispatch(DesktopCommand.RenamePlaylist(playlist.id,it));rename=false}
 }
 @Composable internal fun TrackPlaylistAction(track:SongItem){
     val host=LocalDesktopHost.current?:return
@@ -155,22 +121,6 @@ private data class LibraryToolsSlice(val libraryOffset:Long,val libraryTrackCoun
     }
 }
 
-@Composable internal fun PlaylistOccurrenceTools(playlist:PlaylistItem, index:Int,dispatch:HostCommandSink){
-    val entry=playlist.entryIds.getOrNull(index)?:return
-    Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-        if(playlist.entryOffset+index>0)RiffButton("Move up",{dispatch(DesktopCommand.MovePlaylistOccurrence(playlist.id,entry,true))})
-        if(playlist.entryOffset+index<playlist.trackCount-1)RiffButton("Move down",{dispatch(DesktopCommand.MovePlaylistOccurrence(playlist.id,entry,false))})
-        RiffButton("Remove occurrence",{dispatch(DesktopCommand.RemovePlaylistEntry(playlist.id,entry))})
-    }
-}
-@Composable internal fun PlaylistPagingTools(playlist:PlaylistItem,dispatch:HostCommandSink){
-    Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-        RiffText("${playlist.entryOffset+playlist.tracks.size}/${playlist.trackCount} tracks", style=RiffText.subtitle, color=RiffColors.muted)
-        if(playlist.entryOffset>0)RiffButton("Previous 500",{dispatch(DesktopCommand.PlaylistPage(playlist.id,(playlist.entryOffset-500).coerceAtLeast(0)))})
-        if(playlist.entryOffset+playlist.tracks.size<playlist.trackCount)RiffButton("Next 500",{dispatch(DesktopCommand.PlaylistPage(playlist.id,playlist.entryOffset+500))})
-    }
-}
-
 @Composable internal fun SleepTimerTools(remote: Boolean = false, labelled: Boolean = true){
     val host=LocalDesktopHost.current?:return
     val sleep by host.collectSlice{it.sleep}
@@ -197,7 +147,11 @@ private data class LibraryToolsSlice(val libraryOffset:Long,val libraryTrackCoun
                 // Owner pass, 27 November 2026: the Settings card already says "Sleep timer"; only the player's menu needs it.
                 if(labelled)RiffText("SLEEP TIMER", style=RiffText.subtitle, color=RiffColors.muted)
                 if (sleep.mode == SleepMode.Deadline) {
-                    val left = ((sleep.deadlineMs - System.currentTimeMillis()).coerceAtLeast(0) + 59999) / 60000
+                    // L12: counts down while the panel is open.
+                    val now by produceState(System.currentTimeMillis(), sleep.deadlineMs) {
+                        while (true) { value = System.currentTimeMillis(); kotlinx.coroutines.delay(5_000) } // motion: loop, a clock for the words
+                    }
+                    val left = ((sleep.deadlineMs - now).coerceAtLeast(0) + 59999) / 60000
                     RiffText("$left min left", style=RiffText.rowTitle, color=RiffColors.white)
                 }
                 RiffText(when(sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${counted(sleep.songsLeft, "song")} left";SleepMode.Queue->"Stops at the end of this queue"}, style=RiffText.subtitle, color=RiffColors.muted)

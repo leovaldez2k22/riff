@@ -105,7 +105,7 @@ internal class HostContext(
     private fun updateOutputAuthority(){if(outputAuthority!=accounts.token.value){outputResume.reset();outputAuthority=accounts.token.value
         // T7.1/T7.2: `Your rooms` and episode checkpoints are scoped like history; a new account reads its own.
         if(enableDataLayer){refreshRadioRooms();refreshEpisodeProgress()}}}
-    internal fun outputWatchCommand(value:HostSnapshot=snapshot)=AudioCommand.WatchOutput(audioBridge.nextId(),outputWatchGeneration.get(),value.resumeOutput||value.pauseOnMute)
+    internal fun outputWatchCommand(value:HostSnapshot=snapshot)=AudioCommand.WatchOutput(audioBridge.nextId(),outputWatchGeneration.get(),value.resumeOutput||value.pauseOnMute||value.spatialAudioEnabled)
     internal fun invalidateOutputWatch(){outputWatchGeneration.incrementAndGet();outputRouteSequence=0}
     internal fun configureOutputWatch(){audio(outputWatchCommand())}
     internal val queueOrder=QueueOrder().apply{loaded(initialState.isShuffle,initialState.unshuffledOrder)}
@@ -285,6 +285,7 @@ internal class HostContext(
     internal val lyricsChoiceMemory=linkedMapOf<LyricsMemoryKey,RememberedLyricsChoice>()
     internal var lyricsRequestGeneration=0L
     internal var lyricsPreferencesJob:kotlinx.coroutines.Job?=null
+    @Volatile internal var lyricsPreferencesTurn:LyricsTurn?=null
     internal var lyricsRepository:SyncedLyricsRepository?=null
     @Volatile internal var downloadedLyrics:DownloadedLyricsWork?=null
     internal var lyricsJob:kotlinx.coroutines.Job?=null
@@ -483,7 +484,7 @@ internal class HostContext(
         syncClockCheckpoint()
         try{ownerQueues.save(owner,ownerQueueJson(liveSnapshot))}catch(error:Exception){
             // Nothing is lost: the queue stays, paused, as before this port.
-            mutableState.value=snapshot.copy(notificationMessage="Could not save the queue");return
+            mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Could not save the queue");return
         }
         streamRecovery.clear()
         commitQueue(emptyList(),null,0L,false)
@@ -544,14 +545,14 @@ internal class HostContext(
                 java.util.concurrent.CompletableFuture.supplyAsync({DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{
                     // An in-flight pre-import projection must not overwrite the imported preferences/data.
                     if(snapshot.running&&projection.owner==accounts.token.value.scope&&projection.revision==(library?.store?.revisions?.value?:projection.revision)){
-                        val tracks=if(projection.tracks==snapshot.libraryTracks)snapshot.libraryTracks else projection.tracks
+                        val tracks=projection.tracks // the controller hands over the same list while nothing in it changed
                         val playlists=if(projection.playlists==snapshot.libraryPlaylists)snapshot.libraryPlaylists else projection.playlists
                         val scanIssues=if(projection.scanIssues==snapshot.scanIssues)snapshot.scanIssues else projection.scanIssues
                         val downloads=if(projection.downloads==snapshot.downloads)snapshot.downloads else projection.downloads
                         if(playlists!==snapshot.libraryPlaylists)savedStateDirty=true
                         val mixSettingsChanged=projection.privacy!=snapshot.historyPrivacy
                         val historyAdvanced=projection.encore.plays!=snapshot.encore?.plays
-                        mutableState.value=snapshot.copy(libraryTracks=tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=scanIssues,downloads=downloads)
+                        mutableState.value=snapshot.copy(libraryTracks=tracks,libraryCount=projection.count,libraryPlaylists=playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=scanIssues,downloads=downloads)
                         if((mixSettingsChanged||historyAdvanced)&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
                 }}},{message->scanStatusUpdates.trySend(message)})},kotlinx.coroutines.Dispatchers.IO.asExecutor())
@@ -576,8 +577,8 @@ internal class HostContext(
                 mutableState.value=snapshot.copy(initialized=true,isPlaying=false)
                 refreshRadioRooms();refreshEpisodeProgress()
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)},completed={track,input->
-                    downloadAnalysis.completed(track,input);downloadedLyrics?.completed()
-                    scope.launch(Dispatchers.IO){runCatching{cacheStore.remove(CacheRules.ofSongs(cacheStore.entries(),track.scope,setOf(track.id.removePrefix("youtube:"))))}}
+                    downloadAnalysis.completed(track,com.musicglass.data.DownloadRepository(library!!.store).get(track.scope,track.id)?.sha256,input);downloadedLyrics?.completed()
+                    forgetCachedCopy(track.scope,track.id.removePrefix("youtube:"))
                 },openPlaybackSource={id->downloadProvider.value.openAudio(id,download=false)})
                 scope.launch(Dispatchers.IO){runCatching{
                     val inUse=cacheQualitiesInUse(snapshot.unmeteredQuality,snapshot.meteredQuality)
@@ -589,7 +590,7 @@ internal class HostContext(
                 val lyricLibrary=checkNotNull(library)
                 downloadedLyrics=DownloadedLyricsWork(lyricLibrary.store,checkNotNull(lyricsRepository),lyricsLookup,
                     {block->lyricLibrary.launchLyricsWork(block)},{track->lyricLibrary.song(track)},
-                    {song->checkNotNull(downloads).exportSource(song)})
+                    {song->checkNotNull(downloads).holdForLyrics(song)})
                 // Cover completion between the initial scan and publishing this cross-thread callback target.
                 downloadedLyrics?.completed()
                 attachLyricsSearch(DesktopLyricsSearch(library!!.store,checkNotNull(lyricsRepository)))
@@ -617,10 +618,10 @@ internal class HostContext(
                                 val current=snapshot.queueEntries.first{it.song.id==old.current}
                                 mutableState.value=snapshot.copy(currentEntryId=current.queueId,currentTrack=current.song,playbackPositionMs=old.positionMs)
                                 persistPlaybackSnapshot()
-                            }catch(t:Exception){mutableState.value=snapshot.copy(notificationMessage="Legacy queue was preserved for review: ${t.message?.take(160)}")}
+                            }catch(t:Exception){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Legacy queue was preserved for review: ${t.message?.take(160)}")}
                         }
                     }
-                }catch(t:Exception){mutableState.value=snapshot.copy(notificationMessage="Legacy queue was preserved for review: ${t.message?.take(160)}")}
+                }catch(t:Exception){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Legacy queue was preserved for review: ${t.message?.take(160)}")}
             }
             refreshNeverPlay(false)
             if(snapshot.queueEntries.isNotEmpty()){
@@ -925,7 +926,7 @@ internal class HostContext(
                 if(autoStopped){
                     val plan=neverPlayPlan()
                     if(snapshot.repeatMode==RepeatMode.All){advanceNeverPlay(true);return@enqueue}
-                    if(plan.stopReason!=null||neverPlayBlocks(snapshot.currentTrack,snapshot.neverPlayEntries))mutableState.value=snapshot.copy(notificationMessage=plan.stopReason?:"Never play: one-time play finished",neverPlayOverride=null)
+                    if(plan.stopReason!=null||neverPlayBlocks(snapshot.currentTrack,snapshot.neverPlayEntries))mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=plan.stopReason?:"Never play: one-time play finished",neverPlayOverride=null)
                 }
                 if(event.isPlaying)streamRecovery.played(snapshot.currentEntryId)
                 if(event.isPlaying)FirstPlayTrace.played()
@@ -944,7 +945,10 @@ internal class HostContext(
             if(snapshot.running&&event.generation==outputWatchGeneration.get()&&event.sequenceNumber>outputRouteSequence){
                 updateOutputAuthority()
                 outputRouteSequence=event.sequenceNumber
+                val moved=snapshot.outputRouteState?.endpointId!=event.endpointId
                 mutableState.value=snapshot.copy(outputRouteState=event)
+                // M14: 3D sound runs on headphones only, so which device plays is asked again whenever Windows moves the sound.
+                if(moved&&snapshot.spatialAudioEnabled)refreshOutputDevices()
                 val decision=outputResume.event(event,System.nanoTime()/1000000,snapshot.playWhenReady,snapshot.resumeOutput,snapshot.pauseOnMute)
                 if(decision==RouteDecision.Pause)setPlaying(false,true)
                 if(decision==RouteDecision.Resume&&snapshot.currentEntryId!=null&&!(snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis()))setPlaying(true,true)
@@ -967,7 +971,7 @@ internal class HostContext(
             if(!snapshot.running)return@enqueue
             if(fault.errorCode=="ACCOUNT_SESSION_EXPIRED"||fault.errorCode=="ACCOUNT_SESSION_REQUIRED"){accountStreamExpired(fault);return@enqueue}
             if(fault.errorCode=="NEXT_TRACK_UNAVAILABLE"){
-                if(fault.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(notificationMessage=fault.message)
+                if(fault.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=fault.message)
                 return@enqueue
             }
             if(fault.errorCode in RECOVERABLE_STREAM_FAULTS){
@@ -987,7 +991,7 @@ internal class HostContext(
             if(fault.errorCode in setOf("SOURCE_UNAVAILABLE","TRACK_UNAVAILABLE","STREAM_UNAVAILABLE")){
                 if(skipUnavailableEntry(snapshot.currentEntryId))return@enqueue
             }
-            if(fault.errorCode=="OUTPUT_MONITOR_FAILED"){if(fault.sequenceNumber!=outputWatchGeneration.get())return@enqueue;outputResume.reset();invalidateOutputWatch();mutableState.value=snapshot.copy(notificationMessage=fault.message);return@enqueue}
+            if(fault.errorCode=="OUTPUT_MONITOR_FAILED"){if(fault.sequenceNumber!=outputWatchGeneration.get())return@enqueue;outputResume.reset();invalidateOutputWatch();mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=fault.message);return@enqueue}
             playRequestSerial++;playRequestPending=false
             if(fault.errorCode=="AUDIO_DEVICE_LOST")outputResume.lost(System.nanoTime()/1000000,snapshot.playWhenReady,snapshot.resumeOutput)else outputResume.cancel()
             val resumeSource=fault.errorCode=="STREAM_REPRESENTATION_CHANGED"&&(snapshot.playWhenReady||snapshot.isPlaying)
@@ -1002,7 +1006,7 @@ internal class HostContext(
                     mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=resumeSource,isBuffering=resumeSource,notificationMessage=if(resumeSource)"Reopening the new provider representation at the last heard position"else"${fault.message}. Audio restarted and is paused; press Play to resume.")
                 }else{
                     manualAudioRecoveryRequired=true;outputResume.cancel()
-                    mutableState.value=snapshot.copy(notificationMessage="${fault.message}. Automatic retries stopped; press Play to retry audio.")
+                    mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="${fault.message}. Automatic retries stopped; press Play to retry audio.")
                 }
             }
         } } }
@@ -1016,7 +1020,7 @@ internal class HostContext(
         engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
         onLane{
             try{audioBridge.restartWorker()}
-            catch(error:Exception){enqueue{if(snapshot.running){manualAudioRecoveryRequired=true;mutableState.value=snapshot.copy(notificationMessage="Audio could not restart: ${error.message?.take(160)}")}}}
+            catch(error:Exception){enqueue{if(snapshot.running){manualAudioRecoveryRequired=true;mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Audio could not restart: ${error.message?.take(160)}")}}}
         }
         audio(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()))
         if(sync)syncAudioQueue(play)
@@ -1063,7 +1067,7 @@ internal class HostContext(
         // is heard. If Windows refuses, Riff plays on the pick alone, as before.
         if(endpointId!=null&&switchWindowsDefault(checkNotNull(checkedOutputDeviceId(endpointId)))){
             if(snapshot.outputDeviceId!=null)return selectOutputDevice(null,keepPlaying)
-            mutableState.value=snapshot.copy(notificationMessage="Windows audio output changed")
+            mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Windows audio output changed")
             refreshOutputDevices()
             return
         }
@@ -1102,7 +1106,7 @@ internal class HostContext(
                     audioOperationPending=false
                     if(snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis())mutableState.value=snapshot.copy(playWhenReady=false,sleep=SleepPlan())
                     syncAudioQueue(snapshot.playWhenReady)
-                                mutableState.value=snapshot.copy(notificationMessage="Windows audio output changed")
+                                mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Windows audio output changed")
                 }
             } catch(error:Exception){enqueue{
                 if(generation==outputChoiceGeneration){audioOperationPending=false;mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage="Audio output change failed: ${error.message?.take(160)}")}
@@ -1400,8 +1404,8 @@ internal class HostContext(
             val prepared=preparedSources(window,entries,current,state)
             val result=audioBridge.sendCommand(AudioCommand.PrepareSources(audioBridge.nextId(),prepared))
             if(result.success)sentSources=sentSources+prepared.associate{it.entryId to it.streamUrl}
-            if(!result.success)enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage=result.error?.take(180)?:"The next track could not be prepared")}
-        }catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage=error.message?.take(180)?:"The next track could not be prepared")}}
+            if(!result.success)enqueue{if(snapshot.running)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=result.error?.take(180)?:"The next track could not be prepared")}
+        }catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=error.message?.take(180)?:"The next track could not be prepared")}}
     }
     /**
      * PLAN.md Task 2.11, host thread: bring the engine to the host's queue. [intent] is a track the user chose.
@@ -1527,12 +1531,36 @@ internal class HostContext(
             .associate{song->val key=audioSourceKey(song);key to (if(song.scope.startsWith("account_")&&song.playbackSource.startsWith("youtube:"))DurableAudioSource.Provider(song.playbackSource,song.scope)else syncedAudioSource(song.playbackSource,null,key in hashedSources,describeSource).also{hashedSources+=key})}
         if(added.isNotEmpty())enqueue{if(snapshot.running){mutableState.value=snapshot.copy(sourceDescriptors=snapshot.sourceDescriptors+added);persistPlaybackSnapshot()}}
     }
+    /** K10: at start every finished download asks for this at once, so they share one listing of the audio cache. */
+    private val cachedCopies=java.util.concurrent.ConcurrentLinkedQueue<Pair<String,String>>()
+    private val forgettingCopies=java.util.concurrent.atomic.AtomicBoolean(false)
+    private fun forgetCachedCopy(owner:String,id:String){
+        cachedCopies.add(owner to id)
+        if(!forgettingCopies.compareAndSet(false,true))return
+        scope.launch(Dispatchers.IO){
+            kotlinx.coroutines.delay(500);forgettingCopies.set(false)
+            val songs=generateSequence{cachedCopies.poll()}.groupBy({it.first},{it.second})
+            if(songs.isNotEmpty())runCatching{val entries=cacheStore.entries();songs.forEach{(owner,ids)->cacheStore.remove(CacheRules.ofSongs(entries,owner,ids.toSet()))}}
+        }
+    }
+    /** K6: songs found to have no cover, and when; every queue change used to look all of them up and save them again. */
+    private val coverless=java.util.concurrent.ConcurrentHashMap<Pair<String,String>,Long>()
     internal fun hydrateArtwork(entries:List<QueueEntry>){
         val data=library?:return
         val token=accounts.token.value
-        scope.launch(Dispatchers.IO){entries.distinctBy{it.song.scope to it.song.id}.filter{it.song.artworkKey==null}.forEach{entry->
-            val record=data.decorate(data.store.get(entry.song.scope,entry.song.id)?:entry.song.record())
+        val now=System.currentTimeMillis()
+        val open=entries.filter{it.song.artworkKey==null}.distinctBy{it.song.scope to it.song.id}
+            .filter{entry->coverless[entry.song.scope to entry.song.id]?.let{now-it in 0 until COVERLESS_RECHECK_MS}!=true}
+        if(open.isEmpty())return
+        scope.launch(Dispatchers.IO){open.forEach{entry->
+            val stored=data.store.get(entry.song.scope,entry.song.id)
+            val record=data.decorate(stored?:entry.song.record())
             if(!accounts.isCurrent(token))return@launch
+            if(record.artworkKey==null){
+                if(coverless.size>20_000)coverless.clear()
+                coverless[entry.song.scope to entry.song.id]=System.currentTimeMillis()
+                if(record==stored)return@forEach
+            }
             data.store.upsert(record)
             val updated=data.song(checkNotNull(data.store.get(record.scope,record.id)))
             enqueue{if(snapshot.running && accounts.isCurrent(token)){
@@ -1603,7 +1631,7 @@ internal class HostContext(
             }
             SettingsLoad.Missing -> saveSettings()
             is SettingsLoad.Corrupt -> {
-                mutableState.value=snapshot.copy(notificationMessage="Settings could not be read (${loaded.reason}), so the last session's settings are in use."+
+                mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Settings could not be read (${loaded.reason}), so the last session's settings are in use."+
                     (loaded.backup?.let{" The unreadable file was kept as ${it.name}."}?:""))
                 saveSettings()
             }
@@ -1620,7 +1648,7 @@ internal class HostContext(
             catch(error:Exception){enqueue{
                 // Clear lastSettings when the failed snapshot is still current so the next command retries writing it.
                 if(lastSettings==latest)lastSettings=null
-                if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="Settings could not be saved: ${error.message?.take(160)}")
+                if(snapshot.running)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Settings could not be saved: ${error.message?.take(160)}")
             }}
         }}catch(_:java.util.concurrent.RejectedExecutionException){}
     }
@@ -1718,7 +1746,7 @@ internal class HostContext(
         }
         val songs = tracks.asSequence().drop(index).mapNotNull { it.toSyncSong() }.take(2_000).toList()
         if (!wifiSync.sendRemote(target, RemoteCommand.PlayOn(songs))) {
-            mutableState.value = snapshot.copy(notificationMessage = "The phone disconnected. Choose This PC to play here.")
+            mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "The phone disconnected. Choose This PC to play here.")
         }
         return true
     }
@@ -1875,8 +1903,8 @@ internal class HostContext(
             if (stopped.success && !pendingAtQuit) applyPlaybackResult(stopped, false)
             else mutableState.value = snapshot.copy(isPlaying = false, playWhenReady = false, isBuffering = false, busy = false)
             // A writer that is stuck must not keep the window from closing; the last checkpoint is not worth a hang.
-            if (repository != null) try{persist(snapshot,true,QUIT_SAVE_MS)}catch(error:Exception){mutableState.value=snapshot.copy(notificationMessage="The last session checkpoint was not saved: ${error.message?.take(160)}")}
-            if (!stopped.success) mutableState.value = snapshot.copy(notificationMessage = stopped.error)
+            if (repository != null) try{persist(snapshot,true,QUIT_SAVE_MS)}catch(error:Exception){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="The last session checkpoint was not saved: ${error.message?.take(160)}")}
+            if (!stopped.success) mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = stopped.error)
         } finally {
             // Each close runs on its own: one that throws (a worker that will not stop) must not skip the rest.
             fun step(close: () -> Unit) { runCatching(close) }
@@ -2075,7 +2103,7 @@ internal class HostContext(
         if(pendingPosition.getAndSet(position)==null)sessionWriter.execute{
             val next=pendingPosition.getAndSet(null)?:return@execute
             try{repo.savePosition(next.revision,checkNotNull(next.entryId),next.positionMs,next.secondaryId,next.secondaryMs,next.presentedId,next.presentedSecondary)}
-            catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="The playing position could not be saved: ${error.message?.take(160)}")}}
+            catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="The playing position could not be saved: ${error.message?.take(160)}")}}
         }
     }
     fun persistPlaybackSnapshot() {persist(snapshot)}
@@ -2156,4 +2184,9 @@ private const val EPISODE_PROGRESS_KEPT=60
 internal const val STARTUP_LOOK_AHEAD_DELAY_MS = 3_000L
 
 private const val PREPARED_SONGS_KEPT = 64
+/** K6: how long a song without a cover is not looked up again. */
+private const val COVERLESS_RECHECK_MS = 5 * 60_000L
 private const val PREPARED_SONG_AGAIN_MS = 10 * 60_000L
+
+/** One request to change how a song's lyrics are timed or written; a newer one for the same lyrics replaces it. */
+internal class LyricsTurn(val scope:String,val id:String,val document:String?)

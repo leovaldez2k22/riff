@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
@@ -392,6 +393,7 @@ internal fun WifiSyncRedesignPage(
                         modifier = Modifier.padding(top = RiffRedesignWifiSync.panelSubTop),
                     )
                     Spacer(Modifier.height(RiffRedesignWifiSync.stepsListTop))
+                    // M12: everything below is kept in step together, so there is one switch for the phone, not one per line.
                     // Gemini concept, change 3: with one phone, its switches repeat Sync over Wi-Fi; they show with two or
                     // more phones, or while this phone's sync is off so it can be turned back on.
                     val rowSwitches = state.pairedPhones.size >= 2 || primaryPhone?.syncEnabled == false
@@ -402,16 +404,29 @@ internal fun WifiSyncRedesignPage(
                             dispatch(DesktopCommand.WifiSync(WifiSyncAction.SetEnabled(on)))
                         }
                     }
-                    WifiSyncStepRow(
-                        icon = RiffIcons.like,
-                        title = "Liked songs and library",
-                        subtitle = "Saves, playlists and pins",
+                    if (rowSwitches) WifiSyncStepRow(
+                        icon = RiffIcons.Phone,
+                        title = "Keep ${primaryPhone?.name ?: "this phone"} in step",
+                        subtitle = "Everything below, together",
                         whenText = if (phoneSyncOn) primarySyncAgo else "Off",
                         live = false,
                         muted = !phoneSyncOn,
                         checked = phoneSyncOn,
                         showTopDivider = false,
-                        showSwitch = rowSwitches,
+                        showSwitch = true,
+                        onToggle = togglePhoneSync,
+                    )
+                    WifiSyncStepRow(
+                        icon = RiffIcons.like,
+                        title = "Liked songs and library",
+                        // M11: playlists made on this PC have no owner the phone knows; the page says so instead of promising them.
+                        subtitle = "Saves, playlists and pins. Playlists made on this PC stay here.",
+                        whenText = if (phoneSyncOn) primarySyncAgo else "Off",
+                        live = false,
+                        muted = !phoneSyncOn,
+                        checked = phoneSyncOn,
+                        showTopDivider = rowSwitches,
+                        showSwitch = false,
                         onToggle = togglePhoneSync,
                     )
                     WifiSyncStepRow(
@@ -423,7 +438,7 @@ internal fun WifiSyncRedesignPage(
                         muted = !phoneSyncOn,
                         checked = phoneSyncOn,
                         showTopDivider = true,
-                        showSwitch = rowSwitches,
+                        showSwitch = false,
                         onToggle = togglePhoneSync,
                     )
                     WifiSyncStepRow(
@@ -435,19 +450,7 @@ internal fun WifiSyncRedesignPage(
                         muted = !phoneSyncOn,
                         checked = phoneSyncOn,
                         showTopDivider = true,
-                        showSwitch = rowSwitches,
-                        onToggle = togglePhoneSync,
-                    )
-                    WifiSyncStepRow(
-                        icon = RiffIcons.Download,
-                        title = "Downloads list",
-                        subtitle = "Which songs are saved offline, not the files",
-                        whenText = if (phoneSyncOn) primarySyncAgo else "Off",
-                        live = false,
-                        muted = !phoneSyncOn,
-                        checked = phoneSyncOn,
-                        showTopDivider = true,
-                        showSwitch = rowSwitches,
+                        showSwitch = false,
                         onToggle = togglePhoneSync,
                     )
                     WifiSyncStepRow(
@@ -459,7 +462,7 @@ internal fun WifiSyncRedesignPage(
                         muted = !syncDotLive,
                         checked = phoneSyncOn,
                         showTopDivider = true,
-                        showSwitch = rowSwitches,
+                        showSwitch = false,
                         onToggle = togglePhoneSync,
                     )
                 }
@@ -1378,6 +1381,7 @@ internal fun WifiSyncPairDialogOverlay(
         Modifier
             .fillMaxSize()
             .zIndex(RiffRedesignWifiSync.dimmerZIndex)
+            .comesAndGoes(sheet = true, grows = false, veil = true)
             .background(Color.Black.copy(alpha = RiffRedesignWifiSync.pairDimmerAlpha))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 dispatch(DesktopCommand.WifiSync(WifiSyncAction.ClosePairing))
@@ -1399,6 +1403,7 @@ internal fun WifiSyncPairDialogOverlay(
         Row(
             Modifier
                 .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+                .comesAndGoes(sheet = true)
                 .width(RiffRedesignWifiSync.dialogWidth.coerceAtMost(maxWidth - RiffRedesignShell.edge))
                 .onGloballyPositioned { dialogH = it.size.height }
                 .shadow(RiffRedesignWifiSync.dialogShadow, shape)
@@ -1554,6 +1559,7 @@ internal fun BarRedesignDeviceSheetOverlay(
         Modifier
             .fillMaxSize()
             .zIndex(RiffRedesignWifiSync.dimmerZIndex)
+            .comesAndGoes(sheet = true, grows = false, veil = true)
             .background(Color.Black.copy(alpha = RiffRedesignWifiSync.sheetDimmerAlpha))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .testTag("bar_device_sheet_dimmer"),
@@ -1563,7 +1569,8 @@ internal fun BarRedesignDeviceSheetOverlay(
         Modifier
             .fillMaxSize()
             .zIndex(RiffRedesignWifiSync.overlayZIndex)
-            .padding(end = RiffRedesignWifiSync.barSheetEnd, bottom = RiffRedesignWifiSync.barSheetBottom),
+            .padding(end = RiffRedesignWifiSync.barSheetEnd, bottom = RiffRedesignWifiSync.barSheetBottom)
+            .comesAndGoes(TransformOrigin(1f, 1f), sheet = true),
         contentAlignment = Alignment.BottomEnd,
     ) {
         RedesignDeviceSheetCard(

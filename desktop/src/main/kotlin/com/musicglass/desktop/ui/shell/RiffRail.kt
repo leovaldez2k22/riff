@@ -205,7 +205,6 @@ private fun RailTab(
                 focusShape = tabShape,
                 onClick = onClick,
             )
-            .focusable()
             .semantics(mergeDescendants = true) {
                 role = Role.Tab
                 this.selected = selected
@@ -261,23 +260,21 @@ private fun RiffRailLens(bounds: List<Rect>, selected: Int) {
     val shape = RoundedCornerShape(RiffRedesignShell.railTabCorner)
     val fill = Color.White.copy(alpha = RiffRedesignShell.railTabActiveFillAlpha)
     val topHighlight = Color.White.copy(alpha = RiffRedesignShell.railTabActiveTopHighlightAlpha)
+    // D12 (23 December 2026): the glide is only drawn; it changed the lens's layout size on every frame.
     Box(
         Modifier
-            .offset {
-                val frame = tabLensStep(progress.value, from, to)
-                IntOffset(target.left.roundToInt(), frame.rect.top.roundToInt())
-            }
+            .offset { IntOffset(to.left.roundToInt(), to.top.roundToInt()) }
             .layout { measurable, _ ->
-                val frame = tabLensStep(progress.value, from, to)
-                val width = target.width.roundToInt().coerceAtLeast(1)
-                val height = frame.rect.height.roundToInt().coerceAtLeast(1)
+                val width = to.width.roundToInt().coerceAtLeast(1)
+                val height = to.height.roundToInt().coerceAtLeast(1)
                 val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, height))
                 layout(width, height) { placeable.place(0, 0) }
             }
             .graphicsLayer {
-                val stretchY = TAB_LENS_STRETCH * (1f - abs(2f * progress.value - 1f))
-                scaleY = 1f + stretchY
-                scaleX = 1f - stretchY / 4f
+                val frame = tabLensStep(progress.value, from, to)
+                translationY = frame.rect.center.y - to.center.y
+                scaleY = (1f + frame.stretchY) * (if (to.height > 0f) frame.rect.height / to.height else 1f)
+                scaleX = 1f - frame.stretchY / 4f
             }
             .clip(shape)
             .background(fill, shape)
@@ -345,7 +342,6 @@ internal fun RiffSearchButton(
                         focusShape = CircleShape,
                         onClick = onClick,
                     )
-                    .focusable()
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
                         this.selected = selected

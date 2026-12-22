@@ -115,7 +115,11 @@ internal fun collectionFallbackId(id:String):String?=id.takeIf{
         }
         if(value==null)failed=true
     }
-    val shown=loaded?.takeIf{it.first==key}?.second
+    // G9: the effect above only runs after this frame is drawn, so a picture already in memory is taken here at once. The
+    // same song keeps its picture while a copy under another name (its own saved cover) is read.
+    val held=remember{arrayOfNulls<Any>(2)}
+    val shown=loaded?.takeIf{it.first==key}?.second?:cached?.second?:(held[1] as? ImageBitmap)?.takeIf{key!=null&&held[0]==track.id}
+    SideEffect{held[0]=track.id;held[1]=shown}
     // Owner, 11 December 2026 (Home's Replay Mix and Archive mix stayed blank): any album or playlist card without a
     // picture takes a stand-in cover, not only where a caller passed a key; songs and artists never do.
     val stand=rememberCoverFallback((fallbackKey?:collectionFallbackId(given.id))?.takeIf{shown==null&&(key==null||repository==null||failed)})

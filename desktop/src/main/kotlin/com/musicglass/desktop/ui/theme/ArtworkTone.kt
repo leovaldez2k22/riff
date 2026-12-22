@@ -38,7 +38,7 @@ internal object RiffPageColour {
     /** Encore: lower half is words on the bare page. */
     const val ENCORE = 6.0
     /** Page colour transition duration in ms (RULES.md / PageColour.kt). */
-    const val EASE_MS = 500
+    const val EASE_MS = 300
     /** Strongest RGB channel floor for dark covers so buttons still stand out. */
     const val DARKEST = 0.2f
     /** 01-home.html mood ground: 30% black fade to the bottom of the window. */

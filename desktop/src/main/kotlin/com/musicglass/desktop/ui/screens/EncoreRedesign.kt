@@ -2231,6 +2231,7 @@ internal fun EncoreCloseupOverlay(
         Modifier
             .fillMaxSize()
             .zIndex(RiffRedesignEncore.closeDimmerZIndex)
+            .comesAndGoes(sheet = true, grows = false, veil = true)
             .background(Color.Black.copy(alpha = RiffRedesignEncore.shadeAlpha))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .testTag("encore_closeup_dimmer"),
@@ -2238,7 +2239,8 @@ internal fun EncoreCloseupOverlay(
     Box(
         Modifier
             .fillMaxSize()
-            .zIndex(RiffRedesignEncore.closeOverlayZIndex),
+            .zIndex(RiffRedesignEncore.closeOverlayZIndex)
+            .comesAndGoes(TransformOrigin(.5f, .3f), sheet = true),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(

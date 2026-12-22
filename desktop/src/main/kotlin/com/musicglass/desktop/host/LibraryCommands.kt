@@ -22,9 +22,9 @@ internal class LibraryCommands(private val host: HostContext) {
         host.timer.schedule({host.enqueue{
             if(host.snapshot.running&&undoGeneration==generation) {
                 undo=null
-                host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=false,notificationMessage=host.snapshot.notificationMessage?.takeUnless{it=="Local playlist updated"})
+                host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=false,notificationMessage=host.snapshot.notificationMessage?.takeUnless{it==PLAYLIST_UPDATED})
             }
-        }},5,java.util.concurrent.TimeUnit.SECONDS)
+        }},UNDO_FALLBACK_S,java.util.concurrent.TimeUnit.SECONDS)
     }
     fun handle(command: DesktopCommand.Library) {
         with(host) {
@@ -33,27 +33,29 @@ internal class LibraryCommands(private val host: HostContext) {
                 is DesktopCommand.SetNeverPlay -> changeNeverPlay(command.entry,command.blocked,command.expected)
                 is DesktopCommand.NeverPlaySelection -> blockSelection(command.tracks,command.expected)
                 is DesktopCommand.AddSelectionToPlaylist -> {
-                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
+                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Selection cleared: account changed");return}
                     require(command.tracks.size in 1..5000)
                     val targetScope=playlistScope(command.id)
                     val songs=command.tracks.filter{it.available&&!it.isLive&&!it.isEpisode&&it.scope in setOf("local","guest",command.expected.scope)&&(!it.scope.startsWith("account_")||it.scope==targetScope)}
                     val result=checkNotNull(library){"Library unavailable"}.playlists.addBatchLocal(playlistId(command.id),songs.map{it.record()},playlistScope(command.id))
                     savedStateDirty=true
-                    mutableState.value=snapshot.copy(notificationMessage="${result.first} added to local playlist; ${result.second} already there or repeated; ${command.tracks.size-songs.size} unavailable or unsupported")
+                    mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="${result.first} added to local playlist; ${result.second} already there or repeated; ${command.tracks.size-songs.size} unavailable or unsupported")
                 }
                 is DesktopCommand.DownloadSelection -> {
-                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
+                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Selection cleared: account changed");return}
                     require(command.tracks.size in 1..5000)
                     val manager=checkNotNull(downloads){"Downloads need local storage"}
                     val seen=manager.repository.list().mapTo(hashSetOf()){it.scope to it.trackId}
-                    var added=0;var skipped=0;var failed=0
+                    var skipped=0;val wanted=ArrayList<SongItem>()
                     for(song in command.tracks){
                         if(!canDownloadSong(song)){skipped++;continue}
                         val key=manager.keyFor(song)
                         if(!seen.add(key)){skipped++;continue}
-                        try{manager.request(song);added++}catch(_:Exception){failed++}
+                        wanted.add(song)
                     }
-                    mutableState.value=snapshot.copy(notificationMessage="$added download requests added; $skipped already present, repeated or not downloadable; $failed failed")
+                    // K8: one save for the whole selection; one per song held up play and pause for seconds.
+                    val added=manager.requestAll(wanted);val failed=wanted.size-added
+                    mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="$added download requests added; $skipped already present, repeated or not downloadable; $failed failed")
                 }
                 is DesktopCommand.Scrobble -> { val service=scrobbling?:return;scope.launch(Dispatchers.IO){service.act(command.action)} }
                 is DesktopCommand.PlaylistImport -> { if(command.action is PlaylistImportAction.Read)host.handle(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist));playlistImports.handle(command.action,command.expected) }
@@ -62,25 +64,9 @@ internal class LibraryCommands(private val host: HostContext) {
                 DesktopCommand.CancelDataTransfer -> cancelDataTransfer()
                 is DesktopCommand.ExportDesktopBackup -> exportDesktopBackup(command.file)
                 is DesktopCommand.RegisterLibraryRoot -> checkNotNull(library) { "Library storage is unavailable" }.register(command.directory)
-                is DesktopCommand.LocalCollectionPage -> {
-                    require(command.offset >= 0)
-                    if (snapshot.currentRoute in setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.ArtistDetail)) {
-                        navigation.updateArgs { it.copy(collectionOffset = command.offset) }
-                        publishNavigation()
-                    }
-                    snapshot.collectionKind?.let { kind -> snapshot.collectionId?.let { id -> loadCollection(kind, id, command.offset) } }
-                }
-                is DesktopCommand.PlaylistPage -> {
-                    require(command.offset >= 0)
-                    if (snapshot.currentRoute == WorkspaceRoute.PlaylistDetail && snapshot.activePlaylistId == command.id) {
-                        navigation.updateArgs { it.copy(playlistOffset = command.offset) }
-                        publishNavigation()
-                    }
-                    library?.selectPlaylist(command.id, command.offset)
-                }
-                is DesktopCommand.MovePlaylistOccurrence -> edit(command.id){it.moveBy(playlistScope(command.id), playlistId(command.id), command.entry, command.up)}
-                DesktopCommand.PreviousLibraryPage -> library?.previousPage()
-                DesktopCommand.LoadMoreLibrary -> library?.loadMore()
+                DesktopCommand.ReloadLocalCollection ->
+                    snapshot.collectionKind?.let { kind -> snapshot.collectionId?.let { id -> loadCollection(kind, id) } }
+                is DesktopCommand.MovePlaylistEntry -> edit(command.id){it.moveTo(playlistScope(command.id), playlistId(command.id), command.entry, command.index)}
                 is DesktopCommand.CreatePlaylistFromTracks -> {
                     if(command.expected!=null&&!accounts.isCurrent(command.expected))return
                     require(command.tracks.size in 1..5000)
@@ -88,14 +74,17 @@ internal class LibraryCommands(private val host: HostContext) {
                     check(command.tracks.all{!it.scope.startsWith("account_")||it.scope==target}){"Keep account songs in their owner's playlists"}
                     val repo=checkNotNull(library){"Library unavailable"}.playlists
                     repo.createFromTracks(target,command.title.trim(),command.tracks.map{it.record()})
-                    mutableState.value=snapshot.copy(notificationMessage="Saved ${counted(command.tracks.size, "song")} to ${command.title.take(100)} on this PC")
+                    mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Saved ${counted(command.tracks.size, "song")} to ${command.title.take(100)} on this PC")
                 }
                 is DesktopCommand.CreatePlaylist -> library?.playlists?.create(Scopes.LOCAL, command.title)
                 is DesktopCommand.RenamePlaylist -> library?.playlists?.rename(playlistScope(command.id), playlistId(command.id), command.title)
                 is DesktopCommand.DeletePlaylist -> edit(command.id){it.delete(playlistScope(command.id), playlistId(command.id))}
                 is DesktopCommand.AddToPlaylist -> {
                     val target=playlistScope(command.id);check(!command.track.scope.startsWith("account_")||command.track.scope==target){"Keep account-only songs in their owning account's playlists"}
-                    library?.playlists?.add(target,playlistId(command.id),command.track.record())
+                    val data=checkNotNull(library){"Library unavailable"}
+                    data.playlists.add(target,playlistId(command.id),command.track.record())
+                    val name=snapshot.libraryPlaylists.firstOrNull{it.id==command.id}?.name
+                    mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=if(name.isNullOrBlank())"Added to playlist" else "Added to ${name.take(100)}")
                 }
                 is DesktopCommand.RemovePlaylistEntry -> edit(command.id){it.remove(playlistScope(command.id), playlistId(command.id), command.entryId)}
                 is DesktopCommand.ReorderPlaylist -> edit(command.id){it.reorder(playlistScope(command.id), playlistId(command.id), command.entries)}
@@ -124,11 +113,11 @@ internal class LibraryCommands(private val host: HostContext) {
                     check(command.track.id.isNotBlank()) { "Choose a track first" }
                     val data = checkNotNull(library) { "Library storage is unavailable" }
                     if (command.onlySave && data.playlists.isSaved(command.track.id)) {
-                        mutableState.value = snapshot.copy(notificationMessage = "Already saved on this PC");return
+                        mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Already saved on this PC");return
                     }
                     val saved = data.playlists.toggleSaved(command.track.record())
                     savedStateDirty = true
-                    mutableState.value = snapshot.copy(notificationMessage = if (saved) "Saved locally" else "Removed from local saved tracks")
+                    mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = if (saved) "Saved locally" else "Removed from local saved tracks")
                 }
                 is DesktopCommand.SetDownloadFolder -> {
                     val manager=checkNotNull(downloads){"Download storage unavailable"}
@@ -140,7 +129,7 @@ internal class LibraryCommands(private val host: HostContext) {
                 is DesktopCommand.DownloadTrack -> {
                     checkNotNull(downloads) { "Downloads need local storage" }
                     if (!canDownloadSong(command.track)) {
-                        mutableState.value = snapshot.copy(notificationMessage = "This track cannot be downloaded")
+                        mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "This track cannot be downloaded")
                         return
                     }
                     if (snapshot.pendingDownloadRemoval == downloads!!.keyFor(command.track)) {
@@ -164,7 +153,10 @@ internal class LibraryCommands(private val host: HostContext) {
         }
     }
 
-    /** A finished download is removed after four seconds, so the notice can undo it; anything else goes at once. */
+    /**
+     * A finished download is removed when its notice goes, so the notice can undo it (K12: the notice waits under the
+     * pointer; a timer of our own used to end it early). The long timer only covers a window that shows no notices.
+     */
     private fun HostContext.removeDownload(scope: String, id: String) {
         val manager = checkNotNull(downloads)
         val job = manager.repository.get(scope, id)
@@ -177,30 +169,33 @@ internal class LibraryCommands(private val host: HostContext) {
                 enqueue {
                     if (snapshot.running && generation == downloadRemovalGeneration) {
                         manager.remove(pending.first, pending.second)
-                        mutableState.value = snapshot.copy(pendingDownloadRemoval = null, notificationMessage = null)
+                        mutableState.value = snapshot.copy(pendingDownloadRemoval = null,
+                            notificationMessage = snapshot.notificationMessage?.takeUnless { it == DOWNLOAD_REMOVED })
                     }
                 }
-            }, 4, java.util.concurrent.TimeUnit.SECONDS)
+            }, UNDO_FALLBACK_S, java.util.concurrent.TimeUnit.SECONDS)
         } else {
             manager.remove(scope, id)
         }
     }
 }
 
-/** Actor. Loads a page of an album's or artist's tracks from the local library; a newer request wins. */
-internal fun HostContext.loadCollection(kind: String, id: String, offset: Long = 0) {
+/** How long an undo outlives its command when no notice is there to end it. */
+private const val UNDO_FALLBACK_S = 60L
+
+/** Actor. Loads all of an album's or artist's tracks from the local library; a newer request wins. */
+internal fun HostContext.loadCollection(kind: String, id: String) {
     val data = library ?: return
-    require(offset >= 0)
     val generation=++collectionGeneration
-    mutableState.value = snapshot.copy(collectionKind = kind, collectionId = id, collectionHeader=null,collectionTracks = emptyList(), collectionOffset = offset, collectionState = PageState.Loading)
+    mutableState.value = snapshot.copy(collectionKind = kind, collectionId = id, collectionHeader=null,collectionTracks = emptyList(), collectionState = PageState.Loading)
     scope.launch(Dispatchers.IO) {
         try {
             val info=data.store.collectionRecords(Scopes.LOCAL,if(kind=="album")LibraryCollectionKind.ALBUM else LibraryCollectionKind.ARTIST,listOf(id)).singleOrNull()
             val header=info?.let{CollectionCard(it.id,it.title,it.subtitle,it.trackCount,data.song(it.representative))}
-            val tracks = data.store.collection(Scopes.LOCAL, kind, id, 500, offset).map(data::song)
-            val count = data.store.collectionCount(Scopes.LOCAL, kind, id)
+            val tracks = allPages { limit, offset -> data.store.collection(Scopes.LOCAL, kind, id, limit, offset) }.map(data::song)
+            val count = tracks.size.toLong()
             enqueue {
-                if (snapshot.running && collectionGeneration==generation && snapshot.collectionId == id && snapshot.collectionKind == kind && snapshot.collectionOffset == offset) {
+                if (snapshot.running && collectionGeneration==generation && snapshot.collectionId == id && snapshot.collectionKind == kind) {
                     mutableState.value = snapshot.copy(collectionHeader=header,collectionTracks = tracks, collectionCount = count, collectionState = if (count == 0L) PageState.NotFound else PageState.Ready(tracks))
                 }
             }
@@ -208,7 +203,7 @@ internal fun HostContext.loadCollection(kind: String, id: String, offset: Long =
             throw cancel
         } catch (error: Exception) {
             enqueue {
-                if (snapshot.running && collectionGeneration==generation && snapshot.collectionId == id && snapshot.collectionKind == kind && snapshot.collectionOffset == offset) {
+                if (snapshot.running && collectionGeneration==generation && snapshot.collectionId == id && snapshot.collectionKind == kind) {
                     mutableState.value = snapshot.copy(collectionState = PageState.Failed(error.message ?: "Collection unavailable", true, offline = isOfflineFailure(error)))
                 }
             }

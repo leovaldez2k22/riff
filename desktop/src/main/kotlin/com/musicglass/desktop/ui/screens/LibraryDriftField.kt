@@ -484,10 +484,7 @@ private fun BoxScope.LibraryFieldTile(
             .zIndex(zOrder)
             .align(Alignment.TopStart)
             .requiredSize(sideDp.dp)
-            .graphicsLayer {
-                layer()
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-            }
+            .graphicsLayer { layer() }
             // Stacked tabs behind playlist tiles (05-library.html #field .fc.playlist::before/::after).
             .then(
                 if (item.kind == LibraryFieldKind.Playlist) {

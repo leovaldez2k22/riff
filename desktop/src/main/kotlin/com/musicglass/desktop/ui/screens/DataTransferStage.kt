@@ -46,7 +46,7 @@ import java.io.File
 }
 
 internal fun backupRecordLabel(type:String)=when(type){
-    "setting"->"Settings";"hidden"->"Hidden items";"track"->"Saved songs";"search"->"Recent searches";"play"->"Listening history";"download"->"Download list";"pin"->"Pinned items";"never_play"->"Never-play entries";"phone_list"->"Phone playlists";"phone_song"->"Songs in phone playlists";"expired_play"->"Older history entries";"history_full"->"History entries above the storage limit";"unmapped_owner"->"Records without a verified Android owner";"playlist_entry"->"Desktop playlist entries";"library_track"->"Windows library files";"device_record"->"Unsupported device data";else->"Other records"
+    "setting"->"Settings";"hidden"->"Hidden items";"track"->"Saved songs";"search"->"Recent searches";"play"->"Listening history";"download"->"Download list";"pin"->"Pinned items";"never_play"->"Never-play entries";"phone_list"->"Playlists";"phone_song"->"Songs in playlists";"expired_play"->"Older history entries";"history_full"->"History entries above the storage limit";"unmapped_owner"->"Records without a verified Android owner";"playlist_entry"->"Desktop playlist entries";"library_track"->"Windows library files";"device_record"->"Unsupported device data";else->"Other records"
 }
 private fun backupSettingLabel(name:String):String {
     val group=when(name.substringBefore('.')){"accessibility_display"->"Appearance";"audio_boost"->"Sound";"riff_equalizer"->"Equalizer";"streaming_data"->"Streaming";"crossfade"->"Transitions";"music_collections"->"History";else->return "Unrecognized setting"}

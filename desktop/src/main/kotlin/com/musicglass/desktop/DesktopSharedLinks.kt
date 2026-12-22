@@ -29,7 +29,7 @@ private fun parseSingleDesktopYouTubeUrl(raw:String):DesktopSharedTarget?=runCat
     when{
         uri.host.equals("youtu.be",true)&&path.size==1->path[0].takeIf(video::matches)?.let{DesktopSharedTarget.Song(it,time)}
         path==listOf("watch")->parameter("v")?.takeIf(video::matches)?.let{DesktopSharedTarget.Song(it,time)}
-        path.size==2&&path[0]=="shorts"->path[1].takeIf(video::matches)?.let{DesktopSharedTarget.Song(it,time)}
+        path.size==2&&path[0] in setOf("shorts","live","embed")->path[1].takeIf(video::matches)?.let{DesktopSharedTarget.Song(it,time)}
         path==listOf("playlist")->parameter("list")?.takeIf(collection::matches)?.let{DesktopSharedTarget.Collection("VL$it")}
         path.size==2&&path[0] in setOf("browse","channel")&&collection.matches(path[1])&&path[1].startsWith(if(path[0]=="channel")"UC"else"MPRE")->DesktopSharedTarget.Collection(path[1])
         path.size==2&&path[0]=="browse"&&collection.matches(path[1])&&(path[1].startsWith("VL")||path[1].startsWith("UC"))->DesktopSharedTarget.Collection(path[1])

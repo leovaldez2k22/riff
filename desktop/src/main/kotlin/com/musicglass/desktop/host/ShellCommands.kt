@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import com.musicglass.desktop.sync.toSyncSong
 import kotlinx.coroutines.launch
 
 import kotlinx.serialization.json.*
@@ -32,7 +33,7 @@ internal class ShellCommands(private val host: HostContext) {
                                     if (!wifiSync.handOffToPhone(action.phoneId)) {
                                         enqueue {
                                             if (snapshot.running) {
-                                                mutableState.value = snapshot.copy(notificationMessage = "Choose a song that can be played on the phone.")
+                                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Choose a song that can be played on the phone.")
                                             }
                                         }
                                     }
@@ -97,9 +98,9 @@ internal class ShellCommands(private val host: HostContext) {
                             ?: snapshot.catalogRequest
                         handle(request.copy(cursor = null))
                     }
-                    WorkspaceRoute.AlbumDetail -> snapshot.activeAlbumId?.let { loadCollection("album", it, navigation.current.args.collectionOffset) }
-                    WorkspaceRoute.ArtistDetail -> snapshot.activeArtistId?.let { loadCollection("artist", it, navigation.current.args.collectionOffset) }
-                    WorkspaceRoute.PlaylistDetail -> snapshot.activePlaylistId?.let { library?.selectPlaylist(it, navigation.current.args.playlistOffset) }
+                    WorkspaceRoute.AlbumDetail -> snapshot.activeAlbumId?.let { loadCollection("album", it) }
+                    WorkspaceRoute.ArtistDetail -> snapshot.activeArtistId?.let { loadCollection("artist", it) }
+                    WorkspaceRoute.PlaylistDetail -> snapshot.activePlaylistId?.let { library?.selectPlaylist(it) }
                     WorkspaceRoute.Encore -> encoreMixes.load()
                     WorkspaceRoute.Diagnostics -> handle(DesktopCommand.RefreshDiagnostics)
                     else -> Unit
@@ -151,7 +152,7 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.SetCloseToTray -> mutableState.value=snapshot.copy(closeToTray=command.enabled)
                 is DesktopCommand.SetShowStatsForNerds -> mutableState.value=snapshot.copy(showStatsForNerds=command.enabled)
                 is DesktopCommand.SetGlobalShortcuts -> mutableState.value=snapshot.copy(globalShortcutsEnabled=command.enabled)
-                is DesktopCommand.OsCapabilityNotice -> mutableState.value=snapshot.copy(notificationMessage=command.message.take(250))
+                is DesktopCommand.OsCapabilityNotice -> mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=command.message.take(250))
                 is DesktopCommand.SetWindowMode -> setWindowMode(command.mode)
                 is DesktopCommand.SetRoute -> if (command.route == WorkspaceRoute.FocusedPlayer) {
                     if (snapshot.currentTrack.id.isNotBlank() || snapshot.remoteTargetPeerId != null) {
@@ -228,10 +229,11 @@ internal class ShellCommands(private val host: HostContext) {
                             mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Lyrics, projectedLyricsPeerId = null)
                             if (snapshot.remoteTargetPeerId == null) loadLyrics()
                         }
-                        else -> mutableState.value = snapshot.copy(notificationMessage = "About this song is in the player's … menu")
+                        else -> mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "About this song is in the player's … menu")
                     }
                 }
                 is DesktopCommand.SetLyricsBlur -> mutableState.value=snapshot.copy(lyricsBlur=command.enabled)
+                is DesktopCommand.SetPcSongHidden -> mutableState.value=snapshot.copy(hiddenPcSongs=(if(command.hidden)snapshot.hiddenPcSongs+command.ids else snapshot.hiddenPcSongs-command.ids).toList().takeLast(MAX_HIDDEN_PC_SONGS).toSet())
                 is DesktopCommand.SetVisualizerShown -> mutableState.value=snapshot.copy(visualizerShown=command.enabled)
                 is DesktopCommand.SetReducedMotion -> mutableState.value = snapshot.copy(reducedMotion = command.enabled)
                 is DesktopCommand.SetMotionPace -> mutableState.value = snapshot.copy(motionPace = motionPaceFrom(command.pace).key)
@@ -266,43 +268,70 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.SetSpatialAudio -> {
                     com.musicglass.desktop.audio.DesktopSoundEffects.spatialAudioEnabled = command.enabled
                     mutableState.value = snapshot.copy(spatialAudioEnabled = command.enabled)
+                    invalidateOutputWatch();configureOutputWatch()
+                    if (command.enabled) refreshOutputDevices()
                     sendDsp()
                 }
                 DesktopCommand.StartCalmSleepQueue -> {
-                    val pool = (snapshot.libraryTracks + snapshot.downloads.filter { it.job.state == com.musicglass.data.DownloadState.Complete }.map { it.song }).distinctBy { it.id }
-                    val candidates = pool.map { song ->
-                        val profile = songEmbeddings.read(song.id)
-                        com.musicglass.desktop.audio.CalmCandidate(
-                            track = song,
-                            energy = profile?.energy,
-                            moodTags = profile?.moodTags.orEmpty(),
-                        )
-                    }
-                    val ranked = com.musicglass.desktop.audio.rankCalmSongs(candidates, limit = 25).map { it.track }
-                    if (ranked.isNotEmpty()) {
-                        handle(DesktopCommand.PlayCollection(ranked, 0))
-                        if (snapshot.sleep.mode == SleepMode.Off) {
-                            handle(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline, System.currentTimeMillis() + 30 * 60_000L)))
+                    // L13: every local song and finished download. Their sound profiles are files, so they are read off this thread.
+                    val pool = songsOnThisPc()
+                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        val profiles = songEmbeddings.all().associateBy { it.mediaId }
+                        val ranked = com.musicglass.desktop.audio.rankCalmSongs(pool.map { song ->
+                            val profile = profiles[song.id]
+                            com.musicglass.desktop.audio.CalmCandidate(track = song, energy = profile?.energy, moodTags = profile?.moodTags.orEmpty())
+                        }, limit = 25).map { it.track }
+                        enqueue {
+                            if (!snapshot.running) return@enqueue
+                            if (ranked.isNotEmpty()) {
+                                handle(DesktopCommand.PlayCollection(ranked, 0))
+                                if (snapshot.sleep.mode == SleepMode.Off) {
+                                    handle(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline, System.currentTimeMillis() + 30 * 60_000L)))
+                                }
+                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Calm sleep queue started (${counted(ranked.size, "song")})")
+                            } else {
+                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "No local or downloaded songs available for Sleep queue")
+                            }
                         }
-                        mutableState.value = snapshot.copy(notificationMessage = "Calm sleep queue started (${ranked.size} songs)")
-                    } else {
-                        mutableState.value = snapshot.copy(notificationMessage = "No local or downloaded songs available for Sleep queue")
                     }
                 }
                 is DesktopCommand.SoundsLikeThis -> {
-                    val pool = (snapshot.libraryTracks + snapshot.downloads.filter { it.job.state == com.musicglass.data.DownloadState.Complete }.map { it.song }).distinctBy { it.id }
-                    val queue = com.musicglass.desktop.automix.buildSimilarSongQueue(command.track, pool, songEmbeddings, limit = 25)
-                    if (queue.size > 1) {
-                        handle(DesktopCommand.PlayCollection(queue, 0))
-                        mutableState.value = snapshot.copy(notificationMessage = "Playing songs like ${command.track.title}")
-                    } else {
-                        mutableState.value = snapshot.copy(notificationMessage = "Analyse more songs on this PC for Sounds like this")
+                    val pool = songsOnThisPc()
+                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        val queue = com.musicglass.desktop.automix.buildSimilarSongQueue(command.track, pool, songEmbeddings, limit = 25)
+                        enqueue {
+                            if (!snapshot.running) return@enqueue
+                            if (queue.size > 1) {
+                                handle(DesktopCommand.PlayCollection(queue, 0))
+                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Playing songs like ${command.track.title}")
+                            } else {
+                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Analyse more songs on this PC for Sounds like this")
+                            }
+                        }
+                    }
+                }
+                is DesktopCommand.SendToPhone -> {
+                    val wifi = snapshot.wifiSync
+                    val phone = wifi.pairedPhones.firstOrNull { it.id == snapshot.remoteTargetPeerId && it.id in wifi.connectedPhoneIds }
+                        ?: wifi.pairedPhones.firstOrNull { it.id in wifi.connectedPhoneIds }
+                    val songs = command.tracks.mapNotNull { it.toSyncSong() }.take(2_000)
+                    when {
+                        phone == null -> {
+                            handle(DesktopCommand.SetRoute(WorkspaceRoute.WifiSync))
+                            mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "No phone is connected. Connect one here, then send it again.")
+                        }
+                        songs.isEmpty() -> mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Only YouTube Music songs can be sent to a phone")
+                        else -> {
+                            val sent = wifiSync.sendRemote(phone.id, com.musicglass.sync.RemoteCommand.PlayOn(songs))
+                            mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage =
+                                if (sent) "Sent ${counted(songs.size, "song")} to ${phone.name}" else "${phone.name} has disconnected")
+                        }
                     }
                 }
                 is DesktopCommand.SaveClip -> {
                     val lease = downloads?.exportSource(command.track)
                     if (lease == null) {
-                        mutableState.value = snapshot.copy(notificationMessage = "Download this song first to save a clip")
+                        mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Download this song first to save a clip")
                     } else {
                         tracked {
                             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -353,3 +382,7 @@ internal class ShellCommands(private val host: HostContext) {
     }
 
 }
+
+/** Every local song and finished download, once each. */
+private fun HostContext.songsOnThisPc(): List<SongItem> =
+    (snapshot.libraryTracks + snapshot.downloads.filter { it.job.state == com.musicglass.data.DownloadState.Complete }.map { it.song }).distinctBy { it.id }

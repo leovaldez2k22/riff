@@ -46,7 +46,7 @@ internal fun ScrobbleService.label()=if(this==ScrobbleService.ListenBrainz)"List
         if(state.finishLastFm&&!state.busy)item{RiffButton("I have allowed Riff",{act(ScrobbleAction.FinishLastFm)})}
     }
     if(askToken)Popup(alignment=Alignment.Center,onDismissRequest={askToken=false;token=""},properties=PopupProperties(focusable=true)) {
-        Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.panelRadius),readPage=true).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        Column(Modifier.comesAndGoes(sheet=true).widthIn(max=RiffDesktop.dialogWidth).riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.panelRadius),readPage=true).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("Connect ListenBrainz",style=RiffText.sectionHeading)
             RiffText("Paste your ListenBrainz user token.",maxLines=2)
             BasicTextField(token,{token=it.trim().take(200)},singleLine=true,visualTransformation=PasswordVisualTransformation(),textStyle=TextStyle(color=RiffColors.white,fontFamily=InterFamily,fontSize=RiffDesktopType.body),cursorBrush=SolidColor(LocalAccent.current),modifier=Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Field,androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.controlRadius)).padding(RiffSpace.item).testTag("scrobble_token").riffTypingField())
@@ -55,7 +55,7 @@ internal fun ScrobbleService.label()=if(this==ScrobbleService.ListenBrainz)"List
         }
     }
     leaving?.let{s->Popup(alignment=Alignment.Center,onDismissRequest={leaving=null},properties=PopupProperties(focusable=true)){
-        Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.panelRadius),readPage=true).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        Column(Modifier.comesAndGoes(sheet=true).widthIn(max=RiffDesktop.dialogWidth).riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.panelRadius),readPage=true).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("Disconnect ${s.label()}?",style=RiffText.sectionHeading)
             RiffText("This removes its saved token and all pending plays on this device.",maxLines=4)
             RiffButton("Confirm disconnect",{leaving=null;act(ScrobbleAction.Disconnect(s,true))})

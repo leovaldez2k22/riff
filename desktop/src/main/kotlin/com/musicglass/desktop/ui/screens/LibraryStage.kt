@@ -518,6 +518,7 @@ private fun LibraryRedesignHeader(
     onEncore: () -> Unit,
     onSelectKind: (String) -> Unit,
 ) {
+    val newPlaylistAt = rememberPlacedBounds()
     val accent = LocalAccent.current
     val wideShape = RoundedCornerShape(RiffRedesignLibrary.headWideCorner)
     val showNewPlaylist = selectedCategory == "Playlists"
@@ -555,12 +556,12 @@ private fun LibraryRedesignHeader(
                                 RiffColors.white.copy(alpha = RiffRedesignLibrary.headRimAlpha),
                                 wideShape,
                             )
-                            .onGloballyPositioned { onNewPlaylistAnchor(it.boundsInWindow()) }
+                            .placedBounds(newPlaylistAt)
                             .riffClickable(
                                 focusShape = wideShape,
                                 role = Role.Button,
                                 label = "New playlist",
-                                onClick = onNewPlaylistClick,
+                                onClick = { onNewPlaylistAnchor(newPlaylistAt.inWindow()); onNewPlaylistClick() },
                             )
                             .padding(
                                 start = RiffRedesignLibrary.headWideStartPad,
@@ -1241,6 +1242,7 @@ private fun LibraryListItemRow(
                 }
             }
             .riffClickable(focusShape = rowShape, role = Role.Button, label = item.title, onClick = onOpen)
+            .opensMenu { menuAnchor = it; menuOpen = true }
             .testTag("library_list_row:${item.title}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RiffRedesignLibrary.rowGap),

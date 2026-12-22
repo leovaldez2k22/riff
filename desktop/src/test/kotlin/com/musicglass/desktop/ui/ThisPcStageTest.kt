@@ -103,12 +103,18 @@ class ThisPcStageTest {
             assertNotNull(tagged(scene, "this_pc_az_rail"), "A-Z rail shown on Songs table")
             assertNotNull(tagged(scene, "this_pc_view_switch"), "List / Table / Drift switch shown on Songs")
 
-            // Open Song context menu and verify locked items + Hide from Riff.
+            // Open Song context menu and verify its items (H10, H13: no placeholder for editing, and one queue item).
             tagged(scene, "this_pc_row_more:1")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
             settle(scene)
             val menuText = scene.renderedText().joinToString("\n")
-            assertTrue("Show in Explorer" in menuText && "Edit song details" in menuText && "File details" in menuText && "Hide from Riff" in menuText, menuText)
+            assertTrue("Show in Explorer" in menuText && "Edit song details" !in menuText && "Play next" !in menuText && "File details" in menuText && "Hide from this page" in menuText, menuText)
             assertTrue("MP3 \u00b7 320 kbps \u00b7 7.9 MB" in menuText, menuText)
+
+            commands.clear()
+            nodes(scene).first { "Hide from this page" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+                .config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+            assertTrue(DesktopCommand.SetPcSongHidden(setOf(sampleSongs[1].id), true) in commands, "$commands")
+            settle(scene)
 
             // Dismiss menu and switch to Albums pill.
             tagged(scene, "this_pc_menu_dimmer")?.config?.getOrNull(SemanticsActions.OnClick)?.action?.invoke()

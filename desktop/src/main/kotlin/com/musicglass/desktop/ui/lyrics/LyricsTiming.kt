@@ -21,7 +21,7 @@ internal fun lyricsOffsetKey(key:Key,alt:Boolean):Long?=if(!alt)null else when(k
     val focus=remember{FocusRequester()}
     LaunchedEffect(Unit){withFrameNanos{};focus.requestFocus()}
     Popup(alignment=Alignment.Center,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)){
-        Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).onPreviewKeyEvent{event->
+        Column(Modifier.comesAndGoes(sheet=true).widthIn(max=RiffDesktop.dialogWidth).onPreviewKeyEvent{event->
             if(event.type!=KeyEventType.KeyDown)false else if(event.key==Key.Escape){onDismiss();true}else lyricsOffsetKey(event.key,event.isAltPressed)?.let{onNudge(it);true}?:false
         }.focusRequester(focus).focusable().riffGlass(RiffGlassRole.Popup,RoundedCornerShape(RiffDesktop.panelRadius),readPage=true).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
             RiffText("Lyrics timing",style=RiffText.sectionHeading)

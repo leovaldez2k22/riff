@@ -33,8 +33,17 @@ import kotlin.math.roundToInt
  * Every other page comes and goes as before.
  */
 internal val KEPT_ROUTES = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library, WorkspaceRoute.Search)
+/**
+ * D4 (23 December 2026): pages that were built from nothing on every visit (Settings took 254 ms the second time). The last
+ * [KEPT_VISITED_MOST] of them stay built, out of sight, as the main sections do; they are never built ahead of a visit.
+ */
+internal val KEPT_VISITED_ROUTES = listOf(WorkspaceRoute.Settings, WorkspaceRoute.ThisPc, WorkspaceRoute.Downloads, WorkspaceRoute.Charts)
+internal const val KEPT_VISITED_MOST = 2
 private const val PLAYER_GHOST_WAIT_LIMIT_MS = 4_000L
 private const val KEEP_PREBUILD_IDLE_MS = 1_200L
+private const val KEEP_VISITED_SETTLE_MS = 600L
+/** Under this a page that leaves is no longer seen. */
+private const val PAGE_GONE = 0.004f
 
 /** True inside a kept page that is not on screen: endless animations hold still there. */
 internal val LocalPageHidden = androidx.compose.runtime.compositionLocalOf { false }
@@ -44,13 +53,15 @@ internal val LocalPageHidden = androidx.compose.runtime.compositionLocalOf { fal
  * a new one only when its own content changes (its feed, the library), so playback, other pages' feeds and every other
  * change no longer recompose the pages that are not on screen; it takes the live state again when shown.
  */
-internal fun keptPageContent(route:WorkspaceRoute,snapshot:HostSnapshot):Any? = when(route){
-    WorkspaceRoute.Home -> listOf(snapshot.homeFeed,snapshot.homeMood,snapshot.homeMoods,snapshot.speedDialPins,snapshot.accountState,snapshot.notInterestedEntries)
-    WorkspaceRoute.Podcasts -> listOf(snapshot.podcastFeed,snapshot.podcastGenre,snapshot.accountState)
-    WorkspaceRoute.Radio -> listOf(snapshot.radioFeed,snapshot.radioCategory,snapshot.accountState)
-    WorkspaceRoute.Library -> listOf(snapshot.accountLibrary,snapshot.accountState,snapshot.initialized,snapshot.downloads,snapshot.savedPodcasts)
-    WorkspaceRoute.Search -> listOf(snapshot.searchQuery,snapshot.suggestions,snapshot.searchStatus,snapshot.searchTopResult,snapshot.searchCards,snapshot.searchMode,snapshot.exploreMoods,snapshot.exploreNewReleases,snapshot.chartsData,snapshot.accountState)
-    else -> snapshot
+internal fun keptPageUnchanged(route:WorkspaceRoute,a:HostSnapshot,b:HostSnapshot):Boolean = a===b || when(route){
+    WorkspaceRoute.Home -> a.homeFeed==b.homeFeed&&a.homeMood==b.homeMood&&a.homeMoods==b.homeMoods&&a.speedDialPins==b.speedDialPins&&a.accountState==b.accountState&&a.notInterestedEntries==b.notInterestedEntries
+    WorkspaceRoute.Podcasts -> a.podcastFeed==b.podcastFeed&&a.podcastGenre==b.podcastGenre&&a.accountState==b.accountState
+    WorkspaceRoute.Radio -> a.radioFeed==b.radioFeed&&a.radioCategory==b.radioCategory&&a.accountState==b.accountState
+    WorkspaceRoute.Library -> a.accountLibrary==b.accountLibrary&&a.accountState==b.accountState&&a.initialized==b.initialized&&a.downloads==b.downloads&&a.savedPodcasts==b.savedPodcasts
+    WorkspaceRoute.Search -> a.searchQuery==b.searchQuery&&a.suggestions==b.suggestions&&a.searchStatus==b.searchStatus&&a.searchTopResult==b.searchTopResult&&a.searchCards==b.searchCards&&a.searchMode==b.searchMode&&a.exploreMoods==b.exploreMoods&&a.exploreNewReleases==b.exploreNewReleases&&a.chartsData==b.chartsData&&a.accountState==b.accountState
+    // The pages kept after a visit take nothing while they are hidden, and the live state when they are shown.
+    in KEPT_VISITED_ROUTES -> true
+    else -> false
 }
 
 /** [RouteHost] for pages that read no host state (galleries and tests). */
@@ -71,14 +82,21 @@ internal object RouteHostPrebuild {
 /**
  * State split step 1 (11 December 2026): the host state arrives as a [State], so a change does not rerun this host; each
  * page gets a [State] of its own and reruns only where it reads it. A hidden kept page's [State] keeps its last value
- * until its own content changes ([keptPageContent]).
+ * until its own content changes ([keptPageUnchanged]).
  */
 @Composable internal fun RouteHost(entry:NavEntry,snapshot:State<HostSnapshot>,content:@Composable (NavEntry,State<HostSnapshot>)->Unit) {
     val policy=LocalMotionPolicy.current
     val playerCover = LocalPlayerCover.current
-    val shownKept=entry.route.takeIf{it in KEPT_ROUTES&&entry.args.copy(origin=null)==RouteArgs()}
+    val shownKept=entry.route.takeIf{(it in KEPT_ROUTES||it in KEPT_VISITED_ROUTES)&&entry.args.copy(origin=null)==RouteArgs()}
     val kept=remember{mutableStateListOf<WorkspaceRoute>()}
     if(shownKept!=null&&shownKept !in kept)SideEffect{if(shownKept !in kept)kept+=shownKept}
+    // The visited pages, oldest first; the one over the limit is let go once the page that replaced it has settled.
+    val visited=remember{ArrayList<WorkspaceRoute>()}
+    LaunchedEffect(shownKept){
+        if(shownKept==null||shownKept !in KEPT_VISITED_ROUTES)return@LaunchedEffect
+        visited-=shownKept;visited+=shownKept
+        if(visited.size>KEPT_VISITED_MOST){delay(KEEP_VISITED_SETTLE_MS);while(visited.size>KEPT_VISITED_MOST)kept-=visited.removeAt(0)}
+    }
     val lastInteractionAtMs = remember { java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()) }
     val traceScope = rememberCoroutineScope()
     LaunchedEffect(entry.route, entry.scrollKey) {
@@ -134,6 +152,10 @@ internal object RouteHostPrebuild {
     if(deferred&&pending!=shownKept)SideEffect{pending=shownKept}
     LaunchedEffect(pending){val waiting=pending?:return@LaunchedEffect;withFrameNanos{};if(waiting !in kept)kept+=waiting;pending=null}
     val built=if(shownKept!=null&&shownKept !in kept&&!deferred)kept+shownKept else kept.toList()
+    val fades=remember{mutableStateMapOf<WorkspaceRoute,Animatable<Float,androidx.compose.animation.core.AnimationVector1D>>()}
+    val firstPage=remember{booleanArrayOf(true)}
+    val leavingNow=remember{derivedStateOf{fades.filterValues{it.value>PAGE_GONE}.keys.toSet()}}
+    val sizes=remember{HashMap<WorkspaceRoute,androidx.compose.ui.unit.Constraints>()}
     val titleFocus=LocalPageTitleFocus.current
     val quietTitle=remember{PageTitleFocusClaim(0)}
     Layout(content={
@@ -146,30 +168,43 @@ internal object RouteHostPrebuild {
                 derivedStateOf(referentialEqualityPolicy()){
                     val live=snapshot.value
                     held[0].let{last->
-                        if(shownNow.value||last==null||keptPageContent(route,last)!=keptPageContent(route,live))live.also{held[0]=it} else last
+                        if(shownNow.value||last==null||!keptPageUnchanged(route,last,live))live.also{held[0]=it} else last
                     }
                 }
             }
-            val fade=remember(route){Animatable(1f)}
-            LaunchedEffect(shown){if(shown&&!policy.reduced){fade.snapTo(0f);fade.animateTo(1f,GlassMotion.timed(GlassMotion.screenMs,policy))}}
+            // A1, A2 and A5 (23 December 2026): a page rests at 0 while it is hidden, so its first drawn frame is not at full
+            // brightness; it fades and moves in over 220 ms while the page it replaces stays drawn under it for 90 ms.
+            val fade=remember(route){Animatable(if(shown&&firstPage[0])1f else 0f)}
+            SideEffect{firstPage[0]=false;if(fades[route]!==fade)fades[route]=fade}
+            // A6: Back comes in from the start and a deeper page from the end, as every other page does.
+            val direction=remember(shown){pageDirection(entry.move)}
+            LaunchedEffect(shown,policy.reduced){
+                when{
+                    policy.reduced->fade.snapTo(if(shown)1f else 0f)
+                    shown->fade.animateTo(1f,GlassMotion.timed(GlassMotion.screenMs,policy))
+                    else->fade.animateTo(0f,GlassMotion.leaving(GlassMotion.pageOutMs,policy))
+                }
+            }
+            val drawn=remember(route){derivedStateOf{shownNow.value||fade.value>PAGE_GONE}}
             CompositionLocalProvider(LocalPageHidden provides !shown,LocalPageTitleFocus provides if(shown)titleFocus else quietTitle) {
                 RevealedRowsScope(prebuilt = remember { route in prebuiltRoutes }) {
                 Box(Modifier.fillMaxSize()
                     // Owner, 12 December 2026 + 13 December 2026: keep graphicsLayer first so toggling hidden
-                    // semantics/focus modifiers never detaches the layer, and use ModulateAlpha to avoid FBO churn.
+                    // semantics/focus modifiers never detaches the layer.
                     .graphicsLayer{
-                        compositingStrategy = CompositingStrategy.ModulateAlpha
-                        val p=fade.value
+                        val p=if(policy.reduced)(if(shownNow.value)1f else 0f)else fade.value
                         alpha=p
-                        // Keep scale at 1.0f with integer-pixel rise so Skia reuses glyph atlas & shadow caches across
+                        // Keep scale at 1.0f with integer-pixel moves so Skia reuses glyph atlas & shadow caches across
                         // every frame of a page switch instead of re-rasterizing the full page at fractional scales.
                         if(p<1f){
-                            translationY=((1f-p)*RiffMotionTokens.keptPageRise.toPx()).roundToInt().toFloat()
+                            val share=if(shownNow.value)1f else RiffMotionTokens.pageLeaveShare
+                            if(direction==0){if(shownNow.value)translationY=((1f-p)*RiffMotionTokens.keptPageRise.toPx()).roundToInt().toFloat()}
+                            else translationX=((1f-p)*size.width*RiffMotionTokens.pageSlideFraction*share*(if(shownNow.value)direction else -direction)).roundToInt().toFloat()
                         }
                     }
                     // Hidden: no semantics, and Tab or arrow keys never move focus into it.
                     .then(if(shown)Modifier else Modifier.clearAndSetSemantics{}.focusProperties{onEnter={cancelFocusChange()}}.focusGroup())
-                    .drawWithContent{if(shown)drawContent()}) {content(pageEntry,pageSnapshot)}
+                    .drawWithContent{if(drawn.value)drawContent()}) {content(pageEntry,pageSnapshot)}
                 }
             }
         }
@@ -182,14 +217,21 @@ internal object RouteHostPrebuild {
             },label="route") {page->if(page!=null)content(page,snapshot) else Box(Modifier.fillMaxSize())}
         }
     }) {measurables,constraints->
-        val placeables=measurables.map{it.measure(constraints)}
+        // D1: a page that is out of sight keeps the size it was last seen at, so resizing the window lays out one page, not six.
+        val still=leavingNow.value
+        val placeables=measurables.mapIndexed{index,measurable->
+            val route=built.getOrNull(index)
+            val seen=route==null||route==shownKept||route in still
+            measurable.measure(if(seen||route !in sizes)constraints.also{if(route!=null)sizes[route]=it} else sizes.getValue(route!!))
+        }
         layout(constraints.maxWidth,constraints.maxHeight){
             placeables.forEachIndexed{index,placeable->
                 val route = built.getOrNull(index)
                 // Hidden kept pages stay strictly off-window so they never receive pointer events or paint behind Home.
-                val onScreen = index >= built.size || route == shownKept
+                val onScreen = index >= built.size || route == shownKept || route in still
                 val x = if (onScreen) 0 else constraints.maxWidth + placeable.width
-                placeable.placeRelative(x, 0)
+                // The page that leaves is drawn under the one that arrives.
+                placeable.placeRelative(x, 0, zIndex = if (index >= built.size) 2f else if (route == shownKept) 1f else 0f)
             }
         }
     }

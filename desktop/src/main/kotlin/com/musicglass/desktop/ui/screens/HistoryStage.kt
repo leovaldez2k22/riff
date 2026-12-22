@@ -162,17 +162,19 @@ internal fun HistoryStage(
     var clearOpen by remember(fixture?.initialClearOpen) { mutableStateOf(fixture?.initialClearOpen ?: false) }
     var clearRange by remember { mutableStateOf(HistoryClearRange.All) }
     var activeDayIndex by remember(tab) { mutableIntStateOf(0) }
-    var pageLimit by remember(tab) { mutableIntStateOf(200) }
     var reloadGen by remember { mutableIntStateOf(0) }
+    /** J7: pages follow one another, so there is no end but the last play. [found] is the same for a search. */
     var loadedPage by remember(tab, accountScope, reloadGen) { mutableStateOf<ScopedHistoryPage?>(null) }
+    var found by remember(tab, accountScope, reloadGen) { mutableStateOf<Pair<String, ScopedHistoryPage>?>(null) }
+    var olderBusy by remember(tab, accountScope, reloadGen) { mutableStateOf(false) }
     var loadError by remember(tab, accountScope, reloadGen) { mutableStateOf<String?>(null) }
 
     val targetScope = if (tab == HistoryScopeTab.OnThisPc) Scopes.LOCAL else accountScope
 
-    LaunchedEffect(source, targetScope, pageLimit, reloadGen, fixture) {
+    LaunchedEffect(source, targetScope, reloadGen, fixture) {
         if (fixture != null || source == null) return@LaunchedEffect
         try {
-            loadedPage = source.scopedHistory(targetScope, offset = 0L, limit = pageLimit)
+            loadedPage = source.scopedHistory(targetScope, offset = 0L, limit = HISTORY_PAGE)
             loadError = null
         } catch (cancel: CancellationException) {
             throw cancel
@@ -203,8 +205,22 @@ internal fun HistoryStage(
 
     val trimmedQuery = query.trim()
     val searching = trimmedQuery.isNotEmpty()
-    val displayedGroups = remember(searching, trimmedQuery, allGroups, fixture) {
+    // J7: the search reads every kept play, not only the ones shown so far.
+    LaunchedEffect(source, targetScope, reloadGen, fixture, trimmedQuery) {
+        if (fixture != null || source == null) return@LaunchedEffect
+        if (trimmedQuery.isEmpty()) { found = null; return@LaunchedEffect }
+        kotlinx.coroutines.delay(HISTORY_SEARCH_DELAY_MS)
+        try {
+            found = trimmedQuery to source.scopedHistory(targetScope, offset = 0L, limit = HISTORY_PAGE, query = trimmedQuery)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            loadError = "Listening history could not be read"
+        }
+    }
+    val displayedGroups = remember(searching, trimmedQuery, allGroups, fixture, found) {
         if (!searching) allGroups
+        else if (fixture == null && found != null) buildHistoryDayGroups(found?.second?.rows.orEmpty(), isPc)
         else if (fixture?.searchGroups != null && trimmedQuery.equals(fixture.initialQuery, ignoreCase = true)) {
             fixture.searchGroups
         } else {
@@ -219,15 +235,16 @@ internal fun HistoryStage(
             }
         }
     }
-    val searchHitCount = remember(searching, displayedGroups, fixture, trimmedQuery) {
+    val searchHitCount = remember(searching, displayedGroups, fixture, trimmedQuery, found) {
         if (!searching) 0
+        else if (fixture == null && found != null) found?.second?.totalPlays ?: 0
         else if (fixture?.searchHitCount != null && trimmedQuery.equals(fixture.initialQuery, ignoreCase = true)) {
             fixture.searchHitCount
         } else {
             displayedGroups.sumOf { g -> g.entries.sumOf { it.repeatCount.coerceAtLeast(1) } }
         }
     }
-    val hasOlder = if (fixture != null) fixture.hasOlder && !isPc && !searching else (loadedPage?.hasMore == true && !searching)
+    val hasOlder = if (fixture != null) fixture.hasOlder && !isPc && !searching else if (searching) found?.second?.hasMore == true else loadedPage?.hasMore == true
 
     val subtitleText = remember(isPc, totalPlays) {
         val count = formatHistoryCount(totalPlays)
@@ -398,7 +415,25 @@ internal fun HistoryStage(
                                     olderShape,
                                 )
                                 .riffClickable(focusShape = olderShape, role = Role.Button, label = "Show older plays") {
-                                    pageLimit += 200
+                                    if (!olderBusy && source != null) scopeCoroutine.launch {
+                                        olderBusy = true
+                                        val asked = found?.first.orEmpty()
+                                        val before = if (searching) found?.second else loadedPage
+                                        try {
+                                            if (before != null) {
+                                                val next = source.scopedHistory(targetScope, before.rows.size.toLong(), HISTORY_PAGE, asked)
+                                                val all = before.copy(rows = (before.rows + next.rows).distinctBy { it.key }, hasMore = next.hasMore)
+                                                if (searching) { if (found?.second === before) found = asked to all }
+                                                else if (loadedPage === before) loadedPage = all
+                                            }
+                                        } catch (cancel: CancellationException) {
+                                            throw cancel
+                                        } catch (_: Exception) {
+                                            loadError = "Listening history could not be read"
+                                        } finally {
+                                            olderBusy = false
+                                        }
+                                    }
                                 }
                                 .testTag("history_show_older"),
                             contentAlignment = Alignment.Center,
@@ -875,7 +910,7 @@ private fun HistoryPlayRow(
     val interaction = remember { MutableInteractionSource() }
     val hoveredState by interaction.collectIsHoveredAsState()
     val hovered = hoveredState || forceHovered
-    var moreAnchor by remember { mutableStateOf(Rect.Zero) }
+    val moreAt = rememberPlacedBounds()
     val rowShape = RoundedCornerShape(RiffRedesignHistory.rowCorner)
     val coverShape = RoundedCornerShape(RiffRedesignHistory.coverCorner)
     val repeatShape = RoundedCornerShape(RiffRedesignHistory.repeatCorner)
@@ -898,6 +933,7 @@ private fun HistoryPlayRow(
             .background(if (hovered) RiffColors.white.copy(alpha = RiffRedesignHistory.rowHoverBgAlpha) else Color.Transparent)
             .hoverable(interaction)
             .riffClickable(focusShape = rowShape, role = Role.Button, label = entry.song.title, onClick = onPlay)
+            .opensMenu(onOpenMenu)
             .padding(horizontal = RiffRedesignHistory.rowPadX)
             .testTag("history_row:${entry.key}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1002,10 +1038,10 @@ private fun HistoryPlayRow(
         Box(
             Modifier
                 .size(RiffRedesignHistory.colMoreWidth)
-                .onGloballyPositioned { moreAnchor = it.boundsInWindow() }
+                .placedBounds(moreAt)
                 .clip(CircleShape)
                 .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More for ${entry.song.title}") {
-                    onOpenMenu(moreAnchor)
+                    onOpenMenu(moreAt.inWindow())
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -1110,6 +1146,7 @@ private fun HistoryClearDialogPopup(
     ) {
         Column(
             Modifier
+                .comesAndGoes(MENU_FROM_END)
                 .width(RiffRedesignHistory.dialogWidth)
                 .riffGlass(
                     role = RiffGlassRole.Popup,
@@ -1332,3 +1369,8 @@ private fun deriveHistoryOrigin(song: SongItem, isPc: Boolean): Pair<HistoryOrig
     }
     return if (song.album.isNotBlank()) HistoryOriginKind.Album to "Album \u00b7 ${song.album}" else null to ""
 }
+
+/** One page of plays; "Show older plays" adds the next. */
+private const val HISTORY_PAGE = 200
+/** A search waits for the typing to rest. */
+private const val HISTORY_SEARCH_DELAY_MS = 150L

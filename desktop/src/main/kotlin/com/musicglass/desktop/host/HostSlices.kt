@@ -30,15 +30,46 @@ internal fun workspaceFrame(s: HostSnapshot) = WorkspaceFrame(s.windowMode, s.na
     s.navigationKeys, s.initialized, s.accountState is AccountState.SignedIn)
 
 /**
+ * D2 and D3 (23 December 2026): the state with everything only pages show taken out. The window, the player bar and the
+ * players read a great many fields but none of these, and these are the ones that change while the app loads, searches,
+ * downloads and scans; compared this way, none of that reruns them. `FrameStateTest` keeps the shell from reading one.
+ */
+internal fun HostSnapshot.withoutPages(): HostSnapshot = copy(
+    exploreMoods = emptyList(), exploreNewReleases = emptyList(), chartsData = NO_PAGES.chartsData, radioRooms = emptyList(),
+    episodeProgress = emptyList(), scrobbling = NO_PAGES.scrobbling, musicSignIn = NO_PAGES.musicSignIn, savedAccounts = emptyList(),
+    playlistImport = NO_PAGES.playlistImport, dataTransfer = NO_PAGES.dataTransfer, diagnostics = NO_PAGES.diagnostics,
+    diagnosticsStatus = null, downloads = emptyList(), libraryTracks = emptyList(), libraryCount = 0, collectionHeader = null,
+    collectionTracks = emptyList(), collectionState = NO_PAGES.collectionState, collectionKind = null, collectionId = null,
+    collectionCount = 0, searchStatus = null, searchUpdating = false, searchOwner = null, suggestions = NO_PAGES.suggestions,
+    recentSearches = emptyMap(), searchResults = emptyList(), searchCards = emptyList(), searchTopResult = null,
+    searchQuery = "", lyricsSearchHits = emptyList(), catalogPage = NO_PAGES.catalogPage, catalogArtwork = null,
+    catalogSubtitle = "", catalogHeaderSongCount = null, catalogTruncation = null, catalogSections = emptyList(), catalogTitle = "",
+    podcastFeed = NO_PAGES.podcastFeed, radioFeed = NO_PAGES.radioFeed, encoreMixes = emptyList(), homeFeed = NO_PAGES.homeFeed,
+    homeMoods = emptyList(), homePicksRefill = NO_PAGES.homePicksRefill, homeMixesRefill = NO_PAGES.homeMixesRefill,
+    accountLibrary = NO_PAGES.accountLibrary, savedPodcasts = emptyList(), watchedFolders = emptyList(),
+    localTrackMetadata = emptyMap(), scanStatus = null, scanIssues = emptyList(), encore = null, encoreSeen = emptySet(),
+)
+private val NO_PAGES = HostSnapshot()
+
+/** The state for a region that shows none of the pages' own content: it is a new one only when something else changed. */
+internal fun frameState(state: State<HostSnapshot>): State<HostSnapshot> =
+    derivedStateOf(object : androidx.compose.runtime.SnapshotMutationPolicy<HostSnapshot> {
+        override fun equivalent(a: HostSnapshot, b: HostSnapshot) = a === b || a.withoutPages() == b.withoutPages()
+    }) { state.value }
+
+/** What an album's or artist's page of this PC reads. */
+internal fun collectionFields(s: HostSnapshot): List<Any?> =
+    listOf(s.collectionId, s.collectionKind, s.collectionHeader, s.collectionTracks, s.collectionState, s.collectionCount, s.currentTrack.id)
+
+/**
  * State split step 2: one page's branch of the workspace, rerun only when one of [fields] changes (compared with `equals`,
- * which checks identity first, so unchanged lists cost nothing). With [fields] null the page follows every change, as before,
- * for the few pages that hand the whole state to a helper.
+ * which checks identity first, so unchanged lists cost nothing).
  */
 @Composable
-internal fun HostSlice(state: State<HostSnapshot>, fields: ((HostSnapshot) -> List<Any?>)?, content: @Composable (HostSnapshot) -> Unit) {
+internal fun HostSlice(state: State<HostSnapshot>, fields: (HostSnapshot) -> List<Any?>, content: @Composable (HostSnapshot) -> Unit) {
     val sliced = remember(state) {
         derivedStateOf(object : androidx.compose.runtime.SnapshotMutationPolicy<HostSnapshot> {
-            override fun equivalent(a: HostSnapshot, b: HostSnapshot) = a === b || (fields != null && fields(a) == fields(b))
+            override fun equivalent(a: HostSnapshot, b: HostSnapshot) = a === b || fields(a) == fields(b)
         }) { state.value }
     }
     content(sliced.value)

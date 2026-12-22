@@ -2,6 +2,8 @@ package com.musicglass.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -62,7 +64,9 @@ internal fun ProviderHomeCard.printedPlayCount(): String? =
     val counts = LocalPlayCounts.current ?: return null
     val id = card.videoId?.takeIf { card.kind == CatalogKind.Song || card.kind == CatalogKind.Episode } ?: return null
     LaunchedEffect(counts, id) { counts.want(card) }
-    return counts.counts[id]?.takeIf { it.isNotBlank() }
+    // N7: a row is drawn again only when its own count arrives, not for every batch of the others'.
+    val own = remember(counts, id) { derivedStateOf { counts.counts[id]?.takeIf(String::isNotBlank) } }
+    return own.value
 }
 
 /** [rememberPlayCount] for a song row; a song with no YouTube identity (a local file) has none. */

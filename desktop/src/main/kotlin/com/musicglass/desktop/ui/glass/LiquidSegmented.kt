@@ -54,7 +54,7 @@ internal fun RiffSegmented(labels: List<String>, selected: Int, onSelect: (Int) 
     val motion = LocalMotionPolicy.current
     val count = labels.size.coerceAtLeast(1)
     val chosen = selected.coerceIn(0, count - 1)
-    val position = remember { Animatable(0f) }
+    val position = remember { Animatable(chosen.toFloat()) }
     val magnify = remember { Animatable(1f) }
     val capsule = RoundedCornerShape(50)
 
@@ -64,6 +64,8 @@ internal fun RiffSegmented(labels: List<String>, selected: Int, onSelect: (Int) 
             magnify.snapTo(1f)
             return@LaunchedEffect
         }
+        // G6: a bar that has just appeared already stands on the chosen option, so nothing glides.
+        if (position.value == chosen.toFloat() && magnify.value == 1f) return@LaunchedEffect
         launch { magnify.animateTo(RiffLiquidTabs.MAGNIFY, GlassMotion.timed(GlassMotion.pressMs, motion)) }
         position.animateTo(chosen.toFloat(), GlassMotion.settle(motion))
         magnify.animateTo(1f, GlassMotion.settle(motion))

@@ -7,7 +7,14 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withPermit
 import androidx.compose.ui.graphics.Color
 
-internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val offset:Long,val playlists:List<PlaylistItem>,val encore:ListeningTotals,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0,val owner:String=Scopes.GUEST)
+internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val playlists:List<PlaylistItem>,val encore:ListeningTotals,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0,val owner:String=Scopes.GUEST)
+
+/** Reads [page] by page until it runs out, so a list has no hidden end. */
+internal fun <T> allPages(size:Int=5000,page:(limit:Int,offset:Long)->List<T>):List<T> {
+    val first=page(size,0);if(first.size<size)return first
+    val all=ArrayList(first)
+    while(true){val next=page(size,all.size.toLong());all+=next;if(next.size<size)return all}
+}
 
 /** The relational store is production authority. There is no fixture or file-store fallback. */
 /** History retention runs at start and then once a day (owner, 23 November 2026), as on the phone. */
@@ -28,11 +35,8 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     private var lastGenreCheck=0L
     private val probe=DesktopMediaProbe(bridge)
     private val scanLock=kotlinx.coroutines.sync.Mutex()
-    @Volatile private var pageOffset=0L
-    private val limit=500
     @Volatile private var selectedPlaylist:String?=null
-    @Volatile private var playlistOffset=0L
-    fun selectPlaylist(id:String,offset:Long=0){require(offset>=0);selectedPlaylist=id;playlistOffset=offset;scope.launch{refresh()}}
+    fun selectPlaylist(id:String){selectedPlaylist=id;scope.launch{refresh()}}
     @Volatile internal var playlistOwner:String=Scopes.GUEST;private set
     fun setPlaylistOwner(owner:String){Scopes.validate(owner);playlistOwner=owner;scope.launch{refresh()}}
     private var priorAnchor:AudioEvent.ClockAnchor?=null
@@ -83,12 +87,14 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
             if(ms<=0)return
             val identity=listeningOccurrences.getOrPut(occurrence){java.util.UUID.randomUUID().toString()}
             if(pendingSong?.id!=track.id||pendingSong?.scope!=track.scope||pendingOccurrence!=identity)flushListening()
+            // J5 (23 December 2026): one row for up to five seconds of music; it was one row a second, 271 MB for 90 days.
+            if(pendingHeard>0&&pendingHeard+ms>HEARD_ROW_MS)flushListening()
             if(pendingHeard==0L){
                 pendingStarted=wallStart+(from-prior.samplesRendered)*1000/anchor.sampleRate
                 pendingSong=track;pendingOccurrence=identity;pendingHistoryEpoch=history.epoch(track.scope)
             }
             pendingHeard+=ms
-            if(pendingHeard>=1000)flushListening()
+            if(pendingHeard>=HEARD_ROW_MS)flushListening()
         }
         credit(prior.samplesRendered,boundary,previousSong,previousKey)
         credit(boundary,anchor.samplesRendered,song,key)
@@ -98,7 +104,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         if(song!=null&&occurrence!=null&&ms>0){
             var remaining=ms;var started=pendingStarted
             while(remaining>0){
-                val heard=minOf(remaining,5000)
+                val heard=minOf(remaining,HEARD_ROW_MS)
                 val span=ListeningSpan(song.scope,java.util.UUID.randomUUID().toString(),occurrence,song.id,started,heard)
                 queueHeard(song,span,pendingHistoryEpoch)
                 started+=heard;remaining-=heard
@@ -165,8 +171,6 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         files.forEach{file->val result=reader.importFile(file,expectedSchema=schema);progress("Legacy import: ${result.imported} adopted, ${result.quarantined} quarantined. Report: ${result.reportPath}")}
     }
     fun start(reconcileDelayMs:Long=0){watcher.reconcileAll(reconcileDelayMs);scope.launch{refresh()}}
-    fun loadMore(){pageOffset=(pageOffset+limit).coerceAtMost(((store.count(Scopes.LOCAL)-1).coerceAtLeast(0)/limit)*limit);scope.launch{refresh()}}
-    fun previousPage(){pageOffset=(pageOffset-limit).coerceAtLeast(0);scope.launch{refresh()}}
     fun register(directory:File){scope.launch{try{
         val canonical=directory.canonicalPath
         val root=LocalRoot(SqliteLibraryRepository.digest(canonical),canonical,true)
@@ -222,13 +226,11 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     }.flowOn(Dispatchers.IO)
     private val refreshLock = Any()
     private var cachedMetaRevision = -1L
-    private var cachedTrackOffset = -1L
     private var cachedTracks: List<SongItem> = emptyList()
     private var cachedTrackCount = 0L
     private var cachedPlaylistRevision = -1L
     private var cachedPlaylistOwner: String? = null
     private var cachedSelectedPlaylist: String? = null
-    private var cachedPlaylistOffset = -1L
     private var cachedPlaylists: List<PlaylistItem> = emptyList()
     private var cachedScanIssueRevision = -1L
     private var cachedScanIssues: List<Pair<String, String>> = emptyList()
@@ -248,37 +250,34 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         // tracks, playlists, scan issues, or downloads; skip those SQL queries entirely when their table revisions match.
         val projection = synchronized(refreshLock) {
             val projectionRevision=store.revisions.value
-            val metaRevision=store.metadataRevisions.value
-            val offset=pageOffset
+            val metaRevision=store.localTrackRevisions.value
             val tracks: List<SongItem>
             val count: Long
-            if(metaRevision==cachedMetaRevision&&offset==cachedTrackOffset){
+            if(metaRevision==cachedMetaRevision){
                 tracks=cachedTracks
                 count=cachedTrackCount
             }else{
-                val nextTracks=store.tracks(Scopes.LOCAL,limit,offset).map(::song)
+                // J6 (23 December 2026): every local song. The pages and "Sounds like this" used to see the first 500 only.
+                val nextTracks=allPages{limit,offset->store.tracks(Scopes.LOCAL,limit,offset)}.map(::song)
                 tracks=if(nextTracks==cachedTracks)cachedTracks else nextTracks
-                count=store.count(Scopes.LOCAL)
+                count=tracks.size.toLong()
                 cachedMetaRevision=metaRevision
-                cachedTrackOffset=offset
                 cachedTracks=tracks
                 cachedTrackCount=count
             }
             val owner=playlistOwner
             val selPlaylist=selectedPlaylist
-            val plOffset=playlistOffset
             val plRevision=store.playlistRevisions.value
             val list: List<PlaylistItem>
-            if(plRevision==cachedPlaylistRevision&&owner==cachedPlaylistOwner&&selPlaylist==cachedSelectedPlaylist&&plOffset==cachedPlaylistOffset){
+            if(plRevision==cachedPlaylistRevision&&owner==cachedPlaylistOwner&&selPlaylist==cachedSelectedPlaylist){
                 list=cachedPlaylists
             }else{
                 playlistQueryCount++
-                val nextList=(playlists.list(Scopes.LOCAL)+if(owner==Scopes.LOCAL)emptyList()else playlists.list(owner)).map{p->val key=playlistPresentationId(p.scope,p.id);val selected=selPlaylist==key;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)plOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(key,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)plOffset else 0,p.scope,p.id)}
+                val nextList=(playlists.list(Scopes.LOCAL)+if(owner==Scopes.LOCAL)emptyList()else playlists.list(owner)).map{p->val key=playlistPresentationId(p.scope,p.id);val selected=selPlaylist==key;val entries=if(selected)allPages{limit,offset->playlists.entries(p.scope,p.id,limit,offset)}else playlists.entries(p.scope,p.id,1);val songs=entries.map{song(it.track)};PlaylistItem(key,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),if(selected)entries.size.toLong()else playlists.count(p.scope,p.id),p.scope,p.id)}
                 list=if(nextList==cachedPlaylists)cachedPlaylists else nextList.also{cachedPlaylists=it}
                 cachedPlaylistRevision=plRevision
                 cachedPlaylistOwner=owner
                 cachedSelectedPlaylist=selPlaylist
-                cachedPlaylistOffset=plOffset
             }
             val issueRevision=store.scanIssueRevisions.value
             val issues: List<Pair<String, String>>
@@ -321,11 +320,11 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
                 cachedHistoryRevision=historyRevision
                 cachedHistoryOwner=owner
             }
-            LibraryProjection(tracks,count,offset,list,totals,privacy,issues,downloads,projectionRevision,owner)
+            LibraryProjection(tracks,count,list,totals,privacy,issues,downloads,projectionRevision,owner)
         }
         publish(projection)
     }
-    private companion object { const val HEARD_CAPACITY=512 }
+    private companion object { const val HEARD_CAPACITY=512; const val HEARD_ROW_MS=5000L }
     override fun close(){flushListening();heardChannel.close();watcher.close();runBlocking{withTimeoutOrNull(5000){historyJob.join();scope.coroutineContext[Job]?.children?.toList()?.let{jobs->jobs.forEach{it.cancel()};jobs.joinAll()};lyricsSearch?.invalidate()}};scope.cancel();genres.close();store.close()}
 }
 

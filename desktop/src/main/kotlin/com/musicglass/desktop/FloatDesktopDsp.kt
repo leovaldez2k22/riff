@@ -26,6 +26,14 @@ internal class FloatDesktopDsp(private val rate: Int = 48000, private val channe
     private val vocalPresence = FloatVocalPresence(rate)
     private val spatial = FloatSpatialBinaural(rate)
 
+    private var spatialMix = 0f
+    private var dryCopy = FloatArray(0)
+    private fun spatialDry(samples: FloatArray, count: Int): FloatArray {
+        if (dryCopy.size < count) dryCopy = FloatArray(count)
+        System.arraycopy(samples, 0, dryCopy, 0, count)
+        return dryCopy
+    }
+
     /** The controls the render thread obeys. Replaced whole by [applyControls]; never mutated in place. */
     @Volatile var appliedControls = DesktopDspControls()
         private set
@@ -48,6 +56,7 @@ internal class FloatDesktopDsp(private val rate: Int = 48000, private val channe
         nightMode.reset(rate)
         vocalPresence.reset(rate)
         spatial.reset(rate)
+        spatialMix = if (appliedControls.spatialAudioEnabled && appliedControls.headphonesActive && channels == 2) 1f else 0f
     }
 
     fun process(samples: FloatArray, frames: Int) {
@@ -55,17 +64,24 @@ internal class FloatDesktopDsp(private val rate: Int = 48000, private val channe
         val controls = appliedControls
         val vcLevel = controls.vocalClarity
         vocalPresence.level = vcLevel
-        if (vcLevel != VocalClarityLevel.Off && !controls.singStemsActive) {
-            vocalPresence.process(samples, frames, channels, active = true, rate = rate)
-        }
-        if (controls.spatialAudioEnabled && controls.headphonesActive && channels == 2) {
+        // M7: each effect is always asked, so that it fades in and out itself; skipping it when off made a click.
+        vocalPresence.process(samples, frames, channels, active = vcLevel != VocalClarityLevel.Off && !controls.singStemsActive, rate = rate)
+        val wide = controls.spatialAudioEnabled && controls.headphonesActive && channels == 2
+        if (wide || spatialMix > 0f) {
+            val dry = if (wide && spatialMix >= 1f) null else spatialDry(samples, frames * channels)
             spatial.process(samples, frames, channels, active = true, rate = rate)
+            if (dry != null) {
+                val step = 1f / (rate * .03f)
+                for (f in 0 until frames) {
+                    spatialMix = if (wide) minOf(1f, spatialMix + step) else maxOf(0f, spatialMix - step)
+                    for (ch in 0 until channels) { val i = f * channels + ch; samples[i] = dry[i] + (samples[i] - dry[i]) * spatialMix }
+                }
+                if (spatialMix <= 0f) spatial.reset(rate)
+            }
         }
         val nmPreset = controls.nightMode
         nightMode.preset = nmPreset
-        if (nmPreset != NightModePreset.Off) {
-            nightMode.process(samples, frames, channels, rate = rate)
-        }
+        nightMode.process(samples, frames, channels, rate = rate)
         for (f in 0 until frames) {
             gainState+=(gain-gainState).coerceIn(-2f/(rate*.03f),2f/(rate*.03f))
             volumeState+=(volume-volumeState).coerceIn(-1f/(rate*.005f),1f/(rate*.005f))

@@ -6,7 +6,10 @@ import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-internal data class PlaylistImportState(val id:String="",val owner:String="guest",val lists:List<ImportedList> = emptyList(),val picked:Int?=null,val name:String="",val matches:List<ImportMatch> = emptyList(),val busy:Boolean=false,val progress:Int=0,val message:String?=null,val saved:Boolean=false)
+internal data class PlaylistImportState(val id:String="",val owner:String="guest",val lists:List<ImportedList> = emptyList(),val picked:Int?=null,val name:String="",val matches:List<ImportMatch> = emptyList(),val busy:Boolean=false,val progress:Int=0,val message:String?=null,val saved:Boolean=false) {
+    /** M5: how many of the picked list's songs have not been looked for yet; 0 before the first look. */
+    val unmatched:Int get()=if(matches.isEmpty())0 else ((lists.getOrNull(picked?:-1)?.rows?.size?:0)-matches.size).coerceAtLeast(0)
+}
 internal sealed interface PlaylistImportAction {
     data class Read(val file:File):PlaylistImportAction
     data class Pick(val index:Int):PlaylistImportAction
@@ -15,6 +18,7 @@ internal sealed interface PlaylistImportAction {
     data class Match(val retry:Boolean=false):PlaylistImportAction
     data class Save(val name:String):PlaylistImportAction
     data object Cancel:PlaylistImportAction
+    data object Stop:PlaylistImportAction
 }
 internal fun encodeImportDraft(s:PlaylistImportState):String=buildJsonObject {
     put("name",s.name);s.picked?.let{put("picked",it)}
@@ -33,6 +37,8 @@ internal fun decodeImportDraft(owner:String,draft:PlaylistDraft):PlaylistImportS
     val matches=o.getValue("matches").jsonArray.map{n->val m=n.jsonObject;ImportMatch(row(m.getValue("row").jsonObject),ImportStatus.valueOf(m.s("status")!!),m["chosen"]?.jsonObject?.let(::track),m.getValue("options").jsonArray.map{track(it.jsonObject)},m.s("failed")=="true")}
     return PlaylistImportState(draft.id,owner,lists,o.s("picked")?.toIntOrNull(),o.s("name").orEmpty(),matches,message="Import restored. Review or resume matching before saving.")
 }
+private const val IMPORT_SAVE_NS=3_000_000_000L
+
 /** All file/DB/provider work is off the actor. Every publication is guarded by account and operation generation. */
 internal class PlaylistImportController(private val host:HostContext) {
     private var job:Job?=null
@@ -50,11 +56,14 @@ internal class PlaylistImportController(private val host:HostContext) {
         val token=host.accounts.token.value;val old=host.snapshot.playlistImport
         if(old.owner!=token.scope){restore();return}
         if(expected!=null&&expected!=old.id)return
-        if(old.busy&&action !is PlaylistImportAction.Cancel)return
+        if(action is PlaylistImportAction.Stop&&!old.busy)return
+        if(old.busy&&action !is PlaylistImportAction.Cancel&&action !is PlaylistImportAction.Stop)return
         val data=host.library?:run{host.mutableState.value=host.snapshot.copy(playlistImport=old.copy(message="Library storage is unavailable"));return}
         val previousJob=job;job?.cancel();val ticket=++generation
         // A pick or a new name is instant. Shown as work, it took the whole list away and brought it back at row 1.
         val edited=when(action){
+            // M5: what was found so far stays, and "Find the rest" carries on from it.
+            PlaylistImportAction.Stop->old.copy(busy=false,message=if(old.matches.isEmpty())"Stopped" else "Stopped. ${counted(old.matches.size,"song")} looked for so far.")
             is PlaylistImportAction.Rename->old.copy(name=action.name.filter{it>=' '}.take(300),message=null)
             is PlaylistImportAction.Choose->old.copy(message=null,matches=old.matches.map{m->if(m.row.position!=action.position)m else m.copy(chosen=action.option?.let{m.options.getOrNull(it)})})
             else->null
@@ -90,13 +99,26 @@ internal class PlaylistImportController(private val host:HostContext) {
                         PlaylistImportState(UUID.randomUUID().toString(),token.scope,lists,if(lists.size==1)0 else null,lists.singleOrNull()?.name.orEmpty())
                     }
                     is PlaylistImportAction.Pick->{require(action.index in old.lists.indices);old.copy(picked=action.index,name=old.lists[action.index].name,matches=emptyList())}
-                    is PlaylistImportAction.Rename,is PlaylistImportAction.Choose->error("Applied above")
+                    is PlaylistImportAction.Rename,is PlaylistImportAction.Choose,PlaylistImportAction.Stop->error("Applied above")
                     is PlaylistImportAction.Match->{
                         val list=old.lists[checkNotNull(old.picked)]
-                        val rows=if(action.retry)old.matches.filter{it.failed}.map{it.row}else list.rows
-                        val found=matchImport(rows,{query->host.playlistImportSearch(query)},progress={done->show(old.copy(busy=true,progress=done,message="Matching ${done+1} of ${rows.size}"))})
-                        val all=if(action.retry)old.matches.map{m->found.firstOrNull{it.row.position==m.row.position}?:m}else found
-                        old.copy(matches=all,progress=rows.size)
+                        // M5 (23 December 2026): each answer joins the list at once and is saved every few songs, so closing
+                        // Riff or stopping keeps what was found. A list only partly looked for carries on where it was.
+                        val done=if(action.retry||old.unmatched>0)old.matches else emptyList()
+                        val known=done.mapTo(HashSet()){it.row.position}
+                        val rows=if(action.retry)done.filter{it.failed}.map{it.row}else list.rows.filter{it.position !in known}
+                        val byPosition=done.associateByTo(java.util.TreeMap()){it.row.position}
+                        var saved=System.nanoTime()
+                        fun sofar(count:Int)=old.copy(busy=true,progress=count,matches=byPosition.values.toList(),message="Matching ${(count+1).coerceAtMost(rows.size)} of ${rows.size}")
+                        var count=0
+                        show(sofar(0))
+                        matchImport(rows,{query->host.playlistImportSearch(query)},onMatch={match->
+                            byPosition[match.row.position]=match;count++
+                            val now=System.nanoTime()
+                            val part=sofar(count);show(part)
+                            if(now-saved>=IMPORT_SAVE_NS&&current()){saved=now;repo.writeDraft(token.scope,part.id,encodeImportDraft(part))}
+                        })
+                        old.copy(matches=byPosition.values.toList(),progress=rows.size)
                     }
                     is PlaylistImportAction.Save->{
                         require(old.matches.isNotEmpty()&&action.name.isNotBlank()&&action.name.length<=300)

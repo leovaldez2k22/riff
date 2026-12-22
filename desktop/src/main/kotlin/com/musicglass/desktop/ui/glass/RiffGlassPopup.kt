@@ -160,12 +160,13 @@ internal fun RiffGlassPopup(
             veilAlpha.snapTo(if (expanded) 1f else 0f)
         } else if (expanded) {
             // The veil and the unfold run together, so the card is never shown empty while the veil fades.
-            if (veil) launch { veilAlpha.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, motion)) }
+            val arrive = if (veil) GlassMotion.sheetMs else GlassMotion.menuMs
+            if (veil) launch { veilAlpha.animateTo(1f, GlassMotion.timed(arrive, motion)) }
             else veilAlpha.snapTo(1f)
-            progress.animateTo(1f, GlassMotion.settle(motion))
+            progress.animateTo(1f, GlassMotion.timed(arrive, motion))
         } else {
-            launch { veilAlpha.animateTo(0f, GlassMotion.exit(GlassMotion.selectionMs, motion)) }
-            progress.animateTo(0f, GlassMotion.exit(GlassMotion.selectionMs, motion))
+            launch { veilAlpha.animateTo(0f, GlassMotion.leaving(GlassMotion.menuOutMs, motion)) }
+            progress.animateTo(0f, GlassMotion.leaving(GlassMotion.menuOutMs, motion))
         }
         if (!expanded) {
             visible = false
@@ -231,7 +232,7 @@ internal fun RiffGlassPopup(
     }
     Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = takeFocus)) {
         if (veil) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().leavesSoftly(expanded)) {
                 // UI-04: the veil's alpha is read in the draw pass, so its fade repaints the scrim instead of
                 // recomposing the whole pop-up (~37 full recompositions per open/close).
                 Box(Modifier.matchParentSize()
@@ -239,7 +240,7 @@ internal fun RiffGlassPopup(
                     .clickable(remember { MutableInteractionSource() }, null) { onDismissRequest() })
                 panel(modifier.align(Alignment.Center))
             }
-        } else panel(modifier)
+        } else panel(modifier.leavesSoftly(expanded))
     }
     LaunchedEffect(Unit) { if (takeFocus) focus.requestFocus() }
 }

@@ -12,8 +12,6 @@ internal data class RouteArgs(
     val artistId: String? = null,
     val playlistId: String? = null,
     val catalogRequest: DesktopCommand.BrowseProvider? = null,
-    val collectionOffset: Long = 0,
-    val playlistOffset: Long = 0,
     val catalogState: CatalogRouteState? = null,
     val settingsSection: SettingsSection? = null,
     val origin: RailSection? = null,
@@ -206,9 +204,9 @@ internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
         catalogRequest = if (restoreCatalog) savedCatalog?.request ?: entry.args.catalogRequest ?: DesktopCommand.BrowseProvider() else snapshot.catalogRequest
     )
     if (loadContent) when (entry.route) {
-        WorkspaceRoute.AlbumDetail -> entry.args.albumId?.let { loadCollection("album", it, entry.args.collectionOffset) }
-        WorkspaceRoute.ArtistDetail -> entry.args.artistId?.let { loadCollection("artist", it, entry.args.collectionOffset) }
-        WorkspaceRoute.PlaylistDetail -> entry.args.playlistId?.let { library?.selectPlaylist(it, entry.args.playlistOffset) }
+        WorkspaceRoute.AlbumDetail -> entry.args.albumId?.let { loadCollection("album", it) }
+        WorkspaceRoute.ArtistDetail -> entry.args.artistId?.let { loadCollection("artist", it) }
+        WorkspaceRoute.PlaylistDetail -> entry.args.playlistId?.let { library?.selectPlaylist(it) }
         WorkspaceRoute.Home -> homeFeed.shown()
         WorkspaceRoute.Podcasts -> publicFeeds.shown(true, snapshot.podcastGenre)
         WorkspaceRoute.Radio -> publicFeeds.shown(false, snapshot.radioCategory)

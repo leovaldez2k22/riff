@@ -444,7 +444,7 @@ private fun RadioRedesignBuilding(
             }
 
             if (floors.isEmpty()) {
-                item(key = "radio-empty") {
+                softItem(key = "radio-empty") {
                     Box(Modifier.fillMaxWidth().padding(start = clearance, end = RiffRedesignShell.edge, top = RiffRedesignRadio.floorPadTop)) {
                         when (feed) {
                             PageState.Loading -> RiffText("Looking for stations\u2026", style = RiffRedesignRadio.subStyle, color = RiffColors.muted, tracked = false)
@@ -469,7 +469,7 @@ private fun RadioRedesignBuilding(
                 }
             } else {
                 floors.forEachIndexed { idx, floor ->
-                    item(key = "radio-floor-${floor.name}") {
+                    softItem(key = "radio-floor-${floor.name}") {
                         RadioFloorSection(
                             floor = floor,
                             index = idx,

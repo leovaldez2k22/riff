@@ -1,6 +1,7 @@
 package com.musicglass.desktop
 
 import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,6 +41,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -70,6 +73,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.zIndex
 import com.musicglass.data.EpisodeProgressRecord
 import com.musicglass.data.PageState
@@ -392,7 +397,7 @@ internal fun PodcastsStage(
 
         // 3D Episode Stage + Film strip + Moment controls.
         if (newest.isNotEmpty() && frontEpisode != null) {
-            item(key = "podcasts-film-stage") {
+            softItem(key = "podcasts-film-stage") {
                 val place = places[frontEpisode.id]
                 val heard = gallery?.stageHeardFraction ?: place?.part ?: 0f
                 val parts = remember(frontEpisode) { chapters(frontEpisode.about, frontEpisode.lengthMs) }
@@ -447,7 +452,7 @@ internal fun PodcastsStage(
 
         // Carry on shelf.
         if (carryOnItems.isNotEmpty()) {
-            item(key = "podcasts-carry-on") {
+            softItem(key = "podcasts-carry-on") {
                 Column(Modifier.fillMaxWidth().padding(top = RiffRedesignPodcasts.shelfTop).testTag("carry_on")) {
                     PodcastShelfHead("Carry on")
                     PodcastEpisodeRowsGrid(
@@ -461,7 +466,7 @@ internal fun PodcastsStage(
 
         // "How long have you got?" ruler.
         if (episodes.isNotEmpty() || gallery?.rulerEpisodeLengthsMin?.isNotEmpty() == true) {
-            item(key = "podcasts-ruler") {
+            softItem(key = "podcasts-ruler") {
                 PodcastTimeRulerSection(
                     episodes = episodes,
                     places = places,
@@ -480,7 +485,7 @@ internal fun PodcastsStage(
             else readySections.firstOrNull { sec ->
                 sec.cards.isNotEmpty() && sec.cards.all { it.kind == CatalogKind.Podcast }
             }?.title?.takeIf { it.isNotBlank() } ?: "Shows"
-            item(key = "podcasts-shows-flow") {
+            softItem(key = "podcasts-shows-flow") {
                 PodcastShowsFlowSection(
                     heading = showsHeading,
                     shows = flowShows,
@@ -500,7 +505,7 @@ internal fun PodcastsStage(
 
         // Gallery or live topic wide shelves.
         if (gallery != null && gallery.topicEpisodes.isNotEmpty()) {
-            item(key = "podcasts-topic-gallery") {
+            softItem(key = "podcasts-topic-gallery") {
                 PodcastWideShelfSection(
                     title = gallery.topicTitle,
                     items = gallery.topicEpisodes,
@@ -510,7 +515,7 @@ internal fun PodcastsStage(
             }
         } else {
             filteredTopicSections.forEach { (idx, section, remaining) ->
-                item(key = "podcasts-feed-shelf-$idx") {
+                softItem(key = "podcasts-feed-shelf-$idx") {
                         val wideItems = remember(section, remaining) {
                             remaining.mapIndexed { cIdx, card ->
                                 PodcastWideEpisode(
@@ -545,10 +550,10 @@ internal fun PodcastsStage(
         // Empty / loading / error states when feed has nothing yet.
         if (gallery == null && readySections.isEmpty()) {
             when (feed) {
-                PageState.Loading -> item(key = "podcasts-loading") {
+                PageState.Loading -> softItem(key = "podcasts-loading") {
                     RiffText("Loading podcasts…", style = RiffRedesignPodcasts.insideAtStyle, color = RiffColors.muted, tracked = false, modifier = Modifier.padding(top = RiffRedesignPodcasts.shelfTop))
                 }
-                is PageState.Failed -> item(key = "podcasts-failed") {
+                is PageState.Failed -> softItem(key = "podcasts-failed") {
                     Box(Modifier.padding(top = RiffRedesignPodcasts.shelfTop)) {
                         RiffEmptyState(
                             icon = RiffIcons.Refresh,
@@ -560,7 +565,7 @@ internal fun PodcastsStage(
                         )
                     }
                 }
-                else -> item(key = "podcasts-empty") {
+                else -> softItem(key = "podcasts-empty") {
                     val empty = CatalogEmpty("shows", "Search podcasts", "Try another category, or search for a show.")
                     Box(Modifier.padding(top = RiffRedesignPodcasts.shelfTop)) {
                         RiffEmptyState(
@@ -652,7 +657,21 @@ private fun PodcastEpisodeCarousel(
     val centerIdx = frontIndex.mod(count)
     val front = episodes[centerIdx]
     val shape = RoundedCornerShape(RiffRedesignPodcasts.epCorner)
-    var dragAccum by remember { mutableFloatStateOf(0f) }
+    // G10 (23 December 2026): the cards move with the hand. Past half a card's distance the next episode takes the front and
+    // the offset is carried over, so nothing jumps; let go, they settle. The handler reads the episode now in front.
+    val slide = remember { Animatable(0f) }
+    val slideScope = rememberCoroutineScope()
+    val slideMotion = LocalMotionPolicy.current
+    val nowFront by rememberUpdatedState(frontIndex)
+    val nowChange by rememberUpdatedState(onFrontChange)
+    val cardStep = with(density) { RiffRedesignPodcasts.nearOffsetX.dp.toPx() }
+    fun step(by: Int) {
+        nowChange(nowFront + by)
+        slideScope.launch {
+            if (slideMotion.reduced) slide.snapTo(0f)
+            else { slide.snapTo((slide.value + by * cardStep).coerceIn(-2f * cardStep, 2f * cardStep)); slide.animateTo(0f, GlassMotion.settle(slideMotion)) }
+        }
+    }
 
     BoxWithConstraints(
         Modifier
@@ -668,13 +687,19 @@ private fun PodcastEpisodeCarousel(
             Modifier
                 .fillMaxWidth()
                 .height(stageH)
-                .pointerInput(count) {
+                .pointerInput(count, cardStep) {
+                    var dragged = 0f
                     detectHorizontalDragGestures(
-                        onDragEnd = { dragAccum = 0f },
-                        onHorizontalDrag = { _, delta ->
-                            dragAccum += delta
-                            if (dragAccum <= -100f) { onFrontChange(frontIndex + 1); dragAccum = 0f }
-                            else if (dragAccum >= 100f) { onFrontChange(frontIndex - 1); dragAccum = 0f }
+                        onDragStart = { dragged = slide.value },
+                        onDragEnd = { slideScope.launch { slide.animateTo(0f, GlassMotion.settle(slideMotion)) } },
+                        onDragCancel = { slideScope.launch { slide.animateTo(0f, GlassMotion.settle(slideMotion)) } },
+                        onHorizontalDrag = { change, delta ->
+                            change.consume()
+                            dragged += delta
+                            if (count > 1 && dragged <= -cardStep / 2f) { nowChange(nowFront + 1); dragged += cardStep }
+                            else if (count > 1 && dragged >= cardStep / 2f) { nowChange(nowFront - 1); dragged -= cardStep }
+                            val to = dragged
+                            slideScope.launch { slide.snapTo(to) }
                         },
                     )
                 },
@@ -696,14 +721,14 @@ private fun PodcastEpisodeCarousel(
                             .zIndex(z)
                             .size(dims.first, dims.second)
                             .graphicsLayer {
-                                translationX = transform.first * density.density
+                                translationX = transform.first * density.density + slide.value
                                 rotationY = transform.second
                                 cameraDistance = RiffRedesignPodcasts.stageCameraDistance * density.density
                             }
                             .clip(shape)
                             .background(RiffPageColour.slot)
                             .riffClickable(focusShape = shape, role = Role.Button, label = ep.title) {
-                                onFrontChange(frontIndex + offset)
+                                step(offset)
                             },
                     ) {
                         Box(Modifier.fillMaxSize().trackArtwork(song, requestPixels = 256))
@@ -726,6 +751,7 @@ private fun PodcastEpisodeCarousel(
                 Modifier
                     .zIndex(3f)
                     .size(frontW, frontH)
+                    .graphicsLayer { translationX = slide.value }
                     .shadow(RiffRedesignPodcasts.epShadow, shape)
                     .clip(shape)
                     .background(RiffPageColour.slot)
@@ -1219,6 +1245,7 @@ private fun PodcastTimeRulerSection(
                 Modifier
                     .weight(RiffRedesignShell.fullFraction)
                     .height(RiffRedesignPodcasts.rulerHeight)
+                    .claimWheel()
                     // Owner's bug round, 10 December 2026 (PC5): a drag rounded each small move to whole minutes, so a slow
                     // drag stuck; the needle now follows the pointer, and the mouse wheel steps it by five minutes.
                     .pointerInput(Unit) {
@@ -1575,7 +1602,7 @@ private fun PodcastRedesignShowPage(
                 }
             }
 
-            item(key = "show-body") {
+            softItem(key = "show-body") {
                 val newestBlock: @Composable (Modifier) -> Unit = { mod ->
                     Column(mod) {
                         Box(

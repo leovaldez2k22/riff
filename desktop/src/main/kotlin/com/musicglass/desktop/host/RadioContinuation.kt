@@ -109,7 +109,7 @@ internal class RadioContinuation(private val host: HostContext) {
             return
         }
         if (ended) {
-            if (onDemand) mutableState.value = snapshot.copy(notificationMessage = NO_MORE_RECOMMENDATIONS)
+            if (onDemand) mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = NO_MORE_RECOMMENDATIONS)
             return
         }
 
@@ -153,7 +153,7 @@ internal class RadioContinuation(private val host: HostContext) {
                             commitQueue(snapshot.queueEntries + additions)
                         } else if (hitEnd) {
                             ended = true
-                            mutableState.value = snapshot.copy(notificationMessage = NO_MORE_RECOMMENDATIONS)
+                            mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = NO_MORE_RECOMMENDATIONS)
                         }
                     }
                 } catch (cancel: CancellationException) {
@@ -224,7 +224,7 @@ internal class RadioContinuation(private val host: HostContext) {
                             commitQueue(snapshot.queueEntries + additions)
                         } else {
                             if (hitEnd) ended = true
-                            mutableState.value = snapshot.copy(notificationMessage = NO_MORE_RECOMMENDATIONS)
+                            mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = NO_MORE_RECOMMENDATIONS)
                         }
                     }
                 } catch (cancel: CancellationException) {

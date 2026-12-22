@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -85,17 +87,29 @@ internal class DriftState(first: Int, private val scope: CoroutineScope) {
         target = target.coerceIn(0, (count - 1).coerceAtLeast(0))
     }
 
-    internal fun hold(): Boolean { val moving = job?.isActive == true; job?.cancel(); resting = false; return moving }
+    internal fun hold(): Boolean { wheelTo = null; val moving = job?.isActive == true; job?.cancel(); resting = false; return moving }
     internal fun rest() { resting = true }
     internal fun drag(by: Offset) { scope.launch { pos.snapTo(pos.value - by / zoom.coerceAtLeast(.1f)) } }
 
-    /** A wheel pan: the whole field moves, so the middle can settle between covers until the next snap. */
-    internal fun pan(by: Offset) { resting = false; scope.launch { pos.snapTo(pos.value + by / zoom.coerceAtLeast(.1f)) } }
+    /**
+     * A wheel pan (G7): the field glides to where the notches so far add up to, and settles on the nearest cover shortly
+     * after the last one. Each notch used to jump in a single frame and leave the covers off centre.
+     */
+    internal fun pan(by: Offset) {
+        val to = (wheelTo ?: pos.value) + by / zoom.coerceAtLeast(.1f)
+        job?.cancel(); resting = false; wheelTo = to
+        job = scope.launch {
+            if (motion.reduced) pos.snapTo(to) else pos.animateTo(to, tween(RiffDrift.wheelGlideMs, easing = LinearOutSlowInEasing))
+            delay(RiffDrift.wheelRestMs)
+            go(DriftLayout.nearest(places, pos.value))
+        }
+    }
+    private var wheelTo: Offset? = null
 
     /** Brings place [i] to the middle. */
     fun go(i: Int, velocity: Offset = Offset.Zero) {
         val to = places.getOrNull(i) ?: return
-        target = i; asked++; job?.cancel(); resting = false
+        target = i; asked++; wheelTo = null; job?.cancel(); resting = false
         job = scope.launch { pos.animateTo(to, driftSpec(motion), velocity); resting = true }
     }
     internal fun release(velocity: Offset) = go(DriftLayout.nearest(places, pos.value + velocity * RiffDrift.flick), velocity)
@@ -242,7 +256,6 @@ internal fun DriftField(state: DriftState, cards: List<ProviderHomeCard>, modifi
                     .graphicsLayer {
                         val to = place - state.at
                         val spot = DriftLayout.spot(to.x, to.y, grown.value)
-                        compositingStrategy = CompositingStrategy.ModulateAlpha
                         if (spot == null) { alpha = RiffDrift.hiddenAlpha; return@graphicsLayer }
                         translationX = (spot.x * state.zoom).dp.toPx()
                         translationY = centre - this.size.height / 2f + (spot.y * state.zoom).dp.toPx()

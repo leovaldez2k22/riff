@@ -176,7 +176,11 @@ internal fun MiniPlayerContent(
             }
             MiniTopSeek(position, currentTrack.durationMs, onSeek, Modifier.align(Alignment.TopCenter))
         }
-        PlayerSongMenuOverlay(
+        // H6: a pop-up cannot be larger than its window, and this one is 160 px tall, so the menu gets a window of its own.
+        val miniWindow = LocalDesktopWindow.current
+        if (miniWindow != null && host != null) {
+            if (menuOpen) MiniMenuWindow(host, miniWindow, menuAnchor, currentTrack, onDismiss = { menuOpen = false }, onRestoreMain = onRestoreMain)
+        } else PlayerSongMenuOverlay(
             song = currentTrack,
             menuOpen = menuOpen,
             menuAnchor = menuAnchor,
@@ -227,7 +231,7 @@ private fun MiniCompact(
             }
             Spacer(Modifier.width(RiffMini.pad))
             Column(Modifier.weight(1f)) {
-                AnimatedContent(targetState = currentTrack, contentKey = { it.id to it.artworkKey },
+                AnimatedContent(targetState = currentTrack, contentKey = { it.id },
                     transitionSpec = {
                         fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
@@ -289,7 +293,7 @@ private fun MiniExpanded(
             }
             Spacer(Modifier.width(RiffMini.pad))
             Column(Modifier.weight(1f)) {
-                AnimatedContent(targetState = currentTrack, contentKey = { it.id to it.artworkKey },
+                AnimatedContent(targetState = currentTrack, contentKey = { it.id },
                     transitionSpec = {
                         fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))

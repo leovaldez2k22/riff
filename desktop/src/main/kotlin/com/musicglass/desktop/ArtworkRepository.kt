@@ -234,7 +234,9 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             val reader=readers.next()
             try{reader.input=stream;require(reader.getWidth(0)==metadata.width&&reader.getHeight(0)==metadata.height)
                 val params=reader.defaultReadParam;val shortSide=minOf(metadata.width,metadata.height).coerceAtLeast(1)
-                val sample=maxOf(1,shortSide/decodePixels)
+                // L5: skipping pixels broke up thin lines and small text, so only a very large picture is read that way;
+                // the rest is shrunk in halves below, where every pixel counts.
+                val sample=maxOf(1,shortSide/maxOf(DECODE_WHOLE_PIXELS,decodePixels*2))
                 params.setSourceSubsampling(sample,sample,0,0);reader.read(0,params)
             }finally{reader.dispose()}
         }.withoutLetterbox()
@@ -243,8 +245,9 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         // Size the shorter side to the decode size (capping the longer side at 2048) so 16:9 thumbnails stay crisp when center-cropped.
         val ratio=minOf(1.0,decodePixels.toDouble()/shortDecoded,2048.0/longDecoded)
         val width=(decoded.width*ratio).toInt().coerceAtLeast(1);val height=(decoded.height*ratio).toInt().coerceAtLeast(1)
-        val image=BufferedImage(width,height,BufferedImage.TYPE_INT_RGB)
-        image.createGraphics().useGraphics{g->g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(decoded,0,0,width,height,null)}
+        var source=decoded
+        while(source.width>=width*2&&source.height>=height*2)source=source.scaledTo(source.width/2,source.height/2,java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+        val image=source.scaledTo(width,height,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
         val cacheKey="$key@$bucket"
         val bitmap=opaqueArtworkBitmap(image.opaquePixels(owned=true),width,height);val bytes=width.toLong()*height*4
         synchronized(bitmaps){while(memoryBytes+bytes>ARTWORK_MEMORY_LIMIT_BYTES&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(cacheKey,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
@@ -286,13 +289,15 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             return org.jetbrains.skia.Bitmap.makeFromImage(skia).use { bmp ->
                 val out = BufferedImage(tw, th, BufferedImage.TYPE_INT_ARGB)
                 val pixels = IntArray(tw * th)
-                for (y in 0 until th) {
-                    val sy = (y * sample).coerceAtMost(h - 1)
-                    val row = y * tw
-                    for (x in 0 until tw) {
-                        pixels[row + x] = bmp.getColor((x * sample).coerceAtMost(w - 1), sy)
-                    }
-                }
+                // L6: every pixel in one read; asking for them one at a time took most of the time a WebP cover needs.
+                val info = org.jetbrains.skia.ImageInfo(w, h, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.UNPREMUL)
+                val all = bmp.readPixels(info, w * 4, 0, 0)
+                if (all != null) {
+                    val ints = java.nio.ByteBuffer.wrap(all).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer()
+                    if (sample == 1) ints.get(pixels, 0, tw * th)
+                    else for (y in 0 until th) { val from = (y * sample).coerceAtMost(h - 1) * w; for (x in 0 until tw) pixels[y * tw + x] = ints.get(from + (x * sample).coerceAtMost(w - 1)) }
+                } else for (y in 0 until th) for (x in 0 until tw)
+                    pixels[y * tw + x] = bmp.getColor((x * sample).coerceAtMost(w - 1), (y * sample).coerceAtMost(h - 1))
                 out.setRGB(0, 0, tw, th, pixels, 0, tw)
                 out
             }
@@ -396,3 +401,10 @@ internal fun pruneArtworkRefs(directory:File,limit:Int):Int{
 /** Files oldest first, each date read once (a date read in the comparator costs a file-system call per comparison). */
 internal fun oldestFirst(files:Array<out File>):List<File> = files.map{it to it.lastModified()}.sortedBy{it.second}.map{it.first}
 private inline fun java.awt.Graphics2D.useGraphics(action:(java.awt.Graphics2D)->Unit){try{action(this)}finally{dispose()}}
+
+/** A cover up to this many pixels on its shorter side is always read whole. */
+private const val DECODE_WHOLE_PIXELS=1440
+private fun BufferedImage.scaledTo(width:Int,height:Int,how:Any):BufferedImage=BufferedImage(width,height,BufferedImage.TYPE_INT_RGB).also{small->
+    val g=small.createGraphics()
+    try{g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,how);g.drawImage(this,0,0,width,height,null)}finally{g.dispose()}
+}

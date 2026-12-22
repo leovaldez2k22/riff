@@ -109,6 +109,7 @@ import androidx.compose.ui.unit.Dp
 import com.musicglass.desktop.sync.WifiSyncAction
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.time.Instant
 import java.time.ZoneId
@@ -588,7 +589,15 @@ internal fun FullPlayerRedesignLyricsPanel(
                                         }
                                     }
                                     if (line.gap) {
-                                        if (isActive || focusIndex < 0) {
+                                        // G17: the dots open and close their own space, so the lines below glide instead of jumping.
+                                        val gapMotion = LocalMotionPolicy.current
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = isActive || focusIndex < 0,
+                                            enter = androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.selectionMs, gapMotion)) +
+                                                androidx.compose.animation.expandVertically(GlassMotion.timed(GlassMotion.selectionMs, gapMotion)),
+                                            exit = androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.selectionMs, gapMotion)) +
+                                                androidx.compose.animation.shrinkVertically(GlassMotion.exit(GlassMotion.selectionMs, gapMotion)),
+                                        ) {
                                             Box(
                                                 Modifier
                                                     .fillMaxWidth()
@@ -857,7 +866,13 @@ internal fun FullPlayerRedesignQueuePanel(
     val repeatOn = gallery?.queueRepeatOn ?: ((slice?.repeatMode ?: state.repeatMode) != RepeatMode.Off)
     val repeatIcon = if ((slice?.repeatMode ?: state.repeatMode) == RepeatMode.One) RiffIcons.RepeatOne else RiffIcons.Repeat
 
-    val entries = slice?.queueEntries.orEmpty()
+    // G16: a dropped row stays where it was dropped while the new order is on its way (a phone's queue is a round trip).
+    var movedLocal by remember { mutableStateOf<QueueMoveInFlight?>(null) }
+    var movedRemote by remember { mutableStateOf<QueueMoveInFlight?>(null) }
+    LaunchedEffect(movedLocal) { if (movedLocal != null) { delay(QUEUE_MOVE_LOCAL_MS); movedLocal = null } }
+    LaunchedEffect(movedRemote) { if (movedRemote != null) { delay(QUEUE_MOVE_REMOTE_MS); movedRemote = null } }
+    val sentEntries = slice?.queueEntries.orEmpty()
+    val entries = remember(sentEntries, movedLocal) { movedLocal.applyTo(sentEntries) { it.queueId } }
     val currentIndex = entries.indexOfFirst { it.queueId == slice?.currentEntryId }
     val earlierEntries = remember(entries, currentIndex) {
         if (currentIndex > 0) entries.subList(0, currentIndex) else emptyList()
@@ -976,7 +991,9 @@ internal fun FullPlayerRedesignQueuePanel(
                 }
             } else if (isRemote && slice?.remoteTargetPeerId != null && slice.remoteQueue != null) {
                 val peerId = slice.remoteTargetPeerId
-                val rQueue = slice.remoteQueue
+                val rQueue = remember(slice.remoteQueue, movedRemote) {
+                    slice.remoteQueue.copy(entries = movedRemote.applyTo(slice.remoteQueue.entries) { it.entryId })
+                }
                 val reqCounter = remember(peerId) { java.util.concurrent.atomic.AtomicLong(1L) }
                 fun sendEdit(build: (String) -> com.musicglass.sync.QueueEdit) {
                     val reqId = "pc-${reqCounter.getAndIncrement()}"
@@ -1024,6 +1041,7 @@ internal fun FullPlayerRedesignQueuePanel(
                         val toIdx = ids.indexOf(targetId)
                         if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
                             val afterId = remoteQueueMoveAfterId(ids, fromIdx, toIdx)
+                            movedRemote = QueueMoveInFlight(ids, fromIdx, toIdx)
                             sendEdit { com.musicglass.sync.QueueEdit.Move(it, q.revision, draggedId, afterId) }
                         }
                     },
@@ -1169,6 +1187,7 @@ internal fun FullPlayerRedesignQueuePanel(
                                 if (fromIdx >= 0 && toIdx >= 0) {
                                     val clamped = toIdx.coerceIn(minTarget, live.lastIndex)
                                     if (clamped != fromIdx) {
+                                        movedLocal = QueueMoveInFlight(live.map { it.queueId }, fromIdx, clamped)
                                         dispatch(DesktopCommand.MoveQueueEntryToPosition(draggedId, clamped, latestRevision))
                                     }
                                 }
@@ -1361,6 +1380,19 @@ internal fun remoteQueueMoveAfterId(entryIds: List<String>, draggedIndex: Int, t
         else -> entryIds[targetIndex - 1]
     }
 }
+
+/** G16: a queue move that was asked for and not answered yet: the order it was made in, and what moves where. */
+internal data class QueueMoveInFlight(val order: List<String>, val from: Int, val to: Int)
+
+/** The rows as they will be, while they still stand in the order the move was made in; the real order as soon as it comes. */
+internal fun <T> QueueMoveInFlight?.applyTo(rows: List<T>, id: (T) -> String): List<T> {
+    if (this == null || rows.size != order.size || from !in rows.indices || to !in rows.indices) return rows
+    if (rows.indices.any { id(rows[it]) != order[it] }) return rows
+    return rows.toMutableList().apply { add(to, removeAt(from)) }
+}
+
+private const val QUEUE_MOVE_LOCAL_MS = 3_000L
+private const val QUEUE_MOVE_REMOTE_MS = 6_000L
 
 private data class RedesignDraggableRow(
     val id: String,
@@ -2159,6 +2191,7 @@ internal fun FullPlayerRedesignDeviceSheetOverlay(
 
     BoxWithConstraints(
         Modifier
+            .comesAndGoes(sheet = true, grows = false)
             .fillMaxSize()
             .background(Color.Black.copy(alpha = RiffRedesignPlayer.sheetDimmerAlpha))
             .clickable(

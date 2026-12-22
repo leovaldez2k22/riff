@@ -35,7 +35,7 @@ internal class BlendController(private val host:HostContext,private val lookup:s
     fun accountChanged(force:Boolean=false){val next=host.accounts.token.value;if(!force&&authority==next)return;authority=next;ownerEpoch++;serial++;saving=false;jobs.toList().forEach{it.cancel()};show(BlendView())}
     fun close(){accountChanged(true)}
     private fun open(image:BlendImage?=null,problem:String?=null){
-        if(saving){host.mutableState.value=host.snapshot.copy(notificationMessage="The current Blend is still being saved");return}
+        if(saving){host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="The current Blend is still being saved");return}
         val token=host.accounts.token.value;if(authority!=token)accountChanged()
         fetch?.cancel();reading?.cancel();val op=++serial;val epoch=ownerEpoch
         show(BlendView(op,token.scope,BlendPhase.Loading))
@@ -80,7 +80,7 @@ internal class BlendController(private val host:HostContext,private val lookup:s
                 if(view.owner!=accounts.token.value.scope)return
                 val data=library?:return
                 val tracks=PlaylistRepository(data.store).entries(view.owner,id,5000).map{data.song(it.track)}.filterNot{neverPlayBlocks(it,snapshot.neverPlayEntries)}.map{if(it.title.isBlank())it.copy(title=neverPlayVideoId(it).orEmpty())else it}
-                if(tracks.isNotEmpty())host.handle(DesktopCommand.PlayCollection(tracks))else mutableState.value=snapshot.copy(notificationMessage="The saved Blend is empty or no longer available.")
+                if(tracks.isNotEmpty())host.handle(DesktopCommand.PlayCollection(tracks))else mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="The saved Blend is empty or no longer available.")
             }
         }
     }
@@ -108,7 +108,7 @@ internal class BlendController(private val host:HostContext,private val lookup:s
                     val id=UUID.randomUUID().toString();val name="Blend · "+LocalDate.now().format(DateTimeFormatter.ofPattern("d MMM"))
                     PlaylistImportRepository(data.store).save(scope,id,name,records);data.refresh();saving=false
                     if(snapshot.blend.operation==op&&snapshot.blend.phase!=BlendPhase.Idle)show(view.copy(phase=BlendPhase.Saved,playlist=id,name=name,count=records.size,shared=kept.count{it.shared}))
-                    else mutableState.value=snapshot.copy(notificationMessage="Saved $name on this device")
+                    else mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Saved $name on this device")
                     background{labels.join();post{if(current(token,epoch)){
                         val entries=PlaylistRepository(data.store).entries(scope,id,5000)
                         data.store.transaction{entries.forEach{entry->val row=get(scope,entry.track.id)?:return@forEach

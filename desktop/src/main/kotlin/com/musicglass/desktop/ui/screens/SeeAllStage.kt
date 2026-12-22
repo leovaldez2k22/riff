@@ -481,7 +481,7 @@ internal fun SeeAllStage(
                 }
 
                 if (state.kind == SeeAllKind.ArtistRecords) {
-                    item(key = "see-all-artist-pills") {
+                    softItem(key = "see-all-artist-pills") {
                         SeeAllArtistPills(
                             selected = artistFilter,
                             allCount = state.items.size,
@@ -493,10 +493,10 @@ internal fun SeeAllStage(
                 }
 
                 when {
-                    state.isLoading -> item(key = "see-all-loading") {
+                    state.isLoading -> softItem(key = "see-all-loading") {
                         SeeAllLoadingFooter(text = "Loading…")
                     }
-                    state.errorMessage != null -> item(key = "see-all-error") {
+                    state.errorMessage != null -> softItem(key = "see-all-error") {
                         Spacer(Modifier.height(RiffRedesignSeeAll.gridTop))
                         RiffEmptyState(
                             icon = RiffIcons.Refresh,
@@ -507,7 +507,7 @@ internal fun SeeAllStage(
                             alignStart = true,
                         )
                     }
-                    filteredItems.isEmpty() -> item(key = "see-all-empty") {
+                    filteredItems.isEmpty() -> softItem(key = "see-all-empty") {
                         Spacer(Modifier.height(RiffRedesignSeeAll.gridTop))
                         RiffEmptyState(
                             icon = RiffIcons.Library,
@@ -523,7 +523,7 @@ internal fun SeeAllStage(
                             item(key = "see-all-albums-top") { Spacer(Modifier.height(RiffRedesignSeeAll.gridTop)) }
                             seeAllCoverRows("see-all-albums", filteredItems, coverCols, state.owner, state.hoveredIndex, openEntry, playEntry)
                         }
-                        SeeAllKind.Songs -> item(key = "see-all-songs-cols") {
+                        SeeAllKind.Songs -> softItem(key = "see-all-songs-cols") {
                             Spacer(Modifier.height(RiffRedesignSeeAll.songsTop))
                             SeeAllSongsColumns(
                                 entries = filteredItems,
@@ -543,20 +543,20 @@ internal fun SeeAllStage(
                         SeeAllKind.Videos -> {
                             item(key = "see-all-videos-top") { Spacer(Modifier.height(RiffRedesignSeeAll.vgridTop)) }
                             val rows = (filteredItems.size + videoCols - 1) / videoCols
-                            items(rows, key = { "see-all-videos-row-$it" }) { r ->
+                            items(rows, key = { "see-all-videos-row-$it" }) { r -> Column(softly()) {
                                 if (r > 0) Spacer(Modifier.height(RiffRedesignSeeAll.vgridGapY))
                                 SeeAllGridRow(r, videoCols, filteredItems, RiffRedesignSeeAll.vgridGapX,
                                     if (r == 0) "see_all_video_grid" else null) { idx, entry, cell ->
                                     SeeAllVideoCard(entry = entry, owner = state.owner, forceHovered = idx == state.hoveredIndex,
                                         onPlay = { playEntry(entry) }, modifier = cell)
-                                }
+                                } }
                             }
                         }
                         SeeAllKind.ArtistRecords -> {
                             val grouped = groupArtistRecordsByYear(filteredItems, sort)
                             var baseIndex = 0
                             grouped.forEachIndexed { groupIdx, (yearLabel, groupEntries) ->
-                                item(key = "see-all-year-$groupIdx-$yearLabel") {
+                                softItem(key = "see-all-year-$groupIdx-$yearLabel") {
                                     if (yearLabel != null) {
                                         SeeAllYearDivider(year = yearLabel, count = groupEntries.size)
                                         Spacer(Modifier.height(RiffRedesignSeeAll.yearGridTop))
@@ -639,7 +639,7 @@ private fun SeeAllHead(
     onPlayAll: () -> Unit,
     dispatch: HostCommandSink,
 ) {
-    var sortRect by remember { mutableStateOf(Rect.Zero) }
+    val sortAt = rememberPlacedBounds()
     val count = state.totalCount ?: state.items.size
     val subtitle = remember(state.kind, state.source, count, state.totalDurationText) {
         buildAnnotatedString {
@@ -736,9 +736,9 @@ private fun SeeAllHead(
                 Spacer(Modifier.width(RiffRedesignSeeAll.sortMarginStart))
                 SeeAllSortChip(
                     label = sort.label,
-                    onClick = { onSortClick(sortRect) },
+                    onClick = { onSortClick(sortAt.inWindow()) },
                     modifier = Modifier
-                        .onGloballyPositioned { sortRect = it.boundsInWindow() }
+                        .placedBounds(sortAt)
                         .testTag("see_all_sort"),
                 )
             }
@@ -746,9 +746,9 @@ private fun SeeAllHead(
                 Spacer(Modifier.width(RiffRedesignSeeAll.sortMarginStart))
                 SeeAllSortChip(
                     label = sort.label,
-                    onClick = { onSortClick(sortRect) },
+                    onClick = { onSortClick(sortAt.inWindow()) },
                     modifier = Modifier
-                        .onGloballyPositioned { sortRect = it.boundsInWindow() }
+                        .placedBounds(sortAt)
                         .testTag("see_all_sort"),
                 )
             }
@@ -1020,13 +1020,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.seeAllCoverRows(
     onPlay: (SeeAllEntry) -> Unit,
 ) {
     val rows = (entries.size + cols - 1) / cols
-    items(rows, key = { "$prefix-row-$it" }) { r ->
+    items(rows, key = { "$prefix-row-$it" }) { r -> Column(softly()) {
         if (r > 0) Spacer(Modifier.height(RiffRedesignSeeAll.gridGapY))
         SeeAllGridRow(r, cols, entries, RiffRedesignSeeAll.gridGapX, if (r == 0) "see_all_cover_grid" else null) { idx, entry, cell ->
             SeeAllCoverCard(entry = entry, owner = owner, forceHovered = idx == hoveredIndex,
                 onOpen = { onOpen(entry) }, onPlay = { onPlay(entry) }, modifier = cell)
         }
-    }
+    } }
 }
 
 @Composable
@@ -1356,6 +1356,7 @@ private fun SeeAllSongRow(
                 )
                 .hoverable(interaction)
                 .riffClickable(focusShape = rowShape, role = Role.Button, label = "${entry.title}, ${entry.subtitle}", onClick = onPlay)
+                .opensMenu { onOpenMenu(song, it) }
                 .padding(horizontal = RiffRedesignSeeAll.songRowPadX)
                 .testTag("see_all_song_row:$number"),
             verticalAlignment = Alignment.CenterVertically,
@@ -1517,6 +1518,7 @@ private fun SeeAllSortMenuPopup(
     ) {
         Column(
             Modifier
+                .comesAndGoes(MENU_FROM_END)
                 .width(RiffRedesignSeeAll.sortMenuWidth)
                 .riffGlass(
                     role = RiffGlassRole.Popup,
@@ -1586,6 +1588,7 @@ private fun SeeAllSongMenuPopup(
     ) {
         Column(
             Modifier
+                .comesAndGoes(MENU_FROM_END)
                 .width(RiffRedesignSeeAll.songMenuWidth)
                 .riffGlass(
                     role = RiffGlassRole.Popup,

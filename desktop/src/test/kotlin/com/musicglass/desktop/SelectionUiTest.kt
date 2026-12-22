@@ -56,7 +56,7 @@ class SelectionUiTest {
     }
     @Test fun albumPagingLoadingDoesNotDisposeEarlierOccurrencePicks()=withOffscreenUi{ui->
         val songs=FixtureTracks.all.take(2)
-        var state by mutableStateOf(CollectionScreenState("album-id","album","Album","Artist",songs,com.musicglass.data.PageState.Ready(songs),0,1000))
+        var state by mutableStateOf(CollectionScreenState("album-id","album","Album","Artist",songs,com.musicglass.data.PageState.Ready(songs),1000))
         val commands=mutableListOf<DesktopCommand>()
         val scene=ImageComposeScene(800,600,Density(1f),ui){RiffTheme(true){AlbumDetailStage(state,commands::add)}}
         var frame=0L
@@ -64,10 +64,10 @@ class SelectionUiTest {
         suspend fun key(value:Key,ctrl:Boolean=false){scene.sendKeyEvent(KeyEvent(value,KeyEventType.KeyDown,isCtrlPressed=ctrl));scene.sendKeyEvent(KeyEvent(value,KeyEventType.KeyUp,isCtrlPressed=ctrl));frames()}
         try{
             frames();key(Key.Tab);key(Key.A,true);assertTrue("2 selected" in scene.renderedText())
-            state=state.copy(tracks=emptyList(),page=com.musicglass.data.PageState.Loading,offset=500);frames()
-            assertTrue("2 selected" in scene.renderedText(),"loading the next page is not leaving the album")
-            state=state.copy(tracks=songs,page=com.musicglass.data.PageState.Ready(songs));frames()
-            key(Key.A,true);assertTrue("4 selected" in scene.renderedText(),"offset distinguishes occurrences across pages")
+            state=state.copy(tracks=emptyList(),page=com.musicglass.data.PageState.Loading);frames()
+            assertTrue("2 selected" in scene.renderedText(),"loading the rest is not leaving the album")
+            state=state.copy(tracks=songs+songs,page=com.musicglass.data.PageState.Ready(songs+songs));frames()
+            key(Key.A,true);assertTrue("4 selected" in scene.renderedText(),"the place in the list tells the same song twice apart")
             key(Key.Enter,true)
             assertEquals(songs+songs,assertIs<DesktopCommand.QueueSelection>(commands.single()).tracks)
         }finally{scene.close()}

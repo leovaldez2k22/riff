@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -987,6 +988,7 @@ internal fun FullPlayerRedesignMoreOverlay(
 
         BoxWithConstraints(
             Modifier
+                .comesAndGoes(grows = false)
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = RiffRedesignPlayer.menuDimmerAlpha))
                 .clickable(
@@ -1022,6 +1024,7 @@ internal fun FullPlayerRedesignMoreOverlay(
             Column(
                 Modifier
                     .offset { IntOffset(mainLeftPx.roundToInt(), mainTopPx.roundToInt()) }
+                    .arrives(TransformOrigin(1f, 1f))
                     .width(RiffRedesignPlayer.menuWidth)
                     .onGloballyPositioned { menuHeightPx = it.size.height }
                     .shadow(RiffRedesignPlayer.menuShadow, menuShape)
@@ -1125,12 +1128,17 @@ internal fun FullPlayerRedesignMoreOverlay(
                         }
                     }
                 } else {
-                    val phoneLabel = gallery?.connectedPhoneName?.let { "Continue on $it" } ?: "Continue on phone"
+                    // H11: with no phone connected, this opens the page that connects one.
+                    val phoneLabel = gallery?.connectedPhoneName?.let { "Continue on $it" } ?: "Connect a phone"
                     PlayerMenuRow(
                         label = phoneLabel,
                         icon = RiffIcons.Phone,
                         hovered = hoveredItem == phoneLabel,
-                        onClick = { onDismissMenu() },
+                        onClick = {
+                            onDismissMenu()
+                            onNavigateAway()
+                            dispatch(DesktopCommand.SetRoute(WorkspaceRoute.WifiSync))
+                        },
                     )
                 }
                 PlayerMenuRow("History in Encore", RiffIcons.EncoreBars) {

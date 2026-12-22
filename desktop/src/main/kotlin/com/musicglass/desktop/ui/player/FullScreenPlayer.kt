@@ -109,6 +109,8 @@ import kotlin.math.roundToInt
     var overControls by remember { mutableStateOf(false) }
     var fill by remember { mutableStateOf(false) }
     var draggedDown by remember { mutableFloatStateOf(0f) }
+    val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+    val pullScope = androidx.compose.runtime.rememberCoroutineScope()
     val skips = remember { DoubleTapAccumulator() }
     val focus = remember { FocusRequester() }
     val shownPosition = if (scrubbing) scrubMs else positionMs
@@ -121,6 +123,8 @@ import kotlin.math.roundToInt
         tick++
         onSeek((shownPosition + seconds * 1000L).coerceIn(0L, if (total > 0) total else Long.MAX_VALUE))
     }
+    // G2: the picture's click handler lives longer than one position; it asks for today's skip.
+    val latestSkip by rememberUpdatedState<(Int) -> Unit> { skip(it) }
     fun openSettings() { settingsOpen = true; chaptersOpen = false; tick++ }
     fun openChapters() { chaptersOpen = true; settingsOpen = false; tick++ }
 
@@ -167,26 +171,41 @@ import kotlin.math.roundToInt
             }
         }
         .pointerInput(isLive, total, locked) {
+            var lastTapAt = -TAP_AGAIN_MS * 2
+            var lastTapSide = 0
+            var tapUndone = false
             detectTapGestures(
-                onDoubleTap = { offset ->
-                    if (locked) { unlockPrompt = true; return@detectTapGestures }
-                    val side = theaterSkipAt(offset.x, size.width.toFloat())
-                    if (side != 0) {
-                        doubleTap = skips.tap(side > 0, now()).toLong()
-                        skip(side)
-                    } else autohide.toggle(now())
-                },
-                onTap = {
+                // G18 (23 December 2026): the first click acts at once instead of waiting to see whether a second one comes;
+                // a second one at the side puts the controls back as they were and skips.
+                onTap = { offset ->
+                    val at = now()
+                    val side = if (locked || panelOpen) 0 else theaterSkipAt(offset.x, size.width.toFloat())
+                    val second = side != 0 && side == lastTapSide && at - lastTapAt <= TAP_AGAIN_MS
                     when {
                         locked -> unlockPrompt = true
                         panelOpen -> { settingsOpen = false; chaptersOpen = false; tick++ }
-                        else -> autohide.toggle(now())
+                        second -> {
+                            if (!tapUndone) autohide.toggle(at)
+                            tapUndone = true
+                            doubleTap = skips.tap(side > 0, at).toLong()
+                            latestSkip(side)
+                        }
+                        else -> { autohide.toggle(at); tapUndone = false }
                     }
+                    lastTapSide = side; lastTapAt = at
                 },
             )
         }) {
         // The picture: the decoder's frames when a video is active, otherwise the episode's cover.
         Box(Modifier.fillMaxSize().background(Color.Black)) {
+            // G18: the picture goes down with the hand and gets a little smaller, and springs back when it is let go early.
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                val down = pull.value
+                translationY = down
+                val away = (down / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                scaleX = 1f - away * .25f; scaleY = 1f - away * .25f
+                alpha = 1f - away * .6f
+            }) {
             if (videoUrl != null && !soundOnly) {
                 TheaterVideoSurface(videoUrl, quality, playing, fill, Modifier.fillMaxSize())
             } else if (cover != null) {
@@ -194,20 +213,33 @@ import kotlin.math.roundToInt
             } else {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Riff050.Theater.pictureTop, Color.Black))))
             }
+            }
             // Drag down to leave: the phone's gesture, kept for the mouse.
             if (!locked) Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 detectVerticalDragGestures(
-                    onDragEnd = { if (draggedDown > 140f) onClose(); draggedDown = 0f },
-                    onDragCancel = { draggedDown = 0f },
-                    onVerticalDrag = { change, amount -> change.consume(); draggedDown = (draggedDown + amount).coerceAtLeast(0f) },
+                    onDragEnd = {
+                        if (draggedDown > 140f) onClose() else pullScope.launch { pull.animateTo(0f, GlassMotion.settle(motion)) }
+                        draggedDown = 0f
+                    },
+                    onDragCancel = { draggedDown = 0f; pullScope.launch { pull.animateTo(0f, GlassMotion.settle(motion)) } },
+                    onVerticalDrag = { change, amount ->
+                        change.consume(); draggedDown = (draggedDown + amount).coerceAtLeast(0f)
+                        val to = draggedDown
+                        pullScope.launch { pull.snapTo(to) }
+                    },
                 )
             })
         }
 
         if (loading && !soundOnly) VideoLoadingSpinner(Modifier.align(Alignment.Center))
 
-        doubleTap?.let { seconds ->
-            Box(Modifier.align(if (seconds < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = Riff050.Theater.phoneEdge)
+        // The label keeps its words while it fades out.
+        val skipHeld = remember { longArrayOf(0L) }
+        doubleTap?.let { skipHeld[0] = it }
+        AnimatedVisibility(doubleTap != null, Modifier.align(if (skipHeld[0] < 0) Alignment.CenterStart else Alignment.CenterEnd),
+            enter = fadeIn(GlassMotion.timed(GlassMotion.pressMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
+            val seconds = skipHeld[0]
+            Box(Modifier.padding(horizontal = Riff050.Theater.phoneEdge)
                 .clip(CircleShape).background(Color.Black.copy(alpha = Riff050.Theater.pillVeil))
                 .padding(horizontal = RiffSpace.block, vertical = RiffSpace.item).testTag("fs_double_tap_total")) {
                 RiffText((if (seconds < 0) "−" else "+") + abs(seconds) + " s", style = RiffText.rowTitle, color = RiffColors.white)
@@ -422,18 +454,24 @@ internal fun hoverTime(x: Float, width: Float, total: Long): Long =
     val accent = LocalAccent.current
     val fraction = if (total > 0) (position.toFloat() / total).coerceIn(0f, 1f) else 0f
     fun at(x: Float): Long = hoverTime(x, width, total)
+    // G12: chapters or a length that arrive during a drag used to restart the handler, which never ended the drag.
+    val latestAt by rememberUpdatedState<(Float) -> Long> { at(it) }
+    val latestStart by rememberUpdatedState(onScrubStart)
+    val latestMove by rememberUpdatedState(onScrubMove)
+    val latestEnd by rememberUpdatedState(onScrubEnd)
+    DisposableEffect(Unit) { onDispose { if (dragging) latestEnd(latestAt(lastX)) } }
     Box(Modifier.fillMaxWidth().height(Riff050.Theater.timeline).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
         .onPointerEvent(PointerEventType.Move) { event -> hoverX = event.changes.firstOrNull()?.position?.x ?: -1f }
         .onPointerEvent(PointerEventType.Exit) { hoverX = -1f }
-        .pointerInput(total, chapters) {
+        .pointerInput(Unit) {
             detectDragGestures(
-                onDragStart = { offset -> lastX = offset.x; dragging = true; onScrubStart(at(offset.x)) },
-                onDragEnd = { dragging = false; onScrubEnd(at(lastX)) },
-                onDragCancel = { dragging = false },
-                onDrag = { change, _ -> change.consume(); lastX = change.position.x; onScrubMove(at(change.position.x)) },
+                onDragStart = { offset -> lastX = offset.x; dragging = true; latestStart(latestAt(offset.x)) },
+                onDragEnd = { dragging = false; latestEnd(latestAt(lastX)) },
+                onDragCancel = { dragging = false; latestEnd(latestAt(lastX)) },
+                onDrag = { change, _ -> change.consume(); lastX = change.position.x; latestMove(latestAt(change.position.x)) },
             )
         }
-        .pointerInput(total) { detectTapGestures { offset -> val target = at(offset.x); onScrubStart(target); onScrubEnd(target) } }
+        .pointerInput(Unit) { detectTapGestures { offset -> val target = latestAt(offset.x); latestStart(target); latestEnd(target) } }
         .semantics { contentDescription = if (episode != null) "Position in ${episode.title}" else "Position" }
         .testTag("fs_timeline")) {
         Canvas(Modifier.fillMaxSize()) {
@@ -592,3 +630,5 @@ internal const val FS_UNLOCK_HOLD_MS = 600L
 
 /** The controls' auto-hide loop asks its clock how long is left this often; it is not a motion length. */
 private const val TheaterAutoHidePollMs = 200L
+/** G18: a second click on the same side within this time skips. */
+private const val TAP_AGAIN_MS = 300L

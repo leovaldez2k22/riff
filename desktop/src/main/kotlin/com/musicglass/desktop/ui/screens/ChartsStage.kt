@@ -240,6 +240,7 @@ private fun ChartsHeader(
     onSelectPill: (String) -> Unit,
     onAccount: () -> Unit,
 ) {
+    val countryAt = rememberPlacedBounds()
     val countryShape = RoundedCornerShape(RiffRedesignCharts.countryCorner)
     val pillShape = RoundedCornerShape(RiffRedesignCharts.pillCorner)
     Column(Modifier.fillMaxWidth()) {
@@ -284,12 +285,12 @@ private fun ChartsHeader(
                                 RiffColors.white.copy(alpha = RiffRedesignCharts.countryRimAlpha),
                                 countryShape,
                             )
-                            .onGloballyPositioned { onCountryAnchor(it.boundsInWindow()) }
+                            .placedBounds(countryAt)
                             .riffClickable(
                                 focusShape = countryShape,
                                 role = Role.Button,
                                 label = "Charts country: ${charts.countryName}",
-                                onClick = onToggleCountryMenu,
+                                onClick = { onCountryAnchor(countryAt.inWindow()); onToggleCountryMenu() },
                             )
                             .padding(
                                 start = RiffRedesignCharts.countryStartPad,
@@ -635,6 +636,8 @@ private fun ChartsSongRow(
     val hovered by interaction.collectIsHoveredAsState()
     val shape = RoundedCornerShape(RiffRedesignCharts.rowCorner)
     val coverShape = RoundedCornerShape(RiffRedesignCharts.coverCorner)
+    val song = remember(entry.card, owner) { entry.card.song(owner) }
+    RiffSongContextMenu(song) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -690,6 +693,7 @@ private fun ChartsSongRow(
         entry.statText?.takeIf { it.isNotBlank() }?.let { stat ->
             RiffText(stat, style = RiffRedesignShell.rowSubStyle, color = RiffColors.muted, tracked = false, maxLines = 1)
         }
+    }
     }
 }
 
@@ -947,6 +951,7 @@ private fun ChartsCountryMenuPopup(
     ) {
         Column(
             Modifier
+                .comesAndGoes(MENU_FROM_END)
                 .width(RiffRedesignCharts.menuWidth)
                 .heightIn(max = RiffRedesignCharts.menuMaxHeight)
                 .riffGlass(

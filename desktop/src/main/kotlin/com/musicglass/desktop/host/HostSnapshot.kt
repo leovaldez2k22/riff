@@ -21,6 +21,8 @@ internal sealed interface DesktopCommand {
     data class Sing(val action:SingPanelAction,val expected:AccountToken?=null,val expectedKey:String?=null):Shell
     data class WifiSync(val action:com.musicglass.desktop.sync.WifiSyncAction):Shell
     data class SetVisualizerShown(val enabled:Boolean):Shell
+    /** H10: songs the listener hid from the On this PC page. */
+    data class SetPcSongHidden(val ids:Set<String>,val hidden:Boolean):Shell
     data class SetReducedMotion(val enabled: Boolean) : Shell
     /** R4.1: the user's motion pace, `MotionPace.key`. */
     data class SetMotionPace(val pace: String) : Shell
@@ -40,6 +42,8 @@ internal sealed interface DesktopCommand {
     data class SetSpatialAudio(val enabled:Boolean):Shell
     data object StartCalmSleepQueue:Shell
     data class SoundsLikeThis(val track:SongItem):Shell
+    /** H11: plays [tracks] on the connected phone; with none connected it says so and opens the page that connects one. */
+    data class SendToPhone(val tracks:List<SongItem>):Shell
     data class SaveClip(val track:SongItem,val destination:File,val cut:ClipCut?=null,val fade:Boolean=false):Shell
     data class SetShellBackground(val key:String):Shell
     /** T5.1: the living player backdrop. Handled by [HostContext] so its settings survive like a Shell command's. */
@@ -152,11 +156,10 @@ internal sealed interface DesktopCommand {
     data class ExportDesktopBackup(val file:File):Library
     data class RegisterLibraryRoot(val directory:File): Library
     data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null,val accountScope:String?=null): Provider
-    data class LocalCollectionPage(val offset:Long): Library
-    data class PlaylistPage(val id:String,val offset:Long): Library
-    data class MovePlaylistOccurrence(val id:String,val entry:String,val up:Boolean): Library
-    data object PreviousLibraryPage: Library
-    data object LoadMoreLibrary: Library
+    /** Reads the open local album or artist again (Try again). */
+    data object ReloadLocalCollection: Library
+    /** K11: puts [entry] at place [index] of the playlist, counted without it. */
+    data class MovePlaylistEntry(val id:String,val entry:String,val index:Int): Library
     data class CreatePlaylist(val title:String): Library
     data class CreatePlaylistFromTracks(val title:String,val tracks:List<SongItem>,val expected:AccountToken?=null):Library
     data class RenamePlaylist(val id:String,val title:String): Library
@@ -410,7 +413,6 @@ internal data class HostSnapshot(
     val clearedSearches:List<String>?=null,
     val libraryTracks: List<SongItem> = emptyList(),
     val libraryCount:Long=0,
-    val libraryOffset:Long=0,
     val collectionHeader:CollectionCard?=null,
     val collectionTracks:List<SongItem> = emptyList(),
     val collectionState:PageState<SongItem> = PageState.Empty,
@@ -431,7 +433,6 @@ internal data class HostSnapshot(
     val lyricsRomanMode:LyricsRomanMode=LyricsRomanMode.Original,
     val collectionKind:String?=null,
     val collectionId:String?=null,
-    val collectionOffset:Long=0,
     val collectionCount:Long=0,
     val catalogPage:PageState<ProviderHomeCard> = PageState.Empty,
     val catalogArtwork:String?=null,
@@ -469,6 +470,7 @@ internal data class HostSnapshot(
     val chosenSoundMood:String?=null,
     val catalogRequest:DesktopCommand.BrowseProvider=DesktopCommand.BrowseProvider(),
     val libraryPlaylists:List<PlaylistItem> = emptyList(),
+    val hiddenPcSongs:Set<String> = emptySet(),
     val scanStatus:String?=null,
     val scanIssues:List<Pair<String,String>> = emptyList(),
     val encore:ListeningTotals?=null,
@@ -482,6 +484,8 @@ internal data class HostSnapshot(
     val unshuffledOrder: List<String> = emptyList(),
     val lastRemovedQueueItem: Pair<Int, QueueEntry>? = null,
     val notificationMessage: String? = null,
+    /** G4: a new number for every notice, so the same words said twice are two notices. */
+    val noticeSerial: Long = 0L,
     val searchMode:SearchMode=SearchMode.Catalog,
     val lyricsSearchHits:List<LyricsSearchHit> = emptyList(),
     val searchQuery: String = "",
@@ -510,3 +514,7 @@ internal val EmptyDesktopTrack = SongItem("", "Choose a track", "", "", 0L, Riff
 /** PLAN.md Task 2.13: how often the playing tick runs and how often it may write the position. Tests shorten both. */
 internal data class SessionTiming(val tickMs: Long = 1_000, val positionIntervalMs: Long = 5_000)
 internal data class SavedPosition(val revision: Long, val entryId: String?, val positionMs: Long, val secondaryId: String?, val secondaryMs: Long, val presentedId: String? = null, val presentedSecondary: Boolean = false)
+
+/** A9: the state as the window still shows it, while its size is changing from [applied] to the new mode. */
+internal fun HostSnapshot.inMode(applied: WindowMode?): HostSnapshot =
+    if (applied == null || applied == windowMode) this else copy(windowMode = applied)

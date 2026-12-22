@@ -30,7 +30,7 @@ class Feature28OfflinePageTest {
         val offline=PageState.Failed("Podcasts unavailable (UnknownHostException)",true,offline=true)
         listOf<@Composable ()->Unit>(
             {PublicFeedStage("Podcasts",offline,{},DesktopCommand.LoadHome())},
-            {CollectionStatus(CollectionScreenState("a","album","A","B",emptyList(),offline,0,0)){}},
+            {CollectionStatus(CollectionScreenState("a","album","A","B",emptyList(),offline,0)){}},
             {RiffFailedPage(offline,"Radio",{},{},{})},
         ).forEach{page->
             val shown=texts(page)

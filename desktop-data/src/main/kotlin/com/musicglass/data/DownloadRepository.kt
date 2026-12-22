@@ -6,14 +6,18 @@ data class DownloadJob(val scope:String,val trackId:String,val state:DownloadSta
 class DownloadRepository(private val store:SqliteLibraryRepository,private val nowMs:()->Long={System.currentTimeMillis()}) {
     fun list():List<DownloadJob> =store.query("SELECT * FROM download_job ORDER BY updated_ms,scope,track_id"){row->DownloadJob(row.getString("scope"),row.getString("track_id"),DownloadState.valueOf(row.getString("state")),row.getLong("bytes"),row.getLong("total"),row.getString("sha256"),row.getString("error_code"),row.getLong("updated_ms"))}
     fun get(scope:String,id:String):DownloadJob?=store.query("SELECT * FROM download_job WHERE scope=? AND track_id=?",Scopes.validate(scope),id){row->DownloadJob(row.getString("scope"),row.getString("track_id"),DownloadState.valueOf(row.getString("state")),row.getLong("bytes"),row.getLong("total"),row.getString("sha256"),row.getString("error_code"),row.getLong("updated_ms"))}.singleOrNull()
+    /** Songs still waiting or downloading. Finished, paused and failed ones do not count towards [MAX_WAITING] (K7). */
+    fun waiting():Int=store.query("SELECT count(*) FROM download_job WHERE state IN ('Queued','Resolving','Transferring','Verifying')"){it.getInt(1)}.single()
     fun request(track:TrackRecord)=store.transaction(durable=true){
         require(track.scope==Scopes.GUEST&&track.sourceKind=="youtube"){"Only the verified public provider scope can download"}
         val old=this@DownloadRepository.get(track.scope,track.id)
-        require(old!=null||list().size<1000){"Download queue limit reached"}
+        require(old!=null||waiting()<MAX_WAITING){"$MAX_WAITING songs are already waiting to download. Try again when some have finished."}
         upsert(track)
         if(old==null)execute("INSERT INTO download_job VALUES(?,?,?,0,-1,NULL,NULL,?)",track.scope,track.id,DownloadState.Queued.name,System.currentTimeMillis())
         else if(old.state in setOf(DownloadState.Paused,DownloadState.Failed))change(old.copy(state=DownloadState.Queued,errorCode=null),setOf(old.state))
     }
+    /** Every request of a selection in one save. Returns how many were taken. */
+    fun requestAll(tracks:List<TrackRecord>):Int=store.transaction(durable=true){tracks.count{runCatching{this@DownloadRepository.request(it)}.isSuccess}}
     /** The expected-state predicate stops late transfer completion from undoing Pause or Remove. */
     fun change(job:DownloadJob,expected:Set<DownloadState>,durable:Boolean=true):Boolean=store.transaction(durable){
         Scopes.validate(job.scope);require(expected.isNotEmpty());require(job.bytes>=0&&job.total>=-1)
@@ -28,4 +32,5 @@ class DownloadRepository(private val store:SqliteLibraryRepository,private val n
         true
     }
     fun forget(scope:String,id:String)=store.transaction(durable=true){execute("DELETE FROM download_job WHERE scope=? AND track_id=? AND state='Removing'",Scopes.validate(scope),id)}
+    companion object { const val MAX_WAITING=5000 }
 }

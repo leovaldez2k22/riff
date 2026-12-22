@@ -15,7 +15,7 @@ internal class QueueCommands(private val host: HostContext) {
             when (command) {
                 is DesktopCommand.Dj -> dj.handle(command.action)
                 is DesktopCommand.QueueSelection -> {
-                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
+                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Selection cleared: account changed");return}
                     require(command.tracks.size in 1..5000)
                     val allowed=command.tracks.filter{it.scope in setOf("local","guest",command.expected.scope)}
                     val plan=if(command.next)playNextSelection(allowed,snapshot.queueEntries.map{it.song})else SelectionQueuePlan(allowed.filter{it.available&&!it.isLive},allowed.count{!it.available||it.isLive})
@@ -28,7 +28,7 @@ internal class QueueCommands(private val host: HostContext) {
                         entries.addAll(slot,added);commitQueue(entries)
                         if(command.next)added.forEach{queueOrder.userAdded(it.queueId)}
                     }
-                    mutableState.value=snapshot.copy(notificationMessage="${added.size} ${if(command.next)"playing next"else"added to queue"}; $skipped skipped (already queued, repeated, unavailable, live or queue full)")
+                    mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="${added.size} ${if(command.next)"playing next"else"added to queue"}; $skipped skipped (already queued, repeated, unavailable, live or queue full)")
                 }
                 is DesktopCommand.AddTracksToQueue -> {
                     require(command.tracks.isNotEmpty()&&command.tracks.all{it.available})
@@ -44,7 +44,7 @@ internal class QueueCommands(private val host: HostContext) {
                     val current=entries.indexOfFirst{it.queueId==snapshot.asPresented().currentEntryId}
                     when(enqueueOutcome(entries,current,command.track)) {
                         EnqueueOutcome.Added -> addUserEntry(QueueEntry(song=command.track))
-                        EnqueueOutcome.Playing -> mutableState.value=snapshot.copy(notificationMessage=enqueueNotice(EnqueueOutcome.Playing))
+                        EnqueueOutcome.Playing -> mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=enqueueNotice(EnqueueOutcome.Playing))
                         EnqueueOutcome.MovedNext -> {
                             val existing=entries.indexOfFirst{sameRecording(it,command.track)}
                             val target=checkNotNull(playNextIndex(existing,current))
@@ -54,7 +54,7 @@ internal class QueueCommands(private val host: HostContext) {
                             list.add(target,moved)
                             commitQueue(list)
                             queueOrder.userAdded(moved.queueId)
-                            mutableState.value=snapshot.copy(notificationMessage=enqueueNotice(EnqueueOutcome.MovedNext))
+                            mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=enqueueNotice(EnqueueOutcome.MovedNext))
                         }
                     }
                 }
@@ -70,7 +70,7 @@ internal class QueueCommands(private val host: HostContext) {
                 // from an older queue can name the wrong place; but it now says so instead of silently doing nothing.
                 is DesktopCommand.MoveQueueEntryToPosition -> if (command.expectedRevision == null || command.expectedRevision == snapshot.queueRevision) {
                     move(snapshot.queueEntries.indexOfFirst { it.queueId == command.entryId }, command.targetIndex)
-                } else mutableState.value = snapshot.copy(notificationMessage = QUEUE_MOVE_STALE)
+                } else mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = QUEUE_MOVE_STALE)
                 is DesktopCommand.RemoveFromQueue -> remove(snapshot.queueEntries.indexOfFirst { it.song.id == command.trackId })
                 is DesktopCommand.RemoveQueueEntry -> remove(snapshot.queueEntries.indexOfFirst { it.queueId == command.queueId })
                 DesktopCommand.UndoQueueAction -> snapshot.lastRemovedQueueItem?.let { (at, entry) ->
@@ -145,7 +145,7 @@ internal class QueueCommands(private val host: HostContext) {
         mutableState.value = snapshot.copy(libraryTracks = if (library == null) snapshot.libraryTracks.filterNot { it.id == song.id } + song else snapshot.libraryTracks,
             sourceDescriptors = snapshot.sourceDescriptors + (path to source))
         addUserEntry(QueueEntry(song=song))
-        mutableState.value = snapshot.copy(notificationMessage = "Added ${file.name}")
+        mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Added ${file.name}")
     }
 
     private fun HostContext.move(from: Int, to: Int) {

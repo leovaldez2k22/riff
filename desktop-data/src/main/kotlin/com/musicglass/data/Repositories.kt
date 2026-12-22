@@ -77,6 +77,18 @@ class PlaylistRepository(private val store:SqliteLibraryRepository) {
         val args=valid.toTypedArray<Any>()+trackId
         return store.query("SELECT DISTINCT playlist_id FROM playlist_entry WHERE scope IN ($placeholders) AND track_id=?",*args){it.getString(1)}.toHashSet()
     }
+    /** K11 (23 December 2026): puts [entry] at place [index] of the list without it. Only the rows between move. */
+    fun moveTo(scope:String,playlist:String,entry:String,index:Int)=store.transaction(durable=true){
+        Scopes.validate(scope)
+        val order=query("SELECT entry_id,ordinal FROM playlist_entry WHERE scope=? AND playlist_id=? ORDER BY ordinal,entry_id",scope,playlist){it.getString(1) to it.getLong(2)}
+        val from=order.indexOfFirst{it.first==entry};if(from<0)return@transaction
+        val moved=order.map{it.first}.toMutableList().apply{add(index.coerceIn(0,size-1),removeAt(from))}
+        if(moved[from]==entry)return@transaction
+        // The places are taken over as they are; a list whose places repeat (an old import) is numbered again.
+        val places=order.map{it.second}.takeIf{it.distinct().size==it.size}?:order.indices.map(Int::toLong)
+        moved.forEachIndexed{at,id->if(order[at].first!=id||places[at]!=order[at].second)execute("UPDATE playlist_entry SET ordinal=? WHERE scope=? AND playlist_id=? AND entry_id=?",places[at],scope,playlist,id)}
+        execute("UPDATE playlist SET updated_ms=? WHERE scope=? AND id=?",System.currentTimeMillis(),scope,playlist)
+    }
     fun moveBy(scope:String,playlist:String,entry:String,up:Boolean)=store.transaction(durable=true){
         Scopes.validate(scope)
         val ordinal=query("SELECT ordinal FROM playlist_entry WHERE scope=? AND playlist_id=? AND entry_id=?",scope,playlist,entry){it.getLong(1)}.singleOrNull()?:return@transaction
@@ -142,10 +154,19 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
     }
     /** Every scope with history or a privacy choice: local, guest and each signed-in account seen on this PC. */
     fun scopes():List<String> =(listOf(Scopes.LOCAL,Scopes.GUEST)+store.query("SELECT scope FROM history_span UNION SELECT scope FROM history_occurrence UNION SELECT scope FROM daily_total UNION SELECT scope FROM privacy_preference UNION SELECT scope FROM episode_progress"){it.getString(1)}).distinct()
-    fun recentOccurrences(scopes:List<String>,offset:Long=0,limit:Int=500):List<HistoryOccurrenceRecord>{
+    fun recentOccurrences(scopes:List<String>,offset:Long=0,limit:Int=500,query:String=""):List<HistoryOccurrenceRecord>{
         require(scopes.size in 1..4&&offset>=0&&limit in 1..501);scopes.forEach(Scopes::validate)
-        return store.query("SELECT h.scope AS owner,h.occurrence AS event,h.started_ms AS at,t.* FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE h.scope IN(${scopes.joinToString{"?"}}) ORDER BY h.started_ms DESC,h.scope,h.occurrence LIMIT ? OFFSET ?",*scopes.toTypedArray(),limit,offset){HistoryOccurrenceRecord(it.getString("owner"),it.getString("event"),it.getLong("at"),SqliteLibraryRepository.track(it))}
+        val words=searchWords(query)
+        return store.query("SELECT h.scope AS owner,h.occurrence AS event,h.started_ms AS at,t.* FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE h.scope IN(${scopes.joinToString{"?"}})${words.joinToString(""){" AND t.searchable LIKE ? ESCAPE '\\'"}} ORDER BY h.started_ms DESC,h.scope,h.occurrence LIMIT ? OFFSET ?",*scopes.toTypedArray(),*words.toTypedArray(),limit,offset){HistoryOccurrenceRecord(it.getString("owner"),it.getString("event"),it.getLong("at"),SqliteLibraryRepository.track(it))}
     }
+    /** J7 (23 December 2026): how many plays of [scope] match [query]. */
+    fun countOccurrences(scope:String,query:String):Long{
+        val words=searchWords(query)
+        return store.query("SELECT count(*) FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE h.scope=?${words.joinToString(""){" AND t.searchable LIKE ? ESCAPE '\\'"}}",Scopes.validate(scope),*words.toTypedArray()){it.getLong(1)}.single()
+    }
+    /** Every word must appear in the title, artist or album; accents and capitals do not matter. */
+    private fun searchWords(query:String):List<String> = foldSearchText(query).trim().split(Regex("\\s+")).filter{it.isNotEmpty()}.take(12)
+        .map{"%"+it.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%"}
     fun epoch(scope:String):Long=store.query("SELECT epoch FROM history_epoch WHERE scope=?",Scopes.validate(scope)){it.getLong(1)}.singleOrNull()?:0L
     private fun ensureDaily(scope:String){
         if(store.query("SELECT version FROM history_rollup_version WHERE scope=?",scope){it.getInt(1)}.singleOrNull()==3)return

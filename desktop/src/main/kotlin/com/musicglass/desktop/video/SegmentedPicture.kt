@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 
@@ -40,6 +41,7 @@ internal class SabrSegmentFeed(
     startMs: Long,
     /** How one segment is made readable: MP4 fragments become plain MP4s; WebM clusters follow their header as they are. */
     private val wrap: (init: ByteArray, media: ByteArray) -> ByteArray? = ::plainMp4,
+    private val retryMs: Long = 1_000L,
 ) : SegmentFeed {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val ready = LinkedBlockingQueue<Pair<Long, TimedSegment>>(FEED_READY_SEGMENTS)
@@ -59,6 +61,7 @@ internal class SabrSegmentFeed(
             var sequence: Int? = null
             var segmentStart = from
             var segmentLength = 0L
+            var tries = 0
             suspend fun emit() {
                 if (media.size() == 0 || init.size() == 0) { media = ByteArrayOutputStream(); return }
                 // FP3: each fragment as a plain MP4, which Media Foundation reads; one it cannot is passed over.
@@ -68,9 +71,13 @@ internal class SabrSegmentFeed(
                 runInterruptible {
                     while (!closed && generation.get() == run && !ready.offer(run to segment, FEED_POLL_MS, TimeUnit.MILLISECONDS)) Unit
                 }
+                tries = 0
             }
-            try {
-                chunks(from).collect { chunk ->
+            // Desktop list N8 (23 December 2026): a broken download used to end the picture for good. It is asked for again
+            // from the first piece not handed over, waiting longer each time, until it has failed FEED_TRIES times in a row.
+            var at = from
+            while (true) try {
+                chunks(at).collect { chunk ->
                     if (generation.get() != run) throw CancellationException()
                     if (chunk.isInitialization) {
                         // A new init segment after media (a format change) starts the next segments afresh.
@@ -88,8 +95,16 @@ internal class SabrSegmentFeed(
                     media.write(chunk.data)
                 }
                 emit()
+                break
             } catch (cancel: CancellationException) { throw cancel }
-            catch (error: Throwable) { System.err.println("RIFF_VIDEO_SEGMENTS_FAILED ${error.javaClass.simpleName}: ${error.message?.take(200)}") }
+            catch (error: Throwable) {
+                System.err.println("RIFF_VIDEO_SEGMENTS_FAILED ${error.javaClass.simpleName}: ${error.message?.take(200)}")
+                if (++tries > FEED_TRIES) break
+                at = if (media.size() > 0) segmentStart else segmentStart + segmentLength
+                init.reset(); media = ByteArrayOutputStream(); sequence = null
+                segmentStart = at; segmentLength = 0L
+                delay((retryMs shl (tries - 1).coerceAtMost(4)).coerceAtMost(FEED_RETRY_MAX_MS))
+            }
         }
     }
 
@@ -202,6 +217,8 @@ internal class SegmentedVodStream private constructor(
 
 private const val FEED_READY_SEGMENTS = 3
 private const val FEED_POLL_MS = 200L
+private const val FEED_TRIES = 20
+private const val FEED_RETRY_MAX_MS = 15_000L
 private const val SEGMENT_POLL_MS = 250L
 private const val FIRST_SEGMENT_MS = 30_000L
 private const val TARGET_SLACK_MS = 1_000L

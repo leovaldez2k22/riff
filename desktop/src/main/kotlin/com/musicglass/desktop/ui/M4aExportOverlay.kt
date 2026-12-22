@@ -21,7 +21,7 @@ import androidx.compose.ui.window.PopupProperties
     }}
     if(view.phase==M4aPhase.Idle||view.phase==M4aPhase.Choosing)return
     Popup(alignment=Alignment.Center,onDismissRequest={dispatch(DesktopCommand.M4aExport(M4aAction.Cancel(view.operation)))},properties=PopupProperties(focusable=true)){
-        M4aExportPanel(view,dispatch)
+        androidx.compose.foundation.layout.Box(Modifier.comesAndGoes(sheet=true)){M4aExportPanel(view,dispatch)}
     }
 }
 @Composable internal fun M4aExportPanel(view:M4aView,dispatch:HostCommandSink){

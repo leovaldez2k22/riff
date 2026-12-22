@@ -116,7 +116,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
             Box(Modifier.fillMaxSize()){content()}
             if(selection.selected.isNotEmpty())Popup(alignment=Alignment.BottomCenter,properties=PopupProperties(focusable=false)){
                 SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("queue")},{act("download")},{choosing=true},{act("never")},onAccountPlaylist=if(signedIn)({act("account")})else null,
-                    modifier=Modifier.padding(bottom=RiffDesktop.dockHeight+RiffDesktop.panelRadius))
+                    modifier=Modifier.padding(bottom=RiffDesktop.dockHeight+RiffDesktop.panelRadius).comesAndGoes())
                 if(choosing){
                     RiffMenuPopup(listOf(MenuAction("new","New playlist",RiffIcons.Add){choosing=false;creating=true})+
                         playlists.map{playlist->MenuAction(playlist.id,playlist.name){act("playlist",playlist.id)}}){choosing=false}

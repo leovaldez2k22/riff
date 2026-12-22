@@ -61,8 +61,8 @@ class KaraokeContractTest {
         kotlin.test.assertEquals(0f,heldEmphasis(4000,held.single()))
     }
     @kotlin.test.Test fun reducedMotionKeepsTheCurrentVisualStateImmediate() {
-        kotlin.test.assertEquals(700,GlassMotion.playerOpenMs)
-        kotlin.test.assertEquals(600,GlassMotion.playerCloseMs)
+        kotlin.test.assertEquals(380,GlassMotion.playerOpenMs)
+        kotlin.test.assertEquals(280,GlassMotion.playerCloseMs)
         kotlin.test.assertEquals(195,GlassMotion.exitMs(260))
         val host=hosts.create()
         host.dispatch(DesktopCommand.SetReducedMotion(true))

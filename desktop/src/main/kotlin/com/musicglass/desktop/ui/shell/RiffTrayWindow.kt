@@ -60,6 +60,77 @@ internal fun trayPanelPosition(point:Point,work:Rectangle,width:Int,height:Int)=
     }
 }
 
+/** H6: where the mini player's menu goes: under its button, or above it near the foot of the screen, always on the screen. */
+internal fun miniMenuPosition(button:Rectangle,work:Rectangle,width:Int,height:Int):Point {
+    val below=button.y+button.height
+    val y=if(below+height<=work.y+work.height)below else button.y-height
+    return Point((button.x+button.width-width).coerceIn(work.x,(work.x+work.width-width).coerceAtLeast(work.x)),
+        y.coerceIn(work.y,(work.y+work.height-height).coerceAtLeast(work.y)))
+}
+
+/** H6 (23 December 2026): the mini player's song menu in a window of its own, as the tray's; its dialogs open inside it. */
+@Composable internal fun MiniMenuWindow(host:DesktopHost,owner:java.awt.Window,anchor:androidx.compose.ui.geometry.Rect?,song:SongItem,
+    onDismiss:()->Unit,onRestoreMain:()->Unit) {
+    val state=host.snapshot
+    val position=remember(owner,anchor) {
+        val config=owner.graphicsConfiguration
+        val insets=java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config)
+        val bounds=config.bounds
+        val scale=config.defaultTransform.scaleX.coerceAtLeast(.5)
+        val at=owner.locationOnScreen
+        val button=if(anchor==null)Rectangle(at.x,at.y,owner.width,owner.height)else Rectangle(at.x+(anchor.left/scale).toInt(),at.y+(anchor.top/scale).toInt(),
+            (anchor.width/scale).toInt(),(anchor.height/scale).toInt())
+        miniMenuPosition(button,Rectangle(bounds.x+insets.left,bounds.y+insets.top,bounds.width-insets.left-insets.right,bounds.height-insets.top-insets.bottom),
+            RiffRevamp.miniMenuWidth.value.toInt(),RiffRevamp.miniMenuHeight.value.toInt())
+    }
+    val windowState=rememberWindowState(position=WindowPosition.Absolute(position.x.dp,position.y.dp),
+        size=androidx.compose.ui.unit.DpSize(RiffRevamp.miniMenuWidth,RiffRevamp.miniMenuHeight))
+    Window(onCloseRequest=onDismiss,state=windowState,undecorated=true,transparent=true,resizable=false,
+        alwaysOnTop=true,title="Song options",onPreviewKeyEvent={event->
+            if(event.type==KeyEventType.KeyDown&&event.key==Key.Escape){onDismiss();true}else false
+        }) {
+        val dismiss by rememberUpdatedState(onDismiss)
+        DisposableEffect(window) {
+            val listener=object:WindowAdapter(){override fun windowLostFocus(event:WindowEvent){if(event.oppositeWindow==null||event.oppositeWindow.owner!==window)dismiss()}}
+            window.addWindowFocusListener(listener)
+            onDispose{window.removeWindowFocusListener(listener)}
+        }
+        CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
+            LocalDesktopWindow provides window,LocalGlassStyle provides desktopGlassStyle(state.glassQuality,state.glassIntensity,frosted=false,frost=ShownFrost)) {
+            RiffTheme(state.reducedMotion,motionPaceFrom(state.motionPace)) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(RiffMenu.corner))) {
+                    val glow=remember { mutableStateOf(LivingGlow(plumGlow,RiffOpacity.opaque)) }
+                    RiffShellSurface({song},state.glassQuality,glow) {
+                        MiniMenuContent(song,host::dispatch,onDismiss,onRestoreMain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The menu's rows; one that opens a dialog shows it here, with a way back. */
+@Composable internal fun MiniMenuContent(song:SongItem,dispatch:HostCommandSink,onDismiss:()->Unit,onRestoreMain:()->Unit) {
+    var sheet by remember{mutableStateOf<String?>(null)}
+    var adding by remember{mutableStateOf(false)}
+    val copyLink=rememberSongLinkCopy(dispatch)
+    val sleep=collectHostSlice<String?>(null){sleepRemainingLabel(it.sleep)}
+    val stats=collectHostSlice(true){it.showStatsForNerds}
+    // A row closes the menu first and then opens its dialog; here the dialog takes the rows' place instead.
+    var stay by remember{mutableStateOf(false)}
+    Column(Modifier.fillMaxSize().riffVerticalScroll(rememberScrollState()).padding(vertical=RiffGlassRoles.menuPadding)) {
+        val open=sheet
+        if(open==null)PlayerSongMenuRows(song,dispatch,null,sleep,stats,copyLink,
+            onDismissMenu={javax.swing.SwingUtilities.invokeLater{if(!stay)onDismiss();stay=false}},onNavigateAway=onRestoreMain,
+            onSheet={stay=true;sheet=it},onAddTo={stay=true;adding=true})
+        else {
+            RiffGlassMenuRow(playerSheetTitle(open),RiffIcons.Back,compact=true){sheet=null}
+            PlayerSheetBody(open,song,null,dispatch)
+        }
+    }
+    if(adding)PlaylistChooser(song,{adding=false;onDismiss()},dispatch)
+}
+
 /** Also rendered by the headless gallery: live song, transport controls, actions, and sleep choices. */
 @Composable internal fun RiffTrayContent(state:HostSnapshot,dispatch:HostCommandSink,onOpen:()->Unit,onQuit:()->Unit,onMini:()->Unit={dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact))}) {
     var sleep by remember{mutableStateOf(false)}

@@ -41,7 +41,9 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
             // write()'s rule: the running count (walked again every RECOUNT_NANOS), and eviction only near the limit.
             // The host process's removals are not seen until the next walk; they only make the count too high, so
             // eviction can start early, never late.
-            try{val used=knownUsed();if(used>budget(used)-4*1024*1024)evict()}
+            // M1 (23 December 2026): the count is not needed at all while the only limit is the drive's free space; it was
+            // walked again before most songs opened, 0.8 to 1.0 s with 1,000 songs kept.
+            try{if(room()<MARGIN)evict()}
             catch(error:Throwable){result?.third?.runCatching{release()};channel.close();file.delete();throw error}
         }}
         leaseFile=result!!.first;leaseChannel=result!!.second;lease=result!!.third
@@ -68,9 +70,8 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         read(index)?.let{check(it.total==total&&it.bytes.contentEquals(bytes)){"Cached media representation changed"};return@global}
         // Audit O1 (22 November 2026): every write walked the whole cache twice. The size is now counted as it grows,
         // walked again every [RECOUNT_NANOS], and eviction runs only when the cache nears its limit.
-        var used=knownUsed()
-        if(used>budget(used)-4*1024*1024){evict();used=knownUsed()}
-        if(used+bytes.size+88>budget(used))return@global
+        if(room()<MARGIN)evict()
+        if(bytes.size+88>room())return@global
         val target=File(directory,"$index.block");val temporary=File(directory,"${java.util.UUID.randomUUID()}.tmp")
         try{
             val hash=MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -99,7 +100,9 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
             candidate.listFiles().orEmpty().forEach{if(it.isFile&&it.name.endsWith(".tmp"))it.delete()}
         }
     }
-    private fun used():Long=root.listFiles().orEmpty().filter{it.name.matches(Regex("[0-9a-f]{64}"))&&Files.isDirectory(it.toPath(),LinkOption.NOFOLLOW_LINKS)}.sumOf{dir->dir.listFiles().orEmpty().sumOf{it.length()}}
+    private fun used():Long=root.also{walks++}.listFiles().orEmpty().filter{it.name.matches(Regex("[0-9a-f]{64}"))&&Files.isDirectory(it.toPath(),LinkOption.NOFOLLOW_LINKS)}.sumOf{dir->dir.listFiles().orEmpty().sumOf{it.length()}}
+    /** What may still be written: what the drive can spare, or what is left of a fixed budget. */
+    private fun room():Long=keepFreeBytes?.let{usableSpace()-it}?:run{val used=knownUsed();budget(used)-used}
     /** The cache's size, from the running count when it is recent; the caller holds [GUARD]. */
     private fun knownUsed():Long {
         val now=System.nanoTime()
@@ -107,7 +110,11 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         return used().also{counted[root.path]=it to now}
     }
     private fun evict(){
+        // On a drive that stays full there may be nothing left to remove; the whole cache is not read for every piece then.
+        val now=System.nanoTime()
+        inVain[root.path]?.let{if(now-it<RECOUNT_NANOS)return}
         var size=used()
+        val before=size
         val limit=budget(size)
         val plays=playCounts()
         fun rankOf(dir:File):Long{
@@ -132,6 +139,7 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
             });size-=bytes
         }
         counted[root.path]=size to System.nanoTime()
+        if(size==before)inVain[root.path]=now else inVain.remove(root.path)
     }
     private fun <T> global(action:()->T):T {
         FileChannel.open(File(root,"cache.lock").toPath(),CREATE,READ,WRITE).use{channel->
@@ -148,6 +156,11 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         private val sweptRoots=HashSet<String>()
         private val REPRESENTATION_NAME=Regex("[0-9a-f]{64}")
         private const val RECOUNT_NANOS=30_000_000_000L
-        internal fun forgetCountForTest(root:File)=synchronized(GUARD){counted.remove(root.path);Unit}
+        private const val MARGIN=4L*1024*1024
+        /** When a removal last found nothing to remove; guarded by [GUARD]. */
+        private val inVain=HashMap<String,Long>()
+        /** How often a whole cache was read, for the tests. */
+        internal var walks=0
+        internal fun forgetCountForTest(root:File)=synchronized(GUARD){counted.remove(root.path);inVain.remove(root.path);Unit}
     }
 }

@@ -85,7 +85,7 @@ internal class DesktopLaunchPrompts(private val directory: File) {
 @Composable
 internal fun LaunchPromptPanel(notes: List<ReleaseNotes>, close: () -> Unit) {
     Column(
-        Modifier.widthIn(max = RiffDesktop.dialogWidth).fillMaxWidth()
+        Modifier.comesAndGoes(sheet = true).widthIn(max = RiffDesktop.dialogWidth).fillMaxWidth()
             .heightIn(max = RiffDesktop.dialogMaximumHeight)
             .background(RiffColors.ink, RoundedCornerShape(RiffDesktop.panelRadius))
             .padding(RiffSpace.screenEdge).testTag("launch_prompt"),
@@ -110,6 +110,6 @@ internal fun LaunchPrompt(notes: List<ReleaseNotes>, close: () -> Unit) {
         onDismissRequest = close,
         properties = PopupProperties(focusable = true)
     ) {
-        LaunchPromptPanel(notes, close)
+        LaunchPromptPanel(notes, close) // motion: its panel
     }
 }

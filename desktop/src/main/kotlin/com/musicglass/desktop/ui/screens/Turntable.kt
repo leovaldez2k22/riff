@@ -257,6 +257,13 @@ internal fun Turntable(
                 else live.animateTo(1f, GlassMotion.timed(RiffTurntable.assembleMs, motion))
             }
         }
+        // G3: only a new song restarts the hand's handler, and a restart always lets go of the record.
+        val nowPlaying by rememberUpdatedState(playing)
+        val nowLiked by rememberUpdatedState(liked)
+        val nowSections by rememberUpdatedState(sections)
+        val latestSeek by rememberUpdatedState(onSeek)
+        val latestToggle by rememberUpdatedState(onTogglePlay)
+        val latestLike by rememberUpdatedState(onLike)
         Canvas(Modifier.fillMaxSize().pointerInput(sections) {
             // 6: hovering over a ring names its part of the song.
             awaitPointerEventScope {
@@ -268,10 +275,9 @@ internal fun Turntable(
                     hovered = ringAt(sections, deck, at)
                 }
             }
-        }.pointerInput(track.id, playing, liked, sections) {
-            var pendingTap: Job? = null
+        }.pointerInput(track.id, track.durationMs) {
             var lastTap = 0L
-            awaitEachGesture {
+            try { awaitEachGesture {
                 val down = awaitFirstDown()
                 val deck = DeckGeometry.of(Size(size.width.toFloat(), size.height.toFloat()))
                 val start = down.position
@@ -312,25 +318,27 @@ internal fun Turntable(
                     held is DeckHold.Arm -> {
                         // 1: dropped on the grooves it seeks there; lifted off the record it pauses.
                         val share = deck.progressForRing((point - deck.centre).getDistance())
-                        if (share != null) onSeek((share * duration).toLong()) else if (playing) onTogglePlay()
+                        if (share != null) latestSeek((share * duration).toLong()) else if (nowPlaying) latestToggle()
                     }
-                    held is DeckHold.Vinyl -> onSeek(held.previewMs)
+                    held is DeckHold.Vinyl -> latestSeek(held.previewMs)
                     // 6: a click on a section's ring jumps to where that part begins.
-                    !dragging && !onLabel && ringAt(sections, deck, start) != null -> onSeek(checkNotNull(ringAt(sections, deck, start)).startMs)
+                    !dragging && !onLabel && ringAt(nowSections, deck, start) != null -> latestSeek(checkNotNull(ringAt(nowSections, deck, start)).startMs)
                     !dragging && onLabel -> {
                         // 4 and 11: one click plays or pauses; a double-click likes, with a heart.
                         val tapAt = down.uptimeMillis
-                        if (tapAt - lastTap < doubleTapMs && pendingTap?.isActive == true) {
-                            pendingTap?.cancel(); pendingTap = null
-                            if (!liked) onLike()
+                        // G18: the first click plays or pauses at once; a second one puts that back and likes the song.
+                        if (tapAt - lastTap < doubleTapMs) {
+                            latestToggle()
+                            if (!nowLiked) latestLike()
                             scope.launch { heart.snapTo(0f); heart.animateTo(1f, tween(RiffTurntable.heartMs)); heart.snapTo(0f) }
+                            lastTap = 0L
                         } else {
-                            pendingTap = scope.launch { delay(doubleTapMs); onTogglePlay() }
+                            latestToggle()
+                            lastTap = tapAt
                         }
-                        lastTap = tapAt
                     }
                 }
-            }
+            } } finally { hold = DeckHold.None }
         }.drawWithCache {
             // UI-13: everything size-dependent is built once per deck size; a spinning frame allocates no brushes or paths.
             val deck = DeckGeometry.of(size)
@@ -376,7 +384,6 @@ internal fun Turntable(
         Canvas(Modifier.matchParentSize().graphicsLayer {
             val armAlpha = (live.value * flightAlpha()).coerceIn(0f, 1f)
             alpha = armAlpha
-            compositingStrategy = CompositingStrategy.ModulateAlpha
         }.drawWithCache {
             val deck = DeckGeometry.of(size)
             val art = TonearmArt(deck)

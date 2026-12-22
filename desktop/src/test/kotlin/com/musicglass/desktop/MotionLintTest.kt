@@ -93,4 +93,27 @@ class MotionLintTest {
         // A stale line means the baseline can shrink; report it so Step 23 can delete it, but don't fail the lane.
         if (stale.isNotEmpty()) println("motion lint: ${stale.size} baseline lines no longer offend")
     }
+
+    /**
+     * F1: `ModulateAlpha` applies an opacity only when the content is drawn again, so a fade made with it does nothing (A1 to
+     * A4). A pop-up of our own must say how it comes and goes; [RiffGlassPopup] does it for its callers.
+     */
+    @Test fun nothingFadesWithTheModeThatDoesNotFade() {
+        val offenders = root.walkTopDown().filter { it.extension == "kt" && it.readText().contains("ModulateAlpha") }.map { it.name }.toList()
+        assertEquals(emptyList(), offenders)
+    }
+
+    @Test fun everyPopUpComesAndGoesSoftly() {
+        val offenders = root.walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
+            val source = file.readText()
+            val path = file.relativeTo(root).invariantSeparatorsPath
+            if (path == "ui/glass/RiffGlassPopup.kt") emptySequence()
+            else Regex("""(?<![A-Za-z])Popup\s*\(""").findAll(source).filter { match ->
+                // The pop-up's own block follows its arguments; whatever it holds says so near its start.
+                ".comesAndGoes(" !in source.substring(match.range.first, minOf(source.length, match.range.first + 1_400)) &&
+                    !source.substring(match.range.first, minOf(source.length, match.range.first + 400)).contains("// motion: its panel")
+            }.map { "$path:${source.take(it.range.first).count { c -> c == '\n' } + 1}" }
+        }.toList()
+        assertEquals(emptyList(), offenders)
+    }
 }

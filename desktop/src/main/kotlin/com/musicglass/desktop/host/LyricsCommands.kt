@@ -51,12 +51,19 @@ internal class LyricsCommands(private val host: HostContext) {
                         persistPlaybackSnapshot()
                         return
                     }
+                    // N10: the new timing shows at once and only the last one of a drag is saved. Every step used to read and
+                    // save the lyrics again, so the slider jumped back while the older steps caught up.
+                    val asked=(command.deltaMs?.let{(transient?.offsetMs?:return)+it}?:command.offsetMs).coerceIn(-5000,5000)
+                    if(transient!=null&&transient.romanMode==mode)mutableState.value=snapshot.copy(lyricsState=transient.copy(offsetMs=asked))
+                    val turn=LyricsTurn(song.scope,song.id,transient?.documentId);lyricsPreferencesTurn=turn
                     val previous=lyricsPreferencesJob
                     lyricsPreferencesJob=tracked{scope.launch(Dispatchers.IO) {
                         previous?.join()
+                        fun superseded()=lyricsPreferencesTurn.let{it!==turn&&it?.scope==turn.scope&&it.id==turn.id&&it.document==turn.document}
+                        if(superseded())return@launch
                         try{
-                            val result=command.deltaMs?.let{repository.nudge(song,it,command.expectedDocumentId)}?:repository.preferences(song,command.offsetMs,mode!=LyricsRomanMode.Original,mode,command.expectedDocumentId)
-                            enqueue{if(generation==lyricsRequestGeneration&&snapshot.asPresented().currentTrack.id==song.id&&snapshot.asPresented().currentTrack.scope==song.scope&&accounts.isCurrent(token)){
+                            val result=repository.preferences(song,asked,mode!=LyricsRomanMode.Original,mode,command.expectedDocumentId)
+                            enqueue{if(!superseded()&&generation==lyricsRequestGeneration&&snapshot.asPresented().currentTrack.id==song.id&&snapshot.asPresented().currentTrack.scope==song.scope&&accounts.isCurrent(token)){
                                 // A source can upgrade between the SQLite write and this actor acknowledgement.
                                 // Preference completion must never replace that newer document with its older result.
                                 val current=snapshot.lyricsState as? LyricsLoadState.Loaded
@@ -64,7 +71,7 @@ internal class LyricsCommands(private val host: HostContext) {
                                 mutableState.value=snapshot.copy(lyricsRomanMode=result.romanMode);persistPlaybackSnapshot();showLyrics(song,token,display,generation)
                             }}
                         }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
-                        catch(error:Exception){enqueue{if(generation==lyricsRequestGeneration&&accounts.isCurrent(token)&&snapshot.asPresented().currentTrack.id==song.id&&snapshot.asPresented().currentTrack.scope==song.scope)mutableState.value=snapshot.copy(notificationMessage=error.message?.take(160)?:"Lyrics timing could not be saved")}}
+                        catch(error:Exception){enqueue{if(generation==lyricsRequestGeneration&&accounts.isCurrent(token)&&snapshot.asPresented().currentTrack.id==song.id&&snapshot.asPresented().currentTrack.scope==song.scope)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=error.message?.take(160)?:"Lyrics timing could not be saved")}}
                     }}
                 }
             }
@@ -132,7 +139,7 @@ internal fun HostContext.refreshTransitionHints() {
         val prepared=preparedSources(pair,state.queueEntries,at,state)
         if(snapshot.currentEntryId==state.currentEntryId&&snapshot.queueRevision==state.queueRevision&&prepared.isNotEmpty()) {
             val result=audioBridge.sendCommand(AudioCommand.PrepareSources(audioBridge.nextId(),prepared))
-            if(!result.success)enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage=result.error?:"Transition facts could not be updated")}
+            if(!result.success)enqueue{if(snapshot.running)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=result.error?:"Transition facts could not be updated")}
         }
     }
 }

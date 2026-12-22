@@ -510,6 +510,14 @@ internal fun CollectionPage(
                     btnRect = btnRect,
                     showRemove = removeRemote != null || showRemoveLocal,
                     downloaded = songDownloaded,
+                    // K11 (23 December 2026): places are changed only while the list shows its own order.
+                    place = if (showRemoveLocal && !partial && sortOption == CollectionSortOption.Manual) origIdx to effectiveModel.tracks.size else null,
+                    onMove = { to ->
+                        songMenuTarget = null
+                        effectiveModel.keys.getOrNull(origIdx)?.let { entry ->
+                            dispatch(DesktopCommand.MovePlaylistEntry(checkNotNull(effectiveModel.playlistId), entry, to))
+                        }
+                    },
                     onDismiss = { songMenuTarget = null },
                     onDownload = {
                         songMenuTarget = null
@@ -534,7 +542,7 @@ internal fun CollectionPage(
                     },
                     onSendToPhone = {
                         songMenuTarget = null
-                        dispatch(DesktopCommand.SetRoute(WorkspaceRoute.WifiSync))
+                        dispatch(DesktopCommand.SendToPhone(listOf(song)))
                     },
                     onHistoryInEncore = {
                         songMenuTarget = null
@@ -581,7 +589,7 @@ internal fun CollectionPage(
                     onDismiss = { moreOpen = false },
                     onSendToPhone = {
                         moreOpen = false
-                        dispatch(DesktopCommand.SetRoute(WorkspaceRoute.WifiSync))
+                        dispatch(DesktopCommand.SendToPhone(effectiveModel.tracks))
                     },
                     onSaveAlbum = {
                         moreOpen = false
@@ -688,7 +696,7 @@ private fun CollectionCoverPane(
     modifier: Modifier = Modifier,
     stacked: Boolean = false,
 ) {
-    var moreAnchor by remember { mutableStateOf(Rect.Zero) }
+    val moreAt = rememberPlacedBounds()
     val roundShape = CircleShape
     val playShape = RoundedCornerShape(RiffRedesignCollection.playCorner)
     val artistText = model.subtitle.ifBlank { if (!isAlbum && model.ownPlaylist) "You" else "" }
@@ -746,7 +754,7 @@ private fun CollectionCoverPane(
                 .align(Alignment.TopEnd)
                 .padding(top = RiffRedesignCollection.cmoreTop, end = RiffRedesignCollection.cmoreEnd)
                 .size(RiffRedesignCollection.cmoreSize)
-                .onGloballyPositioned { moreAnchor = it.boundsInWindow() }
+                .placedBounds(moreAt)
                 .riffGlass(
                     role = RiffGlassRole.Chip,
                     shape = CircleShape,
@@ -755,7 +763,7 @@ private fun CollectionCoverPane(
                 )
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignCollection.menuRimAlpha), CircleShape)
                 .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More") {
-                    onMore(moreAnchor)
+                    onMore(moreAt.inWindow())
                 }
                 .testTag("collection_cover_more"),
             contentAlignment = Alignment.Center,
@@ -951,7 +959,7 @@ private fun CollectionSideList(
         }
 
         if (!isAlbum) {
-            item(key = "playlist-cols") {
+            softItem(key = "playlist-cols") {
                 CollectionPlaylistColumns(showAdded = hasAddedDates && !compact, compact = compact)
             }
         }
@@ -996,7 +1004,7 @@ private fun CollectionSideList(
         }
 
         model.notice?.let { notice ->
-            item(key = "collection-notice") {
+            softItem(key = "collection-notice") {
                 Spacer(Modifier.height(RiffRedesignCollection.footTop))
                 RiffText(notice, style = RiffRedesignCollection.footStyle, color = RiffColors.muted, tracked = false, maxLines = 3)
             }
@@ -1009,7 +1017,7 @@ private fun CollectionSideList(
         }
 
         if (isAlbum && !model.releaseFooter.isNullOrBlank() && search.isBlank()) {
-            item(key = "release-footer") {
+            softItem(key = "release-footer") {
                 Spacer(Modifier.height(RiffRedesignCollection.footTop))
                 RiffText(
                     text = model.releaseFooter,
@@ -1023,7 +1031,7 @@ private fun CollectionSideList(
         }
 
         if (model.more.isNotEmpty() && search.isBlank()) {
-            item(key = "more-by") {
+            softItem(key = "more-by") {
                 CollectionBottomShelf(
                     title = model.moreTitle.ifBlank { "More by ${model.subtitle}" },
                     tiles = model.more,
@@ -1035,7 +1043,7 @@ private fun CollectionSideList(
         }
 
         if (model.otherVersions.isNotEmpty() && search.isBlank()) {
-            item(key = "other-versions") {
+            softItem(key = "other-versions") {
                 CollectionBottomShelf(
                     title = "Other versions",
                     tiles = model.otherVersions,
@@ -1067,7 +1075,7 @@ private fun CollectionSideHeaderControls(
     val dlShape = RoundedCornerShape(RiffRedesignCollection.dlCorner)
     val findShape = RoundedCornerShape(RiffRedesignCollection.findCorner)
     val sortShape = RoundedCornerShape(RiffRedesignCollection.sortCorner)
-    var sortAnchor by remember { mutableStateOf(Rect.Zero) }
+    val sortAt = rememberPlacedBounds()
     var descriptionOverflows by remember(model.description) { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().padding(top = topPad)) {
@@ -1178,11 +1186,11 @@ private fun CollectionSideHeaderControls(
             Row(
                 Modifier
                     .height(RiffRedesignCollection.sortHeight)
-                    .onGloballyPositioned { sortAnchor = it.boundsInWindow() }
+                    .placedBounds(sortAt)
                     .clip(sortShape)
                     .background(RiffColors.white.copy(alpha = RiffRedesignCollection.sortBgAlpha))
                     .riffClickable(focusShape = sortShape, role = Role.Button, label = "Sort: $sortLabel") {
-                        onOpenSort(sortAnchor)
+                        onOpenSort(sortAt.inWindow())
                     }
                     .padding(start = RiffRedesignCollection.sortStartPad, end = RiffRedesignCollection.sortEndPad)
                     .testTag("collection_sort"),
@@ -1252,6 +1260,7 @@ private fun CollectionAlbumRow(
             .fillMaxWidth()
             .height(RiffRedesignCollection.albumRowHeight)
             .placedBounds(rowAt)
+            .opensMenu { at -> onOpenMenu(rowAt.inWindow(), at) }
             .drawBehind {
                 if (showTopDivider && !hovered) {
                     drawLine(
@@ -1431,6 +1440,7 @@ private fun CollectionPlaylistRow(
             .fillMaxWidth()
             .height(RiffRedesignCollection.playlistRowHeight)
             .placedBounds(rowAt)
+            .opensMenu { at -> onOpenMenu(rowAt.inWindow(), at) }
             .drawBehind {
                 if (showTopDivider && !hovered) {
                     drawLine(
@@ -1623,6 +1633,8 @@ private fun CollectionSongMenuPopup(
     btnRect: Rect,
     showRemove: Boolean,
     downloaded: Boolean = false,
+    place: Pair<Int, Int>? = null,
+    onMove: (Int) -> Unit = {},
     onDismiss: () -> Unit,
     onDownload: () -> Unit,
     onAddToPlaylist: () -> Unit,
@@ -1662,6 +1674,7 @@ private fun CollectionSongMenuPopup(
     ) {
         Column(
             Modifier
+                .comesAndGoes(MENU_FROM_ROW)
                 .width(RiffRedesignCollection.songMenuWidth)
                 .riffGlass(
                     role = RiffGlassRole.Popup,
@@ -1681,6 +1694,13 @@ private fun CollectionSongMenuPopup(
             CollectionMenuRow(RiffIcons.Account, "Go to artist", onClick = onGoToArtist)
             CollectionMenuRow(RiffIcons.Phone, "Send to phone", onClick = onSendToPhone)
             CollectionMenuRow(RiffIcons.EncoreBars, "History in Encore", onClick = onHistoryInEncore)
+            if (place != null && place.second > 1) {
+                val (at, size) = place
+                CollectionMenuDivider()
+                if (at > 1) CollectionMenuRow(RiffIcons.ArrowUp, "Move to top", onClick = { onMove(0) })
+                if (at > 0) CollectionMenuRow(RiffIcons.ArrowUp, "Move up", onClick = { onMove(at - 1) })
+                if (at < size - 1) CollectionMenuRow(RiffIcons.ArrowDown, "Move down", onClick = { onMove(at + 1) })
+            }
             if (showRemove) {
                 CollectionMenuDivider()
                 CollectionMenuRow(RiffIcons.Trash, "Remove from playlist", danger = true, onClick = onRemoveFromPlaylist)
@@ -1733,6 +1753,7 @@ private fun CollectionSortMenuPopup(
     ) {
         Column(
             Modifier
+                .comesAndGoes(MENU_FROM_END)
                 .width(RiffRedesignCollection.sortMenuWidth)
                 .riffGlass(
                     role = RiffGlassRole.Popup,
@@ -1830,6 +1851,7 @@ private fun CollectionMoreMenuPopup(
     ) {
         Column(
             Modifier
+                .comesAndGoes(MENU_FROM_END)
                 .width(RiffRedesignCollection.collectionMenuWidth)
                 .riffGlass(
                     role = RiffGlassRole.Popup,

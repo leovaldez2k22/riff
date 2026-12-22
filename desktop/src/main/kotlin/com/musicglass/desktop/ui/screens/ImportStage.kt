@@ -50,7 +50,12 @@ internal fun recentImports(playlists:List<PlaylistItem>):List<PlaylistItem> =
             }}
         }
         state.message?.let{item{RiffSectionCard {RiffText(it,color=RiffColors.muted,maxLines=6)}}}
-        if(state.busy)item{RiffSectionCard {RiffText("Working… ${state.progress}",modifier=Modifier.testTag("import_matching"));RiffPlaceholder(modifier=Modifier.fillMaxWidth().height(RiffDesktop.progressThickness))}}
+        if(state.busy)item{RiffSectionCard {RiffText("Working… ${state.progress}",modifier=Modifier.testTag("import_matching"));RiffPlaceholder(modifier=Modifier.fillMaxWidth().height(RiffDesktop.progressThickness))
+            if(state.id.isNotBlank())FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+                RiffButton("Stop",{act(PlaylistImportAction.Stop)},emphasis=ButtonEmphasis.Secondary,modifier=Modifier.testTag("import_stop"))
+                RiffButton("Cancel import",{act(PlaylistImportAction.Cancel)},emphasis=ButtonEmphasis.Quiet)
+            }
+        }}
         if(!state.saved&&state.id.isNotBlank()) {
             if(!state.busy&&chosen==null) {
                 item{RiffSectionCard("Choose a playlist") {
@@ -63,7 +68,7 @@ internal fun recentImports(playlists:List<PlaylistItem>):List<PlaylistItem> =
                     if(state.matches.isNotEmpty())RiffText("${state.matches.count{it.status==ImportStatus.Matched}} found · ${state.matches.count{it.status==ImportStatus.Ambiguous}} to choose · ${state.matches.count{it.status==ImportStatus.Missing}} not found",modifier=Modifier.testTag("import_summary"),maxLines=3)
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
                         RiffButton("Cancel import",{act(PlaylistImportAction.Cancel)},emphasis=ButtonEmphasis.Quiet)
-                        RiffButton(if(state.matches.isEmpty())"Find songs"else"Match all again",{act(PlaylistImportAction.Match())},emphasis=ButtonEmphasis.Secondary)
+                        RiffButton(if(state.matches.isEmpty())"Find songs"else if(state.unmatched>0)"Find the other ${state.unmatched}"else"Match all again",{act(PlaylistImportAction.Match())},emphasis=ButtonEmphasis.Secondary)
                         if(keep>0&&name.isNotBlank())RiffButton("Save $keep ${if(keep==1)"song"else"songs"} locally",{act(PlaylistImportAction.Save(name.trim()))},emphasis=ButtonEmphasis.Primary)
                     }
                     if(state.matches.isNotEmpty()) {

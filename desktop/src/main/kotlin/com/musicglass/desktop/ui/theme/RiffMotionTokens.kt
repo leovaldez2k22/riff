@@ -32,6 +32,10 @@ internal object RiffMotionTokens {
     const val noticeTravelFraction = 1f / 6f
     /** M2: a deeper page slides this much of the width. */
     const val pageSlideFraction = 1f / 12f
+    /** How far the rail, the Back button and the player bar slide as they come and go. */
+    val shellPartTravel = 40.dp
+    /** The page that leaves moves only this much of that, as it is gone long before the new one lands. */
+    const val pageLeaveShare = 0.4f
     /**
      * Owner, 12 December 2026 ("add more dynamic modern animations and transitions all over the app"): a rail section
      * (a kept page) arrives rising this far from a slightly smaller scale, rather than only fading in.

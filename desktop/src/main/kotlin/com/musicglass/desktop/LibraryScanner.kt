@@ -60,6 +60,7 @@ internal class LibraryScanner(private val store:SqliteLibraryRepository,private 
         require(Files.isDirectory(directory,NOFOLLOW_LINKS))
         store.registerRoot(root);val generation=store.nextScan(root.id)
         val discovered=AtomicLong();val imported=AtomicLong();val rejected=AtomicLong()
+        val known=store.locationStamps(root.id);val same=ArrayList<String>()
         val candidates=Channel<File>(64)
         val consumers=List(2){launch(Dispatchers.IO){
             for(file in candidates) {
@@ -96,11 +97,19 @@ internal class LibraryScanner(private val store:SqliteLibraryRepository,private 
                     ensureActive()
                     if(!folder&&path.fileName.toString().substringAfterLast('.').lowercase() in SUPPORTED&&Files.isRegularFile(path,NOFOLLOW_LINKS)) {
                         check(discovered.incrementAndGet()<=1_000_000){"Library root exceeds the discovery limit"}
-                        candidates.send(path.toFile())
+                        // J9 (23 December 2026): one changed file used to have every file of the folder opened and saved again.
+                        val stamp=known[path.toString()]
+                        val attrs=if(stamp==null)null else runCatching{Files.readAttributes(path,BasicFileAttributes::class.java,NOFOLLOW_LINKS)}.getOrNull()
+                        if(attrs!=null&&stamp==attrs.lastModifiedTime().toMillis() to attrs.size()){
+                            same+=path.toString();imported.incrementAndGet()
+                            if(same.size>=500){store.touchLocations(root.id,generation,same);same.clear()}
+                        }else candidates.send(path.toFile())
                     }
                 }
             }
+            if(same.isNotEmpty())store.touchLocations(root.id,generation,same)
             candidates.close();consumers.joinAll();store.reconcile(root.id,generation)
+            store.joinSplitAlbums()
             send(ScanProgress(root.id,discovered.get(),imported.get(),rejected.get(),complete=true))
         }finally{candidates.cancel();consumers.forEach{it.cancel()}}
     }

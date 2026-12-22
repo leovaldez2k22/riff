@@ -16,7 +16,8 @@ internal data class ScopedHistoryPage(
 internal interface EncoreDataSource {
     val selectionHistoryAvailable:Boolean get()=false
     suspend fun selectionHistory(offset:Long):HistorySelectionPage=HistorySelectionPage(emptyList(),false)
-    suspend fun scopedHistory(scope:String,offset:Long=0L,limit:Int=200):ScopedHistoryPage=ScopedHistoryPage(emptyList(),false,0,emptyMap())
+    /** With [query], only plays that match it, and `totalPlays` counts those. */
+    suspend fun scopedHistory(scope:String,offset:Long=0L,limit:Int=200,query:String=""):ScopedHistoryPage=ScopedHistoryPage(emptyList(),false,0,emptyMap())
     val genreLookupState:StateFlow<GenreLookupState>
     suspend fun encoreGenreFacts(names:List<String>):Map<String,List<String>>
     suspend fun encoreHistory(kind:String,key:String):EncoreHistory?

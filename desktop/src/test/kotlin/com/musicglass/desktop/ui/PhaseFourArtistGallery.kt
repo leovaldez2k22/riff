@@ -45,7 +45,7 @@ internal object PhaseFourArtistGallery {
                 Box(Modifier.fillMaxSize()) {
                     val songs = tracks(colour)
                     ArtistPage(CollectionScreenState("artist-gallery", "artist", "Lana Del Rey", "2.1M subscribers",
-                        songs, PageState.Ready(songs), 0, songs.size.toLong()), albums, {}, Modifier.fillMaxSize())
+                        songs, PageState.Ready(songs), songs.size.toLong()), albums, {}, Modifier.fillMaxSize())
                 }
             }
         }

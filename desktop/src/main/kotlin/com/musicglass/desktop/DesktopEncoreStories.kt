@@ -77,7 +77,7 @@ private const val SLIDE_MS=6000
     }
     Popup(alignment=Alignment.Center,onDismissRequest=onClose,properties=PopupProperties(focusable=true)){
         CompositionLocalProvider(LocalEncoreStoryFont provides InterFamily){
-            Box(Modifier.widthIn(max=RiffDesktop.storyWidth).heightIn(max=RiffDesktop.storyHeight).aspectRatio(9f/16f,matchHeightConstraintsFirst=true).background(Color.Black).focusRequester(focus).focusable()
+            Box(Modifier.comesAndGoes(sheet=true).widthIn(max=RiffDesktop.storyWidth).heightIn(max=RiffDesktop.storyHeight).aspectRatio(9f/16f,matchHeightConstraintsFirst=true).background(Color.Black).focusRequester(focus).focusable()
                 .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else when(event.key){
                     Key.Escape->{onClose();true};Key.DirectionLeft->{if(index>0)index--;true};Key.DirectionRight->{next();true};Key.Spacebar->{keyboardPaused=!keyboardPaused;true};else->false
                 }}){

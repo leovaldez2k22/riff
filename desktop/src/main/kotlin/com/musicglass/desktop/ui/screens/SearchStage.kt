@@ -133,7 +133,6 @@ internal fun SearchPage(
     // focused off-screen (Ctrl+K), and a wheel turned over the field scrolls it.
     var activeList by remember { mutableStateOf<LazyListState?>(null) }
     val pageScope = rememberCoroutineScope()
-    val wheelLinePx = with(LocalDensity.current) { RiffScrolling.lineDistance.toPx() }
     // Found in the 10 December bug hunt: opening Search from the sidebar left the field unfocused, so typing went
     // nowhere. The page takes the field's focus whenever it opens, as Ctrl+K already did.
     val hidden = LocalPageHidden.current
@@ -215,12 +214,14 @@ internal fun SearchPage(
                 } else false
             }
             Key.Escape -> {
+                // H14: with nothing to close or clear, Escape goes on and leads back, as it does everywhere else.
                 if (typingOverlayOpen) {
                     dropdownDismissed = true
+                    true
                 } else if (state.query.isNotBlank()) {
                     dispatch(DesktopCommand.SetSearchQuery(""))
-                }
-                true
+                    true
+                } else false
             }
             else -> false
         }
@@ -241,14 +242,10 @@ internal fun SearchPage(
                 .graphicsLayer {
                     translationY = if (typingOverlayOpen) 0f else -headerScrollPx
                 }
-                .onPointerEvent(PointerEventType.Scroll, pass = PointerEventPass.Initial) { event ->
-                    val change = event.changes.firstOrNull() ?: return@onPointerEvent
-                    val list = activeList ?: return@onPointerEvent
-                    if (typingOverlayOpen || change.isConsumed || change.scrollDelta.y == 0f) return@onPointerEvent
-                    change.consume()
-                    val delta = change.scrollDelta.y * wheelLinePx
-                    pageScope.launch { list.scrollBy(delta) }
-                },
+                // H14: the wheel over the box moves the page as it does anywhere else, with the shared glide.
+                .then(activeList?.takeIf { !typingOverlayOpen }?.let { list ->
+                    Modifier.riffSmoothWheelScroll(list, canScrollForward = { list.canScrollForward }, canScrollBackward = { list.canScrollBackward })
+                } ?: Modifier),
         ) {
             SearchRedesignField(
                 query = state.query,
@@ -338,7 +335,7 @@ internal fun SearchPage(
                     onDismissRequest = { dropdownDismissed = true },
                     properties = PopupProperties(focusable = false),
                 ) {
-                    SearchSuggestionsDropPanel(
+                    SearchSuggestionsDropPanel( // motion: its panel
                         query = state.query,
                         queries = suggestionQueries,
                         results = quickResults,
@@ -515,7 +512,6 @@ internal fun SearchRedesignPills(
             .fillMaxWidth()
             .graphicsLayer {
                 if (dimmed) {
-                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                     alpha = RiffRedesignSearch.pillsDimmedAlpha
                 }
             }
@@ -791,6 +787,7 @@ internal fun SearchSuggestionsDropPanel(
     val shape = RoundedCornerShape(RiffRedesignSearch.dropCorner)
     Column(
         modifier = modifier
+            .comesAndGoes(MENU_FROM_ROW)
             .widthIn(max = RiffRedesignSearch.fieldMaxWidth)
             .fillMaxWidth()
             .riffGlass(

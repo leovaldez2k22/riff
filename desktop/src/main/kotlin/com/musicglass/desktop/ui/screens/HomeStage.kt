@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import com.musicglass.data.PageState
 import java.time.LocalTime
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 internal data class HomeScreenState(
     val feed: PageState<ProviderHomeSection>,
@@ -616,7 +618,7 @@ private fun SpeedDialBand(
     val pages = remember(cards) {
         cards.chunked(RiffRedesignHome.dialPageSize).take(RiffRedesignHome.dialMaxPages)
     }
-    var pageIndex by remember(pages.size) { mutableIntStateOf(0) }
+    var pageIndex by remember { mutableIntStateOf(0) } // G13: a pin that changes the number of pages keeps the page
     val clampedPage = pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
     val dotCount = pages.size.coerceAtLeast(1)
     val gridWidth = RiffRedesignHome.dialTileSize * RiffRedesignHome.dialColumns +
@@ -642,7 +644,8 @@ private fun SpeedDialBand(
                 }
             },
             label = "speed dial page",
-            modifier = Modifier.width(gridWidth).clipToBounds().testTag("speed_dial_grid"),
+            // G13: every page is as tall as the first, so a short last page does not pull up what is below it.
+            modifier = Modifier.width(gridWidth).heightIn(min = dialGridHeight(pages.firstOrNull()?.size ?: 0)).clipToBounds().testTag("speed_dial_grid"),
         ) { page ->
             val pageCards = pages.getOrNull(page).orEmpty()
             Column(verticalArrangement = Arrangement.spacedBy(RiffRedesignHome.dialTileGap)) {
@@ -685,14 +688,21 @@ private fun SpeedDialBand(
                 ) {
                     for (index in 0 until dotCount) {
                         val active = index == clampedPage
+                        val on by androidx.compose.animation.core.animateFloatAsState(if (active) 1f else 0f,
+                            GlassMotion.timed(GlassMotion.selectionMs, motion), label = "speed dial dot")
                         Box(
                             Modifier
-                                .size(RiffRedesignHome.dialDotSize)
+                                .height(RiffRedesignHome.dialDotSize)
+                                .layout { measurable, constraints ->
+                                    // C5: the dot of the page on show is wider, and the width glides from one to the next.
+                                    val w = (RiffRedesignHome.dialDotSize.toPx() * (1f + RiffRedesignHome.dialDotStretch * on)).roundToInt()
+                                    val placed = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                                    layout(w, placed.height) { placed.place(0, 0) }
+                                }
                                 .clip(CircleShape)
-                                .background(
-                                    if (active) RiffColors.white
-                                    else RiffColors.white.copy(alpha = RiffRedesignHome.dialDotOffAlpha),
-                                ),
+                                .drawBehind {
+                                    drawRect(RiffColors.white.copy(alpha = RiffRedesignHome.dialDotOffAlpha + (1f - RiffRedesignHome.dialDotOffAlpha) * on))
+                                },
                         )
                     }
                 }
@@ -705,6 +715,11 @@ private fun SpeedDialBand(
             }
         }
     }
+}
+
+private fun dialGridHeight(tiles: Int): androidx.compose.ui.unit.Dp {
+    val rows = (tiles + RiffRedesignHome.dialColumns - 1) / RiffRedesignHome.dialColumns
+    return RiffRedesignHome.dialTileSize * rows + RiffRedesignHome.dialTileGap * (rows - 1).coerceAtLeast(0)
 }
 
 @Composable

@@ -29,7 +29,7 @@ internal fun HostContext.enforceNeverPlay(){
     persistPlaybackSnapshot()
 }
 internal fun HostContext.changeNeverPlay(entry:NeverPlayEntry,blocked:Boolean,expected:AccountToken){
-    if(!accounts.isCurrent(expected)){mutableState.value=snapshot.copy(notificationMessage="Never play unchanged: account changed");return}
+    if(!accounts.isCurrent(expected)){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Never play unchanged: account changed");return}
     require(neverPlayValid(entry)){"A stable song or artist ID is required"}
     val repo=NeverPlayRepository(checkNotNull(library){"Never play needs local storage"}.store)
     if(blocked)repo.add(expected.scope,entry.copy(at=System.currentTimeMillis()))else repo.remove(expected.scope,entry.key,entry.artist)
@@ -38,10 +38,10 @@ internal fun HostContext.changeNeverPlay(entry:NeverPlayEntry,blocked:Boolean,ex
         val shown=liveSnapshot.asPresented();mutableState.value=snapshot.copy(currentEntryId=shown.currentEntryId,currentTrack=shown.currentTrack,playbackPositionMs=shown.playbackPositionMs,presentation=null,secondaryEntryId=null,secondaryPositionMs=0,neverPlayOverride=null)
     }
     refreshNeverPlay(false);enforceNeverPlay()
-    mutableState.value=snapshot.copy(notificationMessage=if(!snapshot.playWhenReady&&neverPlayPlan().current==null)neverPlayPlan().stopReason else if(blocked)"Never play ${if(entry.artist)"artist"else"song"}: ${entry.name.ifBlank{entry.key}}"else"Removed from Never play: ${entry.name.ifBlank{entry.key}}")
+    mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=if(!snapshot.playWhenReady&&neverPlayPlan().current==null)neverPlayPlan().stopReason else if(blocked)"Never play ${if(entry.artist)"artist"else"song"}: ${entry.name.ifBlank{entry.key}}"else"Removed from Never play: ${entry.name.ifBlank{entry.key}}")
 }
 internal fun HostContext.blockSelection(tracks:List<SongItem>,expected:AccountToken){
-    if(!accounts.isCurrent(expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
+    if(!accounts.isCurrent(expected)){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="Selection cleared: account changed");return}
     require(tracks.size in 1..5000)
     val entries=tracks.filter{it.scope in setOf("local","guest",expected.scope)}.mapNotNull{neverPlayEntries(it).firstOrNull{e->!e.artist}}.distinctBy{it.key}
     val store=checkNotNull(library){"Never play needs local storage"}.store
@@ -53,7 +53,7 @@ internal fun HostContext.blockSelection(tracks:List<SongItem>,expected:AccountTo
     }
     refreshNeverPlay(false);enforceNeverPlay()
     val unsupported=tracks.count{neverPlayEntries(it).none{entry->!entry.artist}||it.scope !in setOf("local","guest",expected.scope)}
-    mutableState.value=snapshot.copy(notificationMessage=if(!snapshot.playWhenReady&&neverPlayPlan().current==null)neverPlayPlan().stopReason else "${counted(added, "song")} added to Never play; $already already there; $unsupported unsupported; ${tracks.size-unsupported-entries.size} repeated; ${entries.size-already-added} over the 1,000-entry limit")
+    mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=if(!snapshot.playWhenReady&&neverPlayPlan().current==null)neverPlayPlan().stopReason else "${counted(added, "song")} added to Never play; $already already there; $unsupported unsupported; ${tracks.size-unsupported-entries.size} repeated; ${entries.size-already-added} over the 1,000-entry limit")
 }
 /** Next/previous and repeat-all wrap are bounded in the actor, never a mixer polling loop. */
 internal fun HostContext.advanceNeverPlay(next:Boolean):Boolean{

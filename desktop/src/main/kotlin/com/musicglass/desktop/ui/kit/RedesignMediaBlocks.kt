@@ -162,6 +162,7 @@ internal fun SongRow(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
+            .then(if (onMenu != null) Modifier.opensMenu { onMenu() } else Modifier)
             .clip(shape)
             .background(rowBg)
             .hoverable(interaction)

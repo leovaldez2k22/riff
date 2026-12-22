@@ -18,6 +18,8 @@ internal object RiffRevamp {
     val blendHeight=620.dp
     val trayWidth=360.dp
     val trayHeight=400.dp
+    val miniMenuWidth=340.dp
+    val miniMenuHeight=520.dp
     val dropStroke=1.dp
     /** Overnight wireframes, 22 November 2026. */
     val glassPreviewHeight=88.dp

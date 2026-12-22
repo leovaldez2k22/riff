@@ -37,8 +37,8 @@ internal val RiffClearType=androidx.compose.ui.text.PlatformTextStyle(null,andro
  * Android ScreenParts.ScreenTitle (audited 23 November 2026): page titles and section titles are headings for screen
  * readers, so NVDA's H key moves between them. Desktop has no single title composable; these are the styles its titles use.
  */
-private val headingStyles get()=setOf(RiffText.largeTitle,RiffText.sectionHeading,RiffPage.title,RiffPage.artistName,RiffPage.collectionTitle,RiffSearch.sectionHeading,RiffHome.shelfHeading)
-private val pageTitleStyles get()=setOf(RiffText.largeTitle,RiffPage.title,RiffPage.artistName,RiffPage.collectionTitle)
+private val headingStyles by lazy(LazyThreadSafetyMode.PUBLICATION){setOf(RiffText.largeTitle,RiffText.sectionHeading,RiffPage.title,RiffPage.artistName,RiffPage.collectionTitle,RiffSearch.sectionHeading,RiffHome.shelfHeading)}
+private val pageTitleStyles by lazy(LazyThreadSafetyMode.PUBLICATION){setOf(RiffText.largeTitle,RiffPage.title,RiffPage.artistName,RiffPage.collectionTitle)}
 private fun Modifier.headingFor(style:RiffTextStyle)=if(style in headingStyles)this.then(Modifier.semantics{heading()})else this
 
 /** Task 13.13 (D36a): claims page-title focus once per route change (generation > 0), never on initial launch or refresh. */

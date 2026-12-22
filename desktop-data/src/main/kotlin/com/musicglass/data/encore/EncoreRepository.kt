@@ -344,9 +344,15 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         db.readableDatabase.read("SELECT lower(title),MIN(first_day) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='artist' GROUP BY lower(title)", scopes.toTypedArray()) { c -> buildMap { while (c.moveToNext()) put(c.getString(0), LocalDate.parse(c.getString(1))) } }
 
     private fun lifetime(scopes: List<String>, before: LocalDate): Lifetime {
-        val period = EncorePeriod(EncoreRange.All, LocalDate.of(1970, 1, 1), before)
-        val (plays, ms) = totals(scopes, period)
-        return Lifetime(ms, plays, counts(scopes, period)[EncoreKind.ARTIST] ?: 0)
+        // N11: the all-time totals less what came later, instead of adding up every day ever played.
+        val args = scopes.toTypedArray()
+        val (allPlays, allMs) = db.readableDatabase.read("SELECT SUM(plays),SUM(listened_ms) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='song'", args) { c ->
+            if (c.moveToFirst()) c.getInt(0) to c.getLong(1) else 0 to 0L }
+        val (laterPlays, laterMs) = db.readableDatabase.read("SELECT SUM(plays),SUM(listened_ms) FROM encore_daily WHERE ${scopeIn(scopes)} AND kind='song' AND day>=?",
+            (scopes + before.toString()).toTypedArray()) { c -> if (c.moveToFirst()) c.getInt(0) to c.getLong(1) else 0 to 0L }
+        val artists = db.readableDatabase.read("SELECT COUNT(DISTINCT lower(title)) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='artist' AND first_day<? AND (plays>0 OR listened_ms>0)",
+            (scopes + before.toString()).toTypedArray()) { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+        return Lifetime((allMs - laterMs).coerceAtLeast(0L), (allPlays - laterPlays).coerceAtLeast(0), artists)
     }
 
     // Windows totals use actual presented spans only. Unknown legacy listening time is never invented.

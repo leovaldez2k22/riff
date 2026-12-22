@@ -96,17 +96,21 @@ class DesktopBackupExporter(private val store:SqliteLibraryRepository,
                                 if(r.getInt("is_episode")==1)put("music",false)
                             },100000)
                         }
-                        if(scope!=Scopes.LOCAL)for(p in PlaylistRepository(store).list(scope).filter{it.remoteId==null&&it.id !in setOf("android-favorites","android-playlist","android-recents")} ) {
-                            if(!p.id.matches(Regex("[A-Za-z0-9-]{1,64}")))continue
-                            put("phone_list",buildJsonObject{put("t","phone_list");put("pid",p.id);put("name",p.title.take(300));put("at",p.updatedMs.coerceIn(0,now()+86_400_000))},200)
-                            for(e in PlaylistRepository(store).entries(scope,p.id,5000)){
+                        // L1 (23 December 2026): the format has no place for playlists that belong to the device, so the ones made on
+                        // this PC travel with the signed-out lists, marked; Riff for Windows puts them back where they were.
+                        val lists=PlaylistRepository(store).list(scope).filter{it.remoteId==null&&it.id !in setOf("android-favorites","android-playlist","android-recents")}
+                            .map{it to it.id}+if(scope==Scopes.GUEST)PlaylistRepository(store).list(Scopes.LOCAL).filter{it.remoteId==null}.map{it to pcListId(it.id)}else emptyList()
+                        if(scope!=Scopes.LOCAL)for((p,pid) in lists) {
+                            if(!pid.matches(Regex("[A-Za-z0-9-]{1,64}")))continue
+                            put("phone_list",buildJsonObject{put("t","phone_list");put("pid",pid);put("name",p.title.take(300));put("at",p.updatedMs.coerceIn(0,now()+86_400_000))},200)
+                            for(e in PlaylistRepository(store).entries(p.scope,p.id,5000)){
                                 val t=e.track;val v=t.id.removePrefix("youtube:")
                                 if(t.sourceKind!="youtube"||!t.id.startsWith("youtube:")||!v.matches(video)){skip("phone_song");continue}
-                                put("phone_song",buildJsonObject{put("t","phone_song");put("pid",p.id);put("id",v);put("title",t.title.take(180));put("artist",t.artist.take(180));t.artistId?.takeIf{it.matches(id)}?.let{put("artistId",it)}},200000)
+                                put("phone_song",buildJsonObject{put("t","phone_song");put("pid",pid);put("id",v);put("title",t.title.take(180));put("artist",t.artist.take(180));t.artistId?.takeIf{it.matches(id)}?.let{put("artistId",it)}},200000)
                             }
                         }
                         store.forEachRow("SELECT p.id AS list_id,e.entry_id,t.* FROM playlist p JOIN playlist_entry e ON e.scope=p.scope AND e.playlist_id=p.id JOIN track t ON t.scope=e.scope AND t.id=e.track_id WHERE p.scope=? ORDER BY p.id,e.ordinal,e.entry_id",scope){r->
-                            if(scope!=Scopes.LOCAL&&r.getString("list_id") !in setOf("android-favorites","android-playlist","android-recents"))return@forEachRow
+                            if(r.getString("list_id") !in setOf("android-favorites","android-playlist","android-recents"))return@forEachRow
                             val list=r.getString("list_id").removePrefix("android-")
                             val track=r.getString("id").removePrefix("youtube:")
                             if(account==null||r.getString("list_id")!="android-$list"||list !in setOf("favorites","playlist","recents")||!r.getString("id").startsWith("youtube:")||!track.matches(video)||r.getString("entry_id")!=SqliteLibraryRepository.digest(r.getString("id")))skip("playlist_entry")
@@ -136,3 +140,9 @@ class DesktopBackupExporter(private val store:SqliteLibraryRepository,
         }finally{temporary.delete()}
     }
 }
+
+private const val PC_LIST="pc-"
+/** A playlist of this PC in a backup; an id the format cannot carry is replaced by a fixed one made from it. */
+internal fun pcListId(id:String)=PC_LIST+if(id.matches(Regex("[A-Za-z0-9-]{1,60}")))id else SqliteLibraryRepository.digest(id).take(40)
+/** The playlist id on this PC, or null when [pid] is a list from a phone. */
+internal fun pcListOf(pid:String):String?=pid.takeIf{it.startsWith(PC_LIST)&&it.length>PC_LIST.length}?.removePrefix(PC_LIST)

@@ -18,7 +18,7 @@ internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
 @Composable internal fun DjOrderStage(view:DjView,mode:DjMode,dispatch:HostCommandSink){
     if(!view.open)return
     Popup(alignment=Alignment.Center,onDismissRequest={dispatch(DesktopCommand.Dj(DjAction.Close))},properties=PopupProperties(focusable=true)){
-        DjOrderPanel(view,mode,dispatch)
+        androidx.compose.foundation.layout.Box(Modifier.comesAndGoes(sheet=true)){DjOrderPanel(view,mode,dispatch)}
     }
 }
 /**

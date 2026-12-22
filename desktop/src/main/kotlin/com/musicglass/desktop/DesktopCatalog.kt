@@ -9,8 +9,9 @@ import androidx.compose.runtime.compositionLocalOf
  */
 internal class DesktopCatalog(val all:List<SongItem> = emptyList(), val searchResults:List<SongItem> = emptyList(), val playlists:List<PlaylistItem> = emptyList(),detailTracks:List<SongItem> = emptyList(),detailKind:String?=null,detailId:String?=null) {
     private val albumTracks=if(detailKind=="album")all.filterNot{it.albumId==detailId}+detailTracks else all
-    val albums:List<AlbumItem> = albumTracks.filter{it.album.isNotBlank()}.groupBy{it.album to it.artist}.map{(key,tracks)->
-        AlbumItem(tracks.first().albumId ?: "album:${key.first}:${key.second}",key.first,key.second,0,tracks.first().dominantColor,tracks)
+    val albums:List<AlbumItem> = albumTracks.filter{it.album.isNotBlank()}.groupBy{it.localAlbum()?:("album:${it.album}:${it.artist}")}.map{(_,tracks)->
+        val first=tracks.first();val artist=albumArtist(tracks)
+        AlbumItem(first.albumId ?: "album:${first.album}:$artist",first.album,artist,0,first.dominantColor,tracks)
     }
     private val artistTracks=if(detailKind=="artist")all.filterNot{it.artistId==detailId}+detailTracks else all
     // One pass over the albums, not one per artist.
@@ -24,6 +25,14 @@ internal class DesktopCatalog(val all:List<SongItem> = emptyList(), val searchRe
     val recordPages = CatalogPageCache()
     init { constructed.incrementAndGet() }
     companion object { val constructed = java.util.concurrent.atomic.AtomicLong() }
+}
+/** N12: a local song's album goes by the id its scan gave it, so songs that name a guest stay with the rest. */
+private fun SongItem.localAlbum():String?=albumId?.takeIf{it.startsWith("local-album:")}
+/** The artist most of [tracks] name, leaving guests out; "Various artists" when no one has more than half. */
+private fun albumArtist(tracks:List<SongItem>):String {
+    val names=tracks.groupingBy{it.artist}.eachCount();if(names.size==1)return tracks.first().artist
+    val leads=tracks.groupBy{com.musicglass.data.SqliteLibraryRepository.firstArtist(it.artist)}.values.maxBy{it.size}
+    return if(leads.size*2>tracks.size)leads.minBy{it.artist.length}.artist else "Various artists"
 }
 /** The most record pages kept for `RecordDetails`; older ones are dropped first. */
 internal const val MAX_RECORD_PAGES = 64

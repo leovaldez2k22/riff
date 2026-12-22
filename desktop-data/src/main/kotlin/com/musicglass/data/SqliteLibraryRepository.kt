@@ -33,6 +33,10 @@ class SqliteLibraryRepository(
     private val metadataRevision=MutableStateFlow(0L)
     val metadataRevisions:StateFlow<Long> = metadataRevision
     private var metadataTouched=false
+    /** J6: rows of this PC's own songs. Every YouTube page writes tracks too, and those must not reload the whole local library. */
+    private val localTrackRevision=MutableStateFlow(0L)
+    val localTrackRevisions:StateFlow<Long> = localTrackRevision
+    private var localTracksTouched=false
     private val playlistRevision=MutableStateFlow(0L)
     val playlistRevisions:StateFlow<Long> = playlistRevision
     private var playlistTouched=false
@@ -52,6 +56,7 @@ class SqliteLibraryRepository(
     private val lyricsWrite=Regex("(?i)\\b(?:INSERT(?:\\s+OR\\s+\\w+)?\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+(?:lyrics_cache|downloaded_lyrics)\\b")
     internal fun touchLyricsSearch(){lyricsSearchTouched=true}
     private val metadataWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:track|album|artist)\b""")
+    private val trackWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+track\b""")
     private val playlistWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:playlist|playlist_entry)\b""")
     private val downloadWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+download_job\b""")
     private val scanIssueWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+scan_issue\b""")
@@ -139,7 +144,7 @@ class SqliteLibraryRepository(
         if(!connection.autoCommit)return action()
         if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=FULL")}
         connection.autoCommit=false
-        try {val result=action();connection.commit();revision.value++;if(metadataTouched)metadataRevision.value++;if(playlistTouched)playlistRevision.value++;if(downloadTouched)downloadRevision.value++;if(scanIssueTouched)scanIssueRevision.value++;if(lyricsSearchTouched)lyricsSearchRevision.value++;if(historyTouched)historyRevision.value++;metadataTouched=false;playlistTouched=false;downloadTouched=false;scanIssueTouched=false;lyricsSearchTouched=false;historyTouched=false;return result}
+        try {val result=action();connection.commit();revision.value++;if(metadataTouched)metadataRevision.value++;if(localTracksTouched)localTrackRevision.value++;localTracksTouched=false;if(playlistTouched)playlistRevision.value++;if(downloadTouched)downloadRevision.value++;if(scanIssueTouched)scanIssueRevision.value++;if(lyricsSearchTouched)lyricsSearchRevision.value++;if(historyTouched)historyRevision.value++;metadataTouched=false;playlistTouched=false;downloadTouched=false;scanIssueTouched=false;lyricsSearchTouched=false;historyTouched=false;return result}
         catch(error:Throwable){connection.rollback();metadataTouched=false;playlistTouched=false;downloadTouched=false;scanIssueTouched=false;lyricsSearchTouched=false;historyTouched=false;clearTrackCache();throw error}
         finally{connection.autoCommit=true;if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=NORMAL")}}
     }
@@ -169,6 +174,7 @@ class SqliteLibraryRepository(
     private fun classifyWrite(sql:String):Int=writeClasses.getOrPut(sql){
         var mask=0
         if(metadataWrite.containsMatchIn(sql))mask=mask or WriteClass.METADATA
+        if(trackWrite.containsMatchIn(sql))mask=mask or WriteClass.LOCAL_TRACK
         if(playlistWrite.containsMatchIn(sql))mask=mask or WriteClass.PLAYLIST
         if(downloadWrite.containsMatchIn(sql))mask=mask or WriteClass.DOWNLOAD
         if(scanIssueWrite.containsMatchIn(sql))mask=mask or WriteClass.SCAN_ISSUE
@@ -179,6 +185,7 @@ class SqliteLibraryRepository(
     /** Marks the same revision families [execute] used to mark per statement, from one cached bitmask. */
     private fun markWrites(mask:Int){
         if(mask and WriteClass.METADATA!=0){metadataTouched=true}
+        if(mask and WriteClass.LOCAL_TRACK!=0)localTracksTouched=true
         if(mask and (WriteClass.METADATA or WriteClass.PLAYLIST)!=0)playlistTouched=true
         if(mask and (WriteClass.METADATA or WriteClass.DOWNLOAD)!=0)downloadTouched=true
         if(mask and WriteClass.SCAN_ISSUE!=0)scanIssueTouched=true
@@ -226,16 +233,18 @@ class SqliteLibraryRepository(
     private fun writeTrack(track:TrackRecord,artists:MutableSet<String>?,albums:MutableSet<String>?):TrackRecord {
         validate(track)
         val artistId=track.artistId?:track.artist.takeIf{it.isNotBlank()&&it!="Unknown artist"}?.let{"local-artist:${digest(it)}"}
-        val albumId=track.albumId?:track.album.takeIf{it.isNotBlank()}?.let{"local-album:${digest(track.artist+"\u0000"+it)}"}
+        val albumId=track.albumId?:track.album.takeIf{it.isNotBlank()}?.let{localAlbumId(track.artist,it)}
+        val filed=albumId!=null&&albumId.startsWith(LOCAL_ALBUM)&&albumId!=localAlbumId(track.artist,track.album)
         if(artistId!=null&&(artists==null||artists.add(track.scope+"\u0000"+artistId+"\u0000"+track.artist+"\u0000"+track.artworkUrl)))
             execute("INSERT INTO artist(scope,id,name,artwork_url) VALUES(?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET name=excluded.name,artwork_url=COALESCE(excluded.artwork_url,artist.artwork_url)",track.scope,artistId,track.artist,track.artworkUrl)
         if(albumId!=null&&(albums==null||albums.add(track.scope+"\u0000"+albumId+"\u0000"+track.album+"\u0000"+track.artist+"\u0000"+artistId+"\u0000"+track.artworkUrl)))
-            execute("INSERT INTO album(scope,id,title,artist,artist_id,artwork_url) VALUES(?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,artist_id=excluded.artist_id,artwork_url=COALESCE(excluded.artwork_url,album.artwork_url)",track.scope,albumId,track.album,track.artist,artistId,track.artworkUrl)
+            if(filed)execute("INSERT INTO album(scope,id,title,artist,artist_id,artwork_url) VALUES(?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET artwork_url=COALESCE(album.artwork_url,excluded.artwork_url)",track.scope,albumId,track.album,track.artist,artistId,track.artworkUrl)
+            else execute("INSERT INTO album(scope,id,title,artist,artist_id,artwork_url) VALUES(?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,artist_id=excluded.artist_id,artwork_url=COALESCE(excluded.artwork_url,album.artwork_url)",track.scope,albumId,track.album,track.artist,artistId,track.artworkUrl)
         val searchable=foldSearchText("${track.title} ${track.artist} ${track.album}")
         val canonical=statement(upsertTrackSql,arrayOf<Any?>(track.scope,track.id,track.title,track.artist,track.album,track.durationMs,track.sourceKind,track.sourcePath,track.fileIdentity,artistId,albumId,track.artworkKey,track.artworkUrl,track.available,track.codec,track.addedMs,track.isEpisode,track.isLive,track.isVideo,track.trackNumber,searchable)).executeQuery().use{rows->
             check(rows.next()){"Track upsert returned no canonical row"};SqliteLibraryRepository.track(rows)
         }
-        markWrites(WriteClass.METADATA or WriteClass.HISTORY)
+        markWrites(WriteClass.METADATA or WriteClass.HISTORY or if(track.scope==Scopes.LOCAL)WriteClass.LOCAL_TRACK else 0)
         return canonical
     }
     @Synchronized fun upsert(track:TrackRecord):Unit {
@@ -392,13 +401,43 @@ class SqliteLibraryRepository(
         execute("INSERT INTO file_location(path,root_id,track_id,file_identity,modified_ms,size_bytes,generation,available) VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(path) DO UPDATE SET root_id=COALESCE(excluded.root_id,file_location.root_id),track_id=excluded.track_id,file_identity=excluded.file_identity,modified_ms=excluded.modified_ms,size_bytes=excluded.size_bytes,generation=CASE WHEN excluded.root_id IS NULL THEN file_location.generation ELSE excluded.generation END,available=1",path,root,trackId,identity,modified,bytes,generation)
         if(previous!=null&&previous!=trackId)execute("UPDATE track SET available=EXISTS(SELECT 1 FROM file_location f WHERE f.track_id=track.id AND f.available=1) WHERE scope='local' AND id=?",previous)
     }
+    /** J9 (23 December 2026): what the last scan knew about each file under [root]: when it changed, and its size. */
+    fun locationStamps(root:String):Map<String,Pair<Long,Long>> = query("SELECT f.path,f.modified_ms,f.size_bytes FROM file_location f JOIN track t ON t.scope='local' AND t.id=f.track_id AND t.available=1 WHERE f.root_id=? AND f.available=1",root){it.getString(1) to (it.getLong(2) to it.getLong(3))}.toMap()
+    /** Files that have not changed since the last scan: seen again, and nothing else is written. */
+    fun touchLocations(root:String,generation:Long,paths:List<String>)=transaction{addBatch("UPDATE file_location SET generation=? WHERE path=? AND root_id=?",paths){row,path->row.setLong(1,generation);row.setString(2,path);row.setString(3,root)}}
+    /**
+     * N12 (23 December 2026): songs of one album name in one folder belong together, also when a guest is named on some of
+     * them. They move to the album with the most songs when they share its first artist, or when every song has a track
+     * number and none is used twice, as in a compilation. Returns how many songs moved.
+     */
+    fun joinSplitAlbums():Int=transaction{
+        class Song(val id:String,val artist:String,val albumId:String,val number:Int?)
+        val folders=HashMap<Pair<String,String>,MutableList<Song>>()
+        forEachRow("SELECT id,artist,album,album_id,track_number,source_path FROM track WHERE scope='local' AND album!='' AND album_id LIKE 'local-album:%' AND source_path IS NOT NULL AND available=1 ORDER BY id"){row->
+            val folder=row.getString(6).substringBeforeLast('\\').substringBeforeLast('/')
+            folders.getOrPut(folder to row.getString(3).trim().lowercase()){ArrayList()}+=Song(row.getString(1),row.getString(2),row.getString(4),(row.getObject(5) as? Number)?.toInt())
+        }
+        var moved=0
+        for(songs in folders.values){
+            val albums=songs.groupBy{it.albumId};if(albums.size<2)continue
+            val main=albums.entries.maxWith(compareBy<Map.Entry<String,List<Song>>>{it.value.size}.thenByDescending{it.key})
+            val numbered=songs.all{it.number!=null}&&songs.distinctBy{it.number}.size==songs.size
+            val lead=firstArtist(main.value.first().artist)
+            for((id,others) in albums){
+                if(id==main.key||!(numbered||others.all{firstArtist(it.artist)==lead}))continue
+                others.forEach{moved+=execute("UPDATE track SET album_id=? WHERE scope='local' AND id=?",main.key,it.id)}
+            }
+        }
+        moved
+    }
     fun markRootUnavailable(root:String)=transaction{
         execute("UPDATE file_location SET available=0 WHERE root_id=?",root)
         execute("UPDATE track SET available=EXISTS(SELECT 1 FROM file_location f WHERE f.track_id=track.id AND f.available=1) WHERE scope='local' AND id IN(SELECT track_id FROM file_location WHERE root_id=?)",root)
     }
+    /** Files not seen by scan [generation] are gone. J9: while none is, the songs are not rewritten. */
     fun reconcile(root:String,generation:Long)=transaction {
-        execute("UPDATE file_location SET available=0 WHERE root_id=? AND generation<?",root,generation)
-        execute("UPDATE track SET available=EXISTS(SELECT 1 FROM file_location f WHERE f.track_id=track.id AND f.available=1),source_path=COALESCE((SELECT path FROM file_location f WHERE f.track_id=track.id AND f.available=1 ORDER BY path LIMIT 1),source_path) WHERE scope='local' AND id IN(SELECT track_id FROM file_location WHERE root_id=?)",root)
+        val gone=execute("UPDATE file_location SET available=0 WHERE root_id=? AND generation<? AND available=1",root,generation)
+        if(gone>0)execute("UPDATE track SET available=EXISTS(SELECT 1 FROM file_location f WHERE f.track_id=track.id AND f.available=1),source_path=COALESCE((SELECT path FROM file_location f WHERE f.track_id=track.id AND f.available=1 ORDER BY path LIMIT 1),source_path) WHERE scope='local' AND id IN(SELECT track_id FROM file_location WHERE root_id=?)",root)
     }
     fun queryHistoryEpoch(scope:String):Long=query("SELECT epoch FROM history_epoch WHERE scope=?",Scopes.validate(scope)){it.getLong(1)}.singleOrNull()?:0L
     fun privacy(scope:String):PrivacyPreferences=query("SELECT * FROM privacy_preference WHERE scope=?",Scopes.validate(scope)){PrivacyPreferences(it.getBoolean("save_history"),it.getInt("retention_days"),it.getBoolean("keep_totals"),it.getBoolean("genre_lookup"))}.singleOrNull()?:PrivacyPreferences()
@@ -454,7 +493,7 @@ class SqliteLibraryRepository(
                     statements.values.forEach{it.close()};statements.clear();connection.close();closed=true
                     java.nio.file.Files.move(candidate.toPath(),File(directory,"library.sqlite").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                     published=true;connection=reopenConnection();closed=false
-                    clearTrackCache();cachedDataVersion=-1;revision.value++;metadataRevision.value++;historyRevision.value++
+                    clearTrackCache();cachedDataVersion=-1;revision.value++;metadataRevision.value++;localTrackRevision.value++;historyRevision.value++
                 }catch(error:Throwable){
                     if(published){
                         if(!closed){connection.close();closed=true}
@@ -478,9 +517,16 @@ class SqliteLibraryRepository(
         const val SCAN_ISSUE=8
         const val LYRICS=16
         const val HISTORY=32
+        const val LOCAL_TRACK=64
     }
     companion object {
         private const val BATCH_ROWS=500
+        private const val LOCAL_ALBUM="local-album:"
+        /** The album a local song belongs to by its own tags. */
+        fun localAlbumId(artist:String,album:String)=LOCAL_ALBUM+digest(artist+"\u0000"+album)
+        private val guests=Regex("""(?i)\s*(?:[(\[]\s*)?\b(?:feat|ft|featuring|with)\b.*|\s*[,;/&].*|\s+x\s+.*""")
+        /** "A feat. B", "A, B" and "A & B" all begin with A. */
+        fun firstArtist(artist:String)=artist.replace(guests,"").trim().lowercase().ifEmpty{artist.trim().lowercase()}
         fun digest(text:String):String {
             val bytes=MessageDigest.getInstance("SHA-256").digest(text.toByteArray());val hex="0123456789abcdef"
             return buildString(bytes.size*2){for(value in bytes){val n=value.toInt() and 255;append(hex[n ushr 4]);append(hex[n and 15])}}

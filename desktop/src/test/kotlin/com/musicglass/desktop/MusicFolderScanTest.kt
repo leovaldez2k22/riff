@@ -32,7 +32,7 @@ class MusicFolderScanTest {
             SqliteLibraryRepository(File(base, "library")).use { store ->
                 val root = LocalRoot("root", music.path)
                 store.registerRoot(root)
-                fun names() = store.query("SELECT title FROM track WHERE scope='local' AND available=1 ORDER BY title") { it.getString(1) }
+                fun names() = store.tracks(Scopes.LOCAL).filter { it.available }.map { it.title }.sorted()
                 val scanner = LibraryScanner(store, ::probe)
                 assertNull(runBlocking { scanner.scan(root).toList() }.last().error)
                 assertEquals(listOf("one", "three", "two"), names())

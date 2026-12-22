@@ -96,12 +96,17 @@ internal class HomeFeedController(private val host:HostContext) {
             val cache=library?.store?.let(::CatalogCacheRepository)
             fun current()=ticket==generation&&accounts.isCurrent(token)&&snapshot.running&&snapshot.homeMood==mood&&accounts.state.value==accountState&&!(accountState is AccountState.SignedIn&&lease==null)&&(lease==null||musicSessions.accepts(lease))
             fun publish(page:DesktopCatalogPage,cached:Boolean) {enqueue {
+                // L2: a refresh in place puts the new first page over the old one and keeps the rows loaded after it. The same
+                // place in the feed (the next page) carries on from the new page's end when those rows ran out.
+                val kept=if(inPlace&&!cached)(snapshot.homeFeed as? PageState.Ready)else null
+                val fresh=page.sections.mapTo(HashSet()){it.title}
+                val later=kept?.items.orEmpty().filterIndexed{index,row->index>=page.sections.size&&row.title !in fresh}
                 if(current())mutableState.value=snapshot.copy(homeOffline=false,homeFeedScope=owner,homeMoods=when {
                         page.moods.isEmpty()->snapshot.homeMoods
                         mood!=null||cursor!=null->(snapshot.homeMoods+page.moods).distinctBy{it.title}
                         else->page.moods
                     },
-                    homeFeed=if(page.sections.isEmpty()&&previous.isEmpty())PageState.Empty else PageState.Ready(mergeHomeSections(previous,page.sections),page.next,cached))
+                    homeFeed=if(page.sections.isEmpty()&&previous.isEmpty())PageState.Empty else PageState.Ready(mergeHomeSections(previous,page.sections)+later,if(later.isNotEmpty())kept?.cursor?:page.next else page.next,cached))
             }}
             fun saved():DesktopCatalogPage?=memory.get(key)?:runCatching{cache?.get(key.scope,key.request,key.cursor)?.let{row->
                 parseDesktopCatalogPage(Json.parseToJsonElement(row.payload))
@@ -115,7 +120,18 @@ internal class HomeFeedController(private val host:HostContext) {
                 if(!current())return@launch
                 memory.put(key,page);page.raw?.let{runCatching{cache?.put(key.scope,key.request,key.cursor,it,page.next)}}
                 if(cursor==null)fetchedAtMs=System.currentTimeMillis()
-                if(!(inPlace&&page.sections.isEmpty()))publish(page,false)
+                if(!(inPlace&&page.sections.isEmpty())){
+                    val shownRows=if(inPlace)(snapshot.homeFeed as? PageState.Ready)?.items.orEmpty().size else 0
+                    publish(page,false)
+                    // L2: then the rows further down are fetched again too, and replaced together once they are all here.
+                    var rows=mergeHomeSections(emptyList(),page.sections);var next=page.next;var pages=1
+                    while(rows.size<shownRows&&next!=null&&pages<HOME_REFRESH_PAGES&&current()){
+                        val more=command.copy(cursor=next).let{catalogGateway?.invoke(it)?:musicCatalog.client(lease).readFeed(it)}
+                        if(more.sections.isEmpty())break
+                        rows=mergeHomeSections(rows,more.sections);next=more.next;pages++
+                    }
+                    if(pages>1&&rows.size>=shownRows)enqueue{if(current())mutableState.value=snapshot.copy(homeFeed=PageState.Ready(rows,next,false))}
+                }
             }catch(cancel:CancellationException){throw cancel}
             catch(error:Exception) {
                 if(!current())return@launch
@@ -131,5 +147,7 @@ internal class HomeFeedController(private val host:HostContext) {
 
 /** How long after Home's last fetch the window coming back into focus fetches it again ([HomeFeedController.returned]). */
 internal const val HOME_RETURN_REFRESH_MS=30L*60_000L
+/** The most pages one refresh of Home fetches again, for someone who had scrolled that far. */
+private const val HOME_REFRESH_PAGES=8
 /** How long after any feed's last fetch revisiting that page refreshes it in place from YouTube Music. */
 internal const val PAGE_REVISIT_REFRESH_MS=10L*60_000L

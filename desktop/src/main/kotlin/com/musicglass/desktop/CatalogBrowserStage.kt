@@ -49,7 +49,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
             // Without a Songs shelf, Top songs falls back to the page's songs, not its music videos.
             val songs=tracks.filter{!it.isVideo}.ifEmpty{tracks}
             ArtistPage(CollectionScreenState(state.request.id,"artist",state.title,state.subtitle,songs,
-                PageState.Ready(songs),0,songs.size.toLong(),artwork,state.sections,more,owner),emptyList(),dispatch,modifier)
+                PageState.Ready(songs),songs.size.toLong(),artwork,state.sections,more,owner),emptyList(),dispatch,modifier)
             return
         }
         if(kind in setOf("album","playlist")&&tracks.isNotEmpty()) {

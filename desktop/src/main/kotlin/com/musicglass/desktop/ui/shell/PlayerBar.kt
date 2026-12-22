@@ -195,7 +195,7 @@ internal fun PlayerBar(
                             }
                             Spacer(Modifier.width(RiffDesktop.cardInset))
                             Column(Modifier.weight(1f, fill = false).widthIn(max = RiffPlayerBar.textMax)) {
-                                AnimatedContent(targetState = currentTrack, contentKey = { it.id to it.artworkKey },
+                                AnimatedContent(targetState = currentTrack, contentKey = { it.id },
                                     transitionSpec = {
                                         (fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) +
                                             slideInVertically(GlassMotion.timed(GlassMotion.selectionMs, motion)) { it / 6 }) togetherWith
@@ -378,8 +378,13 @@ private fun BarLikeButton(track: SongItem) {
     val colour by animateColorAsState(if (saved) LocalAccent.current else RiffColors.white.copy(alpha = RiffMotionTokens.iconRestAlpha),
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "like colour")
     val pop = remember { Animatable(1f) }
-    LaunchedEffect(saved) {
-        if (saved && !motion.reduced) {
+    // G19: only a change to the same song is a like; the next song may simply be liked already.
+    val before = remember { arrayOf<Any>(track.id, saved) }
+    LaunchedEffect(track.id, saved) {
+        val justLiked = saved && before[0] == track.id && before[1] == false
+        before[0] = track.id; before[1] = saved
+        if (!justLiked) { pop.snapTo(1f); return@LaunchedEffect }
+        if (!motion.reduced) {
             pop.snapTo(1f)
             pop.animateTo(1.15f, GlassMotion.pop(motion))
             pop.animateTo(1f, GlassMotion.settle(motion))

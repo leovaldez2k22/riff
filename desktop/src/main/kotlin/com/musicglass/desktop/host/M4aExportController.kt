@@ -27,7 +27,7 @@ internal class M4aExportController(private val host:HostContext,backend:M4aBacke
         val view=snapshot.m4aExport
         when(action){
             is M4aAction.Begin->{
-                if(view.phase !in setOf(M4aPhase.Idle,M4aPhase.Result)){mutableState.value=snapshot.copy(notificationMessage="An M4A export is already open");return}
+                if(view.phase !in setOf(M4aPhase.Idle,M4aPhase.Result)){mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="An M4A export is already open");return}
                 val ticket=++serial;publish(M4aView(ticket,M4aPhase.Inspecting));song=null;tag=null
                 job=scope.launch(Dispatchers.IO){
                     try{

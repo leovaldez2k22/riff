@@ -94,23 +94,16 @@ internal object RiffTransitions {
     /** M1 (direction 0: dynamic scale+rise+fade), M2 (1: in from the end with depth scale) and M3 (-1: back, mirrored). */
     fun page(direction: Int, policy: MotionPolicy): ContentTransform {
         if (policy.reduced) return EnterTransition.None togetherWith ExitTransition.None
+        // C1/A5 (23 December 2026): the old page is gone in 90 ms under the new one, which arrives in 220. No scaling: at a
+        // fractional scale every glyph and shadow of the page is drawn again on every frame.
         val fadeEnter = GlassMotion.timed<Float>(GlassMotion.screenMs, policy)
-        val fadeExit = GlassMotion.exit<Float>(GlassMotion.screenMs, policy)
+        val fadeExit = GlassMotion.leaving<Float>(GlassMotion.pageOutMs, policy)
         val slideEnter = GlassMotion.timed<androidx.compose.ui.unit.IntOffset>(GlassMotion.screenMs, policy)
-        val slideExit = GlassMotion.exit<androidx.compose.ui.unit.IntOffset>(GlassMotion.screenMs, policy)
+        val slideExit = GlassMotion.leaving<androidx.compose.ui.unit.IntOffset>(GlassMotion.pageOutMs, policy)
         val slide = direction * RiffMotionTokens.pageSlideFraction
-        return if (direction == 0) {
-            (fadeIn(fadeEnter) + scaleIn(fadeEnter, initialScale = RiffMotionTokens.routeEnterScale) +
-                slideInVertically(slideEnter) { it / 48 }) togetherWith
-                (fadeOut(fadeExit) + scaleOut(fadeExit, targetScale = RiffMotionTokens.routeExitScale))
-        } else {
-            val enterScale = if (direction > 0) RiffMotionTokens.deeperEnterScale else RiffMotionTokens.deeperExitScale
-            val exitScale = if (direction > 0) RiffMotionTokens.deeperExitScale else RiffMotionTokens.deeperEnterScale
-            (fadeIn(fadeEnter) + scaleIn(fadeEnter, initialScale = enterScale) +
-                slideInHorizontally(slideEnter) { (it * slide).toInt() }) togetherWith
-                (fadeOut(fadeExit) + scaleOut(fadeExit, targetScale = exitScale) +
-                    slideOutHorizontally(slideExit) { (-it * slide).toInt() })
-        }
+        return if (direction == 0) (fadeIn(fadeEnter) + slideInVertically(slideEnter) { it / 48 }) togetherWith fadeOut(fadeExit)
+        else (fadeIn(fadeEnter) + slideInHorizontally(slideEnter) { (it * slide).toInt() }) togetherWith
+            (fadeOut(fadeExit) + slideOutHorizontally(slideExit) { (-it * slide * RiffMotionTokens.pageLeaveShare).toInt() })
     }
 
     /** M4 (deeper) and M5 (back out) between Settings' pages. */

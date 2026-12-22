@@ -79,8 +79,8 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
         // Owner, 21 November 2026 (the flashing bar): until the song's length is known the bar is empty and still. Dividing
         // by 1 ms made any position fill it, so it flashed full and empty while the song loaded.
         val known = durationMs > 0L
-        // Only the held thumb reads this; at rest the thumb is hidden and the bar draws from [playedPx].
-        val progressFraction = if (isDraggingSeek) dragProgress else 0f
+        // Only the thumb reads this. It keeps the place it was let go at while it fades (G5); the bar draws from [playedPx].
+        val progressFraction = dragProgress
 
         Box(
             modifier = Modifier

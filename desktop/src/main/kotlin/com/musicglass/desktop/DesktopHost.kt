@@ -98,12 +98,12 @@ internal class DesktopHost(
             HistorySelectionPage(rows.take(500).map{HistorySelectionRow(it.scope+":"+it.occurrence,data.song(it.track),it.startedMs)},rows.size>500)
         }
     }
-    override suspend fun scopedHistory(scope:String,offset:Long,limit:Int):ScopedHistoryPage {
+    override suspend fun scopedHistory(scope:String,offset:Long,limit:Int,query:String):ScopedHistoryPage {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
             val data=context.library?:return@withContext ScopedHistoryPage(emptyList(),false,0,emptyMap())
             val bounded = limit.coerceIn(1, 500)
-            val rows=data.history.recentOccurrences(listOf(scope),offset,bounded+1)
-            val totalPlays=data.history.summary(scope).plays.toInt()
+            val rows=data.history.recentOccurrences(listOf(scope),offset,bounded+1,query)
+            val totalPlays=(if(query.isBlank())data.history.totals(listOf(scope),0L).plays else data.history.countOccurrences(scope,query)).toInt()
             val fromDay=java.time.LocalDate.now().minusDays(13).toString()
             val daily=data.history.dailyTotals(scope,fromDay)
             ScopedHistoryPage(
@@ -120,6 +120,10 @@ internal class DesktopHost(
     override suspend fun encoreTrack(id: String): SongItem? = context.encoreTrack(id)
     override fun observeEncore(period: com.musicglass.data.encore.EncorePeriod): Flow<com.musicglass.data.encore.EncoreSummary?> = context.observeEncore(period)
 
+    /** N14: the lyrics already kept for [track], for the start of a clip; nothing is fetched. */
+    suspend fun keptLyrics(track: SongItem): LyricsDocument? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching { context.lyricsRepository?.cached(track)?.document }.getOrNull()
+    }
     /** Instant SQLite lookup of local/scoped playlists already containing [track]. */
     suspend fun playlistsContainingTrack(track: SongItem): Set<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val data = context.library ?: return@withContext emptySet()

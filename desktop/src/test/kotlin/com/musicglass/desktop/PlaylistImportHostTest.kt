@@ -3,6 +3,7 @@ package com.musicglass.desktop
 import com.musicglass.data.*
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.junit.Test
 import kotlin.test.*
@@ -35,12 +36,34 @@ class PlaylistImportHostTest {
     @Test fun failedSearchCanBeRetriedAmbiguityChosenAndRowsLeftOut() {
         val root=kotlin.io.path.createTempDirectory("riff-import-choices-").toFile();var fail=true;val asked=mutableListOf<String>()
         try{PlaylistImportRig(root){q->synchronized(asked){asked+=q};if(fail)throw java.io.IOException("offline")
-            listOf("song0000001","song0000002").map{EmptyDesktopTrack.copy(id="youtube:$it",title="First Light",artist="Band",durationMs=200000)}
+            // Two recordings of different lengths: a real choice (M8 joins two entries of the same recording).
+            listOf("song0000001" to 200000L,"song0000002" to 260000L).map{(id,length)->EmptyDesktopTrack.copy(id="youtube:$id",title="First Light",artist="Band",durationMs=length)}
         }.use{r->val f=File(root,"mix.csv").apply{writeText("title,artist\nFirst Light,Band\nFirst Light,Band")};r.act(PlaylistImportAction.Read(f));r.act(PlaylistImportAction.Match());assertTrue(r.state.matches.all{it.failed});assertEquals(1,asked.size)
             fail=false;r.act(PlaylistImportAction.Match(true));assertTrue(r.state.matches.all{it.status==ImportStatus.Ambiguous});assertEquals(2,asked.size)
             r.act(PlaylistImportAction.Choose(1,0));r.act(PlaylistImportAction.Choose(2,1));assertNotNull(r.state.matches[1].chosen);r.act(PlaylistImportAction.Choose(2,null));assertNull(r.state.matches[1].chosen)
             r.act(PlaylistImportAction.Save("Chosen"));assertTrue(r.state.saved)
         }}finally{root.deleteRecursively()}
+    }
+    /** Desktop list M5: what was found is kept when the search is stopped or Riff closes, and it carries on from there. */
+    @Test fun aStoppedMatchKeepsWhatItFoundAndCarriesOn() {
+        val root=kotlin.io.path.createTempDirectory("riff-import-stop-").toFile();val asked=java.util.concurrent.CopyOnWriteArrayList<String>()
+        val hold=java.util.concurrent.atomic.AtomicBoolean(true)
+        val search:suspend(String)->List<SongItem> ={q->asked+=q;if(hold.get()&&asked.size>2)delay(60_000);listOf(EmptyDesktopTrack.copy(id="youtube:song000000${q.first().digitToInt()}",title=q.substringBefore(" Band"),artist="Band",durationMs=200000))}
+        try{
+            PlaylistImportRig(root,search).use{r->
+                val f=File(root,"mix.csv").apply{writeText("title,artist\n"+(1..5).joinToString("\n"){"$it Song,Band"})}
+                r.act(PlaylistImportAction.Read(f))
+                r.host.dispatch(DesktopCommand.PlaylistImport(PlaylistImportAction.Match(),r.state.id));r.await{asked.size==3&&r.state.matches.size==2}
+                assertTrue(r.state.busy);r.act(PlaylistImportAction.Stop)
+                assertEquals(2,r.state.matches.size);assertEquals(3,r.state.unmatched)
+            }
+            hold.set(false);asked.clear()
+            PlaylistImportRig(root,search).use{r->r.await{r.state.matches.size==2};assertEquals(3,r.state.unmatched)
+                r.act(PlaylistImportAction.Match());assertEquals(5,r.state.matches.size);assertEquals(0,r.state.unmatched)
+                assertEquals(3,asked.size,"only the songs not looked for yet are asked");assertTrue(r.state.matches.all{it.status==ImportStatus.Matched})
+                assertEquals((1..5).toList(),r.state.matches.map{it.row.position})
+            }
+        }finally{root.deleteRecursively()}
     }
     /** Desktop list M4: a pick was shown as work, which took the list away and brought it back at the top. */
     @Test fun aPickNeverTakesTheListAwayAndQuickPicksAllCount() {

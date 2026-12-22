@@ -61,7 +61,8 @@ internal class FloatNightMode(initialRate: Int = 48_000) {
 
     fun process(samples: FloatArray, frames: Int, channels: Int = 2, rate: Int = sampleRate) {
         val p = preset
-        if (p == NightModePreset.Off || frames <= 0 || channels <= 0) return
+        if (frames <= 0 || channels <= 0) return
+        if (p == NightModePreset.Off) { fadeOut(samples, frames, channels, rate); return }
         if (rate != sampleRate) sampleRate = rate.coerceAtLeast(8_000)
         val attackCoeff = exp(-1.0 / (p.attackMs.coerceAtLeast(1f) * 0.001 * sampleRate)).toFloat()
         val releaseCoeff = exp(-1.0 / (p.releaseMs.coerceAtLeast(1f) * 0.001 * sampleRate)).toFloat()
@@ -91,6 +92,18 @@ internal class FloatNightMode(initialRate: Int = 48_000) {
             for (c in 0 until channels) {
                 samples[base + c] = (samples[base + c] * smoothedGain).coerceIn(-ceiling, ceiling)
             }
+        }
+    }
+
+    /** M7: switched off, the gain glides back to 1 over about 30 ms; it used to jump there, which was heard as a click. */
+    private fun fadeOut(samples: FloatArray, frames: Int, channels: Int, rate: Int) {
+        if (smoothedGain == 1f) return
+        val glide = exp(-1.0 / (0.008 * rate.coerceAtLeast(8_000))).toFloat()
+        for (f in 0 until frames) {
+            smoothedGain = 1f + (smoothedGain - 1f) * glide
+            if (abs(smoothedGain - 1f) < 1e-4f) { smoothedGain = 1f; envelope = 0f; return }
+            val base = f * channels
+            for (c in 0 until channels) samples[base + c] = (samples[base + c] * smoothedGain).coerceIn(-1f, 1f)
         }
     }
 

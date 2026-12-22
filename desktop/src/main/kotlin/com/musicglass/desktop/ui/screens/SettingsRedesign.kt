@@ -2057,16 +2057,7 @@ internal fun SettingsSliderTile(
             Modifier
                 .fillMaxWidth()
                 .height(RiffRedesignSettings.sliderHeight)
-                .onPointerEvent(PointerEventType.Scroll) { event ->
-                    val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
-                    if (dy != 0f) {
-                        val step = if (dy < 0f) 0.05f else -0.05f
-                        val next = (localFrac + step).coerceIn(0f, 1f)
-                        localFrac = next
-                        send(next, now = true)
-                        event.changes.forEach { it.consume() }
-                    }
-                }
+                // Desktop list G1: Settings is one long page, so the wheel always scrolls it and never moves a slider.
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()

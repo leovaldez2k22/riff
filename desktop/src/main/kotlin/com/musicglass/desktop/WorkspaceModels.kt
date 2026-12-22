@@ -74,7 +74,6 @@ internal data class PlaylistItem(
     val tracks: List<SongItem>,
     val entryIds:List<String> = emptyList(),
     val trackCount:Long=tracks.size.toLong(),
-    val entryOffset:Long=0,
     val scope:String="local",
     val storageId:String=id
 )

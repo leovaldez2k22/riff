@@ -1902,7 +1902,6 @@ internal object RedesignFixtures {
             subtitle = "2.4M monthly audience",
             tracks = topSongCards.map { it.song(Scopes.GUEST) },
             page = PageState.Ready(topSongCards.map { it.song(Scopes.GUEST) }),
-            offset = 0L,
             count = topSongCards.size.toLong(),
             artwork = heroSong,
             shelves = shelves,

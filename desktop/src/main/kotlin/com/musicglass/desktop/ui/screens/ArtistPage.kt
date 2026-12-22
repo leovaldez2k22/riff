@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -248,7 +249,7 @@ internal fun ArtistPage(
                 val hasSongs = tracks.isNotEmpty() || topCards.isNotEmpty()
                 val hasRecords = albumShelf != null || singlesShelf != null
                 if (hasSongs || hasRecords) {
-                    item(key = "artist-top-band") {
+                    softItem(key = "artist-top-band") {
                         if (wide) {
                             Row(
                                 Modifier
@@ -393,7 +394,7 @@ internal fun ArtistPage(
 
                 // On screen (Videos / Live shows).
                 if (sections.videos != null || sections.live != null) {
-                    item(key = "artist-on-screen") {
+                    softItem(key = "artist-on-screen") {
                         ArtistOnScreenSection(
                             artistName = effState.title,
                             sections = sections,
@@ -411,7 +412,7 @@ internal fun ArtistPage(
                 // Extra YouTube Music shelves (Featured on, playlists, etc.).
                 sections.others.forEachIndexed { idx, shelf ->
                     if (shelf.cards.isNotEmpty()) {
-                        item(key = "artist-other-$idx") {
+                        softItem(key = "artist-other-$idx") {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
@@ -451,7 +452,7 @@ internal fun ArtistPage(
                 val similar = sections.similar?.takeIf { it.cards.isNotEmpty() }
                 val hasAbout = effBio.isNotBlank() || effViews.isNotBlank()
                 if (similar != null || hasAbout) {
-                    item(key = "artist-fans-about") {
+                    softItem(key = "artist-fans-about") {
                         if (wide && similar != null && hasAbout) {
                             Row(
                                 Modifier
@@ -987,7 +988,8 @@ internal fun ArtistRecordShelf(
     // shelf glides on a spring between records, every sleeve placed from where the shelf stands now, not jumping.
     val shelfMotion = LocalMotionPolicy.current
     val shown by animateFloatAsState(
-        activeIndex.toFloat(),
+        // The shelf follows the hand; half a record's drag brings the next one to the front.
+        (activeIndex - dragAccum / RECORD_DRAG_PX).coerceIn(-0.35f, cards.lastIndex + 0.35f),
         shelfSpring(shelfMotion),
         label = "record shelf",
     )
@@ -1052,20 +1054,21 @@ internal fun ArtistRecordShelf(
                         }
                     } else false
                 }
-                .pointerInput(cards.size) {
+                // G11: keyed by the shelf, not its length, so Albums and Singles with as many records each still drag.
+                .pointerInput(shelf) {
                     detectHorizontalDragGestures(
                         onDragEnd = { dragAccum = 0f },
+                        onDragCancel = { dragAccum = 0f },
                         onHorizontalDrag = { _, delta ->
                             dragAccum += delta
-                            val step = 90f
-                            if (dragAccum <= -step && activeIndex < cards.lastIndex) {
+                            if (dragAccum <= -RECORD_DRAG_PX / 2f && activeIndex < cards.lastIndex) {
                                 activeIndex++
                                 turned = false
-                                dragAccum = 0f
-                            } else if (dragAccum >= step && activeIndex > 0) {
+                                dragAccum += RECORD_DRAG_PX
+                            } else if (dragAccum >= RECORD_DRAG_PX / 2f && activeIndex > 0) {
                                 activeIndex--
                                 turned = false
-                                dragAccum = 0f
+                                dragAccum -= RECORD_DRAG_PX
                             }
                         },
                     )
@@ -1087,8 +1090,14 @@ internal fun ArtistRecordShelf(
                     },
             )
 
-            // Side records angled away (hidden while front record is turned over).
-            if (!turned) {
+            // Side records angled away; they fade while the front record is turned over, and come back as it closes (G11).
+            val aside by animateFloatAsState(
+                if (turned) 0f else 1f,
+                if (turned) GlassMotion.exit(GlassMotion.selectionMs, shelfMotion) else GlassMotion.timed(GlassMotion.selectionMs, shelfMotion),
+                label = "record sleeves",
+            )
+            val asideGone by remember { derivedStateOf { aside <= 0.001f } }
+            if (!turned || !asideGone) {
                 cards.forEachIndexed { idx, card ->
                     val d = idx - shown
                     if (idx != activeIndex && abs(d) <= 3.5f) {
@@ -1101,6 +1110,7 @@ internal fun ArtistRecordShelf(
                                 .padding(top = RiffRedesignArtist.sleeveTop)
                                 .size(RiffRedesignArtist.sleeveSize)
                                 .graphicsLayer {
+                                    alpha = aside
                                     translationX = place.tx * density.density
                                     rotationY = place.rotation
                                     scaleX = place.scale
@@ -1130,7 +1140,7 @@ internal fun ArtistRecordShelf(
                         .padding(top = RiffRedesignArtist.discTop)
                         .graphicsLayer {
                             val away = abs(activeIndex - shown).coerceAtMost(1f)
-                            alpha = (1f - away).coerceIn(0f, 1f)
+                            alpha = (1f - away).coerceIn(0f, 1f) * aside
                             translationX = front.tx * density.density
                             translationY = away * RiffMotionTokens.recordTitleSlide.toPx()
                         },
@@ -1144,6 +1154,7 @@ internal fun ArtistRecordShelf(
                         .padding(top = RiffRedesignArtist.sleeveTop)
                         .size(RiffRedesignArtist.sleeveSize)
                         .graphicsLayer {
+                            alpha = aside
                             translationX = front.tx * density.density
                             rotationY = front.rotation
                             scaleX = front.scale
@@ -1175,6 +1186,9 @@ internal fun ArtistRecordShelf(
             }
 
             // Turned-over record panel (.back2), turning over into view.
+            // The panel keeps the record it was opened for until it has gone.
+            val panelHeld = remember { arrayOfNulls<Triple<ProviderHomeCard, List<ProviderHomeCard>, String>>(1) }
+            if (turned || panelHeld[0] == null) panelHeld[0] = Triple(activeCard, songs, allLabel)
             androidx.compose.animation.AnimatedVisibility(
                 turned,
                 modifier = Modifier.zIndex(30f),
@@ -1183,16 +1197,17 @@ internal fun ArtistRecordShelf(
                 exit = androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.pressMs, shelfMotion)) +
                     androidx.compose.animation.scaleOut(GlassMotion.exit(GlassMotion.pressMs, shelfMotion), targetScale = RiffMotionTokens.recordTurnScale),
             ) {
+                val (panelCard, panelSongs, panelLabel) = panelHeld[0] ?: return@AnimatedVisibility
                 ArtistRecordTurnedPanel(
-                    card = activeCard,
-                    coverTrack = activeSongItem,
-                    songs = songs,
-                    shares = recordTrackShares ?: playShares(songs),
-                    mostPlayedTitle = recordMostPlayedOverride ?: songs.maxByOrNull { it.facts?.number ?: 0L }?.takeIf { (it.facts?.number ?: 0L) > 0L }?.title,
-                    allLabel = allLabel,
+                    card = panelCard,
+                    coverTrack = remember(panelCard, owner) { panelCard.song(owner) },
+                    songs = panelSongs,
+                    shares = recordTrackShares ?: playShares(panelSongs),
+                    mostPlayedTitle = recordMostPlayedOverride ?: panelSongs.maxByOrNull { it.facts?.number ?: 0L }?.takeIf { (it.facts?.number ?: 0L) > 0L }?.title,
+                    allLabel = panelLabel,
                     playingId = playingId,
-                    onPlaySong = { idx -> onPlay(activeCard, idx) },
-                    onOpenAll = { onOpen(activeCard) },
+                    onPlaySong = { idx -> onPlay(panelCard, idx) },
+                    onOpenAll = { onOpen(panelCard) },
                     onClose = { turned = false },
                     modifier = Modifier
                         .offset(y = RiffRedesignArtist.turnedTopOffset),
@@ -1853,13 +1868,13 @@ internal fun SpinningDisc(title: String, visible: Boolean, modifier: Modifier = 
     val motion = LocalMotionPolicy.current
     val rotation = if (visible && !motion.reduced) {
         val transition = rememberInfiniteTransition(label = "record disc $title")
-        transition.animateFloat(0f, 360f, infiniteRepeatable(tween(5_600, easing = LinearEasing)), label = "disc angle").value // motion: loop
-    } else 0f
+        transition.animateFloat(0f, 360f, infiniteRepeatable(tween(5_600, easing = LinearEasing)), label = "disc angle") // motion: loop
+    } else null
     if (!visible) return
     Box(
         modifier
             .size(RiffCollection.artwork)
-            .graphicsLayer { this.rotationZ = rotation }
+            .graphicsLayer { this.rotationZ = rotation?.value ?: 0f }
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = RiffOpacity.nearOpaque))
             .semantics { contentDescription = "Record disc" },
@@ -1917,6 +1932,9 @@ internal fun artistSongBarColors(cover: Color): List<Color> {
 
 /** A cover colour pulled towards ink so a row's text stays readable; the phone's .38 shade. */
 private fun coverTint(cover: Color): Color = lerp(cover, RiffColors.ink, .38f)
+
+/** G11: how far the hand moves for one record. */
+private const val RECORD_DRAG_PX = 180f
 
 /** The songs a record's back shows: the fetched page first, then whatever this page already knows. */
 internal fun recordShelfTracks(card: ProviderHomeCard, page: DesktopCatalogPage?, localTracks: List<SongItem>): List<ProviderHomeCard> {

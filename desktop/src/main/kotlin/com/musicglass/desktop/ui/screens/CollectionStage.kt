@@ -7,13 +7,13 @@ import androidx.compose.ui.Modifier
 @Composable internal fun AlbumDetailStage(state:CollectionScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier,
     /** Owner, 21 November 2026 (collection markup, change 6): the artist's other albums, from the caller's catalog. */
     moreBy:List<LibraryTile> = emptyList()) {
-    val keys=state.tracks.indices.map{"${songSelectionKey(state.tracks[it])}:${state.offset+it}"}
+    val keys=state.tracks.indices.map{"${songSelectionKey(state.tracks[it])}:${it}"}
     RiffTrackSelectionScope(keys,keys.zip(state.tracks).toMap(),listKey=state.kind to state.id,dispatch=dispatch) {
     // Owner, 21 November 2026: the album fades in from its loading state. The fade sits inside the selection, so loading
     // the next page keeps the songs already picked.
     RiffSwap(state,{it.kind to it.id to it.page::class},Modifier,"album page"){shown->
         if(!CollectionStatus(shown,dispatch)) {
-            val shownKeys=shown.tracks.indices.map{"${songSelectionKey(shown.tracks[it])}:${shown.offset+it}"}
+            val shownKeys=shown.tracks.indices.map{"${songSelectionKey(shown.tracks[it])}:${it}"}
             CollectionPage(CollectionPageModel(kind="album",title=shown.title,subtitle=shown.subtitle,tracks=shown.tracks,
                 description="",color=shown.tracks.firstOrNull()?.dominantColor?:RiffColors.raised,count=shown.count,
                 ownPlaylist=false,keys=shownKeys,moreTitle="More by ${shown.subtitle}",more=moreBy,

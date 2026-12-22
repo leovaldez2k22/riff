@@ -18,24 +18,62 @@ internal class DownloadAnalysis(
     private val analyseAhead: () -> Boolean = { true },
     private val owner: DesktopAutomixAnalysis = DesktopAutomixAnalysis(directory, analyseAhead = analyseAhead),
 ) : AutoCloseable {
-    fun completed(track: TrackRecord, input: () -> DownloadExportLease) {
+    private class Waiting(val key: String?, val mode: BlendMode, val silence: Boolean, val smart: Boolean, val structure: Boolean,
+        val input: () -> DownloadExportLease)
+    private val waiting = ArrayDeque<Waiting>()
+    private var busy = false
+    private var closed = false
+    private val doneFile = File(directory, "analysed-downloads.txt")
+    private val done: LinkedHashSet<String> by lazy {
+        runCatching { doneFile.takeIf { it.isFile && it.length() < 4_000_000 }?.readLines()?.toCollection(LinkedHashSet()) }.getOrNull() ?: LinkedHashSet()
+    }
+
+    /**
+     * K9: songs wait their turn here, one at a time; the owner's own queue holds eight and dropped the rest. [receipt] is
+     * the file's checked fingerprint: a song analysed with it before is not read again at every start.
+     */
+    fun completed(track: TrackRecord, receipt: String? = null, input: () -> DownloadExportLease) {
         if (!analyseAhead() || track.isEpisode || track.isLive || track.isVideo || powerSave()) return
         val (mode, silence) = policy(); val smart = mode != BlendMode.Crossfade
         if (!smart && !silence) return
         val doStructure = mode == BlendMode.Automix && structureEnabled() && onMainsPower()
-        owner.prime(
-            mode = if (smart) mode else BlendMode.Smart,
-            tailOnly = !smart,
-            includeStructure = doStructure,
-            input = {
-                val lease = input()
-                AnalysisFileLease.borrowed(lease.file) { lease.close() }
-            },
-            allowed = { val p = policy(); analyseAhead() && !powerSave() && p.first == mode && p.second == silence },
-        )
+        val key = receipt?.let { "$it:$mode:$silence:$doStructure" }
+        synchronized(waiting) {
+            if (closed || key != null && key in done) return
+            waiting += Waiting(key, if (smart) mode else BlendMode.Smart, silence, smart, doStructure, input)
+        }
+        next()
     }
 
-    override fun close() = owner.close()
+    private fun next() {
+        val job = synchronized(waiting) {
+            if (busy || closed) return
+            waiting.removeFirstOrNull()?.also { busy = true }
+        } ?: return
+        val taken = owner.prime(
+            mode = job.mode,
+            tailOnly = !job.smart,
+            includeStructure = job.structure,
+            input = {
+                val lease = job.input()
+                AnalysisFileLease.borrowed(lease.file) { lease.close() }
+            },
+            allowed = { val p = policy(); analyseAhead() && !powerSave() && (p.first == job.mode || !job.smart && p.first == BlendMode.Crossfade) && p.second == job.silence },
+            done = { success ->
+                synchronized(waiting) { busy = false; if (success && job.key != null) remember(job.key) }
+                next()
+            },
+        )
+        if (!taken) synchronized(waiting) { busy = false; waiting.clear() }
+    }
+
+    private fun remember(key: String) {
+        if (!done.add(key)) return
+        while (done.size > 20_000) done.remove(done.first())
+        runCatching { doneFile.parentFile?.mkdirs(); doneFile.writeText(done.joinToString("\n")) }
+    }
+
+    override fun close() { synchronized(waiting) { closed = true; waiting.clear() }; owner.close() }
 }
 
 /** Windows battery-saver flag. Unknown status conservatively defers optional background work. */

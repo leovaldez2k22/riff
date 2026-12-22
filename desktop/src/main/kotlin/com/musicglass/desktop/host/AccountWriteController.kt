@@ -54,7 +54,10 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
     private val confirmed=ConcurrentHashMap<String,Boolean>()
     private val gates=ConcurrentHashMap<String,Mutex>()
     private val reading=mutableSetOf<String>()
-    private data class CachedPlaylistMembers(val videoIds:Set<String>,val cachedAtMs:Long)
+    /** [line] is the playlist's own line in the list (its song count): while that stays the same, so do the songs, up to a day. */
+    private data class CachedPlaylistMembers(val videoIds:Set<String>,val cachedAtMs:Long,val line:String="") {
+        fun current(now:Long,shown:String)=now-cachedAtMs<if(line==shown&&line.any(Char::isDigit))PLAYLIST_MEMBER_CACHE_COUNTED_MS else PLAYLIST_MEMBER_CACHE_TTL_MS
+    }
     private val playlistMembersCache=ConcurrentHashMap<String,CachedPlaylistMembers>()
     private var version=0L
     private var active:Pair<MusicSessionLease,ProviderLibrary>?=null
@@ -88,10 +91,10 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                 if(result.success&&current(captured))confirmed[id]=action.liked
                 host.enqueue{if(current(captured)&&versions[id]==stamp){
                     publishLike(id,if(result.success)action.liked else confirmed[id]?:false)
-                    host.mutableState.value=host.snapshot.copy(notificationMessage=if(result.success)if(action.liked)"Liked on YouTube Music"else"Like removed on YouTube Music"else result.message)
+                    host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=if(result.success)if(action.liked)"Liked on YouTube Music"else"Like removed on YouTube Music"else result.message)
                     if(result.success)host.providerLibrary.mutated()
                 }}
-            }catch(c:CancellationException){throw c}catch(e:Exception){if(e is MusicSessionRefused&&current(captured))host.accountRuntime.checkSession(captured.token, forced = true);host.enqueue{if(current(captured)&&versions[id]==stamp){publishLike(id,confirmed[id]?:false);host.mutableState.value=host.snapshot.copy(notificationMessage="YouTube Music could not save the like. The previous state was restored.")}}}
+            }catch(c:CancellationException){throw c}catch(e:Exception){if(e is MusicSessionRefused&&current(captured))host.accountRuntime.checkSession(captured.token, forced = true);host.enqueue{if(current(captured)&&versions[id]==stamp){publishLike(id,confirmed[id]?:false);host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="YouTube Music could not save the like. The previous state was restored.")}}}
         }}
         likeJobs+=work;work.invokeOnCompletion{likeJobs-=work}
     }
@@ -124,8 +127,9 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                         val now=System.currentTimeMillis()
                         val matches=ConcurrentHashMap<String,Int>()
                         val uncached=mutableListOf<String>()
+                        val lines=playlists.associate{it.browseId.orEmpty() to it.subtitle}
                         playlists.mapNotNull{it.browseId}.forEach { id ->
-                            val cached=playlistMembersCache[id]?.takeIf{now-it.cachedAtMs<PLAYLIST_MEMBER_CACHE_TTL_MS}
+                            val cached=playlistMembersCache[id]?.takeIf{it.current(now,lines[id].orEmpty())}
                             if(cached!=null) matches[id]=targetVideoIds.count{it in cached.videoIds}
                             else uncached+=id
                         }
@@ -145,7 +149,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                                             if(!still())return@withPermit
                                             runCatching { provider.completePlaylist(id) }.onSuccess { loaded ->
                                                 val ids=loaded.ids.toHashSet()
-                                                playlistMembersCache[id]=CachedPlaylistMembers(ids,System.currentTimeMillis())
+                                                playlistMembersCache[id]=CachedPlaylistMembers(ids,System.currentTimeMillis(),lines[id].orEmpty())
                                                 matches[id]=targetVideoIds.count{it in ids}
                                                 publish(scanning=true)
                                             }
@@ -186,11 +190,11 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
         if(entry.song) host.dropTrack(entry.key)
         val expected=action.expected
         if(expected==null || host.snapshot.accountState !is AccountState.SignedIn) {
-            host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
+            host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
             return
         }
         val captured=runCatching{lease(expected)}.getOrNull() ?: run {
-            host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
+            host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
             return
         }
         val work=host.scope.launch(Dispatchers.IO){
@@ -199,12 +203,12 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                 if(sent.getOrNull()==NotInterestedSent.Disliked && current(captured)) {
                     host.notInterested.markDisliked(entry.key,captured.token.scope)
                 }
-                host.enqueue{ if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(sent,entry.song),
+                host.enqueue{ if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=notInterestedNotice(sent,entry.song),
                     notInterestedEntries=host.notInterested.entries()) }
             } catch(c:CancellationException){throw c}
             catch(e:Exception){
                 if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
-                host.enqueue{ if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(Result.failure(e),entry.song)) }
+                host.enqueue{ if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=notInterestedNotice(Result.failure(e),entry.song)) }
             }
         }
         likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
@@ -215,13 +219,13 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
         host.notInterested.remove(action.key)
         host.mutableState.value=host.snapshot.copy(notInterestedEntries=host.notInterested.entries())
         val scope=existing?.dislikedFor ?: run {
-            host.mutableState.value=host.snapshot.copy(notificationMessage="Riff can suggest this again.")
+            host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="Riff can suggest this again.")
             return
         }
         val expected=action.expected
         val captured=if(expected!=null && expected.scope==scope) runCatching{lease(expected)}.getOrNull() else null
         if(captured==null) {
-            host.mutableState.value=host.snapshot.copy(notificationMessage="Riff can suggest this again. The dislike stays on that YouTube Music account.")
+            host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="Riff can suggest this again. The dislike stays on that YouTube Music account.")
             return
         }
         val work=host.scope.launch(Dispatchers.IO){
@@ -249,10 +253,10 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                     if(!current(captured)) return@enqueue
                     if(result.success) {
                         host.providerLibrary.mutated()
-                        host.mutableState.value=host.snapshot.copy(notificationMessage="Renamed playlist to $newTitle")
+                        host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="Renamed playlist to $newTitle")
                     } else {
                         if(onPage && host.snapshot.catalogRequest.id==action.playlistId) host.mutableState.value=host.snapshot.copy(catalogTitle=priorTitle,notificationMessage=result.message?:"YouTube Music refused the rename.")
-                        else host.mutableState.value=host.snapshot.copy(notificationMessage=result.message?:"YouTube Music refused the rename.")
+                        else host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=result.message?:"YouTube Music refused the rename.")
                     }
                 }
             } catch(c:CancellationException){throw c}
@@ -260,7 +264,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                 if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
                 host.enqueue{
                     if(onPage && host.snapshot.catalogRequest.id==action.playlistId) host.mutableState.value=host.snapshot.copy(catalogTitle=priorTitle,notificationMessage="YouTube Music could not rename the playlist.")
-                    else host.mutableState.value=host.snapshot.copy(notificationMessage="YouTube Music could not rename the playlist.")
+                    else host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="YouTube Music could not rename the playlist.")
                 }
             }
         }
@@ -276,15 +280,15 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                     if(!current(captured)) return@enqueue
                     if(result.success) {
                         host.providerLibrary.mutated()
-                        host.mutableState.value=host.snapshot.copy(notificationMessage="Deleted playlist from YouTube Music")
+                        host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="Deleted playlist from YouTube Music")
                     } else {
-                        host.mutableState.value=host.snapshot.copy(notificationMessage=result.message?:"YouTube Music could not delete the playlist.")
+                        host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=result.message?:"YouTube Music could not delete the playlist.")
                     }
                 }
             } catch(c:CancellationException){throw c}
             catch(e:Exception){
                 if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
-                host.enqueue{ host.mutableState.value=host.snapshot.copy(notificationMessage="YouTube Music could not delete the playlist.") }
+                host.enqueue{ host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="YouTube Music could not delete the playlist.") }
             }
         }
         likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
@@ -293,7 +297,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
     /** Android removePlaylistSong: the row goes at once and comes back, with the reason, if YouTube Music does not take it. */
     private fun removeFromRemotePlaylist(action:AccountWriteAction.RemoveFromRemotePlaylist){
         val captured=runCatching{lease(action.expected)}.getOrNull() ?: run {
-            host.mutableState.value=host.snapshot.copy(notificationMessage="Reconnect the account to edit this playlist.")
+            host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="Reconnect the account to edit this playlist.")
             return
         }
         val priorPage=host.snapshot.catalogPage
@@ -301,7 +305,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
         if(onPage) host.mutableState.value=host.snapshot.copy(catalogPage=(priorPage as PageState.Ready).copy(items=priorPage.items.filterNot{it.setVideoId==action.setVideoId}))
         fun undo(message:String){
             if(onPage && host.snapshot.catalogRequest.id==action.playlistId) host.mutableState.value=host.snapshot.copy(catalogPage=priorPage,notificationMessage=message)
-            else host.mutableState.value=host.snapshot.copy(notificationMessage=message)
+            else host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=message)
         }
         val work=host.scope.launch(Dispatchers.IO){
             try {
@@ -309,7 +313,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                 if(result.success) playlistMembersCache.computeIfPresent(action.playlistId){_,existing->existing.copy(videoIds=existing.videoIds-action.videoId,cachedAtMs=System.currentTimeMillis())}
                 host.enqueue{
                     if(!current(captured)) return@enqueue
-                    if(result.success) { host.providerLibrary.mutated(); host.mutableState.value=host.snapshot.copy(notificationMessage=REMOVED_FROM_PLAYLIST,
+                    if(result.success) { host.providerLibrary.mutated(); host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=REMOVED_FROM_PLAYLIST,
                         undoMessage=REMOVED_FROM_PLAYLIST,removedRemoteEntry=RemovedRemoteEntry(action.playlistId,action.videoId,action.expected)) }
                     else undo(result.message?:"YouTube Music could not update this playlist. It may be read-only.")
                 }
@@ -326,7 +330,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
     private fun addBackToRemotePlaylist(action:AccountWriteAction.AddBackToRemotePlaylist){
         host.mutableState.value=host.snapshot.copy(removedRemoteEntry=null,undoMessage=null)
         val captured=runCatching{lease(action.expected)}.getOrNull() ?: run {
-            host.mutableState.value=host.snapshot.copy(notificationMessage="Reconnect the account to edit this playlist.")
+            host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="Reconnect the account to edit this playlist.")
             return
         }
         val work=host.scope.launch(Dispatchers.IO){
@@ -338,7 +342,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
             host.enqueue{
                 if(!current(captured)) return@enqueue
                 if(result.isSuccess) host.providerLibrary.mutated()
-                host.mutableState.value=host.snapshot.copy(notificationMessage=if(result.isSuccess)ADDED_BACK_AT_THE_END
+                host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=if(result.isSuccess)ADDED_BACK_AT_THE_END
                     else result.exceptionOrNull()?.message?:"Collection is unavailable")
             }
         }
@@ -368,7 +372,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                         host.providerLibrary.mutated()
                     } else {
                         if(onPage && host.snapshot.catalogRequest.id==action.playlistId) host.mutableState.value=host.snapshot.copy(catalogPage=priorPage,notificationMessage=result.message?:"YouTube Music refused the reorder.")
-                        else host.mutableState.value=host.snapshot.copy(notificationMessage=result.message?:"YouTube Music refused the reorder.")
+                        else host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=result.message?:"YouTube Music refused the reorder.")
                     }
                 }
             } catch(c:CancellationException){throw c}
@@ -376,7 +380,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                 if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
                 host.enqueue{
                     if(onPage && host.snapshot.catalogRequest.id==action.playlistId) host.mutableState.value=host.snapshot.copy(catalogPage=priorPage,notificationMessage="YouTube Music could not reorder the playlist.")
-                    else host.mutableState.value=host.snapshot.copy(notificationMessage="YouTube Music could not reorder the playlist.")
+                    else host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage="YouTube Music could not reorder the playlist.")
                 }
             }
         }
@@ -394,7 +398,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                     if(!current(captured)) return@enqueue
                     if(result.success) {
                         host.providerLibrary.mutated()
-                        host.mutableState.value=host.snapshot.copy(notificationMessage=if(action.saved)"Album saved to YouTube Music" else "Album removed from YouTube Music library")
+                        host.mutableState.value=host.snapshot.copy(noticeSerial=host.snapshot.noticeSerial+1,notificationMessage=if(action.saved)"Album saved to YouTube Music" else "Album removed from YouTube Music library")
                     } else {
                         val restored=if(prior==null) host.snapshot.savedAccountAlbums-action.browseId else host.snapshot.savedAccountAlbums+(action.browseId to prior)
                         host.mutableState.value=host.snapshot.copy(savedAccountAlbums=restored,notificationMessage=result.message?:"YouTube Music refused the album change.")
@@ -417,3 +421,4 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
 
 private const val PLAYLIST_SCAN_CONCURRENCY = 4
 private const val PLAYLIST_MEMBER_CACHE_TTL_MS = 15 * 60_000L
+private const val PLAYLIST_MEMBER_CACHE_COUNTED_MS = 24 * 60 * 60_000L

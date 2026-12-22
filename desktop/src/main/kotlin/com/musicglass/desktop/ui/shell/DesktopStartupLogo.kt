@@ -362,7 +362,6 @@ internal fun DesktopStartupOverlay(
             .semantics { contentDescription = "Riff" }
             .graphicsLayer {
                 alpha = ((1f - reveal.floatValue) / (1f - WAVE_ARRIVAL_REVEAL)).coerceIn(0f, if (shellBeneath.value) STARTUP_GPU_WARM_COVER else 1f)
-                compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .drawWithCache {
                 val origin = Offset(size.width / 2f, size.height / 2f)

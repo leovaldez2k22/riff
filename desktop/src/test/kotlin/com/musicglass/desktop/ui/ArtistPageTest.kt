@@ -29,7 +29,6 @@ class ArtistPageTest {
         "2.1M monthly audience",
         tracks,
         PageState.Ready(tracks),
-        0,
         tracks.size.toLong(),
         shelves = listOf(
             ProviderHomeSection(

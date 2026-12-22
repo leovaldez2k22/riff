@@ -1,7 +1,6 @@
 package com.musicglass.desktop
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,9 +9,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 
 /**
@@ -109,9 +111,84 @@ internal fun ProvidePageGround(spec: PageGroundSpec) {
     }
 }
 
+private const val MAX_GROUNDS = 4
+
+/** One finished ground and how much of it has arrived. */
+private class ShownGround(val ground: ResolvedPageGround, val alpha: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>)
+
+/**
+ * The grounds from the oldest up. Each covers what is under it as it arrives; [PageGroundSpec.DarkGlow] has no picture of its
+ * own (the shell's glow is under this), so as it arrives the ones under it fade away instead.
+ */
+private fun DrawScope.drawGrounds(grounds: List<ShownGround>) {
+    grounds.forEachIndexed { index, shown ->
+        if (shown.ground.color == null) return@forEachIndexed
+        var alpha = shown.alpha.value
+        for (above in index + 1 until grounds.size) if (grounds[above].ground.color == null) alpha *= 1f - grounds[above].alpha.value
+        if (alpha <= RiffRedesignShell.alphaMinVisible) return@forEachIndexed
+        if (alpha >= 1f) drawGround(shown.ground)
+        else {
+            groundPaint.alpha = alpha
+            drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), groundPaint)
+            drawGround(shown.ground)
+            drawContext.canvas.restore()
+        }
+    }
+}
+
+private val groundPaint = androidx.compose.ui.graphics.Paint()
+
+private fun DrawScope.drawGround(ground: ResolvedPageGround) {
+    val base = ground.color
+    if (base != null) {
+        if (ground.podcastMid != null) {
+            drawRect(RiffRedesignPodcasts.groundFloor)
+            drawRect(
+                Brush.verticalGradient(
+                    RiffOpacity.transparent to base,
+                    ground.podcastMidStop to ground.podcastMid,
+                    ground.podcastFloorStop to RiffRedesignPodcasts.groundFloor,
+                    RiffOpacity.opaque to RiffRedesignPodcasts.groundFloor,
+                ),
+            )
+        } else if (ground.moodWash) {
+            val midColor = lerp(Color.Black, base, RiffRedesignBrowse.groundMidMix)
+            drawRect(
+                Brush.verticalGradient(
+                    RiffOpacity.transparent to base,
+                    RiffRedesignBrowse.groundMidStop to midColor,
+                    RiffRedesignBrowse.groundBottomStop to RiffRedesignBrowse.groundBottom,
+                    RiffOpacity.opaque to RiffRedesignBrowse.groundBottom,
+                ),
+            )
+            val highlight = lerp(base, Color.White, RiffRedesignBrowse.groundHighlightWhiteMix)
+            val radius = (size.width * RiffRedesignBrowse.groundHighlightRadiusFraction).coerceAtLeast(RiffOpacity.opaque)
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(highlight, Color.Transparent),
+                    center = Offset(size.width * RiffRedesignBrowse.groundHighlightCenterX, RiffOpacity.transparent),
+                    radius = radius,
+                ),
+            )
+        } else {
+            drawRect(base)
+        }
+    }
+    if (ground.bottomShadeAlpha > RiffRedesignShell.alphaMinVisible) {
+        drawRect(
+            Brush.verticalGradient(
+                listOf(Color.Transparent, Color.Black.copy(alpha = ground.bottomShadeAlpha)),
+            ),
+        )
+    }
+}
+
 /**
  * Draws the animated page ground (dark glow, cover colour, fixed colour, or Home mood tint with bottom shade)
- * eased over [RiffPageColour.EASE_MS] (500 ms) respecting [LocalMotionPolicy].
+ * eased over [RiffPageColour.EASE_MS] respecting [LocalMotionPolicy].
+ *
+ * A7 (23 December 2026): each ground is a finished picture of its own, and a change fades the new one in over the old one.
+ * Easing the colour while the shape switched at once made the middle of the window flash when leaving Podcasts.
  */
 @Composable
 internal fun PageGround(
@@ -122,16 +199,15 @@ internal fun PageGround(
 ) {
     val motion = LocalMotionPolicy.current
     val resolved = resolvePageGround(spec)
-    val baseColor by animateColorAsState(
-        targetValue = resolved.color ?: Color.Transparent,
-        animationSpec = GlassMotion.timed(RiffPageColour.EASE_MS, motion),
-        label = "page ground colour",
-    )
-    val shadeAlpha by animateFloatAsState(
-        targetValue = resolved.bottomShadeAlpha,
-        animationSpec = GlassMotion.timed(RiffPageColour.EASE_MS, motion),
-        label = "page ground bottom shade",
-    )
+    val grounds = remember { androidx.compose.runtime.mutableStateListOf(ShownGround(resolved, Animatable(1f))) }
+    LaunchedEffect(resolved, motion.reduced) {
+        if (grounds.last().ground != resolved) {
+            if (grounds.size >= MAX_GROUNDS) grounds.removeAt(0)
+            grounds += ShownGround(resolved, Animatable(if (motion.reduced) 1f else 0f))
+        }
+        grounds.last().alpha.animateTo(1f, GlassMotion.timed(RiffPageColour.EASE_MS, motion))
+        while (grounds.size > 1) grounds.removeAt(0)
+    }
     val providedTint = resolved.color ?: LocalPageTint.current
     CompositionLocalProvider(LocalPageTint provides providedTint) {
         Box(
@@ -148,47 +224,7 @@ internal fun PageGround(
                         drawRect(Color.Black)
                         glowBrushes.draw(this)
                     }
-                    if (baseColor.alpha > RiffRedesignShell.alphaMinVisible) {
-                        if (resolved.podcastMid != null) {
-                            drawRect(RiffRedesignPodcasts.groundFloor)
-                            drawRect(
-                                Brush.verticalGradient(
-                                    RiffOpacity.transparent to baseColor,
-                                    resolved.podcastMidStop to resolved.podcastMid,
-                                    resolved.podcastFloorStop to RiffRedesignPodcasts.groundFloor,
-                                    RiffOpacity.opaque to RiffRedesignPodcasts.groundFloor,
-                                ),
-                            )
-                        } else if (resolved.moodWash) {
-                            val midColor = lerp(Color.Black, baseColor, RiffRedesignBrowse.groundMidMix)
-                            drawRect(
-                                Brush.verticalGradient(
-                                    RiffOpacity.transparent to baseColor,
-                                    RiffRedesignBrowse.groundMidStop to midColor,
-                                    RiffRedesignBrowse.groundBottomStop to RiffRedesignBrowse.groundBottom,
-                                    RiffOpacity.opaque to RiffRedesignBrowse.groundBottom,
-                                ),
-                            )
-                            val highlight = lerp(baseColor, Color.White, RiffRedesignBrowse.groundHighlightWhiteMix)
-                            val radius = (size.width * RiffRedesignBrowse.groundHighlightRadiusFraction).coerceAtLeast(RiffOpacity.opaque)
-                            drawRect(
-                                Brush.radialGradient(
-                                    colors = listOf(highlight, Color.Transparent),
-                                    center = Offset(size.width * RiffRedesignBrowse.groundHighlightCenterX, RiffOpacity.transparent),
-                                    radius = radius,
-                                ),
-                            )
-                        } else {
-                            drawRect(baseColor)
-                        }
-                    }
-                    if (shadeAlpha > RiffRedesignShell.alphaMinVisible) {
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = shadeAlpha)),
-                            ),
-                        )
-                    }
+                    drawGrounds(grounds)
                 }
             },
             content = content,

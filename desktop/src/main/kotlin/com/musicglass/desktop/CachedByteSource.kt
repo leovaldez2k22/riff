@@ -499,7 +499,14 @@ internal class HttpRangeByteSource(
                 if (foregroundFetches > 0 || firstBlock != null || System.nanoTime() - lastForegroundNanos < FILL_QUIET_MS * 1_000_000) {
                     Thread.sleep(FILL_IDLE_MS); continue
                 }
-                val block = synchronized(this) { if (closed) null else nextFillBlock()?.takeUnless { acquiredBlock(it) } }
+                // M10: pieces already saved are taken one after another; each used to wait a second for the next.
+                var taken = 0
+                val block = synchronized(this) {
+                    var next = if (closed) null else nextFillBlock()
+                    while (next != null && taken < FILL_SAVED_AT_ONCE && acquiredBlock(next)) { taken++; next = nextFillBlock() }
+                    next
+                }
+                if (block != null && taken == FILL_SAVED_AT_ONCE) { Thread.sleep(1); continue }
                 if (block == null) {
                     if (fullyLoaded || closed) return
                     Thread.sleep(FILL_WAIT_MS); continue
@@ -553,6 +560,8 @@ internal class HttpRangeByteSource(
         const val FILL_QUIET_MS = 300L
         const val FILL_IDLE_MS = 50L
         /** With an ahead limit, how often the fill looks again as playback moves on. */
+        /** How many saved pieces the fill copies before it lets a read in. */
+        private const val FILL_SAVED_AT_ONCE = 4
         const val FILL_WAIT_MS = 1_000L
         const val FILL_BACKOFF_MS = 2_000L
         const val FILL_MAX_FAILURES = 6

@@ -1,6 +1,10 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -156,7 +160,8 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?, include
 
 internal fun sleepRemainingLabel(sleep: SleepPlan, now: Long = System.currentTimeMillis()): String? = when (sleep.mode) {
     SleepMode.Off -> null
-    SleepMode.Deadline -> "${((sleep.deadlineMs - now).coerceAtLeast(0) / 60000L)} min"
+    // L7: rounded up, so a new 15-minute timer says 15 and the last minute says 1; a timer that has run out says nothing.
+    SleepMode.Deadline -> (sleep.deadlineMs - now).takeIf { it > 0 }?.let { "${(it + 59_999L) / 60_000L} min" }
     SleepMode.Tracks -> "${counted(sleep.songsLeft, "song")}"
     SleepMode.Queue -> "end of queue"
 }
@@ -485,100 +490,14 @@ internal fun PlayerSongMenuOverlay(
     // worked out inside the popup, only while it is shown.
     RiffGlassPopup(expanded = menuOpen, onDismissRequest = onDismissMenu, anchor = menuAnchor,
         placement = placement, clearPlayerBar = clearPlayerBar, paneTitle = "Song options") {
-        val hostSnapshot = host?.snapshot
-        val videoId = publicSongId(song)
-        val downloadKey = com.musicglass.data.Scopes.GUEST to song.id
-        val isDownloaded = hostSnapshot?.downloads?.any {
-            it.job.state == com.musicglass.data.DownloadState.Complete &&
-                it.job.scope == downloadKey.first && it.job.trackId == downloadKey.second
-        } == true && hostSnapshot.pendingDownloadRemoval != downloadKey
-        val connectedPhones = if (remoteName == null && song.toSyncSong() != null) {
-            hostSnapshot?.wifiSync?.pairedPhones.orEmpty().filter { it.id in hostSnapshot?.wifiSync?.connectedPhoneIds.orEmpty() }
-        } else emptyList()
-        val pinCard = videoId?.let { id ->
-            ProviderHomeCard(song.title, song.artist, song.artworkUrl, videoId = id, kind = CatalogKind.Song,
-                artistId = song.artistId, albumId = song.albumId, album = song.album,
-                durationMs = song.durationMs.takeIf { it > 0 })
-        }
-        val isPinned = pinCard != null && hostSnapshot?.speedDialPins.orEmpty().any { it.key() == pinCard.key() }
-        val neverPlays = neverPlayActions(song, hostSnapshot?.neverPlayEntries.orEmpty(),
-            hostSnapshot?.accountToken ?: host?.accounts?.token?.value, dispatch)
-        if (canDownloadSong(song)) {
-            if (isDownloaded) {
-                RiffGlassMenuRow("Remove download", RiffIcons.Download, compact = true) {
-                    onDismissMenu(); dispatch(DesktopCommand.RemoveDownload(downloadKey.first, downloadKey.second))
-                }
-                if (!song.isEpisode && !song.isLive && song.scope in setOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST)) {
-                    RiffGlassMenuRow("Export as M4A", RiffIcons.Download, compact = true) {
-                        onDismissMenu(); dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))
-                    }
-                }
-            } else {
-                RiffGlassMenuRow("Download song", RiffIcons.Download, compact = true) {
-                    onDismissMenu(); dispatch(DesktopCommand.DownloadTrack(song))
-                }
-            }
-        }
-        connectedPhones.forEach { phone ->
-            RiffGlassMenuRow("Continue on ${phone.name}", RiffIcons.Phone, compact = true) {
-                onDismissMenu(); dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id)))
-            }
-        }
-        RiffMenuGroupLabel("Playback tools", compact = true)
-        RiffGlassMenuRow(if (effectiveSleepText != null) "Sleep timer · $effectiveSleepText" else "Sleep timer",
-            RiffIcons.Timer, compact = true) { onDismissMenu(); sheet = "sleep" }
-        if (remoteName == null) {
-            RiffGlassMenuRow("Playback speed", RiffIcons.Play, compact = true) { onDismissMenu(); sheet = "speed" }
-            RiffGlassMenuRow("Sing", RiffIcons.Sing, compact = true) { onDismissMenu(); dispatch(DesktopCommand.OpenSing) }
-            RiffGlassMenuRow("Equalizer", RiffIcons.GraphicEq, compact = true) { onDismissMenu(); sheet = "eq" }
-        }
-        RiffMenuGroupLabel("This song", compact = true)
-        RiffGlassMenuRow("Add to playlist", RiffIcons.Add, compact = true) { onDismissMenu(); menuAddingTo = true }
-        RiffGlassMenuRow("View artist", RiffIcons.Podcasts, enabled = song.artist.isNotBlank(), compact = true) {
-            onDismissMenu(); onNavigateAway()
-            dispatch(DesktopCommand.OpenArtistDetail(song.artistId ?: "artist:${song.artist}"))
-        }
-        RiffGlassMenuRow("View album", RiffIcons.Library, enabled = song.album.isNotBlank(), compact = true) {
-            onDismissMenu(); onNavigateAway()
-            dispatch(DesktopCommand.OpenAlbumDetail(song.albumId ?: "album:${song.album}:${song.artist}"))
-        }
-        RiffGlassMenuRow("About this song", RiffIcons.Open, compact = true) {
-            onDismissMenu(); sheet = "about"
-        }
-        RiffGlassMenuRow("Share YouTube Music link", RiffIcons.Share,
-            enabled = videoId != null, compact = true) {
-            onDismissMenu()
-            videoId?.let { id ->
-                songShareText(song.title, song.artist, id, false)?.let(copyLink)
-            }
-        }
-        if (remoteName == null && effectiveShowStats) RiffGlassMenuRow("Stats for nerds", RiffIcons.Info, compact = true) {
-            onDismissMenu(); sheet = "stats"; dispatch(DesktopCommand.RefreshDiagnostics)
-        }
-        if (pinCard != null) {
-            RiffGlassMenuRow(if (isPinned) "Unpin from speed dial" else "Pin to speed dial",
-                if (isPinned) RiffIcons.StarFilled else RiffIcons.Star, compact = true) {
-                onDismissMenu(); dispatch(DesktopCommand.PinHomeCard(pinCard, !isPinned))
-            }
-        }
-        neverPlays.forEach { action ->
-            RiffGlassMenuRow(action.label, RiffIcons.RemoveCircle, compact = true) {
-                onDismissMenu(); action.run()
-            }
-        }
+        PlayerSongMenuRows(song, dispatch, remoteName, effectiveSleepText, effectiveShowStats, copyLink, onDismissMenu, onNavigateAway,
+            onSheet = { sheet = it }, onAddTo = { menuAddingTo = true })
     }
     if (menuAddingTo || externalAddingTo) {
         PlaylistChooser(song, onDismiss = { menuAddingTo = false; onDismissExternalAddingTo() }, dispatch = dispatch)
     }
     sheet?.let { which ->
-        val title = when (which) {
-            "sleep" -> "Sleep timer"
-            "speed" -> "Playback speed"
-            "eq" -> "Equalizer"
-            "about" -> "About this song"
-            "stats" -> "Stats for nerds"
-            else -> "Player"
-        }
+        val title = playerSheetTitle(which)
         val dialogWidth = when (which) {
             "sleep", "speed" -> RiffToolDialog.compactWidth
             "eq" -> RiffToolDialog.equalizerWidth
@@ -586,26 +505,131 @@ internal fun PlayerSongMenuOverlay(
         }
         RiffGlassPopup(expanded = true, onDismissRequest = { sheet = null }, anchor = null, veil = true,
             width = dialogWidth, paneTitle = title) {
-            when (which) {
-                "sleep" -> Box(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
-                    SleepTimerTools(remote = remoteName != null)
-                }
-                "speed" -> Box(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
-                    PlaybackSpeedControls()
-                }
-                "eq" -> Box(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
-                    CanonicalEqualizerPanel()
-                }
-                "about" -> Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight).padding(RiffSpace.block)) {
-                    SongBackgroundPanel(song)
-                }
-                "stats" -> {
-                    val current = collectHostSlice<Pair<kotlinx.serialization.json.JsonObject, String?>?>(null) { it.diagnostics to it.diagnosticsStatus }
-                    if (current != null) Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight)) {
-                        DiagnosticsStage(current.first, current.second, dispatch)
-                    }
+            PlayerSheetBody(which, song, remoteName, dispatch)
+        }
+    }
+}
+
+internal fun playerSheetTitle(which: String): String = when (which) {
+    "sleep" -> "Sleep timer"
+    "speed" -> "Playback speed"
+    "eq" -> "Equalizer"
+    "about" -> "About this song"
+    "stats" -> "Stats for nerds"
+    else -> "Player"
+}
+
+/** What one of the player menu's dialogs shows; the mini player's menu window shows the same inside itself. */
+@Composable
+internal fun PlayerSheetBody(which: String, song: SongItem, remoteName: String?, dispatch: HostCommandSink) {
+    when (which) {
+        "sleep" -> Box(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
+            SleepTimerTools(remote = remoteName != null)
+        }
+        "speed" -> Box(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
+            PlaybackSpeedControls()
+        }
+        "eq" -> Box(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
+            CanonicalEqualizerPanel()
+        }
+        "about" -> Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight).padding(RiffSpace.block)) {
+            SongBackgroundPanel(song)
+        }
+        "stats" -> {
+            val current = collectHostSlice<Pair<kotlinx.serialization.json.JsonObject, String?>?>(null) { it.diagnostics to it.diagnosticsStatus }
+            if (current != null) Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight)) {
+                DiagnosticsStage(current.first, current.second, dispatch)
+            }
+        }
+    }
+}
+
+/** The player menu's rows, in the full player's pop-up and in the mini player's own menu window (H6). */
+@Composable
+internal fun PlayerSongMenuRows(
+    song: SongItem, dispatch: HostCommandSink, remoteName: String?, sleepText: String?, showStats: Boolean, copyLink: (String) -> Unit,
+    onDismissMenu: () -> Unit, onNavigateAway: () -> Unit, onSheet: (String) -> Unit, onAddTo: () -> Unit,
+) {
+    val host = LocalDesktopHost.current
+    val hostSnapshot = host?.snapshot
+    val videoId = publicSongId(song)
+    val downloadKey = com.musicglass.data.Scopes.GUEST to song.id
+    val isDownloaded = hostSnapshot?.downloads?.any {
+        it.job.state == com.musicglass.data.DownloadState.Complete &&
+            it.job.scope == downloadKey.first && it.job.trackId == downloadKey.second
+    } == true && hostSnapshot.pendingDownloadRemoval != downloadKey
+    val connectedPhones = if (remoteName == null && song.toSyncSong() != null) {
+        hostSnapshot?.wifiSync?.pairedPhones.orEmpty().filter { it.id in hostSnapshot?.wifiSync?.connectedPhoneIds.orEmpty() }
+    } else emptyList()
+    val pinCard = videoId?.let { id ->
+        ProviderHomeCard(song.title, song.artist, song.artworkUrl, videoId = id, kind = CatalogKind.Song,
+            artistId = song.artistId, albumId = song.albumId, album = song.album,
+            durationMs = song.durationMs.takeIf { it > 0 })
+    }
+    val isPinned = pinCard != null && hostSnapshot?.speedDialPins.orEmpty().any { it.key() == pinCard.key() }
+    val neverPlays = neverPlayActions(song, hostSnapshot?.neverPlayEntries.orEmpty(),
+        hostSnapshot?.accountToken ?: host?.accounts?.token?.value, dispatch)
+    if (canDownloadSong(song)) {
+        if (isDownloaded) {
+            RiffGlassMenuRow("Remove download", RiffIcons.Download, compact = true) {
+                onDismissMenu(); dispatch(DesktopCommand.RemoveDownload(downloadKey.first, downloadKey.second))
+            }
+            if (!song.isEpisode && !song.isLive && song.scope in setOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST)) {
+                RiffGlassMenuRow("Export as M4A", RiffIcons.Download, compact = true) {
+                    onDismissMenu(); dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))
                 }
             }
+        } else {
+            RiffGlassMenuRow("Download song", RiffIcons.Download, compact = true) {
+                onDismissMenu(); dispatch(DesktopCommand.DownloadTrack(song))
+            }
+        }
+    }
+    connectedPhones.forEach { phone ->
+        RiffGlassMenuRow("Continue on ${phone.name}", RiffIcons.Phone, compact = true) {
+            onDismissMenu(); dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id)))
+        }
+    }
+    RiffMenuGroupLabel("Playback tools", compact = true)
+    RiffGlassMenuRow(if (sleepText != null) "Sleep timer · $sleepText" else "Sleep timer",
+        RiffIcons.Timer, compact = true) { onDismissMenu(); onSheet("sleep") }
+    if (remoteName == null) {
+        RiffGlassMenuRow("Playback speed", RiffIcons.Play, compact = true) { onDismissMenu(); onSheet("speed") }
+        RiffGlassMenuRow("Sing", RiffIcons.Sing, compact = true) { onDismissMenu(); dispatch(DesktopCommand.OpenSing) }
+        RiffGlassMenuRow("Equalizer", RiffIcons.GraphicEq, compact = true) { onDismissMenu(); onSheet("eq") }
+    }
+    RiffMenuGroupLabel("This song", compact = true)
+    RiffGlassMenuRow("Add to playlist", RiffIcons.Add, compact = true) { onDismissMenu(); onAddTo() }
+    RiffGlassMenuRow("View artist", RiffIcons.Podcasts, enabled = song.artist.isNotBlank(), compact = true) {
+        onDismissMenu(); onNavigateAway()
+        dispatch(DesktopCommand.OpenArtistDetail(song.artistId ?: "artist:${song.artist}"))
+    }
+    RiffGlassMenuRow("View album", RiffIcons.Library, enabled = song.album.isNotBlank(), compact = true) {
+        onDismissMenu(); onNavigateAway()
+        dispatch(DesktopCommand.OpenAlbumDetail(song.albumId ?: "album:${song.album}:${song.artist}"))
+    }
+    RiffGlassMenuRow("About this song", RiffIcons.Open, compact = true) {
+        onDismissMenu(); onSheet("about")
+    }
+    RiffGlassMenuRow("Share YouTube Music link", RiffIcons.Share,
+        enabled = videoId != null, compact = true) {
+        onDismissMenu()
+        videoId?.let { id ->
+            songShareText(song.title, song.artist, id, false)?.let(copyLink)
+        }
+    }
+    if (remoteName == null && showStats) RiffGlassMenuRow("Stats for nerds", RiffIcons.Info, compact = true) {
+        onDismissMenu(); onSheet("stats"); dispatch(DesktopCommand.RefreshDiagnostics)
+    }
+    if (pinCard != null) {
+        RiffGlassMenuRow(if (isPinned) "Unpin from speed dial" else "Pin to speed dial",
+            if (isPinned) RiffIcons.StarFilled else RiffIcons.Star, compact = true) {
+            onDismissMenu(); dispatch(DesktopCommand.PinHomeCard(pinCard, !isPinned))
+        }
+    }
+    neverPlays.forEach { action ->
+        RiffGlassMenuRow(action.label, RiffIcons.RemoveCircle, compact = true) {
+            onDismissMenu(); action.run()
         }
     }
 }
@@ -654,6 +678,83 @@ private fun TurntableSettledStage(
     )
 }
 
+/** The panels worth keeping: each took its heaviest frame just as its animation began, every time it was opened. */
+private val KEPT_PLAYER_PANELS = setOf(PlayerPanel.Controls, PlayerPanel.Queue, PlayerPanel.Lyrics)
+private const val PANEL_GONE = 0.004f
+
+/**
+ * A10 (23 December 2026): a panel is built when it is first opened and then kept, out of sight, so opening it again only moves
+ * and fades it. What is out of sight is neither placed nor drawn, takes no clicks, keys or focus, and all but the lyrics (which
+ * must be at the right line when they return) are given a clock that stands still.
+ */
+@Composable
+internal fun KeptPlayerPanels(panel: PlayerPanel, position: State<Long>, content: @Composable (PlayerPanel, State<Long>) -> Unit) {
+    val motion = LocalMotionPolicy.current
+    val built = remember { androidx.compose.runtime.mutableStateListOf(panel) }
+    if (panel !in built) androidx.compose.runtime.SideEffect { if (panel !in built) built += panel }
+    val came = remember { arrayOf(panel) }
+    // Where the panel that arrives comes from: below for one opened over the controls, above for the controls themselves,
+    // and from its own side between two others.
+    val from = remember(panel) {
+        val last = came[0]
+        came[0] = panel
+        when {
+            last == PlayerPanel.Controls -> androidx.compose.ui.geometry.Offset(0f, 1f)
+            panel == PlayerPanel.Controls -> androidx.compose.ui.geometry.Offset(0f, -1f)
+            else -> androidx.compose.ui.geometry.Offset(if (panel == PlayerPanel.Queue) 1f else -1f, 0f)
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        (if (panel in built) built.toList() else built + panel).forEach { each ->
+            androidx.compose.runtime.key(each) {
+                val shown = each == panel
+                val shownNow = androidx.compose.runtime.rememberUpdatedState(shown)
+                val fade = remember { androidx.compose.animation.core.Animatable(if (shown && built.size == 1) 1f else 0f) }
+                LaunchedEffect(shown, motion.reduced) {
+                    when {
+                        motion.reduced -> fade.snapTo(if (shown) 1f else 0f)
+                        shown -> fade.animateTo(1f, GlassMotion.timed(GlassMotion.screenMs, motion))
+                        else -> fade.animateTo(0f, GlassMotion.leaving(GlassMotion.pageOutMs, motion))
+                    }
+                    if (!shown && each !in KEPT_PLAYER_PANELS) built -= each
+                }
+                val inSight = remember { androidx.compose.runtime.derivedStateOf { shownNow.value || fade.value > PANEL_GONE } }
+                val clock = remember(position) {
+                    val held = longArrayOf(position.value)
+                    androidx.compose.runtime.derivedStateOf {
+                        if (shownNow.value || each == PlayerPanel.Lyrics) held[0] = position.value
+                        held[0]
+                    }
+                }
+                CompositionLocalProvider(LocalPageHidden provides !shown) {
+                    Box(
+                        Modifier
+                            .zIndex(if (shown) 1f else 0f)
+                            .fillMaxSize()
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                layout(placeable.width, placeable.height) { if (inSight.value) placeable.place(0, 0) }
+                            }
+                            .graphicsLayer {
+                                val p = if (motion.reduced) (if (shownNow.value) 1f else 0f) else fade.value
+                                alpha = p
+                                if (p < 1f) {
+                                    val side = if (shownNow.value) 1f else -RiffMotionTokens.pageLeaveShare
+                                    translationX = ((1f - p) * from.x * side * size.width * RiffMotionTokens.pageSlideFraction).roundToInt().toFloat()
+                                    translationY = ((1f - p) * from.y * side * size.height * RiffMotionTokens.pageSlideFraction).roundToInt().toFloat()
+                                }
+                            }
+                            .then(
+                                if (shown) Modifier
+                                else Modifier.clearAndSetSemantics {}.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup(),
+                            ),
+                    ) { content(each, clock) }
+                }
+            }
+        }
+    }
+}
+
 /** The right column's six groups, rising in order while the player opens (M23), driven purely in graphicsLayer for 120fps. */
 @Composable
 private fun PlayerColumn(
@@ -681,7 +782,7 @@ private fun PlayerColumn(
             )
         }
     }
-    @Composable fun controlsGroups() {
+    @Composable fun controlsGroups(position: State<Long>) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val tallSplit = !stacked && maxHeight >= RiffRedesignPlayer.tallBreakpoint && maxWidth >= RiffRedesignPlayer.ctlWidth
             val partner = state.partner?.let { it.copy(artwork = it.artwork ?: rememberTrackArtworkBitmap(it.song)) }
@@ -793,36 +894,9 @@ private fun PlayerColumn(
     }
     Column(Modifier.fillMaxWidth().fillMaxHeight()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-            androidx.compose.animation.AnimatedContent(panel,
-                transitionSpec = {
-                    when {
-                        motion.reduced -> androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
-                            androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
-                        initialState == PlayerPanel.Controls -> (androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) +
-                            androidx.compose.animation.scaleIn(GlassMotion.timed(GlassMotion.screenMs, motion), initialScale = RiffMotionTokens.deeperEnterScale) +
-                            androidx.compose.animation.slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it / 4 }) togetherWith
-                            (androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
-                                androidx.compose.animation.scaleOut(GlassMotion.exit(GlassMotion.screenMs, motion), targetScale = RiffMotionTokens.deeperEnterScale) +
-                                androidx.compose.animation.slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { -it / 8 })
-                        targetState == PlayerPanel.Controls -> (androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) +
-                            androidx.compose.animation.scaleIn(GlassMotion.timed(GlassMotion.screenMs, motion), initialScale = RiffMotionTokens.deeperEnterScale) +
-                            androidx.compose.animation.slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { -it / 8 }) togetherWith
-                            (androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
-                                androidx.compose.animation.scaleOut(GlassMotion.exit(GlassMotion.screenMs, motion), targetScale = RiffMotionTokens.deeperEnterScale) +
-                                androidx.compose.animation.slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it / 4 })
-                        else -> {
-                            val dir = if (targetState == PlayerPanel.Queue) 1 else -1
-                            (androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) +
-                                androidx.compose.animation.scaleIn(GlassMotion.timed(GlassMotion.screenMs, motion), initialScale = RiffMotionTokens.routeEnterScale) +
-                                androidx.compose.animation.slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { dir * it / 8 }) togetherWith
-                                (androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
-                                    androidx.compose.animation.scaleOut(GlassMotion.exit(GlassMotion.screenMs, motion), targetScale = RiffMotionTokens.tabExitScale) +
-                                    androidx.compose.animation.slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { -dir * it / 8 })
-                        }
-                    }
-                }, label = "player panel") { shown ->
+            KeptPlayerPanels(panel, position) { shown, position ->
                 when (shown) {
-                    PlayerPanel.Controls -> controlsGroups()
+                    PlayerPanel.Controls -> controlsGroups(position)
                     PlayerPanel.Queue -> BoxWithConstraints(Modifier.fillMaxSize()) {
                         val compactPanel = stacked || maxWidth < RiffRedesignPlayer.ctlWidth
                         FullPlayerRedesignQueuePanel(
@@ -1327,10 +1401,29 @@ internal fun RiffPlayerHost(
     }
     val presentState = rememberUpdatedState(activePresent && inMain)
     val coverState = remember(progress) { derivedStateOf { if (presentState.value) progress.value else 0f } }
-    val songOverlayActive = activePresent && inMain && usesSongPlayer
+    // G14 (23 December 2026): a song giving way to an episode or a station (or back) cross-fades. The incoming episode or
+    // room fades in over the song player, which holds its last song meanwhile; an outgoing one is drawn as it last looked.
+    val otherKind = when { !activePresent || !inMain -> 0; isLivePlayer -> 1; isEpisodeOrVideoPlayer -> 2; else -> 0 }
+    val songShowing = activePresent && inMain && usesSongPlayer
+    val swap = remember { PlayerSwap(otherKind) }
+    swap.turnTo(otherKind, animate = present && !motion.reduced)
+    LaunchedEffect(swap.run) {
+        if (swap.run == 0) return@LaunchedEffect
+        androidx.compose.animation.core.animate(0f, 1f, animationSpec = GlassMotion.timed(GlassMotion.selectionMs, motion)) { value, _ ->
+            if (swap.songUnder) swap.entering = value
+            swap.leavingAlpha = 1f - value
+        }
+        swap.settle()
+    }
+    androidx.compose.runtime.SideEffect { swap.songWasUp = songShowing || swap.songUnder }
+    val otherPictures = listOf(rememberGraphicsLayer(), rememberGraphicsLayer())
+    val songUnder = swap.songUnder && activePresent && inMain && !usesSongPlayer
+    val songOverlayActive = songShowing || songUnder
     val songOverlayActiveState = rememberUpdatedState(songOverlayActive)
+    // G15: whichever player is up covers the page once it is fully open, so the page behind is not drawn.
+    val playerCoversState = rememberUpdatedState(songOverlayActive || otherKind != 0)
     val songOverlayOpaque = remember(coverState) {
-        derivedStateOf { songOverlayActiveState.value && coverState.value >= 0.999f }
+        derivedStateOf { playerCoversState.value && coverState.value >= 0.999f }
     }
     if (coverOut != null) {
         LaunchedEffect(coverOut, coverState) {
@@ -1349,7 +1442,7 @@ internal fun RiffPlayerHost(
         ) {
             PlayerHostContent(content)
         }
-        val mountSongOverlay = inMain && usesSongPlayer && (songOverlayActive || songPlayerWarm)
+        val mountSongOverlay = inMain && (usesSongPlayer || songUnder) && (songOverlayActive || songPlayerWarm)
         if (mountSongOverlay) {
             val shape = rememberSongShape(
                 snapshot.currentTrack.takeIf { output == null },
@@ -1376,7 +1469,8 @@ internal fun RiffPlayerHost(
                 }
             }
             val heldSongState = remember { arrayOfNulls<FullPlayerState>(1) }
-            val songState = if (songOverlayActive || heldSongState[0] == null || heldSongState[0]!!.track.id != activeTrack.id) {
+            val songState = if ((!songUnder || heldSongState[0] == null) &&
+                (songOverlayActive || heldSongState[0] == null || heldSongState[0]!!.track.id != activeTrack.id)) {
                 fullPlayerState(snapshot, null, includeProjected = true)
                     .copy(shape = shape, partner = partner)
                     .also { heldSongState[0] = it }
@@ -1384,6 +1478,8 @@ internal fun RiffPlayerHost(
                 heldSongState[0]!!
             }
             val heldPanel = remember { arrayOf(snapshot.playerPanel) }
+            val heldArtwork = remember { arrayOf(preparedArtwork) }
+            if (!songUnder) heldArtwork[0] = preparedArtwork
             val shownPanel = if (songOverlayActive) snapshot.playerPanel.also { heldPanel[0] = it } else heldPanel[0]
             Layout(
                 content = {
@@ -1416,7 +1512,7 @@ internal fun RiffPlayerHost(
                             onMiniPlayer = { dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact)) },
                             modifier = modifier, panel = shownPanel,
                             onPanel = { dispatch(DesktopCommand.SetPlayerPanel(it)) },
-                            overlayBackdrop = overlayBackdrop, preparedArtwork = preparedArtwork,
+                            overlayBackdrop = overlayBackdrop, preparedArtwork = heldArtwork[0],
                             open = open, active = songOverlayActive, hostOrigin = hostOrigin,
                         )
                     }
@@ -1432,9 +1528,19 @@ internal fun RiffPlayerHost(
         if (activePresent && inMain && !usesSongPlayer) {
             // Owner, 9 December 2026: as on the phone (RiffApp's inRoom / inEpisode), a live station plays in its
             // room and an episode in the episode player; a phone's output keeps the song player.
-            if (isLivePlayer) LiveRadioPlayer(snapshot, dispatch, modifier.graphicsLayer { alpha = progress.value })
-            else if (isEpisodeOrVideoPlayer) EpisodePlayerRedesign(snapshot, playerPosition, { progress.value }, dispatch, modifier, watchFirst = ownTrack?.isVideo == true)
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = swap.entering }.drawWithContent {
+                val picture = otherPictures[otherKind.coerceAtLeast(1) - 1]
+                picture.record { this@drawWithContent.drawContent() }
+                drawLayer(picture)
+            }) {
+                if (isLivePlayer) LiveRadioPlayer(snapshot, dispatch, modifier.graphicsLayer { alpha = progress.value })
+                else if (isEpisodeOrVideoPlayer) EpisodePlayerRedesign(snapshot, playerPosition, { progress.value }, dispatch, modifier, watchFirst = ownTrack?.isVideo == true)
+            }
         }
+        // The one that just left, as it last looked, fading over whatever took its place.
+        if (activePresent && inMain && swap.leaving != 0) Box(Modifier.fillMaxSize().graphicsLayer { alpha = swap.leavingAlpha }.drawBehind {
+            drawLayer(otherPictures[swap.leaving - 1])
+        })
         if (inMain) {
             val activeBackdrop = if (activePresent) overlayBackdrop else LocalRiffBackdrop.current
             CompositionLocalProvider(
@@ -1461,6 +1567,37 @@ internal fun RiffPlayerHost(
             }
         }
     }
+}
+
+/**
+ * G14: which of the two other players (1 a live station's room, 2 the episode player; 0 neither) is up, and the short
+ * cross-fade between them and the song player.
+ */
+@androidx.compose.runtime.Stable
+internal class PlayerSwap(private var kind: Int) {
+    var entering by mutableFloatStateOf(1f)
+    var leavingAlpha by mutableFloatStateOf(0f)
+    var leaving by mutableIntStateOf(0)
+        private set
+    var songUnder by mutableStateOf(false)
+        private set
+    var run by mutableIntStateOf(0)
+        private set
+    var songWasUp = false
+
+    fun turnTo(next: Int, animate: Boolean) {
+        if (next == kind) return
+        val before = kind
+        kind = next
+        if (!animate) { settle(); return }
+        leaving = before
+        leavingAlpha = if (before != 0) 1f else 0f
+        songUnder = before == 0 && next != 0 && songWasUp
+        entering = if (songUnder) 0f else 1f
+        run++
+    }
+
+    fun settle() { entering = 1f; leavingAlpha = 0f; leaving = 0; songUnder = false }
 }
 
 /** Smoothstep from opaque at 0 to clear at 1. */
@@ -1650,12 +1787,11 @@ private fun GhostPageShaderPrimer(sampleImage: ImageBitmap?) {
         }
     }
     Row(Modifier.clearAndSetSemantics {}) {
-        // ModulateAlpha fade-in pass (matching RouteHost kept-page transitions) with vertical/linear gradients.
+        // A fade-in pass (matching RouteHost kept-page transitions) with vertical/linear gradients.
         Box(
             Modifier
                 .size(RiffRedesignPlayer.cornerSize)
                 .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
                     alpha = halfAlpha.floatValue
                 }
                 .shadow(RiffRedesignPodcasts.epShadow, cardShape)
@@ -1680,7 +1816,6 @@ private fun GhostPageShaderPrimer(sampleImage: ImageBitmap?) {
             Modifier
                 .size(RiffRedesignPlayer.cornerSize)
                 .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
                     alpha = halfAlpha.floatValue
                 },
         ) {

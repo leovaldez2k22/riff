@@ -25,7 +25,7 @@ import kotlinx.coroutines.delay
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable internal fun RiffNotice(message: String?, undoLabel: String? = null, onUndo: (() -> Unit)? = null,
-    onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    onDismiss: () -> Unit, modifier: Modifier = Modifier, serial: Long = 0L) {
     var hovered by remember { mutableStateOf(false) }
     val policy = LocalMotionPolicy.current
     val enter = GlassMotion.timed<Float>(GlassMotion.selectionMs, policy)
@@ -36,8 +36,9 @@ import kotlinx.coroutines.delay
         // The last message stays during the exit, so the pill never goes blank before it leaves.
         val shown = remember { mutableStateOf(message.orEmpty()) }
         if (message != null) shown.value = message
-        LaunchedEffect(shown.value, hovered) {
-            if (!hovered) {
+        // G4: each notice has its own full time, even when it says the same as the one before it; none runs once it leaves.
+        LaunchedEffect(shown.value, serial, message == null, hovered) {
+            if (message != null && !hovered) {
                 delay((if (onUndo != null) RiffMotionTokens.noticeUndoMs else RiffMotionTokens.noticeMs).toLong())
                 onDismiss()
             }
@@ -48,9 +49,14 @@ import kotlinx.coroutines.delay
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
             .padding(horizontal = RiffSpace.block), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            RiffText(shown.value, style = RiffText.body, maxLines = 2,
-                modifier = Modifier.widthIn(max = RiffNoticeTokens.messageWidth)
-                    .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+            // B7: a newer notice fades in over the older one, and the pill changes its width with it.
+            androidx.compose.animation.AnimatedContent(shown.value, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+                transitionSpec = {
+                    androidx.compose.animation.ContentTransform(fadeIn(GlassMotion.timed(GlassMotion.menuMs, policy)), fadeOut(GlassMotion.leaving(GlassMotion.menuOutMs, policy)),
+                        sizeTransform = androidx.compose.animation.SizeTransform(clip = false) { _, _ -> GlassMotion.timed(GlassMotion.menuMs, policy) })
+                }, contentAlignment = Alignment.CenterStart, label = "notice") { words ->
+                RiffText(words, style = RiffText.body, maxLines = 2, modifier = Modifier.widthIn(max = RiffNoticeTokens.messageWidth))
+            }
             if (onUndo != null && undoLabel != null) RiffText(undoLabel, style = RiffText.body,
                 color = LocalAccent.current, modifier = Modifier.riffClickable(
                     role = androidx.compose.ui.semantics.Role.Button, label = undoLabel, onClick = onUndo))

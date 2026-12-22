@@ -61,7 +61,7 @@ The phone's spacing steps are kept: 4 · 6 · 8 · 10 · 12 · 16 · 20 · 34. T
 
 ## 6. Motion (GlassMotion.kt)
 
-Press 130 ms · selection 260 · screen 420 · sheet 450 · player 520 (open 700, close 600) · artwork 520 · page colour 500 · ambient 1200 · list stagger 35 per item, at most 280. A pointer hover on the desktop uses the press timing.
+Owner, 23 December 2026 (shorter for a pointer and a large window): press 90 ms · selection 160 · screen 220, and a page that leaves is gone in 90 · menu 150 in, 90 out · sheet 240 · player 380 (open 380, close 280) · artwork 180 · page colour 300 · ambient 1200 · list stagger 35 per item, at most 280. A pointer hover on the desktop uses the press timing.
 
 ## 7. Content rules (HomePage.kt, HomeShelves.kt)
 

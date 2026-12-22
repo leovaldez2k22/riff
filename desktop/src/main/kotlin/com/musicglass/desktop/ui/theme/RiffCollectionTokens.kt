@@ -165,5 +165,8 @@ internal object RiffDrift {
     const val flick = .22f
     /** One wheel notch: pan this many dp, or zoom by this share while Ctrl is held. */
     const val wheelPan = 18f
+    /** G7: how long one notch glides, and how long after the last one the field settles on a cover. */
+    const val wheelGlideMs = 140
+    const val wheelRestMs = 160L
     const val wheelZoom = .0016f
 }
