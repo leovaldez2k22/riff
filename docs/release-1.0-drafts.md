@@ -1,0 +1,62 @@
+# Riff 1.0: draft texts
+
+**Drafts by Claude, 24 December 2026. Nothing here is approved or published.** The wording is the owner's to change. File sizes, checksums, test results and the version code are added when the release candidate is built.
+
+## 1. Release notes
+
+### Riff 1.0.0 and Riff Lite 1.0.0
+
+Android 11 or later, 64-bit ARM phones. Both update 0.50.1 in place: downloads, the queue, history, pins, settings and widgets stay.
+
+**New names.** Riff is now **Riff Lite**. Riff+ is now **Riff**. Everything you have stays. New features come to Riff; Riff Lite keeps getting fixes.
+
+**New in Riff**
+
+- **Watch: Now with YouTube.** Home, Shorts, subscriptions, search, channels, playlists and history, without an account or with yours. One button on Home changes between Listen and Watch.
+- **The player.** Up to 4K, captions, chapters, preview pictures while you drag, playing on with the screen off or in a small window, and double tap to skip. Turn the phone for full screen.
+- **Skipping parts.** Sponsors and other marked parts are skipped, or get a Skip button, as you choose for each kind.
+- **Downloads.** Keep videos on the phone and watch them without internet.
+- **Your own Jellyfin server.** Its music is in Listen, its films, shows and live TV are in Watch. Administrators can manage the server too.
+- **Smart playlists** that fill themselves by rules.
+- **A smaller download.** Sing fetches its model the first time you use it.
+
+**Better in both**
+
+- Search puts the song you asked for on top.
+- A lighter look for phones with 4 GB of memory or less, chosen by itself. You can change it in Settings, Look & feel, Visual effects.
+- Jumping far ahead in something long no longer stalls.
+
+**Known limits**
+
+- To be written after the final check and the tests on slower phones.
+
+> Check before use: liking, commenting, subscribing and saving on a YouTube account are only in a release built with `-PriffWatchActs=true`. Mention them only if the owner turns them on.
+
+## 2. Credits to add
+
+For `NOTICE.md` and the credits in the app. Each licence and its terms must be read at the source once more before release.
+
+- Marked parts of videos and viewers' titles: **SponsorBlock** and DeArrow data, by Ajay Ramachandran and contributors, from `sponsor.ajay.app`. The code notes no licence yet; look it up.
+- Dislike counts: **Return YouTube Dislike**, from `returnyoutubedislikeapi.com`. An estimate, not YouTube's own number. Check what its API asks for in return.
+- Channels made by AI: **AiSList**, kept by volunteers, CC BY-NC 4.0 as noted in `WatchMade.kt`.
+- **Jellyfin** is named because Riff connects to it. Riff contains none of its code and is not part of the project.
+
+## 3. Features page
+
+To replace "Editions" in `features.md`, and to add the section after it.
+
+### Editions
+
+Both editions are free and share one package, version and signing key, so installing one replaces the other and keeps the library.
+
+- **Riff** has everything: Listen, Watch, Jellyfin, Automix, Sing, the equalizer and the rest of what Riff+ had.
+- **Riff Lite** is the small one, for music, podcasts and radio.
+
+### Watch
+
+- **Home** follows your account, or subjects you pick when you are signed out. It can hide Shorts, words and channels.
+- **A video's page** has the description, comments with their replies, chapters, live chat and what comes next. Pull the video down and it plays on in a bar.
+- **Full screen** has its comments beside the video. Slide on the left for brightness, on the right for volume, and sideways to move through the video.
+- **Lists.** Playlists play in order or shuffled, and the list stays at hand under the video. Autoplay, off at first, names the next video eight seconds before it starts.
+- **History** stands by day, can be searched, and can be kept only on the phone.
+- **Private mode** keeps nothing.

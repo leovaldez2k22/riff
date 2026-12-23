@@ -7,7 +7,7 @@ Written 23 December 2026, evening, at `18cbdee4`. For whoever goes on with 1.0. 
 - Nearly everything in 1.0 is built. **One thing is left:** measuring and tuning on slower phones. The Riff island is set aside for later.
 - The owner is testing debug builds on their own phone (from 23 December, night); fix what they report.
 - Everything is committed on the local branch `feature/riff-1.0`. Nothing is pushed, tagged or published.
-- Focused tests pass. The full check has not passed on this branch as it is now. On a real phone only the owner has tried it (test build 2); what came of it is under 24 December in the plan's log.
+- Focused tests pass. The full check has not passed on this branch as it is now. On a real phone only the owner has tried it (up to test build 3; build 4 is from `f8b44785`). What came of it, and the night's three rounds over Watch, are under 24 December in the plan's log.
 
 ## Where things are
 
@@ -52,7 +52,7 @@ Not built in Watch, and not promised: editing or deleting one's own comments, na
 1. `python scripts/quality/verify.py --lane pr`, both editions. On the last run (`b08d0096`, before Jellyfin and most of Watch) all 2,468 Lite and 2,732 full tests passed, and the full edition failed on one lint error, since fixed.
 2. Emulator lanes on API 30, 31, 33 and 36. On 0.50.1, API 30 had known `SeekTimingDeviceTest` failures.
 3. Updates from 0.50.1, and the full Riff installed over Riff Lite with the library kept.
-4. Licences and credits, the privacy page, `features.md` and the README, release notes.
+4. Licences and credits, the privacy page (drafts of the texts: [release-1.0-drafts.md](release-1.0-drafts.md), not approved), `features.md` and the README, release notes.
 5. The owner's phone, then volunteers with 4 GB phones. Their call goes in Lite's release notes, in wording the owner approves.
 
 `fix/desktop-list-1` is not merged here. A trial merge on 23 December showed no conflicts; do not merge it without the owner.
@@ -64,8 +64,8 @@ Not built in Watch, and not promised: editing or deleting one's own comments, na
 - **Shorts of the signed-in account.** What is sent is tested, and the signed-out row was seen; the account's own row was not.
 - **Glass that bends** in Watch: the Android 12 emulator only blurs. Bending needs Android 13 or later.
 - **Everything signed in:** likes, subscribing, comments, chat, lists, history and "not interested" have only met a made-up account in tests.
-- **Watch:** 2160p; captions' second line, captions with the sound off, and their size in the floating window; captions and parts kept with a download; Home's downloads without internet; deleting by itself; retrying a failed download; Translate; hiding words; showing only Listen or only Watch; skipping parts by hand; repeat, skip silence and music at normal speed.
-- **Jellyfin:** signing in with the right password and signing out by hand; server restart, shutdown, messages and adding people; downloading an album; results in Watch's search; one queue turned off; places reached offline and sent later; plain HTTP in a release build (debug builds have their own rule, unless built with `-PriffOwnServer=true`).
+- **Watch:** captions' second line, captions with the sound off, and their size in the floating window; parts kept with a download; Home's downloads without internet; deleting by itself; retrying a failed download; Translate; hiding words; showing only Listen or only Watch; repeat, skip silence and music at normal speed.
+- **Jellyfin:** signing out by hand; messages to people; one queue turned off; places reached offline and sent later; plain HTTP in a release build (debug builds have their own rule, unless built with `-PriffOwnServer=true`).
 - **Riff Lite's message:** it shows only after an update to a version code above 40. Seen on the emulator with a debug build marked 41: shown once, and its button opened the releases in the browser. The button fetching the full Riff inside the app has not been seen; try it in the update from 0.50.1.
 - **Smart playlists:** "Keep as a playlist", deleting one, and the mood rule on real downloads.
 - **On a real phone:** nothing, including how smooth the intro and the meteor shower are.

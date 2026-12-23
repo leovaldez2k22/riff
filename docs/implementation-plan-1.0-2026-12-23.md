@@ -302,4 +302,19 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 
 Seen on the Android 12 emulator, signed out: the bar and its folding, opening and shrinking a video, pulling it up to full screen, the sheets, the menus, Shorts and their comments. Test build 3 is for the owner's phone.
 
+**Watch, three rounds against YouTube (24 December, night).** The owner asked for three rounds over every Watch screen while asleep. Compared with YouTube's signed-out answers of that night and with what is written about its app since the redesign of October 2025; the YouTube app itself was not at hand.
+
+- **Round 1** (`cdee21e2`): the channel page with its about sheet, orders and posts; playlists with a heading, Play all and Shuffle, and the list under the video; history by day, with search; full screen with grouped glass buttons and comments beside the video; tall videos upright; previous and next.
+- **Round 2** (`9bb71f62`): preview pictures while dragging; the next video announced for 8 seconds when autoplay is on; replies on a page of their own; comment counts; dragging through a Short; Shorts three beside each other. YouTube had moved Top and Newest from the comments' answer to the video page, so Riff's order buttons had vanished; they are read from there now.
+- **Round 3** (`2d0b6d7d`): turning the phone opens and closes full screen; cards beside each other on wide screens; sizes in Downloads; small faults.
+- **Jellyfin** (`f8b44785`): Restart and Shut down were followed by an error, because the server fell silent. The page says what the server is doing now.
+
+*My calls:* Subs stays in the bar, although YouTube moved it in autumn 2026 and was much criticised for it. A channel's shop tab is left out. A turned phone opens full screen only where the phone turns by itself. Autoplay stays off, as approved.
+
+*Seen for the first time on the emulator (API 31, signed out):* captions; 2160p, really decoded at 3840x2160; downloading and playing without internet, with captions; a download begun without internet, which waits and then goes on; skipping a part by hand; on the laptop's own Jellyfin 12.4 server: signing in with a password, adding a person, restart, shutdown, films in Watch's search, an album downloaded and played without the server.
+
+*Smoothness:* the app's own part of a frame is 4 to 5 ms on the emulator; the rest is the laptop's graphics. Nothing stood out but the first frame of a new Short (about 118 ms), so the next Short is prepared ahead; that was not measured again. A real phone has to tell the rest.
+
+*Tests:* 148 for Watch and the full-screen player, then 175 for Watch and Jellyfin, none failed; Riff Lite compiles; static checks clean. Test build 4 is made from `f8b44785`. Not done: everything signed in, retrying a download that really failed, live chat in full screen, casting, a page in two columns for tablets.
+
 **Still open.** The Riff island (set aside by the owner, 23 December: [assessment](riff-island-assessment-2026-12-23.md)); measuring on slower phones and the Baseline Profile; account changes tried by the owner; the `models-1` release; then the full check, the emulator lanes (API 30, 31, 33, 36), the upgrades from 0.50.1 and from Lite to the full Riff, licences and release notes. By the owner's word (23 December) no full check runs before every feature is final.
