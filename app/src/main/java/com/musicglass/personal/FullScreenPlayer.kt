@@ -78,6 +78,8 @@ internal class FullScreenControls(
     val touched: () -> Unit, val toggle: () -> Unit, val settings: () -> Unit, val chapters: () -> Unit, val lock: () -> Unit, val leave: () -> Unit, val goLive: () -> Unit,
     /** Something is open over the controls: they stay for as long as it is. */
     val busy: (Boolean) -> Unit, val timeline: @Composable () -> Unit,
+    /** A finger is moving through the video: only the line and what it points at should show. */
+    val scrubbing: Boolean = false,
 )
 
 @Composable internal fun FullScreenPlayer(
@@ -342,7 +344,7 @@ internal class FullScreenControls(
                     controls(FullScreenControls(isLive, playing, durationMs, at, speed, liveOffsetMs, { interactionTick++ }, { uiHaptic(); interactionTick++; playback.toggle() },
                         settings = { uiHaptic(); commitOverlay { interactionTick++; settingsOpen = true; chaptersOpen = false } }, chapters = { uiHaptic(); commitOverlay { interactionTick++; chaptersOpen = true; settingsOpen = false } },
                         lock = { uiHaptic(HapticCue.Selection); commitOverlay { locked = true; controlsVisible = false; unlockPrompt = false } }, leave = { uiHaptic(); onClose() }, goLive = { uiHaptic(); interactionTick++; playback.seekToLive() },
-                        busy = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } }, timeline = timeline))
+                        busy = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } }, timeline = timeline, scrubbing = scrubbing))
                     return@Box
                 }
                 // Top bar: back, title & show, output pill + volume slider, settings

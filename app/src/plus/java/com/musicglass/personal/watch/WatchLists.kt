@@ -95,6 +95,7 @@ internal fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, 
     val shorts = shelf.items.filterIsInstance<WatchShort>()
     if (shorts.size == shelf.items.size && shelf.title.isNotEmpty()) { item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf")
         LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onOpen = nav::openShort) } } }; return }
+    if (shorts.size == shelf.items.size && shorts.isNotEmpty()) { shortsWall("shelf:$at", shorts, nav::openShort); return }
     if (shelf.title.isNotEmpty() && shelf.items.all { it is WatchVideo } && shelf.items.size > 1) { item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf")
         LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shelf.items.filterIsInstance<WatchVideo>(), { it.key }) { WatchContinueCard(it, model::play, onMenu, named = it.channelId != of) } } }; return }
     if (shelf.title.isNotEmpty()) item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf") }

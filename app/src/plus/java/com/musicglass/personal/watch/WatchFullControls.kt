@@ -1,5 +1,16 @@
 package com.musicglass.personal.watch
 
+import com.musicglass.personal.LocalMotionPolicy
+import com.musicglass.personal.GlassMotion
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import com.musicglass.personal.blockTouchesBelow
+import com.musicglass.personal.PlaybackStatus
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -91,8 +102,8 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
  * middle, and below the time with its chapter, the line, and what can be done with the video.
  */
 @Composable internal fun BoxScope.WatchFullControls(on: FullScreenControls, video: WatchVideo, details: WatchDetails?, model: WatchModel, talks: Boolean, more: Boolean, onMore: () -> Unit, onTalk: () -> Unit) {
-    val context = LocalContext.current
-    Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+    val context = LocalContext.current; val clear by animateFloatAsState(if (on.scrubbing) 0f else 1f, GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "watch full clear"); val away = Modifier.graphicsLayer { alpha = clear }
+    Row(Modifier.align(Alignment.TopCenter).then(away).fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         PaneButton(Icons.Rounded.KeyboardArrowDown, string(R.string.leave_full_screen), "fs_back", onClick = on.leave)
         Column(Modifier.weight(1f).padding(start = WatchLook.headingTop)) { Text(shownTitle(video.id, video.title), color = Color.White, style = WatchLook.page, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (video.channel.isNotBlank()) Text(video.channel, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -100,26 +111,38 @@ internal fun Modifier.overPicture(): Modifier = clip(CircleShape).background(Wat
         PaneButton(if (PlaybackModes.captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, string(R.string.fs_captions), "watch_full_captions") { uiHaptic(HapticCue.Selection); on.touched(); PlaybackModes.captions = !PlaybackModes.captions }
         PaneButton(Icons.Rounded.Settings, string(R.string.fs_settings), "fs_settings", onClick = on.settings)
     }
-    PlayRow(on.playing, model, Modifier.align(Alignment.Center), WatchLook.bigPlay, WatchLook.bigPlayIcon, on.touched) { size ->
+    PlayRow(on.playing, model, Modifier.align(Alignment.Center).then(away), WatchLook.bigPlay, WatchLook.bigPlayIcon, on.touched) { size ->
         Box(size.overPicture().clickable(role = Role.Button, onClick = on.toggle).testTag("fs_play"), contentAlignment = Alignment.Center) { Icon(if (on.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (on.playing) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.headingTop)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().then(away), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             if (on.isLive) { if (shouldShowGoLive(on.behindMs)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Text(formatBehindLive(on.behindMs), color = Color.White, style = WatchLook.button); GoLiveButton(on.goLive) }
                 else Text(string(R.string.watch_live), color = Color.White, style = WatchLook.button, modifier = Modifier.clip(CircleShape).background(WatchLook.live).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgePadH)) }
             else TimePane(on.at, on.durationMs, details?.chapters.orEmpty(), Modifier.weight(1f, fill = false), on.chapters)
             PaneButton(Icons.Rounded.FullscreenExit, string(R.string.leave_full_screen), "room_full_close", onClick = on.leave)
         }
         on.timeline()
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+        Row(Modifier.fillMaxWidth().then(away).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
             val rating = model.mine.rating(details); fun rate(to: Rating) { on.touched(); if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) model.mine.rate(details, if (rating == to) Rating.None else to) }
             if (details != null && watchActs) { Pane(Icons.Rounded.ThumbUp, details.likes, string(R.string.watch_like), "watch_full_like", rating == Rating.Up) { rate(Rating.Up) }; Pane(Icons.Rounded.ThumbDown, "", string(R.string.watch_dislike), "watch_full_dislike", rating == Rating.Down) { rate(Rating.Down) } }
-            if (details?.comments != null && model.choices.on(WatchSwitch.Comments)) Pane(Icons.AutoMirrored.Rounded.Comment, string(R.string.watch_comments), string(R.string.watch_comments), "watch_full_comments", talks) { on.touched(); onTalk() }
+            if (details?.comments != null && model.choices.on(WatchSwitch.Comments)) Pane(Icons.AutoMirrored.Rounded.Comment, details.talk.ifBlank { string(R.string.watch_comments) }, string(R.string.watch_comments), "watch_full_comments", talks) { on.touched(); onTalk() }
             if (!ownServer(video.id) && (watchActs || !model.signedIn)) Pane(Icons.Rounded.Add, string(R.string.watch_save), string(R.string.watch_save), "watch_full_save") { on.touched(); model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video }
             if (!ownServer(video.id)) Pane(Icons.Rounded.Share, string(R.string.share), string(R.string.share), "watch_full_share") { on.touched(); shareVideo(context, video.id, video.title) }
             if (!on.isLive) Pane(Icons.Rounded.Speed, playbackSpeedLabel(on.speed), string(R.string.playback_speed), "fs_speed", onClick = on.settings)
             Pane(Icons.Rounded.Lock, string(R.string.fs_lock), string(R.string.fs_lock), "fs_lock", onClick = on.lock)
             if (more) Pane(Icons.Rounded.VideoLibrary, string(R.string.watch_more_videos), string(R.string.watch_more_videos), "watch_full_more", onClick = { on.touched(); onMore() })
         }
+    }
+}
+
+/** The next video before it begins by itself: what it is, how soon, and the two answers to it. */
+@Composable internal fun BoxScope.Coming(model: WatchModel) { val (next, left) = model.coming ?: return
+    // Played again, or moved back into: then nothing else should begin.
+    DisposableEffect(model) { onDispose { if (model.playback.state.playback.status != PlaybackStatus.Ended) model.callOff() } }
+    Column(Modifier.matchParentSize().background(Color.Black.copy(alpha = .82f)).blockTouchesBelow().padding(WatchLook.edge).testTag("watch_coming"), verticalArrangement = Arrangement.spacedBy(WatchLook.badgeRise, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(string(R.string.watch_coming_x, left), color = Color.White.copy(alpha = .8f), style = WatchLook.button)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) { WatchStill(next.id, Modifier.width(WatchLook.sheetPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.miniPictureCorner)), large = false)
+            Column(Modifier.weight(1f, fill = false)) { Text(shownTitle(next.id, next.title), color = Color.White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(next.channel, color = Color.White.copy(alpha = .8f), style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { Pane(Icons.Rounded.Close, string(R.string.cancel), string(R.string.cancel), "watch_coming_off") { model.callOff() }; Pane(Icons.Rounded.PlayArrow, string(R.string.watch_play_now), string(R.string.watch_play_now), "watch_coming_now", chosen = true) { model.beginNow() } }
     }
 }
 

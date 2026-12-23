@@ -72,11 +72,15 @@ class WatchReaderTest {
     @Test fun theVideoPageHasItsPartsAndWhatToWatchNext() {
         val page = readDetails(answer("next"), "aqz-KE-bpKQ")!!
         assertEquals("Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film", page.video.title); assertEquals("23M views", page.video.views)
-        assertEquals("Blender", page.channel!!.name); assertEquals("1.26M subscribers", page.channel!!.subscribers); assertEquals("111K", page.likes)
+        assertEquals("Blender", page.channel!!.name); assertEquals("1.26M subscribers", page.channel!!.subscribers); assertEquals("111K", page.likes); assertEquals("5.2K", page.talk)
         assertTrue(page.description.isNotBlank()); assertNotNull(page.comments); assertNull(page.chat); assertFalse(page.video.live)
         assertEquals(3, page.related.videos.size); assertNotNull(page.related.next); assertTrue(page.related.videos.all { it.channel.isNotBlank() }); assertEquals("3M views", page.related.videos.first().views); assertEquals("1 year ago", page.related.videos.first().age)
     }
 
+    @Test fun theOrdersOfTheCommentsComeWithThePage() {
+        val page = readDetails(json("""{"contents":{"videoPrimaryInfoRenderer":{"title":{"simpleText":"T"}}},"engagementPanels":[{"engagementPanelSectionListRenderer":{"panelIdentifier":"engagement-panel-comments-section","header":{"engagementPanelTitleHeaderRenderer":{"contextualInfo":{"runs":[{"text":"9.8K"}]},"menu":{"sortFilterSubMenuRenderer":{"subMenuItems":[{"title":"Top","selected":true,"serviceEndpoint":{"continuationCommand":{"token":"a"}}},{"title":"Newest","selected":false,"serviceEndpoint":{"continuationCommand":{"token":"b"}}}]}}}}}}]}"""), "abcdefghijk")!!
+        assertEquals("9.8K", page.talk); assertEquals(listOf("Top" to "a", "Newest" to "b"), page.talkOrders.map { it.title to it.token }); assertTrue(page.talkOrders.first().selected)
+    }
     @Test fun aLiveVideoHasItsChat() {
         val page = readDetails(answer("next_live"), "lT3xVtEeJyg")!!
         assertTrue(page.video.live); assertNotNull(page.chat)

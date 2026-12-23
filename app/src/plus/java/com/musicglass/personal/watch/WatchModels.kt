@@ -150,6 +150,10 @@ internal data class WatchDetails(
     val links: List<WatchTextLink> = emptyList(),
     /** What the account thought of it. */
     val rating: Rating = Rating.None,
+    /** How many comments there are, "9.8K"; empty when YouTube does not say. */
+    val talk: String = "",
+    /** The orders they can stand in, which YouTube names here for a video and with the comments themselves for others. */
+    val talkOrders: List<WatchTopic> = emptyList(),
 )
 
 @Immutable

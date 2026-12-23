@@ -165,6 +165,18 @@ class WatchScreenTest {
         compose.onNodeWithTag("watch_picture").performTouchInput { swipeDown() }; waitFor("watch_mini"); compose.onNodeWithTag("watch_mini_close").performClick(); compose.runOnIdle { assertEquals("A closed video takes its loudness with it", 1f, screenGain.value) }
     }
 
+    @Test fun theAnswersToACommentHaveTheirOwnPage() {
+        show(); waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_comments"); compose.onNodeWithTag("watch_comments").performScrollTo().performClick(); waitFor("watch_replies:*")
+        compose.onAllNodes(some("watch_replies:*")).onFirst().performClick(); waitFor("watch_thread"); back(); compose.waitUntil(5_000) { count("watch_thread") == 0 }; assertEquals("Back leads to the comments", 1, count("watch_talk"))
+    }
+    @Test fun theNextVideoIsToldBeforeItBeginsAndCanBeCalledOff() {
+        show(); WatchChoices(context).set(WatchSwitch.Autoplay, true); waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); compose.waitUntil(5_000) { player.played != null }; waitFor("watch_dislikes"); val first = player.state.mediaId
+        val seen = com.musicglass.personal.PlaybackModes.seen; com.musicglass.personal.PlaybackModes.seen = true
+        try { compose.runOnIdle { player.state = player.state.copy(playback = player.state.playback.copy(status = com.musicglass.personal.PlaybackStatus.Ended)) }; waitFor("watch_coming")
+            compose.onNodeWithTag("watch_coming_off").performClick(); compose.waitUntil(5_000) { count("watch_coming") == 0 }; compose.runOnIdle { assertEquals(first, player.state.mediaId) }
+        } finally { com.musicglass.personal.PlaybackModes.seen = seen }
+    }
+
     @Test fun signedInAVideoIsLikedSavedAndCommentedOn() {
         show(signedIn = true); val w = world!!; val before = w.route
         w.route = { call -> when (call.endpoint) { "like/like" -> ProviderWorld.Reply("{}"); "browse/edit_playlist" -> ProviderWorld.Reply("""{"status":"STATUS_SUCCEEDED"}""")

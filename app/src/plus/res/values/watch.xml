@@ -59,7 +59,6 @@
     <string name="watch_comments">Comments</string>
     <string name="watch_pinned">Pinned</string>
     <string name="watch_hearted">Liked by the channel</string>
-    <string name="watch_replies_x">Replies (%1$d)</string>
     <string name="watch_playlist">Playlist</string>
     <string name="watch_clear_history">Clear history</string>
     <string name="watch_clear_history_ask">Remove everything you watched in Riff from this phone? Your YouTube history is not changed.</string>
@@ -419,4 +418,10 @@
     <string name="watch_more_videos">More videos</string>
     <string name="watch_line_next_x">Next: %1$s</string>
     <string name="watch_line_last">Last video in this list</string>
+    <string name="watch_replies">Replies</string>
+    <plurals name="watch_n_replies"><item quantity="one">%1$d reply</item><item quantity="other">%1$d replies</item></plurals>
+    <string name="watch_read_less">Show less</string>
+    <string name="watch_write_reply">Write a reply</string>
+    <string name="watch_coming_x">Up next in %1$d</string>
+    <string name="watch_play_now">Play now</string>
 </resources>

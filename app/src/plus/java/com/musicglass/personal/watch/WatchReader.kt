@@ -248,12 +248,14 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
     val video = WatchVideo(id, words(first["title"]).ifBlank { return null }, channel?.name.orEmpty(), channel?.id, channel?.avatar,
         words(count["shortViewCount"] ?: count["viewCount"]), words(first["relativeDateText"]), live = live)
     val panels = root["engagementPanels"].every("engagementPanelSectionListRenderer")
-    val comments = panels.firstOrNull { it["panelIdentifier"].string == "engagement-panel-comments-section" }?.let { it.first("continuationItemRenderer")?.let(::continuationIn) }
+    val talk = panels.firstOrNull { it["panelIdentifier"].string == "engagement-panel-comments-section" }
+    val comments = talk?.let { it.first("continuationItemRenderer")?.let(::continuationIn) }
         ?: root["contents"].every("itemSectionRenderer").firstOrNull { it["sectionIdentifier"].string == "comment-item-section" }?.first("continuationItemRenderer")?.let(::continuationIn)
     val likes = root["contents"].first("segmentedLikeDislikeButtonViewModel").first("defaultButtonViewModel").first("title").string.orEmpty()
     return WatchDetails(video, channel, likes.takeIf { it.any(Char::isDigit) }.orEmpty(), words(first["dateText"]), words(second["attributedDescription"]).ifBlank { words(second["description"]) },
         readChapters(root), comments, root.first("liveChatRenderer").first("continuation").string, readPage(root.first("secondaryResults")), linksIn(second["attributedDescription"]),
-        when (root["contents"].first("likeStatusEntity")["likeStatus"].string) { "LIKE" -> Rating.Up; "DISLIKE" -> Rating.Down; else -> Rating.None })
+        when (root["contents"].first("likeStatusEntity")["likeStatus"].string) { "LIKE" -> Rating.Up; "DISLIKE" -> Rating.Down; else -> Rating.None },
+        words(talk.first("contextualInfo")), talkOrders(talk))
 }
 
 private fun readChapters(root: JsonElement?): List<WatchChapter> = root["engagementPanels"].every("macroMarkersListItemRenderer").mapNotNull { mark ->
@@ -295,9 +297,11 @@ internal fun readComments(root: JsonElement?): WatchComments {
     visit(root)
     val head = root.first("commentsHeaderRenderer")
     return WatchComments(list, next, head["countText"].let { count -> count["runs"].list.firstOrNull()?.get("text").string ?: words(count) },
-        head.first("sortFilterSubMenuRenderer")["subMenuItems"].list.mapNotNull { item -> item.first("continuationCommand")["token"].string?.let { WatchTopic(words(item["title"]), it, item["selected"].string == "true") } },
+        talkOrders(head),
         root.first("commentSimpleboxRenderer").first("createCommentParams").string)
 }
+
+private fun talkOrders(head: JsonElement?): List<WatchTopic> = head.first("sortFilterSubMenuRenderer")["subMenuItems"].list.mapNotNull { item -> item.first("continuationCommand")["token"].string?.let { WatchTopic(words(item["title"]), it, item["selected"].string == "true") } }
 
 /** YouTube's endless row of Shorts names only the videos; the rest comes with each one's own page. */
 internal fun readShorts(root: JsonElement?): WatchPage {

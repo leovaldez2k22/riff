@@ -115,7 +115,8 @@ internal fun linkedVideo(typed: String): String? = typed.trim().takeIf { "youtu"
             if (watchFirst(feed)) return@LazyColumn
             val found = feed.page?.without(hidden)?.sifted(model.choices.sieve(WatchIn.Search))?.items.orEmpty(); val shorts = found.filterIsInstance<WatchShort>()
             if (found.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_search_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
-            val rest = found.filter { it !is WatchShort }.map { if (filter == WatchFilter.Shorts && it is WatchVideo) it.copy(short = true) else it }; val before = if (shorts.isEmpty()) rest.size else minOf(SHORTS_AFTER, rest.size)
+            if (filter == WatchFilter.Shorts) { shortsWall("found", found.mapNotNull { when (it) { is WatchShort -> it; is WatchVideo -> WatchShort(it.id, it.title, it.views, it.channelId); else -> null } }.distinctBy { it.id }, nav::openShort); watchTail(feed); return@LazyColumn }
+            val rest = found.filter { it !is WatchShort }; val before = if (shorts.isEmpty()) rest.size else minOf(SHORTS_AFTER, rest.size)
             items(rest.take(before), { it.key }, { it::class }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }
             if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_search_shorts")
                 LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onOpen = nav::openShort) } } }

@@ -133,6 +133,13 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun playLine(videos: List<WatchVideo>, first: WatchVideo, name: String = "") { play(first); if (video?.id == first.id) { line = videos; lineName = name } }
     /** What the next button brings: the rest of the list, or the first suggestion. */
     val following: WatchVideo? get() { val now = video ?: return null; val at = line.indexOfFirst { it.id == now.id }; return line.getOrNull(at + 1)?.takeIf { at >= 0 } ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id } }
+    /** The suggestion that is about to begin, and in how many seconds; it can still be called off. */
+    var coming by mutableStateOf<Pair<WatchVideo, Int>?>(null); private set
+    private var counting: Job? = null
+    fun callOff() { counting?.cancel(); counting = null; coming = null }
+    private fun begin(next: WatchVideo) { callOff(); val shown = open; play(next); open = shown }
+    fun beginNow() { coming?.first?.let(::begin) }
+    private fun announce(next: WatchVideo) { callOff(); counting = scope.launch { for (left in COUNTED downTo 1) { coming = next to left; delay(1_000) }; begin(next) } }
     fun next() { val to = following ?: return; if (line.any { it.id == to.id }) playLine(line, to, lineName) else play(to) }
     /** Back to the one before in the list, or else to what was watched before. */
     fun previous() { val now = video ?: return; val at = line.indexOfFirst { it.id == now.id }; if (at > 0) { going = true; playLine(line, line[at - 1], lineName); going = false; return }
@@ -144,13 +151,15 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         val now = video ?: return false; if (choices.on(WatchSwitch.KeepUntilSeen)) KeepStore.get(context).let { if (it.of(mediaIdOf(now.id)) != null) it.remove(listOf(mediaIdOf(now.id))) }; val rest = line; val at = rest.indexOfFirst { it.id == now.id }
         val after = rest.getOrNull(at + 1)?.takeIf { at >= 0 && choices.on(WatchSwitch.ListsGoOn) }
         val next = after ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id }?.takeIf { choices.on(WatchSwitch.Autoplay) } ?: return false
+        // Watched on the page itself, a suggestion says first what it is; in the bar, in a list or with the screen off it just begins.
+        if (after == null && open && PlaybackModes.seen) { announce(next); return true }
         val shown = open; val name = lineName; play(next); open = shown; if (after != null) { line = rest; lineName = name }
         return true
     }
 
     fun play(asked: WatchVideo, startMs: Long = 0L) {
         // The same one again, after it could not be played for instance, keeps its name too.
-        open = true; val chosen = video?.takeIf { it.id == asked.id } ?: asked
+        callOff(); open = true; val chosen = video?.takeIf { it.id == asked.id } ?: asked
         // The one that plays goes on, and keeps what is known of it: a link names no title. A time asked for is still gone to.
         if (video?.id == chosen.id && playback.state.mediaId == mediaIdOf(chosen.id)) { if (startMs > 0) playback.seekTo(startMs); playback.resume(); return }
         if (chosen.upcoming) { open = video != null; notice(string(R.string.watch_not_started)); return }
@@ -233,7 +242,11 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** With the screen off the next Short plays instead of this one again. */
     fun circles(on: Boolean) { if (shortId == null || on == rounds || choices.on(WatchSwitch.ShortsGoOn)) return; rounds = on; repeat(if (on) 1 else 2) { playback.cycleRepeat() } }
     /** A Short's name comes with its page, often after it began. */
-    fun named(details: WatchDetails) = store.learn(details.video)
+    fun named(details: WatchDetails) { store.learn(details.video); talks(details) }
+    /** What the page of a video already told of its comments: how many, and their orders. By what opens them. */
+    private val talkFacts = HashMap<String, Pair<String, List<WatchTopic>>>()
+    private fun talks(details: WatchDetails) { details.comments?.let { talkFacts[it] = details.talk to details.talkOrders } }
+    fun talkOf(token: String): Pair<String, List<WatchTopic>> = talkFacts[token] ?: ("" to emptyList())
     fun leaveShorts() {
         if (shortId == null) return
         if (video == null) { job?.cancel(); playback.pause(); if (playback.state.watch) playback.clearProviderPlayback() }
@@ -245,8 +258,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (state.watch && video == null && shortId == null && (isVideoId(id) || ownServer(id))) video = WatchVideo(id, state.title, state.artist, live = state.live) }
 
     /** The rest of what is known about the video once its page has come. */
-    fun learned(details: WatchDetails) { store.learn(details.video); if (video?.id == details.video.id) video = details.video.copy(live = video?.live == true || details.video.live, seconds = maxOf(details.video.seconds, video?.seconds ?: 0)) }
-    fun close() { leftHere(); if (video?.let { ownServer(it.id) } == true) together.leave(); job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; open = false; full = false }
+    fun learned(details: WatchDetails) { store.learn(details.video); talks(details); if (video?.id == details.video.id) video = details.video.copy(live = video?.live == true || details.video.live, seconds = maxOf(details.video.seconds, video?.seconds ?: 0)) }
+    fun close() { callOff(); leftHere(); if (video?.let { ownServer(it.id) } == true) together.leave(); job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; open = false; full = false }
 
     /** The marked parts of the video, and how many disliked it: both an outside guess, both there only when they answer. */
     private var parts by mutableStateOf<WatchSkipper?>(null)
@@ -308,7 +321,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val REFUSED_MS = 10_000L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val BACK_KEPT = 30; const val COUNTED = 8; const val REFUSED_MS = 10_000L }
 }
 
 /** How the ids of the phone's own lists begin. */

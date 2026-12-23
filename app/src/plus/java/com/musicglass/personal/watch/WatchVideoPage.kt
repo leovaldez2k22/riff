@@ -1,5 +1,9 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.layout
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.draw.clipToBounds
@@ -116,7 +120,7 @@ private enum class Laid { About, Talk, Chat, Line }
     var details by remember(video.id) { mutableStateOf(model.known?.takeIf { it.video.id == video.id }) }; var failed by remember(video.id) { mutableStateOf<Throwable?>(null) }; var tries by remember(video.id) { mutableIntStateOf(0) }
     val own = ownServer(video.id); var film by remember(video.id) { mutableStateOf<com.musicglass.personal.jellyfin.JellyfinFilm?>(null) }; val videos = serverVideos()
     if (own) LaunchedEffect(video.id, videos) { if (video.live) return@LaunchedEffect; film = videos?.let { about(it, video.id) }; film?.seriesId?.let { series -> if (model.line.isEmpty()) model.follow(videos!!.after(series)) } }
-    else LaunchedEffect(video.id, tries) { if (details != null) return@LaunchedEffect; failed = null; model.catalog.details(video.id).onSuccess { details = it; model.known = it; model.learned(it) }.onFailure { failed = it } }
+    else LaunchedEffect(video.id, tries, video.title) { val had = details; if (had != null) { if (video.title != had.video.title) model.learned(had); return@LaunchedEffect }; failed = null; model.catalog.details(video.id).onSuccess { details = it; model.known = it; model.learned(it) }.onFailure { failed = it } }
     val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model) }
     LaunchedEffect(video.id, chat != null) { if (chat != null && model.choices.on(WatchSwitch.ChatAuto)) laid = Laid.Chat }
     val feed = remember(video.id, details) { details?.related?.let { first -> model.feed("next:${video.id}") { token -> if (token == null) Result.success(first) else model.catalog.moreRelated(token) } } }
@@ -139,7 +143,7 @@ private enum class Laid { About, Talk, Chat, Line }
                 item("actions") { Actions(video, details, model, onOptions) }
                 val at = model.line.indexOfFirst { it.id == video.id }; if (at >= 0 && model.line.size > 1) item("line") { LineCard(model, at) { laid = Laid.Line } }
                 if (chat != null) item("chat") { Box(arrives()) { ChatPreview(chat) { laid = Laid.Chat } } }
-                details?.comments?.takeIf { model.choices.on(WatchSwitch.Comments) }?.let { token -> item("comments") { Box(arrives()) { TalkPreview(token, model, model.choices.on(WatchSwitch.CommentsBrief)) { laid = Laid.Talk } } } }
+                details?.comments?.takeIf { model.choices.on(WatchSwitch.Comments) }?.let { token -> item("comments") { Box(arrives()) { TalkPreview(token, details?.talk.orEmpty(), model, model.choices.on(WatchSwitch.CommentsBrief)) { laid = Laid.Talk } } } }
                 val rows = next.filter { it !is WatchShort }
                 if (failed != null && details == null) item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }
                 else if (details == null) item("waiting") { WatchRowsWaiting() }
@@ -184,19 +188,37 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
 }
 
 /** The line along the lower edge; a finger on it moves the video, and with the controls up it has a dot. */
-@Composable internal fun BoxScope.SeekLine(playback: PlaybackGateway, length: Long, marks: List<BarMark>, grown: Boolean, scrub: () -> Long?, onScrub: (Long) -> Unit, onDone: () -> Unit) {
-    val name = string(R.string.position); val second by remember(playback) { derivedStateOf { playback.positionMs / 1000 } }
-    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(if (grown) WatchLook.seekTouch else WatchLook.line).then(if (!grown) Modifier else Modifier.pointerInput(length) { awaitEachGesture {
+@Composable internal fun BoxScope.SeekLine(playback: PlaybackGateway, length: Long, marks: List<BarMark>, chapters: List<WatchChapter>, grown: Boolean, scrub: () -> Long?, onScrub: (Long) -> Unit, onDone: () -> Unit) {
+    val shown by rememberUpdatedState(grown); val name = string(R.string.position); val second by remember(playback) { derivedStateOf { playback.positionMs / 1000 } }
+    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(WatchLook.seekTouch).then(Modifier.pointerInput(length) { awaitEachGesture {
         val down = awaitFirstDown(); fun at(x: Float) = (length * (x / size.width).coerceIn(0f, 1f)).toLong()
-        down.consume(); onScrub(at(down.position.x)); horizontalDrag(down.id) { onScrub(at(it.position.x)); it.consume() }; onDone() } })
+        // With the controls away only a finger drawn along it moves it: a tap or a pull is meant for the picture.
+        if (shown) down.consume() else awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+        onScrub(at(down.position.x)); horizontalDrag(down.id) { onScrub(at(it.position.x)); it.consume() }; onDone() } })
         .semantics { contentDescription = name; progressBarRangeInfo = ProgressBarRangeInfo((second * 1000f).coerceAtMost(length.toFloat()), 0f..length.toFloat()); setProgress { playback.seekTo(it.toLong()); true } }.testTag("watch_seek").drawBehind {
             val high = WatchLook.line.toPx() * if (scrub() != null) 2f else 1f; val top = size.height - high
             fun line(part: Float, color: Color) = drawRect(color, Offset(0f, top), Size(size.width * part.coerceIn(0f, 1f), high))
             line(1f, Color.White.copy(alpha = .28f)); line(playback.bufferedMs.toFloat() / length, Color.White.copy(alpha = .3f))
             val at = (scrub() ?: playback.positionMs).toFloat() / length; line(at, WatchLook.accent)
+            chapters.drop(1).forEach { drawRect(Color.Black, Offset(size.width * (it.startSeconds * 1000f / length).coerceIn(0f, 1f), top), Size(WatchLook.badgePadV.toPx(), high)) }
             marks.forEach { mark -> val from = size.width * (mark.startMs.toFloat() / length).coerceIn(0f, 1f); drawRect(mark.color, Offset(from, top), Size((size.width * ((mark.endMs - mark.startMs).toFloat() / length)).coerceIn(high, size.width), high)) }
             if (grown) drawCircle(WatchLook.accent, WatchLook.seekDot.toPx(), Offset((size.width * at).coerceIn(WatchLook.seekDot.toPx(), size.width - WatchLook.seekDot.toPx()), size.height - WatchLook.seekDot.toPx()))
         })
+}
+
+/** The little pictures of [video], fetched once they are [wanted]; null until then and where there are none. */
+@Composable internal fun rememberFrames(model: WatchModel, video: WatchVideo, lengthMs: Long, wanted: Boolean): EpisodeFilm? { val store = model.provider.films
+    var film by remember(video.id) { mutableStateOf(store.known(video.id)) }
+    LaunchedEffect(video.id, wanted, lengthMs > 0) { if (wanted && film == null && lengthMs > 0 && !video.live && !ownServer(video.id)) film = store.film(video.id, lengthMs) }
+    return film?.takeIf { !it.still } }
+
+/** Where the finger is: the picture of that moment, its time, and the chapter it lies in. It goes along with the finger. */
+@Composable internal fun BoxScope.ScrubLook(film: EpisodeFilm?, at: Long, length: Long, chapters: List<WatchChapter>) = Column(Modifier.align(Alignment.BottomStart).layout { part, limits -> val placed = part.measure(limits.copy(minWidth = 0, minHeight = 0)); val room = limits.maxWidth - placed.width
+        layout(limits.maxWidth, placed.height) { placed.placeRelative((limits.maxWidth * (at.toFloat() / length) - placed.width / 2f).toInt().coerceIn(0, room.coerceAtLeast(0)), 0) } }.padding(horizontal = WatchLook.gap).padding(bottom = WatchLook.seekTouch + WatchLook.gap).testTag("watch_scrub_look"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.badgePadV)) {
+    if (film != null) Box(Modifier.size(RiffFullPlayer.previewWidth, RiffFullPlayer.previewHeight).clip(RoundedCornerShape(WatchLook.miniPictureCorner)).background(Color.Black)) { FilmPicture(film, length, "watch_scrub_picture") { at } }
+    val chapter = chapters.lastOrNull { it.startSeconds * 1000L <= at }?.title.orEmpty()
+    Column(Modifier.clip(RoundedCornerShape(WatchLook.badgeEdge)).background(WatchLook.badge).padding(horizontal = WatchLook.badgeRise, vertical = WatchLook.badgePadV), horizontalAlignment = Alignment.CenterHorizontally) { Text(clock((at / 1000).toInt()), color = Color.White, style = WatchLook.length)
+        if (chapter.isNotBlank()) Text(chapter, color = Color.White, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = RiffFullPlayer.previewWidth)) }
 }
 
 /** The title and what is known of it; a tap brings up the description and the chapters. */
@@ -274,12 +296,12 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
 }
 
 /** The first comment, and the way to the rest. */
-@Composable private fun TalkPreview(token: String, model: WatchModel, brief: Boolean, onOpen: () -> Unit) {
+@Composable private fun TalkPreview(token: String, much: String, model: WatchModel, brief: Boolean, onOpen: () -> Unit) {
     var first by remember(token) { mutableStateOf<WatchComments?>(null) }
     LaunchedEffect(token) { first = model.catalog.comments(token).getOrNull() }
     val comments = first ?: return; val top = comments.list.firstOrNull() ?: return
     Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).watchGlass(WatchLook.card, GlassRole.Card).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(WatchLook.chipEdge).testTag("watch_comments")) {
-        Text(listOf(string(R.string.watch_comments), comments.count).filter { it.isNotBlank() }.joinToString("  "), color = White, style = WatchLook.button)
+        Text(listOf(string(R.string.watch_comments), comments.count.ifBlank { much }).filter { it.isNotBlank() }.joinToString("  "), color = White, style = WatchLook.button)
         if (brief) Row(Modifier.padding(top = WatchLook.gap), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) { WatchFace(top.avatar, top.author, WatchLook.menuIcon); Text(top.text, color = White.copy(alpha = .86f), style = WatchLook.small, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
 }
