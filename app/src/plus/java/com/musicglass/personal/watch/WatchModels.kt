@@ -111,6 +111,8 @@ internal data class WatchDetails(
     /** Opens the live chat; null when there is none. */
     val chat: String? = null,
     val related: WatchPage = WatchPage(),
+    /** Where the links in the description go. */
+    val links: List<WatchTextLink> = emptyList(),
 )
 
 @Immutable
@@ -128,6 +130,7 @@ internal data class WatchComment(
     val verified: Boolean = false,
     val hearted: Boolean = false,
     val pinned: Boolean = false,
+    val links: List<WatchTextLink> = emptyList(),
 )
 
 @Immutable

@@ -165,7 +165,7 @@ private fun spoken(video: WatchVideo) = listOf(video.title, watchLine(video), if
 @Composable internal fun WatchCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, onChannel: ((WatchVideo) -> Unit)? = null, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); onOpen(video) }
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(bottom = WatchLook.under).testTag("watch_card:${video.id}")) {
-        Box(Modifier.fillMaxWidth().aspectRatio(WIDE)) { WatchStill(video.id, Modifier.fillMaxSize().seen(video)); StillMarks(video) }
+        Box(Modifier.fillMaxWidth().aspectRatio(WIDE)) { WatchStill(video.id, Modifier.fillMaxSize().seen(video)); LocalPreview.current?.let { MovingStill(it, video.id) }; StillMarks(video) }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, top = WatchLook.textTop), horizontalArrangement = Arrangement.spacedBy(WatchLook.avatarGap)) {
             val faced = onChannel != null && video.channelId != null
             if (video.channel.isNotBlank()) WatchFace(video.avatar, video.channel, WatchLook.avatar, if (faced) Modifier.clip(CircleShape).clickable(onClickLabel = video.channel, role = Role.Button) { uiHaptic(); onChannel!!(video) } else Modifier)

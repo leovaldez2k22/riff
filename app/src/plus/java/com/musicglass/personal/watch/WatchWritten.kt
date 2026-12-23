@@ -1,0 +1,78 @@
+package com.musicglass.personal.watch
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Subscriptions
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import com.musicglass.personal.GlassSheet
+import com.musicglass.personal.R
+import com.musicglass.personal.White
+import com.musicglass.personal.string
+import java.util.Locale
+import kotlinx.serialization.json.JsonElement
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/** A link in what someone wrote: YouTube shortens its words, so where it goes comes apart from them. */
+@Immutable internal data class WatchTextLink(val from: Int, val to: Int, val url: String)
+internal fun linksIn(node: JsonElement?): List<WatchTextLink> = node["commandRuns"].list.mapNotNull { run ->
+    val from = run["startIndex"].string?.toIntOrNull() ?: return@mapNotNull null; val long = run["length"].string?.toIntOrNull() ?: return@mapNotNull null; val what = run.at("onTap", "innertubeCommand")
+    val url = what["urlEndpoint"]["url"].string ?: what["browseEndpoint"]["browseId"].string?.takeIf { it.startsWith("UC") }?.let { "https://www.youtube.com/channel/$it" }
+        ?: what["watchEndpoint"]?.let { watch -> watch["videoId"].string?.let { "https://www.youtube.com/watch?v=$it" + (watch["startTimeSeconds"].string?.let { at -> "&t=$at" } ?: "") } }
+    if (url == null || from < 0 || long <= 0) null else WatchTextLink(from, from + long, url) }
+/** Past YouTube's own page between a link and its website, which only counts who goes there. */
+internal fun straightened(url: String): String = url.toHttpUrlOrNull()?.takeIf { (it.host == "youtube.com" || it.host.endsWith(".youtube.com")) && it.encodedPath == "/redirect" }?.queryParameter("q")?.takeIf { it.toHttpUrlOrNull() != null } ?: url
+
+/** [text] with its times and links blue. A time moves the video; YouTube's own links open here and others in the browser. */
+internal fun written(text: String, links: List<WatchTextLink>, onSeek: (Int) -> Unit, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
+    val times = timesIn(text); val style = TextLinkStyles(SpanStyle(color = WatchLook.accent)); var at = 0
+    // An address nobody made a link of is one all the same.
+    val plain = ADDRESS.findAll(text).map { WatchTextLink(it.range.first, it.range.last + 1, it.value) }.filter { one -> links.none { it.from < one.to && one.from < it.to } }
+    val all = times.map { (range, seconds) -> Triple(range.first, range.last + 1) { onSeek(seconds) } } + (links + plain).filter { link -> link.to <= text.length && times.none { (range, _) -> range.first < link.to && link.from <= range.last } }.map { Triple(it.from, it.to) { onLink(it.url) } }
+    all.sortedBy { it.first }.forEach { (from, to, act) -> if (from < at) return@forEach
+        append(text.substring(at, from)); withLink(LinkAnnotation.Clickable("$from", style) { act() }) { append(text.substring(from, to)) }; at = to }
+    append(text.substring(at))
+}
+private val ADDRESS = Regex("https?://[^\\s<>\"]+[^\\s<>\".,;:!?)\\]]")
+internal fun openWritten(context: Context, url: String, straight: Boolean) {
+    watchLinkOf(url)?.let { WatchInbox.value = it; return }
+    val to = Uri.parse(if (straight) straightened(url) else url); if (to.scheme != "https" && to.scheme != "http") return
+    try { context.startActivity(Intent(Intent.ACTION_VIEW, to)) } catch (_: ActivityNotFoundException) { }
+}
+
+/** Shown to the phone's own translator, or on its website when there is none. */
+internal fun translateWritten(context: Context, text: String) {
+    val asked = Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain").setPackage("com.google.android.apps.translate").putExtra(Intent.EXTRA_PROCESS_TEXT, text).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
+    try { context.startActivity(asked) } catch (_: RuntimeException) {
+        val page = Uri.Builder().scheme("https").authority("translate.google.com").appendQueryParameter("sl", "auto").appendQueryParameter("tl", Locale.getDefault().language).appendQueryParameter("op", "translate").appendQueryParameter("text", text.take(MOST_WORDS)).build()
+        try { context.startActivity(Intent(Intent.ACTION_VIEW, page)) } catch (_: ActivityNotFoundException) { } }
+}
+private const val MOST_WORDS = 1_500
+
+/** What can be done with a comment or a message. */
+@Composable internal fun WrittenMenu(author: String, text: String, onChannel: (() -> Unit)?, onClose: () -> Unit) { val context = LocalContext.current; val app = string(R.string.watch_comments); GlassSheet(onClose) {
+    Text(author, color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card)); Text(text, color = White, style = WatchLook.body, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
+    WatchMenuRow(Icons.Rounded.ContentCopy, string(R.string.copy), "watch_written_copy") { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(app, text)); onClose() }
+    WatchMenuRow(Icons.Rounded.Translate, string(R.string.watch_translate), "watch_written_translate") { translateWritten(context, text); onClose() }
+    if (onChannel != null) WatchMenuRow(Icons.Rounded.Subscriptions, string(R.string.watch_open_channel), "watch_written_channel") { onClose(); onChannel() }
+    Box(Modifier.height(WatchLook.gap)) } }

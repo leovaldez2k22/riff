@@ -119,7 +119,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (video?.id == chosen.id && playback.state.mediaId == mediaIdOf(chosen.id)) { if (startMs > 0) playback.seekTo(startMs); playback.resume(); return }
         if (chosen.upcoming) { open = video != null; notice(string(R.string.watch_not_started)); return }
         line = emptyList(); suggested = emptyList(); video = chosen; starting = true; failed = false; playback.pause(); job?.cancel()
-        PlaybackModes.watch = true; ready(chosen, short = false)
+        PlaybackModes.watch = true; ready(chosen, short = false); if (!ownServer(chosen.id)) choices.open()
         job = scope.launch {
             if (ownServer(chosen.id)) {
                 val place = if (chosen.live) 0L else if (startMs > 0) startMs else left[chosen.id] ?: serverPlace(context, chosen.id)

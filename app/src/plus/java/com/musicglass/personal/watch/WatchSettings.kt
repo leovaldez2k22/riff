@@ -52,10 +52,11 @@ import com.musicglass.personal.keep.Keeping
 import com.musicglass.personal.quantity
 import com.musicglass.personal.string
 import com.musicglass.personal.uiHaptic
+import java.time.LocalDate
 
 /** The parts of the settings page (docs/watch-settings-1.0.md). A setting is here once what it changes is here. */
 internal enum class WatchGroup(val label: Int) { Skipping(R.string.watch_set_skipping), Playback(R.string.watch_set_playback), Gestures(R.string.watch_set_gestures), Home(R.string.watch_set_home), Hide(R.string.watch_set_hide), Shorts(R.string.watch_shorts), Words(R.string.fs_captions),
-    Comments(R.string.watch_comments), Likes(R.string.watch_set_likes), Downloads(R.string.watch_downloads), Privacy(R.string.watch_set_privacy), Sides(R.string.watch_set_sides) }
+    Comments(R.string.watch_comments), Likes(R.string.watch_set_likes), Downloads(R.string.watch_downloads), Privacy(R.string.watch_set_privacy), Sides(R.string.watch_set_sides), Advanced(R.string.watch_set_advanced) }
 
 /** Watch's switches, with what they are until the user says otherwise. */
 internal enum class WatchSwitch(val key: String, val group: WatchGroup, val label: Int, val first: Boolean, val help: Int? = null, val needs: WatchSwitch? = null) {
@@ -114,7 +115,9 @@ internal enum class WatchSwitch(val key: String, val group: WatchGroup, val labe
     Calm("calm_titles", WatchGroup.Likes, R.string.watch_set_calm, false),
     Private("private", WatchGroup.Privacy, R.string.watch_set_private, false, R.string.watch_set_private_help),
     PauseHistory("pause_history", WatchGroup.Privacy, R.string.watch_set_pause_history, false),
+    Straight("straight_links", WatchGroup.Privacy, R.string.watch_set_straight, true, R.string.watch_set_straight_help),
     Links("open_links", WatchGroup.Privacy, R.string.watch_set_links, true, R.string.watch_set_links_help),
+    Facts("facts", WatchGroup.Advanced, R.string.watch_set_facts, false),
     Meteors("meteors", WatchGroup.Sides, R.string.watch_set_meteors, true, R.string.watch_set_meteors_help),
     MeteorsBrief("meteors_brief", WatchGroup.Sides, R.string.watch_set_meteors_brief, false, needs = Meteors),
 }
@@ -138,6 +141,10 @@ internal enum class WatchPick(val key: String, val group: WatchGroup, val label:
     ShortsMobile("shorts_mobile", WatchGroup.Shorts, R.string.watch_set_quality_mobile, 1080, QUALITIES, WatchSwitch.ShowShorts),
     Speed("speed", WatchGroup.Playback, R.string.watch_set_speed, 100, listOf(75, 100, 125, 150, 175, 200)),
     Fast("fast", WatchGroup.Playback, R.string.watch_set_fast, 200, listOf(150, 200, 250, 300)),
+    /** 0 always, 1 only on Wi-Fi, 2 never. */
+    Previews("previews", WatchGroup.Home, R.string.watch_set_previews, 1, listOf(0, 1, 2)),
+    /** Videos a day before Home goes; 0 is no limit. */
+    Break("break", WatchGroup.Hide, R.string.watch_set_break, 0, listOf(0, 5, 10, 20)),
     DoubleTap("double_tap", WatchGroup.Gestures, R.string.watch_set_double_tap, 10, listOf(5, 10, 15, 20, 30)),
     Shorter("hide_shorter", WatchGroup.Hide, R.string.watch_set_shorter, 0, listOf(0, 60, 240, 600, 1200)),
     Longer("hide_longer", WatchGroup.Hide, R.string.watch_set_longer, 0, listOf(0, 1800, 3600, 10800)),
@@ -147,6 +154,8 @@ internal enum class WatchPick(val key: String, val group: WatchGroup, val label:
 
     fun words(answer: Int): String = when {
         this == Fast || this == Speed -> speedWords(answer)
+        this == Previews -> string(listOf(R.string.watch_words_always, R.string.watch_only_wifi, R.string.watch_words_never)[answer])
+        this == Break -> if (answer == 0) string(R.string.watch_no_limit) else quantity(R.plurals.watch_videos, answer)
         answers === QUALITIES -> string(qualityOf(answer).labelRes)
         this == WordsLanguage -> if (answer == 0) string(R.string.watch_words_phone) else languageName(WORD_LANGUAGES[answer])
         this == WordsSecond -> if (answer == 0) string(R.string.watch_off) else languageName(WORD_LANGUAGES[answer])
@@ -180,6 +189,11 @@ internal fun speedWords(hundredths: Int): String = (hundredths / 100f).toString(
     fun set(which: WatchSwitch, on: Boolean) { prefs.edit().putBoolean(which.key, on).apply(); changed++ }
     fun pick(which: WatchPick): Int { changed; return prefs.getInt(which.key, which.first).takeIf { it in which.answers } ?: which.first }
     fun set(which: WatchPick, answer: Int) { prefs.edit().putInt(which.key, answer).apply(); changed++ }
+    /** How many videos were begun today. A new day starts from nothing. */
+    fun opened(day: Long = LocalDate.now().toEpochDay()): Int { changed; return if (prefs.getLong("opened_day", 0) == day) prefs.getInt("opened", 0) else 0 }
+    fun open(day: Long = LocalDate.now().toEpochDay()) { prefs.edit().putInt("opened", opened(day) + 1).putLong("opened_day", day).apply(); changed++ }
+    /** Every setting as it was at first; subjects, searches and what is hidden are no settings. */
+    fun reset() { prefs.edit().apply { WatchSwitch.entries.forEach { remove(it.key) }; WatchPick.entries.forEach { remove(it.key) }; PartKind.entries.forEach { remove("part_${it.key}") }; remove("kept_speed"); remove("skip_alone") }.apply(); changed++ }
     /** The speed picked last, for when it is kept. */
     var keptSpeed: Float get() = prefs.getFloat("kept_speed", 0f); set(value) { prefs.edit().putFloat("kept_speed", value).apply() }
     fun speedFor(music: Boolean): Float = if (music && on(WatchSwitch.MusicNormal)) 1f else keptSpeed.takeIf { it > 0f && on(WatchSwitch.KeepsSpeed) } ?: (pick(WatchPick.Speed) / 100f)
@@ -212,6 +226,7 @@ private val PartWay.words: Int get() = when (this) { PartWay.Always -> R.string.
                     if (group == WatchGroup.Downloads) { var free by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; Turn(string(R.string.watch_set_wifi), null, free, true, "watch_set:keep_wifi") { free = it; KeepStore.wifiOnly(context, it); if (!it) Keeping.resume(context) }; Answer(string(R.string.watch_your_downloads), "", true, "watch_set_kept") { nav.open(WatchRoute.Server("kept")) } }
                     if (group == WatchGroup.Sides) LocalIntro.current?.let { play -> val other = LocalOtherSide.current; Answer(string(R.string.watch_set_intro), "", true, "watch_set_intro") { play { other?.straight() } } }
                     if (group == WatchGroup.Skipping && choices.alone.isNotEmpty()) Answer(string(R.string.watch_set_alone), "${choices.alone.size}", true, "watch_set_alone") { spared = true }
+                    if (group == WatchGroup.Advanced) Answer(string(R.string.watch_set_reset), "", true, "watch_set_reset") { sure = R.string.watch_set_reset }
                     if (group == WatchGroup.Hide && hidden.isNotEmpty()) Answer(string(R.string.watch_set_unhide), "${hidden.size}", true, "watch_unhide") { sure = R.string.watch_set_unhide }
                     if (group == WatchGroup.Privacy) { Answer(string(R.string.watch_clear_history), "", true, "watch_set_clear_history") { sure = R.string.watch_clear_history }; Answer(string(R.string.watch_clear_searches), "", true, "watch_set_clear_searches") { sure = R.string.watch_clear_searches } } } }
             if (group == WatchGroup.Skipping && choices.on(WatchSwitch.Parts)) item("parts") { WatchHeading(string(R.string.watch_set_each_part), "watch_set_each_part")
@@ -228,8 +243,8 @@ private val PartWay.words: Int get() = when (this) { PartWay.Always -> R.string.
         choices.alone.toList().sortedBy { it.second.lowercase() }.forEach { (id, name) -> WatchMenuRow(Icons.Rounded.Close, name, "watch_alone:$id") { choices.leaveAlone(id, null); if (choices.alone.isEmpty()) spared = false } }
         Box(Modifier.size(WatchLook.gap)) }
     sure?.let { what -> GlassSheet({ sure = null }) {
-        Text(string(if (what == R.string.watch_clear_history) R.string.watch_clear_history_ask else if (what == R.string.watch_clear_searches) R.string.watch_clear_searches_ask else R.string.watch_set_unhide_ask), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
-        WatchMenuRow(Icons.Rounded.Check, string(what), "watch_sure") { when (what) { R.string.watch_clear_history -> model.change { clear(model.owner) }; R.string.watch_clear_searches -> keepWords(context, emptyList()); else -> model.change { unhide(model.owner) } }; sure = null }
+        Text(string(if (what == R.string.watch_clear_history) R.string.watch_clear_history_ask else if (what == R.string.watch_clear_searches) R.string.watch_clear_searches_ask else if (what == R.string.watch_set_reset) R.string.watch_set_reset_ask else R.string.watch_set_unhide_ask), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
+        WatchMenuRow(Icons.Rounded.Check, string(what), "watch_sure") { when (what) { R.string.watch_clear_history -> model.change { clear(model.owner) }; R.string.watch_clear_searches -> keepWords(context, emptyList()); R.string.watch_set_reset -> choices.reset(); else -> model.change { unhide(model.owner) } }; sure = null }
         Box(Modifier.size(WatchLook.gap)) } }
     asked?.let { kind -> GlassSheet({ asked = null }) {
         Text(string(kind.label), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))

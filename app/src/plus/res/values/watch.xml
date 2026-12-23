@@ -264,4 +264,22 @@
     <string name="watch_set_viewer_titles_help">Uses DeArrow. They say what a video is really about</string>
     <string name="watch_set_real_pictures">Pictures from the video itself</string>
     <string name="watch_set_real_pictures_help">Instead of made-up thumbnails</string>
+    <string name="watch_set_previews">Silent previews</string>
+    <string name="watch_only_wifi">Only on Wi-Fi</string>
+    <string name="watch_no_limit">No limit</string>
+    <plurals name="watch_videos"><item quantity="one">%1$d video</item><item quantity="other">%1$d videos</item></plurals>
+    <string name="watch_set_break">Hide Home for the day after</string>
+    <string name="watch_rests">%1$s today</string>
+    <string name="watch_rests_help">Home is back tomorrow. Search, your channels and your lists stay.</string>
+    <string name="watch_rests_anyway">Show Home anyway</string>
+    <string name="watch_set_straight">Go straight to websites</string>
+    <string name="watch_set_straight_help">Past YouTube\'s link tracker</string>
+    <string name="watch_set_advanced">Advanced</string>
+    <string name="watch_set_facts">Technical details over the video</string>
+    <string name="watch_set_reset">Reset all Watch settings</string>
+    <string name="watch_set_reset_ask">Every Watch setting goes back to how it was at first. Your history, downloads and channels stay.</string>
+    <string name="watch_find_comments">Find in comments</string>
+    <string name="watch_find_further">Look further</string>
+    <string name="watch_found_x">%1$d of %2$d comments looked through</string>
+    <string name="watch_translate">Translate</string>
 </resources>

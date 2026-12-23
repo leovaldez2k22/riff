@@ -30,4 +30,7 @@ class WatchChoicesTest {
         assertFalse(soundsLikeMusic(WatchVideo("a", "How video encoding works", channel = "Tech")))
     }
     @Test fun aChannelIsLeftAloneUntilItIsNot() { choices.leaveAlone("UC1", "One\nTwo"); assertEquals(mapOf("UC1" to "One\nTwo"), choices.alone); choices.leaveAlone("UC1", null); assertTrue(choices.alone.isEmpty()) }
+    @Test fun theDaysVideosAreCountedAndANewDayStartsOver() { choices.open(10); choices.open(10); assertEquals(2, choices.opened(10)); assertEquals(0, choices.opened(11)); choices.open(11); assertEquals(1, choices.opened(11)) }
+    @Test fun resettingLeavesOnlyWhatIsNoSetting() { choices.set(WatchSwitch.Autoplay, true); choices.set(WatchPick.Speed, 150); choices.set(PartKind.Intro, PartWay.Always); choices.open(3); choices.reset()
+        assertFalse(choices.on(WatchSwitch.Autoplay)); assertEquals(100, choices.pick(WatchPick.Speed)); assertEquals(PartKind.Intro.first, choices.way(PartKind.Intro)); assertEquals(1, choices.opened(3)) }
 }

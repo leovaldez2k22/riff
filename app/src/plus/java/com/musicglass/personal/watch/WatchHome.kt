@@ -26,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ import com.musicglass.personal.R
 import com.musicglass.personal.White
 import com.musicglass.personal.keep.KeepState
 import com.musicglass.personal.keep.kept
+import com.musicglass.personal.quantity
 import com.musicglass.personal.rememberPageTone
 import com.musicglass.personal.string
 import kotlinx.coroutines.Dispatchers
@@ -106,11 +108,16 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     val page = remember(feed.page, hidden, sieve) { feed.page?.without(hidden)?.sifted(sieve) }
     val videos = remember(page) { page?.videos.orEmpty() }; val shorts = remember(page) { page?.items.orEmpty().filterIsInstance<WatchShort>() }
     val topics = if (model.signedIn) home.page?.topics.orEmpty().filter { it.token != null || it.selected }.map { it.title } else model.topicsChosen.map { string(it.label) }
-    WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }.takeIf { !choosing }) {
+    val limit = model.choices.pick(WatchPick.Break); var anyway by rememberSaveable { mutableStateOf(false) }; val rests = limit > 0 && model.choices.opened() >= limit && !anyway
+    val movable = remember(videos) { videos.filter { !it.live && !it.upcoming }.associate { it.key to it.id } }
+    val preview = rememberPreview(model, list, model.open || rests || choosing || model.playback.state.wantsPlayback) { movable[it] }
+    CompositionLocalProvider(LocalPreview provides preview) { WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }.takeIf { !choosing }) {
         PullToRefreshBox(feed.loading && feed.page != null && feed.page?.next == null, { feed.start(again = true) }, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().testTag("watch_home"), state = list, contentPadding = padding) {
                 item("top") { WatchTop(string(R.string.home), "watch_home_title") { WatchToListen("watch_listen", onListen); WatchYouFace(model) { nav.choose(WatchRoot.You) } } }
                 if (choosing) { item("topics") { TopicPicker(model) }; return@LazyColumn }
+                if (rests) { item("rests") { Column(Modifier.fillMaxWidth().padding(WatchLook.edge).testTag("watch_rests"), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) { Text(string(R.string.watch_rests, quantity(R.plurals.watch_videos, model.choices.opened())), color = White, style = WatchLook.heading); Text(string(R.string.watch_rests_help), color = WatchLook.dim, style = WatchLook.body)
+                    PillAction(Icons.Rounded.Check, string(R.string.watch_rests_anyway), "watch_rests_anyway") { anyway = true } } }; return@LazyColumn }
                 if (topics.isNotEmpty()) item("chips") { val all = string(R.string.all); WatchChips(listOf(all) + topics.filter { it != all }, topic ?: all, "watch_topic", { it }) { topic = it.takeIf { it != all } } }
                 if (watchFirst(feed)) { if (feed.failure != null && here.isNotEmpty()) { item("kept") { WatchHeading(string(R.string.watch_downloads), "watch_home_kept") { nav.open(WatchRoute.Server("kept")) } }; items(here, { "kept:${it.id}" }) { WatchRow(it, model::play, onMenu) } }; return@LazyColumn }
                 if (videos.isEmpty() && shorts.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
@@ -125,7 +132,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
                 watchTail(feed)
             }
         }
-    }
+    } }
 }
 /** A Short is not something to come back to. */
 internal const val SHORT_MS = 180_000L

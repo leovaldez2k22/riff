@@ -117,7 +117,7 @@ import kotlinx.coroutines.delay
         Box(Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize().testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
-                item("about") { About(video, details) { playback.seekTo(it * 1000L) } }
+                item("about") { About(video, details, model) { playback.seekTo(it * 1000L) } }
                 item("channel") { ChannelLine(video, details, model, nav) }
                 item("actions") { Actions(video, details, model) { options = true } }
                 if (chat != null) item("chat") { ChatPreview(chat) { chatting = true } }
@@ -185,6 +185,7 @@ private const val CONTROLS_MS = 3_000L
             modifier = Modifier.align(Alignment.Center).padding(horizontal = WatchLook.touch).padding(top = WatchLook.bigPlay * 2).testTag("watch_failed"))
         if (waiting) CircularProgressIndicator(Modifier.align(Alignment.Center).size(WatchLook.bigPlayIcon), color = Color.White, strokeWidth = WatchLook.line)
         if (fast) Box(Modifier.align(Alignment.TopCenter).padding(WatchLook.gap).clip(CircleShape).background(WatchLook.badge).padding(horizontal = WatchLook.badgeEdge, vertical = WatchLook.badgePadH)) { Text(string(R.string.watch_fast_x, speedWords(model.choices.pick(WatchPick.Fast))), color = Color.White, style = WatchLook.length) }
+        if (mine && model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.touch, start = WatchLook.badgeEdge))
         SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.badgeEdge, bottom = WatchLook.touch))
         if (!video.live && length > 0) SeekLine(playback, length, model.skipper?.marks.orEmpty(), controls, { scrub }, { scrub = it; touched++ }, { scrub?.let(playback::seekTo); scrub = null })
     }
@@ -216,14 +217,14 @@ private const val CONTROLS_MS = 3_000L
 }
 
 /** The title and what is known of it; a tap opens the description and the chapters. */
-@Composable private fun About(video: WatchVideo, details: WatchDetails?, onSeek: (Int) -> Unit) {
-    var shown by remember(video.id) { mutableStateOf(false) }
+@Composable private fun About(video: WatchVideo, details: WatchDetails?, model: WatchModel, onSeek: (Int) -> Unit) {
+    var shown by remember(video.id) { mutableStateOf(false) }; val context = LocalContext.current
     Column(Modifier.fillMaxWidth().animateContentSize().clickable(enabled = details != null, onClickLabel = string(R.string.watch_description), role = Role.Button) { uiHaptic(); shown = !shown }.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag("watch_about")) {
         Text(shownTitle(video.id, video.title), color = White, style = WatchLook.page, maxLines = if (shown) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_title"))
         val line = listOf(video.views, details?.date?.takeIf { shown && it.isNotBlank() } ?: video.age).filter { it.isNotBlank() }.joinToString(" · ")
         Row(Modifier.padding(top = WatchLook.badgePadV)) { Text(line, color = WatchLook.dim, style = WatchLook.small); if (details != null && !shown) Text("  " + string(R.string.watch_more), color = White, style = WatchLook.small) }
         if (shown && details != null) {
-            if (details.description.isNotBlank()) SelectionContainer { Text(details.description, color = White.copy(alpha = .86f), style = WatchLook.body, modifier = Modifier.padding(top = WatchLook.badgeEdge)) }
+            if (details.description.isNotBlank()) SelectionContainer { Text(remember(details) { written(details.description, details.links, onSeek) { openWritten(context, it, model.choices.on(WatchSwitch.Straight)) } }, color = White.copy(alpha = .86f), style = WatchLook.body, modifier = Modifier.padding(top = WatchLook.badgeEdge)) }
             if (details.chapters.isNotEmpty()) { Text(string(R.string.watch_chapters), color = White, style = WatchLook.heading, modifier = Modifier.padding(top = WatchLook.edge, bottom = WatchLook.headingTop))
                 details.chapters.forEach { chapter -> Row(Modifier.fillMaxWidth().heightIn(min = WatchLook.touch).clickable(role = Role.Button) { uiHaptic(); onSeek(chapter.startSeconds) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
                     Text(clock(chapter.startSeconds), color = WatchLook.accent, style = WatchLook.button); Text(chapter.title, color = White, style = WatchLook.body) } } }

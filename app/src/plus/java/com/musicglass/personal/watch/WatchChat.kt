@@ -2,6 +2,7 @@ package com.musicglass.personal.watch
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import com.musicglass.personal.ContentProblem
+import com.musicglass.personal.HapticCue
 import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
 import com.musicglass.personal.White
@@ -148,7 +150,9 @@ private const val CHAT_KEPT = 300
         }
     }
 }
-@Composable private fun Line(line: ChatLine, model: WatchModel, nav: WatchNav) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.badgePadH).testTag("watch_chat_line"), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+@Composable private fun Line(line: ChatLine, model: WatchModel, nav: WatchNav) { var menu by remember(line.id) { mutableStateOf(false) }
+    if (menu) WrittenMenu(line.author, line.words, line.authorId?.let { id -> { model.open = false; nav.open(WatchRoute.Channel(id, line.author)) } }) { menu = false }
+    Row(Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = string(R.string.watch_options), onLongClick = { uiHaptic(HapticCue.Peek); menu = true }) {}.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgePadH).testTag("watch_chat_line"), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
     WatchFace(line.avatar, line.author.removePrefix("@"), WatchLook.menuIcon, if (line.authorId == null) Modifier else Modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel = line.author, role = Role.Button) { uiHaptic(); model.open = false; nav.open(WatchRoute.Channel(line.authorId, line.author)) })
     val color = when { line.owner -> WatchLook.chatOwner; line.moderator -> WatchLook.accent; line.member -> WatchLook.chatMember; else -> WatchLook.dim }
     Column(Modifier.weight(1f)) {
@@ -156,7 +160,7 @@ private const val CHAT_KEPT = 300
         Text(buildAnnotatedString { withStyle(SpanStyle(color = color)) { append(line.author) }; append("  "); line.pieces.forEach { if (it.picture == null) append(it.text) else appendInlineContent(it.picture, it.text) } }, color = White, style = WatchLook.body,
             inlineContent = line.pieces.mapNotNull { it.picture }.distinct().associateWith { url -> InlineTextContent(Placeholder(WatchLook.body.lineHeight, WatchLook.body.lineHeight, PlaceholderVerticalAlign.Center)) { name -> AsyncImage(url, name, Modifier.fillMaxSize()) } })
     }
-}
+} }
 
 /** The newest message as it comes, and the way to the rest. */
 @Composable internal fun ChatPreview(feed: ChatFeed, onOpen: () -> Unit) {

@@ -214,7 +214,7 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
         ?: root["contents"].every("itemSectionRenderer").firstOrNull { it["sectionIdentifier"].string == "comment-item-section" }?.first("continuationItemRenderer")?.let(::continuationIn)
     val likes = root["contents"].first("segmentedLikeDislikeButtonViewModel").first("defaultButtonViewModel").first("title").string.orEmpty()
     return WatchDetails(video, channel, likes.takeIf { it.any(Char::isDigit) }.orEmpty(), words(first["dateText"]), words(second["attributedDescription"]).ifBlank { words(second["description"]) },
-        readChapters(root), comments, root.first("liveChatRenderer").first("continuation").string, readPage(root.first("secondaryResults")))
+        readChapters(root), comments, root.first("liveChatRenderer").first("continuation").string, readPage(root.first("secondaryResults")), linksIn(second["attributedDescription"]))
 }
 
 private fun readChapters(root: JsonElement?): List<WatchChapter> = root["engagementPanels"].every("macroMarkersListItemRenderer").mapNotNull { mark ->
@@ -235,7 +235,7 @@ internal fun readComments(root: JsonElement?): WatchComments {
         list += WatchComment(facts["commentId"].string ?: return, author["displayName"].string.orEmpty(), author["channelId"].string, author["avatarThumbnailUrl"].string,
             words(facts["content"]), facts["publishedTime"].string.orEmpty(), bar["likeCountNotliked"].string.orEmpty().trim(), bar["replyCount"].string?.filter(Char::isDigit)?.toIntOrNull() ?: 0,
             repliesNode.first("continuationItemRenderer")?.let(::continuationIn), author["isCreator"].string == "true", author["isVerified"].string == "true",
-            states[model["toolbarStateKey"].string]["heartState"].string == "TOOLBAR_HEART_STATE_HEARTED", model["pinnedText"] != null)
+            states[model["toolbarStateKey"].string]["heartState"].string == "TOOLBAR_HEART_STATE_HEARTED", model["pinnedText"] != null, linksIn(facts["content"]))
     }
     fun visit(node: JsonElement?) {
         when (node) {
