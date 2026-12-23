@@ -52,7 +52,7 @@ The mockups are private and the sources are git-ignored. Behaviour that matters 
 
 ## Phases
 
-Each phase ends with focused tests and a commit. The PR lane (`python scripts/quality/verify.py --lane pr`) runs after phases 1, 3, 8 and 11, because it checks both editions and takes long.
+Each phase ends with focused tests and a commit. The PR lane (`python scripts/quality/verify.py --lane pr`) is not run again until every feature is final (owner, 23 December).
 
 ### Phase 1: tools and libraries, alone
 
@@ -242,5 +242,7 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 **Phase 9, intro in the app (23 December).** `Intro.kt` holds the approved mockup's times and places; the chooser's own thread draws it, so it ends as the chooser. It plays on the first start with two sides, after the opening logo, and again from Watch settings ("Play the 1.0 intro again"). Skip or Back goes to the question. Left out with reduced motion, on a screen held sideways, and where the phone cannot draw it. Seen on the emulator: the whole intro, Skip, choosing Watch, playing it again, closing it. Not seen on a real phone.
 
 **Phase 9, the planet scene (23 December).** Four comets hit the planet on the beat and wake it, bars rise on its ring, two moons circle it, and the camera flies over it into Watch. `Intro.World` says where everything is; `IntroShaders` draws it.
+
+**J1, connecting and signing in (23 December).** Settings, Library and privacy, Jellyfin: a server is typed or found on the Wi-Fi, then a password or a Quick Connect code; several servers, one in use. The owner allowed plain HTTP to such servers ("Yes, allow it"). `own_server_network_security_config.xml` allows it in the full Riff and names Riff's own services as HTTPS-only; `check_release_content.py` accepts exactly that file and nothing in Lite. Debug builds keep their loopback-only rule, so there a server is reached through `adb reverse`. 64 focused tests pass.
 
 **Still open.** Dragging along Watch's tab bar; silent previews; search, translate and menu in comments; writing in live chat; downloads and offline in Watch; the moving picture in the small bar and the floating video; DeArrow; counting skips; separate quality for Wi-Fi and mobile data; one Settings page for both sides; second launcher icon; Lite's one-time message; smart playlists; Sing's model as a download; measuring on slower phones and the Baseline Profile; everything that writes to a YouTube account. The signed-in pages need the owner's account.

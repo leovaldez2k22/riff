@@ -29,7 +29,9 @@ internal enum class SettingsSection(val wire: String) {
     /** Wi-Fi sync (0.40.0), Phase 1: pairing with a laptop. Debug builds only until the desktop app can pair. */
     WifiSync("wifi_sync"),
     /** Touch remote (0.40.0, plan item 34): laptop now playing, queue view/edit, and local search to add. */
-    WifiSyncRemote("wifi_sync_remote");
+    WifiSyncRemote("wifi_sync_remote"),
+    /** The full Riff: the user's own Jellyfin servers. */
+    Jellyfin("jellyfin");
     /** One of the opening page's sections, as opposed to a screen of its own. */
     val tile get() = this in setOf(Sound, Playback, Devices, Look, Lyrics, Downloads, Library, About, Moods)
 }

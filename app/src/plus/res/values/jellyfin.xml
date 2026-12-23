@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Jellyfin: the user's own server, in the full Riff. -->
+<resources>
+    <string name="jf_name">Jellyfin</string>
+    <string name="jf_tile">Your own server</string>
+    <string name="jf_help">Play the music, films and TV on your own Jellyfin server.</string>
+    <string name="jf_as">Signed in as %1$s</string>
+    <string name="jf_in_use">In use</string>
+    <string name="jf_use">Use this one</string>
+    <string name="jf_again">Sign in again</string>
+    <string name="jf_again_help">Riff can no longer open this sign-in.</string>
+    <string name="jf_leave">Sign out</string>
+    <string name="jf_leave_title">Sign out of %1$s?</string>
+    <string name="jf_leave_help">Nothing on the server changes.</string>
+    <string name="jf_add">Add a server</string>
+    <string name="jf_address">Address</string>
+    <string name="jf_address_help">The address you open Jellyfin with, such as 192.168.1.20 or jellyfin.example.com.</string>
+    <string name="jf_find">Connect</string>
+    <string name="jf_near">On your Wi-Fi</string>
+    <string name="jf_looking">Looking for servers on your Wi-Fi</string>
+    <string name="jf_none_near">No server answered on your Wi-Fi. Type its address instead.</string>
+    <string name="jf_look_again">Look again</string>
+    <string name="jf_sign_in_to">Sign in to %1$s</string>
+    <string name="jf_user">Name</string>
+    <string name="jf_password">Password</string>
+    <string name="jf_sign_in">Sign in</string>
+    <string name="jf_open">This connection is not encrypted. That is fine at home; on a public network others could read your password.</string>
+    <string name="jf_quick">Use a code instead</string>
+    <string name="jf_quick_title">Your code</string>
+    <string name="jf_quick_help">In Jellyfin, where you are signed in already, open your profile, choose Quick Connect and type this code. Riff goes on by itself.</string>
+    <string name="jf_welcome">Signed in to %1$s</string>
+    <string name="jf_bad_address">That is not an address.</string>
+    <string name="jf_unreachable">Riff could not reach that server.</string>
+    <string name="jf_not_jellyfin">There is no Jellyfin server at that address.</string>
+    <string name="jf_too_old">That server is too old. Riff needs Jellyfin 10.10 or newer.</string>
+    <string name="jf_not_set_up">That server has not been set up yet.</string>
+    <string name="jf_refused">The name or password is not right.</string>
+    <string name="jf_no_quick">This server has Quick Connect turned off.</string>
+    <string name="jf_failed">The server could not do that. Try again.</string>
+    <string name="jf_not_kept">Android could not store the sign-in safely, so Riff did not keep it.</string>
+</resources>

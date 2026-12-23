@@ -155,7 +155,8 @@ not written, because a test in the app's own package runs with the app's user id
 
 - backup is off (`allowBackup=false`, no legacy rules) and the data extraction rules exclude everything from
   both cloud backup and device transfer;
-- cleartext is off and there is no network security override;
+- cleartext is off and there is no network security override; the full Riff has one reviewed override, since 23 December 2026
+  (owner): plain HTTP to a user's own Jellyfin server, while every service Riff itself uses is HTTPS-only by name;
 - the app is not debuggable, not test-only, not profileable from the shell, has no shared user id and no
   instrumentation entry;
 - the exported components are exactly five: `MainActivity` (launcher), `MusicPlaybackService` (above),

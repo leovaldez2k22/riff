@@ -66,6 +66,11 @@ internal object Edition : EditionFeatures {
     override fun AppearanceEntry(model: ShellModel) = AppearanceTile(model)
     @androidx.compose.runtime.Composable
     override fun AppearancePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) = AppearanceScreen(model, bottom)
+    override val jellyfin = true
+    @androidx.compose.runtime.Composable
+    override fun JellyfinEntry(model: ShellModel) = com.musicglass.personal.jellyfin.JellyfinTile(model)
+    @androidx.compose.runtime.Composable
+    override fun JellyfinPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, onNotice: (String) -> Unit) = com.musicglass.personal.jellyfin.JellyfinScreen(model, bottom, onNotice)
     override val queueOrder = true
     @androidx.compose.runtime.Composable
     override fun QueueOrderAction(playback: PlaybackGateway) = DjOrderAction(playback)

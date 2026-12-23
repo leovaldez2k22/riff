@@ -106,6 +106,25 @@ class ManifestChecks(unittest.TestCase):
         shell = "          E: profileable (line=40)\n            A: " + A + "shell(0x01010594)=true"
         self.assertTrue(any("profileable" in text for text in failures(manifest(body=shell))))
 
+    def test_only_the_full_edition_may_speak_plain_http_and_never_to_riffs_own_services(self):
+        def config(hosts, base="true", subdomains="true", extra=""):
+            names = "\n".join(f"        E: domain (line=5)\n          A: includeSubdomains={subdomains}\n          T: '{host}'" for host in sorted(hosts))
+            return content.parse_tree("E: network-security-config (line=2)\n    E: base-config (line=3)\n      A: cleartextTrafficPermitted=" + base +
+                                      "\n    E: domain-config (line=4)\n      A: cleartextTrafficPermitted=false\n" + names + extra)
+        override = manifest(f"        A: {A}networkSecurityConfig(0x01010527)=@0x7f130002")
+
+        def bad(tree, edition, network):
+            return [text for ok, text in content.check_manifest(tree, "com.musicglass.personal", RULES, None, edition, network) if not ok and "network security" in text]
+        self.assertEqual([], bad(override, "plus", config(content.HTTPS_ONLY)))
+        self.assertEqual([], bad(manifest(), "riff", None))
+        self.assertTrue(bad(override, "riff", config(content.HTTPS_ONLY)))
+        self.assertTrue(bad(manifest(), "plus", None))
+        self.assertTrue(bad(override, "plus", None))
+        self.assertTrue(bad(override, "plus", config(content.HTTPS_ONLY - {"youtube.com"})))
+        self.assertTrue(bad(override, "plus", config(content.HTTPS_ONLY | {"example.com"})))
+        self.assertTrue(bad(override, "plus", config(content.HTTPS_ONLY, subdomains="false")))
+        self.assertTrue(bad(override, "plus", config(content.HTTPS_ONLY, extra="\n    E: debug-overrides (line=9)")))
+
     def test_a_new_exported_component_or_a_lost_permission_guard_fails(self):
         self.assertTrue(any("reviewed six" in text for text in failures(manifest(body=component("activity", "com.musicglass.personal.ShareActivity", "true")))))
         unguarded = manifest()

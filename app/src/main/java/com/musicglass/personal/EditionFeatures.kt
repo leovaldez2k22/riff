@@ -74,6 +74,12 @@ internal interface EditionFeatures {
     fun AppearanceEntry(model: ShellModel)
     @androidx.compose.runtime.Composable
     fun AppearancePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp)
+    /** The user's own Jellyfin servers, opened from Library and privacy; Lite has none. */
+    val jellyfin: Boolean get() = false
+    @androidx.compose.runtime.Composable
+    fun JellyfinEntry(model: ShellModel) = Unit
+    @androidx.compose.runtime.Composable
+    fun JellyfinPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, onNotice: (String) -> Unit) = Unit
     /** Feature 18: Riff+ orders the songs to come by key and tempo; Riff's session has no such command. */
     val queueOrder: Boolean
     /** Feature 20 (Riff+): Sing, vocals removed from songs on the phone; false where the edition has none. */

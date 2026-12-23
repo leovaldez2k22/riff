@@ -4,7 +4,7 @@
     <!-- Phase 6.2 (owner approved 25 Nov): Physical activity for Running mode step cadence, asked only when turned on. -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- As in main: Android Auto search uses the media session; no activity accepts Assistant search. -->
-    <application tools:ignore="MissingIntentFilterForMediaSearch">
+    <application android:networkSecurityConfig="@xml/own_server_network_security_config" tools:ignore="MissingIntentFilterForMediaSearch">
         <!-- Plus bundles ONNX Runtime; its automatic telemetry initializer must never run. -->
         <provider android:name="ai.onnxruntime.TelemetryInitializer"
             android:authorities="${applicationId}.onnxruntime_telemetry_initializer" tools:node="remove" />
