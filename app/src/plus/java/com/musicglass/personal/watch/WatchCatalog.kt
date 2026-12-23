@@ -49,7 +49,7 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
         providerEnvelopeError(root)?.let { throw it }
         check(revision == session.authRevision) { string(R.string.account_changed_while_loading) }
         read(root)
-    }
+    }.onWatch()
 
     /** One of the account's lists, or what [token] continues. Topics over Home are tokens too. */
     suspend fun list(list: WatchList, token: String? = null): Result<WatchPage> =

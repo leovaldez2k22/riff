@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musicglass.personal.ContentEmpty
 import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.HapticCue
@@ -30,6 +32,7 @@ import com.musicglass.personal.R
 import com.musicglass.personal.White
 import com.musicglass.personal.jellyfin.asFilm
 import com.musicglass.personal.keep.KeepAction
+import com.musicglass.personal.keep.KeepCopy
 import com.musicglass.personal.keep.KeepState
 import com.musicglass.personal.keep.KeepStore
 import com.musicglass.personal.keep.KeepSum
@@ -53,7 +56,8 @@ internal fun Kept.asKeptVideo() = if (ownServer(id)) asFilm().asVideo() else Wat
     KeepAction(video.title, listOf(id), sum, { val high = model.choices.pick(WatchPick.KeepQuality); if (high < 0) asks = true else keepVideo(context, video, high, model) }, R.string.keep_remove_video_help, draw)
     if (asks) WatchKeepSheet(video, model) { asks = false }
 }
-internal fun keepVideo(context: Context, video: WatchVideo, high: Int, model: WatchModel) { Keeping.add(context, listOf(video.toKeep(high))); model.notice(string(R.string.keep_began)) }
+internal fun keepVideo(context: Context, video: WatchVideo, high: Int, model: WatchModel) { val playing = model.playback.state.takeIf { it.mediaId == mediaIdOf(video.id) }?.durationMs ?: 0L
+    Keeping.add(context, listOf(video.copy(seconds = maxOf(video.seconds, (playing / 1000).toInt())).toKeep(high))); model.notice(string(R.string.keep_began)) }
 /** Which quality to keep [video] in. */
 @Composable internal fun WatchKeepSheet(video: WatchVideo, model: WatchModel, onClose: () -> Unit) { val context = LocalContext.current; GlassSheet(onClose) {
     Text(string(R.string.keep_add), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
@@ -61,17 +65,18 @@ internal fun keepVideo(context: Context, video: WatchVideo, high: Int, model: Wa
     Box(Modifier.padding(WatchLook.gap)) } }
 
 /** Everything Watch keeps on the phone: YouTube's videos, and films of the user's own server. */
-@Composable internal fun WatchKeptScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) { val context = LocalContext.current; val all = kept(); val mine = remember(all) { all.values.filter { it.film }.sortedByDescending { it.at } }; var chosen by remember { mutableStateOf<Kept?>(null) }
+@Composable internal fun WatchKeptScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) { val context = LocalContext.current; val all = kept(); val copying by KeepCopy.going.collectAsStateWithLifecycle(); val mine = remember(all) { all.values.filter { it.film }.sortedByDescending { it.at } }; var chosen by remember { mutableStateOf<Kept?>(null) }
     WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_kept"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.watch_downloads), "watch_kept_title", nav::back) }
         if (mine.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_no_downloads), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
         item("size") { Text(string(R.string.watch_downloads_size, sizeOf(context, mine)), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) }
         items(mine, { it.id }) { one -> Column { WatchRow(one.asKeptVideo(), { if (one.state == KeepState.Done) model.play(it) else chosen = one }, { chosen = one })
-            standing(one)?.let { Text(it, color = if (one.state == KeepState.Failed) WatchLook.record else WatchLook.accent, style = WatchLook.small, modifier = Modifier.padding(start = WatchLook.edge, bottom = WatchLook.gap).testTag("watch_kept_state")) } } }
+            (copying[one.id]?.let { if (it < 0) string(R.string.keep_waiting) else string(R.string.keep_copying_x, (it * 100).toInt()) } ?: standing(one))?.let { Text(it, color = if (one.state == KeepState.Failed) WatchLook.record else WatchLook.accent, style = WatchLook.small, modifier = Modifier.padding(start = WatchLook.edge, bottom = WatchLook.gap).testTag("watch_kept_state")) } } }
     } }
     chosen?.let { one -> GlassSheet({ chosen = null }) {
         Text(one.title, color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
         if (one.state == KeepState.Failed) WatchMenuRow(Icons.Rounded.Refresh, string(R.string.keep_again), "keep_again") { chosen = null; Keeping.add(context, listOf(one)) }
+        if (one.state == KeepState.Done) WatchMenuRow(Icons.Rounded.SaveAlt, string(R.string.keep_copy), "keep_copy", KeepCopy.folderName(context)) { chosen = null; model.copy(one) }
         WatchMenuRow(Icons.Rounded.Close, string(if (one.state == KeepState.Done || one.state == KeepState.Failed) R.string.keep_remove else R.string.keep_stop), "keep_remove") { chosen = null; uiHaptic(HapticCue.Confirm); KeepStore.get(context).remove(listOf(one.id)) }; Box(Modifier.padding(WatchLook.gap)) } }
 }
 private fun standing(one: Kept): String? = when (one.state) { KeepState.Done -> null; KeepState.Waiting -> string(R.string.keep_waiting); KeepState.Running -> one.part?.let { string(R.string.keep_percent, it) } ?: string(R.string.keep_starting); KeepState.Failed -> string(one.trouble?.said() ?: R.string.keep_failed) }

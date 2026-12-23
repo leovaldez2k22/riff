@@ -41,6 +41,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 /** Whether Watch may change anything at YouTube. Off in a release until the owner has tried it with an account of their own. */
 internal val watchActs: Boolean get() = BuildConfig.DEBUG || BuildConfig.WATCH_ACTS
 
+/** The words for a failure were written for the music side; here it is YouTube. */
+internal fun <T> Result<T>.onWatch(): Result<T> = exceptionOrNull()?.let { e -> val said = e.message; if (said != null && "YouTube Music" in said) Result.failure(IOException(said.replace("YouTube Music", "YouTube"), e)) else null } ?: this
+
 internal enum class Rating { None, Up, Down }
 /** A list a video can be put in; [holds] when it is there. */
 internal data class SaveList(val id: String, val name: String, val holds: Boolean, val public: Boolean = false)
@@ -76,7 +79,7 @@ internal class WatchActs(private val session: ProviderSessionManager) {
         providerEnvelopeError(root)?.let { throw it }
         check(revision == session.authRevision) { string(R.string.account_changed_while_saving) }
         read(root)
-    }
+    }.onWatch()
     private fun accepted(ok: Boolean) = check(ok) { string(R.string.watch_not_accepted) }
 
     suspend fun rate(videoId: String, to: Rating): Result<Unit> = send(when (to) { Rating.Up -> "like/like"; Rating.Down -> "like/dislike"; Rating.None -> "like/removelike" }, true, { putJsonObject("target") { put("videoId", videoId) } }) {}

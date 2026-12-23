@@ -400,4 +400,11 @@
     <string name="watch_delete_list">Delete this playlist</string>
     <string name="watch_delete_list_ask">Delete %1$s? Its videos stay on YouTube.</string>
     <plurals name="watch_n_videos"><item quantity="one">%1$d video</item><item quantity="other">%1$d videos</item></plurals>
+    <string name="keep_copy">Save a copy</string>
+    <string name="keep_copy_where">Save copies in</string>
+    <string name="keep_copy_other">Another folder</string>
+    <string name="keep_copy_chosen">The folder you chose</string>
+    <string name="keep_copying_x">Saving a copy, %1$d%%</string>
+    <string name="keep_copied_x">Saved in %1$s</string>
+    <string name="keep_copy_failed">The copy was not saved.</string>
 </resources>

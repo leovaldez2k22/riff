@@ -2,6 +2,7 @@ package com.musicglass.personal.watch
 
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,6 +90,7 @@ import com.musicglass.personal.R
 import com.musicglass.personal.SettingIcon
 import com.musicglass.personal.SettingsSearch
 import com.musicglass.personal.White
+import com.musicglass.personal.keep.KeepCopy
 import com.musicglass.personal.keep.KeepStore
 import com.musicglass.personal.keep.Keeping
 import com.musicglass.personal.string
@@ -147,6 +149,8 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
     fun lit(key: String) = if (key == found) Modifier.drawBehind { drawRect(group.color, alpha = shine.value * .3f) } else Modifier
     fun set(which: WatchSwitch, on: Boolean) { choices.set(which, on); if (which == WatchSwitch.SecondIcon) secondIcon(context, on) }
     val saves = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { to -> if (to != null) scope.launch { model.notice(string(if (writeCopy(context, to, choices.written())) R.string.watch_copy_saved else R.string.watch_copy_not_saved)) } }
+    var placing by remember { mutableStateOf(false) }; var folder by remember { mutableStateOf(KeepCopy.folderName(context)) }
+    val folders = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> if (tree != null) tried(model) { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); KeepCopy.folder(context, tree); folder = KeepCopy.folderName(context) } }
     val loads = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) scope.launch { val read = readCopy(context, from)?.let(choices::read) == true; if (read) secondIcon(context, choices.on(WatchSwitch.SecondIcon)); model.notice(string(if (read) R.string.watch_copy_loaded else R.string.watch_copy_not_loaded)) } }
     WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_settings_page"), list, padding) {
         item("top") { WatchTop(string(group.label), "watch_settings_title", nav::back) { if (now != before) WatchRound(Icons.AutoMirrored.Rounded.Undo, string(R.string.undo), "watch_set_undo") { choices.restore(group, before); if (group == WatchGroup.Sides) secondIcon(context, choices.on(WatchSwitch.SecondIcon)) } } }
@@ -162,7 +166,7 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
                 if (choices.alone.isNotEmpty()) item("alone") { Card { Line(string(R.string.watch_set_alone), "${choices.alone.size}", true, "watch_set_alone") { spared = true } } } }
             WatchGroup.Hide -> { item("words") { WatchHeading(string(R.string.watch_set_hide_words), "watch_set_hide_words"); Card { HiddenWords(choices) } }
                 if (hidden.isNotEmpty()) item("hidden") { Card { Line(string(R.string.watch_set_unhide), "${hidden.size}", true, "watch_unhide") { sure = R.string.watch_set_unhide } } } }
-            WatchGroup.Downloads -> item("kept") { Card { var free by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; Turn(string(R.string.watch_set_wifi), null, free, true, "watch_set:keep_wifi") { free = it; KeepStore.wifiOnly(context, it); if (!it) Keeping.resume(context) }; Line(string(R.string.watch_your_downloads), "", true, "watch_set_kept") { nav.open(WatchRoute.Server("kept")) } } }
+            WatchGroup.Downloads -> item("kept") { Card { var free by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; Turn(string(R.string.watch_set_wifi), null, free, true, "watch_set:keep_wifi") { free = it; KeepStore.wifiOnly(context, it); if (!it) Keeping.resume(context) }; Line(string(R.string.watch_your_downloads), "", true, "watch_set_kept") { nav.open(WatchRoute.Server("kept")) }; Line(string(R.string.keep_copy_where), folder, true, "watch_set_copies") { placing = true } } }
             WatchGroup.Privacy -> item("clear") { Card { Line(string(R.string.watch_clear_history), "", true, "watch_set_clear_history") { sure = R.string.watch_clear_history }; Line(string(R.string.watch_clear_searches), "", true, "watch_set_clear_searches") { sure = R.string.watch_clear_searches } } }
             WatchGroup.Sides -> item("intro") { LocalIntro.current?.let { play -> val other = LocalOtherSide.current; if (other != null) Card { Line(string(R.string.watch_set_intro), "", true, "watch_set_intro") { play { other.straight() } } } } }
             WatchGroup.Advanced -> item("copy") { WatchHeading(string(R.string.watch_set_yours), "watch_set_yours"); Card {
@@ -176,6 +180,11 @@ internal fun settingsWith(words: String, text: (Int) -> String): List<WatchSetti
         Text(string(which.label), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
         which.answers.forEach { answer -> WatchMenuRow(null, which.words(answer), "watch_answer:$answer", if (choices.pick(which) == answer) "✓" else "") { choices.set(which, answer); picking = null } }
         Box(Modifier.size(WatchLook.gap)) } }
+    if (placing) GlassSheet({ placing = false }) { val own = KeepCopy.folder(context) != null
+        Text(string(R.string.keep_copy_where), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
+        WatchMenuRow(null, "Download / Riff", "keep_copy_usual", if (own) "" else "✓") { placing = false; KeepCopy.folder(context, null); folder = KeepCopy.folderName(context) }
+        WatchMenuRow(null, string(R.string.keep_copy_other), "keep_copy_other", if (own) folder else "") { placing = false; tried(model) { folders.launch(null) } }
+        Box(Modifier.size(WatchLook.gap)) }
     if (spared) GlassSheet({ spared = false }) {
         Text(string(R.string.watch_set_alone_help), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
         choices.alone.toList().sortedBy { it.second.lowercase() }.forEach { (id, name) -> WatchMenuRow(Icons.Rounded.Close, name, "watch_alone:$id") { choices.leaveAlone(id, null); if (choices.alone.isEmpty()) spared = false } }

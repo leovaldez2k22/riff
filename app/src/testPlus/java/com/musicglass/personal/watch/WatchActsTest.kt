@@ -44,6 +44,7 @@ class WatchActsTest {
         var acts = acts { ProviderWorld.Reply("""{"actionResult":{"status":"STATUS_FAILED"}}""") }; val no = acts.comment("p", "Hello"); assertTrue(no.isFailure); assertFalse(no.exceptionOrNull() is MutationUnconfirmed); assertEquals(1, world!!.calls.size); world!!.close()
         acts = acts { ProviderWorld.Reply("", failure = IOException("gone")) }; assertTrue(acts.comment("p", "Hello").exceptionOrNull() is MutationUnconfirmed); assertEquals(1, world!!.calls.size)
     }
+    @Test fun aFailureSpeaksOfYouTube() { assertEquals("YouTube did not answer", Result.failure<Unit>(IOException("YouTube Music did not answer")).onWatch().exceptionOrNull()!!.message); assertEquals(1, Result.success(1).onWatch().getOrThrow()) }
     @Test fun aNewListAndTheListsThatHoldAVideo() = runBlocking {
         val acts = acts { call -> ProviderWorld.Reply(if (call.endpoint == "playlist/create") """{"playlistId":"PL9"}""" else """{"contents":[{"addToPlaylistRenderer":{"playlists":[{"playlistAddToOptionRenderer":{"playlistId":"WL","title":{"simpleText":"Watch later"},"containsSelectedVideos":"NONE","privacy":"PRIVATE"}},{"playlistAddToOptionRenderer":{"playlistId":"PL1","title":{"simpleText":"Trips"},"containsSelectedVideos":"ALL","privacy":"PUBLIC"}}]}}]}""") }
         assertEquals("PL9", acts.makeList(" Boats ", "UNLISTED", "dQw4w9WgXcQ").getOrThrow()); assertEquals("Boats", last.field("title")); assertEquals("UNLISTED", last.field("privacyStatus"))

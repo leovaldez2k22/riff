@@ -263,6 +263,8 @@ dependencies {
     // Automix stage 4: ONNX Runtime as published. Debug only at first; on 30 Oct the owner asked for it and the model
     // in the release too (0.20.0), without waiting for a reduced build of the runtime: about +34 MB on arm64.
     "plusImplementation"(libs.onnxruntime.android)
+    // Saves a downloaded video as one file.
+    "plusImplementation"(libs.media3.muxer)
     // The QR scanner (feature 24's blend codes, Wi-Fi sync pairing): in both editions since 10 December 2026, when the
     // owner asked for Riff to pair with a PC by its QR code too.
     implementation(libs.zxing.core)
