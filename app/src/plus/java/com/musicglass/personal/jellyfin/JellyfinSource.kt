@@ -52,6 +52,7 @@ internal suspend fun keptSource(context: Context, item: MediaItem): MediaSource?
 
 private data class Way(val api: JellyfinApi, val account: JellyfinAccount, val data: DataSource.Factory)
 /** The server [id] is on, and how its files are read: with the sign-in in a header, never in an address. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun way(context: Context, id: JellyfinId): Way {
     val account = JellyfinAccounts.get(context).all.firstOrNull { it.key == id.server } ?: throw JellyfinException(JellyfinTrouble.Refused)
     val token = account.token ?: throw JellyfinException(JellyfinTrouble.Refused); val api = JellyfinAccounts.api(context)

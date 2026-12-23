@@ -265,4 +265,18 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 
 **Watch, floating window and moving bar (23 December).** Leaving Riff while a video plays lets it float over other apps (Android's own window; closing it pauses). The small bar shows the moving picture.
 
-**Still open.** Dragging along Watch's tab bar; silent previews; search, translate and menu in comments; writing in live chat; DeArrow; counting skips; separate quality for Wi-Fi and mobile data; one Settings page for both sides; second launcher icon; Lite's one-time message; smart playlists; Sing's model as a download; measuring on slower phones and the Baseline Profile; everything that writes to a YouTube account. The signed-in pages need the owner's account.
+**Watch, the rest (23 December).** Dragging along the tab bar, silent previews, search and menu in comments, writing in live chat, DeArrow titles, counting skips, quality for Wi-Fi and for mobile data, one Settings page for both sides, the second launcher icon, filled picture and its gestures.
+
+**Account changes (23 December).** Like, subscribe, save to lists, comment, chat and history, from `WatchActs.kt`. They work in debug builds and are off in a release unless it is built with `-PriffWatchActs=true`: they have only met a made-up account, and the owner tries them first. Without an account the same buttons keep things on the phone. Not built: changing or deleting one's own comments, names instead of handles, and a chat that translates itself.
+
+**Copies of downloads (23 December).** "Save a copy" writes one ordinary file (MP4 or M4A) to Download/Riff or a chosen folder.
+
+**Sing's model as a download (23 December).** Fetched when Sing is first used, checked by SHA-256, deleted in Settings. A release must not carry it (`check_release_content.py`); debug builds still do. Tried once on the emulator with a build that had no model and a server on this computer: fetched, checked, and a whole song separated with it. **Before 1.0 the owner publishes the GitHub release `models-1` with `spleeter-2stems.onnx`**; until then the button cannot work.
+
+**Smart playlists (23 December).** On the page of the phone's playlists: ready-made ones (Encore's mixes, as on Home) and the user's own rules for artist, year, mood, how often and how recently, with an order and a length. Made anew each time from what was played on this phone. My calls: the year is asked of YouTube Music once for each song and kept (music videos have none); the mood is known only for downloaded songs, which Riff analyses anyway. The rules are in the data export file, and Lite carries them without showing them. Not synced to the Windows app.
+
+**Seen on the emulator (23 December, evening; API 31, signed out).** Smart playlists made, edited, played; years right for real songs; a video link in a description opens in Watch; a download that loses its connection waits and goes on; stopping one leaves nothing behind; saving, resetting and loading Watch's settings. Two faults found and fixed: loading a settings copy failed below Android 13 (`InputStream.readNBytes`), and Back put the whole video away while comments, chat or the description were open.
+
+**Known limits.** YouTube's own way of streaming cannot go on in the middle of a file, so a video download that loses its connection starts again from the beginning. A few music videos come in a form Riff never keeps, and Sing says for those that the song has not loaded yet.
+
+**Still open.** The Riff island (waits for the owner's videos); Lite's one-time message; measuring on slower phones and the Baseline Profile; account changes tried by the owner; the `models-1` release; then the full check, the emulator lanes (API 30, 31, 33, 36), the upgrades from 0.50.1 and from Lite to the full Riff, licences and release notes. By the owner's word (23 December) no full check runs before every feature is final.

@@ -98,6 +98,8 @@ import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okio.buffer
+import okio.source
 
 /** Each page's picture and colour, as approved on 22 December 2026. */
 private val WatchGroup.icon: ImageVector get() = when (this) { WatchGroup.Skipping -> Icons.Rounded.SkipNext; WatchGroup.Playback -> Icons.Rounded.PlayArrow; WatchGroup.Gestures -> Icons.Rounded.Swipe; WatchGroup.Home -> Icons.Rounded.Home; WatchGroup.Hide -> Icons.Rounded.VisibilityOff
@@ -204,7 +206,7 @@ private const val SHINE_MS = 1_600
 /** A phone without a file picker says so. */
 private fun tried(model: WatchModel, open: () -> Unit) { try { open() } catch (_: ActivityNotFoundException) { model.notice(string(R.string.watch_copy_not_saved)) } }
 private suspend fun writeCopy(context: Context, to: Uri, text: String): Boolean = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess }
-private suspend fun readCopy(context: Context, from: Uri): String? = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(from)!!.use { file -> file.readNBytes(MOST_BYTES).decodeToString() } }.getOrNull() }
+private suspend fun readCopy(context: Context, from: Uri): String? = withContext(Dispatchers.IO) { try { context.contentResolver.openInputStream(from)?.source()?.buffer()?.use { file -> file.request(MOST_BYTES.toLong()); file.buffer.readUtf8() } } catch (_: java.io.IOException) { null } catch (_: SecurityException) { null } }
 private const val MOST_BYTES = 1 shl 20
 
 /** Words no video may have in its name, or its channel's. */

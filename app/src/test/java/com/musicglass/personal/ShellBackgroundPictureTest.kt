@@ -46,11 +46,12 @@ class ShellBackgroundPictureTest {
         context.getSharedPreferences("accessibility_display", Context.MODE_PRIVATE).edit().clear().commit()
         val settings = AccessibilitySettings(context)
         compose.mainClock.autoAdvance = false
+        val palette = mutableStateOf(ambientPalettes[0])
         compose.setContent {
             CompositionLocalProvider(LocalAccessibilitySettings provides settings) {
                 RiffTheme {
                     Box(Modifier.fillMaxSize()) {
-                        ShellBackdrop(settings.background, { null }, mutableStateOf(ambientPalettes[0]))
+                        ShellBackdrop(settings.background, { null }, palette)
                         LookSection(ShellModel(), 0.dp)
                     }
                 }

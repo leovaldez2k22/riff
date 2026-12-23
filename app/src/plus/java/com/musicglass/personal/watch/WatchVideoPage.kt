@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -102,6 +103,9 @@ import kotlinx.coroutines.delay
     if (own) LaunchedEffect(video.id, videos) { if (video.live) return@LaunchedEffect; film = videos?.let { about(it, video.id) }; film?.seriesId?.let { series -> if (model.line.isEmpty()) model.follow(videos!!.after(series)) } }
     else LaunchedEffect(video.id, tries) { failed = null; model.catalog.details(video.id).onSuccess { details = it; model.learned(it) }.onFailure { failed = it } }
     val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model) }; var chatting by remember(video.id) { mutableStateOf(false) }
+    var told by remember(video.id) { mutableStateOf(false) }
+    // Back closes what lies over the page first, then the description, and only then puts the video away.
+    BackHandler(model.open && !model.full && (talk != null || chatting || told)) { when { talk != null -> talk = null; chatting -> chatting = false; else -> told = false } }
     LaunchedEffect(video.id, chat != null) { if (chat != null && model.choices.on(WatchSwitch.ChatAuto)) chatting = true }
     val playing by remember(playback) { derivedStateOf { playback.state.watch && playback.state.playing } }
     KeepScreenOn(playing && PlaybackModes.watch)
@@ -118,7 +122,7 @@ import kotlinx.coroutines.delay
         Box(Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize().testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
                 if (own) { serverBelow(film, model.line, video, model) { model.playLine(model.line, it) }; return@LazyColumn }
-                item("about") { About(video, details, model) { playback.seekTo(it * 1000L) } }
+                item("about") { About(video, details, model, told, { told = it }) { playback.seekTo(it * 1000L) } }
                 item("channel") { ChannelLine(video, details, model, nav) }
                 item("actions") { Actions(video, details, model) { options = true } }
                 if (chat != null) item("chat") { ChatPreview(chat) { chatting = true } }
@@ -218,9 +222,9 @@ private const val CONTROLS_MS = 3_000L
 }
 
 /** The title and what is known of it; a tap opens the description and the chapters. */
-@Composable private fun About(video: WatchVideo, details: WatchDetails?, model: WatchModel, onSeek: (Int) -> Unit) {
-    var shown by remember(video.id) { mutableStateOf(false) }; val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().animateContentSize().clickable(enabled = details != null, onClickLabel = string(R.string.watch_description), role = Role.Button) { uiHaptic(); shown = !shown }.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag("watch_about")) {
+@Composable private fun About(video: WatchVideo, details: WatchDetails?, model: WatchModel, shown: Boolean, onShown: (Boolean) -> Unit, onSeek: (Int) -> Unit) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().animateContentSize().clickable(enabled = details != null, onClickLabel = string(R.string.watch_description), role = Role.Button) { uiHaptic(); onShown(!shown) }.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag("watch_about")) {
         Text(shownTitle(video.id, video.title), color = White, style = WatchLook.page, maxLines = if (shown) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_title"))
         val line = listOf(video.views, details?.date?.takeIf { shown && it.isNotBlank() } ?: video.age).filter { it.isNotBlank() }.joinToString(" · ")
         Row(Modifier.padding(top = WatchLook.badgePadV)) { Text(line, color = WatchLook.dim, style = WatchLook.small); if (details != null && !shown) Text("  " + string(R.string.watch_more), color = White, style = WatchLook.small) }

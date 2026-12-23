@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w393dp-h873dp")
 class WatchScreenTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private var world: ProviderWorld? = null
     private val store by lazy { WatchStore(context, null) }
@@ -77,6 +77,7 @@ class WatchScreenTest {
         repeat(4) { (w.runtime.resolver as ScriptedResolver).enqueue().complete(Result.success(fixtureStream())) }
         compose.setContent { WatchScreen(w.provider, player, AccessibilitySettings(context), store, outside) { crossed++ } }
     }
+    private fun back() { compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }; compose.waitForIdle() }
     /** A tag as it is, or with ":*" any that begins so. */
     private fun some(tag: String) = if (!tag.endsWith(":*")) hasTestTag(tag) else SemanticsMatcher("tag begins with $tag") { node -> node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(tag.dropLast(1)) == true }
     private fun count(tag: String) = compose.onAllNodes(some(tag)).fetchSemanticsNodes().size
@@ -94,7 +95,7 @@ class WatchScreenTest {
         waitFor("watch_video"); waitFor("watch_about"); compose.onNodeWithTag("watch_video").assertIsDisplayed(); assertTrue("What played is silent while the video is looked up", player.pauses > 0)
         compose.waitUntil(5_000) { player.played != null }; assertTrue("Listen's queue and history leave it alone", player.played!!.watch)
         waitFor("watch_follow"); compose.onNodeWithTag("watch_follow").performClick(); compose.waitUntil(5_000) { store.followed(world!!.provider.storageScopeKey()).size == 1 }
-        waitFor("watch_comments"); compose.onNodeWithTag("watch_comments").performScrollTo().performClick(); waitFor("watch_talk"); compose.onNodeWithTag("watch_talk_close").performClick()
+        waitFor("watch_comments"); compose.onNodeWithTag("watch_comments").performScrollTo().performClick(); waitFor("watch_talk"); back()
         compose.waitUntil(5_000) { count("watch_talk") == 0 }; compose.onNodeWithTag("watch_picture").performClick(); waitFor("watch_shrink"); compose.onNodeWithTag("watch_shrink").performClick()
         compose.waitUntil(5_000) { count("watch_video") == 0 }; compose.onNodeWithTag("watch_mini").assertIsDisplayed(); compose.onNodeWithTag("watch_mini_close").performClick()
         compose.waitUntil(5_000) { count("watch_mini") == 0 }; compose.runOnIdle { assertEquals("", player.state.mediaId) }

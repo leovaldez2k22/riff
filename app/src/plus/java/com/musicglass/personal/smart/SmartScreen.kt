@@ -90,7 +90,7 @@ import kotlinx.coroutines.withContext
     fun keep(name: String, songs: List<ProviderTrack>) { if (songs.isEmpty()) onNotice(string(R.string.smart_empty)) else { val made = PhonePlaylistStore.get(context).create(owner, name, songs); onNotice(if (made == null) string(R.string.smart_not_kept) else string(R.string.smart_kept, made.name)) } }
     Column(Modifier.fillMaxWidth().testTag("smart_lists")) {
         Text(string(R.string.smart_lists), color = White, style = RiffText.sectionHeading, modifier = Modifier.padding(top = RiffSpace.block, bottom = RiffSpace.tight).semantics { heading() })
-        ToolLink(string(R.string.smart_new)) { uiHaptic(); editing = SmartList(UUID.randomUUID().toString(), "") }
+        Box(Modifier.padding(bottom = RiffSpace.item)) { ToolLink(string(R.string.smart_new)) { uiHaptic(); editing = SmartList(UUID.randomUUID().toString(), "") } }
         lists.forEach { list -> val songs = full[list]; SmartRow(list.name, songs, "smart_list", { play(list.name, songs.orEmpty(), it) }, { keep(list.name, songs.orEmpty()) }, { editing = list }) { deleting = list } }
         ready.forEach { mix -> SmartRow(mix.title, mix.tracks, "smart_ready", { play(mix.title, mix.tracks, it) }, { keep(mix.title, mix.tracks) }) }
     }
@@ -127,7 +127,7 @@ import kotlinx.coroutines.withContext
         val shown = remember(names, typed, list.artists) { val word = typed.trim(); (list.artists + names.filter { it !in list.artists && (word.isEmpty() || it.contains(word, true)) }).take(ARTISTS_SHOWN) }
         if (names.size > ARTISTS_SHOWN) OutlinedTextField(typed, { typed = it.take(60) }, Modifier.fillMaxWidth().padding(horizontal = RiffSpace.block).testTag("smart_artist"), singleLine = true, shape = RoundedCornerShape(RiffRadius.pill), label = { Text(string(R.string.smart_find_artist)) })
         if (shown.isNotEmpty()) Rule(R.string.artists, shown, { it in list.artists }, { it }) { list = list.copy(artists = if (it in list.artists) list.artists - it else list.artists + it) }
-        Rule(R.string.smart_year, SmartYears.entries, { it in list.years }, { string(it.label) }) { list = list.copy(years = if (it in list.years) list.years - it else list.years + it) }
+        Rule(R.string.smart_year, SmartYears.entries, { it in list.years }, { string(it.label) }, R.string.smart_year_help) { list = list.copy(years = if (it in list.years) list.years - it else list.years + it) }
         Rule(R.string.smart_mood, SmartMood.entries, { it == list.mood }, { string(it.label) }, R.string.smart_mood_help) { list = list.copy(mood = it.takeIf { list.mood != it }) }
         Rule(R.string.smart_played, SmartPlays.entries, { it == list.plays }, { string(it.label) }) { list = list.copy(plays = it.takeIf { list.plays != it }) }
         Rule(R.string.smart_last, SmartLast.entries, { it == list.last }, { string(it.label) }) { list = list.copy(last = it.takeIf { list.last != it }) }

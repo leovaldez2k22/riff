@@ -74,6 +74,7 @@
     <string name="smart_delete_help">The songs stay in your history and library.</string>
     <string name="smart_find_artist">Find an artist</string>
     <string name="smart_year">Year</string>
+    <string name="smart_year_help">Music videos have no year.</string>
     <string name="smart_mood">Mood</string>
     <string name="smart_mood_help">Riff knows the mood of songs you downloaded.</string>
     <string name="smart_played">How often you played it</string>
