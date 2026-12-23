@@ -46,4 +46,48 @@ internal object PackagedClassArchive {
             }
         }
     }.getOrElse { Outcome.Failed }
+
+    /** The installer's last step runs Riff once with only this argument: it writes the archive and exits, without a window. */
+    const val PREPARE_ARGUMENT = "--prepare-class-archive"
+
+    /**
+     * D6 (23 December 2026): the archive used to be written as the first whole session ended, so the first launch after
+     * each install or update read every class from the jar (46-68 s on the owner's laptop). It cannot ship in the
+     * installer: the JVM accepts it only beside the same jar, at the same path and with the same file time. So the
+     * installer runs this instead. Riff's classes are loaded, never initialised, and the JVM writes them out as it exits.
+     *
+     * A JVM that started with an out-of-date archive writes no new one, so after an update the old file is removed and
+     * [again] runs the step once more in a fresh process.
+     */
+    fun prepare(archive: File, again: () -> Unit, appDir: File = archive.absoluteFile.parentFile,
+        classPath: List<File> = System.getProperty("java.class.path").orEmpty().split(File.pathSeparatorChar).map(::File),
+        minBytes: Long = MIN_WHOLE_ARCHIVE_BYTES): Int = when (check(archive, appDir, minBytes)) {
+        Outcome.Kept, Outcome.Failed -> 0
+        Outcome.Removed -> { again(); 0 }
+        Outcome.WillBeWritten -> load(classNames(classPath), PackagedClassArchive::class.java.classLoader)
+    }
+
+    /** Every class of the app in [classPath], Riff's own and Compose's first, so a slow computer still gets those. */
+    fun classNames(classPath: List<File>): List<String> = classPath.filter { it.isFile && it.name.endsWith(".jar") }.flatMap { jar ->
+        java.util.zip.ZipFile(jar).use { zip ->
+            zip.entries().asSequence().map { it.name }.filter { it.endsWith(".class") && !it.startsWith("META-INF/") && !it.endsWith("module-info.class") }
+                .map { it.removeSuffix(".class").replace('/', '.') }.filter { name -> RARELY_USED.none(name::startsWith) }.toList()
+        }
+    }.distinct().sortedBy { name -> FIRST.indexOfFirst(name::startsWith).let { if (it < 0) FIRST.size else it } }
+
+    /** Loads [names] until [budgetMs] is spent; a class that cannot be loaded is passed over. Returns how many were loaded. */
+    fun load(names: List<String>, loader: ClassLoader, budgetMs: Long = PREPARE_BUDGET_MS): Int {
+        val until = System.nanoTime() + budgetMs * 1_000_000L
+        var loaded = 0
+        for (name in names) {
+            if (System.nanoTime() >= until) break
+            try { Class.forName(name, false, loader); loaded++ } catch (_: Exception) {} catch (_: LinkageError) {}
+        }
+        return loaded
+    }
+
+    private const val PREPARE_BUDGET_MS = 40_000L
+    private val FIRST = listOf("com.musicglass.", "kotlin.", "kotlinx.", "androidx.", "org.jetbrains.", "io.ktor.")
+    /** Large libraries that Riff uses rarely (ICU, to spell lyrics in Latin letters) or never; they are read when they are needed. */
+    private val RARELY_USED = listOf("com.ibm.icu.", "io.ktor.openapi.", "it.krzeminski.")
 }

@@ -59,6 +59,16 @@ fun main(rawArgs: Array<String>) {
         println("RIFF_DESKTOP_IDENTITY ${version ?: "CONFIGURATION_ERROR"} UPDATES_DISABLED CONFIGURATION_ERROR")
         kotlin.system.exitProcess(if (version == null) 2 else 0)
     }
+    // D6: the installer's last step. No window, no data folder: it only writes the class archive (PackagedClassArchive.kt).
+    if (args.contentEquals(arrayOf(PackagedClassArchive.PREPARE_ARGUMENT))) {
+        val loaded = PackagedClassArchive.configured()?.let { archive ->
+            PackagedClassArchive.prepare(archive, again = {
+                System.getProperty("jpackage.app-path")?.let { ProcessBuilder(it, PackagedClassArchive.PREPARE_ARGUMENT).inheritIO().start().waitFor() }
+            })
+        }
+        System.err.println("RIFF_CDS prepared classes=${loaded ?: 0}")
+        kotlin.system.exitProcess(0)
+    }
     // Start-up audit (11 December 2026): an application class archive made for other jars, or by a process that exited
     // early, is removed so the next whole session writes a good one (packaged builds only; PackagedClassArchive.kt).
     PackagedClassArchive.configured()?.let { archive ->

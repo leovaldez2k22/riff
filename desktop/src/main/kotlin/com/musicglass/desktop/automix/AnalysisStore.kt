@@ -237,18 +237,28 @@ internal class DjAnalysisStore(private val file: File, private val keep: Int = D
 }
 
 /** DJ reuses confident beats without changing Smart/silence envelope readers or their LRU. */
-internal fun cachedDjTempos(directory: File): Map<String, Double> {
-    val found = mutableMapOf<String, Pair<Int, Double>>()
+internal fun cachedDjTempos(directory: File): Map<String, Double> = cachedSongMeasures(directory).mapNotNull { (sha, m) -> m.bpm?.let { sha to it } }.toMap()
+
+/** What Automix has already worked out about a file's sound: its tempo when that is certain, and how loud its body is. */
+internal data class SongMeasures(val bpm: Double?, val loudnessDb: Double?)
+
+/** Every measured file by its SHA-256. The song's end says more than its start, so it wins for either value. */
+internal fun cachedSongMeasures(directory: File): Map<String, SongMeasures> {
+    val tempos = mutableMapOf<String, Pair<Int, Double>>()
+    val levels = mutableMapOf<String, Pair<Int, Double>>()
+    fun MutableMap<String, Pair<Int, Double>>.keep(sha: String, rank: Int, value: Double) {
+        if (this[sha]?.first?.let { it <= rank } != true) this[sha] = rank to value
+    }
     for (file in directory.listFiles { f -> f.name.endsWith(".env") }?.sortedByDescending { it.lastModified() }?.take(ANALYSIS_KEEP).orEmpty()) {
         if (file.length() > 131072) continue
         val bytes = try { file.readBytes() } catch (_: IOException) { continue }
         val key = try { DataInputStream(ByteArrayInputStream(bytes)).use { it.readInt(); it.readInt(); it.readUTF() } } catch (_: IOException) { continue }
         val rank = when { key.endsWith(":windows-f32-s16-v1:tail") -> 0; key.endsWith(":windows-f32-s16-v1:head") -> 1; else -> continue }
         val record = decodeEnvelope(bytes, key, ANALYSIS_VERSION_MODEL) ?: decodeEnvelope(bytes, key, ANALYSIS_VERSION) ?: continue
-        val bpm = record.beats?.takeIf { it.confidence >= BEAT_CONFIDENCE }?.bpm ?: continue
         val sha = key.substringBefore(':')
-        if (found[sha]?.first?.let { it <= rank } != true) found[sha] = rank to bpm
+        record.beats?.takeIf { it.confidence >= BEAT_CONFIDENCE }?.let { tempos.keep(sha, rank, it.bpm) }
+        record.bodyDb?.let { levels.keep(sha, rank, it.toDouble()) }
     }
-    return found.mapValues { it.value.second }
+    return (tempos.keys + levels.keys).associateWith { SongMeasures(tempos[it]?.second, levels[it]?.second) }
 }
 internal fun cachedDjTempo(directory: File, sha: String): Double? = cachedDjTempos(directory)[sha]

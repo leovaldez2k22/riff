@@ -134,8 +134,17 @@
       Value="&quot;[System64Folder]cmd.exe&quot; /d /c &quot;reg.exe delete &quot;HKCU\Software\Riff\Riff&quot; /f /reg:64 &amp; reg.exe delete &quot;HKCU\Software\Unknown\Riff&quot; /f /reg:64 &amp; exit 0&quot;" />
     <CustomAction Id="RiffKeepData" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
 
+    <!-- 23 December 2026: the first launch after an install or update read every class from the jar and took up to a
+         minute. The file that makes later launches quick can only be made on this computer, so the last step of the
+         install runs Riff once without a window to make it (PackagedClassArchive.prepare). It never fails an install:
+         without the file Riff only starts slowly the first time, as before. -->
+    <CustomAction Id="RiffPrepareLaunchCmd" Property="RiffPrepareLaunch"
+      Value="&quot;[INSTALLDIR]Riff.exe&quot; --prepare-class-archive" />
+    <CustomAction Id="RiffPrepareLaunch" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="deferred" Impersonate="yes" Return="ignore" />
+
     <UIRef Id="JpUI"/>
     <UI>
+      <ProgressText Action="RiffPrepareLaunch">Getting Riff ready to open quickly. This can take a minute.</ProgressText>
       <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchRiffApp">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed</Publish>
     </UI>
 
@@ -163,6 +172,8 @@
       <Custom Action="RiffKeepDataCmd" Before="RiffKeepData">NOT Installed</Custom>
       <Custom Action="RiffKeepData" Before="RemoveExistingProducts">NOT Installed</Custom>
       <RemoveExistingProducts Before="CostInitialize"/>
+      <Custom Action="RiffPrepareLaunchCmd" Before="RiffPrepareLaunch">NOT Installed OR REINSTALL</Custom>
+      <Custom Action="RiffPrepareLaunch" Before="InstallFinalize">NOT Installed OR REINSTALL</Custom>
       <Custom Action="JpFindRelatedProducts" After="FindRelatedProducts"/>
     </InstallExecuteSequence>
 

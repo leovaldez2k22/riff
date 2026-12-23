@@ -535,7 +535,9 @@ private fun BoxScope.WorkspaceDockLayer(host: DesktopHost, hostState: State<Host
         // 20 November it floats as a liquid-glass card, the sidebar card's gap from the window's edges.
         ShellPart(showPlayerBar, Modifier.align(Alignment.BottomStart).zIndex(RiffRedesignShell.playerBarZIndex), chromeMotion, fromY = 1) {
         Row(Modifier.fillMaxWidth()
-            .padding(start = dockInset, end = dockInset, bottom = RiffPlayerBar.float),
+            .padding(start = dockInset, end = dockInset, bottom = RiffPlayerBar.float)
+            // O11: the queue moved into the full player, which covers the pages songs are dragged from, so the bar takes them.
+            .riffSongDropTarget("Add to the queue") { song -> host.dispatch(DesktopCommand.AddTrackToQueue(song)) },
             verticalAlignment = Alignment.Bottom) {
             PlayerBar(
                 currentTrack = output.track, isPlaying = output.playing,

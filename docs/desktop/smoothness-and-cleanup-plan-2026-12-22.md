@@ -72,7 +72,23 @@ Kept on purpose:
 
 "Sounds like this" (O10) was then taken out of the song menu at the owner's word, with the code only it used. Every test ran again: 2,203 passed and 7 did not, on a busy laptop. Four of the seven pass alone. The sync limit of 150 ms was missed this time (170 ms at best), though it passed earlier the same morning. The other two are the ones that cannot pass here.
 
-Still open: D6, D7, D13, E4, E7, F, N17, O11, O12, and most of N16 (only `/live/` and `/embed/` links work now).
+### The last open problems, 23 December
+
+On the same branch. Not released, and not looked at in the running app.
+
+- **N16, artist links.** `/@artist` addresses now open the artist's page. YouTube is asked which page the name belongs to; only an artist or channel page is accepted.
+- **N17, lyrics timing.** A positive `[offset:…]` now shows the words earlier, a negative one later, on Windows and on Android. That is the published rule for these files. None of 699 real files looked at on LRCLIB carried a correction, so the change is rarely felt.
+- **O11, dragging songs.** The player bar takes a dragged song and adds it to the queue. The label under the pointer says so. "Added to queue" is now shown whenever a song is added.
+- **O12, calm sleep queue.** It now uses the tempo and loudness Automix has already measured, and how often you play a song. With fewer than five measured songs it fills up from YouTube Music's sleep and chill searches, as the phone does. A song nobody has measured is never called calm.
+- **D6, first launch.** The installer's last step now makes the quick-start file, so it is there for the first launch. It cannot be shipped inside the installer: Java refuses it when a file date or folder differs. Tried on an unpacked 0.50.0: making it took 25 to 61 s, and loading the app's classes then dropped from 14.9 s to 0.7 s. The finished step was then run in a trial copy of the current app: 49 s for a new install, 1 s when nothing had changed, and 50 s to replace the file after an update.
+- **D7, Home's first draw: closed, nothing changed.** Skiko 0.150.2 offers no way to keep Direct3D's finished pipelines between runs (`DirectContext.makeDirect3D` takes no options, and its library has no such cache). The second already happens under the resting logo, and drawing the shapes sooner would move it into the start-up wave.
+- **D13, memory: measured again, closed.** An off-screen run through Home, page changes and the player gave 8 collections in 36 s, against 80 to 96 in 45 s recorded earlier in the running app (not the same situation, so only a rough comparison). Much of what was left came from Java building the app's 6,148 small functions the first time each is used. They are now compiled as ordinary classes, and the same run gave 6 collections. What remains is mostly reading classes from disk, which the quick-start file avoids in the installed app. The price is a slower build: a clean one took 17 minutes against 9, with other work running both times. Not measured: a real launch with library sync, pictures and internet.
+
+**Tests:** the full desktop run passed except for failures under load, which passed when rerun alone. Three do not pass on this laptop, as before: `WaveAHostAndSyncTest.fourHundredSyncRecords…` (223 ms against a 150 ms limit), `WifiSyncUiTest.refreshNetworkBinding…` and `LibraryIntegrationTest.fullText100k…` (it runs out of time). On Android only the five lyrics timing tests were run, outside the app's own build.
+
+**Not checked:** the app on screen, and installing or updating with a new installer. A small trial installer was built, and its new step sits after the files are copied; it was not run.
+
+Still open: E4, E7 and F.
 
 ## The short version
 
@@ -169,14 +185,14 @@ The shared pop-up has a good open and close animation. It is mostly used in a wa
 | D3 ✓ | `DesktopWorkspace.kt:329,331,333,484,535` and the player host | Album, artist, now-playing, video and the dock listen to **every** state change. The dock also rebuilds the full player's state each time. | Give each one its own slice of state. | M | Read |
 | D4 ✓ | Settings, This PC, Wi-Fi sync, Diagnostics, Charts, Downloads, History | They are rebuilt from nothing on every visit. Worst frames on the second visit were 254 ms for Settings and 69 to 115 ms for the others, on a busy laptop. | Split each into lazy sections. Keep the two or three most recent pages built, with a memory limit. | L | Recorded |
 | D5 | `ui/shell/ScreenWarmup.kt` | The background warm-up is no longer started by anything. While it ran, it cut first-visit stalls sharply (Settings 952 to 186 ms, Search 673 to 92 ms). | Do not simply switch it back on. Prebuild likely pages while idle, one small piece per frame, then delete this file. | L | Recorded, Shipped app |
-| D6 | First launch after install or update | The app starts without its prepared class file and only writes one when it first closes. On the busy laptop that meant 34 to 74 s against 8 to 12 s. | Create the file during installation or ship it in the MSI. Test the upgrade path. | M | Recorded |
-| D7 | First Home draw | Creating graphics pipelines costs about 1 s. | Draw the common shapes once behind the start-up logo, and keep the graphics cache between runs if Skia allows it here. | M | Recorded, Check first |
+| D6 ✓ | First launch after install or update | The app starts without its prepared class file and only writes one when it first closes. On the busy laptop that meant 34 to 74 s against 8 to 12 s. | Create the file during installation or ship it in the MSI. Test the upgrade path. | M | Recorded |
+| D7 ✓ | First Home draw | Creating graphics pipelines costs about 1 s. | Draw the common shapes once behind the start-up logo, and keep the graphics cache between runs if Skia allows it here. | M | Recorded, Check first |
 | D8 ✓ | `ui/theme/RiffText.kt:40-41` | Every text item builds sets of 7, 4 and 4 styles just to ask whether it is a heading. | Make the sets fixed values. | S | Read |
 | D9 ✓ | `ui/screens/ArtistPage.kt:1855`, `ui/kit/RedesignMediaBlocks.kt:63`, `ui/player/VideoLoading.kt:144`, `ui/shell/RiffRail.kt` | Spinning disc, playing bars, video spinner and rail tint re-run their UI code on every frame. | Read the moving value only while drawing. | S | Read |
 | D10 ✓ | `ui/theme/ShellBackdrop.kt` | The full-window glow is drawn, and refreshed about once a second, even under pages with their own solid background. | Skip it when it is covered. | S | Read |
 | D11 ✓ | `ui/kit/RouteHost.kt` `keptPageContent` | Every state change compares lists for each hidden page. | Compare a version number per feed. | S | Read |
 | D12 ✓ | `ui/shell/RiffRail.kt` | The highlight changes its layout size on every frame as it glides. | Scale and move it while drawing. | S | Read |
-| D13 | Memory | About 80 to 96 garbage collections in 45 s were recorded. | Re-measure after D1 to D3 and D8, then look at what remains. | M | Recorded |
+| D13 ✓ | Memory | About 80 to 96 garbage collections in 45 s were recorded. | Re-measure after D1 to D3 and D8, then look at what remains. | M | Recorded |
 
 ## E. Dead code
 
@@ -454,8 +470,8 @@ This pass covered skipping inside a song, music folders, lyrics timing and lyric
 | N13 ✓ | `host/HostSnapshot.kt:472-473`, `LibraryTools.kt:71-72` | **Riff never shows how a music folder scan is going or what went wrong.** It keeps the progress, the errors and the list of files it could not read, but the only page that showed them cannot be opened any more. | Show them on This PC. | S |
 | N14 ✓ | `ui/SongActions.kt:67`, `ClipExport.kt:47-65` | **"Save a clip" always takes the same part:** 0:30 to 1:00, or the first 30 s of a song under 1:30. You cannot choose. The code that finds the chorus is not connected. | Start at the chorus, and let the start and end be moved. | M |
 | N15 ✓ | `DesktopOSCoordinator.kt:121` | Windows' own media controls grey out Previous and Next when one song is queued. In Riff, Previous restarts that song, and a radio or autoplay can add more. | Keep Previous on, and follow what Riff's own Next can do. | S |
-| N16 | `DesktopSharedLinks.kt:26-41` | YouTube links of the forms `/live/…`, `/embed/…` and `/@artist` are not recognised. | Add them. | S |
-| N17 | `LyricModels.kt:313-343,361-385` | **Check first.** Lyrics files can carry their own timing correction (`[offset:…]`). Riff adds it, while the usual rule is that a positive number shows the words *earlier*. The phone app does the same, and has a test for it. | Compare with a few real files, then change both apps together or neither. | S |
+| N16 ✓ | `DesktopSharedLinks.kt:26-41` | YouTube links of the forms `/live/…`, `/embed/…` and `/@artist` are not recognised. | Add them. | S |
+| N17 ✓ | `LyricModels.kt:313-343,361-385` | **Check first.** Lyrics files can carry their own timing correction (`[offset:…]`). Riff adds it, while the usual rule is that a positive number shows the words *earlier*. The phone app does the same, and has a test for it. | Compare with a few real files, then change both apps together or neither. | S |
 
 **Checked and dismissed:** counting plays for Last.fm and ListenBrainz; opening Riff twice; keyboard shortcuts that work outside the app; the tray; keeping the PC awake; noticing a metered connection; M4A export; the visualiser when idle; start times in the queue at other speeds; search history (saved only on Enter); the lyric highlight; and moving covers.
 
@@ -475,8 +491,8 @@ Found by reading the code on 23 December. The first nine are fixed in the third 
 | O8 ✓ | `host/QueueCommands.kt` `AddTracksToQueue` | One unavailable song makes the whole album fail to queue. | Add the ones that can play and say how many. |
 | O9 ✓ | `host/LibraryCommands.kt` `RemoveAllDownloads` | Removing all downloads saves once per song on the thread that also handles play and pause. | One save for all. |
 | O10 ✓ | `ui/SongActions.kt`, `host/ShellCommands.kt` | "Sounds like this" in the song menu can never find a song. Nothing on the desktop records the sound profiles it reads, so it always says "Analyse more songs on this PC". | Taken out of the menu. |
-| O11 | `ui/kit/RiffDragAndDrop.kt` | Some song rows (search and catalogue lists) can be picked up and dragged, but nowhere accepts the drop. Only the old queue list did. | Let the new queue accept it, or stop the rows from being dragged. |
-| O12 | `host/ShellCommands.kt`, `audio/SleepQueue.kt` | "Start calm sleep queue" cannot tell which songs are calm. It ranks by the same sound profiles that nothing records, so it plays the first 25 songs in library order. | Rank by what is known (tempo, loudness), or take the button out. |
+| O11 ✓ | `ui/kit/RiffDragAndDrop.kt` | Some song rows (search and catalogue lists) can be picked up and dragged, but nowhere accepts the drop. Only the old queue list did. | Let the new queue accept it, or stop the rows from being dragged. |
+| O12 ✓ | `host/ShellCommands.kt`, `audio/SleepQueue.kt` | "Start calm sleep queue" cannot tell which songs are calm. It ranks by the same sound profiles that nothing records, so it plays the first 25 songs in library order. | Rank by what is known (tempo, loudness), or take the button out. |
 
 ## F. Stopping it from coming back
 

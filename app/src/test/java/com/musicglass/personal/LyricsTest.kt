@@ -35,7 +35,7 @@ class LyricsTest {
         assertNull(lyricsTimeMs("NaN")); assertNull(lyricsTimeMs("-3s"))
     }
     @Test fun lrcSortsRepeatedStampsAppliesOffsetAndRetainsInstrumentalGaps() {
-        val doc = parseLrc("[offset:-100]\n[00:07.00]New day\n[00:02.00][00:12.00]Morning path\n[00:05.00]",20_000,"test","https://example.com")!!
+        val doc = parseLrc("[offset:+100]\n[00:07.00]New day\n[00:02.00][00:12.00]Morning path\n[00:05.00]",20_000,"test","https://example.com")!!
         assertEquals(listOf(1900L,4900L,6900L,11900L),doc.lines.map { it.startMs })
         assertEquals("Morning path",doc.lines[3].text)
         assertFalse(doc.wordTimed)
@@ -50,7 +50,7 @@ class LyricsTest {
         assertEquals(1,noEnd.lines.single().parts.size)
     }
     @Test fun qrcDecodesXmlAttributesWithoutLosingRowsOrSpaces() {
-        val raw = """<QrcInfos><LyricInfo><Lyric_1 LyricContent="[offset:100]
+        val raw = """<QrcInfos><LyricInfo><Lyric_1 LyricContent="[offset:-100]
 [2000,2000]Morning (2000,1000)path &amp; light(3000,1000)
 [7000,2000]New (7000,1000)day(8000,1000)"/></LyricInfo></QrcInfos>"""
         val doc = parseQrc(raw,20_000)!!

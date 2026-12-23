@@ -46,7 +46,10 @@ internal class QueueCommands(private val host: HostContext) {
                     val entries=snapshot.queueEntries
                     val current=entries.indexOfFirst{it.queueId==snapshot.asPresented().currentEntryId}
                     when(enqueueOutcome(entries,current,command.track)) {
-                        EnqueueOutcome.Added -> addUserEntry(QueueEntry(song=command.track))
+                        EnqueueOutcome.Added -> {
+                            addUserEntry(QueueEntry(song=command.track))
+                            mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=enqueueNotice(EnqueueOutcome.Added))
+                        }
                         EnqueueOutcome.Playing -> mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage=enqueueNotice(EnqueueOutcome.Playing))
                         EnqueueOutcome.MovedNext -> {
                             val existing=entries.indexOfFirst{sameRecording(it,command.track)}

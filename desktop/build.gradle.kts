@@ -14,6 +14,12 @@ plugins {
 }
 
 kotlin { jvmToolchain(21) }
+// D6, D13 (23 December 2026): the app's 6,100 lambdas are compiled as classes. By default the JVM builds each one the first
+// time it is used, about 0.5 ms apiece on the owner's laptop and most of the garbage a first page visit left behind, and
+// the installer's quick-start archive (PackagedClassArchive.prepare) can only hold what exists as a class.
+tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin") {
+    compilerOptions.freeCompilerArgs.addAll("-Xlambdas=class", "-Xsam-conversions=class")
+}
 
 val hostOsName = System.getProperty("os.name").orEmpty()
 val hostIsWindows = hostOsName.startsWith("Windows", ignoreCase = true)

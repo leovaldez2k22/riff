@@ -273,24 +273,26 @@ internal class ShellCommands(private val host: HostContext) {
                     sendDsp()
                 }
                 DesktopCommand.StartCalmSleepQueue -> {
-                    // L13: every local song and finished download. Their sound profiles are files, so they are read off this thread.
-                    val pool = songsOnThisPc()
+                    // L13: every local song and finished download. What Automix measured is kept in files, so they are read off this thread.
+                    val pool = songsOnThisPc();val shas = measuredShas(pool);val token = accounts.token.value
+                    mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Choosing calm songs\u2026")
                     scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        val profiles = songEmbeddings.all().associateBy { it.mediaId }
-                        val ranked = com.musicglass.desktop.audio.rankCalmSongs(pool.map { song ->
-                            val profile = profiles[song.id]
-                            com.musicglass.desktop.audio.CalmCandidate(track = song, energy = profile?.energy, moodTags = profile?.moodTags.orEmpty())
-                        }, limit = 25).map { it.track }
+                        val measures = com.musicglass.desktop.automix.cachedSongMeasures(java.io.File(directory, "automix/envelopes"))
+                        val plays = songPlays(token.scope)
+                        val songs = com.musicglass.desktop.audio.calmQueue(pool.map { song ->
+                            val known = shas[song.id]?.let(measures::get)
+                            com.musicglass.desktop.audio.CalmCandidate(song, known?.bpm ?: dj.tempo(song), known?.loudnessDb, plays[song.id] ?: 0)
+                        }, search = calmSearch)
                         enqueue {
-                            if (!snapshot.running) return@enqueue
-                            if (ranked.isNotEmpty()) {
-                                handle(DesktopCommand.PlayCollection(ranked, 0))
+                            if (!snapshot.running || !accounts.isCurrent(token)) return@enqueue
+                            if (songs.isNotEmpty()) {
+                                handle(DesktopCommand.PlayCollection(songs, 0))
                                 if (snapshot.sleep.mode == SleepMode.Off) {
                                     handle(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline, System.currentTimeMillis() + 30 * 60_000L)))
                                 }
-                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Calm sleep queue started (${counted(ranked.size, "song")})")
+                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Calm sleep queue started (${counted(songs.size, "song")})")
                             } else {
-                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "No local or downloaded songs available for Sleep queue")
+                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "No calm songs found. Check your connection and try again")
                             }
                         }
                     }
@@ -368,6 +370,24 @@ internal class ShellCommands(private val host: HostContext) {
 
 }
 
+/** The content names Automix files its measurements under, for the songs of [pool] that have one. */
+private fun HostContext.measuredShas(pool: List<SongItem>): Map<String, String> {
+    val downloaded = snapshot.downloads.mapNotNull { item -> item.job.sha256?.let { item.song.id to it } }.toMap()
+    return pool.mapNotNull { song ->
+        val sha = (snapshot.sourceDescriptors[song.playbackSource] as? DurableAudioSource.Local)?.sha256 ?: downloaded[song.id]
+        sha?.let { song.id to it }
+    }.toMap()
+}
+/** How often the most played songs were played; empty without a library or when the history cannot be read. */
+private fun HostContext.songPlays(owner: String): Map<String, Int> = runCatching {
+    val authority = library ?: return emptyMap()
+    com.musicglass.data.encore.EncoreRepository(com.musicglass.data.encore.EncoreReadDatabase(authority.store)).use { history ->
+        val scopes = listOf(owner, com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST).distinct();val today = java.time.LocalDate.now()
+        history.top(scopes, com.musicglass.data.encore.EncorePeriod.containing(com.musicglass.data.encore.EncoreRange.All, today,
+            com.musicglass.data.encore.EncorePeriod.firstDayOfWeek(), history.historyStart(scopes)), "song", com.musicglass.data.encore.EncoreSort.Plays, 100)
+            .associate { it.key to it.plays }
+    }
+}.getOrDefault(emptyMap())
 /** Every local song and finished download, once each. */
 private fun HostContext.songsOnThisPc(): List<SongItem> =
     (snapshot.libraryTracks + snapshot.downloads.filter { it.job.state == com.musicglass.data.DownloadState.Complete }.map { it.song }).distinctBy { it.id }

@@ -119,6 +119,26 @@ internal class ProviderCommands(private val host: HostContext) {
             handle(DesktopCommand.BrowseProvider(target.browseId))
             return
         }
+        if (target is DesktopSharedTarget.Handle) {
+            mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Finding @${target.name}\u2026")
+            linkJob = scope.launch(Dispatchers.IO) {
+                val page = try {
+                    Result.success(handleLookup(target.name))
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    Result.failure(error)
+                }
+                enqueue {
+                    if (ticket != linkGeneration.get() || !accounts.isCurrent(token)) return@enqueue
+                    val id = page.getOrNull()
+                    mutableState.value = if (id != null) snapshot.copy(notificationMessage = null) else snapshot.copy(noticeSerial=snapshot.noticeSerial+1,
+                        notificationMessage = if (page.isSuccess) "YouTube Music has no artist at @${target.name}" else "The artist link could not be opened. Check your connection and try again")
+                    if (id != null) handle(DesktopCommand.BrowseProvider(id))
+                }
+            }
+            return
+        }
         target as DesktopSharedTarget.Song
         mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Resolving the linked recording…")
         linkJob = scope.launch(Dispatchers.IO) {

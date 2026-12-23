@@ -349,6 +349,17 @@ internal class DesktopProvider(
         album to (artistId ?: artist.substringBefore(" \u2022 ").substringBefore(", ").trim().takeIf(String::isNotBlank)?.let{name->
             searchResults(name).cards.firstOrNull{it.kind==CatalogKind.Artist&&lyricsNormalize(it.title)==lyricsNormalize(name)}?.browseId})
     }
+    /** The page behind an artist's own address ("@coldplay"), or null when YouTube knows no such address. */
+    suspend fun artistForHandle(handle:String):String?=withinProviderDeadline(20_000){
+        val reply=client.post("https://www.youtube.com/youtubei/v1/navigation/resolve_url?prettyPrint=false") {
+            setBody(io.ktor.http.content.TextContent(handleLookupBody(handle).toString(),io.ktor.http.ContentType.Application.Json))
+        }
+        if(reply.status.value==404)return@withinProviderDeadline null
+        if(reply.status.value>=400)throw ProviderHttpException(reply.status.value,"Artist link")
+        val bytes=reply.bodyAsChannel().toInputStream().use{it.readNBytes(1_000_001)}
+        require(bytes.size<=1_000_000)
+        handleBrowseId(json.parseToJsonElement(bytes.toString(Charsets.UTF_8)))
+    }
     suspend fun artistPhoto(name:String,channel:String?):String?=withTimeoutOrNull(30_000) {
         suspend fun photo(id:String):String? {
             val page=catalog(id)

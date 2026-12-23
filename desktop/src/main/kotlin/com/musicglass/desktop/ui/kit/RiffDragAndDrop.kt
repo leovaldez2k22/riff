@@ -18,27 +18,30 @@ import kotlin.math.roundToInt
 
 /** In-window drag data never goes through the clipboard or a command interpreter. */
 @Stable internal class SongDragState {
-    private data class Target(val bounds:Rect,val receive:(SongItem)->Unit)
+    private data class Target(val bounds:Rect,val label:String?,val receive:(SongItem)->Unit)
     private val targets=linkedMapOf<Any,Target>()
     var song by mutableStateOf<SongItem?>(null);private set
     var position by mutableStateOf(Offset.Zero);private set
-    fun register(key:Any,bounds:Rect,receive:(SongItem)->Unit){targets[key]=Target(bounds,receive)}
+    /** What letting go here does ("Add to the queue"), or null where a drop does nothing. */
+    var overLabel by mutableStateOf<String?>(null);private set
+    fun register(key:Any,bounds:Rect,label:String?=null,receive:(SongItem)->Unit){targets[key]=Target(bounds,label,receive)}
     fun unregister(key:Any){targets.remove(key)}
-    fun begin(value:SongItem,at:Offset){song=value;position=at}
-    fun move(to:Offset){position=to}
+    fun begin(value:SongItem,at:Offset){song=value;position=at;overLabel=target()?.label}
+    fun move(to:Offset){position=to;overLabel=target()?.label}
     fun cancel(){song=null}
+    private fun target():Target?=targets.values.filter{it.bounds.contains(position)}.minByOrNull{it.bounds.width*it.bounds.height}
     fun drop():Boolean {
         val value=song?:return false;song=null
-        val target=targets.values.filter{it.bounds.contains(position)}.minByOrNull{it.bounds.width*it.bounds.height}?:return false
+        val target=target()?:return false
         target.receive(value);return true
     }
 }
 internal val LocalSongDrag=staticCompositionLocalOf<SongDragState?>{null}
-internal fun Modifier.riffSongDropTarget(receive:(SongItem)->Unit):Modifier=composed {
+internal fun Modifier.riffSongDropTarget(label:String?=null,receive:(SongItem)->Unit):Modifier=composed {
     val state=LocalSongDrag.current?:return@composed this
     val key=remember {Any()};val latest by rememberUpdatedState(receive)
     DisposableEffect(state,key){onDispose {state.unregister(key)}}
-    onGloballyPositioned {coordinates->state.register(key,coordinates.boundsInRoot()){latest(it)}}
+    onGloballyPositioned {coordinates->state.register(key,coordinates.boundsInRoot(),label){latest(it)}}
 }
 internal fun Modifier.riffSongDragSource(song:SongItem):Modifier=composed {
     val state=LocalSongDrag.current?:return@composed this
@@ -52,6 +55,8 @@ internal fun Modifier.riffSongDragSource(song:SongItem):Modifier=composed {
         }
     }
 }
+/** O11: said under the song's name while it is dragged; the player bar is the one place a song can be dropped. */
+internal const val DROP_HINT="Drop on the player bar to queue it"
 @Composable internal fun SongDragPreview(state:SongDragState) {
     val song=state.song?:return
     // Audit F17: the preview is measured and kept inside the shell, flipping to the pointer's other side near an edge.
@@ -61,7 +66,11 @@ internal fun Modifier.riffSongDragSource(song:SongItem):Modifier=composed {
     Row(Modifier.offset {dragPreviewOrigin(state.position,preview,shell,RiffDesktop.rowInset.roundToPx())}
         .onSizeChanged {preview=it}
         .widthIn(max=RiffDesktop.dropTargetMaximumWidth).riffGlass(RiffGlassRole.Popup, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.rowPad),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        RiffIcon(RiffIcons.Queue);RiffText(song.title,style=RiffText.subtitle)
+        RiffIcon(RiffIcons.Queue)
+        Column {
+            RiffText(song.title,style=RiffText.subtitle)
+            RiffText(state.overLabel?:DROP_HINT,style=RiffText.subtitle,color=if(state.overLabel!=null)RiffColors.white else RiffColors.muted)
+        }
     }
     }
 }

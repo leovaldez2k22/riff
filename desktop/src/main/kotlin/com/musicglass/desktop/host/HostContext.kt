@@ -297,6 +297,8 @@ internal class HostContext(
     val accounts=AccountSessionCoordinator()
     /** SongLinks.kt: a song's album and artist ids from YouTube Music; tests replace it by reflection. */
     internal var songLinkLookup:suspend (String,String)->Pair<String?,String?> = {id,artist->publicCatalogProvider.value.songLinks(id,artist)}
+    internal var calmSearch:suspend (String)->List<SongItem> = {query->publicCatalogProvider.value.search(query)}
+    internal var handleLookup:suspend (String)->String? = {handle->publicCatalogProvider.value.artistForHandle(handle)}
     internal val publicCatalogProvider=lazy{DesktopProvider(File(directory,"provider"),policy={DesktopStreamingPolicy.from(snapshot)})}
     internal val authentication by lazy{DesktopAuthenticationCoordinator(directory,accounts)}
     internal val accountRuntime=accountRuntimeFactory?.invoke(directory,accounts,scope)?:DesktopAccountRuntime(directory,accounts,scope)
@@ -508,7 +510,6 @@ internal class HostContext(
     internal val dj=DjController(this,djDecoder)
     internal val cacheStore=DesktopCacheStore(File(directory,"audio-cache/verified-blocks"))
     internal val notInterested=NotInterestedStore(File(directory,"not-interested.json"))
-    internal val songEmbeddings=com.musicglass.desktop.automix.SongEmbeddingStore(File(directory,"audio-tags"))
     internal val downloadAnalysis=com.musicglass.desktop.automix.DownloadAnalysis(File(directory,"automix"),{snapshot.blendMode to snapshot.skipEndSilence},analyseAhead={snapshot.analyseAhead})
     internal val sing=SingController(this,singModelFactory,singDecoder,singSource,singPollMs,singWorkPriority)
     internal val blend=BlendController(this,blendLookup?:{id->publicCatalogProvider.value.recommendations(id).cards.firstOrNull{it.videoId==id&&it.title.isNotBlank()}},blendWaitMs)

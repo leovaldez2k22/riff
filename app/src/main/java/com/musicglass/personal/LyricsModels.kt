@@ -317,8 +317,9 @@ internal fun parseTtml(raw: String, durationMs: Long, source: String = "Better L
 internal fun parseLrc(raw: String, durationMs: Long, source: String,
     sourceUrl: String): LyricsDocument? {
     val tag = Regex("\\[(\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?)\\]")
-    val offset = Regex("\\[offset:([+-]?\\d+)\\]", RegexOption.IGNORE_CASE)
-        .find(raw)?.groupValues?.get(1)?.toLongOrNull()?.coerceIn(-60_000, 60_000) ?: 0
+    // The [offset:] tag: a positive number brings every line forward (sooner), a negative one holds it back.
+    val offset = -(Regex("\\[offset:([+-]?\\d+)\\]", RegexOption.IGNORE_CASE)
+        .find(raw)?.groupValues?.get(1)?.toLongOrNull()?.coerceIn(-60_000, 60_000) ?: 0)
     val wordTag = Regex("<(\\d{1,3}:\\d{2}(?:\\.\\d{1,3})?)>")
     val lines = mutableListOf<LyricLine>()
     for (row in raw.lineSequence().take(2000)) {
@@ -365,8 +366,9 @@ internal fun parseQrc(raw: String, durationMs: Long, title: String = "", artist:
     } else raw
     val lineTag = Regex("^\\[(\\d+),(\\d+)\\]")
     val wordTag = Regex("\\((\\d+),(\\d+)\\)")
-    val offset = Regex("\\[offset:([+-]?\\d+)\\]", RegexOption.IGNORE_CASE)
-        .find(body)?.groupValues?.get(1)?.toLongOrNull()?.coerceIn(-60_000,60_000) ?: 0
+    // The [offset:] tag: a positive number brings every line forward (sooner), a negative one holds it back.
+    val offset = -(Regex("\\[offset:([+-]?\\d+)\\]", RegexOption.IGNORE_CASE)
+        .find(body)?.groupValues?.get(1)?.toLongOrNull()?.coerceIn(-60_000,60_000) ?: 0)
     val lines = mutableListOf<LyricLine>()
     for (row in body.lineSequence().take(2000)) {
         val header = lineTag.find(row.trimStart()) ?: continue
