@@ -115,7 +115,8 @@ class WatchScreenTest {
         fun slide(x: Float, from: Float, to: Float, shows: String) { picture.performTouchInput { down(Offset(width * x, height * from)); repeat(10) { moveTo(Offset(width * x, height * (from + (to - from) * (it + 1) / 10))) } }; waitFor(shows); picture.performTouchInput { up() } }
         slide(.1f, .5f, .3f, "watch_brightness"); compose.runOnIdle { assertTrue(context.getSharedPreferences("watch", Context.MODE_PRIVATE).getFloat("brightness", -1f) > 0f) }
         slide(.1f, .2f, .95f, "watch_brightness"); compose.runOnIdle { assertEquals("Past the bottom it is the phone's own", -1f, context.getSharedPreferences("watch", Context.MODE_PRIVATE).getFloat("brightness", 0f)) }
-        slide(.9f, .75f, .02f, "watch_volume"); compose.runOnIdle { assertEquals("The first slide stops at 100 %", 1f, screenGain.value) }; waitFor("watch_louder")
+        val sound = context.getSystemService(android.media.AudioManager::class.java); sound.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 7, 0)
+        slide(.9f, .75f, .02f, "watch_volume"); compose.runOnIdle { assertEquals("The first slide stops at 100 %", 1f, screenGain.value); assertEquals(sound.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC), sound.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)) }; waitFor("watch_louder")
         slide(.9f, .75f, .02f, "watch_volume"); compose.runOnIdle { assertEquals(2f, screenGain.value) }
         picture.performTouchInput { down(Offset(width * .4f, height * .3f)); repeat(10) { moveBy(Offset(width * .02f, 0f)) } }; waitFor("watch_place"); picture.performTouchInput { up() }; compose.runOnIdle { assertEquals(36_000f, player.sought.toFloat(), 1_500f) }
         slide(.5f, .7f, .3f, "watch"); waitFor("watch_more_videos"); compose.onNodeWithTag("watch_more_close").performClick(); compose.waitUntil(5_000) { count("watch_more_videos") == 0 }
