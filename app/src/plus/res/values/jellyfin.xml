@@ -169,4 +169,6 @@
     <string name="watch_set_until_seen_help">Once it was watched to the end</string>
     <string name="watch_set_wifi">Only on Wi-Fi</string>
     <string name="watch_your_downloads">Your downloads</string>
+    <string name="jf_is_restarting">The server is restarting. This page comes back by itself.</string>
+    <string name="jf_is_off">The server is shut down.</string>
 </resources>

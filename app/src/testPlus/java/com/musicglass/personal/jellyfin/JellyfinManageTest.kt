@@ -1,5 +1,6 @@
 package com.musicglass.personal.jellyfin
 
+import com.musicglass.personal.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -31,6 +32,8 @@ class JellyfinManageTest {
         desk.guests.first().let { assertEquals("Bo", it.user); assertEquals("Show · Pilot", it.playing); assertTrue(it.paused && it.converted && it.remote) }; assertNull(desk.guests.last().playing)
         assertEquals(listOf(41, null), desk.tasks.map { it.part }); assertTrue(desk.tasks.last().failed); assertEquals(listOf(true, false), desk.folders.map { it.busy }); assertEquals(listOf("Ann", "bo"), desk.people.map { it.name }); assertEquals("Bo signed in", desk.events.single().what)
         refuse = true; assertEquals(JellyfinTrouble.Failed.said(), desk.act { restart() }); assertFalse(desk.busy); assertEquals("What was read stays", 2, desk.guests.size)
+        refuse = false; desk.read(true); assertNull(desk.act(rests = R.string.jf_is_restarting) { restart() }); refuse = true; desk.read(false)
+        assertEquals("Its silence was asked for", null, desk.trouble); assertEquals(R.string.jf_is_restarting, desk.away); refuse = false; desk.read(false); assertNull("It is back", desk.away)
     }
     @Test fun oneRightIsChangedAndTheOthersStay() {
         val bo = manage.people().last(); manage.allow(bo, JellyfinRight.Downloads, false)

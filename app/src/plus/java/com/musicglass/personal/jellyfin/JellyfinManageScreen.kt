@@ -73,15 +73,20 @@ import kotlinx.coroutines.withContext
     var events by mutableStateOf<List<JellyfinEvent>>(emptyList()); private set
     var trouble by mutableStateOf<Int?>(null); private set
     var busy by mutableStateOf(false); private set
+    /** What to say while the server is away because it was told to: not answering is then no trouble. */
+    var away by mutableStateOf<Int?>(null); private set
+    private var gone = false; private var answers = 0
 
     /** What moves: who is there and what runs. [all] reads the rest too. */
     suspend fun read(all: Boolean) { try {
         withContext(io) { Triple(manage.guests(), manage.tasks(), manage.folders()) }.let { (who, what, where) -> guests = who; tasks = what; folders = where }
         if (all) withContext(io) { Triple(manage.state(), manage.people(), manage.events()) }.let { (now, who, what) -> state = now; people = who; events = what }
-        trouble = null } catch (e: CancellationException) { throw e } catch (e: JellyfinException) { trouble = e.trouble.said() } }
+        // It answers for a moment after it was told; it is back once it was silent, or never was.
+        trouble = null; if (away != null && (gone || ++answers >= STILL_THERE)) away = null } catch (e: CancellationException) { throw e } catch (e: JellyfinException) { if (away != null) gone = true else trouble = e.trouble.said() } }
     /** Does [work] on the server and then reads anew; null when it went well, else what went wrong. */
-    suspend fun act(all: Boolean = true, work: JellyfinManage.() -> Unit): Int? { if (busy) return null; busy = true
-        return try { withContext(io) { manage.work() }; read(all); null } catch (e: CancellationException) { throw e } catch (e: JellyfinException) { e.trouble.said() } finally { busy = false } }
+    suspend fun act(all: Boolean = true, rests: Int? = null, work: JellyfinManage.() -> Unit): Int? { if (busy) return null; busy = true
+        return try { withContext(io) { manage.work() }; if (rests != null) { gone = false; answers = 0; trouble = null; away = rests } else read(all); null } catch (e: CancellationException) { throw e } catch (e: JellyfinException) { e.trouble.said() } finally { busy = false } }
+    private companion object { const val STILL_THERE = 4 }
 }
 
 /** Settings, Jellyfin, managing the server: only for whom the server says is its administrator. */
@@ -90,10 +95,10 @@ import kotlinx.coroutines.withContext
     val desk = remember(account) { account?.let { JellyfinDesk(JellyfinManage(JellyfinAccounts.api(context), it)) } }; val owner = LocalLifecycleOwner.current
     // Only while it is on the screen, and quicker while the server works on something.
     if (desk != null) LaunchedEffect(desk) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { var turn = 0; while (true) { desk.read(turn++ % 6 == 0); delay(if (desk.tasks.any { it.part != null }) 2_000 else 5_000) } } }
-    fun act(done: Int?, work: JellyfinManage.() -> Unit) { scope.launch { val trouble = desk?.act(work = work); if (trouble == null) { uiHaptic(HapticCue.Confirm); done?.let { onNotice(string(it)) } } else { uiHaptic(HapticCue.Reject); onNotice(string(trouble)) } } }
+    fun act(done: Int?, rests: Int? = null, work: JellyfinManage.() -> Unit) { scope.launch { val trouble = desk?.act(rests = rests, work = work); if (trouble == null) { uiHaptic(HapticCue.Confirm); done?.let { onNotice(string(it)) } } else { uiHaptic(HapticCue.Reject); onNotice(string(trouble)) } } }
     var sure by remember { mutableStateOf<Pair<Int, JellyfinManage.() -> Unit>?>(null) }; var telling by remember { mutableStateOf<JellyfinGuest?>(null) }; var adding by remember { mutableStateOf(false) }; var allTasks by remember { mutableStateOf(false) }; var allEvents by remember { mutableStateOf(false) }
 
-    sure?.let { (what, work) -> FrostedAlertDialog({ sure = null }, { Text(string(what)) }, { Text(string(R.string.jf_sure_help)) }, { TextButton({ sure = null; act(null, work) }, Modifier.testTag("jf_sure_yes")) { Text(string(R.string.jf_sure_yes)) } }, { TextButton({ sure = null }) { Text(string(R.string.cancel)) } }) }
+    sure?.let { (what, work) -> FrostedAlertDialog({ sure = null }, { Text(string(what)) }, { Text(string(R.string.jf_sure_help)) }, { TextButton({ sure = null; act(null, if (what == R.string.jf_shut_ask) R.string.jf_is_off else R.string.jf_is_restarting, work) }, Modifier.testTag("jf_sure_yes")) { Text(string(R.string.jf_sure_yes)) } }, { TextButton({ sure = null }) { Text(string(R.string.cancel)) } }) }
     telling?.let { guest -> var text by remember(guest) { mutableStateOf("") }
         FrostedAlertDialog({ telling = null }, { Text(string(R.string.jf_tell_x, guest.user)) }, { Field(text, R.string.jf_message, "jf_message") { text = it.take(500) } },
             { TextButton(enabled = text.isNotBlank(), modifier = Modifier.testTag("jf_message_send"), onClick = { telling = null; act(R.string.jf_told) { say(guest.id, text, account?.user.orEmpty()) } }) { Text(string(R.string.jf_send)) } }, { TextButton({ telling = null }) { Text(string(R.string.cancel)) } }) }
@@ -103,12 +108,13 @@ import kotlinx.coroutines.withContext
 
     SettingsPage(model, bottom, string(R.string.jf_manage)) {
         if (desk == null) { item(key = "none") { ContentEmpty(string(R.string.jf_not_yours)) }; return@SettingsPage }
+        desk.away?.let { away -> item(key = "away") { BentoTile(Modifier.fillMaxWidth(), lit = true, tint = Coral, tag = "jf_away") { BentoTitle(string(away)) } } }
         desk.trouble?.let { trouble -> item(key = "trouble") { ContentProblem(string(trouble), { scope.launch { desk.read(true) } }) } }
         desk.state?.let { now -> item(key = "state") { BentoTile(Modifier.fillMaxWidth(), lit = true, tint = Coral, tag = "jf_state") { BentoTitle(now.name); BentoHelp(string(R.string.jf_version, now.version), White)
             if (now.free > 0) BentoHelp(string(R.string.jf_room, Formatter.formatShortFileSize(context, now.free), Formatter.formatShortFileSize(context, now.free + now.used)), White)
             if (now.update) BentoHelp(string(R.string.jf_update), White); if (now.restartNeeded) BentoHelp(string(R.string.jf_restart_needed), White)
-            Row { TextButton({ sure = R.string.jf_restart_ask to { restart() } }, Modifier.testTag("jf_restart"), enabled = !desk.busy && now.restarts) { Text(string(R.string.jf_restart)) }
-                TextButton({ sure = R.string.jf_shut_ask to { shutDown() } }, Modifier.testTag("jf_shut"), enabled = !desk.busy) { Text(string(R.string.jf_shut)) } } } } }
+            Row { TextButton({ sure = R.string.jf_restart_ask to { restart() } }, Modifier.testTag("jf_restart"), enabled = !desk.busy && desk.away == null && now.restarts) { Text(string(R.string.jf_restart)) }
+                TextButton({ sure = R.string.jf_shut_ask to { shutDown() } }, Modifier.testTag("jf_shut"), enabled = !desk.busy && desk.away == null) { Text(string(R.string.jf_shut)) } } } } }
         if (desk.guests.isNotEmpty()) item(key = "guests") { Group(R.string.jf_guests) { desk.guests.forEach { one -> BentoTile(Modifier.fillMaxWidth(), lit = one.playing != null, tint = Coral, tag = "jf_guest") {
             BentoTitle(one.user.ifEmpty { one.device }); BentoHelp("${one.app} · ${one.device}")
             one.playing?.let { BentoHelp(string(if (one.paused) R.string.jf_paused_x else R.string.jf_playing_x, it), White); if (one.converted) BentoHelp(string(R.string.jf_converting)) }

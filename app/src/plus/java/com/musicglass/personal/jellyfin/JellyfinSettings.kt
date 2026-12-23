@@ -1,5 +1,6 @@
 package com.musicglass.personal.jellyfin
 
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
@@ -115,7 +116,7 @@ internal fun JellyfinTrouble.said() = when (this) { JellyfinTrouble.Address -> R
     val keptAll = kept(); val keptHere = remember(keptAll) { keptAll.filterKeys { com.musicglass.personal.ownServer(it) } }; var wifiOnly by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; var clearing by remember { mutableStateOf(false) }
     if (clearing) FrostedAlertDialog({ clearing = false }, { Text(string(R.string.keep_remove_all_ask)) }, { Text(string(R.string.keep_remove_help)) },
         { TextButton({ clearing = false; uiHaptic(HapticCue.Confirm); KeepStore.get(context).remove(keptHere.keys) }, Modifier.testTag("keep_remove_all_yes")) { Text(string(R.string.keep_remove)) } }, { TextButton({ clearing = false }) { Text(string(R.string.cancel)) } })
-    join.server?.let { server -> JellyfinSignIn(server, join) { welcome(server.name) } }
+    val fields = LocalFocusManager.current; join.server?.let { server -> JellyfinSignIn(server, join) { fields.clearFocus(); welcome(server.name) } }
     leaving?.let { account -> FrostedAlertDialog(onDismissRequest = { leaving = null }, title = { Text(string(R.string.jf_leave_title, account.server.name)) }, text = { Text(string(R.string.jf_leave_help)) },
         confirmButton = { TextButton(modifier = Modifier.testTag("jf_leave_yes"), onClick = { leaving = null; uiHaptic(HapticCue.Confirm); accounts.remove(account.key); KeepStore.get(context).removeOf("${JellyfinId.MARK}${account.key}:")
             // The server is told when it can be; the phone has forgotten the token either way.
