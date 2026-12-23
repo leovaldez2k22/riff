@@ -189,11 +189,12 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
  * under the navigation bar.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable internal fun GlassSheet(onDismissRequest:()->Unit, content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit) {
+/** [full]: open at its whole height at once, for a sheet whose buttons stand at its end. */
+@Composable internal fun GlassSheet(onDismissRequest:()->Unit, full:Boolean=false, content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit) {
     val corner=RiffGlassPopup.corner
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(topStart=corner,topEnd=corner)
     val sheetBackdrop=rememberRiffBackdrop(); val away=statusBarAway()
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest=onDismissRequest,containerColor=Color.Transparent,
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest=onDismissRequest,sheetState=androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded=full),containerColor=Color.Transparent,
         scrimColor=Color.Black.copy(alpha=.55f),shape=shape,dragHandle=null,
         contentWindowInsets={androidx.compose.foundation.layout.WindowInsets(0)}) {
         KeepStatusBarAway(away)

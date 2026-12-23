@@ -122,7 +122,7 @@ private fun readPicked(context: android.content.Context, uri: Uri): Pair<String,
             if (!reading) { uiHaptic(); runCatching { pick.launch(arrayOf("text/*", "application/json", "audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "application/octet-stream")) } } } }
         item(key = "blend") { Edition.BlendWithFriend(provider, playback, onNotice) }
         if (Edition.plus) item(key = "smart") { Edition.SmartLists(provider, playback, onNotice) }
-        if (lists.isEmpty()) item(key = "empty") { ContentEmpty(string(R.string.phone_playlists_empty)) }
+        if (lists.isEmpty() && !Edition.plus) item(key = "empty") { ContentEmpty(string(R.string.phone_playlists_empty)) }
         items(lists.asReversed(), key = { it.id }) { list -> PhonePlaylistRow(list, provider.signedIn, onNotice,
             onPlay = { shuffle -> if (list.songs.isNotEmpty()) { uiHaptic(); playback.playCollection(list.songs.map { it.track }, 0, list.name, shuffle) } },
             onCopy = { copying = list }, onDelete = { deleting = list }) }
