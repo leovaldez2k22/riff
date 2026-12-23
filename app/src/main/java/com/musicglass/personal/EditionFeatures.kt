@@ -111,6 +111,8 @@ internal interface EditionFeatures {
     fun JellyfinManagePage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, onNotice: (String) -> Unit) = Unit
     /** Feature 18: Riff+ orders the songs to come by key and tempo; Riff's session has no such command. */
     val queueOrder: Boolean
+    /** 1.0: YouTube Music's mixes ("All", "Familiar", "Discover") under the queue's Autoplay. */
+    val queueMixes: Boolean get() = false
     /** Feature 20 (Riff+): Sing, vocals removed from songs on the phone; false where the edition has none. */
     val sing: Boolean
     /** Feature 24 (Riff+): Blend with a friend by QR, on Phone playlists; nothing where the edition has none. */

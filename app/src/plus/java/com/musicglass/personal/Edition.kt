@@ -91,6 +91,7 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun JellyfinPage(model: ShellModel, bottom: androidx.compose.ui.unit.Dp, onNotice: (String) -> Unit) = com.musicglass.personal.jellyfin.JellyfinScreen(model, bottom, onNotice)
     override val queueOrder = true
+    override val queueMixes = true
     @androidx.compose.runtime.Composable
     override fun QueueOrderAction(playback: PlaybackGateway) = DjOrderAction(playback)
     override val songBackground = true

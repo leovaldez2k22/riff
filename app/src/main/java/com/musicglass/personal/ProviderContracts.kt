@@ -37,6 +37,8 @@ internal interface ProviderCatalogReader {
     suspend fun libraryCatalog(kind: String, token: String?): Result<CatalogPage>
     suspend fun homeSections(mood: String): Result<List<ProviderHomeSection>>
     suspend fun recommendations(videoId: String, token: String?): Result<Pair<List<ProviderTrack>, String?>>
+    /** What follows [videoId], or the next page of one of the mixes YouTube Music offered with it. */
+    suspend fun upNext(videoId: String, token: String?, mix: QueueMix?): Result<UpNext>
     suspend fun videoFor(track: ProviderTrack): Result<String?>
     suspend fun lyricsFor(videoId: String, durationMs: Long): LyricsDocument?
     suspend fun profile(): Result<ProviderProfile?>

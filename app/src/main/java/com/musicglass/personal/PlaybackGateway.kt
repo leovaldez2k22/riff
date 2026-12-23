@@ -44,6 +44,8 @@ import androidx.media3.session.SessionResult
     val watch:Boolean=false,
     val embedded:Boolean=false,val video:Boolean=false,val videoAspectRatio:Float=16f/9f,
     val queueLoading: Boolean = false, val queueMessage: String = "", val queueTitle:String="",
+    /** YouTube Music's mixes for this queue, by name, and the one in use; none for an album or a playlist. */
+    val queueMixes: List<String> = emptyList(), val queueMix: String = "",
     val mediaId: String = "",
     val artworkUrl: String? = null,
     val queue: List<QueueEntry> = emptyList(),
@@ -78,6 +80,9 @@ internal interface PlaybackGateway {
     fun loadMoreQueue() {}
     /** Owner, 13 Nov: a fresh batch in place of the songs autoplay added after the current one, but not those [chooseQueueItem] made the user's own. */
     fun refreshSuggestions() {}
+    /** 1.0: asks which mixes there are, for a queue that has not been told; and goes on with the one called [title]. */
+    fun readQueueMixes() {}
+    fun chooseQueueMix(title: String) {}
     fun chooseQueueItem(entryId: String) {}
     fun reshuffleQueue() {}
     /** Feature 18 (Riff+): the entries put to play next, which keep their place in a new order; null with no player. */
@@ -355,6 +360,7 @@ internal class MusicPlaybackGateway(context: Context,
             queueLoading = player.playlistMetadata.extras?.getBoolean("queueLoading") == true,
             queueMessage = player.playlistMetadata.subtitle?.toString().orEmpty(),
             queueTitle = player.playlistMetadata.title?.toString().orEmpty(),
+            queueMixes = player.playlistMetadata.extras?.getStringArrayList("mixes").orEmpty(), queueMix = player.playlistMetadata.extras?.getString("mix").orEmpty(),
             mediaId = player.currentMediaItem?.mediaId ?: "",
             artworkUrl = player.currentMediaItem?.mediaMetadata?.artworkUri?.toString(),
             queue = if (!readQueue) state.queue else (0 until player.mediaItemCount).map { index ->
@@ -415,6 +421,8 @@ internal class MusicPlaybackGateway(context: Context,
     }
     override fun loadMoreQueue() = withPlayer {it.sendCustomCommand(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
     override fun refreshSuggestions() = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle.EMPTY)}
+    override fun readQueueMixes() = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle().apply {putBoolean("mixes",true)})}
+    override fun chooseQueueMix(title: String) = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle().apply {putString("mix",title)})}
     override fun chooseQueueItem(entryId: String) = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle().apply {putString("chosen",entryId)})}
     override fun reshuffleQueue() = withPlayer {it.sendCustomCommand(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
     override fun setSleepTimer(minutes:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("minutes",minutes)})}

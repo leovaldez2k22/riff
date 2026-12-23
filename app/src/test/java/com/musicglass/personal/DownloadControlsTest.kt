@@ -27,6 +27,7 @@ class DownloadControlsTest {
         when(method.name) {
             "equals"->proxy===args?.firstOrNull();"hashCode"->System.identityHashCode(proxy);"toString"->"Controls fixture"
             "getState"->state;"getPositionMs"->0L
+            "readQueueMixes"->null
             else->error("Unexpected playback call: ${method.name}")
         }
     } as PlaybackGateway

@@ -121,7 +121,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private val cacheSkips=CacheSkips {s,id->cleanCacheLater(this,"skip") {CacheRules.skipped(it,s,id)}}
     private val snapshotPrefs by lazy {getSharedPreferences("last_playback",MODE_PRIVATE)}
     private var taskRemoved=false; private var saveJob: Job?=null; private var episodes:EpisodeKeeper?=null
-    private val persistence:PlaybackPersistence by lazy {AppContainer.get(this).let {process->PlaybackPersistence(process.snapshots,{process.stateReady},{offline.currentScope},{queue.radioSeed},events={events.append(it)})}}
+    private val persistence:PlaybackPersistence by lazy {AppContainer.get(this).let {process->PlaybackPersistence(process.snapshots,{process.stateReady},{offline.currentScope},{queue.radioSeed},events={events.append(it)},radioMix={queue.radioMix})}}
     private val history by lazy {AppContainer.get(this).history}
     private val plays=LogicalPlays()
     /** Feature 2: plays sent to ListenBrainz and Last.fm, when connected. */
@@ -414,6 +414,8 @@ class MusicPlaybackService : MediaLibraryService() {
                 }
                 if(customCommand.customAction==RESHUFFLE_QUEUE) {queue.queueOrder.reshuffle(player);persistence.save(player);return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))}
                 if(customCommand.customAction==REFRESH_SUGGESTIONS) {
+                    if(args.getBoolean("mixes")) {queue.readMixes(player);return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))}
+                    args.getString("mix")?.let {queue.chooseMix(player,it);return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))}
                     args.getString("chosen")?.let {queue.choose(player,it)}?:queue.refreshSuggestions(player);persistence.save(player)
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }

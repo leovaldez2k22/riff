@@ -157,6 +157,7 @@ internal class YouTubeMusicProvider(context: Context,
     suspend fun recommendations(videoId:String)=catalog.recommendations(videoId,null)
     suspend fun artistRadio(radio:ProviderRadio)=catalog.recommendations(radio.videoId.orEmpty(),null,radio.playlistId,radio.params?:"wAEB").map {it.first}
     override suspend fun recommendations(videoId:String,token:String?)=catalog.recommendations(videoId,token)
+    override suspend fun upNext(videoId:String,token:String?,mix:QueueMix?)=if(mix==null) catalog.upNext(videoId,token) else catalog.upNext("",token,mix.playlistId,mix.params,mix=true)
     override suspend fun videoFor(track:ProviderTrack)=catalog.videoFor(track)
     override suspend fun lyricsFor(videoId:String,durationMs:Long)=catalog.lyricsFor(videoId,durationMs)
     override suspend fun profile()=catalog.profile()

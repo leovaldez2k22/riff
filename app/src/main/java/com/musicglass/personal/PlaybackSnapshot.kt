@@ -13,7 +13,9 @@ internal data class SavedQueueItem(val mediaId: String, val title: String, val a
 internal data class PlaybackSnapshot(val queue: List<SavedQueueItem>, val index: Int,
     val positionMs: Long, val shuffle: Boolean = false, val repeat: Int = 0,val radioSeed:String?=null,val collectionTitle:String="",
     /** The selected song's length, so a restored queue that is not prepared yet can show where it is (Q18-019). 0 when unknown. */
-    val durationMs: Long = 0)
+    val durationMs: Long = 0,
+    /** 1.0: the mix autoplay goes on with, as [QueueMix.encode] writes it; null for the whole of it. */
+    val radioMix: String? = null)
 
 /**
  * Where the player is in a saved queue (3.2.1). While the queue itself is unchanged only this is written, in a few
@@ -60,6 +62,7 @@ internal fun encodePlaybackSnapshot(s: PlaybackSnapshot): String = buildJsonObje
     put("format",SNAPSHOT_FORMAT);put("version",SNAPSHOT_VERSION)
     put("index",s.index);put("position",s.positionMs);put("shuffle",s.shuffle);put("repeat",s.repeat);put("radioSeed",s.radioSeed);put("collectionTitle",s.collectionTitle.take(MAX_TEXT))
     if(s.durationMs>0) put("duration",s.durationMs)
+    s.radioMix?.let {put("radioMix",it)}
     putJsonArray("queue") {s.queue.take(MAX_SNAPSHOT_ITEMS).forEach {q->add(buildJsonObject {
         put("id",q.mediaId);put("title",q.title.take(MAX_TEXT));put("artist",q.artist.take(MAX_TEXT));put("art",q.artworkUrl)
         put("album",q.album.take(MAX_TEXT));put("artistId",q.artistId);put("albumId",q.albumId);put("live",q.live);put("local",q.localUri);put("music",q.music)
@@ -108,7 +111,7 @@ internal fun decodePlaybackSnapshotDetailed(text: String, checkpoint: QueueCheck
         val index=(c?.index?:o.getValue("index").jsonPrimitive.int).coerceIn(queue.indices)
         SnapshotDecode.Ok(deduplicateRadioSnapshot(PlaybackSnapshot(queue,index,if(queue[index].live) 0 else (c?.positionMs?:o.getValue("position").jsonPrimitive.long).coerceAtLeast(0),
             c?.shuffle?:(o["shuffle"]?.jsonPrimitive?.booleanOrNull==true),(c?.repeat?:o["repeat"]?.jsonPrimitive?.intOrNull)?.coerceIn(0,2)?:0,o["radioSeed"]?.jsonPrimitive?.contentOrNull?.takeIf {it.matches(PLAYABLE_ID)},o["collectionTitle"]?.jsonPrimitive?.contentOrNull.orEmpty().take(MAX_TEXT),
-            if(queue[index].live) 0 else (c?.durationMs?:o["duration"]?.jsonPrimitive?.longOrNull)?.takeIf {it in 1..MAX_SAVED_DURATION_MS}?:0)))
+            if(queue[index].live) 0 else (c?.durationMs?:o["duration"]?.jsonPrimitive?.longOrNull)?.takeIf {it in 1..MAX_SAVED_DURATION_MS}?:0,(o["radioMix"] as? JsonPrimitive)?.contentOrNull)))
     }.getOrElse {SnapshotDecode.Invalid("item")}
 }
 

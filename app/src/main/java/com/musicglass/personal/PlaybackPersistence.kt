@@ -33,7 +33,7 @@ internal class PlaybackPersistence(private val snapshots: PlaybackSnapshotReposi
     private val stateReady: () -> Deferred<Unit>, private val currentScope: () -> String, private val radioSeed: () -> String?,
     private val io: CoroutineDispatcher = Dispatchers.IO, private val flushWaitMs: Long = FLUSH_WAIT_MS,
     /** Fixed words only: why a save failed, once per kind in a row (3.2.2). */
-    private val events: (String) -> Unit = {}) {
+    private val events: (String) -> Unit = {}, private val radioMix: () -> String? = { null }) {
     private sealed interface Write {
         /** [force]: written even when a newer capture exists. [done] hears the outcome. */
         class Save(val pending: PendingSnapshot, val force: Boolean = false, val done: CompletableDeferred<StoreOutcome>? = null) : Write
@@ -56,6 +56,7 @@ internal class PlaybackPersistence(private val snapshots: PlaybackSnapshotReposi
     private var cachedIds: List<String> = emptyList()
     private var queueRevision = 0L
     private var bodySeed: String? = null
+    private var bodyMix: String? = null
     private var bodyTitle = ""
     /** What the last routine save sent: owner, queue revision and checkpoint. The same again is not sent (3.2.1). */
     @Volatile private var lastSent: Any? = null
@@ -123,8 +124,8 @@ internal class PlaybackPersistence(private val snapshots: PlaybackSnapshotReposi
             cachedIds = cachedQueue.map { it.mediaId }
             queueChanged = true
         }
-        val seed = radioSeed(); val title = player.playlistMetadata.title?.toString().orEmpty()
-        if (queueChanged || seed != bodySeed || title != bodyTitle) { bodySeed = seed; bodyTitle = title; queueRevision = queueRevisions.incrementAndGet() }
+        val seed = radioSeed(); val mix = radioMix(); val title = player.playlistMetadata.title?.toString().orEmpty()
+        if (queueChanged || seed != bodySeed || mix != bodyMix || title != bodyTitle) { bodySeed = seed; bodyMix = mix; bodyTitle = title; queueRevision = queueRevisions.incrementAndGet() }
         val queueOwner = queueOwnerKey(cachedIds, currentScope())
         if (queueOwner != ticket?.scope) {
             // The user replaced one kind of queue with another; the earlier one is no longer resumable.
@@ -134,7 +135,7 @@ internal class PlaybackPersistence(private val snapshots: PlaybackSnapshotReposi
         }
         val current = ticket ?: return null
         val snapshot = PlaybackSnapshot(cachedQueue, player.currentMediaItemIndex.coerceAtLeast(0),
-            player.currentPosition.coerceAtLeast(0), player.shuffleModeEnabled, player.repeatMode, seed, title, knownDurationMs(player))
+            player.currentPosition.coerceAtLeast(0), player.shuffleModeEnabled, player.repeatMode, seed, title, knownDurationMs(player), mix)
         if (routine) {
             val sent = Triple(current, queueRevision, snapshot.checkpoint())
             if (sent == lastSent) return null

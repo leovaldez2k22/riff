@@ -40,7 +40,7 @@ class QueuePageTest {
             }
         }
     } as PlaybackGateway
-    private val did get() = asked.filter { it != "loadMoreQueue()" }
+    private val did get() = asked.filter { it != "loadMoreQueue()" && it != "readQueueMixes()" }
 
     private fun show() {
         val provider = YouTubeMusicProvider(ApplicationProvider.getApplicationContext()).also { it.close() }
@@ -127,6 +127,27 @@ class QueuePageTest {
         compose.onNodeWithTag("queue_list").performScrollToNode(hasText("Autoplay"))
         compose.onNodeWithTag("queue_refresh_suggestions").performClick()
         assertTrue(did.toString(), "refreshSuggestions()" in did)
+    }
+
+    @Test fun aShortQueueWhoseSongsWereSwappedAsksForMoreAgain() {
+        state = state.copy(queue = state.queue.take(3))
+        show()
+        assertEquals(1, asked.count { it == "loadMoreQueue()" })
+        state = state.copy(queue = state.queue.take(1) + (1..2).map { QueueEntry("yt:n$it", "New $it", "Artist", queueId = "n$it", automatic = true) })
+        compose.waitForIdle()
+        assertEquals(2, asked.count { it == "loadMoreQueue()" })
+    }
+
+    @Test fun theMixesStandUnderAutoplayAndOneIsChosen() {
+        state = state.copy(queueMixes = listOf("All", "Familiar", "Discover"), queueMix = "All")
+        show()
+        compose.onNodeWithTag("queue_list").performScrollToNode(hasTestTag("queue_mixes"))
+        compose.onNodeWithTag("queue_mix:All").assertIsSelected().performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("queue_mix:Familiar").assertIsNotSelected().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("chooseQueueMix(Familiar)"), did)
+        state = state.copy(queue = state.queue.take(3), queueMix = "Familiar"); compose.waitForIdle()
+        compose.onNodeWithTag("queue_list").performScrollToNode(hasTestTag("queue_mixes"))
+        compose.onNodeWithTag("queue_mix:Familiar").assertIsSelected()
     }
 
     @Test fun anAutoplaySongCarriedAmongTheUsersOwnBecomesTheirs() {

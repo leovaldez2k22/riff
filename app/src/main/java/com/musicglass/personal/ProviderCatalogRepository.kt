@@ -260,7 +260,10 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
             parseQueueTracks(json.parseToJsonElement(response.bodyAsText())).firstOrNull {it.videoId==videoId}?.albumId
         }
     }
-    suspend fun recommendations(videoId: String, token: String? = null, playlistId: String = "RDAMVM$videoId", params: String = "wAEB"): Result<Pair<List<ProviderTrack>,String?>> = providerResult {
+    suspend fun recommendations(videoId: String, token: String? = null, playlistId: String = "RDAMVM$videoId", params: String = "wAEB"): Result<Pair<List<ProviderTrack>,String?>> =
+        upNext(videoId,token,playlistId,params).map {it.tracks to it.next}
+    /** A page of a [mix] is given as it is: nothing else is put in its place when it is empty. */
+    suspend fun upNext(videoId: String, token: String? = null, playlistId: String = "RDAMVM$videoId", params: String? = "wAEB", mix: Boolean = false): Result<UpNext> = providerResult {
         check(!ownServer(videoId)) {string(R.string.up_next_is_unavailable)}
         val revision=authRevision
         val response=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId.ifBlank {null},playlistId=playlistId,params=params,continuation=token)
@@ -268,25 +271,25 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         val root=json.parseToJsonElement(response.bodyAsText())
         var tracks=parseQueueTracks(root)
         var next=catalogContinuation(root)
-        if(tracks.none {it.videoId!=videoId} && next!=null && next!=token) {
+        if(!mix && tracks.none {it.videoId!=videoId} && next!=null && next!=token) {
             val more=innerTube.next(YouTubeClient.WEB_REMIX,videoId=videoId.ifBlank {null},playlistId=playlistId,params=params,continuation=next)
             if(more.status.value<400) {
                 val data=json.parseToJsonElement(more.bodyAsText());tracks=(tracks+parseQueueTracks(data)).distinctBy(ProviderTrack::videoId);next=catalogContinuation(data)
             }
         }
-        if(tracks.none {it.videoId!=videoId}) {
+        if(!mix && tracks.none {it.videoId!=videoId}) {
             val related=relatedBrowseId(root)?.let {id->try {requestCatalog(id)}
                 catch(e:CancellationException){throw e} catch(_:Exception){null}}
             tracks=(tracks+related?.cards.orEmpty().mapNotNull {it.track()}).distinctBy(ProviderTrack::videoId)
         }
-        if(tracks.none {it.videoId!=videoId}) {
+        if(!mix && tracks.none {it.videoId!=videoId}) {
             // Some sessions expose a single-item radio; artist catalogue rows still come from YouTube Music.
             val artist=tracks.firstOrNull {it.videoId==videoId}?.artist
             if(!artist.isNullOrBlank()) tracks=(tracks+searchPage(playerArtistLabel(artist)).getOrThrow().tracks).distinctBy(ProviderTrack::videoId)
         }
         check(revision==authRevision) {string(R.string.account_changed_while_loading_up_next)}
         // The token just used is never handed back as the next one: the caller would ask for the same page for ever.
-        tracks to next?.takeUnless {it==token}
+        UpNext(tracks,next?.takeUnless {it==token},if(token==null && !mix && Edition.queueMixes) queueMixes(root) else emptyList())
     }
     /** What [channel] has on air now; empty when nothing, null when it could not be asked. */
     suspend fun radioChannel(channel:RadioChannel):List<ProviderHomeCard>? = withContext(dependencies.dispatchers.io) {
