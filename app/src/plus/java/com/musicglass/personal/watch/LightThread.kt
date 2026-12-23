@@ -63,7 +63,20 @@ internal abstract class LightThread(name: String, private val window: Surface, p
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         if (target != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, target); if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context); EGL14.eglReleaseThread()
     }
-    protected companion object { const val SLOW_NS = 30_000_000L }
+    /** Draws [MeteorLights] over what is there; light only ever adds. [soft]: the more light there is already, the less it adds, as in the intro's mockup. */
+    protected inner class GlowPainter {
+        private val light = program(MeteorShaders.LIGHT_VERTEX, MeteorShaders.LIGHT, "a", "u", "c", "d"); private val numbers = floats(MeteorLights.MOST * 6 * MeteorLights.STRIDE)
+        private val comet = texture().also { val made = MeteorShow.comet(COMET_WIDE, COMET_HIGH); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, COMET_WIDE, COMET_HIGH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, ByteBuffer.allocateDirect(made.size).put(made).also { it.position(0) }) }
+        fun draw(lights: MeteorLights, soft: Boolean = false) {
+            if (lights.count == 0) return
+            numbers.position(0); numbers.put(lights.data, 0, lights.count * 6 * MeteorLights.STRIDE)
+            GLES20.glUseProgram(light); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, comet); GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE, if (soft) GLES20.GL_ONE_MINUS_SRC_COLOR else GLES20.GL_ONE); var from = 0
+            intArrayOf(2, 3, 4, 3).forEachIndexed { n, size -> numbers.position(from); GLES20.glEnableVertexAttribArray(n); GLES20.glVertexAttribPointer(n, size, GLES20.GL_FLOAT, false, MeteorLights.STRIDE * 4, numbers); from += size }
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, lights.count * 6); for (n in 1..3) GLES20.glDisableVertexAttribArray(n)
+        }
+    }
+
+    protected companion object { const val SLOW_NS = 30_000_000L; private const val COMET_WIDE = 64; private const val COMET_HIGH = 256 }
 }
 
 /** Shows what [thread] draws, at most [wide] dots across: moving light needs no more. [first] says that a picture stands on the screen. */

@@ -16,7 +16,7 @@ One release holding everything below. It is not split (owner). Version name `1.0
 6. Riff becomes **Riff Lite**; Riff+ becomes **Riff**.
 7. Smart playlists, and Sing's model as a download.
 
-**Jellyfin comes after 1.0 (Claude's call).** The owner put it off on 23 December and did not say whether 1.0 waits for it. Nothing below depends on it.
+**Jellyfin ships in 1.0 (owner, 23 December).** Its details are settled with the owner after the intro is final; its phase is written then.
 
 ### Never without the owner
 
@@ -198,13 +198,17 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 **Phase 1, upgrades, second group.** Gradle 9.9.4, Android plugin 9.5.3, Kotlin 2.4.21, ONNX Runtime 1.32.0 for Android (Windows keeps 1.31.1), Benchmark 1.6.0-alpha04. Both editions and the Windows modules compile.
 
 - **InnerTubeX stays at 0.13.2.** With 0.14.0 no video could be played on the emulator, also when its tokens had arrived; 0.13.2 played the same two videos. The cause was not looked for.
-- Kotlin 2.5.0 was not tried. Compose, Backdrop and Coil 3.7 still wait for Android platform 37.1 or 37.2.
+- Kotlin 2.5.0 was not tried. Compose 2026.12.00, Backdrop 2.0.2 and Coil 3.7.0 came on 23 December, once the owner allowed Android platform 37.2 (see below).
 - Lint takes longer with the new Android plugin: about 25 minutes for the full edition in one run beside other work. The time went into a new analysis of its own (`checks.fx`).
 
 **PR lane, 23 December.** Run on `b08d0096`. All tests pass: 2,468 Riff Lite and 2,732 Riff. Every gate passed for Riff Lite. The full edition failed at lint alone, with one error in `WatchSides.kt` (a `remember` that returns nothing). That is fixed, and lint, the 71 Watch tests and the static checks pass on it; the whole lane has not been run again since. Unsigned release sizes: Riff Lite 13.7 MB, Riff 140 MB. The emulator lanes have not been run; their test code compiles.
 
 **Seen last on the emulator (API 31, signed out):** a video and a song play. Right after the emulator starts, the first video can fail because fetching its token times out; pressing play again works. On a phone this has not been looked at.
 
-**Intro, mockup made.** `artifacts/prototypes/intro` (not in git): silent, 15 seconds, Listen, meteor shower, Watch, and it ends as the chooser itself. My call: drawn live with the shaders the app already has, instead of a video file. It waits for the owner's approval.
+**Intro, mockup made.** `artifacts/prototypes/intro` (not in git): silent, 15 seconds, Listen, meteor shower, Watch, and it ends as the chooser itself. My call: drawn live with the shaders the app already has, instead of a video file. A second one, telling a story, was made at the owner's request. **Final (owner, 23 December): this first one, unchanged.**
 
-**Still open.** The intro in the app; dragging along Watch's tab bar; silent previews; search, translate and menu in comments; writing in live chat; downloads and offline in Watch; the moving picture in the small bar and the floating video; DeArrow; counting skips; separate quality for Wi-Fi and mobile data; one Settings page for both sides; second launcher icon; Lite's one-time message; smart playlists; Sing's model as a download; measuring on slower phones and the Baseline Profile; everything that writes to a YouTube account. The signed-in pages need the owner's account.
+**Phase 1, last group (23 December).** Compose 2026.12.00 (Material 1.5), Backdrop 2.0.2 and Coil 3.7.0, compiled against Android platform 37.2. Material's slider changed, so `ThinSlider` and `CapsuleSlider` hold a `SliderState`. All unit tests: 2,468 Riff Lite and 2,732 Riff, none failed. Seen on the Android 12 emulator: Home, glass, a playing song, seek and volume bars tapped and dragged. The Windows app keeps its own versions.
+
+**Phase 9, intro in the app (23 December).** `Intro.kt` holds the approved mockup's times and places; the chooser's own thread draws it, so it ends as the chooser. It plays on the first start with two sides, after the opening logo, and again from Watch settings ("Play the 1.0 intro again"). Skip or Back goes to the question. Left out with reduced motion, on a screen held sideways, and where the phone cannot draw it. Seen on the emulator: the whole intro, Skip, choosing Watch, playing it again, closing it. Not seen on a real phone.
+
+**Still open.** Dragging along Watch's tab bar; silent previews; search, translate and menu in comments; writing in live chat; downloads and offline in Watch; the moving picture in the small bar and the floating video; DeArrow; counting skips; separate quality for Wi-Fi and mobile data; one Settings page for both sides; second launcher icon; Lite's one-time message; smart playlists; Sing's model as a download; measuring on slower phones and the Baseline Profile; everything that writes to a YouTube account. The signed-in pages need the owner's account.

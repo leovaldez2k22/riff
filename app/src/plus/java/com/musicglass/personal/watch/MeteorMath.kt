@@ -108,12 +108,6 @@ internal class MeteorShow(private val back: Boolean, private val high: Float, pr
         p.depth = dz; p.round = min(1f, (abs(dx) + abs(dy) + abs(dz)) / 60f) * 14f; p.sheen = min(1f, abs(a + b) / RAD / 70)
     }
 
-    private fun dab(l: MeteorLights, color: Int, x: Float, y: Float, size: Float, alpha: Float) { if (alpha <= 0 || size <= 0) return; val r = size / 2; l.add(x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r, 0f, color, alpha) }
-    private fun tail(l: MeteorLights, hx: Float, hy: Float, ex: Float, ey: Float, w: Float, c: Int, alpha: Float) {
-        val x = hx - ex; val y = hy - ey; val long = hypot(x, y).coerceAtLeast(1f); val f = max(w * .35f, if (w < 6) long * .045f else 0f); val dx = x / long; val dy = y / long
-        val tx = hx + dx * f; val ty = hy + dy * f; val bx = hx - dx * long; val by = hy - dy * long; val px = -dy * w * 3.4f; val py = dx * w * 3.4f
-        l.add(tx - px, ty - py, tx + px, ty + py, bx + px, by + py, bx - px, by - py, 1f, HUES[c], alpha, HUES[(c + 1) % 10])
-    }
     fun lights(l: MeteorLights, moment: MeteorMoment, old: List<MeteorPiece>, new: List<MeteorPiece>) {
         val t = moment.t; val hold = moment.held; val now = t + hold; val end = 1 - seg(t, .86f, 1f)
         for (i in 0 until if (few) 50 else 120) {
@@ -157,14 +151,20 @@ internal class MeteorShow(private val back: Boolean, private val high: Float, pr
     companion object {
         private const val FROM_Y = -160f; private const val LENGTH = .3f; private const val DEEP = 760f
         private const val PI_F = PI.toFloat(); private const val TAU = PI_F * 2; private const val RAD = PI_F / 180
-        private const val WHITE = 0xFFFFFF
-        private val HUES = intArrayOf(0xFF4FA3, 0xFF6B4A, 0xFFB02E, 0xFFE45C, 0xA8F03C, 0x2FE6A0, 0x30D5FF, 0x4F86FF, 0x9A63FF, 0xF050FF)
+        const val WHITE = 0xFFFFFF
+        fun dab(l: MeteorLights, color: Int, x: Float, y: Float, size: Float, alpha: Float) { if (alpha <= 0 || size <= 0) return; val r = size / 2; l.add(x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r, 0f, color, alpha) }
+        fun tail(l: MeteorLights, hx: Float, hy: Float, ex: Float, ey: Float, w: Float, c: Int, alpha: Float) {
+            val x = hx - ex; val y = hy - ey; val long = hypot(x, y).coerceAtLeast(1f); val f = max(w * .35f, if (w < 6) long * .045f else 0f); val dx = x / long; val dy = y / long
+            val tx = hx + dx * f; val ty = hy + dy * f; val bx = hx - dx * long; val by = hy - dy * long; val px = -dy * w * 3.4f; val py = dx * w * 3.4f
+            l.add(tx - px, ty - py, tx + px, ty + py, bx + px, by + py, bx - px, by - py, 1f, HUES[c], alpha, HUES[(c + 1) % 10])
+        }
+        val HUES = intArrayOf(0xFF4FA3, 0xFF6B4A, 0xFFB02E, 0xFFE45C, 0xA8F03C, 0x2FE6A0, 0x30D5FF, 0x4F86FF, 0x9A63FF, 0xF050FF)
         fun seg(v: Float, a: Float, b: Float) = ((v - a) / (b - a)).coerceIn(0f, 1f)
-        private fun mix(a: Float, b: Float, k: Float) = a + (b - a) * k
-        private fun ease(k: Float) = if (k < .5f) 4 * k * k * k else 1 - (2 - 2 * k).pow(3) / 2
+        fun mix(a: Float, b: Float, k: Float) = a + (b - a) * k
+        fun ease(k: Float) = if (k < .5f) 4 * k * k * k else 1 - (2 - 2 * k).pow(3) / 2
         private fun back(k: Float) = 1 + 2.4f * (k - 1).pow(3) + 1.4f * (k - 1).pow(2)
         /** The same number for the same [n], every time. */
-        private fun chance(n: Int): Float { val x = sin(n * 127.1 + 311.7) * 43758.5453; return (x - floor(x)).toFloat() }
+        fun chance(n: Int): Float { val x = sin(n * 127.1 + 311.7) * 43758.5453; return (x - floor(x)).toFloat() }
 
         /** One soft comet: a round nose, a white-hot core and a tail without edges. Red says how much of the first colour, green how white, blue how bright. */
         fun comet(wide: Int, high: Int): ByteArray { val out = ByteArray(wide * high * 4)

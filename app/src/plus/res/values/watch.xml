@@ -196,6 +196,14 @@
     <string name="watch_choose">Listen or Watch</string>
     <string name="watch_you_are_here">You\u2019re here</string>
     <string name="watch_choose_last">Open the last one next time</string>
+    <string name="intro_music">All your music</string>
+    <string name="intro_music_more">Right where you left it</string>
+    <string name="intro_name">Riff 1.0</string>
+    <string name="intro_name_more">One app, two sides</string>
+    <string name="intro_watch">Now watch, too</string>
+    <string name="intro_watch_more">Videos, Shorts and live, without ads</string>
+    <string name="intro_skip">Skip</string>
+    <string name="watch_set_intro">Play the 1.0 intro again</string>
     <string name="watch_start_ask">Ask every time</string>
     <string name="watch_live_chat">Live chat</string>
     <string name="watch_chat_over">This chat has ended.</string>

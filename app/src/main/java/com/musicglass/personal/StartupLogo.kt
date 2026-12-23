@@ -96,6 +96,9 @@ private fun startupEaseOutCubic(progress: Float): Float {
     return 1f - r * r * r
 }
 
+/** Whether the opening logo has left the screen; what plays by itself waits for it. */
+internal val LocalLogoGone = staticCompositionLocalOf<() -> Boolean> { { true } }
+
 @Composable internal fun StartupLogo(show: Boolean, look: StartupLook = StartupLook(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     // Only a cold start shows the logo; on recreation (rotation, dark mode, font) skip the disk read.
@@ -105,6 +108,7 @@ private fun startupEaseOutCubic(progress: Float): Float {
     }
     val reveal = remember { Animatable(0f) }
     var appReady by remember { mutableStateOf(!visible) }
+    val gone = remember { { !visible } }
     var contentLaidOut by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (visible) {
@@ -121,7 +125,7 @@ private fun startupEaseOutCubic(progress: Float): Float {
     // Q14: the shell is not usable while the logo covers it, so the start is not complete until it has gone.
     androidx.activity.compose.ReportDrawnWhen { !visible }
     Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current)) {
-        if (appReady) Box(Modifier.fillMaxSize().onGloballyPositioned { contentLaidOut = true }) { content() }
+        if (appReady) Box(Modifier.fillMaxSize().onGloballyPositioned { contentLaidOut = true }) { CompositionLocalProvider(LocalLogoGone provides gone, content = content) }
         if (visible) {
             val appName = string(R.string.app_name)
             Box(

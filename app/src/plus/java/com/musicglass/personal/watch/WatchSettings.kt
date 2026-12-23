@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import com.musicglass.personal.GlassSheet
 import com.musicglass.personal.GlassSwitch
 import com.musicglass.personal.HapticCue
+import com.musicglass.personal.LocalOtherSide
 import com.musicglass.personal.R
 import com.musicglass.personal.White
 import com.musicglass.personal.quantity
@@ -151,6 +152,7 @@ private val PartWay.words: Int get() = when (this) { PartWay.Always -> R.string.
             item(group.name) { WatchHeading(string(group.label), "watch_set:${group.name}")
                 Card { WatchSwitch.entries.filter { it.group == group }.forEach { which -> val usable = which.needs?.let(choices::on) != false; Turn(string(which.label), which.help?.let { string(it) }, choices.on(which), usable, "watch_set:${which.key}") { choices.set(which, it) } }
                     WatchPick.entries.filter { it.group == group }.forEach { which -> val usable = which.needs?.let(choices::on) != false; Answer(string(which.label), which.words(choices.pick(which)), usable, "watch_pick:${which.key}") { picking = which } }
+                    if (group == WatchGroup.Sides) LocalIntro.current?.let { play -> val other = LocalOtherSide.current; Answer(string(R.string.watch_set_intro), "", true, "watch_set_intro") { play { other?.straight() } } }
                     if (group == WatchGroup.Hide && hidden.isNotEmpty()) Answer(string(R.string.watch_set_unhide), "${hidden.size}", true, "watch_unhide") { sure = R.string.watch_set_unhide }
                     if (group == WatchGroup.Privacy) { Answer(string(R.string.watch_clear_history), "", true, "watch_set_clear_history") { sure = R.string.watch_clear_history }; Answer(string(R.string.watch_clear_searches), "", true, "watch_set_clear_searches") { sure = R.string.watch_clear_searches } } } }
             if (group == WatchGroup.Skipping && choices.on(WatchSwitch.Parts)) item("parts") { WatchHeading(string(R.string.watch_set_each_part), "watch_set_each_part")

@@ -93,6 +93,11 @@ internal object WatchLook {
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)
     /** The two names on the chooser. */
     val choose = TextStyle(fontFamily = InterDisplayFamily, fontSize = 43.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2.1).sp)
+    /** What the intro says. */
+    val intro = TextStyle(fontFamily = InterDisplayFamily, fontSize = 45.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.8).sp)
+    val introMore = TextStyle(fontFamily = InterFamily, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.3).sp)
+    val introEdge = 27.dp
+    val introRise = 16.dp
     val heading = TextStyle(fontFamily = InterDisplayFamily, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp)
     val name = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
     val page = TextStyle(fontFamily = InterDisplayFamily, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp)

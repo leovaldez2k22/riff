@@ -42,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.Ink
 import com.musicglass.personal.LocalMotionPolicy
@@ -65,7 +67,9 @@ internal fun asksFirst(context: Context, choices: WatchChoices): Boolean = (choi
 internal fun saveAsked(context: Context, choices: WatchChoices, last: Boolean) { val prefs = context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE)
     if (!prefs.getBoolean("side_asked", false)) { prefs.edit().putBoolean("side_asked", true).apply(); if (!last) choices.set(WatchPick.Start, 3) } }
 /** One showing of the chooser. [cross]: leaves the side that shows; null before the app has begun. */
-private class SideQuestion(val cross: (() -> Unit)?, val first: Boolean) { val motion = ChooserMotion() }
+private class SideQuestion(val cross: (() -> Unit)?, val first: Boolean, intro: Boolean) { val motion = ChooserMotion(if (intro) 0f else Intro.DONE) }
+/** Plays the intro again, and then asks; its answer crosses as told. Null where it cannot be shown. */
+internal val LocalIntro = staticCompositionLocalOf<((cross: () -> Unit) -> Unit)?> { null }
 
 /** Notes a crossing and says how long its meteor shower is: in full, or short after the first of the day when that was asked for. */
 internal fun meteorLength(context: Context, choices: WatchChoices, today: Long = LocalDate.now().toEpochDay()): Float {
@@ -88,10 +92,13 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     /** What became of the chosen side: true under the meteors, false when it simply stands there. */
     var covered by remember { mutableStateOf<Boolean?>(null) }
     var asked by rememberSaveable { mutableStateOf(false) }; var last by rememberSaveable { mutableStateOf(true) }
-    var asking by remember { mutableStateOf(if (!asked && asksFirst(context, choices)) SideQuestion(null, !context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)) else null) }
+    val upright = LocalConfiguration.current.let { it.screenHeightDp > it.screenWidthDp }
+    // The first start with two sides plays the intro once; it is made for a screen held upright and leaves out who asked for less motion.
+    var asking by remember { mutableStateOf(if (!asked && asksFirst(context, choices)) (!context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)).let { SideQuestion(null, it, it && upright && !policy.reduced) } else null) }
     SideEffect { asked = true }
     fun go(to: AppSide) { side = to; saveSide(context, to) }
-    val ask: (() -> Unit) -> Unit = { cross -> if (asking == null && crossing == null) asking = SideQuestion(cross, false) }
+    val ask: (() -> Unit) -> Unit = { cross -> if (asking == null && crossing == null) asking = SideQuestion(cross, false, false) }
+    val intro: ((() -> Unit) -> Unit)? = if (!upright || policy.reduced) null else { cross -> if (asking == null && crossing == null) asking = SideQuestion(cross, false, true) }
     /** The page as it stands on the screen. Null when this phone will not say. */
     suspend fun picture(): Bitmap? { taking = true; repeat(2) { withFrameNanos {} }
         return try { runCatching { page.toImageBitmap().asAndroidBitmap() }.getOrNull()?.let { withContext(Dispatchers.Default) { it.copy(Bitmap.Config.ARGB_8888, false) } } } finally { taking = false } }
@@ -119,7 +126,7 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     Box(Modifier.fillMaxSize().background(Ink).onSizeChanged { window = it }) {
         Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); scaleX = 1 - .16f * behind; scaleY = scaleX }.drawWithContent { if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
             kept.SaveableStateProvider(shown.name) {
-                if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Listen) }) { watch { go(AppSide.Listen) } }
+                if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Watch) }) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Listen) }, LocalIntro provides intro) { watch { go(AppSide.Listen) } }
             }
         }
         crossing?.let { now -> key(now) { AndroidView({ MeteorView(it, now) }, Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}.testTag("meteors")) } }
