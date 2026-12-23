@@ -21,5 +21,9 @@ class IntroTest {
     @Test fun theMeteorsFitAndAreGoneAtTheEnd() { val lights = MeteorLights(); var most = 0; var t = 0f
         while (t < Intro.DONE) { lights.clear(); Intro.lights(lights, t, false); most = maxOf(most, lights.count); if (t < 3.9f || t > 9.8f) assertEquals(0, lights.count); t += .05f }
         assertTrue("$most", most in 300 until MeteorLights.MOST) }
+    @Test fun everyHitWakesThePlanetAndTheCameraNeverEntersIt() { val world = Intro.World(); var before = -1f
+        for (s in listOf(.9f, 1.5f, 2.05f, 2.6f, 3.6f)) { world.at(Intro.TO_SKY + s); assertTrue("$s", world.awake > before); before = world.awake }; assertEquals(1f, before, .02f)
+        var t = Intro.TO_SKY; while (t < Intro.TO_WATCH) { world.at(t); val c = world.planet; assertTrue("$t", c[0] * c[0] + c[1] * c[1] + c[2] * c[2] > 1.2f); t += .02f } }
+    @Test fun aMoonIsHiddenOnlyBehindThePlanet() { val world = Intro.World(); world.at(Intro.TO_SKY + 2.5f); assertTrue(world.hides(0f, .2f, 1.5f)); assertTrue(!world.hides(0f, 0f, -1.5f)); assertTrue(!world.hides(1.5f, 0f, 0f)) }
     @Test fun withoutAnIntroItIsTheChooserAlone() { val motion = ChooserMotion(); assertTrue(motion.intro >= Intro.DONE); assertEquals(1f, Intro.names(motion.intro), 0f); assertEquals(0f, Intro.flash(motion.intro), .001f) }
 }

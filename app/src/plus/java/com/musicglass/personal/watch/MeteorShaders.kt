@@ -2,7 +2,7 @@ package com.musicglass.personal.watch
 
 /** The sky of the meteor shower: a small 3D scene traced on the graphics chip, as in the approved mockup (docs/implementation-plan-1.0-2026-12-23.md, phase 9). */
 internal object MeteorShaders {
-    private const val COMMON = """precision highp float;uniform vec2 R;uniform float T,m,au,pl;uniform vec3 C;uniform sampler2D S;
+    const val COMMON = """precision highp float;uniform vec2 R;uniform float T,m,au,pl;uniform vec3 C;uniform sampler2D S;
 float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*ns(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}

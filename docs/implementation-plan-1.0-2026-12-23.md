@@ -16,7 +16,9 @@ One release holding everything below. It is not split (owner). Version name `1.0
 6. Riff becomes **Riff Lite**; Riff+ becomes **Riff**.
 7. Smart playlists, and Sing's model as a download.
 
-**Jellyfin ships in 1.0 (owner, 23 December).** Its details are settled with the owner after the intro is final; its phase is written then.
+**Jellyfin ships in 1.0 (owner, 23 December).** Music goes in Listen's Library, films and TV in Watch (owner, 23 December). The remaining picks are with the owner; its phase is written once they are answered.
+
+**The Riff island** works inside Riff and over other apps (owner, 23 December). It waits for the owner's demo videos of how it should behave; nothing is designed or built before those arrive.
 
 ### Never without the owner
 
@@ -205,10 +207,12 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 
 **Seen last on the emulator (API 31, signed out):** a video and a song play. Right after the emulator starts, the first video can fail because fetching its token times out; pressing play again works. On a phone this has not been looked at.
 
-**Intro, mockup made.** `artifacts/prototypes/intro` (not in git): silent, 15 seconds, Listen, meteor shower, Watch, and it ends as the chooser itself. My call: drawn live with the shaders the app already has, instead of a video file. A second one, telling a story, was made at the owner's request. **Final (owner, 23 December): this first one, unchanged.**
+**Intro, mockup made.** `artifacts/prototypes/intro` (not in git): silent, 15 seconds, Listen, meteor shower, Watch, and it ends as the chooser itself. My call: drawn live with the shaders the app already has, instead of a video file. A second one, telling a story, was made at the owner's request. **Final (owner, 23 December): this first one**, with a livelier planet scene (`v3-live-planet.html`, approved the same day) and "Riff 1.0" without a line under it.
 
 **Phase 1, last group (23 December).** Compose 2026.12.00 (Material 1.5), Backdrop 2.0.2 and Coil 3.7.0, compiled against Android platform 37.2. Material's slider changed, so `ThinSlider` and `CapsuleSlider` hold a `SliderState`. All unit tests: 2,468 Riff Lite and 2,732 Riff, none failed. Seen on the Android 12 emulator: Home, glass, a playing song, seek and volume bars tapped and dragged. The Windows app keeps its own versions.
 
 **Phase 9, intro in the app (23 December).** `Intro.kt` holds the approved mockup's times and places; the chooser's own thread draws it, so it ends as the chooser. It plays on the first start with two sides, after the opening logo, and again from Watch settings ("Play the 1.0 intro again"). Skip or Back goes to the question. Left out with reduced motion, on a screen held sideways, and where the phone cannot draw it. Seen on the emulator: the whole intro, Skip, choosing Watch, playing it again, closing it. Not seen on a real phone.
+
+**Phase 9, the planet scene (23 December).** Four comets hit the planet on the beat and wake it, bars rise on its ring, two moons circle it, and the camera flies over it into Watch. `Intro.World` says where everything is; `IntroShaders` draws it.
 
 **Still open.** Dragging along Watch's tab bar; silent previews; search, translate and menu in comments; writing in live chat; downloads and offline in Watch; the moving picture in the small bar and the floating video; DeArrow; counting skips; separate quality for Wi-Fi and mobile data; one Settings page for both sides; second launcher icon; Lite's one-time message; smart playlists; Sing's model as a download; measuring on slower phones and the Baseline Profile; everything that writes to a YouTube account. The signed-in pages need the owner's account.

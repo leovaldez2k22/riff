@@ -168,7 +168,7 @@ internal fun chooserHalf(at: Offset, w: Float, h: Float): AppSide { val x = at.x
     line?.let { now -> Column(Modifier.fillMaxSize()) { Spacer(Modifier.weight(now.rise))
         Column(Modifier.weight(1 - now.rise).fillMaxWidth().graphicsLayer { val came = now.came(motion.intro); val went = now.went(motion.intro); alpha = came * (1 - went); translationY = (1 - came) * WatchLook.introRise.toPx(); scaleX = 1 + .12f * went; scaleY = scaleX; transformOrigin = TransformOrigin(.5f, 0f) }
             .padding(horizontal = WatchLook.introEdge).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag("intro_line"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-            Text(string(now.title), color = Color.White, style = WatchLook.intro, textAlign = TextAlign.Center); Text(string(now.more), color = Color.White, style = WatchLook.introMore, textAlign = TextAlign.Center) } } }
+            Text(string(now.title), color = Color.White, style = WatchLook.intro, textAlign = TextAlign.Center); now.more?.let { Text(string(it), color = Color.White, style = WatchLook.introMore, textAlign = TextAlign.Center) } } } }
     if (skips) Box(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(WatchLook.edge).graphicsLayer { alpha = 1 - MeteorShow.seg(motion.intro, Intro.TO_BOTH, Intro.TO_BOTH + .4f) }.clip(CircleShape).background(WatchLook.badge).clickable(role = Role.Button, onClick = onSkip)
         .heightIn(min = WatchLook.touch).padding(horizontal = WatchLook.card).testTag("intro_skip"), contentAlignment = Alignment.Center) { Text(string(R.string.intro_skip), color = Color.White, style = WatchLook.name) }
 }
@@ -202,15 +202,16 @@ private class ChooserPainter(window: Surface, private val release: () -> Unit, w
     }
     /** What only the intro needs: the sky and the meteors. */
     private inner class IntroPainter {
-        private val soft = program(MeteorShaders.PLAIN_VERTEX, MeteorShaders.SOFT, "a"); private val sharp = program(MeteorShaders.PLAIN_VERTEX, MeteorShaders.SHARP, "a"); private val glow = GlowPainter()
-        private val low = texture(); private val frame = IntArray(1).also { GLES20.glGenFramebuffers(1, it, 0) }; private var lowWide = 0; private var lowHigh = 0; private val planet = FloatArray(3); private val lights = MeteorLights()
-        private fun set(program: Int, w: Int, h: Int, t: Float) { fun at(name: String) = GLES20.glGetUniformLocation(program, name)
-            GLES20.glUniform2f(at("R"), w.toFloat(), h.toFloat()); GLES20.glUniform1f(at("T"), Intro.skyTime(t)); GLES20.glUniform1f(at("m"), 1f); GLES20.glUniform1f(at("au"), Intro.aurora(t)); GLES20.glUniform1f(at("pl"), 1f); GLES20.glUniform3f(at("C"), planet[0], planet[1], planet[2]); GLES20.glUniform1i(at("S"), 0) }
+        private val soft = program(MeteorShaders.PLAIN_VERTEX, IntroShaders.SOFT, "a"); private val sharp = program(MeteorShaders.PLAIN_VERTEX, IntroShaders.SHARP, "a"); private val glow = GlowPainter()
+        private val low = texture(); private val frame = IntArray(1).also { GLES20.glGenFramebuffers(1, it, 0) }; private var lowWide = 0; private var lowHigh = 0; private val world = Intro.World(); private val lights = MeteorLights()
+        private fun set(program: Int, w: Int, h: Int) { fun at(name: String) = GLES20.glGetUniformLocation(program, name)
+            GLES20.glUniform2f(at("R"), w.toFloat(), h.toFloat()); GLES20.glUniform1f(at("T"), world.time); GLES20.glUniform1f(at("m"), 1f); GLES20.glUniform1f(at("au"), world.aurora); GLES20.glUniform1f(at("pl"), 1f); GLES20.glUniform3fv(at("C"), 1, world.planet, 0); GLES20.glUniform1f(at("ro"), world.roll)
+            GLES20.glUniform1f(at("st"), world.stars); GLES20.glUniform1f(at("lv"), world.awake); GLES20.glUniform1f(at("bt"), world.beat); GLES20.glUniform1f(at("up"), world.rush); GLES20.glUniform3fv(at("N"), 1, world.pole, 0); GLES20.glUniform4fv(at("I"), 4, world.hit, 0); GLES20.glUniform1i(at("S"), 0) }
         fun sky(t: Float, into: Int, w: Int, h: Int) {
             if (lowWide != w / 3) { lowWide = w / 3; lowHigh = h / 3; GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, low); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, lowWide, lowHigh, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frame[0]); GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, low, 0) }
-            Intro.planet(t, planet); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frame[0]); full(soft, lowWide, lowHigh) { set(it, lowWide, lowHigh, t) }
-            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, into); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, low); full(sharp, w, h) { set(it, w, h, t) }
+            world.at(t); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frame[0]); full(soft, lowWide, lowHigh) { set(it, lowWide, lowHigh) }
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, into); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, low); full(sharp, w, h) { set(it, w, h) }
         }
         fun meteors(t: Float, tall: Float) { lights.clear(); lights.high = 360 * tall; Intro.lights(lights, t, few); glow.draw(lights, soft = true) }
     }
