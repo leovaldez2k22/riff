@@ -68,7 +68,6 @@ import kotlin.math.hypot
 private const val RIBBON_TOP = "M27,49 C37,57 43,41 51,34 C61,25 71,30 78,41 C66,34 61,43 53,51 C43,61 34,60 27,49 Z"
 private const val RIBBON_BOT = "M29,64 C41,73 47,59 55,52 C66,41 76,46 81,56 C68,49 64,63 56,70 C46,80 36,76 29,64 Z"
 private const val RIBBONS = "$RIBBON_TOP $RIBBON_BOT"
-private const val BADGE = "M72.7,25 L75.3,25 L75.3,27.7 L78,27.7 L78,30.3 L75.3,30.3 L75.3,33 L72.7,33 L72.7,30.3 L70,30.3 L70,27.7 L72.7,27.7 Z"
 private val ICON_DARK = Color(0xFF09090B)
 private val ICON_LIGHT = Color(0xFFF5F4F8)
 
@@ -79,7 +78,6 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
     val ribbons = remember { PathParser().parsePathString(RIBBONS).toPath() }
     val top = remember { PathParser().parsePathString(RIBBON_TOP).toPath() }
     val bot = remember { PathParser().parsePathString(RIBBON_BOT).toPath() }
-    val badge = remember { PathParser().parsePathString(BADGE).toPath() }
     val front = Color(accent.icon)
     val partner = Color(accent.partner)
     Canvas(modifier) {
@@ -125,7 +123,7 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
                 scale(unit, unit, pivot = Offset.Zero) {
                     scale(.9f, .9f, pivot = Offset(54f, 54f)) {
                         when (style) {
-                            IconStyle.C, IconStyle.Split, IconStyle.Pastel, IconStyle.Duotone -> { drawPath(ribbons, ICON_DARK); drawPath(badge, ICON_DARK) }
+                            IconStyle.C, IconStyle.Split, IconStyle.Pastel, IconStyle.Duotone -> { drawPath(ribbons, ICON_DARK) }
                             IconStyle.D -> {
                                 rotate(90f, pivot = Offset(54f, 54f)) { drawPath(ribbons, partner) }
                                 drawPath(ribbons, front)
@@ -133,14 +131,13 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
                             IconStyle.E -> {
                                 drawPath(top, front, style = Stroke(width = 3.2f))
                                 drawPath(bot, front, style = Stroke(width = 3.2f))
-                                drawPath(badge, front)
                             }
-                            IconStyle.H -> { drawPath(top, front); drawPath(bot, partner); drawPath(badge, front) }
-                            IconStyle.I -> { val s = lerp(front, Color.White, .42f); drawPath(ribbons, s); drawPath(badge, s) }
-                            IconStyle.Deep -> { val b = lerp(front, Color.White, .28f); drawPath(ribbons, b); drawPath(badge, b) }
-                            IconStyle.Horizon -> { drawPath(ribbons, ICON_LIGHT); drawPath(badge, ICON_LIGHT) }
-                            IconStyle.Corner -> { drawPath(ribbons, ICON_LIGHT); drawPath(badge, ICON_DARK) }
-                            else -> { drawPath(ribbons, front); drawPath(badge, front) }
+                            IconStyle.H -> { drawPath(top, front); drawPath(bot, partner) }
+                            IconStyle.I -> { val s = lerp(front, Color.White, .42f); drawPath(ribbons, s) }
+                            IconStyle.Deep -> { val b = lerp(front, Color.White, .28f); drawPath(ribbons, b) }
+                            IconStyle.Horizon -> { drawPath(ribbons, ICON_LIGHT) }
+                            IconStyle.Corner -> { drawPath(ribbons, ICON_LIGHT) }
+                            else -> { drawPath(ribbons, front) }
                         }
                     }
                 }

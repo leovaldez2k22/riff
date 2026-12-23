@@ -4,6 +4,9 @@ import android.content.Context
 
 internal object Edition : EditionFeatures {
     override val plus = false
+    /** 1.0: this edition got a new name, and says so once to who had it before. */
+    override fun updateCards(lastSeen: Int) = if (!renamedSince(lastSeen)) emptyList() else
+        listOf(WhatsNewCard(string(R.string.riff_is_now_lite), string(R.string.riff_is_now_lite_body), GET_OTHER, R.string.switch_get_plus))
     override val statsCommand: String? = null
     override val statsUi: EditionStatsUi? = null
     override fun createStats(): EditionPlaybackStats? = null

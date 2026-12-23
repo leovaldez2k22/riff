@@ -2,7 +2,7 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Q18C1: "Riff Debug" in a side-by-side build (riffSideBySide), to tell it apart from Riff and Riff Preview. -->
     <application android:label="${riffDebugLabel}" tools:replace="android:label,android:networkSecurityConfig"
-        android:networkSecurityConfig="@xml/fixture_network_security_config">
+        android:networkSecurityConfig="${riffDebugNetwork}">
         <activity android:name=".FeatureTestActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity android:name=".FeaturePreviewActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- An invented listener's year for looking at the year-end story, Encore and the widgets (SampleYear.kt). Debug builds only. -->

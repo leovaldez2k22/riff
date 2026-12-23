@@ -529,7 +529,7 @@ internal fun RiffApp() {
         }
         }
         // Feature 29: once after an update, or the first-run tips on a new install.
-        WhatsNewSheet(model)
+        WhatsNewSheet(model, updates, installer)
         UpdateInstallHost(installer, updates.pageHosts)
         UpdatePromptHost(homeClear = model.tab == "Home" && model.route.isEmpty() && model.sheet.isEmpty() && !showPlayer && !keyboardOpen &&
             cardPeek.card == null && StartQuestions.answered, updates, installer)

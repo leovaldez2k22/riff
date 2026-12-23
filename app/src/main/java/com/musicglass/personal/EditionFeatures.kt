@@ -14,6 +14,8 @@ internal interface EditionFeatures {
     val statusBar: Boolean get() = true
     /** The app was opened with [intent], before anything is shown of it. */
     fun opened(intent: android.content.Intent?) = Unit
+    /** What this edition itself says once after an update from [lastSeen], above the release's cards. */
+    fun updateCards(lastSeen: Int): List<WhatsNewCard> = emptyList()
     /** At the top of the settings: the way to the other side's. */
     @androidx.compose.runtime.Composable
     fun SettingsSides() = Unit

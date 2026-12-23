@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">Riff Lite</string>
     <string name="debug_app_name">Riff Lite Debug</string>
+    <string name="riff_is_now_lite">Riff is now Riff Lite</string>
+    <string name="riff_is_now_lite_body">Everything you have stays.</string>
     <string name="stress_app_name">Riff Lite Stress</string>
     <string name="settings_keywords_sound">boost volume loudness equalizer phone sound normalize</string>
     <string name="settings_keywords_playback">crossfade blend smart playback silence mute pause transitions analyse</string>

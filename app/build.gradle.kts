@@ -109,6 +109,10 @@ android {
                 versionNameSuffix = "-debug"
             }
             manifestPlaceholders["riffDebugLabel"] = if (sideBySide) "@string/debug_app_name" else "@string/app_name"
+            // 1.0: a debug build speaks plain HTTP only to this device. With -PriffOwnServer=true (full Riff only) it follows the
+            // release's rules instead, so that a Jellyfin server at home can be tried from a phone.
+            manifestPlaceholders["riffDebugNetwork"] = if (providers.gradleProperty("riffOwnServer").orNull == "true")
+                "@xml/own_server_network_security_config" else "@xml/fixture_network_security_config"
         }
         release {
             // R8 and resource shrinking (plan W4): the APK was 128.5 MiB, 61 MB of it unshrunk DEX.

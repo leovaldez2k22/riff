@@ -52,6 +52,7 @@ import com.musicglass.personal.GlassMotion
 import com.musicglass.personal.Ink
 import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.LocalOtherSide
+import com.musicglass.personal.LocalStartCovered
 import com.musicglass.personal.SharedLinkInbox
 import kotlinx.coroutines.flow.combine
 
@@ -138,9 +139,9 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     LaunchedEffect(Unit) { WatchInbox.collect { if (it != null && side == AppSide.Listen) go(AppSide.Watch) } }
     Box(Modifier.fillMaxSize().background(Ink).onSizeChanged { window = it }) {
         Box(Modifier.fillMaxSize().graphicsLayer { val behind = asking?.motion?.takeIf { it.won == null }?.open ?: 0f; alpha = seen.value * (1 - .55f * behind); scaleX = 1 - .16f * behind; scaleY = scaleX }.drawWithContent { if (taking) { page.record { this@drawWithContent.drawContent() }; drawLayer(page) } else drawContent() }) {
-            kept.SaveableStateProvider(shown.name) {
+            CompositionLocalProvider(LocalStartCovered provides (asking != null || crossing != null)) { kept.SaveableStateProvider(shown.name) {
                 if (shown == AppSide.Listen) CompositionLocalProvider(LocalOtherSide provides if (choices.onlySide == AppSide.Listen) null else OtherSide(ask) { go(AppSide.Watch) }, LocalQuietly provides quiet) { listen() } else CompositionLocalProvider(LocalOtherSide provides OtherSide(ask) { go(AppSide.Listen) }, LocalIntro provides intro, LocalQuietly provides quiet) { watch { go(AppSide.Listen) } }
-            }
+            } }
         }
         veil?.let { left -> Image(remember(left) { left.asImageBitmap() }, null, Modifier.fillMaxSize().graphicsLayer { alpha = veiled.value }.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}, contentScale = ContentScale.FillBounds) }
         crossing?.let { now -> key(now) { AndroidView({ MeteorView(it, now) }, Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.clearAndSetSemantics {}.testTag("meteors")) } }
