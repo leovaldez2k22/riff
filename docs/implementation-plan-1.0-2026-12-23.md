@@ -194,3 +194,17 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 **Phase 10, names.** Riff is now "Riff Lite" and Riff+ is "Riff". My call: the APK files keep their old names (`riff-…`, `riff-plus-…`), because an installed 0.50 looks for its update under them. Lite's one-time message belongs in its What's New card, written with the release.
 
 **Phase 9, corrections.** On the emulator the old page flashed after a choice, and the meteors stood still while the other side was being built. The chooser now stays until the meteors cover it, and the meteors draw on a surface of their own. Recorded in both directions afterwards (API 31): no flash, the meteors keep moving, the pieces land. On this emulator they need 0.7 to 1.1 s to begin after a choice; a phone has not been measured.
+
+**Phase 1, upgrades, second group.** Gradle 9.9.4, Android plugin 9.5.3, Kotlin 2.4.21, ONNX Runtime 1.32.0 for Android (Windows keeps 1.31.1), Benchmark 1.6.0-alpha04. Both editions and the Windows modules compile.
+
+- **InnerTubeX stays at 0.13.2.** With 0.14.0 no video could be played on the emulator, also when its tokens had arrived; 0.13.2 played the same two videos. The cause was not looked for.
+- Kotlin 2.5.0 was not tried. Compose, Backdrop and Coil 3.7 still wait for Android platform 37.1 or 37.2.
+- Lint takes longer with the new Android plugin: about 25 minutes for the full edition in one run beside other work. The time went into a new analysis of its own (`checks.fx`).
+
+**PR lane, 23 December.** Run on `b08d0096`. All tests pass: 2,468 Riff Lite and 2,732 Riff. Every gate passed for Riff Lite. The full edition failed at lint alone, with one error in `WatchSides.kt` (a `remember` that returns nothing). That is fixed, and lint, the 71 Watch tests and the static checks pass on it; the whole lane has not been run again since. Unsigned release sizes: Riff Lite 13.7 MB, Riff 140 MB. The emulator lanes have not been run; their test code compiles.
+
+**Seen last on the emulator (API 31, signed out):** a video and a song play. Right after the emulator starts, the first video can fail because fetching its token times out; pressing play again works. On a phone this has not been looked at.
+
+**Intro, mockup made.** `artifacts/prototypes/intro` (not in git): silent, 15 seconds, Listen, meteor shower, Watch, and it ends as the chooser itself. My call: drawn live with the shaders the app already has, instead of a video file. It waits for the owner's approval.
+
+**Still open.** The intro in the app; dragging along Watch's tab bar; silent previews; search, translate and menu in comments; writing in live chat; downloads and offline in Watch; the moving picture in the small bar and the floating video; DeArrow; counting skips; separate quality for Wi-Fi and mobile data; one Settings page for both sides; second launcher icon; Lite's one-time message; smart playlists; Sing's model as a download; measuring on slower phones and the Baseline Profile; everything that writes to a YouTube account. The signed-in pages need the owner's account.
