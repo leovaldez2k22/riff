@@ -103,7 +103,7 @@ import kotlinx.coroutines.delay
     val playing by remember(playback) { derivedStateOf { playback.state.watch && playback.state.playing } }; KeepScreenOn(playing)
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("watch_shorts")) {
         if (shorts.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) { if (feed.failure != null) ContentProblem(feed.failure?.message, feed::retry) else CircularProgressIndicator(color = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
-        else VerticalPager(pager, Modifier.fillMaxSize(), key = { shorts[it].id }) { page -> Short(shorts[page], page == pager.settledPage, model, nav, padding, onMenu) { model.shortTalk = it } }
+        else VerticalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { shorts[it].id }) { page -> Short(shorts[page], page == pager.settledPage, model, nav, padding, onMenu) { model.shortTalk = it } }
         if (first != null) CompositionLocalProvider(LocalPageBackdrop provides null) { WatchRound(Icons.AutoMirrored.Rounded.ArrowBack, string(R.string.back), "watch_back", Modifier.padding(top = padding.calculateTopPadding() + WatchLook.gap, start = WatchLook.gap), onClick = nav::back) }
     }
 }

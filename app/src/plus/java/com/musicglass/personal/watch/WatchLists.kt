@@ -164,7 +164,7 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
 
 /** The channels at the top; one tapped shows its videos here, and tapped again everyone's come back. */
 @Composable internal fun WatchSubsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    val local = model.kept(null as List<WatchChannel>?) { followed(model.owner) }; var one by rememberSaveable { mutableStateOf<String?>(null) }; var only by rememberSaveable { mutableStateOf(SubsOnly.All) }; val seen = LocalWatchPlaces.current
+    val beside = cardsBeside(); val local = model.kept(null as List<WatchChannel>?) { followed(model.owner) }; var one by rememberSaveable { mutableStateOf<String?>(null) }; var only by rememberSaveable { mutableStateOf(SubsOnly.All) }; val seen = LocalWatchPlaces.current
     val theirs = remember(model) { model.feed("channels") { token -> if (token == null) model.catalog.list(WatchList.Channels) else model.catalog.more(token) } }
     if (model.signedIn) LaunchedEffect(theirs) { theirs.start() }
     val channels = if (model.signedIn) theirs.page?.items.orEmpty().filterIsInstance<WatchChannel>() else local.orEmpty()
@@ -190,9 +190,12 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
         val kept = shown?.videos.orEmpty().filter { when (only) { SubsOnly.All -> true; SubsOnly.Today -> dayOf(it) == WatchDay.Today; SubsOnly.Unseen -> (seen[it.id] ?: it.watched) == 0; SubsOnly.Live -> it.live } }
         if (kept.isEmpty() && only != SubsOnly.All) item("none") { ContentEmpty(string(R.string.watch_subs_none), Modifier.padding(horizontal = WatchLook.edge)) }
         // YouTube's own order stays; a heading stands where a new day begins.
-        var last: WatchDay? = null; kept.forEach { video -> val day = dayOf(video)
-            if (last == null || day > last!!) { last = day; item("day:${day.name}") { WatchHeading(string(day.label), "watch_day:${day.name}") } }
-            item(video.key, "card") { Box(arrives()) { WatchCard(video, { nav.show(it, model) }, onMenu, { v -> v.openChannel(nav) }) } } }
+        var last: WatchDay? = null; val day = mutableListOf<WatchVideo>()
+        fun put() { cards(day.toList(), beside) { video -> WatchCard(video, { nav.show(it, model) }, onMenu, { v -> v.openChannel(nav) }) }; day.clear() }
+        kept.forEach { video -> val on = dayOf(video)
+            if (last == null || on > last!!) { put(); last = on; item("day:${on.name}") { WatchHeading(string(on.label), "watch_day:${on.name}") } }
+            day += video }
+        put()
         watchTail(feed)
     } }
 }

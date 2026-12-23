@@ -114,7 +114,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     val videos = remember(page) { page?.videos.orEmpty() }; val shorts = remember(page) { page?.items.orEmpty().filterIsInstance<WatchShort>() }
     val topics = if (model.signedIn) home.page?.topics.orEmpty().filter { it.token != null || it.selected }.map { it.title } else model.topicsChosen.map { string(it.label) }
     val limit = model.choices.pick(WatchPick.Break); var anyway by rememberSaveable { mutableStateOf(false) }; val rests = limit > 0 && model.choices.opened() >= limit && !anyway
-    val movable = remember(videos) { videos.filter { !it.live && !it.upcoming }.associate { it.key to it.id } }
+    val beside = cardsBeside(); val movable = remember(videos) { videos.filter { !it.live && !it.upcoming }.associate { it.key to it.id } }
     val preview = rememberPreview(model, list, model.open || rests || choosing || model.playback.state.wantsPlayback) { movable[it] }
     CompositionLocalProvider(LocalPreview provides preview) { WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }.takeIf { !choosing }) {
         PullToRefreshBox(feed.loading && feed.page != null && feed.page?.next == null, { feed.start(again = true) }, Modifier.fillMaxSize()) {
@@ -127,13 +127,13 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
                 if (watchFirst(feed)) { if (feed.failure != null && here.isNotEmpty()) { item("kept") { WatchHeading(string(R.string.watch_downloads), "watch_home_kept") { nav.open(WatchRoute.Server("kept")) } }; items(here, { "kept:${it.id}" }) { WatchRow(it, model::play, onMenu) } }; return@LazyColumn }
                 if (videos.isEmpty() && shorts.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
                 @Composable fun card(video: WatchVideo) = WatchCard(video, { nav.show(it, model) }, onMenu, { it.openChannel(nav) })
-                videos.take(1).forEach { item(it.key, "card") { Box(arrives()) { card(it) } } }
+                cards(videos.take(beside), beside) { card(it) }
                 fun shortsRow() { if (shorts.isNotEmpty()) item("shorts") { WatchHeading(string(R.string.watch_shorts), "watch_home_shorts")
                     LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onOpen = nav::openShort) } } } }
                 fun continueRow() { if (topic == null && goesOn) item("continue") { WatchHeading(string(R.string.watch_continue), "watch_home_continue") { nav.open(WatchRoute.History) }
                     LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(begun, { it.key }) { WatchContinueCard(it, model::play, onMenu) } } } }
                 if (goesFirst) { continueRow(); shortsRow() } else { shortsRow(); continueRow() }
-                items(videos.drop(1), { it.key }, { "card" }) { Box(arrives()) { card(it) } }
+                cards(videos.drop(beside), beside) { card(it) }
                 watchTail(feed)
             }
         }

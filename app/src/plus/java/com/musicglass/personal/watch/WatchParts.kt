@@ -1,5 +1,9 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.musicglass.personal.RiffMenu
 import androidx.compose.material.icons.rounded.SwapHoriz
 import com.musicglass.personal.LocalOtherSide
@@ -160,6 +164,18 @@ private const val SEEN = 90
 
 private fun spoken(video: WatchVideo) = listOf(video.title, watchLine(video), if (video.live) string(R.string.watch_live) else if (video.seconds > 0) clock(video.seconds) else "").filter { it.isNotBlank() }.joinToString(", ")
 
+/** True on a channel's own page, where its videos need not say whose they are. */
+internal val LocalOwnPage = staticCompositionLocalOf { false }
+
+/** How many big cards fit beside each other. */
+@Composable internal fun cardsBeside(): Int = (LocalConfiguration.current.screenWidthDp.dp / WatchLook.cardLeast).toInt().coerceIn(1, 4)
+/** Big cards one under another, or [beside] each other where there is room. */
+internal fun LazyListScope.cards(videos: List<WatchVideo>, beside: Int, card: @Composable (WatchVideo) -> Unit) {
+    if (beside == 1) return items(videos, { it.key }, { "card" }) { Box(arrives()) { card(it) } }
+    items(videos.chunked(beside), { "row:${it.first().key}" }, { "cards" }) { row -> Row(arrives().fillMaxWidth().padding(horizontal = WatchLook.gap), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+        row.forEach { Box(Modifier.weight(1f).clip(RoundedCornerShape(WatchLook.rowCorner))) { card(it) } }; repeat(beside - row.size) { Box(Modifier.weight(1f)) } } }
+}
+
 /** The big card: the still from edge to edge, then who, what and when. */
 @Composable internal fun WatchCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, onChannel: ((WatchVideo) -> Unit)? = null, modifier: Modifier = Modifier) {
     val still = rememberStillPlace(); val touch = LocalWatchTouch.current
@@ -167,11 +183,11 @@ private fun spoken(video: WatchVideo) = listOf(video.title, watchLine(video), if
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(bottom = WatchLook.under).testTag("watch_card:${video.id}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still)) { WatchStill(video.id, Modifier.fillMaxSize().seen(video)); LocalPreview.current?.let { MovingStill(it, video.id) }; StillMarks(video) }
         Row(Modifier.fillMaxWidth().padding(start = WatchLook.edge, top = WatchLook.textTop), horizontalArrangement = Arrangement.spacedBy(WatchLook.avatarGap)) {
-            val faced = onChannel != null && video.channelId != null
-            if (video.channel.isNotBlank()) WatchFace(video.avatar, video.channel, WatchLook.avatar, if (faced) Modifier.clip(CircleShape).clickable(onClickLabel = video.channel, role = Role.Button) { uiHaptic(); onChannel!!(video) } else Modifier)
+            val faced = onChannel != null && video.channelId != null; val own = LocalOwnPage.current
+            if (video.channel.isNotBlank() && !own) WatchFace(video.avatar, video.channel, WatchLook.avatar, if (faced) Modifier.clip(CircleShape).clickable(onClickLabel = video.channel, role = Role.Button) { uiHaptic(); onChannel!!(video) } else Modifier)
             Column(Modifier.weight(1f)) {
                 Text(shownTitle(video.id, video.title), color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(watchLine(video), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV))
+                Text(watchLine(video, channel = !own), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV))
             }
             Dots(video, onMenu)
         }

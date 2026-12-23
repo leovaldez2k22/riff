@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +69,7 @@ import com.musicglass.personal.uiHaptic
     val feed = if (page == null || ordered == null || ordered.selected) first else remember(page, chosen, ordered) { model.feed("channel:${route.id}:${chosen?.params}:${ordered.title}") { token -> model.catalog.more(token ?: ordered.token!!).map { it.by(page.channel) } } }
     LaunchedEffect(first) { first?.start() }; LaunchedEffect(feed) { feed?.start() }
     val list = rememberLazyListState(); feed?.let { LoadsMore(list, it) }
-    WatchGround(page?.channel?.avatar) { LazyColumn(Modifier.fillMaxSize().testTag("watch_channel_page"), list, padding) {
+    CompositionLocalProvider(LocalOwnPage provides true) { WatchGround(page?.channel?.avatar) { LazyColumn(Modifier.fillMaxSize().testTag("watch_channel_page"), list, padding) {
         item("top") { WatchTop("", "watch_channel_top", nav::back) }
         page?.banner?.let { banner -> item("banner") { AsyncImage(banner, null, Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).aspectRatio(BANNER).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.slot), contentScale = ContentScale.Crop) } }
         item("who") { val channel = page?.channel ?: WatchChannel(route.id, route.name)
@@ -88,7 +89,7 @@ import com.musicglass.personal.uiHaptic
         if (watchFirst(feed)) return@LazyColumn
         val shelves = feed.page?.sifted(model.choices.sieve(WatchIn.Channel))?.shelves.orEmpty(); if (shelves.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
         shelves.forEachIndexed { i, one -> shelf(i, one, model, nav, onMenu, of = route.id) }; watchTail(feed)
-    } }
+    } } }
     if (about && page != null) GlassSheet({ about = false }, full = true, tint = WatchLook.sheet) { ChannelAbout(page, model) }
 }
 private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private const val SHORTS = "Shorts"

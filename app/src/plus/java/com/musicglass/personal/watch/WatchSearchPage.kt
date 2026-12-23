@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.CompositionLocalProvider
 import com.musicglass.personal.riffBackdropSource
 import com.musicglass.personal.rememberRiffBackdrop
@@ -125,9 +126,9 @@ internal fun linkedVideo(typed: String): String? = typed.trim().takeIf { "youtu"
         CompositionLocalProvider(LocalPageBackdrop provides under) { Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().layout { part, limits ->
             // Over the bar, or riding on the keyboard, which the page already ends above.
             val over = maxOf((padding.calculateBottomPadding() - WatchLook.under + WatchLook.gap).roundToPx() - ime.getBottom(this), WatchLook.gap.roundToPx())
-            val placed = part.measure(limits.copy(minHeight = 0, maxHeight = (limits.maxHeight - over).coerceAtLeast(0))); layout(placed.width, placed.height + over) { placed.place(0, 0) } }, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+            val placed = part.measure(limits.copy(minHeight = 0, maxHeight = (limits.maxHeight - over).coerceAtLeast(0))); layout(placed.width, placed.height + over) { placed.place(0, 0) } }, verticalArrangement = Arrangement.spacedBy(WatchLook.gap), horizontalAlignment = Alignment.CenterHorizontally) {
             if (feed != null && !typing) WatchChips(WatchFilter.entries.take(FILTERS), filter, "watch_filter", { string(filterName(it)) }) { filter = it }
-            Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.navEdge).height(WatchLook.field).watchGlass(role = GlassRole.Bar).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+            Row(Modifier.padding(horizontal = WatchLook.navEdge).widthIn(max = WatchLook.barMost).fillMaxWidth().height(WatchLook.field).watchGlass(role = GlassRole.Bar).padding(start = WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
                 Icon(Icons.Rounded.Search, null, tint = WatchLook.dim); val name = string(R.string.watch_search_youtube)
                 BasicTextField(typed, { typed = it }, Modifier.weight(1f).focusRequester(focus).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = name }.testTag("watch_field"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { ask(typed.text) })) { field -> if (typed.text.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, maxLines = 1); field() }

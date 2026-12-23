@@ -424,4 +424,6 @@
     <string name="watch_write_reply">Write a reply</string>
     <string name="watch_coming_x">Up next in %1$d</string>
     <string name="watch_play_now">Play now</string>
+    <string name="watch_keep_up_to">A video that is less sharp than you ask is kept as sharp as it is.</string>
+    <string name="watch_find_videos">Find videos</string>
 </resources>

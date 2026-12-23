@@ -1,5 +1,10 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import android.view.OrientationEventListener
+import android.content.res.Configuration
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.foundation.layout.Column
@@ -153,7 +158,7 @@ private enum class Pull { Opens, Sinks, Shrinks, Lifts }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = constraints.maxWidth.toFloat(); val high = constraints.maxHeight.toFloat(); val across = minOf(wide, high * PICTURE_MOST * WIDE)
         val full = Rect(Offset((wide - across) / 2, top), Size(across, across / WIDE)); val all = Rect(0f, 0f, wide, high)
-        fun bar(): Rect = stage.bar ?: with(density) { val low = high - bars - (WatchLook.navRise + WatchLook.nav + WatchLook.gap).toPx(); Rect(WatchLook.navEdge.toPx(), low - WatchLook.mini.toPx(), wide - WatchLook.navEdge.toPx(), low) }
+        fun bar(): Rect = stage.bar ?: with(density) { val low = high - bars - (WatchLook.navRise + WatchLook.nav + WatchLook.gap).toPx(); val edge = maxOf(WatchLook.navEdge.toPx(), (wide - WatchLook.barMost.toPx()) / 2); Rect(edge, low - WatchLook.mini.toPx(), wide - edge, low) }
         fun seat(): Rect = touch.from?.takeIf { model.open || stage.at > HERE } ?: with(density) { barPicture(bar(), dpBetween(WatchLook.miniPicture, WatchLook.miniPictureFolded, stage.folded()).toPx(), WatchLook.badgeRise.toPx(), rightToLeft) }
         fun at() = minOf(stage.at * (1f - if (model.open) back.progress.value * BACK_SHRINKS else 0f), stage.leftAt ?: 1f)
         SideEffect { stage.reach = { ((seat().top - full.top).coerceAtLeast(high * .3f) / .55f).toInt() } }
@@ -208,7 +213,7 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
         FastWhile(fast, playback, model.choices.pick(WatchPick.Fast) / 100f)
         // On the way to the bar only the picture is left.
         val settled by remember(stage) { derivedStateOf { stage.at >= SETTLED } }
-        AnimatedVisibility(controls && settled, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
+        AnimatedVisibility(controls && settled && model.coming == null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .38f))) {
                 Over(Icons.Rounded.KeyboardArrowDown, string(R.string.watch_shrink), "watch_shrink", Modifier.align(Alignment.TopStart)) { touch.from = null; model.open = false }
                 Row(Modifier.align(Alignment.TopEnd)) {
@@ -237,9 +242,26 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
     }
 }
 
+/** A phone turned on its side while a video is open shows it in full screen, and turned back shows the page again. Where the phone does not turn by itself, nothing happens. */
+@Composable private fun TurnsFull(model: WatchModel) {
+    val context = LocalContext.current; val shape = LocalConfiguration.current; val lying = shape.smallestScreenWidthDp < WIDE_SCREEN && shape.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val was = remember { booleanArrayOf(lying) }
+    LaunchedEffect(lying) { if (lying && !was[0] && model.open && !model.full && model.video != null && model.playback.state.videoAspectRatio >= 1f) { model.full = true; model.turned = true }; was[0] = lying }
+    if (model.full) DisposableEffect(model) {
+        // Upright has to come after lying: the first readings may still be from before the turn.
+        var lay = false
+        val sense = object : OrientationEventListener(context) { override fun onOrientationChanged(degrees: Int) { if (!model.turned || degrees == ORIENTATION_UNKNOWN) return
+            if (degrees in 60..120 || degrees in 240..300) lay = true else if (lay && (degrees <= UPRIGHT_WITHIN || degrees >= 360 - UPRIGHT_WITHIN)) { model.turned = false; model.full = false } } }
+        if (model.turned && sense.canDetectOrientation()) sense.enable()
+        onDispose { sense.disable(); model.turned = false }
+    }
+}
+private const val WIDE_SCREEN = 600; private const val UPRIGHT_WITHIN = 20
+
 /** What the video does while it moves in and out of its page. */
 @Composable internal fun StageMoves(stage: WatchStage, model: WatchModel) {
     val motion = LocalMotionPolicy.current; val touch = LocalWatchTouch.current
+    TurnsFull(model)
     LaunchedEffect(stage) { stage.moves.morph.run() }
     LaunchedEffect(model, model.open, motion) { val left = stage.leftAt; if (!model.open && left != null) stage.moves.morph.settle(false, motion, fromDrag = left) else { stage.leftAt = null; stage.moves.sheetChanged(model.open && model.video != null, motion) } }
     LaunchedEffect(stage) { snapshotFlow { stage.at < HERE }.collect { if (it) stage.leftAt = null } }

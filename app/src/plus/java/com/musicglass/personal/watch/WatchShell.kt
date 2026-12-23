@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.material.icons.rounded.Add
@@ -189,7 +190,7 @@ import kotlinx.coroutines.launch
             Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }.frostedBackdropSource(frosted)) { CompositionLocalProvider(LocalFrostedBackdrop provides frosted) {
                 GlassScene(backdrop) { Box(Modifier.fillMaxSize().nestedScroll(collapse.connection).pageBackPreview(pageBack)) { WatchPages(model, nav, bottom, onListen, onMenu = { menu = it }) }
                     if (!shorts) EdgeFades(accessibility.solidControls) } } }
-            if (!keyboard && !covered) WatchChrome(model, nav, stage, collapse, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise))
+            if (!keyboard && !covered) WatchChrome(model, nav, stage, collapse, Modifier.align(Alignment.BottomCenter).padding(horizontal = WatchLook.navEdge).padding(bottom = bars + WatchLook.navRise).widthIn(max = WatchLook.barMost))
             // A Short's comments come up over the bar, as far as leaves a good part of it to be seen.
             val talk = model.shortTalk; val lastTalk = remember { arrayOfNulls<String>(1) }; if (talk != null) lastTalk[0] = talk
             if (talk != null) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { model.shortTalk = null })

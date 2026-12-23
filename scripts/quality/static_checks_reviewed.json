@@ -28,7 +28,7 @@
     {"file": "WatchShorts.kt", "contains": "derivedStateOf { playback.positionMs / 1000 }", "reason": "Whole seconds in a derivedStateOf, read only for the screen reader."},
     {"file": "WatchStage.kt", "contains": "playback.seekTo((playback.positionMs + by)", "reason": "Read once, when the user skips."},
     {"file": "WatchStage.kt", "contains": "val at: Float get() = moves.morph.position.value", "reason": "How far the video has grown: read only in graphicsLayer, layout, snapshotFlow, derivedStateOf and gestures, never while composing."},
-    {"file": "WatchVideoPage.kt", "contains": "derivedStateOf { ((scrub() ?: playback.positionMs) / 1000).toInt() }", "reason": "Inside derivedStateOf: the clock changes once a second, not on every tick."},
+    {"file": "WatchVideoPage.kt", "contains": "derivedStateOf { ((scrub() ?: playback.positionMs).coerceAtMost(length) / 1000).toInt() }", "reason": "Inside derivedStateOf: the clock changes once a second, not on every tick."},
     {"file": "WatchVideoPage.kt", "contains": "derivedStateOf { playback.positionMs / 1000 }", "reason": "Inside derivedStateOf: what a screen reader is told changes once a second."},
     {"file": "WatchVideoPage.kt", "contains": "val at = (scrub() ?: playback.positionMs).toFloat() / length", "reason": "The seek line is read and drawn in drawBehind, so a tick only draws it again."},
     {"file": "PlayerLyricLine.kt", "contains": "snapshotFlow { playback.positionMs }", "reason": "The position is read in a collection effect for the player lyric line."},

@@ -90,6 +90,9 @@ internal object WatchLook {
     val miniPictureCorner = 12.dp
     val bigPlay = 64.dp
     val bigPlayIcon = 40.dp
+    /** On a wide screen the bar and the search field stop here, and cards stand beside each other once each has this much. */
+    val barMost = 600.dp
+    val cardLeast = 340.dp
     val seekTouch = 28.dp
     val seekDot = 7.dp
     val field = 52.dp

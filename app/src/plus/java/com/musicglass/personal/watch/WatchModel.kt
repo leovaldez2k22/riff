@@ -112,6 +112,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     var video by mutableStateOf<WatchVideo?>(null); private set
     var open by mutableStateOf(false)
     var full by mutableStateOf(false)
+    /** Full screen came by turning the phone, so turning it back ends it. */
+    var turned = false
     /** What YouTube says about the video, once its page has asked. */
     var known by mutableStateOf<WatchDetails?>(null)
     /** The comments of the Short that shows, while they are read. */

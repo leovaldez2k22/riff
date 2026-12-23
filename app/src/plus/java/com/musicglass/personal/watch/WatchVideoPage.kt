@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.layout.widthIn
@@ -120,7 +121,7 @@ private enum class Laid { About, Talk, Chat, Line }
     var details by remember(video.id) { mutableStateOf(model.known?.takeIf { it.video.id == video.id }) }; var failed by remember(video.id) { mutableStateOf<Throwable?>(null) }; var tries by remember(video.id) { mutableIntStateOf(0) }
     val own = ownServer(video.id); var film by remember(video.id) { mutableStateOf<com.musicglass.personal.jellyfin.JellyfinFilm?>(null) }; val videos = serverVideos()
     if (own) LaunchedEffect(video.id, videos) { if (video.live) return@LaunchedEffect; film = videos?.let { about(it, video.id) }; film?.seriesId?.let { series -> if (model.line.isEmpty()) model.follow(videos!!.after(series)) } }
-    else LaunchedEffect(video.id, tries, video.title) { val had = details; if (had != null) { if (video.title != had.video.title) model.learned(had); return@LaunchedEffect }; failed = null; model.catalog.details(video.id).onSuccess { details = it; model.known = it; model.learned(it) }.onFailure { failed = it } }
+    else LaunchedEffect(video.id, tries, video.title, video.views.isBlank()) { val had = details; if (had != null) { if (video.title != had.video.title || video.views.isBlank() && had.video.views.isNotBlank()) model.learned(had); return@LaunchedEffect }; failed = null; model.catalog.details(video.id).onSuccess { details = it; model.known = it; model.learned(it) }.onFailure { failed = it } }
     val chat = details?.chat?.takeIf { video.live }?.let { rememberChat(it, model) }
     LaunchedEffect(video.id, chat != null) { if (chat != null && model.choices.on(WatchSwitch.ChatAuto)) laid = Laid.Chat }
     val feed = remember(video.id, details) { details?.related?.let { first -> model.feed("next:${video.id}") { token -> if (token == null) Result.success(first) else model.catalog.moreRelated(token) } } }
@@ -133,7 +134,7 @@ private enum class Laid { About, Talk, Chat, Line }
     CompositionLocalProvider(LocalFrostedBackdrop provides frosted) {
         Box(Modifier.fillMaxSize().riffBackdropSource(under).frostedBackdropSource(frosted)) { WatchGround(watchPicture(video.id, large = false)) {
             // Glass cannot read a playing picture, so under it lies its still, for the glass alone.
-            Box(Modifier.fillMaxWidth().height(below).background(Color.Black), contentAlignment = Alignment.BottomCenter) { WatchStill(video.id, Modifier.fillMaxWidth().aspectRatio(WIDE), large = false) }
+            Box(Modifier.fillMaxWidth().height(below).background(Color.Black), contentAlignment = Alignment.BottomCenter) { WatchStill(video.id, Modifier.padding(WindowInsets.statusBars.asPaddingValues()).fillMaxHeight().aspectRatio(WIDE, matchHeightConstraintsFirst = true), large = false) }
             val list = rememberLazyListState(); LaunchedEffect(video.id) { list.scrollToItem(0) }
             feed?.let { LoadsMore(list, it) }
             LazyColumn(Modifier.fillMaxSize().padding(top = below).then(moves).graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
@@ -183,7 +184,7 @@ private suspend fun about(videos: com.musicglass.personal.jellyfin.JellyfinVideo
 @Composable internal fun Over(icon: ImageVector, label: String, tag: String, modifier: Modifier, onClick: () -> Unit) = Box(modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button, onClick = hapticClick(onClick)).testTag(tag), contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White, modifier = Modifier.size(WatchLook.menuIcon)) }
 /** The clock ticks alone: only its own words are drawn again. */
 @Composable internal fun Clock(playback: PlaybackGateway, length: Long, without: Long?, scrub: () -> Long?, modifier: Modifier) {
-    val at by remember(playback) { derivedStateOf { ((scrub() ?: playback.positionMs) / 1000).toInt() } }
+    val at by remember(playback, length) { derivedStateOf { ((scrub() ?: playback.positionMs).coerceAtMost(length) / 1000).toInt() } }
     Text("${clock(at)} / ${clock((length / 1000).toInt())}" + if (without != null && without < length) " (${clock((without / 1000).toInt())})" else "", color = Color.White, style = WatchLook.length, modifier = modifier.padding(start = WatchLook.badgeEdge, bottom = WatchLook.under).testTag("watch_clock"))
 }
 

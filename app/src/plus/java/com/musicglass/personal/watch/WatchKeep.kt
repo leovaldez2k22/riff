@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.rounded.Search
+import com.musicglass.personal.PillAction
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,7 +61,8 @@ internal fun keepVideo(context: Context, video: WatchVideo, high: Int, model: Wa
     Keeping.add(context, listOf(video.copy(seconds = maxOf(video.seconds, (playing / 1000).toInt())).toKeep(high))); model.notice(string(R.string.keep_began)) }
 /** Which quality to keep [video] in. */
 @Composable internal fun WatchKeepSheet(video: WatchVideo, model: WatchModel, onClose: () -> Unit) { val context = LocalContext.current; GlassSheet(onClose) {
-    Text(string(R.string.keep_add), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
+    Text(string(R.string.keep_add), color = White, style = WatchLook.page, modifier = Modifier.padding(horizontal = WatchLook.card))
+    Text(string(R.string.watch_keep_up_to), color = WatchLook.dim, style = WatchLook.small, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
     WatchPick.KeepQuality.answers.filter { it >= 0 }.forEach { high -> WatchMenuRow(if (high == 0) Icons.Rounded.Headphones else Icons.Rounded.Download, WatchPick.KeepQuality.words(high), "keep_quality:$high") { onClose(); uiHaptic(HapticCue.Confirm); keepVideo(context, video, high, model) } }
     Box(Modifier.padding(WatchLook.gap)) } }
 
@@ -67,10 +70,10 @@ internal fun keepVideo(context: Context, video: WatchVideo, high: Int, model: Wa
 @Composable internal fun WatchKeptScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues) { val context = LocalContext.current; val all = kept(); val copying by KeepCopy.going.collectAsStateWithLifecycle(); val mine = remember(all) { all.values.filter { it.film }.sortedByDescending { it.at } }; var chosen by remember { mutableStateOf<Kept?>(null) }
     WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_kept"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.watch_downloads), "watch_kept_title", nav::back) }
-        if (mine.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_no_downloads), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
+        if (mine.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_no_downloads), Modifier.padding(horizontal = WatchLook.edge)) }; item("find") { Box(Modifier.padding(horizontal = WatchLook.edge)) { PillAction(Icons.Rounded.Search, string(R.string.watch_find_videos), "watch_kept_find") { nav.choose(WatchRoot.Search) } } }; return@LazyColumn }
         item("size") { Text(string(R.string.watch_downloads_size, sizeOf(context, mine)), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap)) }
         items(mine, { it.id }) { one -> Column { WatchRow(one.asKeptVideo(), { if (one.state == KeepState.Done) model.play(it) else chosen = one }, { chosen = one })
-            (copying[one.id]?.let { if (it < 0) string(R.string.keep_waiting) else string(R.string.keep_copying_x, (it * 100).toInt()) } ?: standing(one))?.let { Text(it, color = if (one.state == KeepState.Failed) WatchLook.record else WatchLook.accent, style = WatchLook.small, modifier = Modifier.padding(start = WatchLook.edge, bottom = WatchLook.gap).testTag("watch_kept_state")) } } }
+            (copying[one.id]?.let { if (it < 0) string(R.string.keep_waiting) else string(R.string.keep_copying_x, (it * 100).toInt()) } ?: standing(one) ?: sizeOf(context, listOf(one)).takeIf { one.got > 0 })?.let { Text(it, color = when { one.state == KeepState.Failed -> WatchLook.record; one.state == KeepState.Done && copying[one.id] == null -> WatchLook.dim; else -> WatchLook.accent }, style = WatchLook.small, modifier = Modifier.padding(start = WatchLook.edge, bottom = WatchLook.gap).testTag("watch_kept_state")) } } }
     } }
     chosen?.let { one -> GlassSheet({ chosen = null }) {
         Text(one.title, color = White, style = WatchLook.button, modifier = Modifier.padding(horizontal = WatchLook.card).padding(bottom = WatchLook.badgeEdge))
