@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Riff</string>
-    <string name="debug_app_name">Riff Debug</string>
-    <string name="stress_app_name">Riff Stress</string>
+    <string name="app_name">Riff Lite</string>
+    <string name="debug_app_name">Riff Lite Debug</string>
+    <string name="stress_app_name">Riff Lite Stress</string>
     <string name="settings_keywords_sound">boost volume loudness equalizer phone sound normalize</string>
     <string name="settings_keywords_playback">crossfade blend smart playback silence mute pause transitions analyse</string>
     <string name="settings_keywords_look">glass frosted motion contrast haptics vibration transitions</string>
+    <string name="riff_version_is_available">Riff Lite %1$s is available</string>
+    <string name="riff_is_up_to_date">Riff Lite is up to date. The newest release is %1$s.</string>
+    <string name="settings_riff_version">Riff Lite %1$s</string>
 </resources>

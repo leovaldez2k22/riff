@@ -72,7 +72,7 @@ class Mp4TagsTest {
             assertArrayEquals("The source is never changed", before, source.readBytes())
             assertEquals("Première lumière ✨", tagText(b, "©nam"))
             assertEquals("Fixture Band", tagText(b, "©ART")); assertEquals("Album One", tagText(b, "©alb"))
-            assertEquals("line one\nline two", tagText(b, "©lyr")); assertEquals("Riff+", tagText(b, "©too"))
+            assertEquals("line one\nline two", tagText(b, "©lyr")); assertEquals("Riff", tagText(b, "©too"))
             val (cs, ce) = find(b, listOf("moov", "udta", "meta", "ilst", "covr", "data"))!!
             assertEquals(13L, u32(b, cs + 8)); assertEquals(cover.size, ce - cs - 16)
             assertEquals("mdir", String(b, find(b, listOf("moov", "udta", "meta", "hdlr"))!!.first + 16, 4))

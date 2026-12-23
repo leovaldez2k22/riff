@@ -1,8 +1,11 @@
 package com.musicglass.personal
 
-/** Exact public asset names; the two APKs share package, version and signing identity. */
+/**
+ * Exact public asset names; the two APKs share package, version and signing identity. Since 1.0 the small edition is called
+ * Riff Lite and the full one Riff, but the files keep their names: an installed 0.50 looks for its update under them.
+ */
 internal enum class ReleaseEdition(private val prefix: String, val marker: String, val title: String) {
-    Riff("riff", "riff", "Riff"), Plus("riff-plus", "plus", "Riff+");
+    Riff("riff", "riff", "Riff Lite"), Plus("riff-plus", "plus", "Riff");
     val other: ReleaseEdition get() = if (this == Riff) Plus else Riff
     fun assetName(version: ReleaseVersion): String = "$prefix-$version.apk"
     companion object {

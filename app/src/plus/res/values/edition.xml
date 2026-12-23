@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Riff+</string>
-    <string name="debug_app_name">Riff+ Debug</string>
-    <string name="stress_app_name">Riff+ Stress</string>
+    <string name="app_name">Riff</string>
+    <string name="debug_app_name">Riff Debug</string>
+    <string name="stress_app_name">Riff Stress</string>
     <string name="appearance">Appearance</string>
     <string name="appearance_value">%1$s · %2$s</string>
     <string name="icon_style">Icon</string>
@@ -80,7 +80,7 @@
     <string name="autoeq_search">Search headphones</string>
     <string name="autoeq_no_match">No headphones by that name. Import a profile instead.</string>
     <string name="autoeq_measured_by">Measured by %1$s · %2$s</string>
-    <string name="autoeq_credit">Profiles from AutoEq by Jaakko Pasanen (MIT licence), each from the measurements its source published. Built into Riff+; searching needs no connection.</string>
+    <string name="autoeq_credit">Profiles from AutoEq by Jaakko Pasanen (MIT licence), each from the measurements its source published. Built into Riff; searching needs no connection.</string>
     <string name="autoeq_import">Import a profile</string>
     <string name="autoeq_revert">Revert</string>
     <string name="autoeq_apply">Apply</string>
@@ -162,9 +162,9 @@
     <string name="nerd_blend_smart">Last smart blend</string>
     <string name="nerd_blend_automix">Last Automix blend</string>
     <string name="nerd_blend_on_beat">Last Automix blend, on the beat</string>
-    <string name="riff_version_is_available">Riff+ %1$s is available</string>
-    <string name="riff_is_up_to_date">Riff+ is up to date. The newest release is %1$s.</string>
-    <string name="settings_riff_version">Riff+ %1$s</string>
+    <string name="riff_version_is_available">Riff %1$s is available</string>
+    <string name="riff_is_up_to_date">Riff is up to date. The newest release is %1$s.</string>
+    <string name="settings_riff_version">Riff %1$s</string>
     <string name="dj_order">DJ order</string>
     <string name="dj_mode_steady">Steady</string>
     <string name="dj_mode_build_up">Build up</string>
@@ -212,8 +212,8 @@
     <string name="blend_scan">Scan theirs</string>
     <string name="blend_code_description">Your blend code</string>
     <string name="blend_no_camera">This phone has no camera. Show your code and let your friend scan it.</string>
-    <string name="blend_not_a_blend">That is not a Riff+ blend code.</string>
-    <string name="blend_newer_version">That code is from a newer Riff+. Update Riff+ to read it.</string>
+    <string name="blend_not_a_blend">That is not a Riff blend code.</string>
+    <string name="blend_newer_version">That code is from a newer Riff. Update Riff to read it.</string>
     <string name="blend_damaged">That code did not read cleanly. Hold steady, closer, in better light.</string>
     <string name="blend_own_code">That is your own code. Scan your friend\'s.</string>
     <string name="blend_not_saved">The blend could not be kept: Phone playlists is full, or no account is chosen.</string>

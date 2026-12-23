@@ -1200,8 +1200,8 @@
     <string name="mood_remove_x">Remove %1$s</string>
     <string name="phone_equalizer">Phone equalizer</string>
     <string name="phone_equalizer_open">Open your phone\'s sound settings</string>
-    <string name="switch_get_plus">Get Riff+</string>
-    <string name="switch_to_riff">Switch to Riff</string>
+    <string name="switch_get_plus">Get the full Riff</string>
+    <string name="switch_to_riff">Switch to Riff Lite</string>
     <string name="update_action">Update</string>
     <string name="update_prompt_installed">You have %1$s.</string>
     <string name="update_prompt_size">Download: %1$s</string>

@@ -355,7 +355,7 @@ def check_edition_components(manifest, edition):
 
 
 def check_edition_label(badging, edition, build_type="release"):
-    expected = ("Riff+" if edition == "plus" else "Riff") + (" Preview" if build_type == "preview" else "")
+    expected = ("Riff" if edition == "plus" else "Riff Lite") + (" Preview" if build_type == "preview" else "")
     labels = re.findall(r"^application-label(?:-[^:]*)?:'([^']*)'", badging, re.M)
     return [(bool(labels) and all(label == expected for label in labels),
              f"{edition} compiled launcher label is {expected}: " + (", ".join(sorted(set(labels))) or "missing"))]

@@ -30,7 +30,7 @@ class BuildLabelsTest(unittest.TestCase):
             self.assertEqual("${" + placeholder + "}", label_ref(source_set))
             resource = f"{source_set}_app_name"
             self.assertIn(f'manifestPlaceholders["{placeholder}"] = if (sideBySide) "@string/{resource}"', gradle)
-            for edition, prefix in (("riff", "Riff"), ("plus", "Riff+")):
+            for edition, prefix in (("riff", "Riff Lite"), ("plus", "Riff")):
                 strings = (APP / edition / "res/values/edition.xml").read_text(encoding="utf-8")
                 self.assertIn(f'<string name="{resource}">{prefix} {source_set.title()}</string>', strings)
 

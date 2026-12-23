@@ -68,7 +68,7 @@ class EditionPayloadTest(unittest.TestCase):
         self.assertFalse(self.passing(["assets/models/hidden.ONNX"], [], "riff"))
 
     def test_compiled_labels_match_in_every_resource_locale(self):
-        for edition, name in (("riff", "Riff"), ("plus", "Riff+")):
+        for edition, name in (("riff", "Riff Lite"), ("plus", "Riff")):
             good = f"application-label:'{name}'\napplication-label-fr:'{name}'"
             self.assertTrue(all(ok for ok, _ in content.check_edition_label(good, edition)))
             for bad in ("", good + "\napplication-label-ja:'Wrong edition'"):
