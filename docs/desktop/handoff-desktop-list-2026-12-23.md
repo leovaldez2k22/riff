@@ -30,18 +30,20 @@ The owner reported this on 23 December: Home to Radio, Radio to Podcasts and so 
 
 Whole switches were **not** measurably faster in three alternating runs each. An earlier claim of a clear gain came from one run each and was wrong.
 
-What is left is the drawing itself. At best, one full drawing takes this long, and a switch draws two pages at once. A smooth frame has 16 ms in all.
+Later the same day, Radio and Podcasts were made cheaper to draw: Radio's side shade is drawn only at the two edges, and the flat bottom of the Podcasts background is a plain rectangle. They look the same. In a side-by-side test, one full drawing went from 15.6 to 11.2 ms for Radio and from 19.0 to 17.3 ms for Podcasts. Whole switches were not timed again.
 
-| Radio | Podcasts | Library | Home, Search |
+What is left is the drawing itself. One full drawing now takes this long in a quiet run, and a switch draws two pages at once. A smooth frame has 16 ms in all. Radio and Podcasts are now measured with full pages; earlier figures for them came from almost empty ones and do not compare.
+
+| Radio | Podcasts | Library | Home |
 |---|---|---|---|
-| 13 to 16 ms | 9 to 13 ms | 10 to 13 ms | 3 to 5 ms |
+| 10 ms | 15 to 16 ms | 8 ms | 3 ms |
 
 These numbers come from drawing with the processor. The real app draws with the graphics chip, where big filled areas are cheap, so they may not show where its time goes.
 
 Next steps:
 
 1. **Time it in the running app.** The owner was asked on 23 December and said "not now". Ask again before opening it. The app has no frame timing built in, so add some for development only. Running from source needs the native build in item 2.
-2. **Then make the slowest pages cheaper.** Nothing has been tried yet. In `ui/screens/RadioStage.kt`, the wall colour is filled twice (once as the window's background, once by the page, near line 392), with a shade over it and one rectangle per brick line (near line 691). Look at the curtains too. In `ui/screens/PodcastsStage.kt`, look at the shadows (lines 747, 1409 and 1543). Library has not been looked at.
+2. **Then decide what else to make cheaper.** The shadows, curtains, brick lines and second wall fill were measured and cost 0.3 to 1.5 ms each, so they were left alone. The largest parts left are the Podcasts background and front picture and the Radio sky, which are all visible. Library has not been looked at.
 
 To repeat the measurement, use [page-cost-2026-12-23.kt.txt](measurements/page-cost-2026-12-23.kt.txt); its first lines say how. Alternate old and new code and run each several times: the laptop is usually busy, and single runs differ by more than most fixes.
 
@@ -84,7 +86,7 @@ Use the JDK and Gradle home in `.toolchain`, and set `ANDROID_HOME` to `.toolcha
 - **The tests here were not run with the second command.** They ran through a small runner with no window, sound or internet. Its scripts are on this laptop only, in Claude's memory folder for this project (`desktop-list-scripts`), and they rely on a temporary folder that may be gone.
 - **Phone sync:** the runner has no network, but the second command does. Do not run the Wi-Fi sync tests that way; phone sync must stay off, or on this computer only.
 - **Never run `gradlew --stop`:** it also stops the other session's build.
-- **Last results:** 52 focused tests passed on `3976e7f2`. The last full run was on the code of `a41ae2a7`: 2,249 passed, 3 failed.
+- **Last results:** 57 focused tests passed after the Radio and Podcasts drawing change, and 52 on `3976e7f2`. The last full run was on the code of `a41ae2a7`: 2,249 passed, 3 failed.
 - **Those three failures:** `RouteHostTest.accountSwitch…` passes alone. `WaveAHostAndSyncTest.fourHundredSyncRecords…` misses its 150 ms limit on a busy laptop. `WifiSyncUiTest.refreshNetworkBinding…` cannot pass without a network.
 
 ## Rules from the owner

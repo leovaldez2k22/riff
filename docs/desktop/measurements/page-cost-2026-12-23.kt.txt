@@ -1,6 +1,8 @@
 // What it costs to draw each main page, and one frame of a background fade. Off screen, no window, sound or internet.
 // Not part of the build: copy it to desktop/src/test/kotlin/com/musicglass/desktop/ZzPageCost.kt to use it, and do not commit
 // it there. It takes about 30 s, prints its table to standard output, and writes desktop/build/page-<name>.png.
+// Radio and Podcasts are filled by their gallery overrides (lit windows, episode carousel, film strip, shows). Before that they
+// were almost empty here, so figures from before the evening of 23 December 2026 do not compare with later ones.
 // Drawing is done by the processor here; the running app uses the graphics chip. Compare "min" and "quarter" on a busy laptop.
 package com.musicglass.desktop
 
@@ -32,6 +34,13 @@ class ZzPageCost {
     @get:Rule internal val hosts = DesktopHostTestFixture()
     private val bean = ManagementFactory.getThreadMXBean()
     private fun feed() = PageState.Ready((1..8).map { s -> ProviderHomeSection("Shelf $s", (1..14).map { c -> ProviderHomeCard("Card $s.$c", "Artist $c", null, videoId = "v$s-$c") }) })
+    private val art = LIKED_MUSIC_ART
+    private val radio = RadioGalleryOverride(playingStationId = "s0-2", floors = listOf("Lofi & chill", "Jazz & café", "Classical & piano", "Ambient & sleep").mapIndexed { f, name ->
+        RadioBuildingFloorData(name = name, onAirCount = 9, items = (1..9).map { RadioWindowEntry("s$f-$it", "Station $f.$it", "Channel $it", art) } + (1..5).map { RadioWindowEntry("d$f-$it", "Dark $it", "Not on air", dark = true) }) })
+    private val episodes = (1..8).map { Episode("ep-$it", "Broadcast number $it", "Show $it", showId = "show-$it", picture = art, seconds = 2700, age = "today") }
+    private fun row(i: Int) = PodcastEpisodeRowData("ep-$i", "Broadcast $i", "Show", art, 0.3f, episode = episodes[i])
+    private val podcasts = PodcastGalleryOverride(stageEpisodes = episodes, stageShowIconUrl = art, stageHeardFraction = 0.3f, carryOn = (0..2).map(::row), rulerEpisodeLengthsMin = listOf(12, 30, 45, 60), rulerFits = (3..5).map(::row),
+        flowShows = (1..9).map { PodcastShowTile("show-$it", "Show $it", "Science", art) }, topicTitle = "Tech", topicEpisodes = (1..8).map { PodcastWideEpisode("w$it", "Wide $it", "Show", "40 min", artworkUrl = art) })
     private inline fun timed(act: () -> Unit): Double { val t = System.nanoTime(); act(); return (System.nanoTime() - t) / 1e6 }
     private fun List<Double>.say() = sorted().let { "min %5.1f  quarter %5.1f  median %5.1f ms (n=%d)".format(it.first(), it[it.size / 4], it[it.size / 2], it.size) }
 
@@ -52,7 +61,8 @@ class ZzPageCost {
         val constraints = WorkspaceLayoutCalculator.calculate(1440.dp, 900.dp, host.snapshot.inspectorTab)
         val clock = MutableStateFlow(PlaybackClock(epoch = 1, entryId = entry, positionMs = 0, anchorNanos = 0, playing = false))
         val scene = ImageComposeScene(1440, 900, Density(1f), ui) {
-            CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository, LocalDesktopCatalog provides host.catalog.collectAsState().value) {
+            CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository, LocalDesktopCatalog provides host.catalog.collectAsState().value,
+                LocalRadioGalleryOverride provides radio, LocalPodcastGalleryOverride provides podcasts) {
                 val snapshot = remember(host) { host.state.distinctUntilChanged { a, b -> a === b || a.copy(encore = b.encore) == b } }.collectAsState(host.snapshot)
                 Column(Modifier.fillMaxSize()) { DesktopWorkspace(host, snapshot, rememberPlaybackPosition(clock), constraints, remember { FocusRequester() }, 0) }
             }

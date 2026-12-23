@@ -74,6 +74,8 @@ import com.musicglass.data.PageState
 import com.musicglass.data.RadioRoomRecord
 import com.musicglass.data.Scopes
 import java.time.LocalTime
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -390,16 +392,23 @@ private fun RadioRedesignBuilding(
         modifier
             .fillMaxSize()
             .background(wallColor)
-            .drawBehind {
-                // Darker side vignette at both window edges (.building).
-                drawRect(
-                    Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = RiffRedesignRadio.wallSideShadeAlpha),
-                        RiffRedesignRadio.wallSideShadeStop to Color.Transparent,
-                        RiffRedesignRadio.wallSideShadeRightStop to Color.Transparent,
-                        1f to Color.Black.copy(alpha = RiffRedesignRadio.wallSideShadeAlpha),
-                    ),
+            .drawWithCache {
+                // Darker side vignette at both window edges (.building). Only the two edges are drawn: the middle of the
+                // gradient is clear, and blending it over the whole window was almost half the cost of drawing this page.
+                val shade = Brush.horizontalGradient(
+                    0f to Color.Black.copy(alpha = RiffRedesignRadio.wallSideShadeAlpha),
+                    RiffRedesignRadio.wallSideShadeStop to Color.Transparent,
+                    RiffRedesignRadio.wallSideShadeRightStop to Color.Transparent,
+                    1f to Color.Black.copy(alpha = RiffRedesignRadio.wallSideShadeAlpha),
+                    startX = 0f,
+                    endX = size.width,
                 )
+                val leftEnd = ceil(size.width * RiffRedesignRadio.wallSideShadeStop)
+                val rightStart = floor(size.width * RiffRedesignRadio.wallSideShadeRightStop)
+                onDrawBehind {
+                    drawRect(shade, Offset.Zero, Size(leftEnd, size.height))
+                    drawRect(shade, Offset(rightStart, 0f), Size(size.width - rightStart, size.height))
+                }
             }
             .testTag("radio_building"),
     ) {

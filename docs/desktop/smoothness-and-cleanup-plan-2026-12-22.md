@@ -137,7 +137,16 @@ What is left is the pages themselves. One full drawing takes, at best, about 13 
 
 New tests: a podcast background fades in evenly from top to bottom, and Radio asks for no frames once it has settled (30 of 30 with the old code). Only focused tests were run, at the owner's word; the full desktop suite waits until all features are finalized.
 
-Still open: the page switching above, E4, E7 and F, and building `riff_audio.dll` with the disc tag.
+**Radio and Podcasts drawing (23 December, evening).** Each part of both pages was switched off in turn, on pages filled with lit windows, the episode carousel, film strip and shows. Two gradients were painted over the whole window for little:
+
+- **Radio's side shade** is clear across the middle 76% of the window. Only its two edges are drawn now. In old and new code run by turns in one process, a full drawing went from 15.6 to 11.2 ms (faster in 16 of 16 rounds).
+- **The Podcasts background** is one flat colour in its bottom 38%, now a plain rectangle. A full drawing went from 19.0 to 17.3 ms (faster in 15 of 16 rounds).
+
+At rest, both look exactly the same, pixel for pixel, at four window sizes. While the Podcasts background fades, a few frames differ by at most 2 of 255. Whole page switches were not timed again, nothing was seen in the open app, and these are processor times, not the graphics chip's.
+
+Shadows (Podcasts carousel 1.5 ms, shows 0.3), curtains (0.7) and brick lines (0.4) cost little and were left alone. The largest parts left are the Podcasts background, its front picture (3.4) and the Radio sky (1.9), and they are all visible.
+
+Still open: timing page switches in the running app, E4, E7 and F, and building `riff_audio.dll` with the disc tag.
 
 ## The short version
 

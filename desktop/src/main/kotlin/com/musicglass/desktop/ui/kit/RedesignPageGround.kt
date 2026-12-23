@@ -22,10 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import kotlin.math.ceil
 
 /**
  * Redesign v2 §10 `PageGround` specifications:
@@ -139,7 +141,7 @@ private fun DrawScope.drawGrounds(grounds: List<ShownGround>) {
 private val groundPaint = androidx.compose.ui.graphics.Paint()
 
 /**
- * Whether this ground is a single rectangle, which can fade by its own alpha. One made of several would show what is under it
+ * Whether nothing in this ground overlaps, so it can fade by its own alpha. One made of layers would show what is under it
  * through each of them, so it fades as a layer; a layer the size of the window costs too much to use on every page switch.
  */
 internal val ResolvedPageGround.fadesAsOneRect: Boolean
@@ -154,15 +156,23 @@ private fun DrawScope.drawGround(ground: ResolvedPageGround, alpha: Float = 1f) 
     if (base != null) {
         if (ground.podcastMid != null) {
             if (ground.podcastNeedsFloor) drawRect(RiffRedesignPodcasts.groundFloor)
+            // Under its last stop the gradient is one flat colour, so that part is a plain rectangle: a gradient over the whole
+            // window was a third of the cost of drawing Podcasts. They meet on a whole pixel and never overlap, so they fade as one.
+            val floorTop = ceil(size.height * ground.podcastFloorStop).coerceIn(0f, size.height)
             drawRect(
+                topLeft = Offset.Zero,
+                size = Size(size.width, floorTop),
                 alpha = alpha,
                 brush = Brush.verticalGradient(
                     RiffOpacity.transparent to base,
                     ground.podcastMidStop to ground.podcastMid,
                     ground.podcastFloorStop to RiffRedesignPodcasts.groundFloor,
                     RiffOpacity.opaque to RiffRedesignPodcasts.groundFloor,
+                    startY = 0f,
+                    endY = size.height,
                 ),
             )
+            drawRect(RiffRedesignPodcasts.groundFloor, Offset(0f, floorTop), Size(size.width, size.height - floorTop), alpha = alpha)
         } else if (ground.moodWash) {
             val midColor = lerp(Color.Black, base, RiffRedesignBrowse.groundMidMix)
             drawRect(

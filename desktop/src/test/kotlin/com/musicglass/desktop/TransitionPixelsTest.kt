@@ -116,6 +116,11 @@ class TransitionPixelsTest {
             rig.after(100)
             val heights = listOf(2, 30, 60, 90, 117)
             val middle = heights.map { rig.after(0, y = it) }
+            // The gradient and the flat floor under it are two rectangles: a gap or an overlap would show as a line where they meet.
+            val join = (120 * RiffRedesignPodcasts.stageFloorStop).toInt()
+            (join - 3..join + 3).map { rig.after(0, y = it) }.zipWithNext { above, below ->
+                above.zip(below).forEach { (one, next) -> assertTrue(kotlin.math.abs(one - next) <= 4, "a line at the join: $above, $below") }
+            }
             val end = rig.after(600).let { heights.map { y -> rig.after(0, y = y) } }
             // How far each height has come from white; one fade gives the same share at every height and in every colour.
             val shares = middle.zip(end).flatMap { (m, e) -> m.zip(e).map { (now, last) -> (255f - now) / (255f - last) } }
