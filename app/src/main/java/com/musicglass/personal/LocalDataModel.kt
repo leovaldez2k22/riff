@@ -104,6 +104,8 @@ internal sealed interface DataRecord {
     data class NeverPlay(val entry: NeverPlayEntry) : DataRecord
     /** 0.30.0: a playlist on this phone, then each of its songs in order, in records of their own (a line is short). */
     data class PhoneList(val id: String, val name: String, val createdAt: Long) : DataRecord
+    /** A playlist that fills itself: its rules as the full Riff keeps them, carried whole by either edition. */
+    data class SmartRules(val id: String, val rules: String) : DataRecord
     data class PhoneSong(val listId: String, val track: ProviderTrack) : DataRecord
     /** 0.46.0: how far an owner has heard an episode. */
     data class Episode(val place: EpisodePlace) : DataRecord

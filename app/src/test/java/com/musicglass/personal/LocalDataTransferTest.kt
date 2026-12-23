@@ -577,6 +577,21 @@ class LocalDataTransferTest {
         // Neither is the device's: a device section with them is not read.
         assertTrue(fresh.plan(file("""{"t":"owner","kind":"device"}""", """{"t":"never_play","key":"${id(9)}","artist":false}""")).malformed > 0)
     }
+    @Test fun playlistsThatFillThemselvesTravelAsTheirRules() {
+        wipe()
+        val source = Phone(); val rules = """{"id":"night-1","name":"Late \"nights\"","artists":["Artist"],"years":["Tens"],"most":25}"""
+        source.phoneLists.importSmart(mapOf(accountA to listOf(rules)))
+        val bytes = source.exported(accountA)
+        wipe()
+        val fresh = Phone()
+        assertEquals(1, fresh.report(bytes).added.phoneLists)
+        val arrived = fresh.phoneLists.smartRules(accountA).single()
+        assertEquals("night-1", arrived.first); assertEquals("Late \"nights\"", org.json.JSONObject(arrived.second).getString("name"))
+        assertTrue(fresh.phoneLists.lists(accountA).isEmpty())
+        assertEquals(0, fresh.report(bytes).added.phoneLists); assertEquals(1, fresh.phoneLists.smartRules(accountA).size)
+        // Rules that cannot be read, or name another list, are passed over.
+        assertTrue(fresh.plan(file("""{"t":"owner","kind":"guest"}""", """{"t":"smart_list","pid":"a","rules":"{"}""", """{"t":"smart_list","pid":"a","rules":"{\"id\":\"b\"}"}""")).malformed == 2)
+    }
     @Test fun howFarEpisodesWereHeardTravelsWithTheAccountAndTheLastHeardStays() {
         wipe()
         val source = Phone(); fun Phone.put(place: EpisodePlace) = db.write { putEpisodePlace(it, accountA, place) }

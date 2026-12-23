@@ -326,10 +326,9 @@ def run(tool, *arguments):
 
 
 AUTOEQ_PROFILES = "assets/autoeq/profiles.tsv"
-# Riff+'s models: Automix's beat model and Sing's separation model (feature 20); Riff has none.
+# The full edition's models. Sing's (78.6 MB) is fetched on first use since 1.0, so a release must not carry it.
 PLUS_MODELS = {
     "assets/automix/beat-this-small0-int8.onnx",
-    "assets/sing/spleeter-2stems.onnx",
     "assets/audio/yamnet-int8.onnx",
 }
 

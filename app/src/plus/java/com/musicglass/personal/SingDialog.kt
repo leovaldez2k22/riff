@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,7 +54,8 @@ internal fun singFailureText(failure: SingFailure): Int = when (failure) {
     val job by SingWork.state.collectAsStateWithLifecycle()
     var on by remember { mutableStateOf(SingSwitch.on) }
     var recheck by remember { mutableStateOf(0) }
-    val status by produceState<SingSongStatus?>(null, state.mediaId, generation, recheck) {
+    val fetch by SingModelWork.state.collectAsStateWithLifecycle(); val model by remember { SingModelFile.get(context) }.changed.collectAsStateWithLifecycle()
+    val status by produceState<SingSongStatus?>(null, state.mediaId, generation, recheck, model) {
         value = withContext(Dispatchers.IO) {
             when {
                 !SingModel.present(context) -> SingSongStatus.NoModel
@@ -93,7 +95,11 @@ internal fun singFailureText(failure: SingFailure): Int = when (failure) {
                     Text(string(R.string.sing_loading_song), color = Muted, fontSize = RiffType.detail, modifier = Modifier.testTag("sing_loading_song"))
                     LaunchedEffect(state.mediaId) { while (true) { kotlinx.coroutines.delay(2_000); recheck++ } }
                 }
-                status == SingSongStatus.NoModel -> Text(string(R.string.sing_failed), color = Muted, fontSize = RiffType.detail)
+                status == SingSongStatus.NoModel -> Column(Modifier.testTag("sing_model")) { val going = fetch?.takeIf { it.running }
+                    if (going == null) { fetch?.failure?.let { Text(string(if (it == InstallFailure.NoSpace) R.string.sing_model_no_room else R.string.sing_model_failed), color = Muted, fontSize = RiffType.detail, modifier = Modifier.testTag("sing_model_failure")) } ?: Text(string(R.string.sing_model_help), color = Muted, fontSize = RiffType.detail)
+                        TextButton({ uiHaptic(HapticCue.Confirm); SingModelWork.start(context) }, Modifier.testTag("sing_model_fetch")) { Text(string(R.string.sing_model_fetch, storageLabel(SING_MODEL.bytes))) } }
+                    else { Text(string(R.string.sing_model_fetching, (going.part * 100).toInt()), color = White); LinearProgressIndicator({ going.part }, Modifier.fillMaxWidth())
+                        TextButton({ uiHaptic(); SingModelWork.cancel() }, Modifier.testTag("sing_model_stop")) { Text(string(R.string.sing_stop)) } } }
                 status == SingSongStatus.CanPrepare -> Column {
                     ended?.failure?.let { Text(string(singFailureText(it)), color = Muted, fontSize = RiffType.detail, modifier = Modifier.testTag("sing_failure")) }
                     TextButton({ uiHaptic(); SingWork.start(context, state.mediaId, state.durationMs) }, Modifier.testTag("sing_prepare")) {
@@ -114,6 +120,8 @@ internal fun singFailureText(failure: SingFailure): Int = when (failure) {
     var confirm by remember { mutableStateOf(false) }
     SettingsDivider()
     SettingsLinkRow(string(R.string.clear_sing_storage), storageLabel(bytes), Icons.Rounded.MicOff, "settings_clear_sing") { confirm = true }
+    val file = remember { SingModelFile.get(context) }; val changed by file.changed.collectAsStateWithLifecycle(); val kept by produceState(false, changed) { value = withContext(Dispatchers.IO) { file.kept() != null } }
+    if (kept) { SettingsDivider(); val gone = string(R.string.sing_model_deleted); SettingsLinkRow(string(R.string.sing_model_delete), storageLabel(SING_MODEL.bytes), Icons.Rounded.Delete, "settings_delete_sing_model") { uiHaptic(HapticCue.Confirm); SingWork.cancel(); file.delete(); onNotice(gone) } }
     val scope = rememberCoroutineScope()
     val clearClearedNotice = string(R.string.sing_storage_cleared)
     if (confirm) FrostedAlertDialog(onDismissRequest = { confirm = false }, title = { Text(string(R.string.clear_sing_storage)) },

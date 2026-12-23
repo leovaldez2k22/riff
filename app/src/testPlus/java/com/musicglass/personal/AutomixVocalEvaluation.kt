@@ -59,7 +59,7 @@ class AutomixVocalEvaluation {
 
     @Test fun separateTheOwnersSet() {
         val folder = System.getenv("RIFF_AUTOMIX_PCM")?.let(::File)?.takeIf { it.isDirectory } ?: return
-        val model = listOf(File("src/plus/assets/$SING_MODEL_ASSET"), File("app/src/plus/assets/$SING_MODEL_ASSET")).first { it.isFile }
+        val model = listOf(File("src/plusDebug/assets/$SING_MODEL_ASSET"), File("app/src/plusDebug/assets/$SING_MODEL_ASSET")).first { it.isFile }
         val files = folder.listFiles { f -> f.name.matches(Regex("\\d+\\.(head|tail)\\.pcm")) }!!.sortedWith(compareBy({ it.name.substringBefore('.').toInt() }, { it.name }))
         val windows = ArrayList<Window>()
         OnnxMask(model).use { mask -> for (file in files) windows += window(file, mask) }

@@ -1,6 +1,6 @@
 # Sing's model (Riff+, feature 20)
 
-`app/src/plus/assets/sing/spleeter-2stems.onnx` is Deezer's Spleeter 2-stems model (MIT, `licenses/SPLEETER-MIT.txt`),
+`app/src/plusDebug/assets/sing/spleeter-2stems.onnx` is Deezer's Spleeter 2-stems model (MIT, `licenses/SPLEETER-MIT.txt`),
 converted from its published TensorFlow checkpoint by `convert_spleeter.py`. The app does the rest of Spleeter's
 arithmetic itself (`SingDsp.kt`).
 

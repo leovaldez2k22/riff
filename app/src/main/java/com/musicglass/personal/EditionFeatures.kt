@@ -118,6 +118,9 @@ internal interface EditionFeatures {
     fun BlendWithFriend(provider: YouTubeMusicProvider, playback: PlaybackGateway, onNotice: (String) -> Unit)
     @androidx.compose.runtime.Composable
     fun SingPanel(playback: PlaybackGateway, onDismiss: () -> Unit)
+    /** 1.0: playlists that fill themselves, on the page of the phone's playlists; Lite has none. */
+    @androidx.compose.runtime.Composable
+    fun SmartLists(provider: YouTubeMusicProvider, playback: PlaybackGateway, onNotice: (String) -> Unit) = Unit
     /** Settings, Downloads: Sing's storage and its Clear (Riff+). */
     @androidx.compose.runtime.Composable
     fun SingStorageRow(onNotice: (String) -> Unit)

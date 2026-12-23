@@ -96,6 +96,8 @@ internal object Edition : EditionFeatures {
     override val songBackground = true
     override val sing = true
     @androidx.compose.runtime.Composable
+    override fun SmartLists(provider: YouTubeMusicProvider, playback: PlaybackGateway, onNotice: (String) -> Unit) = com.musicglass.personal.smart.SmartRows(provider, playback, onNotice)
+    @androidx.compose.runtime.Composable
     override fun BlendWithFriend(provider: YouTubeMusicProvider, playback: PlaybackGateway, onNotice: (String) -> Unit) =
         com.musicglass.personal.BlendEntry(provider, playback, onNotice)
     @androidx.compose.runtime.Composable

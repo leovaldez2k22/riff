@@ -303,13 +303,35 @@ internal fun decodePhonePlaylists(raw: String?): List<PhonePlaylist> = runCatchi
     } }.distinctBy { it.id }.take(PHONE_PLAYLISTS_LIMIT)
 }.getOrDefault(emptyList())
 
+internal const val PHONE_LISTS_PREFS = "phone_playlists"
+/** Where an account's own rules stand, beside its playlists (the full Riff). */
+internal const val SMART_LISTS_PREFIX = "smart:"
+internal const val SMART_LISTS_LIMIT = 50
+/** Longest rules of one list that a file may bring. */
+internal const val SMART_RULES_LENGTH = 16_000
+internal fun smartRulesId(rules: String): String? = try { org.json.JSONObject(rules).optString("id").takeIf { it.isNotBlank() } } catch (_: org.json.JSONException) { null }
+private fun readSmartRules(raw: String?): List<Pair<String, String>> = try { val all = org.json.JSONArray(raw ?: "[]")
+    (0 until all.length()).mapNotNull { at -> all.optJSONObject(at)?.let { one -> one.optString("id").takeIf { it.isNotBlank() }?.let { it to one.toString() } } }
+} catch (_: org.json.JSONException) { emptyList() }
 /** The phone's playlists, one list for each account and one for the guest; never sent anywhere unless copied. */
 internal class PhonePlaylistStore internal constructor(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("phone_playlists", Context.MODE_PRIVATE)
+    private val prefs = context.applicationContext.getSharedPreferences(PHONE_LISTS_PREFS, Context.MODE_PRIVATE)
     var revision by mutableIntStateOf(0); private set
     private fun key(scope: String) = OWNER_PREFIX + scope
     /** Every owner with playlists here, for the export file. */
-    fun owners(): List<String> = prefs.all.keys.filter { it.startsWith(OWNER_PREFIX) }.map { it.removePrefix(OWNER_PREFIX) }
+    fun owners(): List<String> = prefs.all.keys.mapNotNull { key -> listOf(OWNER_PREFIX, SMART_LISTS_PREFIX).firstOrNull(key::startsWith)?.let(key::removePrefix) }.distinct()
+    /** The self-filling playlists of [scope], each rule list as it is kept, by its id. Lite carries them without showing them. */
+    fun smartRules(scope: String): List<Pair<String, String>> = readSmartRules(prefs.getString(SMART_LISTS_PREFIX + scope, null))
+    /** An import adds the ones not here yet, by id; null when they could not be stored. */
+    @android.annotation.SuppressLint("UseKtx", "ApplySharedPref") // The result of commit() is reported.
+    @Synchronized fun importSmart(additions: Map<String, List<String>>): Imported? {
+        var added = 0; var present = 0; var full = 0; val editor = prefs.edit()
+        additions.forEach { (scope, rules) -> val kept = LinkedHashMap(smartRules(scope).toMap())
+            rules.forEach { one -> val id = smartRulesId(one); when { id == null -> Unit; id in kept -> present++; kept.size >= SMART_LISTS_LIMIT -> full++; else -> { kept[id] = one; added++ } } }
+            editor.putString(SMART_LISTS_PREFIX + scope, kept.values.joinToString(",", "[", "]")) }
+        if (!editor.commit()) return null
+        revision++; return Imported(added, present, full)
+    }
     @Synchronized fun lists(scope: String): List<PhonePlaylist> = decodePhonePlaylists(prefs.getString(key(scope), null))
     @Synchronized private fun write(scope: String, lists: List<PhonePlaylist>) {
         prefs.edit(commit = true) { if (lists.isEmpty()) remove(key(scope)) else putString(key(scope), encodePhonePlaylists(lists)) }
@@ -327,7 +349,7 @@ internal class PhonePlaylistStore internal constructor(context: Context) {
         write(scope, lists(scope).map { if (it.id == id) change(it) else it })
     @Synchronized fun delete(scope: String, id: String) = write(scope, lists(scope).filterNot { it.id == id })
     /** Delete local data for this account: every playlist of [scope]; how many went. A copy on YouTube Music stays. */
-    @Synchronized fun clear(scope: String): Int = lists(scope).size.also { if (it > 0 || prefs.contains(key(scope))) write(scope, emptyList()) }
+    @Synchronized fun clear(scope: String): Int = lists(scope).size.also { if (prefs.contains(SMART_LISTS_PREFIX + scope)) { prefs.edit(commit = true) { remove(SMART_LISTS_PREFIX + scope) }; revision++ }; if (it > 0 || prefs.contains(key(scope))) write(scope, emptyList()) }
 
     /** What an import of playlists did: added, already here (the same playlist), or over [PHONE_PLAYLISTS_LIMIT]. */
     data class Imported(val added: Int, val present: Int, val full: Int)

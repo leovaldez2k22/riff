@@ -49,19 +49,20 @@ class EditionPayloadTest(unittest.TestCase):
         self.assertFalse(self.passing(["lib/x86_64/libonnxruntime4j_jni.so"], [], "riff"))
 
     def test_plus_requires_both_native_parts_the_model_and_the_bindings(self):
-        names = RUNTIME + [MODEL, SING, YAMNET, PROFILES]
+        names = RUNTIME + [MODEL, YAMNET, PROFILES]
         self.assertTrue(self.passing(names, [BINDINGS], "plus"))
         for missing in names:
             with self.subTest(missing=missing):
                 self.assertFalse(self.passing([name for name in names if name != missing], [BINDINGS], "plus"))
         self.assertFalse(self.passing(names, [], "plus"))
+        self.assertFalse(self.passing(names + [SING], [BINDINGS], "plus"), "Sing's model is downloaded, not carried")
         self.assertFalse(self.passing(names + ["assets/sing/other.onnx"], [BINDINGS], "plus"), "an unreviewed model")
 
     def test_each_edition_enforces_its_own_ceiling(self):
         self.assertFalse(self.passing([], [], "riff", size=30 * 1024 * 1024 + 1))
         self.assertTrue(self.passing([], [], "riff", size=30 * 1024 * 1024), "Riff may reach 30 MiB (owner, 12 November 2026)")
-        self.assertTrue(self.passing(RUNTIME + [MODEL, SING, YAMNET, PROFILES], [BINDINGS], "plus", size=20 * 1024 * 1024))
-        self.assertTrue(self.passing(RUNTIME + [MODEL, SING, YAMNET, PROFILES], [BINDINGS], "plus", size=400 * 1024 * 1024),
+        self.assertTrue(self.passing(RUNTIME + [MODEL, YAMNET, PROFILES], [BINDINGS], "plus", size=20 * 1024 * 1024))
+        self.assertTrue(self.passing(RUNTIME + [MODEL, YAMNET, PROFILES], [BINDINGS], "plus", size=400 * 1024 * 1024),
                         "Riff+ has no size limit (owner, 8 November 2026)")
 
     def test_a_model_cannot_hide_outside_the_automix_directory(self):

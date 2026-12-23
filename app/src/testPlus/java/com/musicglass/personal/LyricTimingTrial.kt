@@ -60,7 +60,7 @@ class LyricTimingTrial {
     @Test fun timeTheOwnersSet() {
         val trial = System.getenv("RIFF_LYRIC_TRIAL")?.let(::File)?.takeIf { it.isDirectory } ?: return
         val songs = System.getenv("RIFF_AUTOMIX_PCM")?.let(::File)?.takeIf { it.isDirectory } ?: return
-        val spleeter = listOf(File("src/plus/assets/$SING_MODEL_ASSET"), File("app/src/plus/assets/$SING_MODEL_ASSET")).first { it.isFile }
+        val spleeter = listOf(File("src/plusDebug/assets/$SING_MODEL_ASSET"), File("app/src/plusDebug/assets/$SING_MODEL_ASSET")).first { it.isFile }
         val names = Regex("\"n\":\\s*(\\d+),\\s*\"file\":\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(File(songs, "songs.json").readText())
             .associate { it.groupValues[1].toInt() to it.groupValues[2].substringAfterLast("\\\\").removeSuffix(".m4a") }
         val only = System.getenv("RIFF_LYRIC_TRIAL_ONLY")?.split(',')?.map { it.trim().toInt() }?.toSet()
