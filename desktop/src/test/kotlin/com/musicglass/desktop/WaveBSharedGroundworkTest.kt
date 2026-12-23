@@ -386,7 +386,7 @@ class WaveBSharedGroundworkTest {
         // The wheel pans; Ctrl zooms and Escape's reset returns to the designed size.
         val before = state.at
         state.wheel(Offset(0f, 1f), ctrl = false)
-        yield()
+        repeat(4) { clock.sendFrame(it * 16_000_000L) } // G7: it glides there
         assertTrue(state.at != before)
         state.wheel(Offset(0f, -1f), ctrl = true)
         assertTrue(state.zoom > 1f)
@@ -397,7 +397,7 @@ class WaveBSharedGroundworkTest {
         val next = DriftLayout.step(state.places, state.middle, 1, 0)
         state.step(1, 0)
         assertEquals(next, state.target)
-        repeat(700) { clock.sendFrame(it * 16_000_000L) }
+        repeat(700) { clock.sendFrame((it + 4) * 16_000_000L) }
         assertEquals(next, state.middle)
     }
 

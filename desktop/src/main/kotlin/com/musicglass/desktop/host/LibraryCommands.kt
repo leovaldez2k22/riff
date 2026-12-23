@@ -143,7 +143,9 @@ internal class LibraryCommands(private val host: HostContext) {
                 DesktopCommand.RemoveAllDownloads -> downloads?.let { manager ->
                     mutableState.value = snapshot.copy(pendingDownloadRemoval = null, notificationMessage = "All downloads removed", undoMessage = null)
                     ++downloadRemovalGeneration
-                    manager.repository.list().forEach { manager.remove(it.scope, it.trackId) }
+                    keptCollections.clear()
+                    // One save for all of them: one each held up play and pause while a long list was removed.
+                    manager.removeAll()
                 }
                 DesktopCommand.UndoDownloadRemoval -> {
                     downloadRemovalGeneration++
@@ -187,7 +189,10 @@ private const val UNDO_FALLBACK_S = 60L
 internal fun HostContext.loadCollection(kind: String, id: String) {
     val data = library ?: return
     val generation=++collectionGeneration
-    mutableState.value = snapshot.copy(collectionKind = kind, collectionId = id, collectionHeader=null,collectionTracks = emptyList(), collectionState = PageState.Loading)
+    // 23 December 2026: Back to an album showed an empty page for a moment and lost the place in its list. The last few stay.
+    val kept=keptCollections[kind to id]
+    mutableState.value = if(kept!=null)snapshot.copy(collectionKind = kind, collectionId = id, collectionHeader=kept.first,collectionTracks = kept.second, collectionCount = kept.second.size.toLong(), collectionState = PageState.Ready(kept.second))
+        else snapshot.copy(collectionKind = kind, collectionId = id, collectionHeader=null,collectionTracks = emptyList(), collectionState = PageState.Loading)
     scope.launch(Dispatchers.IO) {
         try {
             val info=data.store.collectionRecords(Scopes.LOCAL,if(kind=="album")LibraryCollectionKind.ALBUM else LibraryCollectionKind.ARTIST,listOf(id)).singleOrNull()
@@ -196,6 +201,7 @@ internal fun HostContext.loadCollection(kind: String, id: String) {
             val count = tracks.size.toLong()
             enqueue {
                 if (snapshot.running && collectionGeneration==generation && snapshot.collectionId == id && snapshot.collectionKind == kind) {
+                    if(count==0L)keptCollections.remove(kind to id) else keptCollections[kind to id]=header to tracks
                     mutableState.value = snapshot.copy(collectionHeader=header,collectionTracks = tracks, collectionCount = count, collectionState = if (count == 0L) PageState.NotFound else PageState.Ready(tracks))
                 }
             }

@@ -138,6 +138,8 @@ internal class HomeFeedController(private val host:HostContext) {
                 if(error is MusicSessionRefused&&lease!=null)accountRuntime.checkSession(token, forced = true)
                 if(inPlace)return@launch
                 val page=cachedPage?:saved()
+                // 23 December 2026: the next rows could not be read; the ones on the page stay instead of an error page.
+                if(page==null&&previous.isNotEmpty())return@launch
                 if(page!=null)publish(page,true)
                 else enqueue{if(current())mutableState.value=snapshot.copy(homeOffline=isOfflineFailure(error),homeFeed=if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed(providerErrorMessage(error),true,offline=isOfflineFailure(error)))}
             }

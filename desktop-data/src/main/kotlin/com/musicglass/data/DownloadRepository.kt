@@ -31,6 +31,10 @@ class DownloadRepository(private val store:SqliteLibraryRepository,private val n
         if(old.state==DownloadState.Complete || job.state==DownloadState.Complete)touchLyricsSearch()
         true
     }
+    /** Every download at once, in one save. */
+    fun removeAll()=store.transaction(durable=true){
+        this@DownloadRepository.list().forEach{job->this@DownloadRepository.change(job.copy(state=DownloadState.Removing),setOf(job.state))}
+    }
     fun forget(scope:String,id:String)=store.transaction(durable=true){execute("DELETE FROM download_job WHERE scope=? AND track_id=? AND state='Removing'",Scopes.validate(scope),id)}
     companion object { const val MAX_WAITING=5000 }
 }

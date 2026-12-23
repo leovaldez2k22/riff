@@ -59,6 +59,8 @@ internal object RiffMotionTokens {
     const val playbackDebounceMs = 120L
     const val noticeMs = 4000
     const val noticeUndoMs = 6000
+    /** G18: how much of the picture is gone when it has been pulled all the way down. */
+    const val pulledPictureFade = .6f
     /** M58: the placeholder shimmer sweeps every 1600 ms. */
     const val shimmerMs = 1600
 }

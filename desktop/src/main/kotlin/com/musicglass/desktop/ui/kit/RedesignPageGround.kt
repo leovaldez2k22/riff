@@ -195,19 +195,25 @@ internal fun PageGround(
     spec: PageGroundSpec,
     modifier: Modifier = Modifier,
     drawDarkGlow: Boolean = false,
+    /** The window's own ground, under every page: it tells the shell when nothing of its glow can be seen. */
+    coversShell: Boolean = false,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val motion = LocalMotionPolicy.current
     val resolved = resolvePageGround(spec)
     val grounds = remember { androidx.compose.runtime.mutableStateListOf(ShownGround(resolved, Animatable(1f))) }
+    val shell = LocalShellPageTint.current
     LaunchedEffect(resolved, motion.reduced) {
+        if (coversShell && grounds.last().ground != resolved) shell?.covered = false
         if (grounds.last().ground != resolved) {
             if (grounds.size >= MAX_GROUNDS) grounds.removeAt(0)
             grounds += ShownGround(resolved, Animatable(if (motion.reduced) 1f else 0f))
         }
         grounds.last().alpha.animateTo(1f, GlassMotion.timed(RiffPageColour.EASE_MS, motion))
         while (grounds.size > 1) grounds.removeAt(0)
+        if (coversShell) shell?.covered = resolved.color?.alpha == 1f
     }
+    if (coversShell && shell != null) DisposableEffect(shell) { onDispose { shell.covered = false } }
     val providedTint = resolved.color ?: LocalPageTint.current
     CompositionLocalProvider(LocalPageTint provides providedTint) {
         Box(

@@ -647,6 +647,7 @@ internal fun SettingsRedesignPage(
         }
     }
 
+    val tileAtOpen = remember { activeTile }
     @Composable
     fun RightSelectedCategory(colModifier: Modifier, compactBento: Boolean) {
         val gap = RiffRedesignSettings.bentoGap
@@ -703,7 +704,11 @@ internal fun SettingsRedesignPage(
                     ) {
                         SettingsSectionHeader(tile = selectedTile, first = true)
 
-                        when (selectedTile) {
+                        // A11 (23 December 2026): the click moves the highlight and shows the new header in its own frame; the
+                        // category's rows are built in the next one, instead of holding both back.
+                        val rowsReady = remember { mutableStateOf(selectedTile == tileAtOpen || gallery != null || motion.reduced) }
+                        if (!rowsReady.value) LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos {}; rowsReady.value = true }
+                        if (rowsReady.value) when (selectedTile) {
                             SettingsTile.Sound -> {
                                 val presets = com.musicglass.desktop.audio.NightModePreset.entries
                                 val activePreset = com.musicglass.desktop.audio.NightModePreset.of(state.nightMode)
@@ -1291,6 +1296,8 @@ internal fun SettingsRedesignPage(
                                     onOpenDownloads = { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads)) },
                                     onClearArtwork = { host?.artworkRepository?.clear() },
                                     onClearSing = { dispatch(DesktopCommand.OpenSing) },
+                                    lyricsBytes = { host?.cachedLyricsBytes() ?: 0L },
+                                    onClearLyrics = { host?.clearCachedLyrics() },
                                 )
 
                                 SettingsBentoRow(compact = compactBento, gap = gap) {

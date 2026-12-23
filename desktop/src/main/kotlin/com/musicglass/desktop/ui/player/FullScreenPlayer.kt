@@ -204,7 +204,8 @@ import kotlin.math.roundToInt
                 translationY = down
                 val away = (down / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
                 scaleX = 1f - away * .25f; scaleY = 1f - away * .25f
-                alpha = 1f - away * .6f
+                val faded = away * RiffMotionTokens.pulledPictureFade
+                alpha = (1f - faded)
             }) {
             if (videoUrl != null && !soundOnly) {
                 TheaterVideoSurface(videoUrl, quality, playing, fill, Modifier.fillMaxSize())

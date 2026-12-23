@@ -150,7 +150,8 @@ internal object RouteHostPrebuild {
     var pending by remember{mutableStateOf<WorkspaceRoute?>(null)}
     val deferred=shownKept!=null&&shownKept !in kept&&kept.isNotEmpty()
     if(deferred&&pending!=shownKept)SideEffect{pending=shownKept}
-    LaunchedEffect(pending){val waiting=pending?:return@LaunchedEffect;withFrameNanos{};if(waiting !in kept)kept+=waiting;pending=null}
+    val waiting=rememberUpdatedState(deferred)
+    LaunchedEffect(pending){val next=pending?:return@LaunchedEffect;withFrameNanos{};if(next !in kept)kept+=next;pending=null}
     val built=if(shownKept!=null&&shownKept !in kept&&!deferred)kept+shownKept else kept.toList()
     val fades=remember{mutableStateMapOf<WorkspaceRoute,Animatable<Float,androidx.compose.animation.core.AnimationVector1D>>()}
     val firstPage=remember{booleanArrayOf(true)}
@@ -180,9 +181,13 @@ internal object RouteHostPrebuild {
             val direction=remember(shown){pageDirection(entry.move)}
             LaunchedEffect(shown,policy.reduced){
                 when{
-                    policy.reduced->fade.snapTo(if(shown)1f else 0f)
+                    policy.reduced->{if(!shown)snapshotFlow{waiting.value}.first{!it};fade.snapTo(if(shown)1f else 0f)}
                     shown->fade.animateTo(1f,GlassMotion.timed(GlassMotion.screenMs,policy))
-                    else->fade.animateTo(0f,GlassMotion.leaving(GlassMotion.pageOutMs,policy))
+                    else->{
+                        // A page that takes long to build must not leave a blank page behind: this one goes once it is there.
+                        snapshotFlow{waiting.value}.first{!it}
+                        fade.animateTo(0f,GlassMotion.leaving(GlassMotion.pageOutMs,policy))
+                    }
                 }
             }
             val drawn=remember(route){derivedStateOf{shownNow.value||fade.value>PAGE_GONE}}
@@ -192,7 +197,7 @@ internal object RouteHostPrebuild {
                     // Owner, 12 December 2026 + 13 December 2026: keep graphicsLayer first so toggling hidden
                     // semantics/focus modifiers never detaches the layer.
                     .graphicsLayer{
-                        val p=if(policy.reduced)(if(shownNow.value)1f else 0f)else fade.value
+                        val p=if(policy.reduced)(if(shownNow.value||waiting.value&&fade.value>PAGE_GONE)1f else 0f)else fade.value
                         alpha=p
                         // Keep scale at 1.0f with integer-pixel moves so Skia reuses glyph atlas & shadow caches across
                         // every frame of a page switch instead of re-rasterizing the full page at fractional scales.
@@ -211,7 +216,10 @@ internal object RouteHostPrebuild {
         // Every other page, with the phone's transitions; it is empty while a kept page shows, so going from a kept
         // page to another page (or back) still fades or slides.
         Box(Modifier.fillMaxSize()) {
-            AnimatedContent(targetState=entry.takeIf{shownKept==null},contentKey={it?.scrollKey},transitionSpec={
+            // While a kept page is being built, the page it replaces stays, for the same reason.
+            val lastOther=remember{arrayOfNulls<NavEntry>(1)}
+            if(shownKept==null)lastOther[0]=entry else if(!deferred)lastOther[0]=null
+            AnimatedContent(targetState=lastOther[0],contentKey={it?.scrollKey},transitionSpec={
                 // R4.5: the phone's page transitions: a root change fades, a deeper page slides in from the end, Back mirrors it.
                 RiffTransitions.page(pageDirection((targetState?:entry).move), policy)
             },label="route") {page->if(page!=null)content(page,snapshot) else Box(Modifier.fillMaxSize())}

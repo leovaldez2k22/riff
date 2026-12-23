@@ -21,7 +21,7 @@ class CollectionNavigationTest {
             }
             val host=hosts.create(directory,enableDataLayer=true)
             withTimeout(30_000){host.state.first{it.initialized&&!it.busy&&it.libraryCount==800L}}
-            assertFalse(host.snapshot.libraryTracks.any{it.id=="track-799"},"The target must be outside the legacy 500-track projection")
+            assertEquals(800,host.snapshot.libraryTracks.size,"J5: every song is in the list, not the first 500")
             val pages=assertNotNull(host.collectionPages)
             assertEquals(800,pages.identities(LibraryCollectionKind.ALBUM).size)
             host.dispatch(DesktopCommand.OpenAlbumDetail("album-799"))

@@ -230,6 +230,16 @@ internal class RadioContinuation(private val host: HostContext) {
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
+                    // 23 December 2026: offline, the suggestions went and nothing came or was said. They go back.
+                    enqueue {
+                        if (!snapshot.running || gen != generation || !accounts.isCurrent(token)) return@enqueue
+                        lastKey = null
+                        if (removed.isNotEmpty() && snapshot.queueRevision == revision) {
+                            removed.forEach { song -> radioSeed(song)?.let(excluded::remove) }
+                            commitQueue(entries)
+                        }
+                        mutableState.value = snapshot.copy(noticeSerial = snapshot.noticeSerial + 1, notificationMessage = QUEUE_REFRESH_FAILED)
+                    }
                 }
             }
         }
@@ -239,3 +249,5 @@ internal class RadioContinuation(private val host: HostContext) {
         catalogGateway?.invoke(DesktopCommand.BrowseProvider(radioVideoId = seed, cursor = cursor))
             ?: publicCatalogProvider.value.recommendations(seed, cursor)
 }
+
+internal const val QUEUE_REFRESH_FAILED = "New songs could not be loaded; the queue is as it was"

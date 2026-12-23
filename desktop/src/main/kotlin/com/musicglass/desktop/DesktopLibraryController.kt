@@ -59,6 +59,14 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     /** Spans evicted by the DROP_OLDEST policy, since start (a high-water measurement). A number only: no identity. */
     internal val droppedHeardSpans=java.util.concurrent.atomic.AtomicLong()
     /** Spans offered to the writer and spans it took; with the buffer capacity they bound how many were evicted. */
+    /**
+     * 23 December 2026: called once a play has been listened to (30 s, or half a short song). Nothing marked a streamed song
+     * as heard, so the daily clean-up took every one of them for skipped and removed it after three days.
+     */
+    @Volatile internal var onListened:((SongItem)->Unit)?=null
+    private var listeningPlay:String?=null
+    private var listeningSong:SongItem?=null
+    private val listened=DesktopCacheHeard{_,_->listeningSong?.let{song->onListened?.invoke(song)}}
     private val heardOffered=java.util.concurrent.atomic.AtomicLong()
     private val heardWritten=java.util.concurrent.atomic.AtomicLong()
     /** Credit each hardware frame once, to the displayed occurrence; overlapping decks do not double time. */
@@ -86,6 +94,8 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
             val ms=until*1000/anchor.sampleRate-from*1000/anchor.sampleRate
             if(ms<=0)return
             val identity=listeningOccurrences.getOrPut(occurrence){java.util.UUID.randomUUID().toString()}
+            listeningSong=track
+            listened.tick(track.scope,track.id,track.durationMs,ms,newPlay=identity!=listeningPlay);listeningPlay=identity
             if(pendingSong?.id!=track.id||pendingSong?.scope!=track.scope||pendingOccurrence!=identity)flushListening()
             // J5 (23 December 2026): one row for up to five seconds of music; it was one row a second, 271 MB for 90 days.
             if(pendingHeard>0&&pendingHeard+ms>HEARD_ROW_MS)flushListening()

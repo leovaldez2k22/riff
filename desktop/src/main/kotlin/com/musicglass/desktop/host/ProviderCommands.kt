@@ -213,6 +213,12 @@ internal class ProviderCommands(private val host: HostContext) {
 
     /** A catalog page from the provider, or from the cache when the provider fails. A cursor appends to the page shown. */
     private fun HostContext.browse(command: DesktopCommand.BrowseProvider) {
+        // The same further rows, asked for again while they are on their way.
+        if (command.cursor != null && command == snapshot.catalogRequest && catalogJob?.isActive == true) return
+        // 23 December 2026: further rows go under the ones shown. The page used to turn into a loading page first (so the list
+        // started again from the top), and into an error page when they could not be read.
+        val shown = (snapshot.catalogPage as? PageState.Ready)?.takeIf { command.cursor != null && it.items.isNotEmpty() &&
+            snapshot.catalogRequest.copy(cursor = null) == command.copy(cursor = null) }
         catalogJob?.cancel()
         val token = accounts.token.value
         val lease=command.accountScope?.let{owner->musicSessions.lease(token)?.takeIf{it.token.scope==owner}}
@@ -226,7 +232,7 @@ internal class ProviderCommands(private val host: HostContext) {
         if (!stayOnScopedRoute && (navigation.current.route != WorkspaceRoute.Discover || navigation.current.args.catalogRequest != rootRequest)) {
             navigation.push(WorkspaceRoute.Discover, RouteArgs(catalogRequest = rootRequest))
         }
-        mutableState.value = snapshot.copy(catalogPage = PageState.Loading, catalogRequest = command,catalogTruncation=if(command.cursor==null)null else snapshot.catalogTruncation,catalogSections=if(command.cursor==null)emptyList()else snapshot.catalogSections,catalogArtwork=if(command.cursor==null)null else snapshot.catalogArtwork)
+        mutableState.value = snapshot.copy(catalogPage = shown ?: PageState.Loading, catalogRequest = command,catalogTruncation=if(command.cursor==null)null else snapshot.catalogTruncation,catalogSections=if(command.cursor==null)emptyList()else snapshot.catalogSections,catalogArtwork=if(command.cursor==null)null else snapshot.catalogArtwork)
         publishNavigation()
         val entryKey = navigation.current.scrollKey
         catalogJob = scope.launch(Dispatchers.IO) {
@@ -286,7 +292,11 @@ internal class ProviderCommands(private val host: HostContext) {
                 val page = initialCached ?: runCatching { cache?.get(cacheOwner, key, command.cursor)?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload), albumId) } }.getOrNull()
                 enqueue {
                     if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
-                        showCatalogNavigation(token, page?.title?.ifBlank { snapshot.catalogTitle } ?: snapshot.catalogTitle,
+                        if (page == null && shown != null) {
+                            mutableState.value = snapshot.copy(catalogRequest = rootRequest, noticeSerial = snapshot.noticeSerial + 1,
+                                notificationMessage = "More could not be loaded: " + providerErrorMessage(error).take(160))
+                            showCatalogNavigation(token, snapshot.catalogTitle, shown)
+                        } else showCatalogNavigation(token, page?.title?.ifBlank { snapshot.catalogTitle } ?: snapshot.catalogTitle,
                             if (page != null) PageState.Ready(existing + page.cards, page.next, true)
                             else if (error is ProviderUnavailableException) PageState.Unsupported(error.message.orEmpty())
                             else PageState.Failed(if(lease!=null&&classifyProviderFailure(error)==ProviderFault.Unknown)"Account collection could not be loaded."else providerErrorMessage(error), true, offline = isOfflineFailure(error)))

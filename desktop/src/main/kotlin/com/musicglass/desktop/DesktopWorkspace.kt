@@ -130,7 +130,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                     // reserving a black strip above it.
                     Box(Modifier.fillMaxSize()
                         .then(if(shellBackdrop!=null)Modifier.kyantPageSource(shellBackdrop) else Modifier)) {
-                    PageGround(pageGroundHost.spec, Modifier.fillMaxSize())
+                    PageGround(pageGroundHost.spec, Modifier.fillMaxSize(), coversShell = true)
                     Column(Modifier.fillMaxSize()) {
                     SessionBannerSlot(host, hostState, clearance)
                     // Task 13.13 (D36a): move focus to the page title only on a route change, never on start, refresh, or while typing in Search.

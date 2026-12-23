@@ -50,12 +50,14 @@ import kotlinx.coroutines.delay
             .padding(horizontal = RiffSpace.block), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             // B7: a newer notice fades in over the older one, and the pill changes its width with it.
-            androidx.compose.animation.AnimatedContent(shown.value, Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+            androidx.compose.animation.AnimatedContent(shown.value,
                 transitionSpec = {
                     androidx.compose.animation.ContentTransform(fadeIn(GlassMotion.timed(GlassMotion.menuMs, policy)), fadeOut(GlassMotion.leaving(GlassMotion.menuOutMs, policy)),
                         sizeTransform = androidx.compose.animation.SizeTransform(clip = false) { _, _ -> GlassMotion.timed(GlassMotion.menuMs, policy) })
                 }, contentAlignment = Alignment.CenterStart, label = "notice") { words ->
-                RiffText(words, style = RiffText.body, maxLines = 2, modifier = Modifier.widthIn(max = RiffNoticeTokens.messageWidth))
+                RiffText(words, style = RiffText.body, maxLines = 2, modifier = Modifier.widthIn(max = RiffNoticeTokens.messageWidth)
+                    // On the words themselves, so a screen reader says them; only the newest while two are fading.
+                    .semantics { if (words == shown.value) liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
             }
             if (onUndo != null && undoLabel != null) RiffText(undoLabel, style = RiffText.body,
                 color = LocalAccent.current, modifier = Modifier.riffClickable(

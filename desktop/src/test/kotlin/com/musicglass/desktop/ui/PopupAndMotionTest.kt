@@ -107,7 +107,8 @@ class PopupAndMotionTest {
             try {
                 repeat(4){frame(scene,it*16_000_000L)}
                 entry.value=NavEntry(WorkspaceRoute.Settings,RouteArgs(),"settings")
-                frame(scene,100_000_000L);val middle=frame(scene,140_000_000L)
+                // A frame every 16 ms, as a window has; the page is built on the second one and fades from the third.
+                var middle=0;for(i in 0..12){val shown=frame(scene,(100+i*16)*1_000_000L);assertNotEquals(0,shown,"a blank frame at ${i*16} ms");if(i==5)middle=shown}
                 val last=frame(scene,1_000_000_000L)
                 assertEquals(0xff0000ff.toInt(),last)
                 // R4.5: reduced motion has no transition at all, so there is no special middle frame.

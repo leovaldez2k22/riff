@@ -124,6 +124,9 @@ internal class DesktopHost(
     suspend fun keptLyrics(track: SongItem): LyricsDocument? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         runCatching { context.lyricsRepository?.cached(track)?.document }.getOrNull()
     }
+    /** Settings > Storage: the lyrics kept for streamed songs. */
+    internal fun cachedLyricsBytes(): Long = runCatching { context.lyricsRepository?.cachedBytes() }.getOrNull() ?: 0L
+    internal fun clearCachedLyrics() { runCatching { context.lyricsRepository?.clearCached() } }
     /** Instant SQLite lookup of local/scoped playlists already containing [track]. */
     suspend fun playlistsContainingTrack(track: SongItem): Set<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val data = context.library ?: return@withContext emptySet()

@@ -131,6 +131,8 @@ internal data class SeeAllScreenState(
     val accountName: String? = null,
     val avatarKey: String? = null,
     val onLoadMore: (() -> Unit)? = null,
+    /** Names the next rows, so a failed read is offered again instead of being asked for without end. */
+    val nextPage: String? = null,
     val onRetry: (() -> Unit)? = null,
     val details: RecordDetails? = null,
     val hoveredIndex: Int = -1,
@@ -179,7 +181,9 @@ internal fun seeAllScreenStateFromHost(
         isLoading = catalog.page is PageState.Loading && items.isEmpty(),
         errorMessage = (catalog.page as? PageState.Failed)?.message,
         hasMore = ready?.cursor != null,
-        loadingMore = catalog.page is PageState.Loading && items.isNotEmpty(),
+        loadingMore = items.isNotEmpty() && (catalog.page is PageState.Loading ||
+            ready?.cursor != null && ready.cursor == catalog.request.cursor),
+        nextPage = ready?.cursor,
         owner = owner,
         account = account,
         accountName = accountName,
@@ -309,8 +313,10 @@ internal fun SeeAllStage(
 
     // Auto-load next page when scrolled near the bottom.
     val canAutoLoad = state.hasMore && !state.loadingMore && state.onLoadMore != null
-    LaunchedEffect(canAutoLoad, listState.canScrollForward, filteredItems.size) {
-        if (canAutoLoad && !listState.canScrollForward && filteredItems.isNotEmpty()) {
+    val asked = remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(canAutoLoad, listState.canScrollForward, filteredItems.size, state.nextPage) {
+        if (canAutoLoad && !listState.canScrollForward && filteredItems.isNotEmpty() && (state.nextPage == null || asked.value != state.nextPage)) {
+            asked.value = state.nextPage
             state.onLoadMore?.invoke()
         }
     }
@@ -578,7 +584,11 @@ internal fun SeeAllStage(
 
                 if (state.loadingMore || state.hasMore) {
                     item(key = "see-all-loading-more") {
-                        SeeAllLoadingFooter(text = "Loading more")
+                        if (!state.loadingMore && state.nextPage != null && asked.value == state.nextPage && state.onLoadMore != null)
+                            Box(Modifier.fillMaxWidth().padding(top = RiffRedesignSeeAll.moreTop), contentAlignment = Alignment.Center) {
+                                RiffButton("Load more", state.onLoadMore)
+                            }
+                        else SeeAllLoadingFooter(text = "Loading more")
                     }
                 }
             }

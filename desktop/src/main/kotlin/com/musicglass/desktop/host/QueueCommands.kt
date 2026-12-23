@@ -31,9 +31,12 @@ internal class QueueCommands(private val host: HostContext) {
                     mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage="${added.size} ${if(command.next)"playing next"else"added to queue"}; $skipped skipped (already queued, repeated, unavailable, live or queue full)")
                 }
                 is DesktopCommand.AddTracksToQueue -> {
-                    require(command.tracks.isNotEmpty()&&command.tracks.all{it.available})
-                    require(snapshot.queueEntries.size+command.tracks.size<=5000){"Queue limit is 5,000 tracks"}
-                    val added=command.tracks.map{QueueEntry(song=it)}
+                    // 23 December 2026: one song that cannot play, or a long list, refused the whole album with an error.
+                    val wanted=command.tracks.filter{it.available&&!it.isLive}
+                    val added=wanted.take((5000-snapshot.queueEntries.size).coerceAtLeast(0)).map{QueueEntry(song=it)}
+                    if(added.size<command.tracks.size)mutableState.value=snapshot.copy(noticeSerial=snapshot.noticeSerial+1,
+                        notificationMessage=if(added.isEmpty())"Nothing added: the songs are unavailable or the queue is full" else "${added.size} of ${command.tracks.size} added; the rest are unavailable or the queue is full")
+                    if(added.isEmpty())return
                     val entries=snapshot.queueEntries.toMutableList()
                     entries.addAll(queueOrder.nextSlot(entries.map{it.queueId},snapshot.asPresented().currentEntryId),added)
                     commitQueue(entries);added.forEach{queueOrder.userAdded(it.queueId)}

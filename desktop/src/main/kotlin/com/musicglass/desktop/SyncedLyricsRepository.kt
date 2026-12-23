@@ -26,6 +26,8 @@ internal sealed interface LyricsLoadState {
 /** Local sidecars and scoped persisted documents. This repository performs no network requests. */
 internal class SyncedLyricsRepository(private val store:SqliteLibraryRepository,private val nowMs:()->Long={System.currentTimeMillis()},private val downloadReceipt:DownloadJob?=null){
     private val cache=LyricsCacheRepository(store,nowMs)
+    fun cachedBytes():Long=cache.networkBytes()
+    fun clearCached(){cache.clearAllNetwork()}
     suspend fun load(song:SongItem,allowCached:Boolean=true):LyricsLoadState=withContext(Dispatchers.IO){
         song.sourcePath?.let{source->
             val audio=File(source)

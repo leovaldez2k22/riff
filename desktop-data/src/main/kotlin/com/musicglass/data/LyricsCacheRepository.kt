@@ -35,6 +35,9 @@ class LyricsCacheRepository(private val store:SqliteLibraryRepository,private va
     }
     fun removeNetwork(scope:String,track:String)=store.transaction {execute("DELETE FROM lyrics_cache WHERE scope=? AND track_id=?",Scopes.validate(scope),track)}
     fun clearNetwork(scope:String)=store.transaction {execute("DELETE FROM lyrics_cache WHERE scope=?",Scopes.validate(scope))}
+    /** Settings > Storage: what the disposable copies take, and removing them for every owner. Downloads keep their own copies. */
+    fun networkBytes():Long=store.query("SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0) FROM lyrics_cache"){it.getLong(1)}.single()
+    fun clearAllNetwork()=store.transaction {execute("DELETE FROM lyrics_cache")}
     fun put(scope:String,track:String,payload:String,fetchedMs:Long=nowMs(),retainDownload:Boolean=true)=store.transaction{
         require(payload.toByteArray(Charsets.UTF_8).size<=MAX_PAYLOAD_BYTES)
         execute("INSERT INTO lyrics_cache VALUES(?,?,?,?,?) ON CONFLICT(scope,track_id) DO UPDATE SET format=excluded.format,payload=excluded.payload,fetched_ms=excluded.fetched_ms",Scopes.validate(scope),track,"document-v1",payload,fetchedMs)

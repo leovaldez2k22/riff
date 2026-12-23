@@ -242,7 +242,9 @@ internal class DesktopCacheStore(private val verifiedBlocksRoot: File) {
             val meta = readTag(dir)
             val blocks = dir.listFiles { f -> f.name.endsWith(".block") }.orEmpty()
             val bytes = blocks.sumOf { it.length() }
-            val newest = (blocks.maxOfOrNull { it.lastModified() } ?: dir.lastModified())
+            // 23 December 2026: opening a song leaves its mark on the folder, not on its blocks. Reading the blocks alone gave
+            // the day the song was fetched, so one played every day was still removed as unused.
+            val newest = maxOf(blocks.maxOfOrNull { it.lastModified() } ?: 0L, dir.lastModified())
             CacheEntryInfo(
                 key = dir.name,
                 scope = meta?.scope,
@@ -253,6 +255,17 @@ internal class DesktopCacheStore(private val verifiedBlocksRoot: File) {
                 heard = meta == null || meta.heard, // untagged legacy entries count as heard
             )
         }
+    }
+
+    /** Every kept copy of the song: a play may be counted under another scope than the one it was fetched for. */
+    fun markHeardAnywhere(trackId: String): Int {
+        var marked = 0
+        for (dir in verifiedBlocksRoot.listFiles().orEmpty()) {
+            if (!dir.name.matches(Regex("[0-9a-f]{64}"))) continue
+            val tag = readTag(dir)?.takeIf { it.trackId == trackId && !it.heard } ?: continue
+            writeTag(dir, tag.copy(heard = true)); marked++
+        }
+        return marked
     }
 
     fun markHeard(scope: String, trackId: String): Int {

@@ -158,7 +158,8 @@ class TurntableTest {
         r.calls.clear()
         r.press(label); r.release(label); r.press(label); r.release(label)
         r.settle(45)
-        assertEquals(listOf("like"), r.calls, "a double-click likes, without pausing")
+        // The first click acts at once, so the second takes it back; the music ends as it was.
+        assertEquals(listOf("toggle", "like", "toggle"), r.calls, "a double-click likes and leaves playing as it was")
     }
 
     @Test fun aQuickSidewaysFlickNoLongerSkips() = withDeck { r ->

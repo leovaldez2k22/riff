@@ -48,6 +48,9 @@ internal fun StorageSettingsCard(
     onOpenDownloads: () -> Unit = {},
     onClearArtwork: () -> Unit = { File(dataRoot, "cover-art").listFiles()?.forEach { if (it.isFile) it.delete() } },
     onClearSing: () -> Unit = {},
+    // 23 December 2026: lyrics are kept in the library's database; the "lyrics" folder this card measured never existed.
+    lyricsBytes: () -> Long = { 0L },
+    onClearLyrics: () -> Unit = {},
     onNotice: (String) -> Unit = {},
     // T5.2: the animated-cover media and URL index, a sibling of audio-cache under the same data root.
     onClearAnimated: () -> Unit = { DesktopAnimatedArtwork.clearFor(File(dataRoot, ANIMATED_ARTWORK_DIR)) },
@@ -65,7 +68,7 @@ internal fun StorageSettingsCard(
 
     LaunchedEffect(dataRoot, downloadCount, downloadBytes, refresh) {
         val measured = withContext(Dispatchers.IO) {
-            val s = measureDesktopStorage(dataRoot, downloadCount, downloadBytes)
+            val s = measureDesktopStorage(dataRoot, downloadCount, downloadBytes).let { it.copy(lyricsBytes = it.lyricsBytes + lyricsBytes()) }
             val freed = manualClearSizes(cacheStore.entries(), System.currentTimeMillis())
             val animated = AnimatedArtworkCache(File(dataRoot, ANIMATED_ARTWORK_DIR)).usedBytes()
             Triple(s, freed, animated)
@@ -89,12 +92,12 @@ internal fun StorageSettingsCard(
                 when (kind) {
                     "all" -> {
                         cacheStore.clearAll()
-                        File(dataRoot, "lyrics").listFiles()?.forEach { it.deleteRecursively() }
+                        onClearLyrics()
                         onClearArtwork()
                         onClearAnimated()
                     }
                     "cache" -> cacheStore.clearAll()
-                    "lyrics" -> File(dataRoot, "lyrics").listFiles()?.forEach { it.deleteRecursively() }
+                    "lyrics" -> onClearLyrics()
                     "artwork" -> onClearArtwork()
                     "animated" -> onClearAnimated()
                 }
@@ -237,7 +240,7 @@ internal fun StorageSettingsCard(
                 dot = RiffStorageCard.extras,
                 label = "Sing instrumentals",
                 detail = s?.let { formatStorageSize(it.singBytes) } ?: "…",
-                actionLabel = "Clear",
+                actionLabel = "Manage",
                 actionEnabled = (s?.singBytes ?: 0L) > 0L,
                 onAction = onClearSing,
             )

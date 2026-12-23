@@ -106,6 +106,12 @@ internal class DesktopDownloads(
         if(job.state in setOf(DownloadState.Paused,DownloadState.Failed))repository.change(job.copy(state=DownloadState.Queued,errorCode=null),setOf(job.state))
         wake.trySend(Unit)
     }
+    fun removeAll()=synchronized(guard){
+        repository.removeAll()
+        active?.second?.cancel()
+        wake.trySend(Unit)
+        Unit
+    }
     fun remove(scope:String,id:String)=synchronized(guard){
         val job=repository.get(scope,id)?:return@synchronized
         repository.change(job.copy(state=DownloadState.Removing),setOf(job.state))

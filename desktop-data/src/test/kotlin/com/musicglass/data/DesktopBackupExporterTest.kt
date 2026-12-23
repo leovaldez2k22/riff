@@ -115,7 +115,10 @@ class DesktopBackupExporterTest {
         val playlists=PlaylistRepository(store);val p=playlists.create("local","Named desktop list")
         playlists.add("local",p,TrackRecord("local","youtube:fixture0001","Provider song",sourceKind="youtube"))
         val out=File(root,"export.jsonl");val result=DesktopBackupExporter(store,now={now}).export(out)
-        assertEquals(1,result.skipped["playlist_entry"]);assertFalse(out.readText().contains("Named desktop list"))
+        // L1: it travels with the signed-out lists, marked as one made on a PC.
+        assertEquals(null,result.skipped["playlist_entry"])
+        val list=lines(out).single{it["t"]?.jsonPrimitive?.content=="phone_list"}
+        assertEquals("Named desktop list",list["name"]!!.jsonPrimitive.content);assertEquals(p,pcListOf(list["pid"]!!.jsonPrimitive.content))
     }
     @Test fun nativeProviderPlayKeepsItsEventButCannotCarryMeasuredListeningTime()=rig{root,store->
         val track=TrackRecord("guest","youtube:fixture0001","Native provider song",durationMs=210000,sourceKind="youtube")

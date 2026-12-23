@@ -114,6 +114,10 @@ internal class HostContext(
         initialState.catalogRequest
     ))
     /** Sources this process hashed itself (import or sync). Restored descriptors aren't here, so restore verifies in full. */
+    /** The last albums and artists opened from the library; the actor's own. */
+    internal val keptCollections=object:LinkedHashMap<Pair<String,String>,Pair<CollectionCard?,List<SongItem>>>(8,0.75f,true){
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<Pair<String,String>,Pair<CollectionCard?,List<SongItem>>>?)=size>6
+    }
     internal var collectionGeneration=0L
     internal val hashedSources: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     val state: StateFlow<HostSnapshot> = mutableState
@@ -571,6 +575,7 @@ internal class HostContext(
             if(enableDataLayer){
                 library=try{checkNotNull(libraryFuture).join()}catch(error:java.util.concurrent.CompletionException){throw error.cause?:error}
                 StartupTrace.mark("library")
+                library!!.onListened={song->publicSongId(song)?.let{id->scope.launch(Dispatchers.IO){runCatching{cacheStore.markHeardAnywhere(id)}}}}
                 // The shell is usable now: the library exists, so collection pages and artwork resolve. The remaining
                 // wiring (downloads, lyrics, legacy imports, the first refresh) continues in this same actor task, so a
                 // command can never observe a half-built data layer.
@@ -1348,6 +1353,8 @@ internal class HostContext(
                         // is not a wish to stop.
                         if(ticket!=audioOperationGeneration.get())return
                         mutableState.value=snapshot.copy(playWhenReady=snapshot.isPlaying,isBuffering=false,busy=false)
+                        // Where each song comes from is known only now; saved once here, so a later pause writes the position alone.
+                        if(repository!=null&&snapshot.sourceDescriptors!==savedBody?.sources)runCatching{persistPlaybackSnapshot()}
                         checkQueue()
                     }
                     queuedSeekMs?.let{target->queuedSeekMs=null;playback.seekAfterLoad(target);return@enqueue}

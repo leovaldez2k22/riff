@@ -28,7 +28,11 @@ internal const val SHELL_TINT_ALPHA = .22f
  * T4.4: a page's colour for the shell. [LocalPageTint] is the shared page local (ArtworkTone.kt); this holder lets a page
  * that paints its own content still colour the window behind it without wrapping the shell. Neither is a network call.
  */
-internal class ShellPageTint { var color by mutableStateOf<Color?>(null) }
+internal class ShellPageTint {
+    var color by mutableStateOf<Color?>(null)
+    /** D10 (23 December 2026): the page's own solid ground covers the glow, which then stands still instead of redrawing the window. */
+    var covered by mutableStateOf(false)
+}
 internal val LocalShellPageTint = androidx.compose.runtime.staticCompositionLocalOf<ShellPageTint?> { null }
 @Composable internal fun ShareToneWithShell(tone: Color) {
     val host = LocalShellPageTint.current ?: return
@@ -90,7 +94,9 @@ internal enum class ShellBackground(val key:String,val label:String,private val 
     val mesh=current.deckMesh
     val meshHash=remember(key,mesh.contentHashCode()){Arrays.hashCode(mesh)}
     val artworkKey=remember(key,meshHash){ShellArtworkKey(key,meshHash,mesh)}
-    val shellTint=LocalShellPageTint.current?.color
+    val shellPage=LocalShellPageTint.current
+    val shellTint=shellPage?.color
+    val heldGlow=remember{arrayOfNulls<LivingGlow>(1)}
     // T4.4: Artist and Collection pages already publish their cover tone to the top bar; the window behind them takes
     // the same colour when no explicit shell tint was supplied. Home/Search/Library leave it null and stay dark.
     val pageTint=tint?:shellTint?:LocalTopBarTone.current?.color
@@ -107,7 +113,7 @@ internal enum class ShellBackground(val key:String,val label:String,private val 
             val width=size.width.coerceAtLeast(1f)
             val height=size.height.coerceAtLeast(1f)
             val dst=IntSize(width.toInt(),height.toInt())
-            val live=glow?.value?:LivingGlow(plumGlow,RiffOpacity.opaque)
+            val live=heldGlow[0]?.takeIf{shellPage?.covered==true}?:(glow?.value?:LivingGlow(plumGlow,RiffOpacity.opaque)).also{heldGlow[0]=it}
             val brushes=LivingGlowBrushes(live,width,height)
             onDrawBehind {
                 drawOpaqueBlackNoClear()

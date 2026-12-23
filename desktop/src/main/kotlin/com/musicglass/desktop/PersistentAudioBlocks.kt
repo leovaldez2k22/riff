@@ -147,7 +147,7 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
             while(true){val lock=try{channel.tryLock()}catch(_:java.nio.channels.OverlappingFileLockException){null};if(lock!=null)return lock.use{action()};if(System.nanoTime()>=deadline)throw IOException("Audio cache lock timed out");Thread.sleep(5)}
         }
     }
-    override fun close()=synchronized(GUARD){lease.release();leaseChannel.close();leaseFile.delete();Unit}
+    override fun close()=synchronized(GUARD){lease.release();leaseChannel.close();leaseFile.delete();inVain.remove(root.path);Unit} // what it held may go now
     companion object{
         private val GUARD=Any()
         /** Each cache root's size and when it was last walked; guarded by [GUARD]. */
