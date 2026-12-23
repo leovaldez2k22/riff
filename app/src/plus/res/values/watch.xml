@@ -407,4 +407,16 @@
     <string name="keep_copying_x">Saving a copy, %1$d%%</string>
     <string name="keep_copied_x">Saved in %1$s</string>
     <string name="keep_copy_failed">The copy was not saved.</string>
+    <string name="watch_about_channel">About this channel</string>
+    <string name="watch_read_more">Read more</string>
+    <string name="watch_find_history">Search history</string>
+    <string name="watch_history_none">Nothing in your history matches</string>
+    <string name="watch_forget">Remove from history</string>
+    <string name="watch_forgotten">Removed from history</string>
+    <string name="watch_find_channels">Find channels</string>
+    <string name="watch_previous">Previous video</string>
+    <string name="watch_next">Next video</string>
+    <string name="watch_more_videos">More videos</string>
+    <string name="watch_line_next_x">Next: %1$s</string>
+    <string name="watch_line_last">Last video in this list</string>
 </resources>

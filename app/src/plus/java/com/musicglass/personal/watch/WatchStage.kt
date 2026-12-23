@@ -3,6 +3,7 @@ package com.musicglass.personal.watch
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
@@ -208,10 +211,12 @@ private const val CONTROLS_MS = 3_000L; private const val BEGINS_MS = 600L; priv
         AnimatedVisibility(controls && settled, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .38f))) {
                 Over(Icons.Rounded.KeyboardArrowDown, string(R.string.watch_shrink), "watch_shrink", Modifier.align(Alignment.TopStart)) { touch.from = null; model.open = false }
-                Over(Icons.Rounded.Tune, string(R.string.watch_options), "watch_options", Modifier.align(Alignment.TopEnd), onOptions)
-                if (!waiting) Box(Modifier.align(Alignment.Center).size(WatchLook.bigPlay).clip(CircleShape).background(Color.Black.copy(alpha = .45f)).clickable(role = Role.Button) {
+                Row(Modifier.align(Alignment.TopEnd)) {
+                    Over(if (PlaybackModes.captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, string(R.string.fs_captions), "watch_captions", Modifier) { touched++; PlaybackModes.captions = !PlaybackModes.captions }
+                    Over(Icons.Rounded.Tune, string(R.string.watch_options), "watch_options", Modifier, onOptions) }
+                PlayRow(wants, model, Modifier.align(Alignment.Center), WatchLook.bigPlay, WatchLook.bigPlayIcon, { touched++ }) { size -> if (waiting) Box(size) else Box(size.overPicture().clickable(role = Role.Button) {
                     touched++; uiHaptic(if (wants) HapticCue.Pause else HapticCue.Play); if (ended) { playback.seekTo(0); playback.resume() } else if (!mine) model.play(video) else playback.toggle() }.testTag("watch_play"), contentAlignment = Alignment.Center) {
-                    Icon(if (ended) Icons.Rounded.Replay else if (wants) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (ended) R.string.watch_replay else if (wants) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }
+                    Icon(if (ended) Icons.Rounded.Replay else if (wants) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (ended) R.string.watch_replay else if (wants) R.string.pause else R.string.play), tint = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) } }
                 if (!video.live && length > 0) Clock(playback, length, model.skipper?.takeIf { model.choices.on(WatchSwitch.PartsLength) }?.lengthWithout(length), { scrub }, Modifier.align(Alignment.BottomStart))
                 Over(Icons.Rounded.Fullscreen, string(R.string.watch_full_screen), "watch_full", Modifier.align(Alignment.BottomEnd).padding(bottom = WatchLook.gap)) { model.full = true }
             }

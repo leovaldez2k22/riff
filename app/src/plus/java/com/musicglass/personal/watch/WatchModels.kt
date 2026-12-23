@@ -52,8 +52,35 @@ internal data class WatchChannel(
     /** Null when YouTube did not say, as for someone signed out. */
     val subscribed: Boolean? = null,
     val about: String = "",
+    /** "1.8K videos", as YouTube writes it. */
+    val videos: String = "",
 ) : WatchItem {
     override val key get() = "c:$id"
+}
+
+/** What a channel tells of itself besides its description; [links] are a name and an address. */
+@Immutable
+internal data class WatchAbout(val text: String, val facts: List<String>, val links: List<Pair<String, String>>)
+
+/** Something a channel wrote to its followers, with what it hung on it. */
+@Immutable
+internal data class WatchPost(
+    val id: String,
+    val author: String,
+    val authorId: String?,
+    val avatar: String?,
+    val text: String,
+    val age: String = "",
+    val likes: String = "",
+    val pictures: List<String> = emptyList(),
+    /** A video or a playlist it speaks of. */
+    val shows: WatchItem? = null,
+    /** The answers of a poll. */
+    val answers: List<String> = emptyList(),
+    val votes: String = "",
+    val links: List<WatchTextLink> = emptyList(),
+) : WatchItem {
+    override val key get() = "o:$id"
 }
 
 @Immutable
@@ -87,16 +114,20 @@ internal data class WatchPage(
     val topics: List<WatchTopic> = emptyList(),
     /** What a playlist calls itself. */
     val name: String = "",
+    val head: WatchListHead? = null,
 ) {
     val items get() = shelves.flatMap { it.items }
     val videos get() = items.filterIsInstance<WatchVideo>()
 }
 
 @Immutable
+internal data class WatchListHead(val by: String, val channelId: String?, val facts: List<String>, val about: String)
+
+@Immutable
 internal data class WatchTab(val title: String, val params: String?, val selected: Boolean)
 
 @Immutable
-internal data class WatchChannelPage(val channel: WatchChannel, val banner: String?, val tabs: List<WatchTab>, val page: WatchPage)
+internal data class WatchChannelPage(val channel: WatchChannel, val banner: String?, val tabs: List<WatchTab>, val page: WatchPage, /** Asks for what the channel tells of itself. */ val more: String? = null)
 
 @Immutable
 internal data class WatchChapter(val title: String, val startSeconds: Int, val picture: String? = null)

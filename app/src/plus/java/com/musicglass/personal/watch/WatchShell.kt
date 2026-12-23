@@ -197,7 +197,7 @@ import kotlinx.coroutines.launch
             WatchPlayer(stage, model, nav, videoUnder, videoFrosted, videoBack[0]!!, keyboard, onMenu = { menu = it })
             AnimatedVisibility(model.full && model.video != null, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.pressMs, motion))) {
                 val shown = remember { model.video }; val video = model.video ?: shown ?: return@AnimatedVisibility
-                WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) }
+                WatchFull(video, model.known?.takeIf { it.video.id == video.id }, model, nav, if (ownServer(video.id)) model.line.let { line -> line.drop(line.indexOfFirst { it.id == video.id } + 1) } else model.suggested) }
             // What floats over everything reads the page that is there.
             CompositionLocalProvider(LocalFrostedBackdrop provides if (model.open) videoFrosted else frosted) {
                 menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
@@ -348,6 +348,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
     if (model.choices.on(WatchSwitch.Parts) && !ownServer(video.id)) video.channelId?.let { id -> val alone = id in model.choices.alone
         WatchMenuRow(Icons.Rounded.SkipNext, string(if (alone) R.string.watch_menu_skip_again else R.string.watch_menu_skip_never), "watch_menu_alone") { model.choices.leaveAlone(id, if (alone) null else video.channel); onClose() } }
     SongActionDivider()
+    if (nav.route == WatchRoute.History && !model.open) WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_forget), "watch_menu_forget") { onClose(); model.change { forget(model.owner, video.id) }; model.notice(string(R.string.watch_forgotten)) }
     WatchMenuRow(Icons.Rounded.Block, string(R.string.not_interested), "watch_menu_hide") { hide(video.id, R.string.watch_video_hidden) }
     video.channelId?.let { id -> WatchMenuRow(Icons.Rounded.PersonOff, string(R.string.watch_hide_channel), "watch_menu_hide_channel") { hide(id, R.string.watch_channel_hidden) } }
 }

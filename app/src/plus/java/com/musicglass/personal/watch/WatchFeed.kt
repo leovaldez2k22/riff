@@ -46,7 +46,7 @@ internal fun WatchPage.then(more: WatchPage): WatchPage {
 }
 /** Without what the user hid: a video by its own id, or everything of a channel. */
 internal fun WatchPage.without(hidden: Set<String>, shorts: Boolean = true): WatchPage = if (hidden.isEmpty() && shorts) this else copy(shelves = shelves.map { shelf -> shelf.copy(items = shelf.items.filterNot { item ->
-    when (item) { is WatchVideo -> !shorts && item.short || item.id in hidden || item.channelId in hidden; is WatchShort -> !shorts || item.id in hidden || item.channelId in hidden; is WatchChannel -> item.id in hidden; is WatchPlaylist -> item.channelId in hidden } }) }.filter { it.items.isNotEmpty() })
+    when (item) { is WatchVideo -> !shorts && item.short || item.id in hidden || item.channelId in hidden; is WatchShort -> !shorts || item.id in hidden || item.channelId in hidden; is WatchChannel -> item.id in hidden; is WatchPost -> item.authorId in hidden; is WatchPlaylist -> item.channelId in hidden } }) }.filter { it.items.isNotEmpty() })
 
 /** Takes one from each list in turn, so no topic or channel stands in a block. */
 internal fun <T> interleaved(lists: List<List<T>>): List<T> = buildList { for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) lists.forEach { list -> list.getOrNull(i)?.let(::add) } }

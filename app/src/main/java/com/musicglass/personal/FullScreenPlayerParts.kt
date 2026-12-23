@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
     modifier: Modifier = Modifier,
     marks: List<BarMark> = emptyList(),
 ) {
-    val tint = LocalFullScreenTint.current
+    val tint = LocalFullScreenTint.current; val own = tint == RiffFullPlayer.pink
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
     val now by rememberUpdatedState(at)
@@ -143,8 +143,8 @@ import kotlin.math.roundToInt
                 val r = CornerRadius(h / 2f)
                 val playedFrac = if (maxMs > 0L) (now().toFloat() / maxMs).coerceIn(0f, 1f) else if (isLive) 1f else 0f
                 val loadedFrac = if (maxMs > 0L) (loaded().toFloat() / maxMs).coerceIn(playedFrac, 1f) else playedFrac
-                drawRoundRect(RiffFullPlayer.track, Offset(0f, top), Size(size.width, h), r)
-                if (loadedFrac > 0f) drawRoundRect(RiffFullPlayer.loaded, Offset(0f, top), Size(size.width * loadedFrac, h), r)
+                drawRoundRect(if (own) RiffFullPlayer.track else White.copy(alpha = .3f), Offset(0f, top), Size(size.width, h), r)
+                if (loadedFrac > 0f) drawRoundRect(if (own) RiffFullPlayer.loaded else White.copy(alpha = .35f), Offset(0f, top), Size(size.width * loadedFrac, h), r)
                 if (playedFrac > 0f) drawRoundRect(tint, Offset(0f, top), Size(size.width * playedFrac, h), r)
                 if (maxMs > 0L) marks.forEach { m ->
                     val from = (m.startMs.toFloat() / maxMs).coerceIn(0f, 1f) * size.width; val to = (m.endMs.toFloat() / maxMs).coerceIn(0f, 1f) * size.width

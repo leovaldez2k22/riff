@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,7 +42,10 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WatchLater
@@ -61,6 +66,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
@@ -71,50 +83,23 @@ import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
 import com.musicglass.personal.White
 import com.musicglass.personal.string
+import com.musicglass.personal.quantity
+import com.musicglass.personal.HapticCue
 import com.musicglass.personal.uiHaptic
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 /** A shelf of a channel or an account page: its name, then its things in the way that suits them. */
-private fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit) {
+internal fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, nav: WatchNav, onMenu: (WatchVideo) -> Unit, of: String? = null) {
     val shorts = shelf.items.filterIsInstance<WatchShort>()
     if (shorts.size == shelf.items.size && shelf.title.isNotEmpty()) { item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf")
         LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shorts, { it.key }) { WatchShortCard(it, onOpen = nav::openShort) } } }; return }
     if (shelf.title.isNotEmpty() && shelf.items.all { it is WatchVideo } && shelf.items.size > 1) { item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf")
-        LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shelf.items.filterIsInstance<WatchVideo>(), { it.key }) { WatchContinueCard(it, model::play, onMenu) } } }; return }
+        LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.under)) { items(shelf.items.filterIsInstance<WatchVideo>(), { it.key }) { WatchContinueCard(it, model::play, onMenu, named = it.channelId != of) } } }; return }
     if (shelf.title.isNotEmpty()) item("shelf:$at") { WatchHeading(shelf.title, "watch_shelf") }
     items(shelf.items, { it.key }, { it::class }) { Box(arrives()) { WatchAny(it, model, nav, onMenu) } }
 }
-
-/** A channel: who it is, then its own tabs. */
-@Composable internal fun WatchChannelScreen(route: WatchRoute.Channel, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    var tab by rememberSaveable { mutableStateOf<String?>(null) }
-    var front by remember(route.id) { mutableStateOf<WatchChannelPage?>(null) }; var failed by remember(route.id) { mutableStateOf<Throwable?>(null) }; var tries by remember { mutableIntStateOf(0) }
-    LaunchedEffect(route.id, tries) { failed = null; if (front == null) model.catalog.channel(route.id).onSuccess { front = it }.onFailure { failed = it } }
-    val page = front; val shorts = model.choices.shortsIn(WatchIn.Channel); val tabs = page?.tabs.orEmpty().filter { it.params != null && it.title.isNotBlank() && (shorts || it.title != SHORTS) }
-    val chosen = tabs.firstOrNull { it.title == tab } ?: tabs.firstOrNull { it.title == VIDEOS && model.choices.on(WatchSwitch.ChannelVideos) } ?: tabs.firstOrNull { it.selected } ?: tabs.firstOrNull()
-    val feed = remember(page, chosen) { if (page == null) null else model.feed("channel:${route.id}:${chosen?.params}") { token -> if (token != null) model.catalog.more(token) else if (chosen == null || chosen.selected) Result.success(page.page) else model.catalog.channel(route.id, chosen.params).map { it.page } } }
-    LaunchedEffect(feed) { feed?.start() }
-    val list = rememberLazyListState(); feed?.let { LoadsMore(list, it) }
-    WatchGround(page?.channel?.avatar) { LazyColumn(Modifier.fillMaxSize().testTag("watch_channel_page"), list, padding) {
-        item("top") { WatchTop("", "watch_channel_top", nav::back) }
-        page?.banner?.let { banner -> item("banner") { AsyncImage(banner, null, Modifier.fillMaxWidth().aspectRatio(BANNER).background(WatchLook.slot), contentScale = ContentScale.Crop) } }
-        item("who") { val channel = page?.channel ?: WatchChannel(route.id, route.name)
-            Row(Modifier.fillMaxWidth().padding(WatchLook.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.chipEdge)) {
-                WatchFace(channel.avatar, channel.name, WatchLook.channelFace)
-                Column(Modifier.weight(1f)) { Text(channel.name, color = White, style = WatchLook.heading, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("watch_channel_name"))
-                    Text(listOf(channel.handle, channel.subscribers).filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 2) }
-                if (page != null) FollowButton(channel, model) } }
-        if (failed != null) { item("failed") { ContentProblem(failed?.message, { tries++ }, Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
-        if (tabs.size > 1 && chosen != null) item("tabs") { WatchChips(tabs, chosen, "watch_channel_tab", { it.title }) { tab = it.title } }
-        if (feed == null) { item("waiting") { WatchWaiting(2) }; return@LazyColumn }
-        if (watchFirst(feed)) return@LazyColumn
-        val shelves = feed.page?.sifted(model.choices.sieve(WatchIn.Channel))?.shelves.orEmpty(); if (shelves.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
-        shelves.forEachIndexed { i, one -> shelf(i, one, model, nav, onMenu) }; watchTail(feed)
-    } }
-}
-private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private const val SHORTS = "Shorts"
 
 @Composable internal fun WatchPlaylistScreen(route: WatchRoute.Playlist, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
     val here = !model.signedIn && (route.id == LATER || route.id.startsWith(ON_PHONE)); var sure by remember { mutableStateOf(false) }
@@ -122,27 +107,56 @@ private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private co
     LaunchedEffect(feed) { feed.start() }
     val list = rememberLazyListState(); LoadsMore(list, feed); val own = if (here) model.kept(null as List<WatchVideo>?) { inList(model.owner, route.id) } else null
     val videos = if (here) own.orEmpty() else feed.page?.videos.orEmpty().filter { model.mine.saved["${route.id}|${it.id}"] != false && (route.id != "LL" || model.mine.ratings[it.id].let { r -> r == null || r == Rating.Up }) }
+    val name = feed.page?.name.orEmpty().ifBlank { route.title }
     if (sure) GlassSheet({ sure = false }) { Text(string(R.string.watch_delete_list_ask, route.title), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_delete_list), "watch_delete_list_sure") { sure = false; nav.back(); model.change { dropList(model.owner, route.id) } }; Box(Modifier.padding(WatchLook.gap)) }
     WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }) { LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, padding) {
-        item("top") { WatchTop(feed.page?.name.orEmpty().ifBlank { route.title }, "watch_playlist_title", nav::back) { if (route.id.startsWith(ON_PHONE)) WatchRound(Icons.Rounded.Delete, string(R.string.watch_delete_list), "watch_delete_list") { sure = true } } }
+        item("top") { WatchTop("", "watch_playlist_top", nav::back) { if (route.id.startsWith(ON_PHONE)) WatchRound(Icons.Rounded.Delete, string(R.string.watch_delete_list), "watch_delete_list") { sure = true } } }
+        item("head") { ListHead(name, feed.page?.head, videos, nav, feed.page?.next != null) { all -> model.playLine(all, all.first(), name) } }
         if (if (here) own == null else watchFirst(feed, small = true)) return@LazyColumn
         if (videos.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
-        item("play") { Box(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap)) { PillAction(Icons.Rounded.PlayArrow, string(R.string.play), "watch_playlist_play", light = true) { model.playLine(videos, videos.first()) } } }
-        items(videos, { it.key }) { Box(arrives()) { WatchRow(it, { chosen -> model.playLine(videos, chosen) }, onMenu) } }; watchTail(feed)
+        items(videos, { it.key }) { Box(arrives()) { WatchRow(it, { chosen -> model.playLine(videos, chosen, name) }, onMenu) } }; watchTail(feed)
     } }
 }
 
-/** What was watched in Riff on this phone, newest first. */
+/** What a playlist is and who made it, and the two ways to play it. [more] while the rest of it is still to come. */
+@Composable private fun ListHead(name: String, head: WatchListHead?, videos: List<WatchVideo>, nav: WatchNav, more: Boolean, onPlay: (List<WatchVideo>) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge), verticalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {
+    var whole by remember { mutableStateOf(false) }
+    videos.firstOrNull()?.let { WatchStill(it.id, Modifier.fillMaxWidth().padding(bottom = WatchLook.headingTop).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.card))) }
+    Text(name, color = White, style = WatchLook.title, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_playlist_title"))
+    if (!head?.by.isNullOrBlank()) Text(head!!.by, color = White, style = WatchLook.button, modifier = Modifier.then(head.channelId?.let { id -> Modifier.clip(RoundedCornerShape(WatchLook.badgeCorner)).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(id, "")) } } ?: Modifier).testTag("watch_playlist_by"))
+    val facts = head?.facts.orEmpty().ifEmpty { if (videos.isEmpty() || more) emptyList() else listOf(quantity(R.plurals.watch_n_videos, videos.size)) }
+    if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small)
+    if (!head?.about.isNullOrBlank()) Text(head!!.about, color = WatchLook.dim, style = WatchLook.body, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.watch_read_more)) { whole = !whole })
+    val playable = videos.filter { !it.upcoming }
+    if (playable.isNotEmpty()) Row(Modifier.padding(top = WatchLook.gap), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+        PillAction(Icons.Rounded.PlayArrow, string(R.string.play_all), "watch_playlist_play", light = true) { uiHaptic(HapticCue.Play); onPlay(playable) }
+        if (playable.size > 1) PillAction(Icons.Rounded.Shuffle, string(R.string.shuffle), "watch_playlist_shuffle") { uiHaptic(HapticCue.Play); onPlay(playable.shuffled()) } }
+}
+
+/** What was watched in Riff on this phone, newest first and by day. */
 @Composable internal fun WatchHistoryScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    val withShorts = model.choices.shortsIn(WatchIn.History); val places = model.kept(null as List<WatchPlace>?) { places(model.owner) }?.filter { withShorts || it.lengthMs == 0L || it.lengthMs > SHORT_MS }; var asking by remember { mutableStateOf(false) }
+    val withShorts = model.choices.shortsIn(WatchIn.History); val places = model.kept(null as List<WatchPlace>?) { places(model.owner) }?.filter { withShorts || it.lengthMs == 0L || it.lengthMs > SHORT_MS }; var asking by remember { mutableStateOf(false) }; var sought by rememberSaveable { mutableStateOf<String?>(null) }
+    val zone = remember { java.time.ZoneId.systemDefault() }; val today = java.time.LocalDate.now(zone); val focus = remember { FocusRequester() }
     WatchGround(null) { LazyColumn(Modifier.fillMaxSize().testTag("watch_history"), contentPadding = padding) {
-        item("top") { WatchTop(string(R.string.history), "watch_history_title", nav::back) { if (!places.isNullOrEmpty()) WatchRound(Icons.Rounded.DeleteSweep, string(R.string.watch_clear_history), "watch_history_clear") { asking = true } } }
+        item("top") { WatchTop(string(R.string.history), "watch_history_title", nav::back) { if (!places.isNullOrEmpty()) { WatchRound(if (sought == null) Icons.Rounded.Search else Icons.Rounded.SearchOff, string(R.string.watch_find_history), "watch_history_find", Modifier.padding(end = WatchLook.gap)) { sought = if (sought == null) "" else null }; WatchRound(Icons.Rounded.DeleteSweep, string(R.string.watch_clear_history), "watch_history_clear") { asking = true } } } }
         if (places == null) return@LazyColumn
         if (places.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_history_empty), Modifier.padding(horizontal = WatchLook.edge)) }
-        items(places, { it.video.key }) { Box(arrives()) { WatchRow(it.video, model::play, onMenu) } }
+        sought?.let { words -> item("find") { val name = string(R.string.watch_find_history); LaunchedEffect(Unit) { focus.requestFocus() }
+            Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).height(WatchLook.field).watchGlass().padding(horizontal = WatchLook.edge), verticalAlignment = Alignment.CenterVertically) {
+                BasicTextField(words, { sought = it }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = name }.testTag("watch_history_field"), textStyle = WatchLook.name.copy(color = White), cursorBrush = SolidColor(WatchLook.accent), singleLine = true) { field -> if (words.isEmpty()) Text(name, color = WatchLook.dim, style = WatchLook.name, maxLines = 1); field() } } } }
+        val fits = sought.orEmpty().trim().split(' ').filter { it.isNotBlank() }.let { words -> places.filter { one -> words.all { one.video.title.contains(it, ignoreCase = true) || one.video.channel.contains(it, ignoreCase = true) } } }
+        if (fits.isEmpty() && places.isNotEmpty()) item("none") { ContentEmpty(string(R.string.watch_history_none), Modifier.padding(horizontal = WatchLook.edge)) }
+        fits.groupBy { java.time.Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }.forEach { (day, those) -> item("day:$day") { Box(arrives()) { WatchHeading(dayName(day, today), "watch_history_day") } }
+            items(those, { it.video.key }) { Box(arrives()) { WatchRow(it.video, model::play, onMenu) } } }
     } }
     if (asking) GlassSheet({ asking = false }) { Text(string(R.string.watch_clear_history_ask), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap))
         WatchMenuRow(Icons.Rounded.DeleteSweep, string(R.string.watch_clear_history), "watch_history_clear_yes") { asking = false; model.change { clear(model.owner) } }; Box(Modifier.padding(WatchLook.gap)) }
+}
+
+/** Today, Yesterday, the day of the week for a week, and after that the date. */
+internal fun dayName(day: java.time.LocalDate, today: java.time.LocalDate): String = when (val ago = java.time.temporal.ChronoUnit.DAYS.between(day, today)) {
+    in Long.MIN_VALUE..0L -> string(R.string.watch_day_today); 1L -> string(R.string.watch_day_yesterday)
+    else -> { val here = java.util.Locale.getDefault(); if (ago < 7) day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, here) else day.format(java.time.format.DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(here, if (day.year == today.year) "MMMMd" else "MMMMdy"), here)) }
 }
 
 private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.watch_day_today), Unseen(R.string.watch_subs_unseen), Live(R.string.watch_live) }
@@ -160,7 +174,7 @@ private enum class SubsOnly(val label: Int) { All(R.string.all), Today(R.string.
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
     WatchGround(channels.firstOrNull()?.avatar) { LazyColumn(Modifier.fillMaxSize().testTag("watch_subs"), list, padding) {
         item("top") { WatchTop(string(R.string.watch_subscriptions), "watch_subs_title") }
-        if (!model.signedIn && local != null && local.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_subs_empty), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
+        if (!model.signedIn && local != null && local.isEmpty()) { item("empty") { Column(Modifier.padding(horizontal = WatchLook.edge), verticalArrangement = Arrangement.spacedBy(WatchLook.edge)) { ContentEmpty(string(R.string.watch_subs_empty)); PillAction(Icons.Rounded.Search, string(R.string.watch_find_channels), "watch_subs_find", light = true) { uiHaptic(); nav.choose(WatchRoot.Search) } } }; return@LazyColumn }
         if (channels.isNotEmpty()) item("faces") { LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.badgeRise), modifier = Modifier.padding(bottom = WatchLook.badgeEdge)) { items(channels, { it.key }) { channel ->
             val on = one == channel.id
             Column(Modifier.width(WatchLook.faceSlot).clip(RoundedCornerShape(WatchLook.rowCorner)).clickable(role = Role.Button) { uiHaptic(); one = if (on) null else channel.id }.padding(vertical = WatchLook.headingTop).testTag("watch_sub:${channel.id}"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.headingTop)) {

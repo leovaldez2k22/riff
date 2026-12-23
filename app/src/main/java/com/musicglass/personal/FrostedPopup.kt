@@ -190,7 +190,7 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 /** [full]: open at its whole height at once, for a sheet whose buttons stand at its end. */
-@Composable internal fun GlassSheet(onDismissRequest:()->Unit, full:Boolean=false, content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit) {
+@Composable internal fun GlassSheet(onDismissRequest:()->Unit, full:Boolean=false, tint:Color=Color.Transparent, content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit) {
     val corner=RiffGlassPopup.corner
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(topStart=corner,topEnd=corner)
     val sheetBackdrop=rememberRiffBackdrop(); val away=statusBarAway()
@@ -199,7 +199,7 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
         contentWindowInsets={androidx.compose.foundation.layout.WindowInsets(0)}) {
         KeepStatusBarAway(away)
         Box(Modifier.fillMaxWidth().clip(shape)) {
-            Box(Modifier.matchParentSize().riffBackdropSource(sheetBackdrop).frostedPopupBackground(corner))
+            Box(Modifier.matchParentSize().riffBackdropSource(sheetBackdrop).frostedPopupBackground(corner).background(tint))
             CompositionLocalProvider(LocalRiffBackdrop provides sheetBackdrop,LocalPageBackdrop provides sheetBackdrop) {
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
                     androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).padding(vertical=RiffSpace.rowGap)

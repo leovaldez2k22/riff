@@ -71,6 +71,15 @@ import kotlin.math.abs
  * Shared landscape full-screen video player for Podcasts and Radio (review 3.1, 4.2, 4.3).
  * Forces sensor landscape edge-to-edge with transient system bars and restores orientation on dispose.
  */
+/** What the controls of full screen can read and do, for a player that lays them out its own way. */
+internal class FullScreenControls(
+    val isLive: Boolean, val playing: Boolean, val durationMs: Long, val at: () -> Long, val speed: Float, val behindMs: Long,
+    /** Something was touched: the controls stay a while longer. */
+    val touched: () -> Unit, val toggle: () -> Unit, val settings: () -> Unit, val chapters: () -> Unit, val lock: () -> Unit, val leave: () -> Unit, val goLive: () -> Unit,
+    /** Something is open over the controls: they stay for as long as it is. */
+    val busy: (Boolean) -> Unit, val timeline: @Composable () -> Unit,
+)
+
 @Composable internal fun FullScreenPlayer(
     title: String,
     subtitle: String,
@@ -86,6 +95,9 @@ import kotlin.math.abs
     forwardSeconds: Int = FS_FORWARD_SECONDS,
     slides: FullScreenSlides? = null,
     marks: List<BarMark> = emptyList(),
+    /** Stands upright, for a picture taller than wide. */
+    upright: Boolean = false,
+    controls: (@Composable BoxScope.(FullScreenControls) -> Unit)? = null,
     videoContent: @Composable BoxScope.(zoom: VideoZoom) -> Unit,
 ) {
     val context = LocalContext.current
@@ -137,14 +149,14 @@ import kotlin.math.abs
             else -> onClose()
         }
     }
+    val turnedBefore = remember(activity) { activity?.requestedOrientation }
+    LaunchedEffect(activity, upright) { activity?.requestedOrientation = if (upright) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
     DisposableEffect(activity) {
         if (activity == null) return@DisposableEffect onDispose {}
-        val before = activity.requestedOrientation
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { activity.requestedOrientation = before; bars.show(if (Edition.statusBar) WindowInsetsCompat.Type.systemBars() else WindowInsetsCompat.Type.navigationBars()) }
+        onDispose { turnedBefore?.let { activity.requestedOrientation = it }; bars.show(if (Edition.statusBar) WindowInsetsCompat.Type.systemBars() else WindowInsetsCompat.Type.navigationBars()) }
     }
 
     // Auto-hide controls after 3 s of playing unless paused, scrubbing, locked, TalkBack, or panel/output picker open.
@@ -313,8 +325,26 @@ import kotlin.math.abs
         // Main controls overlay
         val controlsContent: @Composable () -> Unit = {
             Box(Modifier.fillMaxSize().drawBehind {
+                if (controls != null) drawRect(Color.Black.copy(alpha = .3f))
                 drawRect(Brush.verticalGradient(0f to RiffFullPlayer.scrim, .35f to Color.Transparent, .62f to Color.Transparent, 1f to RiffFullPlayer.scrim))
             }.windowInsetsPadding(WindowInsets.safeDrawing)) {
+                val timeline: @Composable () -> Unit = {
+                    FullScreenTimeline(
+                        durationMs = durationMs, isLive = isLive, chapters = chapters, film = film,
+                        at = at, buffered = buffered, scrubbing = scrubbing,
+                        onScrubStart = { scrubMs = it; scrubbing = true; interactionTick++ },
+                        onScrubMove = { scrubMs = it; interactionTick++ },
+                        onScrubEnd = { seekClamped(it); scrubbing = false; interactionTick++ },
+                        marks = marks,
+                    )
+                }
+                if (controls != null) {
+                    controls(FullScreenControls(isLive, playing, durationMs, at, speed, liveOffsetMs, { interactionTick++ }, { uiHaptic(); interactionTick++; playback.toggle() },
+                        settings = { uiHaptic(); commitOverlay { interactionTick++; settingsOpen = true; chaptersOpen = false } }, chapters = { uiHaptic(); commitOverlay { interactionTick++; chaptersOpen = true; settingsOpen = false } },
+                        lock = { uiHaptic(HapticCue.Selection); commitOverlay { locked = true; controlsVisible = false; unlockPrompt = false } }, leave = { uiHaptic(); onClose() }, goLive = { uiHaptic(); interactionTick++; playback.seekToLive() },
+                        busy = { open -> commitOverlay { outputOpen = open; if (open) { settingsOpen = false; chaptersOpen = false }; interactionTick++ } }, timeline = timeline))
+                    return@Box
+                }
                 // Top bar: back, title & show, output pill + volume slider, settings
                 Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = RiffFullPlayer.edge, vertical = RiffSpace.item),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
@@ -342,14 +372,7 @@ import kotlin.math.abs
 
                 // Bottom: timeline + bottom actions row
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = RiffFullPlayer.edge, vertical = RiffSpace.item)) {
-                    FullScreenTimeline(
-                        durationMs = durationMs, isLive = isLive, chapters = chapters, film = film,
-                        at = at, buffered = buffered, scrubbing = scrubbing,
-                        onScrubStart = { scrubMs = it; scrubbing = true; interactionTick++ },
-                        onScrubMove = { scrubMs = it; interactionTick++ },
-                        onScrubEnd = { seekClamped(it); scrubbing = false; interactionTick++ },
-                        marks = marks,
-                    )
+                    timeline()
                     BottomControlRow(isLive, durationMs, liveOffsetMs, chapters, speed, at,
                         onGoLive = { uiHaptic(); interactionTick++; playback.seekToLive() },
                         onChapters = { uiHaptic(); commitOverlay { interactionTick++; chaptersOpen = true; settingsOpen = false } },

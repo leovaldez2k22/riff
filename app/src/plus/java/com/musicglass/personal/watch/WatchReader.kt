@@ -95,8 +95,8 @@ private fun lockup(node: JsonElement): WatchItem? {
         "LOCKUP_CONTENT_TYPE_VIDEO", "LOCKUP_CONTENT_TYPE_EPISODE" -> {
             if (!isVideoId(id)) return null
             val live = badges.any { it["badgeStyle"].string == "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE" }
-            // A channel's own page leaves out the channel: then its only row is views and age.
-            val named = rows.size > 1 || meta["image"] != null
+            // A channel's own page leaves out the channel, on its home beside its picture: then its only row is views and age.
+            val named = rows.size > 1 || meta["image"] != null && rows.firstOrNull()?.size == 1
             val facts = if (named) rows.drop(1).firstOrNull().orEmpty() else rows.firstOrNull().orEmpty()
             return WatchVideo(id, title, if (named) rows.firstOrNull()?.firstOrNull().orEmpty() else "", channelId, picture(meta["image"]),
                 facts.getOrNull(0).orEmpty(), facts.getOrNull(1).orEmpty(), if (live) 0 else badges.firstNotNullOfOrNull { b -> clockSeconds(words(b["text"])).takeIf { it > 0 } } ?: 0, live,
@@ -130,10 +130,27 @@ private fun playlistCard(node: JsonElement): WatchPlaylist? = node["playlistId"]
         words(node["videoCountText"]).ifBlank { node["videoCount"].string.orEmpty() }, picture(node["thumbnails"].list.firstOrNull() ?: node["thumbnail"]))
 }
 
+private fun post(node: JsonElement): WatchPost? {
+    val id = node["postId"].string ?: return null; val hung = node["backstageAttachment"]; val poll = hung["pollRenderer"]
+    val runs = node["contentText"]["runs"].list; var at = 0
+    val links = runs.mapNotNull { run -> val from = at; at += run["text"].string.orEmpty().length; val to = run["navigationEndpoint"]
+        val url = to["urlEndpoint"]["url"].string ?: to["browseEndpoint"]["browseId"].string?.takeIf { it.startsWith("UC") }?.let { "https://www.youtube.com/channel/$it" }
+            ?: to["watchEndpoint"]["videoId"].string?.let { "https://www.youtube.com/watch?v=$it" + (to["watchEndpoint"]["startTimeSeconds"].string?.let { s -> "&t=$s" } ?: "") }
+        url?.let { WatchTextLink(from, at, it) } }
+    return WatchPost(id, words(node["authorText"]), channelIdIn(node["authorEndpoint"] ?: node["authorText"]), picture(node["authorThumbnail"]), words(node["contentText"]), words(node["publishedTimeText"]), words(node["voteCount"]),
+        hung.every("backstageImageRenderer").mapNotNull { picture(it["image"]) }, hung["videoRenderer"]?.let(::renderedVideo) ?: hung["playlistRenderer"]?.let(::playlistCard) ?: hung["lockupViewModel"]?.let(::lockup),
+        poll["choices"].list.map { words(it["text"]) }.filter { it.isNotBlank() }, words(poll["totalVotes"]), links)
+}
+
+internal fun readAbout(root: JsonElement?): WatchAbout? = root.first("aboutChannelViewModel")?.let { all ->
+    WatchAbout(words(all["description"]), listOf("subscriberCountText", "videoCountText", "viewCountText", "joinedDateText", "country").map { words(all[it]) }.filter { it.isNotBlank() },
+        all["links"].every("channelExternalLinkViewModel").mapNotNull { link -> (link["link"].first("urlEndpoint")["url"].string)?.let { words(link["title"]).ifBlank { words(link["link"]) } to it } })
+}
+
 private val ITEMS: Map<String, (JsonElement) -> WatchItem?> = mapOf(
     "videoRenderer" to ::renderedVideo, "gridVideoRenderer" to ::renderedVideo, "compactVideoRenderer" to ::renderedVideo, "playlistVideoRenderer" to ::renderedVideo,
     "lockupViewModel" to ::lockup, "shortsLockupViewModel" to ::short, "reelItemRenderer" to ::short,
-    "channelRenderer" to ::channelCard, "gridChannelRenderer" to ::channelCard, "playlistRenderer" to ::playlistCard, "gridPlaylistRenderer" to ::playlistCard)
+    "channelRenderer" to ::channelCard, "gridChannelRenderer" to ::channelCard, "playlistRenderer" to ::playlistCard, "gridPlaylistRenderer" to ::playlistCard, "backstagePostRenderer" to ::post)
 private val SHELVES = setOf("shelfRenderer", "richShelfRenderer", "reelShelfRenderer", "gridShelfViewModel", "horizontalCardListRenderer")
 /** Never looked into: paid places, menus, and the parts of an answer that are not the page. */
 private val PASSED = setOf("adSlotRenderer", "promotedVideoRenderer", "promotedSparklesWebRenderer", "statementBannerRenderer", "brandVideoShelfRenderer", "brandVideoSingletonRenderer",
@@ -166,7 +183,14 @@ internal fun readPage(root: JsonElement?): WatchPage {
     }
     visit(root, null)
     val seen = HashSet<String>()
-    return WatchPage(shelves.map { (title, items) -> WatchShelf(title.trim(), items.filter { seen.add(it.key) }) }.filter { it.items.isNotEmpty() }, next, readTopics(root), root["metadata"].at("playlistMetadataRenderer")["title"].string.orEmpty())
+    return WatchPage(shelves.map { (title, items) -> WatchShelf(title.trim(), items.filter { seen.add(it.key) }) }.filter { it.items.isNotEmpty() }, next, readTopics(root), root["metadata"].at("playlistMetadataRenderer")["title"].string.orEmpty(), readListHead(root))
+}
+/** Who made a playlist, and what is known of it: "2 videos", "863,676 views". */
+private fun readListHead(root: JsonElement?): WatchListHead? {
+    val facts = root["metadata"].at("playlistMetadataRenderer") ?: return null
+    val rows = root["header"].first("pageHeaderViewModel").at("metadata", "contentMetadataViewModel", "metadataRows").list.map { it["metadataParts"].list }
+    val by = rows.flatten().firstOrNull { it["avatarStack"] != null }
+    return WatchListHead(words(by.first("avatarStackViewModel")["text"]), channelIdIn(by), rows.flatten().map { words(it["text"]) }.filter { text -> text.any(Char::isDigit) }, words(facts["description"]))
 }
 private fun JsonElement.withoutTitle(): JsonElement = (this as? JsonObject)?.let { JsonObject(it - "title") } ?: this
 
@@ -176,6 +200,9 @@ internal fun readTopics(root: JsonElement?): List<WatchTopic> = (root.first("fee
         else WatchTopic(title, chip["navigationEndpoint"].first("continuationCommand")["token"].string, chip["isSelected"].string == "true")
     }
 }
+/** The orders a channel's tab can stand in: the latest, the most watched, the oldest. */
+private fun readOrders(tab: JsonElement?): List<WatchTopic> = tab.first("chipBarViewModel")["chips"].list.mapNotNull { it["chipViewModel"] }.mapNotNull { chip ->
+    val token = chip["tapCommand"].first("continuationCommand")["token"].string; val title = words(chip["text"]); if (token == null || title.isBlank()) null else WatchTopic(title, token, chip["selected"].string == "true") }
 
 internal fun readSearch(root: JsonElement?): WatchSearch {
     val shown = root.first("showingResultsForRenderer"); val meant = root.first("didYouMeanRenderer")
@@ -190,20 +217,25 @@ internal fun readChannel(root: JsonElement?, id: String): WatchChannelPage? {
     val facts = root.at("metadata", "channelMetadataRenderer")
     val name = words(head.at("title", "dynamicTextViewModel", "text")).ifBlank { words(old["title"]) }.ifBlank { words(facts["title"]) }.ifBlank { return null }
     val channel = WatchChannel(id, name, picture(head["image"]) ?: picture(old["avatar"]) ?: picture(facts["avatar"]), rows.firstOrNull { it.startsWith("@") }.orEmpty(),
-        rows.firstOrNull { !it.startsWith("@") } ?: words(old["subscriberCountText"]), root.first("subscribeButtonRenderer")["subscribed"].string?.toBooleanStrictOrNull() ?: root.subscribedEntity(), words(facts["description"]))
+        rows.firstOrNull { !it.startsWith("@") } ?: words(old["subscriberCountText"]), root.first("subscribeButtonRenderer")["subscribed"].string?.toBooleanStrictOrNull() ?: root.subscribedEntity(), words(facts["description"]),
+        rows.filter { !it.startsWith("@") }.getOrNull(1).orEmpty())
     val tabs = root.at("contents").every("tabRenderer").mapNotNull { tab ->
-        val title = words(tab["title"]); if (title.isBlank()) null else WatchTab(title, tab.at("endpoint", "browseEndpoint", "params").string, tab["selected"].string == "true") }
+        val title = words(tab["title"]); val params = tab.at("endpoint", "browseEndpoint", "params").string
+        // A shop has nothing Watch can show.
+        if (title.isBlank() || params?.startsWith(SHOP) == true) null else WatchTab(title, params, tab["selected"].string == "true") }
     val shown = root.at("contents").every("tabRenderer").firstOrNull { it["selected"].string == "true" }
     val banner = picture(head["banner"]) ?: picture(old["banner"])
     // A channel's own tab names nobody under its videos.
     val page = readPage(shown?.get("content") ?: root["contents"])
-    return WatchChannelPage(channel, banner, tabs, page.copy(shelves = page.shelves.map { s -> s.copy(items = s.items.map { item -> item.by(channel) }) }))
+    return WatchChannelPage(channel, banner, tabs, page.by(channel).copy(topics = readOrders(shown?.get("content"))), head["description"].first("continuationCommand")["token"].string)
 }
+private const val SHOP = "EgVzdG9yZ"
+internal fun WatchPage.by(channel: WatchChannel): WatchPage = copy(shelves = shelves.map { s -> s.copy(items = s.items.map { item -> item.by(channel) }) })
 private fun WatchItem.by(channel: WatchChannel): WatchItem = when (this) {
-    is WatchVideo -> if (this.channel.isBlank() && channelId == null) copy(channel = channel.name, channelId = channel.id, avatar = avatar ?: channel.avatar) else this
+    is WatchVideo -> if (this.channel.isBlank() && channelId == null) copy(channel = channel.name, channelId = channel.id, avatar = avatar ?: channel.avatar) else if (avatar == null && (channelId == channel.id || this.channel == channel.name)) copy(channelId = channel.id, avatar = channel.avatar) else this
     is WatchShort -> copy(channelId = channelId ?: channel.id)
     is WatchPlaylist -> if (channelId == null) copy(channel = channel.name, channelId = channel.id) else this
-    is WatchChannel -> this
+    is WatchChannel, is WatchPost -> this
 }
 private fun JsonElement?.subscribedEntity(): Boolean? = this["frameworkUpdates"].first("subscriptionStateEntity")["subscribed"].string?.toBooleanStrictOrNull()
 

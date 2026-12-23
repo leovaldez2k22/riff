@@ -63,6 +63,9 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
     suspend fun channel(id: String, params: String? = null): Result<WatchChannelPage> =
         ask({ session.innerTube.browse(client, browseId = id, params = params, setLogin = signedIn) }) { root -> checkNotNull(readChannel(root, id)) { string(R.string.youtube_music_could_not_load_this_content) } }
 
+    /** What a channel tells of itself; [token] came with its page. */
+    suspend fun about(token: String): Result<WatchAbout> = ask({ session.innerTube.browse(client, continuation = token, setLogin = signedIn) }) { root -> checkNotNull(readAbout(root)) { string(R.string.youtube_music_could_not_load_this_content) } }
+
     /** More of a channel's tab, a playlist or an account list. */
     suspend fun more(token: String): Result<WatchPage> = ask({ session.innerTube.browse(client, continuation = token, setLogin = signedIn) }, ::readPage)
 

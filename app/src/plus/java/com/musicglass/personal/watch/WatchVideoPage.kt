@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.ThumbDown
@@ -102,7 +103,7 @@ import com.musicglass.personal.R
 import kotlinx.coroutines.delay
 
 /** Which sheet lies over the page of a video. */
-private enum class Laid { About, Talk, Chat }
+private enum class Laid { About, Talk, Chat, Line }
 
 /**
  * Everything about the video that plays, under its picture, which stands over the first [below] of it. [moves] is what the
@@ -128,7 +129,7 @@ private enum class Laid { About, Talk, Chat }
     CompositionLocalProvider(LocalFrostedBackdrop provides frosted) {
         Box(Modifier.fillMaxSize().riffBackdropSource(under).frostedBackdropSource(frosted)) { WatchGround(watchPicture(video.id, large = false)) {
             // Glass cannot read a playing picture, so under it lies its still, for the glass alone.
-            Box(Modifier.fillMaxWidth().height(below), contentAlignment = Alignment.BottomCenter) { WatchStill(video.id, Modifier.fillMaxWidth().aspectRatio(WIDE), large = false) }
+            Box(Modifier.fillMaxWidth().height(below).background(Color.Black), contentAlignment = Alignment.BottomCenter) { WatchStill(video.id, Modifier.fillMaxWidth().aspectRatio(WIDE), large = false) }
             val list = rememberLazyListState(); LaunchedEffect(video.id) { list.scrollToItem(0) }
             feed?.let { LoadsMore(list, it) }
             LazyColumn(Modifier.fillMaxSize().padding(top = below).then(moves).graphicsLayer { alpha = fresh.value; translationY = (1f - fresh.value) * WatchLook.under.toPx() }.testTag("watch_details"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
@@ -136,6 +137,7 @@ private enum class Laid { About, Talk, Chat }
                 item("about") { About(video, details) { laid = Laid.About } }
                 item("channel") { ChannelLine(video, details, model, nav) }
                 item("actions") { Actions(video, details, model, onOptions) }
+                val at = model.line.indexOfFirst { it.id == video.id }; if (at >= 0 && model.line.size > 1) item("line") { LineCard(model, at) { laid = Laid.Line } }
                 if (chat != null) item("chat") { Box(arrives()) { ChatPreview(chat) { laid = Laid.Chat } } }
                 details?.comments?.takeIf { model.choices.on(WatchSwitch.Comments) }?.let { token -> item("comments") { Box(arrives()) { TalkPreview(token, model, model.choices.on(WatchSwitch.CommentsBrief)) { laid = Laid.Talk } } } }
                 val rows = next.filter { it !is WatchShort }
@@ -149,9 +151,21 @@ private enum class Laid { About, Talk, Chat }
         Box(Modifier.fillMaxSize().padding(top = below).clipToBounds()) {
             WatchRise(laid == Laid.About, "watch_description", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> details?.let { AboutSheet(video, it, model, pulls, { laid = null }) { seconds -> playback.seekTo(seconds * 1000L) } } }
             details?.comments?.let { token -> WatchRise(laid == Laid.Talk, "watch_talk", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchTalk(token, model, nav, pulls) { laid = null } } }
+            WatchRise(laid == Laid.Line, "watch_line", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> LineSheet(model, video, pulls, onMenu) { laid = null } }
             if (chat != null) WatchRise(laid == Laid.Chat, "watch_chat", under, { laid = null }, Modifier.fillMaxSize()) { pulls -> WatchChat(chat, model, nav, pulls) { laid = null } }
         }
     }
+}
+
+/** The list the video was opened from: what it is called, how far along it is, and what comes next. */
+@Composable private fun LineCard(model: WatchModel, at: Int, onOpen: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.gap).watchGlass(WatchLook.card, GlassRole.Card).clickable(role = Role.Button) { uiHaptic(); onOpen() }.padding(WatchLook.chipEdge).testTag("watch_line_card"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge)) {
+    Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = White, modifier = Modifier.size(WatchLook.menuIcon)); val after = model.line.getOrNull(at + 1)
+    Column(Modifier.weight(1f)) { Text(if (after == null) string(R.string.watch_line_last) else string(R.string.watch_line_next_x, shownTitle(after.id, after.title)), color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(listOf(model.lineName, "${at + 1}/${model.line.size}").filter { it.isNotBlank() }.joinToString(" · "), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+@Composable private fun ColumnScope.LineSheet(model: WatchModel, now: WatchVideo, pulls: Modifier, onMenu: (WatchVideo) -> Unit, onClose: () -> Unit) {
+    SheetHeading(model.lineName.ifBlank { string(R.string.watch_up_next) }, "watch_line_close", pulls, onClose); val at = model.line.indexOfFirst { it.id == now.id }; val list = rememberLazyListState((at - 1).coerceAtLeast(0))
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("watch_line_list"), list, contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.under)) {
+        items(model.line, { it.key }) { one -> Box(if (one.id == now.id) Modifier.background(WatchLook.soft) else Modifier) { WatchRow(one, { model.playLine(model.line, it, model.lineName) }, onMenu) } } }
 }
 
 /** Every episode of [series], or nothing when the server does not answer. */

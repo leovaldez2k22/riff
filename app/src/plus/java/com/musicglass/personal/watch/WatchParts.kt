@@ -195,13 +195,14 @@ private fun spoken(video: WatchVideo) = listOf(video.title, watchLine(video), if
     }
 }
 
-@Composable internal fun WatchContinueCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit) {
+/** [named] says whose it is; on its own channel's page only how often and when. */
+@Composable internal fun WatchContinueCard(video: WatchVideo, onOpen: (WatchVideo) -> Unit, onMenu: (WatchVideo) -> Unit, named: Boolean = true) {
     val still = rememberStillPlace(); val touch = LocalWatchTouch.current
     Column(Modifier.width(WatchLook.continueCard).combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); touch.from = still.bounds(); onOpen(video) }
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.testTag("watch_continue:${video.id}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(WIDE).stillPlace(still).clip(RoundedCornerShape(WatchLook.rowCorner))) { WatchStill(video.id, Modifier.fillMaxSize().seen(video), large = false); StillMarks(video) }
-        Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.gap))
-        Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.gap))
+        Text(watchLine(video, channel = named || video.views.isBlank()), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -244,6 +245,7 @@ private fun spoken(video: WatchVideo) = listOf(video.title, watchLine(video), if
     is WatchVideo -> if (small) WatchRow(item, { nav.show(it, model) }, onMenu) else WatchCard(item, { nav.show(it, model) }, onMenu, { it.openChannel(nav) })
     is WatchShort -> WatchRow(WatchVideo(item.id, item.title, views = item.views, channelId = item.channelId), { nav.openShort(item) }, onMenu)
     is WatchChannel -> WatchChannelRow(item, { nav.open(WatchRoute.Channel(it.id, it.name)) })
+    is WatchPost -> WatchPostCard(item, model, nav, onMenu)
     is WatchPlaylist -> WatchPlaylistRow(item) { nav.open(WatchRoute.Playlist(it.id, it.title)) }
 }
 /** A video on its page, a Short among Shorts. */

@@ -111,4 +111,36 @@ class WatchReaderTest {
         val script = """window.google.ac.h(["sail",[["sailing",0,[512]],["sailing storm",0],["sailing",0]],{"k":1}])"""
         assertEquals(listOf("sailing", "sailing storm"), readSuggestions(kotlinx.serialization.json.Json, script)); assertTrue(readSuggestions(kotlinx.serialization.json.Json, "<html>").isEmpty())
     }
+
+    private fun json(text: String) = kotlinx.serialization.json.Json.parseToJsonElement(text)
+    @Test fun aPostKeepsItsLinksPicturesAndPoll() {
+        val page = readPage(json("""{"backstagePostRenderer":{"postId":"P1","authorText":{"runs":[{"text":"Maker"}]},"authorEndpoint":{"browseEndpoint":{"browseId":"UCmaker"}},"publishedTimeText":{"simpleText":"2 days ago"},"voteCount":{"simpleText":"12K"},
+            "contentText":{"runs":[{"text":"Look: "},{"text":"here","navigationEndpoint":{"urlEndpoint":{"url":"https://example.org/a"}}}]},
+            "backstageAttachment":{"postMultiImageRenderer":{"images":[{"backstageImageRenderer":{"image":{"thumbnails":[{"url":"//a/1","width":9}]}}},{"backstageImageRenderer":{"image":{"thumbnails":[{"url":"https://a/2","width":9}]}}}]}}}}"""))
+        val post = page.items.single() as WatchPost
+        assertEquals("Look: here", post.text); assertEquals("UCmaker", post.authorId); assertEquals("12K", post.likes); assertEquals(listOf("https://a/1", "https://a/2"), post.pictures); assertEquals(listOf(WatchTextLink(6, 10, "https://example.org/a")), post.links)
+        val poll = readPage(json("""{"backstagePostRenderer":{"postId":"P2","backstageAttachment":{"pollRenderer":{"choices":[{"text":{"runs":[{"text":"Yes"}]}},{"text":{"runs":[{"text":"No"}]}}],"totalVotes":{"simpleText":"3K votes"}}}}}""")).items.single() as WatchPost
+        assertEquals(listOf("Yes", "No"), poll.answers); assertEquals("3K votes", poll.votes)
+    }
+    @Test fun aChannelTellsItsOrdersAndLeavesOutItsShop() {
+        fun tab(name: String, params: String, on: Boolean, inside: String = "{}") = """{"tabRenderer":{"title":"$name","selected":$on,"endpoint":{"browseEndpoint":{"params":"$params"}},"content":$inside}}"""
+        fun chip(name: String, on: Boolean) = """{"chipViewModel":{"text":"$name","selected":$on,"tapCommand":{"innertubeCommand":{"continuationCommand":{"token":"T$name"}}}}}"""
+        val page = readChannel(json("""{"header":{"pageHeaderViewModel":{"title":{"dynamicTextViewModel":{"text":{"content":"Maker"}}},"description":{"descriptionPreviewViewModel":{"onTap":{"continuationCommand":{"token":"ABOUT"}}}},
+            "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"@maker"}}]},{"metadataParts":[{"text":{"content":"2M subscribers"}},{"text":{"content":"1.8K videos"}}]}]}}}},
+            "contents":{"tabs":[${tab("Videos", "EgZ2", true, """{"chipBarViewModel":{"chips":[${chip("Latest", true)},${chip("Popular", false)}]}}""")},${tab("Store", "EgVzdG9yZfIGBAoCGgA%3D", false)}]}}"""), "UCmaker")!!
+        assertEquals("2M subscribers", page.channel.subscribers); assertEquals("1.8K videos", page.channel.videos); assertEquals("ABOUT", page.more)
+        assertEquals(listOf("Videos"), page.tabs.map { it.title }); assertEquals(listOf("TLatest", "TPopular"), page.page.topics.map { it.token }); assertTrue(page.page.topics.first().selected)
+    }
+    @Test fun onItsHomeAChannelsVideoKeepsItsViewsAndAge() {
+        val video = readPage(json("""{"lockupViewModel":{"contentId":"abcdefghijk","contentType":"LOCKUP_CONTENT_TYPE_VIDEO","metadata":{"lockupMetadataViewModel":{"title":{"content":"T"},"image":{"browseId":"UCmaker"},"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"5.8M views"}},{"text":{"content":"4 days ago"}}]}]}}}}}}""")).videos.single()
+        assertEquals("", video.channel); assertEquals("5.8M views", video.views); assertEquals("4 days ago", video.age)
+    }
+    @Test fun aChannelTellsOfItself() {
+        val about = readAbout(json("""{"aboutChannelViewModel":{"description":"Hello","country":"Norway","subscriberCountText":"2M subscribers","joinedDateText":{"content":"Joined Mar 21, 2008"},"links":[{"channelExternalLinkViewModel":{"title":{"content":"Site"},"link":{"content":"a.org","commandRuns":[{"onTap":{"innertubeCommand":{"urlEndpoint":{"url":"https://a.org"}}}}]}}}]}}"""))!!
+        assertEquals("Hello", about.text); assertEquals(listOf("2M subscribers", "Joined Mar 21, 2008", "Norway"), about.facts); assertEquals(listOf("Site" to "https://a.org"), about.links)
+    }
+    @Test fun aPlaylistSaysWhoMadeIt() {
+        val head = readPage(json("""{"metadata":{"playlistMetadataRenderer":{"title":"Talks","description":"Good ones"}},"header":{"pageHeaderViewModel":{"metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"avatarStack":{"avatarStackViewModel":{"text":{"content":"by Maker","commandRuns":[{"onTap":{"browseEndpoint":{"browseId":"UCmaker"}}}]}}}}]},{"metadataParts":[{"text":{"content":"Playlist"}},{"text":{"content":"2 videos"}},{"text":{"content":"863,676 views"}}]}]}}}}}""")).head!!
+        assertEquals("by Maker", head.by); assertEquals("UCmaker", head.channelId); assertEquals(listOf("2 videos", "863,676 views"), head.facts); assertEquals("Good ones", head.about)
+    }
 }

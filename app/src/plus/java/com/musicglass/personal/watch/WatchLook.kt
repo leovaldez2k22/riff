@@ -104,6 +104,10 @@ internal object WatchLook {
     val heart = 112.dp
     val face = 56.dp
     val faceSlot = 72.dp
+    /** The comments beside a video that fills the screen. */
+    val talkWide = 340.dp
+    val sidePlay = 52.dp
+    val thinLine = 1.dp
 
     val title = TextStyle(fontFamily = InterDisplayFamily, fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.9).sp)
     /** The two names on the chooser. */

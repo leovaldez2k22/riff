@@ -12,7 +12,16 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import com.musicglass.personal.RiffShell
 import com.musicglass.personal.*
 import com.musicglass.personal.PlaybackGateway
 import com.musicglass.personal.R
@@ -169,17 +179,29 @@ private const val MORE_AT = .1f
         Icon(icon, null, tint = if (part > .16f && strength > .5f) WatchLook.onChosen else Color.White, modifier = Modifier.padding(bottom = WatchLook.badgeEdge).size(WatchLook.navIcon)) }
 }
 
-/** The video over the whole screen, with Listen's controls, Watch's slides, and more videos along the lower edge. */
-@Composable internal fun WatchFull(video: WatchVideo, details: WatchDetails?, model: WatchModel, next: List<WatchVideo>) {
+/** Taller than this and full screen stands upright. */
+private const val UPRIGHT = .9f
+
+/** The video over the whole screen, with its controls, Watch's slides, and more videos along the lower edge. */
+@Composable internal fun WatchFull(video: WatchVideo, details: WatchDetails?, model: WatchModel, nav: WatchNav, next: List<WatchVideo>) {
     val context = LocalContext.current; val window = LocalActivity.current?.window; val playback = model.playback; val motion = LocalMotionPolicy.current
     var more by remember { mutableStateOf(false) }
     val slides = remember(window, playback) { WatchFullSlides(context, window, playback, model.choices, { model.video?.live == true }) { more = true } }
     DisposableEffect(slides) { slides.show(); onDispose { slides.leave() } }
-    Box(Modifier.fillMaxSize()) {
+    // The comments stand beside the picture, which makes room for them.
+    var talk by remember(video.id) { mutableStateOf(false) }; val upright = playback.state.videoAspectRatio < UPRIGHT && playback.state.mediaId == mediaIdOf(video.id)
+    val aside by animateDpAsState(if (talk && !upright) WatchLook.talkWide else RiffShell.none, GlassMotion.timed(GlassMotion.screenMs, motion), label = "watch full aside")
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxSize().padding(end = aside)) {
         CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = null, chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
-            onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty()) { zoom -> if (!LocalFloats.current) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom) } }
+            onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty(), upright = upright,
+            controls = { on -> WatchFullControls(on, video, details, model, talk, next.isNotEmpty(), { more = true }) { talk = !talk } }) { zoom -> if (!LocalFloats.current) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom) } }
         if (model.choices.on(WatchSwitch.Facts)) WatchFacts(playback, video.id, Modifier.align(Alignment.TopStart).padding(top = WatchLook.nav, start = WatchLook.levelIn))
-        SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.levelIn, bottom = WatchLook.levelWide * 2))
+        SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.levelIn, bottom = WatchLook.levelHigh))
+        }
+        if (talk) BackHandler { talk = false }
+        details?.comments?.let { token -> AnimatedVisibility(talk, Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally(GlassMotion.timed(GlassMotion.screenMs, motion)) { it }, exit = slideOutHorizontally(GlassMotion.exit(GlassMotion.screenMs, motion)) { it }) {
+            Box((if (upright) Modifier.fillMaxSize().padding(WindowInsets.statusBars.asPaddingValues()) else Modifier.width(WatchLook.talkWide).fillMaxHeight()).background(WatchLook.ground).blockTouchesBelow().imePadding().testTag("watch_full_talk")) { WatchTalk(token, model, nav, Modifier) { talk = false } } } }
         if (more) { BackHandler { more = false }
             Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { more = false }.testTag("watch_more_scrim")) }
         AnimatedVisibility(more && next.isNotEmpty(), Modifier.align(Alignment.BottomCenter), enter = if (motion.reduced) fadeIn() else fadeIn() + slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it },
