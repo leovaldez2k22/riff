@@ -1,5 +1,7 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import com.musicglass.personal.CatalogKind
 import com.musicglass.personal.DriftField
@@ -115,12 +117,15 @@ private fun LazyListScope.shelf(at: Int, shelf: WatchShelf, model: WatchModel, n
 private const val BANNER = 6.2f; private const val VIDEOS = "Videos"; private const val SHORTS = "Shorts"
 
 @Composable internal fun WatchPlaylistScreen(route: WatchRoute.Playlist, model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
-    val feed = remember(model, route.id) { model.feed("playlist:${route.id}") { token -> if (token == null) model.catalog.playlist(route.id) else model.catalog.more(token) } }
+    val here = !model.signedIn && (route.id == LATER || route.id.startsWith(ON_PHONE)); var sure by remember { mutableStateOf(false) }
+    val feed = remember(model, route.id) { model.feed("playlist:${route.id}") { token -> if (here) Result.success(WatchPage()) else if (token == null) model.catalog.playlist(route.id) else model.catalog.more(token) } }
     LaunchedEffect(feed) { feed.start() }
-    val list = rememberLazyListState(); LoadsMore(list, feed); val videos = feed.page?.videos.orEmpty()
+    val list = rememberLazyListState(); LoadsMore(list, feed); val own = if (here) model.kept(null as List<WatchVideo>?) { inList(model.owner, route.id) } else null
+    val videos = if (here) own.orEmpty() else feed.page?.videos.orEmpty().filter { model.mine.saved["${route.id}|${it.id}"] != false && (route.id != "LL" || model.mine.ratings[it.id].let { r -> r == null || r == Rating.Up }) }
+    if (sure) GlassSheet({ sure = false }) { Text(string(R.string.watch_delete_list_ask, route.title), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_delete_list), "watch_delete_list_sure") { sure = false; nav.back(); model.change { dropList(model.owner, route.id) } }; Box(Modifier.padding(WatchLook.gap)) }
     WatchGround(videos.firstOrNull()?.let { watchPicture(it.id, large = false) }) { LazyColumn(Modifier.fillMaxSize().testTag("watch_playlist_page"), list, padding) {
-        item("top") { WatchTop(feed.page?.name.orEmpty().ifBlank { route.title }, "watch_playlist_title", nav::back) }
-        if (watchFirst(feed, small = true)) return@LazyColumn
+        item("top") { WatchTop(feed.page?.name.orEmpty().ifBlank { route.title }, "watch_playlist_title", nav::back) { if (route.id.startsWith(ON_PHONE)) WatchRound(Icons.Rounded.Delete, string(R.string.watch_delete_list), "watch_delete_list") { sure = true } } }
+        if (if (here) own == null else watchFirst(feed, small = true)) return@LazyColumn
         if (videos.isEmpty()) { item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }; return@LazyColumn }
         item("play") { Box(Modifier.padding(horizontal = WatchLook.edge, vertical = WatchLook.gap)) { PillAction(Icons.Rounded.PlayArrow, string(R.string.play), "watch_playlist_play", light = true) { model.playLine(videos, videos.first()) } } }
         items(videos, { it.key }) { WatchRow(it, { chosen -> model.playLine(videos, chosen) }, onMenu) }; watchTail(feed)
@@ -194,7 +199,7 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
 @Composable internal fun WatchYouScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onListen: () -> Unit, onMenu: (WatchVideo) -> Unit) {
     val places = model.kept(emptyList()) { places(model.owner, RECENT) }; val profile = model.provider.accountProfile.takeIf { model.signedIn }
     val own = ownPlaylists(model); if (model.signedIn) LaunchedEffect(own) { own.start() }
-    var topics by remember { mutableStateOf(false) }
+    var topics by remember { mutableStateOf(false) }; val phone = model.kept(emptyList()) { if (model.signedIn) emptyList() else lists(model.owner) }
     val context = androidx.compose.ui.platform.LocalContext.current; val server = remember(context) { com.musicglass.personal.jellyfin.JellyfinAccounts.get(context) }.active?.takeIf { it.token != null }
     WatchGround(profile?.artworkUrl) { LazyColumn(Modifier.fillMaxSize().testTag("watch_you"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.watch_you), "watch_you_title") { WatchToListen("watch_you_listen", onListen) } }
@@ -209,7 +214,9 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
             item("liked") { Way(Icons.Rounded.ThumbUp, string(R.string.watch_liked), "watch_open_liked") { nav.open(WatchRoute.Playlist("LL", string(R.string.watch_liked))) } }
             val lists = own.lists()
             if (lists.isNotEmpty()) { item("lists") { WatchHeading(string(R.string.playlists), "watch_you_playlists") { nav.open(WatchRoute.Playlists) } }; items(lists.take(ON_YOU), { it.key }) { WatchPlaylistRow(it) { p -> nav.open(WatchRoute.Playlist(p.id, p.title)) } } }
-        } else item("topics") { Way(Icons.Rounded.Tune, string(R.string.watch_change_topics), "watch_open_topics") { topics = true } }
+        } else { item("later") { Way(Icons.Rounded.WatchLater, string(R.string.watch_later), "watch_open_later") { nav.open(WatchRoute.Playlist(LATER, string(R.string.watch_later))) } }
+            if (phone.isNotEmpty()) { item("lists") { WatchHeading(string(R.string.playlists), "watch_you_playlists") }; items(phone, { it.key }) { WatchPlaylistRow(it) { p -> nav.open(WatchRoute.Playlist(p.id, p.title)) } } } }
+        if (!model.signedIn) item("topics") { Way(Icons.Rounded.Tune, string(R.string.watch_change_topics), "watch_open_topics") { topics = true } }
         if (server != null) item("server") { Way(Icons.Rounded.Dns, server.server.name, "watch_open_server") { nav.open(WatchRoute.Server()) } }
         item("settings") { Way(Icons.Rounded.Settings, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings()) } }
     } }

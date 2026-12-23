@@ -20,12 +20,18 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlin.math.ceil
 
 /** Popup windows sample the app layer underneath them; their own text stays sharp. */
@@ -110,6 +116,14 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     }
 }
 
+/**
+ * A sheet or dialog is a window of its own and would bring back a status bar that the page has put away, and push the
+ * page down with it. Asked outside the new window; [KeepStatusBarAway] goes inside it.
+ */
+@Composable internal fun statusBarAway():Boolean { val view=LocalView.current; return remember(view) {ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.statusBars())==false} }
+@Composable internal fun KeepStatusBarAway(away:Boolean) { val view=LocalView.current
+    if(away) SideEffect {(view.parent as? DialogWindowProvider)?.window?.let {WindowCompat.getInsetsController(it,it.decorView).run {systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.statusBars())}}} }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable internal fun FrostedAlertDialog(onDismissRequest:()->Unit,title:@Composable ()->Unit,
     text:@Composable ()->Unit,confirmButton:@Composable ()->Unit,dismissButton:(@Composable ()->Unit)?=null,
@@ -118,11 +132,12 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     // Record the frosted dialog surface into a local backdrop so glass controls inside (BentoTile, GlassSegmented)
     // refract the dialog's immediate background instead of leaking the main window's Home backdrop.
     val dialogBackdrop=rememberRiffBackdrop()
-    val shape=RoundedCornerShape(RiffMenu.corner)
+    val shape=RoundedCornerShape(RiffMenu.corner); val away=statusBarAway()
     BasicAlertDialog(onDismissRequest=onDismissRequest,
         // A dialog is a window of its own, outside RiffApp's semantics, so its tags are named here for UI Automator
         // (the benchmarks' clean start could not find the restore offer's Not now, 31 Oct).
         modifier=modifier.semantics {testTagsAsResourceId=true}) {
+        KeepStatusBarAway(away)
         Box(Modifier.widthIn(min=RiffDialog.minWidth,max=RiffDialog.maxWidth).clip(shape)) {
             Box(Modifier.matchParentSize().riffBackdropSource(dialogBackdrop).frostedPopupBackground(RiffMenu.corner))
             CompositionLocalProvider(LocalRiffBackdrop provides dialogBackdrop,LocalPageBackdrop provides dialogBackdrop) {
@@ -177,10 +192,11 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
 @Composable internal fun GlassSheet(onDismissRequest:()->Unit, content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit) {
     val corner=RiffGlassPopup.corner
     val shape=androidx.compose.foundation.shape.RoundedCornerShape(topStart=corner,topEnd=corner)
-    val sheetBackdrop=rememberRiffBackdrop()
+    val sheetBackdrop=rememberRiffBackdrop(); val away=statusBarAway()
     androidx.compose.material3.ModalBottomSheet(onDismissRequest=onDismissRequest,containerColor=Color.Transparent,
         scrimColor=Color.Black.copy(alpha=.55f),shape=shape,dragHandle=null,
         contentWindowInsets={androidx.compose.foundation.layout.WindowInsets(0)}) {
+        KeepStatusBarAway(away)
         Box(Modifier.fillMaxWidth().clip(shape)) {
             Box(Modifier.matchParentSize().riffBackdropSource(sheetBackdrop).frostedPopupBackground(corner))
             CompositionLocalProvider(LocalRiffBackdrop provides sheetBackdrop,LocalPageBackdrop provides sheetBackdrop) {

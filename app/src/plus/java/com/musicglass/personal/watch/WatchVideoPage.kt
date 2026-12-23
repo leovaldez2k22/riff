@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Fullscreen
@@ -236,12 +237,20 @@ private const val CONTROLS_MS = 3_000L
     val channel = details?.channel ?: video.channelId?.let { WatchChannel(it, video.channel, video.avatar) } ?: return
     WatchChannelRow(channel, { model.open = false; nav.open(WatchRoute.Channel(it.id, it.name)) }) { FollowButton(channel, model) }
 }
-/** Signed out, following is kept on the phone. Signed in it is the account's, and Riff does not write to accounts here yet. */
+/** Signed out, following is kept on the phone. Signed in it is the account's; leaving a channel is asked about once more. */
 @Composable internal fun FollowButton(channel: WatchChannel, model: WatchModel) {
-    if (model.signedIn) { if (channel.subscribed == true) Text(string(R.string.watch_subscribed), color = WatchLook.dim, style = WatchLook.button); return }
+    var sure by remember(channel.id) { mutableStateOf(false) }
+    if (model.signedIn) { val on = model.mine.follows[channel.id] ?: channel.subscribed ?: return
+        if (!watchActs) { if (on) Text(string(R.string.watch_subscribed), color = WatchLook.dim, style = WatchLook.button); return }
+        FollowPill(on) { if (on) sure = true else model.mine.follow(channel, true) }
+        if (sure) GlassSheet({ sure = false }) { Text(string(R.string.watch_unsubscribe_x, channel.name), color = White, style = WatchLook.body, modifier = Modifier.padding(horizontal = WatchLook.card, vertical = WatchLook.gap)); WatchMenuRow(null, string(R.string.watch_unsubscribe), "watch_unfollow") { sure = false; model.mine.follow(channel, false) }; Box(Modifier.size(WatchLook.gap)) }
+        return }
     val followed = model.kept(null as Set<String>?) { followed(model.owner).mapTo(HashSet()) { it.id } } ?: return
     val on = channel.id in followed
-    Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(if (on) HapticCue.ToggleOff else HapticCue.ToggleOn); model.change { if (on) unfollow(model.owner, channel.id) else follow(model.owner, channel, System.currentTimeMillis()) } }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
+    FollowPill(on) { model.change { if (on) unfollow(model.owner, channel.id) else follow(model.owner, channel, System.currentTimeMillis()) } }
+}
+@Composable private fun FollowPill(on: Boolean, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(if (on) HapticCue.ToggleOff else HapticCue.ToggleOn); onClick() }.testTag("watch_follow"), contentAlignment = Alignment.Center) {
         Box(Modifier.height(WatchLook.chip).clip(CircleShape).background(if (on) WatchLook.soft else WatchLook.chosen).padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) { Text(string(if (on) R.string.watch_subscribed else R.string.watch_subscribe), color = if (on) White else WatchLook.onChosen, style = WatchLook.button) } }
 }
 
@@ -250,10 +259,13 @@ private const val CONTROLS_MS = 3_000L
     if (timer) SleepTimerDialog(model.playback) { timer = false }
     // A plain row, for a lazy one would leave the likes, which come later, out of sight to the left.
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        val votes = model.votes
-        (details?.likes?.ifBlank { null } ?: votes?.likes?.takeIf { details != null && it > 0 && model.choices.on(WatchSwitch.LikesGuessed) }?.let { "~" + shortNumber(it) })?.let { likes -> Action(Icons.Rounded.ThumbUp, likes, "watch_likes", spoken = string(R.string.watch_likes_x, likes), onClick = null) }
-        votes?.dislikes?.let { count -> val about = details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: ("~" + shortNumber(count)); Action(Icons.Rounded.ThumbDown, about, "watch_dislikes", spoken = string(R.string.watch_dislikes_x, shortNumber(count)), onClick = null) }
+        val votes = model.votes; val rates = watchActs; val rating = model.mine.rating(details)
+        fun rate(to: Rating) { if (!model.signedIn) model.notice(string(R.string.watch_sign_in_like)) else if (details != null) model.mine.rate(details, if (rating == to) Rating.None else to) }
+        (details?.likes?.ifBlank { null } ?: votes?.likes?.takeIf { details != null && it > 0 && model.choices.on(WatchSwitch.LikesGuessed) }?.let { "~" + shortNumber(it) }).let { likes -> if (likes != null || rates && details != null) Action(Icons.Rounded.ThumbUp, likes ?: string(R.string.watch_like), "watch_likes", chosen = rating == Rating.Up, spoken = if (likes == null) string(R.string.watch_like) else string(R.string.watch_likes_x, likes), onClick = if (rates) ({ rate(Rating.Up) }) else null) }
+        votes?.dislikes.let { count -> val about = if (count == null) string(R.string.watch_dislike) else details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: ("~" + shortNumber(count))
+            if (count != null || rates && details != null) Action(Icons.Rounded.ThumbDown, about, "watch_dislikes", chosen = rating == Rating.Down, spoken = if (count == null) about else string(R.string.watch_dislikes_x, shortNumber(count)), onClick = if (rates) ({ rate(Rating.Down) }) else null) }
         Action(Icons.Rounded.Share, string(R.string.share), "watch_share") { shareVideo(context, video.id, video.title) }
+        if (watchActs || !model.signedIn) Action(Icons.Rounded.Add, string(R.string.watch_save), "watch_save") { model.saving = details?.video?.copy(seconds = maxOf(video.seconds, details.video.seconds)) ?: video }
         if (!video.live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(icon, words, tag, onClick = onClick) }
         Action(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_sound", chosen = !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
         Action(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_timer") { timer = true }
@@ -278,7 +290,7 @@ private const val CONTROLS_MS = 3_000L
 }
 
 /** Quality, speed, captions, sleep timer, sound only and repeat, in one place. */
-@Composable private fun OptionsSheet(model: WatchModel, video: WatchVideo, onClose: () -> Unit) {
+@Composable internal fun OptionsSheet(model: WatchModel, video: WatchVideo, onClose: () -> Unit) {
     val playback = model.playback; var speed by remember { mutableStateOf(false) }; var timer by remember { mutableStateOf(false) }; var quality by remember { mutableStateOf(false) }; var words by remember { mutableStateOf(false) }
     if (speed) { PlaybackSpeedDialog(playback) { model.pickedSpeed(playback.state.speed); speed = false; onClose() }; return }
     if (timer) { SleepTimerDialog(playback) { timer = false; onClose() }; return }

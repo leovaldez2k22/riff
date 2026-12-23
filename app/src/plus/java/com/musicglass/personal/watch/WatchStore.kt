@@ -8,6 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.musicglass.personal.ProviderTrack
+import com.musicglass.personal.R
+import com.musicglass.personal.quantity
 
 /** A video that was begun in Watch, and how far it got. */
 internal data class WatchPlace(val video: WatchVideo, val placeMs: Long, val lengthMs: Long, val at: Long) {
@@ -23,7 +25,7 @@ internal const val WATCH_BEGUN_MS = 10_000L
  * What Watch keeps on the phone, apart for each account ([scope], the same key Listen uses): videos watched, channels
  * followed while signed out, and what was hidden. Every call reads or writes a file, so none belongs on the main thread.
  */
-internal class WatchStore(context: Context, name: String? = "watch.db") : SQLiteOpenHelper(context.applicationContext, name, null, 1) {
+internal class WatchStore(context: Context, name: String? = "watch.db") : SQLiteOpenHelper(context.applicationContext, name, null, 2) {
     /** Rises after every change, for screens that show what is kept. */
     var revision by mutableIntStateOf(0)
         private set
@@ -33,8 +35,29 @@ internal class WatchStore(context: Context, name: String? = "watch.db") : SQLite
         db.execSQL("CREATE INDEX watched_at ON watched(scope,at)")
         db.execSQL("CREATE TABLE followed(scope TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,avatar TEXT,at INTEGER NOT NULL,PRIMARY KEY(scope,id))")
         db.execSQL("CREATE TABLE hidden(scope TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(scope,id))")
+        lists(db)
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { if (oldVersion < 2) lists(db) }
+    private fun lists(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE lists(scope TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(scope,id))")
+        db.execSQL("CREATE TABLE saved(scope TEXT NOT NULL,list TEXT NOT NULL,id TEXT NOT NULL,title TEXT NOT NULL,channel TEXT NOT NULL,channel_id TEXT,seconds INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(scope,list,id))")
+    }
+
+    // ---- Lists of someone signed out. Watch later is there without being made.
+    fun makeList(scope: String, id: String, name: String, now: Long) { writableDatabase.insertWithOnConflict("lists", null, ContentValues().apply { put("scope", scope); put("id", id); put("name", name.trim().take(80)); put("at", now) }, SQLiteDatabase.CONFLICT_REPLACE); revision++ }
+    fun dropList(scope: String, id: String) { writableDatabase.delete("saved", "scope=? AND list=?", arrayOf(scope, id)); writableDatabase.delete("lists", "scope=? AND id=?", arrayOf(scope, id)); revision++ }
+    fun save(scope: String, list: String, video: WatchVideo, on: Boolean, now: Long) {
+        if (!on) writableDatabase.delete("saved", "scope=? AND list=? AND id=?", arrayOf(scope, list, video.id))
+        else writableDatabase.insertWithOnConflict("saved", null, ContentValues().apply { put("scope", scope); put("list", list); put("id", video.id); put("title", video.title.take(200)); put("channel", video.channel.take(120)); put("channel_id", video.channelId); put("seconds", video.seconds); put("at", now) }, SQLiteDatabase.CONFLICT_REPLACE)
+        revision++
+    }
+    fun inList(scope: String, list: String): List<WatchVideo> = readableDatabase.rawQuery("SELECT id,title,channel,channel_id,seconds FROM saved WHERE scope=? AND list=? ORDER BY at DESC", arrayOf(scope, list)).use { c ->
+        buildList { while (c.moveToNext()) add(WatchVideo(c.getString(0), c.getString(1), c.getString(2), c.getString(3), seconds = c.getInt(4))) } }
+    /** Every list, the newest first, and whether it holds [videoId]. */
+    fun savedIn(scope: String, videoId: String): List<SaveList> { val holding = readableDatabase.rawQuery("SELECT list FROM saved WHERE scope=? AND id=?", arrayOf(scope, videoId)).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+        return listOf(SaveList(LATER, "", LATER in holding)) + readableDatabase.rawQuery("SELECT id,name FROM lists WHERE scope=? ORDER BY at DESC", arrayOf(scope)).use { c -> buildList { while (c.moveToNext()) add(SaveList(c.getString(0), c.getString(1), c.getString(0) in holding)) } } }
+    fun lists(scope: String): List<WatchPlaylist> = readableDatabase.rawQuery("SELECT l.id,l.name,(SELECT COUNT(*) FROM saved s WHERE s.scope=l.scope AND s.list=l.id),(SELECT s.id FROM saved s WHERE s.scope=l.scope AND s.list=l.id ORDER BY s.at DESC LIMIT 1) FROM lists l WHERE l.scope=? ORDER BY l.at DESC", arrayOf(scope)).use { c ->
+        buildList { while (c.moveToNext()) add(WatchPlaylist(c.getString(0), c.getString(1), count = quantity(R.plurals.watch_n_videos, c.getInt(2)), picture = c.getString(3)?.let { watchPicture(it, large = false) })) } }
 
     /** Names that came after their video began: YouTube lists many Shorts without one. */
     private val names = object : LinkedHashMap<String, WatchVideo>() { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, WatchVideo>) = size > NAMES }

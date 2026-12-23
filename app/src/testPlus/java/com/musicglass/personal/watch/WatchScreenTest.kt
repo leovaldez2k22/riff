@@ -131,6 +131,19 @@ class WatchScreenTest {
         compose.onNodeWithTag("watch_picture").performTouchInput { swipeDown() }; waitFor("watch_mini"); compose.onNodeWithTag("watch_mini_close").performClick(); compose.runOnIdle { assertEquals("A closed video takes its loudness with it", 1f, screenGain.value) }
     }
 
+    @Test fun signedInAVideoIsLikedSavedAndCommentedOn() {
+        show(signedIn = true); val w = world!!; val before = w.route
+        w.route = { call -> when (call.endpoint) { "like/like" -> ProviderWorld.Reply("{}"); "browse/edit_playlist" -> ProviderWorld.Reply("""{"status":"STATUS_SUCCEEDED"}""")
+            "playlist/get_add_to_playlist" -> ProviderWorld.Reply("""{"contents":[{"playlistAddToOptionRenderer":{"playlistId":"PL1","title":{"simpleText":"Trips"},"containsSelectedVideos":"NONE"}}]}"""); else -> before(call) } }
+        compose.waitUntil(20_000) { count("watch_card:*") > 0 }; compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_likes"); compose.onNodeWithTag("watch_likes").performScrollTo().performClick()
+        compose.waitUntil(5_000) { w.calls.any { it.endpoint == "like/like" } }; compose.onNodeWithTag("watch_save").performScrollTo().performClick(); waitFor("watch_save_in:PL1"); assertEquals("Watch later is always offered", 1, count("watch_save_in:WL"))
+        compose.onNodeWithTag("watch_save_in:PL1").performClick(); compose.waitUntil(5_000) { w.calls.any { it.endpoint == "browse/edit_playlist" && it.field("playlistId") == "PL1" } }
+    }
+    @Test fun signedOutAListIsKeptOnThePhoneAndLikingAsksToSignIn() {
+        show(); waitFor("watch_card:*"); compose.onAllNodes(some("watch_card:*")).onFirst().performClick(); waitFor("watch_likes"); compose.onNodeWithTag("watch_likes").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("Sign in to like videos")).fetchSemanticsNodes().isNotEmpty() }; assertTrue(world!!.calls.none { it.endpoint.startsWith("like/") })
+        compose.onNodeWithTag("watch_save").performScrollTo().performClick(); waitFor("watch_save_in:WL"); compose.onNodeWithTag("watch_save_in:WL").performClick(); compose.waitUntil(5_000) { store.inList(world!!.provider.storageScopeKey(), LATER).size == 1 }
+    }
     @Test fun settingsChangeWhatTheyName() {
         show(); waitFor("watch_card:*"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you"); compose.onNodeWithTag("watch_you").performScrollToNode(hasTestTag("watch_open_settings")); compose.onNodeWithTag("watch_open_settings").performClick()
         waitFor("watch_group:Skipping"); compose.onNodeWithTag("watch_group:Skipping").performClick(); waitFor("watch_settings_page"); val list = compose.onNodeWithTag("watch_settings_page")

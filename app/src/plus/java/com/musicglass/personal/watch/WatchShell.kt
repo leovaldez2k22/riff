@@ -2,7 +2,10 @@ package com.musicglass.personal.watch
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WatchLater
 import androidx.compose.runtime.snapshotFlow
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -141,6 +144,7 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model, model.video?.id) { model.video?.let { model.askAround(it) } }
     LaunchedEffect(model, model.video?.id, PlaybackModes.words, model.words.chosen, model.choices.revision) { model.video?.let { model.words.follow(it) } }
     val whenQuiet = model.choices.on(WatchSwitch.WordsQuiet); LaunchedEffect(whenQuiet) { if (whenQuiet) watchQuiet(context) }
+    LaunchedEffect(model) { model.tellHistory() }
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
         WatchLink.Home -> model.open = false
@@ -175,6 +179,7 @@ import kotlinx.coroutines.launch
                 WatchVideoPage(model, nav, onMenu = { menu = it }) }
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                 if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
+            model.saving?.let { WatchSaveSheet(it, model) { model.saving = null } }
             if (floating) FloatingPicture(model)
             else SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = WatchLook.badgeEdge)) { GlassNotice(it) }
         }
@@ -276,7 +281,14 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
         Box(Modifier.width(WatchLook.sheetPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.miniPictureCorner))) { WatchStill(video.id, Modifier.fillMaxSize(), large = false) }
         Column(Modifier.weight(1f)) { Text(video.title, color = White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(watchLine(video), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
-    fun hide(id: String, said: Int) { onClose(); model.change { hide(model.owner, id, true) }; onUndoable(string(said)) { model.change { hide(model.owner, id, false) } } }
+    fun hide(id: String, said: Int) { onClose(); model.change { hide(model.owner, id, true) }; val told = if (id == video.id) model.refuse(video) else null; onUndoable(string(said)) { told?.cancel(); model.change { hide(model.owner, id, false) } } }
+    if (nav.root == WatchRoot.Shorts && nav.route == null && !model.open) WatchMenuRow(Icons.Rounded.Tune, string(R.string.watch_options), "watch_menu_options") { onClose(); model.tuned = video }
+    if (!ownServer(video.id) && !video.upcoming && (watchActs || !model.signedIn)) {
+        val list = (nav.route as? WatchRoute.Playlist)?.takeIf { !model.open }; val kept = model.kept(emptyList()) { savedIn(model.owner, video.id) }
+        val later = if (model.signedIn) model.mine.saved["$LATER|${video.id}"] ?: (list?.id == LATER) else kept.any { it.id == LATER && it.holds }
+        WatchMenuRow(Icons.Rounded.WatchLater, string(if (later) R.string.watch_not_later else R.string.watch_later), "watch_menu_later") { onClose(); model.save(LATER, video, !later); model.notice(string(if (later) R.string.watch_removed_later else R.string.watch_saved_later)) }
+        if (list != null && list.id.startsWith(ON_PHONE)) WatchMenuRow(Icons.Rounded.Close, string(R.string.watch_remove_from_x, list.title), "watch_menu_remove") { onClose(); model.save(list.id, video, false) }
+        WatchMenuRow(Icons.Rounded.Add, string(R.string.watch_add_to_list), "watch_menu_lists") { onClose(); model.saving = video } }
     if (!video.live && !video.upcoming) WatchKeepAction(video, model) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
     WatchMenuRow(Icons.Rounded.Share, string(R.string.share), "watch_menu_share") { onClose(); shareVideo(context, video.id, video.title) }
     video.channelId?.let { id ->

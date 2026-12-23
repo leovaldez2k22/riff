@@ -27,6 +27,8 @@ internal data class WatchVideo(
     val members: Boolean = false,
     /** "4K", "CC" and the like. */
     val marks: List<String> = emptyList(),
+    /** Tells YouTube that it is not wanted; only on the lists of someone signed in. */
+    val refuse: String? = null,
 ) : WatchItem {
     override val key get() = "v:$id"
     val picture get() = watchPicture(id)
@@ -113,6 +115,8 @@ internal data class WatchDetails(
     val related: WatchPage = WatchPage(),
     /** Where the links in the description go. */
     val links: List<WatchTextLink> = emptyList(),
+    /** What the account thought of it. */
+    val rating: Rating = Rating.None,
 )
 
 @Immutable
@@ -131,6 +135,13 @@ internal data class WatchComment(
     val hearted: Boolean = false,
     val pinned: Boolean = false,
     val links: List<WatchTextLink> = emptyList(),
+    /** Liked by the account; [likesOwn] is the number with that like in it. */
+    val liked: Boolean = false,
+    val likesOwn: String = "",
+    /** What YouTube wants back to like it, to take that back, and to answer it. Null signed out. */
+    val likeAction: String? = null,
+    val unlikeAction: String? = null,
+    val replyParams: String? = null,
 )
 
 @Immutable
@@ -141,6 +152,8 @@ internal data class WatchComments(
     val count: String = "",
     /** Top first, then Newest. */
     val sorts: List<WatchTopic> = emptyList(),
+    /** What YouTube wants back with a new comment. Null signed out, and where nobody may write. */
+    val write: String? = null,
 )
 
 /** What YouTube thinks was meant; [shown] when these are already its results. */

@@ -116,7 +116,9 @@ private fun markStorySeen(context: Context, period: EncorePeriod) {
         summary = withContext(process.runtime.dispatchers.io) { suspendCatching { process.encore.summary(scopes, period, System.currentTimeMillis()) }.getOrNull() }
         markStorySeen(context, period)
     }
+    val away = statusBarAway()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        KeepStatusBarAway(away)
         val current = summary
         Box(Modifier.fillMaxSize().background(Color.Black).testTag("encore_stories")) {
             if (current == null) return@Box

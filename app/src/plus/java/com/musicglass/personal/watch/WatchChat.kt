@@ -57,6 +57,7 @@ import com.musicglass.personal.ContentProblem
 import com.musicglass.personal.HapticCue
 import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
+import com.musicglass.personal.RiffShell
 import com.musicglass.personal.White
 import com.musicglass.personal.blockTouchesBelow
 import com.musicglass.personal.string
@@ -71,7 +72,7 @@ import kotlinx.serialization.json.JsonElement
     /** "€5.00": paid to stand out. */
     val paid: String = "") { val words get() = pieces.joinToString("") { it.text } }
 /** What one answer brings: new lines, the ids that were taken back, and when to ask for more. */
-internal data class ChatPart(val lines: List<ChatLine>, val gone: Set<String>, val next: String?, val waitMs: Long, val sorts: List<WatchTopic> = emptyList(), val pinned: ChatLine? = null)
+internal data class ChatPart(val lines: List<ChatLine>, val gone: Set<String>, val next: String?, val waitMs: Long, val sorts: List<WatchTopic> = emptyList(), val pinned: ChatLine? = null, val write: String? = null)
 
 internal fun readChat(root: JsonElement?): ChatPart? {
     val chat = root.at("continuationContents", "liveChatContinuation") ?: return null
@@ -83,9 +84,9 @@ internal fun readChat(root: JsonElement?): ChatPart? {
     }
     val more = chat["continuations"].list.firstNotNullOfOrNull { it["invalidationContinuationData"] ?: it["timedContinuationData"] ?: it["reloadContinuationData"] }
     val sorts = chat["header"].first("sortFilterSubMenuRenderer")["subMenuItems"].list.mapNotNull { item -> item.first("continuation")?.let { it["reloadContinuationData"]["continuation"].string ?: it.string }?.let { WatchTopic(words(item["title"]), it, item["selected"].string == "true") } }
-    return ChatPart(lines.filter { it.id !in gone && it.authorId !in gone }, gone, more["continuation"].string, (more["timeoutMs"].string?.toLongOrNull() ?: CHAT_WAIT_MS).coerceIn(CHAT_SOONEST_MS, CHAT_WAIT_MS), sorts, pinned)
+    return ChatPart(lines.filter { it.id !in gone && it.authorId !in gone }, gone, more["continuation"].string, (more["timeoutMs"].string?.toLongOrNull() ?: CHAT_WAIT_MS).coerceIn(CHAT_SOONEST_MS, CHAT_WAIT_MS), sorts, pinned, chat["actionPanel"].first("sendLiveChatMessageEndpoint")["params"].string)
 }
-private fun readLine(node: JsonElement): ChatLine? {
+internal fun readLine(node: JsonElement): ChatLine? {
     val paid = node.first("liveChatPaidMessageRenderer"); val line = node.first("liveChatTextMessageRenderer") ?: paid ?: return null
     val pieces = line["message"]["runs"].list.mapNotNull { run -> run["text"].string?.let { ChatPiece(it) } ?: run["emoji"]?.let { emoji ->
         // An ordinary emoji is its own character; only a channel's own needs its picture.
@@ -106,6 +107,9 @@ private const val CHAT_KEPT = 300
     var lines by mutableStateOf(emptyList<ChatLine>()); private set
     var pinned by mutableStateOf<ChatLine?>(null); private set
     var sorts by mutableStateOf(emptyList<WatchTopic>()); private set
+    /** What YouTube wants back with a message; null where this account may not write. */
+    var write by mutableStateOf<String?>(null); private set
+    fun add(line: ChatLine) { if (lines.none { it.id == line.id }) lines = (lines + line).takeLast(CHAT_KEPT) }
     var failure by mutableStateOf<Throwable?>(null); private set
     var over by mutableStateOf(false); private set
     var from by mutableStateOf<String?>(null); private set
@@ -114,7 +118,7 @@ private const val CHAT_KEPT = 300
     fun take(part: ChatPart) {
         val known = lines.mapTo(HashSet()) { it.id }
         lines = (lines.filter { it.id !in part.gone && it.authorId !in part.gone } + part.lines.filter { known.add(it.id) }).takeLast(CHAT_KEPT)
-        if (part.sorts.isNotEmpty() && sorts.isEmpty()) { sorts = part.sorts; if (all) part.sorts.getOrNull(1)?.let(::choose) }; part.pinned?.let { pinned = it }; failure = null
+        if (part.sorts.isNotEmpty() && sorts.isEmpty()) { sorts = part.sorts; if (all) part.sorts.getOrNull(1)?.let(::choose) }; part.pinned?.let { pinned = it }; part.write?.let { write = it }; failure = null
     }
     /** Runs until its caller is stopped, or the chat is over. */
     suspend fun follow() { while (!over) { val what = next ?: return; val answer = ask(what); if (what != next) continue
@@ -123,14 +127,14 @@ private const val CHAT_KEPT = 300
 
 /** One feed for the page's card and for the panel over it. */
 @Composable internal fun rememberChat(token: String, model: WatchModel): ChatFeed {
-    val feed = remember(model, token) { ChatFeed(token, model.choices.on(WatchSwitch.ChatAll), model.extras::chat) }; val owner = LocalLifecycleOwner.current
+    val feed = remember(model, token) { ChatFeed(token, model.choices.on(WatchSwitch.ChatAll)) { from -> if (!model.signedIn || !watchActs) model.extras.chat(from) else model.acts.chat(from).let { if (it.isFailure) model.extras.chat(from) else it } } }; val owner = LocalLifecycleOwner.current
     LaunchedEffect(feed, feed.from, feed.tries) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { feed.follow() } }
     return feed
 }
 
 /** Live chat over the page while the video plays on. It follows the newest message, and waits while the user reads further up. */
 @Composable internal fun WatchChat(feed: ChatFeed, model: WatchModel, nav: WatchNav, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope(); val writes = watchActs && !feed.over && (feed.write != null || !model.signedIn)
     val list = rememberLazyListState(); val atEnd by remember(list) { derivedStateOf { list.firstVisibleItemIndex <= 1 } }; val newest = feed.lines.lastOrNull()?.id
     // The list stands on its head: the newest is its first, so new lines never push away what is being read.
     LaunchedEffect(newest) { if (atEnd && !list.isScrollInProgress) list.scrollToItem(0) }
@@ -142,12 +146,14 @@ private const val CHAT_KEPT = 300
         if (feed.sorts.size > 1) { val chosen = feed.sorts.firstOrNull { it.token == feed.from } ?: feed.sorts.firstOrNull { it.selected } ?: feed.sorts.first(); WatchChips(feed.sorts, chosen, "watch_chat_sort", { it.title }) { feed.choose(it) } }
         feed.pinned?.let { Box(Modifier.fillMaxWidth().padding(horizontal = WatchLook.edge, vertical = WatchLook.gap).clip(RoundedCornerShape(WatchLook.rowCorner)).background(WatchLook.soft).testTag("watch_chat_pinned")) { Line(it, model, nav) } }
         Box(Modifier.weight(1f)) {
-            val under = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + WatchLook.gap
+            val under = WatchLook.gap + if (writes) RiffShell.none else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             if (feed.lines.isEmpty() && feed.failure != null) ContentProblem(feed.failure?.message, feed::again, Modifier.padding(horizontal = WatchLook.edge))
             else if (feed.lines.isEmpty()) { if (feed.over) Text(string(R.string.watch_chat_over), color = WatchLook.dim, style = WatchLook.body, modifier = Modifier.padding(WatchLook.edge)) else WatchRowsWaiting(6) }
             else LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = under), reverseLayout = true) { items(feed.lines.asReversed(), { it.id }) { Line(it, model, nav) } }
             if (!atEnd) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = under)) { PillAction(Icons.Rounded.KeyboardArrowDown, string(R.string.watch_chat_newest), "watch_chat_newest", light = true) { uiHaptic(); scope.launch { list.scrollToItem(0) } } }
         }
+        if (writes) WriteBar(string(if (model.signedIn) R.string.watch_chat_as_you else R.string.watch_sign_in_chat), model.signedIn, "watch_chat_write") { text -> val params = feed.write ?: return@WriteBar false
+            model.acts.say(params, text).onSuccess { it?.let(feed::add); list.scrollToItem(0) }.onFailure { model.notice(it.message.orEmpty()) }.isSuccess }
     }
 }
 @Composable private fun Line(line: ChatLine, model: WatchModel, nav: WatchNav) { var menu by remember(line.id) { mutableStateOf(false) }

@@ -16,6 +16,7 @@ import com.musicglass.personal.PlaybackStatus
 import com.musicglass.personal.ProviderTrack
 import com.musicglass.personal.R
 import com.musicglass.personal.VideoQuality
+import com.musicglass.personal.historyEnabled
 import com.musicglass.personal.jellyfin.GroupPlayer
 import com.musicglass.personal.jellyfin.JellyfinAccounts
 import com.musicglass.personal.jellyfin.JellyfinId
@@ -29,6 +30,7 @@ import com.musicglass.personal.YouTubeMusicProvider
 import com.musicglass.personal.screenGain
 import com.musicglass.personal.string
 import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +40,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,7 +88,12 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
 @Stable internal class WatchModel(private val context: Context, val provider: YouTubeMusicProvider, val playback: PlaybackGateway, val store: WatchStore,
     private val scope: CoroutineScope, internal val extras: WatchExtras = WatchExtras.shared, val notice: (String) -> Unit) {
     val catalog = WatchCatalog(provider.sessionManager)
+    val acts = WatchActs(provider.sessionManager); val mine = WatchMine(acts, scope, notice)
     val signedIn = provider.signedIn
+    /** The video being put in a list. */
+    var saving by mutableStateOf<WatchVideo?>(null)
+    /** The Short whose quality and speed are being chosen. */
+    var tuned by mutableStateOf<WatchVideo?>(null)
     val owner: String = provider.storageScopeKey()
     val choices = WatchChoices(context)
     val words = WatchWords(context, catalog, choices) { playback.state.mediaId to playback.currentPositionMs() }
@@ -234,6 +243,22 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         Unit
     }
 
+    fun save(list: String, video: WatchVideo, on: Boolean) { if (signedIn) mine.save(list, video.id, on) { feeds.remove("playlist:$list") } else change { save(owner, list, video, on, System.currentTimeMillis()) } }
+    fun newList(name: String, privacy: String, video: WatchVideo) {
+        if (!signedIn) change { val id = ON_PHONE + UUID.randomUUID(); val now = System.currentTimeMillis(); makeList(owner, id, name, now); save(owner, id, video, true, now) }
+        else scope.launch { acts.makeList(name, privacy, video.id).onSuccess { feeds.remove("playlists"); notice(string(R.string.watch_list_made_x, name)) }.onFailure { notice(it.message.orEmpty()) } }
+    }
+    /** Told to YouTube once the way back has gone from the screen; cancelled when it was taken. */
+    fun refuse(video: WatchVideo): Job? = video.refuse?.takeIf { signedIn && watchActs }?.let { token -> scope.launch { delay(REFUSED_MS); acts.notWanted(token) } }
+
+    /** Adds what is watched to the account's own history, after ten seconds of it and again with how far it went. */
+    suspend fun tellHistory() { if (!signedIn || !watchActs) return
+        snapshotFlow { playback.state.mediaId.takeIf { playback.state.watch && !playback.state.live } }.distinctUntilChanged().collectLatest { media -> val id = media?.removePrefix("yt:")?.takeIf(::isVideoId) ?: return@collectLatest
+            var played = 0; while (played < WATCH_BEGUN_MS / 1000) { delay(1_000); if (playback.state.playing) played++ }
+            if (!historyEnabled(context) || !keepsHistory(context) || !choices.on(WatchSwitch.KeepCounts) && withContext(Dispatchers.IO) { KeepStore.get(context).media(media) != null }) return@collectLatest
+            val ticket = acts.began(id).getOrNull() ?: return@collectLatest; var at = 0L; var length = 0L
+            try { while (true) { if (playback.state.mediaId == media) { at = playback.positionMs; length = playback.state.durationMs }; delay(1_000) } } finally { if (at > 0 && length > 0) apart.launch { acts.left(ticket, (at / 1000).toInt(), (length / 1000).toInt()) } } } }
+
     fun change(what: WatchStore.() -> Unit) { scope.launch(Dispatchers.IO) { runCatching { store.what() } } }
 
     // ---- Home for someone signed out
@@ -254,9 +279,11 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (answers.isNotEmpty() && answers.all { it.isFailure }) Result.failure(answers.first().exceptionOrNull()!!)
         else Result.success(WatchPage(listOf(WatchShelf("", interleaved(answers.map { it.getOrDefault(emptyList()) }))), "more".takeIf { pages.values.any { it != null } }))
     }
-    private companion object { const val FOLLOWED_ASKED = 8; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L }
+    private companion object { const val FOLLOWED_ASKED = 8; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L; const val REFUSED_MS = 10_000L }
 }
 
+/** How the ids of the phone's own lists begin. */
+internal const val ON_PHONE = "phone:"
 /** What SponsorBlock said, beside a kept video. */
 internal const val PARTS_FILE = "parts.json"
 

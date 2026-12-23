@@ -1,0 +1,151 @@
+package com.musicglass.personal.watch
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateMapOf
+import com.metrolist.innertubex.InnerTube
+import com.metrolist.innertubex.models.YouTubeClient
+import com.musicglass.personal.BuildConfig
+import com.musicglass.personal.MutationUnconfirmed
+import com.musicglass.personal.ProviderHttpException
+import com.musicglass.personal.ProviderSessionManager
+import com.musicglass.personal.R
+import com.musicglass.personal.providerEnvelopeError
+import com.musicglass.personal.string
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.content.TextContent
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.UUID
+import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/** Whether Watch may change anything at YouTube. Off in a release until the owner has tried it with an account of their own. */
+internal val watchActs: Boolean get() = BuildConfig.DEBUG || BuildConfig.WATCH_ACTS
+
+internal enum class Rating { None, Up, Down }
+/** A list a video can be put in; [holds] when it is there. */
+internal data class SaveList(val id: String, val name: String, val holds: Boolean, val public: Boolean = false)
+/** Where YouTube wants to hear that a video is watched. */
+internal class SeenTicket(val began: String, val went: String?, val mark: String)
+
+/**
+ * Changes at YouTube, in the name of the account that is signed in and only when the user asked for exactly that. Nothing
+ * is tried twice by itself: when no answer comes, it is said so, for a comment must not be there two times.
+ */
+internal class WatchActs(private val session: ProviderSessionManager) {
+    private val client = YouTubeClient.WEB
+
+    private fun account(): InnerTube.SessionSnapshot {
+        check(watchActs && session.signedIn) { string(R.string.watch_sign_in_first) }
+        return session.innerTube.sessionSnapshot().also { check(!it.cookie.isNullOrBlank() && !it.sapisid.isNullOrBlank()) { string(R.string.sign_in_again) } }
+    }
+    private fun HttpRequestBuilder.signed(account: InnerTube.SessionSnapshot) {
+        val at = System.currentTimeMillis() / 1000
+        val hash = MessageDigest.getInstance("SHA-1").digest("$at ${account.sapisid} $SITE".toByteArray()).joinToString("") { "%02x".format(it) }
+        header("User-Agent", client.userAgent); header("X-YouTube-Client-Name", client.clientId); header("X-YouTube-Client-Version", client.clientVersion)
+        header("Origin", SITE); header("X-Origin", SITE); header("Referer", "$SITE/"); header("X-Goog-AuthUser", account.authUser)
+        account.visitorData?.let { header("X-Goog-Visitor-Id", it) }; header("Cookie", account.cookie); header("Authorization", "SAPISIDHASH ${at}_$hash")
+    }
+    /** [changes] when something is different at YouTube afterwards: then no answer is not the same as no. */
+    private suspend fun <T> send(path: String, changes: Boolean, fill: JsonObjectBuilder.() -> Unit, read: (JsonElement) -> T): Result<T> = session.providerResult {
+        val account = account(); val revision = session.authRevision
+        val body = buildJsonObject { put("context", session.json.encodeToJsonElement(client.toContext(account.locale, account.visitorData, account.dataSyncId))); fill() }
+        val response = try { session.http.post("$SITE/youtubei/v1/$path?prettyPrint=false") { signed(account); setBody(TextContent(body.toString(), ContentType.Application.Json)) } }
+            catch (e: IOException) { throw if (changes) MutationUnconfirmed(string(R.string.watch_not_confirmed)) else e }
+        if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
+        val root = session.json.parseToJsonElement(response.bodyAsText())
+        providerEnvelopeError(root)?.let { throw it }
+        check(revision == session.authRevision) { string(R.string.account_changed_while_saving) }
+        read(root)
+    }
+    private fun accepted(ok: Boolean) = check(ok) { string(R.string.watch_not_accepted) }
+
+    suspend fun rate(videoId: String, to: Rating): Result<Unit> = send(when (to) { Rating.Up -> "like/like"; Rating.Down -> "like/dislike"; Rating.None -> "like/removelike" }, true, { putJsonObject("target") { put("videoId", videoId) } }) {}
+    suspend fun subscribe(channelId: String, on: Boolean): Result<Unit> = send(if (on) "subscription/subscribe" else "subscription/unsubscribe", true, { putJsonArray("channelIds") { add(channelId) } }) {}
+
+    /** The user's lists, and which of them hold [videoId]. */
+    suspend fun lists(videoId: String): Result<List<SaveList>> = send("playlist/get_add_to_playlist", false, { putJsonArray("videoIds") { add(videoId) }; put("excludeWatchLater", false) }, ::readSaveLists)
+    suspend fun save(listId: String, videoId: String, on: Boolean): Result<Unit> = send("browse/edit_playlist", true, { put("playlistId", listId); putJsonArray("actions") { addJsonObject {
+        if (on) { put("action", "ACTION_ADD_VIDEO"); put("addedVideoId", videoId) } else { put("action", "ACTION_REMOVE_VIDEO_BY_VIDEO_ID"); put("removedVideoId", videoId) } } } }) { accepted(it["status"].string == DONE) }
+    /** @return the id of the new list. */
+    suspend fun makeList(name: String, privacy: String, videoId: String?): Result<String> = send("playlist/create", true, { put("title", name.trim().take(NAME_LONGEST)); put("privacyStatus", privacy); if (videoId != null) putJsonArray("videoIds") { add(videoId) } }) {
+        checkNotNull(it["playlistId"].string) { string(R.string.watch_not_accepted) } }
+
+    /** [params] came with the page of comments. The comment as YouTube shows it, when it sends it back. */
+    suspend fun comment(params: String, text: String): Result<WatchComment?> = send("comment/create_comment", true, { put("createCommentParams", params); put("commentText", text) }, ::written)
+    suspend fun reply(params: String, text: String): Result<WatchComment?> = send("comment/create_comment_reply", true, { put("createReplyParams", params); put("commentText", text) }, ::written)
+    private fun written(root: JsonElement): WatchComment? { accepted(root["actionResult"]["status"].string.let { it == null || it == DONE }); return readComments(root).list.firstOrNull() }
+    /** Likes a comment, or takes it back: [action] is the one of the two that came with the comment. */
+    suspend fun act(action: String): Result<Unit> = send("comment/perform_comment_action", true, { putJsonArray("actions") { add(action) } }) { root -> accepted(root["actionResults"].list.firstOrNull()["status"].string.let { it == null || it == DONE }) }
+
+    /** The chat as the account sees it: with it comes what is needed to write in it. */
+    suspend fun chat(token: String): Result<ChatPart> = send("live_chat/get_live_chat", false, { put("continuation", token) }) { readChat(it) ?: ChatPart(emptyList(), emptySet(), null, 0) }
+    suspend fun say(params: String, text: String): Result<ChatLine?> = send("live_chat/send_message", true, { put("params", params); put("clientMessageId", UUID.randomUUID().toString()); putJsonObject("richMessage") { putJsonArray("textSegments") { addJsonObject { put("text", text) } } } }) { root ->
+        // Slow mode, members only and the like are said in the answer.
+        words(root.first("liveChatTextActionsErrorMessageRenderer")["errorMessage"]).takeIf { it.isNotBlank() }?.let { error(it) }
+        root["actions"].list.firstNotNullOfOrNull { it["addChatItemAction"]["item"]?.let(::readLine) } }
+
+    suspend fun notWanted(token: String): Result<Unit> = send("feedback", true, { putJsonArray("feedbackTokens") { add(token) }; put("isFeedbackTokenUnencrypted", false); put("shouldMerge", false) }) { root -> accepted(root["feedbackResponses"].list.firstOrNull()["isProcessed"].string != "false") }
+
+    /** The user's own history at YouTube: first that the video began, then how far it was watched. */
+    suspend fun began(videoId: String): Result<SeenTicket> = send("player", false, { put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true) }) { root ->
+        SeenTicket(checkNotNull(root["playbackTracking"]["videostatsPlaybackUrl"]["baseUrl"].string), root["playbackTracking"]["videostatsWatchtimeUrl"]["baseUrl"].string, String(CharArray(16) { MARKS[Random.nextInt(MARKS.length)] }))
+    }.mapCatching { ticket -> tell(ticket.began, ticket.mark, 0, null).getOrThrow(); ticket }
+    suspend fun left(ticket: SeenTicket, atSeconds: Int, lengthSeconds: Int): Result<Unit> = tell(ticket.went ?: return Result.success(Unit), ticket.mark, atSeconds, lengthSeconds)
+    private suspend fun tell(address: String, mark: String, at: Int, length: Int?): Result<Unit> = session.providerResult {
+        val account = account(); val url = address.toHttpUrlOrNull()
+        // It carries the account: nowhere but YouTube.
+        check(url != null && url.isHttps && (url.host == "youtube.com" || url.host.endsWith(".youtube.com"))) { "history address" }
+        val full = url.newBuilder().setQueryParameter("ver", "2").setQueryParameter("cpn", mark).setQueryParameter("cmt", "$at").setQueryParameter("el", "detailpage").apply { if (length != null) { setQueryParameter("st", "0"); setQueryParameter("et", "$at"); setQueryParameter("len", "$length") } }.build()
+        val response = session.http.get(full.toString()) { signed(account) }
+        if (response.status.value >= 400) throw ProviderHttpException(response.status.value)
+    }
+
+    private companion object { const val SITE = "https://www.youtube.com"; const val DONE = "STATUS_SUCCEEDED"; const val NAME_LONGEST = 150; const val MARKS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" }
+}
+
+internal fun readSaveLists(root: JsonElement): List<SaveList> = root.every("playlistAddToOptionRenderer").mapNotNull { row -> SaveList(row["playlistId"].string ?: return@mapNotNull null, words(row["title"]), row["containsSelectedVideos"].string == "ALL", row["privacy"].string == "PUBLIC") }
+
+/**
+ * What the user changed just now, shown at once and taken back when YouTube says no. The pages themselves were read
+ * before and know nothing of it.
+ */
+@Stable internal class WatchMine(private val acts: WatchActs, private val scope: CoroutineScope, private val notice: (String) -> Unit) {
+    val ratings = mutableStateMapOf<String, Rating>()
+    val follows = mutableStateMapOf<String, Boolean>()
+    /** Comments, by id. */
+    val liked = mutableStateMapOf<String, Boolean>()
+    /** "list|video": taken out of a list, or put in it. */
+    val saved = mutableStateMapOf<String, Boolean>()
+    // One after another, so that a like and its undoing arrive in the order they were tapped.
+    private val gate = Mutex()
+
+    private fun <K : Any, V : Any> change(all: MutableMap<K, V>, key: K, to: V, was: V?, done: () -> Unit = {}, ask: suspend () -> Result<Unit>) {
+        all[key] = to
+        scope.launch { gate.withLock { ask() }.onSuccess { done() }.onFailure { if (all[key] == to) { if (was == null) all.remove(key) else all[key] = was }; notice(it.message.orEmpty()) } }
+    }
+    fun rating(details: WatchDetails?): Rating = details?.let { ratings[it.video.id] ?: it.rating } ?: Rating.None
+    fun rate(details: WatchDetails, to: Rating) = change(ratings, details.video.id, to, rating(details)) { acts.rate(details.video.id, to) }
+    fun follow(channel: WatchChannel, on: Boolean) = change(follows, channel.id, on, follows[channel.id] ?: channel.subscribed) { acts.subscribe(channel.id, on) }
+    fun like(comment: WatchComment) { val on = !(liked[comment.id] ?: comment.liked); val action = (if (on) comment.likeAction else comment.unlikeAction) ?: return; change(liked, comment.id, on, !on) { acts.act(action) } }
+    fun save(listId: String, videoId: String, on: Boolean, done: () -> Unit = {}) = change(saved, "$listId|$videoId", on, !on, done) { acts.save(listId, videoId, on) }
+}

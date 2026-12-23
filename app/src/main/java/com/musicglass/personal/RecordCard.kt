@@ -45,7 +45,9 @@ import kotlinx.coroutines.launch
     val page = details.page(card); val songs = page?.albumTracks.orEmpty()
     val here = playingId != null && songs.any { it.videoId == playingId }
     val tone = rememberPageTone(card.artworkUrl)
+    val away = statusBarAway()
     Dialog({ close() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        KeepStatusBarAway(away)
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = up.value }, contentAlignment = Alignment.Center) {
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .62f)).clearAndSetSemantics {}.clickable(remember { MutableInteractionSource() }, null) { close() })
             Box(Modifier.systemBarsPadding().verticalScroll(rememberScrollState()).padding(RiffArtist.edge)) {

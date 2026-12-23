@@ -70,8 +70,13 @@ private fun renderedVideo(node: JsonElement): WatchVideo? {
         seconds = if (live) 0 else clockSeconds(words(node["lengthText"] ?: status["text"])), live = live, upcoming = node["upcomingEventData"] != null,
         watched = overlays.firstNotNullOfOrNull { it.at("thumbnailOverlayResumePlaybackRenderer", "percentDurationWatched").string?.toIntOrNull() } ?: 0,
         members = badges.any { it["style"].string == "BADGE_STYLE_TYPE_MEMBERS_ONLY" },
-        marks = badges.filter { it.at("icon", "iconType").string != "LIVE" }.map { words(it["label"]) }.filter { it.isNotBlank() })
+        marks = badges.filter { it.at("icon", "iconType").string != "LIVE" }.map { words(it["label"]) }.filter { it.isNotBlank() }, refuse = refusal(node))
 }
+
+/** "Not interested" in the menu of a card, in the older and the newer of YouTube's two shapes. */
+private fun refusal(node: JsonElement): String? = node["menu"].every("menuServiceItemRenderer").firstOrNull { it.at("icon", "iconType").string == NOT_WANTED }.first("feedbackToken").string
+    ?: node["metadata"].every("listItemViewModel").firstOrNull { it["leadingImage"].first("imageName").string == NOT_WANTED }.first("feedbackToken").string
+private const val NOT_WANTED = "NOT_INTERESTED"
 
 /** One word under a title. Beside a video YouTube shortens them to "3M" and "1y ago", and says them in full only for a screen reader. */
 private fun fact(part: JsonElement?): String { val text = words(part["text"]).trim(); val spoken = part["accessibilityLabel"].string.orEmpty()
@@ -96,7 +101,7 @@ private fun lockup(node: JsonElement): WatchItem? {
                 facts.getOrNull(0).orEmpty(), facts.getOrNull(1).orEmpty(), if (live) 0 else badges.firstNotNullOfOrNull { b -> clockSeconds(words(b["text"])).takeIf { it > 0 } } ?: 0, live,
                 upcoming = badges.any { it["badgeStyle"].string == "THUMBNAIL_OVERLAY_BADGE_STYLE_UPCOMING" },
                 watched = node["contentImage"].first("thumbnailOverlayProgressBarViewModel")["startPercent"].string?.toFloatOrNull()?.toInt() ?: 0,
-                members = meta.every("badgeViewModel").any { it["badgeStyle"].string == "BADGE_MEMBERS_ONLY" })
+                members = meta.every("badgeViewModel").any { it["badgeStyle"].string == "BADGE_MEMBERS_ONLY" }, refuse = refusal(node))
         }
         "LOCKUP_CONTENT_TYPE_PLAYLIST", "LOCKUP_CONTENT_TYPE_ALBUM", "LOCKUP_CONTENT_TYPE_PODCAST" ->
             return WatchPlaylist(id, title, rows.firstOrNull()?.firstOrNull().orEmpty(), channelId, badges.firstNotNullOfOrNull { words(it["text"]).takeIf(String::isNotBlank) }.orEmpty(), picture(node["contentImage"]))
@@ -214,7 +219,8 @@ internal fun readDetails(root: JsonElement?, id: String): WatchDetails? {
         ?: root["contents"].every("itemSectionRenderer").firstOrNull { it["sectionIdentifier"].string == "comment-item-section" }?.first("continuationItemRenderer")?.let(::continuationIn)
     val likes = root["contents"].first("segmentedLikeDislikeButtonViewModel").first("defaultButtonViewModel").first("title").string.orEmpty()
     return WatchDetails(video, channel, likes.takeIf { it.any(Char::isDigit) }.orEmpty(), words(first["dateText"]), words(second["attributedDescription"]).ifBlank { words(second["description"]) },
-        readChapters(root), comments, root.first("liveChatRenderer").first("continuation").string, readPage(root.first("secondaryResults")), linksIn(second["attributedDescription"]))
+        readChapters(root), comments, root.first("liveChatRenderer").first("continuation").string, readPage(root.first("secondaryResults")), linksIn(second["attributedDescription"]),
+        when (root["contents"].first("likeStatusEntity")["likeStatus"].string) { "LIKE" -> Rating.Up; "DISLIKE" -> Rating.Down; else -> Rating.None })
 }
 
 private fun readChapters(root: JsonElement?): List<WatchChapter> = root["engagementPanels"].every("macroMarkersListItemRenderer").mapNotNull { mark ->
@@ -227,15 +233,18 @@ internal fun readComments(root: JsonElement?): WatchComments {
     val entities = root.at("frameworkUpdates", "entityBatchUpdate", "mutations").list.mapNotNull { it["payload"] }
     val words = entities.mapNotNull { it["commentEntityPayload"] }.associateBy { it["key"].string }
     val states = entities.mapNotNull { it["engagementToolbarStateEntityPayload"] }.associateBy { it["key"].string }
+    val surfaces = entities.mapNotNull { it["engagementToolbarSurfaceEntityPayload"] }.associateBy { it["key"].string }
     val list = mutableListOf<WatchComment>(); var next: String? = null
     fun one(model: JsonElement?, thread: JsonElement?) {
         val entity = words[model["commentKey"].string] ?: return
         val facts = entity["properties"]; val author = entity["author"]; val bar = entity["toolbar"]
-        val repliesNode = thread.at("replies", "commentRepliesRenderer")
+        val repliesNode = thread.at("replies", "commentRepliesRenderer"); val surface = surfaces[model["toolbarSurfaceKey"].string]; val state = states[model["toolbarStateKey"].string]
         list += WatchComment(facts["commentId"].string ?: return, author["displayName"].string.orEmpty(), author["channelId"].string, author["avatarThumbnailUrl"].string,
             words(facts["content"]), facts["publishedTime"].string.orEmpty(), bar["likeCountNotliked"].string.orEmpty().trim(), bar["replyCount"].string?.filter(Char::isDigit)?.toIntOrNull() ?: 0,
             repliesNode.first("continuationItemRenderer")?.let(::continuationIn), author["isCreator"].string == "true", author["isVerified"].string == "true",
-            states[model["toolbarStateKey"].string]["heartState"].string == "TOOLBAR_HEART_STATE_HEARTED", model["pinnedText"] != null, linksIn(facts["content"]))
+            state["heartState"].string == "TOOLBAR_HEART_STATE_HEARTED", model["pinnedText"] != null, linksIn(facts["content"]),
+            state["likeState"].string == "TOOLBAR_LIKE_STATE_LIKED", bar["likeCountLiked"].string.orEmpty().trim(), surface["likeCommand"].first("performCommentActionEndpoint")["action"].string, surface["unlikeCommand"].first("performCommentActionEndpoint")["action"].string,
+            surface["replyCommand"].first("createReplyParams").string)
     }
     fun visit(node: JsonElement?) {
         when (node) {
@@ -253,7 +262,8 @@ internal fun readComments(root: JsonElement?): WatchComments {
     visit(root)
     val head = root.first("commentsHeaderRenderer")
     return WatchComments(list, next, head["countText"].let { count -> count["runs"].list.firstOrNull()?.get("text").string ?: words(count) },
-        head.first("sortFilterSubMenuRenderer")["subMenuItems"].list.mapNotNull { item -> item.first("continuationCommand")["token"].string?.let { WatchTopic(words(item["title"]), it, item["selected"].string == "true") } })
+        head.first("sortFilterSubMenuRenderer")["subMenuItems"].list.mapNotNull { item -> item.first("continuationCommand")["token"].string?.let { WatchTopic(words(item["title"]), it, item["selected"].string == "true") } },
+        root.first("commentSimpleboxRenderer").first("createCommentParams").string)
 }
 
 /** YouTube's endless row of Shorts names only the videos; the rest comes with each one's own page. */

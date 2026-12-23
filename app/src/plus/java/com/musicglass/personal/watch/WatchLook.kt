@@ -92,6 +92,7 @@ internal object WatchLook {
     val levelWide = 46.dp
     val levelHigh = 168.dp
     val channelFace = 72.dp
+    val heart = 112.dp
     val face = 56.dp
     val faceSlot = 72.dp
 
