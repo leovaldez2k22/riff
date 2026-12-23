@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,8 +87,9 @@ internal fun meteorLength(context: Context, choices: WatchChoices, today: Long =
     val page = rememberGraphicsLayer(); var taking by remember { mutableStateOf(false) }; var crossing by remember { mutableStateOf<MeteorCrossing?>(null) }
     /** What became of the chosen side: true under the meteors, false when it simply stands there. */
     var covered by remember { mutableStateOf<Boolean?>(null) }
-    var asking by remember { mutableStateOf<SideQuestion?>(null) }; var asked by rememberSaveable { mutableStateOf(false) }; var last by rememberSaveable { mutableStateOf(true) }
-    remember { if (!asked && asksFirst(context, choices)) asking = SideQuestion(null, !context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)); asked = true }
+    var asked by rememberSaveable { mutableStateOf(false) }; var last by rememberSaveable { mutableStateOf(true) }
+    var asking by remember { mutableStateOf(if (!asked && asksFirst(context, choices)) SideQuestion(null, !context.getSharedPreferences(SIDE_PREFS, Context.MODE_PRIVATE).getBoolean("side_asked", false)) else null) }
+    SideEffect { asked = true }
     fun go(to: AppSide) { side = to; saveSide(context, to) }
     val ask: (() -> Unit) -> Unit = { cross -> if (asking == null && crossing == null) asking = SideQuestion(cross, false) }
     /** The page as it stands on the screen. Null when this phone will not say. */
