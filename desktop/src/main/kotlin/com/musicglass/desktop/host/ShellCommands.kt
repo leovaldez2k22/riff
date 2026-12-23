@@ -295,21 +295,6 @@ internal class ShellCommands(private val host: HostContext) {
                         }
                     }
                 }
-                is DesktopCommand.SoundsLikeThis -> {
-                    val pool = songsOnThisPc()
-                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        val queue = com.musicglass.desktop.automix.buildSimilarSongQueue(command.track, pool, songEmbeddings, limit = 25)
-                        enqueue {
-                            if (!snapshot.running) return@enqueue
-                            if (queue.size > 1) {
-                                handle(DesktopCommand.PlayCollection(queue, 0))
-                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Playing songs like ${command.track.title}")
-                            } else {
-                                mutableState.value = snapshot.copy(noticeSerial=snapshot.noticeSerial+1,notificationMessage = "Analyse more songs on this PC for Sounds like this")
-                            }
-                        }
-                    }
-                }
                 is DesktopCommand.SendToPhone -> {
                     val wifi = snapshot.wifiSync
                     val phone = wifi.pairedPhones.firstOrNull { it.id == snapshot.remoteTargetPeerId && it.id in wifi.connectedPhoneIds }

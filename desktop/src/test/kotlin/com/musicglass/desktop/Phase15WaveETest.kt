@@ -14,16 +14,10 @@ import kotlin.test.assertTrue
 
 /**
  * PLAN.md Phase 15 Wave E verification on the JVM:
- * - Task 15.15: Timing plain English lyrics (English detector, CTC Viterbi forced aligner, Enhanced LRC cache, model gate)
- * - Task 15.16: "Sounds like this" & mood tags (YAMNet ONNX inference from a test-only asset, mood mapping, nearest store)
  * - Task 15.17: 3D sound from stems (headphones-only endpoint gate + impulse/click response + stem separation)
  */
 class Phase15WaveETest {
     @get:Rule val temp = TemporaryFolder()
-
-    // --- Task 15.15: Timing plain English lyrics ---
-
-    // --- Task 15.16: "Sounds like this" and mood tags (real YAMNet ONNX Runtime inference from a test-only asset) ---
 
     // --- Task 15.17: 3D sound from stems (headphones-only + click impulse test) ---
 

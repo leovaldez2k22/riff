@@ -67,9 +67,6 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
         add(MenuAction("m4a","Export as M4A",RiffIcons.Download){context.dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))})
         context.onSaveClip?.let{choose->add(MenuAction("save-clip","Save a clip",RiffIcons.Download,run=choose))}
     }
-    if(!song.isEpisode&&!song.isLive&&(context.downloaded||song.sourcePath!=null)){
-        add(MenuAction("sounds-like","Sounds like this",RiffIcons.GraphicEq){context.dispatch(DesktopCommand.SoundsLikeThis(song))})
-    }
     // Owner, 11 December 2026: the phone's song menu pins to the speed dial; so does this one.
     context.speedDialKeys?.let { keys -> songPinCard(song)?.takeIf { !song.isLive && !song.isEpisode }?.let { card ->
         val pinned = card.key() in keys

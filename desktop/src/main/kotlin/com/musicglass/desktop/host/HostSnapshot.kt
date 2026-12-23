@@ -41,7 +41,6 @@ internal sealed interface DesktopCommand {
     data class SetVocalClarity(val key:String):Shell
     data class SetSpatialAudio(val enabled:Boolean):Shell
     data object StartCalmSleepQueue:Shell
-    data class SoundsLikeThis(val track:SongItem):Shell
     /** H11: plays [tracks] on the connected phone; with none connected it says so and opens the page that connects one. */
     data class SendToPhone(val tracks:List<SongItem>):Shell
     data class SaveClip(val track:SongItem,val destination:File,val cut:ClipCut?=null,val fade:Boolean=false):Shell

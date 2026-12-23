@@ -1,6 +1,6 @@
 # Riff for Windows: smoothness and cleanup, full change list
 
-22 December 2026, seven more passes added the same day (sections G, H, J, K, L, M and N). It began as a review. **Fixing started on 22 December: 134 of the original 139 problems, and nine of the eleven found on 23 December (section O), are done.** The dead code (section E) went on 23 December too. What is left is mainly the guards (section F). See [Progress](#progress).
+22 December 2026, seven more passes added the same day (sections G, H, J, K, L, M and N). It began as a review. **Fixing started on 22 December: 134 of the original 139 problems, and ten of the twelve found on 23 December (section O), are done.** The dead code (section E) went on 23 December too. What is left is mainly the guards (section F). See [Progress](#progress).
 
 Paths are under `desktop/src/main/kotlin/com/musicglass/desktop/` unless they start with `docs/` or `desktop/`.
 
@@ -66,11 +66,13 @@ Kept on purpose:
 - The parked updater (E6).
 - About 25 small helpers that tests use to check live code.
 - Leftover glass (E4) and the tidying in E7: not looked at.
-- The code behind the two half-working features found on the way (O10 and O11).
+- The code behind the half-working song dragging found on the way (O11).
 
 **How this was tested.** Built with the project's Gradle build, then every test ran again without a window, sound or internet. 2,212 passed and 5 did not. Three of those pass when run alone and failed only because the laptop was busy, including the 150 ms sync limit from before. The other two cannot pass here: the phone-sync test that needs the real network code, and the benchmark with 100,000 songs, which runs out of time. The 11 test classes that need native parts, the updater or long timings were not run. No installer was built and the app was not opened.
 
-Still open: D6, D7, D13, E4, E7, F, N17, O10, O11, and most of N16 (only `/live/` and `/embed/` links work now).
+"Sounds like this" (O10) was then taken out of the song menu at the owner's word, with the code only it used. Every test ran again: 2,203 passed and 7 did not, on a busy laptop. Four of the seven pass alone. The sync limit of 150 ms was missed this time (170 ms at best), though it passed earlier the same morning. The other two are the ones that cannot pass here.
+
+Still open: D6, D7, D13, E4, E7, F, N17, O11, O12, and most of N16 (only `/live/` and `/embed/` links work now).
 
 ## The short version
 
@@ -459,7 +461,7 @@ This pass covered skipping inside a song, music folders, lyrics timing and lyric
 
 ## O. Ninth pass: kept songs that vanish, and pages that lose their rows
 
-Found by reading the code on 23 December. The first nine are fixed in the third batch, each with a test. O10 and O11 turned up while the dead code was removed, and are open. None was reproduced in the running app.
+Found by reading the code on 23 December. The first nine are fixed in the third batch, each with a test. O10 to O12 turned up while the dead code was removed. O10 is fixed; O11 and O12 are open. None was reproduced in the running app.
 
 | # | Where | Problem | Change |
 |---|---|---|---|
@@ -472,8 +474,9 @@ Found by reading the code on 23 December. The first nine are fixed in the third 
 | O7 ✓ | `host/RadioContinuation.kt` `refresh` | Refreshing the queue offline removes the suggested songs and says nothing. | Put them back and say so. |
 | O8 ✓ | `host/QueueCommands.kt` `AddTracksToQueue` | One unavailable song makes the whole album fail to queue. | Add the ones that can play and say how many. |
 | O9 ✓ | `host/LibraryCommands.kt` `RemoveAllDownloads` | Removing all downloads saves once per song on the thread that also handles play and pause. | One save for all. |
-| O10 | `ui/SongActions.kt`, `host/ShellCommands.kt` | "Sounds like this" in the song menu can never find a song. Nothing on the desktop records the sound profiles it reads, so it always says "Analyse more songs on this PC". | Take it out of the menu, or finish the feature. |
+| O10 ✓ | `ui/SongActions.kt`, `host/ShellCommands.kt` | "Sounds like this" in the song menu can never find a song. Nothing on the desktop records the sound profiles it reads, so it always says "Analyse more songs on this PC". | Taken out of the menu. |
 | O11 | `ui/kit/RiffDragAndDrop.kt` | Some song rows (search and catalogue lists) can be picked up and dragged, but nowhere accepts the drop. Only the old queue list did. | Let the new queue accept it, or stop the rows from being dragged. |
+| O12 | `host/ShellCommands.kt`, `audio/SleepQueue.kt` | "Start calm sleep queue" cannot tell which songs are calm. It ranks by the same sound profiles that nothing records, so it plays the first 25 songs in library order. | Rank by what is known (tempo, loudness), or take the button out. |
 
 ## F. Stopping it from coming back
 

@@ -1,8 +1,6 @@
 package com.musicglass.desktop.automix
 
-import com.musicglass.desktop.SongItem
 import java.io.File
-import kotlin.math.sqrt
 
 internal data class SongAudioProfile(
     val mediaId: String,
@@ -23,48 +21,6 @@ internal data class SongAudioProfile(
         r = 31 * r + moodTags.hashCode()
         return r
     }
-}
-
-internal fun cosineSimilarity(a: FloatArray, b: FloatArray): Float {
-    val n = minOf(a.size, b.size)
-    if (n == 0) return 0f
-    var dot = 0.0; var na = 0.0; var nb = 0.0
-    for (i in 0 until n) {
-        dot += a[i] * b[i]
-        na += a[i] * a[i]
-        nb += b[i] * b[i]
-    }
-    val denom = sqrt(na * nb)
-    return if (denom < 1e-9) 0f else (dot / denom).toFloat()
-}
-
-/** Nearest-neighbour search over stored [profiles] by cosine similarity to [seedId] (seed excluded). */
-internal fun findSimilarSongs(
-    seedId: String,
-    profiles: Collection<SongAudioProfile>,
-    limit: Int = 25,
-): List<Pair<SongAudioProfile, Float>> {
-    val seed = profiles.firstOrNull { it.mediaId == seedId } ?: return emptyList()
-    return profiles
-        .asSequence()
-        .filter { it.mediaId != seedId }
-        .map { it to cosineSimilarity(seed.vector, it.vector) }
-        .sortedByDescending { it.second }
-        .take(limit)
-        .toList()
-}
-
-/** Builds a "Sounds like this" queue from local/downloaded desktop songs with stored embeddings. */
-internal fun buildSimilarSongQueue(
-    seed: SongItem,
-    candidates: List<SongItem>,
-    store: SongEmbeddingStore,
-    limit: Int = 25,
-): List<SongItem> {
-    val byId = candidates.filter { !it.isLive && !it.isEpisode }.associateBy { it.id }
-    val profiles = store.all().filter { it.mediaId in byId || it.mediaId == seed.id }
-    val neighbours = findSimilarSongs(seed.id, profiles, limit).mapNotNull { (p, _) -> byId[p.mediaId] }
-    return if (neighbours.isEmpty()) emptyList() else listOf(seed) + neighbours
 }
 
 /** Persistent per-song profile store (`<desktopDir>/audio-tags`, same wire format as phone `AudioTagStore`). */
