@@ -44,13 +44,17 @@ internal fun slidBrightness(from: Float, up: Float): Float? { val to = from + up
 /** Where a slide of [across] of the screen's width leads, from [fromMs]: three minutes for all of it, or the whole of a shorter video. */
 internal fun slidPlace(fromMs: Long, across: Float, lengthMs: Long): Long = (fromMs + (across * minOf(ACROSS_MS, lengthMs)).roundToLong()).coerceIn(0L, (lengthMs - 500).coerceAtLeast(0L))
 
-internal enum class Slide { Brightness, Volume, Place, More, Leave }
+internal enum class Slide { Brightness, Volume, Place, More, Leave, Speed }
+/** What a slide along one side does; null does nothing. */
+internal val SIDES = listOf(Slide.Brightness, Slide.Volume, Slide.Speed, null)
+/** Speed from [from], in steps of 0.05. */
+internal fun slidSpeed(from: Float, up: Float): Float = ((from + up / WHOLE * 1.5f) * 20).roundToInt().coerceIn(5, 60) / 20f
 
 /** What a slide is for, by where it began and which way it went first. */
-internal fun slideOf(x: Float, dx: Float, dy: Float, width: Float, live: Boolean): Slide? = when {
+internal fun slideOf(x: Float, dx: Float, dy: Float, width: Float, live: Boolean, left: Slide? = Slide.Brightness, right: Slide? = Slide.Volume): Slide? = when {
     abs(dx) > abs(dy) * 1.3f -> Slide.Place.takeIf { !live }
-    x < width / 3f -> Slide.Brightness
-    x > width * 2 / 3f -> Slide.Volume
+    x < width / 3f -> left
+    x > width * 2 / 3f -> right
     dy < 0 -> Slide.More
     else -> Slide.Leave
 }

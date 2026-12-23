@@ -211,7 +211,7 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
             if (lists.isNotEmpty()) { item("lists") { WatchHeading(string(R.string.playlists), "watch_you_playlists") { nav.open(WatchRoute.Playlists) } }; items(lists.take(ON_YOU), { it.key }) { WatchPlaylistRow(it) { p -> nav.open(WatchRoute.Playlist(p.id, p.title)) } } }
         } else item("topics") { Way(Icons.Rounded.Tune, string(R.string.watch_change_topics), "watch_open_topics") { topics = true } }
         if (server != null) item("server") { Way(Icons.Rounded.Dns, server.server.name, "watch_open_server") { nav.open(WatchRoute.Server()) } }
-        item("settings") { Way(Icons.Rounded.Settings, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings) } }
+        item("settings") { Way(Icons.Rounded.Settings, string(R.string.settings), "watch_open_settings") { nav.open(WatchRoute.Settings()) } }
     } }
     if (topics) GlassSheet({ topics = false }) { TopicChoice(model) { topics = false } }
 }

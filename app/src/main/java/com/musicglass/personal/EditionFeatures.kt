@@ -12,6 +12,11 @@ internal interface EditionFeatures {
     /** A link from another app the edition opens itself; Riff's own way with it is skipped then. */
     fun takesLink(context: android.content.Context, link: String): Boolean = false
     val statusBar: Boolean get() = true
+    /** The app was opened with [intent], before anything is shown of it. */
+    fun opened(intent: android.content.Intent?) = Unit
+    /** At the top of the settings: the way to the other side's. */
+    @androidx.compose.runtime.Composable
+    fun SettingsSides() = Unit
     /** 1.0: about every five seconds while a video of Watch's plays, also with the app closed. */
     fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) = Unit
     val statsCommand: String?

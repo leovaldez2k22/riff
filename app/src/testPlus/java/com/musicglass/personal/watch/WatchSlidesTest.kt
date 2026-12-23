@@ -38,4 +38,8 @@ class WatchSlidesTest {
         assertEquals(Slide.More, slideOf(450f, 0f, -30f, 900f, false)); assertEquals(Slide.Leave, slideOf(450f, 0f, 30f, 900f, false))
         assertEquals(Slide.Place, slideOf(100f, 30f, 5f, 900f, false)); assertNull("A live video has no place to go to", slideOf(100f, 30f, 5f, 900f, true))
     }
+    @Test fun eachSideDoesWhatWasChosenForIt() {
+        assertEquals(Slide.Speed, slideOf(100f, 2f, -30f, 900f, false, Slide.Speed, null)); assertNull(slideOf(800f, 2f, 30f, 900f, false, Slide.Speed, null)); assertEquals(listOf(Slide.Brightness, Slide.Volume, Slide.Speed, null), SIDES)
+        assertEquals(1.5f, slidSpeed(1f, .25f), .001f); assertEquals(.25f, slidSpeed(1f, -1f), 0f); assertEquals(3f, slidSpeed(1f, 2f), 0f)
+    }
 }

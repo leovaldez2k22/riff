@@ -16,6 +16,10 @@ internal interface FullScreenSlides {
     fun end(cancelled: Boolean)
     /** A finger that stays still for a moment; false when it is lifted. */
     fun hold(on: Boolean)
+    /** Whether two fingers zoom, whether a video begins filling the screen, and whether reaching it is felt. */
+    val pinches: Boolean get() = true
+    val fills: Boolean get() = false
+    val felt: Boolean get() = true
     /** What is shown of a slide, over the picture and under the controls. */
     @Composable fun BoxScope.Marks()
 }

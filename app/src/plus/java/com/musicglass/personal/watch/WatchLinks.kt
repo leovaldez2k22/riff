@@ -1,6 +1,9 @@
 package com.musicglass.personal.watch
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import com.musicglass.personal.SharedTarget
 import com.musicglass.personal.parseYouTubeLink
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +13,9 @@ internal sealed interface WatchLink {
     data class Video(val id: String, val startMs: Long) : WatchLink
     data class List(val id: String) : WatchLink
     data class Channel(val id: String) : WatchLink
+    /** Watch itself, from its own icon, and its settings, from Listen's. */
+    data object Home : WatchLink
+    data object Settings : WatchLink
 }
 
 /** A link waiting for Watch: the activity puts it here, and Watch takes it once it shows. */
@@ -25,9 +31,14 @@ internal fun watchLinkOf(text: String?): WatchLink? {
         null -> null
     }
 }
+private const val ICON = "com.musicglass.personal.LauncherWatch"
+/** Watch's own icon on the home screen, beside Riff's. */
+internal fun secondIcon(context: Context, on: Boolean) { runCatching { context.packageManager.setComponentEnabledSetting(ComponentName(context, ICON), if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) } }
+internal fun openedByWatch(intent: Intent?) { if (intent?.component?.className == ICON) WatchInbox.value = WatchLink.Home }
+
 /** @return true when Watch takes the link, so that Listen leaves it alone. */
 internal fun takeLink(context: Context, text: String?): Boolean {
-    if (!WatchChoices(context).on(WatchSwitch.Links)) return false
+    val choices = WatchChoices(context); if (!choices.on(WatchSwitch.Links) || choices.onlySide == AppSide.Listen) return false
     WatchInbox.value = watchLinkOf(text) ?: return false
     return true
 }

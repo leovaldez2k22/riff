@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.runtime.rememberUpdatedState
 import com.musicglass.personal.PlaybackStatus
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.runtime.snapshotFlow
@@ -69,7 +70,7 @@ import kotlinx.coroutines.delay
 @Composable internal fun WatchShortsScreen(model: WatchModel, nav: WatchNav, padding: PaddingValues, onMenu: (WatchVideo) -> Unit) {
     val feed = remember(model) { model.feed("shorts") { token -> model.catalog.shorts(token) } }; LaunchedEffect(feed) { feed.start() }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }; val shorts = remember(feed.page, hidden) { feed.page?.without(hidden)?.items.orEmpty().filterIsInstance<WatchShort>() }
-    val pager = rememberPagerState { shorts.size }; val playback = model.playback; var talk by remember { mutableStateOf<String?>(null) }
+    val pager = rememberPagerState { shorts.size }; val playback = model.playback; var talk by remember { mutableStateOf<String?>(null) }; var away by remember { mutableStateOf(false) }
     LaunchedEffect(pager.currentPage, shorts.size) { if (shorts.isNotEmpty() && pager.currentPage >= shorts.size - 4) feed.more() }
     // Only the Short the finger has settled on is asked for, so flicking through many costs nothing.
     val at = shorts.getOrNull(pager.settledPage)
@@ -77,7 +78,11 @@ import kotlinx.coroutines.delay
     LaunchedEffect(pager.settledPage) { talk = null }
     DisposableEffect(model) { onDispose { model.leaveShorts() } }
     LaunchedEffect(at?.id, shorts.size) { snapshotFlow { at != null && playback.state.mediaId == "yt:${at.id}" && playback.state.playback.status == PlaybackStatus.Ended }.collect { ended ->
-        if (ended && model.choices.on(WatchSwitch.ShortsGoOn) && pager.settledPage < shorts.lastIndex) pager.animateScrollToPage(pager.settledPage + 1) } }
+        if (ended && PlaybackModes.seen && model.choices.on(WatchSwitch.ShortsGoOn) && pager.settledPage < shorts.lastIndex) pager.animateScrollToPage(pager.settledPage + 1) } }
+    // With the screen off pages do not move; the next one plays all the same, and the page follows when it is looked at again.
+    val now by rememberUpdatedState(shorts)
+    LaunchedEffect(model) { snapshotFlow { Triple(PlaybackModes.seen, playback.state.mediaId, playback.state.playback.status == PlaybackStatus.Ended) }.collect { (seen, id, ended) -> val place = now.indexOfFirst { "yt:${it.id}" == id }; if (place < 0) return@collect
+        if (!seen) { if (ended && model.choices.on(WatchSwitch.ShortsDark)) now.getOrNull(place + 1)?.let(model::playShort); if (place >= now.size - 4) feed.more() } else if (place != pager.settledPage && !pager.isScrollInProgress && away) pager.scrollToPage(place); away = !seen } }
     val playing by remember(playback) { derivedStateOf { playback.state.watch && playback.state.playing } }; KeepScreenOn(playing)
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("watch_shorts")) {
         if (shorts.isEmpty()) Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = WatchLook.edge), contentAlignment = Alignment.Center) { if (feed.failure != null) ContentProblem(feed.failure?.message, feed::retry) else CircularProgressIndicator(color = Color.White, modifier = Modifier.size(WatchLook.bigPlayIcon)) }

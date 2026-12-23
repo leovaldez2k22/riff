@@ -133,10 +133,12 @@ class WatchScreenTest {
 
     @Test fun settingsChangeWhatTheyName() {
         show(); waitFor("watch_card:*"); compose.onNodeWithTag("watch_tab:You").performClick(); waitFor("watch_you"); compose.onNodeWithTag("watch_you").performScrollToNode(hasTestTag("watch_open_settings")); compose.onNodeWithTag("watch_open_settings").performClick()
-        waitFor("watch_settings"); val list = compose.onNodeWithTag("watch_settings")
-        list.performScrollToNode(hasTestTag("watch_part:sponsor")); compose.onNodeWithTag("watch_part:sponsor").performClick(); waitFor("watch_way:Leave"); compose.onNodeWithTag("watch_way:Leave").performClick()
+        waitFor("watch_group:Skipping"); compose.onNodeWithTag("watch_group:Skipping").performClick(); waitFor("watch_settings_page"); val list = compose.onNodeWithTag("watch_settings_page")
+        list.performScrollToNode(hasTestTag("watch_part:sponsor")); list.performTouchInput { swipeUp(startY = height * .6f, endY = height * .4f) }; compose.onNodeWithTag("watch_part:sponsor").performClick(); waitFor("watch_way:Leave"); compose.onNodeWithTag("watch_way:Leave").performClick()
         compose.runOnIdle { assertEquals(PartWay.Leave, WatchChoices(context).way(PartKind.Sponsor)) }
-        list.performScrollToNode(hasTestTag("watch_set:shorts")); compose.onNodeWithTag("watch_set:shorts").performClick(); compose.waitUntil(5_000) { count("watch_tab:Shorts") == 0 }; assertEquals(1, count("watch_tab:Home"))
+        list.performScrollToNode(hasTestTag("watch_settings_title")); waitFor("watch_set_undo"); compose.onNodeWithTag("watch_set_undo").performClick(); compose.runOnIdle { assertEquals(PartKind.Sponsor.first, WatchChoices(context).way(PartKind.Sponsor)) }
+        compose.onNodeWithTag("watch_back").performClick(); waitFor("settings_search"); compose.onNodeWithTag("settings_search").performTextInput("remove the tab"); waitFor("watch_found:shorts"); compose.onNodeWithTag("watch_found:shorts").performClick()
+        waitFor("watch_set:shorts"); compose.onNodeWithTag("watch_set:shorts").performClick(); compose.waitUntil(5_000) { count("watch_tab:Shorts") == 0 }; assertEquals(1, count("watch_tab:Home"))
     }
 
     @Test fun theWayBackToListenIsOnHome() { show(); waitFor("watch_listen"); compose.onNodeWithTag("watch_listen").performClick(); compose.runOnIdle { assertEquals(1, crossed) } }

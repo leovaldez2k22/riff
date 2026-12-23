@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import android.media.MediaCodecList
 import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,10 @@ import com.musicglass.personal.PlaybackGateway
 import com.musicglass.personal.codecName
 import java.util.Locale
 import kotlinx.coroutines.delay
+
+/** The kinds of picture only this phone's processor can play, not its video chip: they cost battery and stutter. */
+internal object SoftKinds { val of: Set<String> by lazy { runCatching { val hard = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder && it.isHardwareAccelerated }.flatMap { it.supportedTypes.toList() }.map(String::lowercase).toSet()
+    if (hard.none { it.startsWith("video/") }) emptySet() else mapOf("av01" to "video/av01", "vp9" to "video/x-vnd.on2.vp9").filterValues { it !in hard }.keys }.getOrDefault(emptySet()) } }
 
 /** "1920×1080 · 60 fps · VP9 · Opus", then how it comes and how much waits. */
 internal fun facts(stats: Bundle): String = listOf(

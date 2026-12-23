@@ -120,7 +120,7 @@ import kotlinx.coroutines.launch
     val statusBar = remember { StatusBarRequests() }; StatusBarAppearance(statusBar)
     WatchScreen(provider, playback, accessibility, WatchStore.get(context), onListen = {
         // Listen's own queue comes back paused; nothing starts by itself.
-        playback.pause()
+        if (playback.state.watch) playback.pause()
         if (playback.state.watch) playback.restoreSavedQueue { loaded -> if (!loaded) playback.clearProviderPlayback(); onListen() } else onListen()
     })
 }
@@ -143,18 +143,22 @@ import kotlinx.coroutines.launch
     val whenQuiet = model.choices.on(WatchSwitch.WordsQuiet); LaunchedEffect(whenQuiet) { if (whenQuiet) watchQuiet(context) }
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
+        WatchLink.Home -> model.open = false
+        WatchLink.Settings -> { model.open = false; nav.open(WatchRoute.Settings()) }
         is WatchLink.List -> { model.open = false; nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist))) }
         is WatchLink.Channel -> { model.open = false; nav.open(WatchRoute.Channel(link.id, "")) } } } }
     LaunchedEffect(model) { snapshotFlow { model.video?.id != null && playback.state.mediaId == mediaIdOf(model.video?.id.orEmpty()) && playback.state.playback.status == PlaybackStatus.Ended }.collect { if (it) model.goOn() } }
     // Listen's own quality comes back when Watch is left.
-    DisposableEffect(model) { model.ready(model.video, short = false); onDispose { PlaybackModes.watchDecides = false; PlaybackModes.quality = defaultVideoQuality(context) } }
+    DisposableEffect(model) { model.ready(model.video, short = false); onDispose { model.unwish(); PlaybackModes.watchDecides = false; PlaybackModes.quality = defaultVideoQuality(context) } }
     LaunchedEffect(model) { snapshotFlow { PlaybackModes.quality }.collect { model.picked(it) } }
     val watched = model.kept(emptyMap()) { places(model.owner).associate { it.video.id to it.video.watched } }
     SkipsParts(model.skipper, playback, mediaIdOf(model.video?.id.orEmpty()))
     BackHandler(nav.canGoBack && !model.open) { nav.back() }
     BackHandler(model.open && !model.full) { model.open = false }
     val floating = floats(model)
-    LaunchedEffect(PlaybackModes.seen) { if (!PlaybackModes.seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause() }
+    // Read as it changes: with the screen off nothing here is composed again.
+    LaunchedEffect(model) { snapshotFlow { PlaybackModes.seen }.collect { seen -> if (!seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause(); if (model.choices.on(WatchSwitch.ShortsDark)) model.circles(seen) } }
+    LaunchedEffect(model, model.choices.revision) { model.wish(); if (model.choices.on(WatchSwitch.HideMade)) { val had = MadeChannels.now != null; if (MadeChannels.ready(context) && !had) model.choices.stir() } }
     CompositionLocalProvider(LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalGlassStyle provides glass,
         LocalFrostedIntensity provides if (accessibility.solidControls) -1f else accessibility.frostedIntensity) { RiffTheme {
         val density = LocalDensity.current; val keyboard = WindowInsets.ime.getBottom(density) > 0
@@ -191,7 +195,7 @@ import kotlinx.coroutines.launch
                 is WatchRoute.Channel -> WatchChannelScreen(route, model, nav, padding, onMenu)
                 is WatchRoute.Playlist -> WatchPlaylistScreen(route, model, nav, padding, onMenu)
                 WatchRoute.History -> WatchHistoryScreen(model, nav, padding, onMenu)
-                WatchRoute.Settings -> WatchSettingsScreen(model, nav, padding)
+                is WatchRoute.Settings -> if (route.group == null) WatchSettingsScreen(model, nav, padding, onListen) else WatchSettingsGroup(route.group, route.found, model, nav, padding)
                 WatchRoute.Playlists -> WatchPlaylistWall(model, nav, padding)
                 is WatchRoute.Server -> if (route.kind == "kept") WatchKeptScreen(model, nav, padding) else WatchServerScreen(route, model, nav, padding)
                 null -> when (root) {

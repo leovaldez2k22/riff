@@ -18,6 +18,8 @@ internal enum class AppShortcut(val action: String) {
     Resume("com.musicglass.personal.shortcut.RESUME"),
     /** Not published: the weekly recap notification opens Encore with it (Feature 12). */
     Encore("com.musicglass.personal.shortcut.ENCORE"),
+    /** Not published: Watch's settings open Listen's with it. */
+    Settings("com.musicglass.personal.shortcut.SETTINGS"),
 }
 
 internal fun appShortcutOf(intent: Intent?): AppShortcut? = AppShortcut.entries.firstOrNull { it.action == intent?.action }

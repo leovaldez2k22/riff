@@ -11,15 +11,19 @@ import com.musicglass.personal.R
 internal enum class WatchIn { Home, Subs, Search, Next, Channel, History }
 
 /** What the user never wants to see (settings, Hide videos). Lengths in seconds; 0 is no limit. */
-internal data class WatchSieve(val live: Boolean = false, val members: Boolean = false, val mixes: Boolean = false, val shorts: Boolean = false, val shorter: Int = 0, val longer: Int = 0, val fewer: Int = 0) {
+internal data class WatchSieve(val live: Boolean = false, val members: Boolean = false, val mixes: Boolean = false, val shorts: Boolean = false, val shorter: Int = 0, val longer: Int = 0, val fewer: Int = 0, val made: MadeChannels? = null, val words: List<String> = emptyList()) {
+    private fun named(vararg names: String) = words.any { word -> names.any { it.holds(word) } }
     fun keeps(item: WatchItem): Boolean = when (item) {
-        is WatchShort -> !shorts
-        is WatchPlaylist -> !(mixes && item.mix)
+        is WatchShort -> !shorts && !named(item.title)
+        is WatchChannel -> made?.has(item.id) != true
+        is WatchPlaylist -> !(mixes && item.mix) && !named(item.title)
         is WatchVideo -> !(live && item.live) && !(members && item.members) && (item.seconds <= 0 || (item.seconds >= shorter && (longer == 0 || item.seconds <= longer))) &&
-            (fewer == 0 || (countOf(item.views) ?: Long.MAX_VALUE) >= fewer)
+            (fewer == 0 || (countOf(item.views) ?: Long.MAX_VALUE) >= fewer) && (made == null || item.channelId?.let(made::has) != true) && !named(item.title, item.channel)
         else -> true
     }
 }
+/** A whole word or several of [this], so that "ai" does not hide a video about rain. */
+internal fun String.holds(word: String): Boolean { var at = indexOf(word, ignoreCase = true); while (at >= 0) { if (getOrNull(at - 1)?.isLetterOrDigit() != true && getOrNull(at + word.length)?.isLetterOrDigit() != true) return true; at = indexOf(word, at + 1, ignoreCase = true) }; return false }
 internal fun WatchPage.sifted(sieve: WatchSieve): WatchPage = if (sieve == WatchSieve()) this else copy(shelves = shelves.map { it.copy(items = it.items.filter(sieve::keeps)) }.filter { it.items.isNotEmpty() })
 
 private val COUNT = Regex("([\\d.,]+)\\s*([KMB])?", RegexOption.IGNORE_CASE)

@@ -20,6 +20,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Watch's own icon, off until it is asked for in Watch's settings. -->
+        <activity-alias android:name=".LauncherWatch" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true"
+            android:label="@string/watch_icon_name" android:icon="@mipmap/ic_launcher_watch" android:roundIcon="@mipmap/ic_launcher_watch">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <!-- appearance aliases: generated -->
         <activity-alias android:name=".LauncherARose" android:targetActivity=".MainActivity"
             android:enabled="true" android:exported="true"

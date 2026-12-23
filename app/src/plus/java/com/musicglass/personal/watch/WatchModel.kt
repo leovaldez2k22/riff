@@ -23,10 +23,12 @@ import com.musicglass.personal.jellyfin.JellyfinTogether
 import com.musicglass.personal.jellyfin.JellyfinVideos
 import com.musicglass.personal.keep.KeepStore
 import com.musicglass.personal.mediaIdOf
+import com.musicglass.personal.mediaOnBluetooth
 import com.musicglass.personal.ownServer
 import com.musicglass.personal.YouTubeMusicProvider
 import com.musicglass.personal.screenGain
 import com.musicglass.personal.string
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,14 +50,15 @@ internal sealed interface WatchRoute {
     data class Channel(val id: String, val name: String) : WatchRoute
     data class Playlist(val id: String, val title: String) : WatchRoute
     data object History : WatchRoute
-    data object Settings : WatchRoute
+    /** The settings, or one page of them; [found] is the setting a search came for. */
+    data class Settings(val group: WatchGroup? = null, val found: String = "") : WatchRoute
     data object Playlists : WatchRoute
     /** The films and series of the user's own server, or one of them; [kind] is empty for the first page. */
     data class Server(val kind: String = "", val id: String = "", val title: String = "") : WatchRoute
 }
 private const val PART = "\u0001"
-private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; WatchRoute.Settings -> "s"; WatchRoute.Playlists -> "l"; is WatchRoute.Server -> "o$PART$kind$PART$id$PART$title" }
-private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings; p[0] == "l" -> WatchRoute.Playlists; p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2]); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); p[0] == "o" && p.size > 3 -> WatchRoute.Server(p[1], p[2], p[3]); else -> null } }
+private fun WatchRoute.saved() = when (this) { is WatchRoute.Channel -> "c$PART$id$PART$name"; is WatchRoute.Playlist -> "p$PART$id$PART$title"; WatchRoute.History -> "h"; is WatchRoute.Settings -> "s$PART${group?.name.orEmpty()}"; WatchRoute.Playlists -> "l"; is WatchRoute.Server -> "o$PART$kind$PART$id$PART$title" }
+private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> when { p[0] == "h" -> WatchRoute.History; p[0] == "s" -> WatchRoute.Settings(WatchGroup.entries.firstOrNull { it.name == p.getOrNull(1) }); p[0] == "l" -> WatchRoute.Playlists; p.size < 3 -> null; p[0] == "c" -> WatchRoute.Channel(p[1], p[2]); p[0] == "p" -> WatchRoute.Playlist(p[1], p[2]); p[0] == "o" && p.size > 3 -> WatchRoute.Server(p[1], p[2], p[3]); else -> null } }
 
 /** Where the user is in Watch: the tab, and the pages opened over each tab. */
 @Stable internal class WatchNav(root: WatchRoot = WatchRoot.Home, stacks: Map<WatchRoot, List<WatchRoute>> = emptyMap()) {
@@ -143,13 +146,17 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** The quality for this network and the speed for [chosen], before it is asked for. */
     fun ready(chosen: WatchVideo?, short: Boolean) {
         shortQuality = short; set = qualityOf(choices.pick(qualityPick(MeteredNetwork.metered(context), short))); PlaybackModes.watchDecides = true; PlaybackModes.quality = set
-        PlaybackModes.watchSpeed = if (short || chosen == null || chosen.live) 1f else choices.speedFor(soundsLikeMusic(chosen)); PlaybackModes.watchSkipsSilence = !short && choices.on(WatchSwitch.NoSilence)
+        wish(); PlaybackModes.watchSpeed = if (short) choices.shortSpeed else if (chosen == null || chosen.live) 1f else choices.speedFor(soundsLikeMusic(chosen)); PlaybackModes.watchSkipsSilence = !short && choices.on(WatchSwitch.NoSilence)
     }
+    /** What the settings ask of the next stream and of the player. */
+    fun wish() { PlaybackModes.wishes = choices.wishes(SoftKinds.of, context.resources.configuration.isScreenHdr, Locale.getDefault().language); PlaybackModes.watchEvens = choices.on(WatchSwitch.Evens); PlaybackModes.watchAhead = choices.pick(WatchPick.Ahead) == 1
+        PlaybackModes.pictureLateUs = if (choices.pick(WatchPick.Late) > 0 && mediaOnBluetooth(context)) choices.pick(WatchPick.Late) * 1_000L else 0L }
+    fun unwish() { PlaybackModes.wishes = null; PlaybackModes.watchAhead = false; PlaybackModes.pictureLateUs = 0L }
     private var set = PlaybackModes.quality; private var shortQuality = false
     /** Another quality was picked while something played. */
     fun picked(quality: VideoQuality) { if (quality == set) return; set = quality; if (choices.on(WatchSwitch.KeepsQuality) && quality.lines in WatchPick.QualityWifi.answers) choices.set(qualityPick(MeteredNetwork.metered(context), shortQuality), quality.lines) }
     fun pickSpeed(speed: Float) { playback.setPlaybackSpeed(speed); pickedSpeed(speed) }
-    fun pickedSpeed(speed: Float) { choices.keptSpeed = speed }
+    fun pickedSpeed(speed: Float) { if (shortId != null) choices.keptShortSpeed = speed else choices.keptSpeed = speed }
 
     /** Where films of the user's own server were left just now, until the server says so itself. */
     val left = mutableStateMapOf<String, Long>()
@@ -189,6 +196,8 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         }
     }
     private var shortId: String? = null; private var rounds = false
+    /** With the screen off the next Short plays instead of this one again. */
+    fun circles(on: Boolean) { if (shortId == null || on == rounds || choices.on(WatchSwitch.ShortsGoOn)) return; rounds = on; repeat(if (on) 1 else 2) { playback.cycleRepeat() } }
     /** A Short's name comes with its page, often after it began. */
     fun named(details: WatchDetails) = store.learn(details.video)
     fun leaveShorts() {

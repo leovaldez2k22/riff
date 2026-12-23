@@ -186,6 +186,8 @@ import kotlin.math.abs
         skipJob = scope.launch { delay(FS_DOUBLE_TAP_CHAIN_MS); skipFeedback = 0; doubleTap.clear() }
     }
 
+    val fills = slides?.fills == true; val fillAt = zoom.fill
+    LaunchedEffect(fills, fillAt) { if (fills && !zoom.zoomed) zoom.fillNow() }
     val dragClosePx = with(density) { RiffFullPlayer.dragClose.toPx() }
     // Never let popups over full-screen video record the root SurfaceView into an offscreen frosted GraphicsLayer.
     CompositionLocalProvider(LocalFrostedBackdrop provides null) {
@@ -206,7 +208,8 @@ import kotlin.math.abs
                     var slid = false
                     var held = false
                     // A drag that starts on a zoomed picture moves it; only a picture at its fit size can be dragged away.
-                    val panning = zoom.zoomed
+                    // Where slides do something, a picture that just fills the screen leaves the finger to them.
+                    val panning = zoom.zoomed && !(slides != null && zoom.atFill)
                     val centre = Offset(size.width / 2f, size.height / 2f)
                     zoom.holdPx = VIDEO_FILL_HOLD_DP.dp.toPx(); zoom.letGoPx = VIDEO_FILL_LET_GO_DP.dp.toPx()
                     while (true) {
@@ -215,14 +218,14 @@ import kotlin.math.abs
                         val event = if (waits) withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitPointerEvent() } else awaitPointerEvent()
                         if (event == null) { held = true; slides?.hold(true); continue }
                         val pressed = event.changes.count { it.pressed }
-                        if (!locked && !talkBack && pressed >= 2) {
+                        if (!locked && !talkBack && pressed >= 2 && slides?.pinches != false) {
                             val factor = event.calculateZoom()
                             val pan = if (zoom.locked) Offset.Zero else event.calculatePan()
                             // Centroid size is the fingers' mean distance from their middle: twice it is roughly their spread.
                             val spread = 2f * (event.calculateCentroidSize(useCurrent = true) - event.calculateCentroidSize(useCurrent = false))
                             if (factor != 1f || pan != Offset.Zero) {
                                 if (!pinched) { pinched = true; pinching = true; zoomPill = true }
-                                if (zoom.zoomBy(factor, event.calculateCentroid(useCurrent = true) - centre, pan, spread)) uiHaptic(HapticCue.VideoFullScreen)
+                                if (zoom.zoomBy(factor, event.calculateCentroid(useCurrent = true) - centre, pan, spread) && slides?.felt != false) uiHaptic(HapticCue.VideoFullScreen)
                                 event.changes.forEach { it.consume() }
                             }
                         } else if (!locked && !talkBack && pressed == 1 && !pinched) {
@@ -240,7 +243,7 @@ import kotlin.math.abs
                     if (moved) slides?.end(cancelled = pinched || !slid)
                     if (pinched) {
                         pinching = false
-                        if (zoom.settle()) uiHaptic(HapticCue.VideoFullScreen)
+                        if (zoom.settle() && slides?.felt != false) uiHaptic(HapticCue.VideoFullScreen)
                         zoomPillTick++
                         return@awaitEachGesture
                     }

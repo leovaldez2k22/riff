@@ -9,6 +9,9 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun Sides(listen: @androidx.compose.runtime.Composable () -> Unit) { FullWindow(); com.musicglass.personal.watch.WatchSides(listen) }
     override val statusBar = false
+    override fun opened(intent: android.content.Intent?) = com.musicglass.personal.watch.openedByWatch(intent)
+    @androidx.compose.runtime.Composable
+    override fun SettingsSides() { com.musicglass.personal.watch.LocalQuietly.current?.let { quiet -> com.musicglass.personal.watch.SettingsOfSides(true) { quiet(com.musicglass.personal.watch.AppSide.Watch) } } }
     override fun takesLink(context: Context, link: String) = com.musicglass.personal.watch.takeLink(context, link)
     override fun watched(context: Context, scope: String, track: ProviderTrack, positionMs: Long, durationMs: Long) {
         if (!historyEnabled(context) || !com.musicglass.personal.watch.keepsHistory(context)) return

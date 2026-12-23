@@ -371,7 +371,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         tailAudioEffects?.setGain(currentBoostGain())
         update()
     }
-    private fun normalizationFor(item: MediaItem?) = normalizationGain(boostPrefs.getBoolean(NORMALIZE_KEY, false), item?.entryId()?.let(entryLoudness::get))
+    private fun normalizationFor(item: MediaItem?) = normalizationGain(if (PlaybackModes.watches(item)) PlaybackModes.watchEvens else boostPrefs.getBoolean(NORMALIZE_KEY, false), item?.entryId()?.let(entryLoudness::get))
 
     /** May be called from a loader thread, usually before the entry's first audio is decoded. */
     fun learnLoudness(item: MediaItem, loudnessDb: Double?) {

@@ -47,6 +47,14 @@ internal object PlaybackModes {
     @Volatile var watchSpeed = 1f
     /** Whether Watch passes over silence, whatever the setting for songs says. */
     @Volatile var watchSkipsSilence = false
+    /** Whether Watch plays loud and quiet videos equally loud. */
+    @Volatile var watchEvens = false
+    /** More is loaded before a video begins and ahead of it, for slow internet. */
+    @Volatile var watchAhead = false
+    /** How much later than its sound a picture is shown, for headphones that are late themselves. */
+    @Volatile var pictureLateUs = 0L
+    /** What Watch's settings ask of a video's stream; null in Listen, which takes what comes. */
+    @Volatile var wishes: StreamWishes? = null
     fun watches(item: MediaItem?) = item?.mediaMetadata?.extras?.getBoolean(WATCH_ITEM) == true
     val picture get() = watch && seen
 
@@ -61,6 +69,12 @@ internal object PlaybackModes {
     /** Something else starts: the last choice for its kind, and on mobile data sound until the picture is asked for. */
     fun start(context: Context, station: Boolean) { watch = startsWatching(chosen(context, station), MeteredNetwork.metered(context) || dataSaverOn(context)) }
 }
+/**
+ * [codec] is the only kind of picture wanted ("vp9", "av01", "avc1"), [softly] the kinds this phone's chip cannot play, [hdr]
+ * whether HDR pictures may come, [small] the smallest version of each size, [language] an automatic dub, and [client] what
+ * Riff connects as first. A wish that would leave a size without a picture is dropped for that size.
+ */
+internal data class StreamWishes(val codec: String? = null, val softly: Set<String> = emptySet(), val hdr: Boolean = true, val small: Boolean = false, val language: String? = null, val client: String? = null)
 internal fun startsWatching(chosen: Boolean, metered: Boolean) = chosen && !metered
 
 /** Only live streams and what is not music can have a picture. */

@@ -307,7 +307,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             val excluded = excludedProfiles + picturedExclusions(video,live,soundOfLive) +
                 signedOutSongExclusions(signedOut,video,live,download)
             // Q18-089: a download asks WEB_REMIX first, the client that gives the best formats; any other answers if it cannot.
-            val preferred = downloadClientOverride(download,video,live,excluded)?.let {client->
+            val preferred = (downloadClientOverride(download,video,live,excluded) ?: wishedClient(PlaybackModes.wishes,download,video,live,excluded))?.let {client->
                 try {extractor.extract(videoId = videoId,hints = hints.copy(playbackClientOverrideId = client),excludedClients = excluded,audioQuality = quality)}
                 catch(e:TimeoutCancellationException) {currentCoroutineContext().ensureActive();playbackEvents.append("download_preferred_client_failed type=TimeoutCancellationException causes=");null}
                 catch(e:CancellationException) {throw e}
@@ -547,6 +547,9 @@ internal fun signedOutSongExclusions(signedOut: Boolean, video: Boolean, live: B
 /** Q18-089: the client a download asks first, or null to let the library choose. */
 internal fun downloadClientOverride(download: Boolean, video: Boolean, live: Boolean, excluded: Set<String>): String? =
     "WEB_REMIX".takeIf { download && !video && !live && it !in excluded }
+/** What Watch's settings connect as first, until that one has failed. */
+internal fun wishedClient(wishes: StreamWishes?, download: Boolean, video: Boolean, live: Boolean, excluded: Set<String>): String? =
+    wishes?.client?.takeIf { client -> video && !download && !live && excluded.none { it.startsWith(client) } }
 
 /**
  * Q18-067: signed in, the library prepares only the signed-in watch page's player at start, but a song's lookup begins

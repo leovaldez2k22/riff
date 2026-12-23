@@ -13,10 +13,10 @@ private val ALTERNATE_TAG = Regex("(?:^|[:;&])acont=(?:dubbed|dub|descriptive|au
  * Phase 1.4: single-pass filter over YouTube `/player` JSON — drops DRC copies and non-original dubs in one
  * parse/serialize cycle instead of parsing and serializing twice. Returns [raw] untouched when nothing changes.
  */
-internal fun originalAudioPlayerResponse(raw: String, onCompressed: (present: Int, removed: Int) -> Unit = { _, _ -> }): String {
+internal fun originalAudioPlayerResponse(raw: String, wishes: StreamWishes? = null, onCompressed: (present: Int, removed: Int) -> Unit = { _, _ -> }): String {
     val mayHaveDrc = raw.contains("isDrc") || raw.contains("drc")
     val mayHaveTrack = raw.contains("audioTrack") || raw.contains("acont")
-    if (!mayHaveDrc && !mayHaveTrack) return raw
+    if (!mayHaveDrc && !mayHaveTrack && wishes == null) return raw
     val root = Json.parseToJsonElement(raw) as? JsonObject ?: return raw
     val originalData = root["streamingData"] as? JsonObject ?: return raw
     var data = originalData
@@ -26,9 +26,10 @@ internal fun originalAudioPlayerResponse(raw: String, onCompressed: (present: In
         if (afterDrc != null) { data = afterDrc; changed = true }
     }
     if (mayHaveTrack) {
-        val afterLang = keepSourceLanguageAudio(data)
+        val afterLang = wishes?.language?.let { keepSpokenAudio(data, it) } ?: keepSourceLanguageAudio(data)
         if (afterLang != null) { data = afterLang; changed = true }
     }
+    wishes?.let { wishedPictures(data, it) }?.let { data = it; changed = true }
     return if (changed) JsonObject(root.toMutableMap().apply { put("streamingData", data) }).toString() else raw
 }
 
@@ -70,6 +71,33 @@ private fun dropCompressedAudio(data: JsonObject, onCompressed: (present: Int, r
         edited[key] = JsonArray(array.filter { node -> (node as? JsonObject)?.let { !audioFormat(it) || !compressed(it) } ?: true })
     }
     return JsonObject(edited)
+}
+
+/** A dub in [language], where there is one. */
+private fun keepSpokenAudio(data: JsonObject, language: String): JsonObject? {
+    fun spoken(f: JsonObject) = ((f["audioTrack"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull?.substringBefore('.')?.substringBefore('-') == language && !formatTags(f).contains("acont=descriptive")
+    val audios = (data["adaptiveFormats"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().filter(::audioFormat)
+    if (audios.none(::spoken) || audios.all(::spoken)) return null
+    val edited = data.toMutableMap(); edited["adaptiveFormats"] = JsonArray((data["adaptiveFormats"] as JsonArray).filter { node -> (node as? JsonObject)?.let { !audioFormat(it) || spoken(it) } ?: true })
+    edited.remove("formats"); edited.remove("hlsManifestUrl"); edited.remove("dashManifestUrl")
+    return JsonObject(edited)
+}
+
+/** The pictures [wishes] leaves, size by size, so no size is lost. Null when nothing changes. */
+internal fun wishedPictures(data: JsonObject, wishes: StreamWishes): JsonObject? {
+    val all = data["adaptiveFormats"] as? JsonArray ?: return null
+    fun number(f: JsonObject, key: String) = (f[key] as? JsonPrimitive)?.longOrNull ?: 0L
+    fun kind(f: JsonObject) = f["mimeType"]?.textOrNull.orEmpty().substringAfter("codecs=\"", "").let { codecs -> when { codecs.startsWith("vp9") || codecs.startsWith("vp09") -> "vp9"; else -> codecs.take(4) } }
+    fun hdr(f: JsonObject) = f["qualityLabel"]?.textOrNull.orEmpty().contains("HDR") || (f["colorInfo"] as? JsonObject)?.get("transferCharacteristics")?.textOrNull.orEmpty().let { it.contains("SMPTEST2084") || it.contains("ARIB_STD_B67") }
+    val pictures = all.filterIsInstance<JsonObject>().filter { it["mimeType"]?.textOrNull?.startsWith("video/") == true }
+    val kept = pictures.groupBy { minOf(number(it, "width"), number(it, "height")) }.values.flatMapTo(HashSet<JsonObject>()) { size -> var left = size
+        fun narrow(keep: (JsonObject) -> Boolean) { left.filter(keep).takeIf { it.isNotEmpty() }?.let { left = it } }
+        if (!wishes.hdr) narrow { !hdr(it) }
+        if (wishes.codec != null) narrow { kind(it) == wishes.codec } else if (wishes.softly.isNotEmpty()) narrow { kind(it) !in wishes.softly }
+        if (wishes.small) { narrow { number(it, "fps") <= 30 }; left = listOfNotNull(left.minByOrNull { number(it, "bitrate") }) }
+        left }
+    if (kept.size == pictures.toSet().size) return null
+    return JsonObject(data.toMutableMap().apply { put("adaptiveFormats", JsonArray(all.filter { it !in pictures || it in kept })) })
 }
 
 private fun keepSourceLanguageAudio(data: JsonObject): JsonObject? {

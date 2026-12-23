@@ -159,7 +159,18 @@ internal fun riffAudioRenderers(context: android.content.Context, processor: Vol
                         .build()
                 )
                 .apply { provider?.let(::setAudioTrackProvider) }.build()
+        // As the factory's own, but its picture can be held back a little ([PlaybackModes.pictureLateUs]).
+        override fun buildVideoRenderers(context: android.content.Context, extensionRendererMode: Int, mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector, enableDecoderFallback: Boolean,
+            eventHandler: android.os.Handler, eventListener: androidx.media3.exoplayer.video.VideoRendererEventListener, allowedVideoJoiningTimeMs: Long, out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>) {
+            out += LatePicture(androidx.media3.exoplayer.video.MediaCodecVideoRenderer.Builder(context).setCodecAdapterFactory(codecAdapterFactory).setMediaCodecSelector(mediaCodecSelector).setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+                .setEnableDecoderFallback(enableDecoderFallback).setEventHandler(eventHandler).setEventListener(eventListener).setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY))
+        }
     }
+
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+private class LatePicture(builder: Builder) : androidx.media3.exoplayer.video.MediaCodecVideoRenderer(builder) {
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) = super.render(positionUs - PlaybackModes.pictureLateUs, elapsedRealtimeUs)
+}
 
 /** How much already-played audio a player keeps: enough to seek back to the start of most songs without fetching it again. */
 internal const val RIFF_BACK_BUFFER_MS = 5*60_000
@@ -223,7 +234,11 @@ internal class WholeSongLoadControl(private val inner: androidx.media3.exoplayer
         if (!load && wholeSongAllowed(saver)) memoryFullAtMs = android.os.SystemClock.elapsedRealtime()
         return load && wholeSongMayLoad(bufferedUs, saver)
     }
+    /** Slow internet: a video waits for ten seconds of itself, and goes on loading past the usual memory. */
+    private fun ready(ready: Boolean, bufferedUs: Long) = ready && (!PlaybackModes.watchAhead || bufferedUs >= AHEAD_FIRST_US)
+    private fun further(load: Boolean, playerId: androidx.media3.exoplayer.analytics.PlayerId, bufferedUs: Long) = load || PlaybackModes.watchAhead && bufferedUs < AHEAD_US && inner.getAllocator(playerId).totalBytesAllocated < AHEAD_BYTES
     companion object {
+        private const val AHEAD_FIRST_US = 10_000_000L; private const val AHEAD_US = 240_000_000L; private const val AHEAD_BYTES = 48 * 1024 * 1024
         /** When the main player's memory buffer last filled with whole songs allowed (elapsed realtime), for [LongSongFetch]. */
         @Volatile var memoryFullAtMs = 0L
     }
@@ -250,13 +265,13 @@ internal class WholeSongLoadControl(private val inner: androidx.media3.exoplayer
     override fun retainBackBufferFromKeyframe(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.retainBackBufferFromKeyframe(playerId)
     override fun retainBackBufferFromKeyframe() = inner.retainBackBufferFromKeyframe()
     override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters) =
-        more(inner.shouldContinueLoading(parameters), parameters.bufferedDurationUs)
+        more(further(inner.shouldContinueLoading(parameters), parameters.playerId, parameters.bufferedDurationUs), parameters.bufferedDurationUs)
     override fun shouldContinueLoading(playbackPositionUs: Long, bufferedDurationUs: Long, playbackSpeed: Float) =
         more(inner.shouldContinueLoading(playbackPositionUs, bufferedDurationUs, playbackSpeed), bufferedDurationUs)
     override fun shouldContinuePreloading(playerId: androidx.media3.exoplayer.analytics.PlayerId, timeline: androidx.media3.common.Timeline,
         mediaPeriodId: androidx.media3.exoplayer.source.MediaSource.MediaPeriodId, bufferedDurationUs: Long) =
         inner.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
-    override fun shouldStartPlayback(parameters: androidx.media3.exoplayer.LoadControl.Parameters) = inner.shouldStartPlayback(parameters)
+    override fun shouldStartPlayback(parameters: androidx.media3.exoplayer.LoadControl.Parameters) = ready(inner.shouldStartPlayback(parameters), parameters.bufferedDurationUs)
     override fun shouldStartPlayback(timeline: androidx.media3.common.Timeline, mediaPeriodId: androidx.media3.exoplayer.source.MediaSource.MediaPeriodId,
         bufferedDurationUs: Long, playbackSpeed: Float, rebuffering: Boolean, targetLiveOffsetUs: Long) =
         inner.shouldStartPlayback(timeline, mediaPeriodId, bufferedDurationUs, playbackSpeed, rebuffering, targetLiveOffsetUs)

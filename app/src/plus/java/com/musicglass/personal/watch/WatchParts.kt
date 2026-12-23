@@ -100,7 +100,7 @@ internal fun shareVideo(context: Context, id: String, title: String) =
 }
 
 /** To Listen: a tap asks "Listen or Watch?", holding goes there at once. */
-@Composable internal fun WatchToListen(tag: String, onListen: () -> Unit) { val other = LocalOtherSide.current
+@Composable internal fun WatchToListen(tag: String, onListen: () -> Unit) { val other = LocalOtherSide.current; if (LocalWatchChoices.current?.onlySide == AppSide.Watch) return
     WatchRound(Icons.Rounded.SwapHoriz, string(R.string.watch_go_to_listen), tag, onHold = { uiHaptic(); onListen() }) { if (other == null) onListen() else other.choose(onListen) } }
 
 /** A page's name with what stands beside it; [onBack] on a page over a tab. */

@@ -235,6 +235,7 @@ internal fun RiffApp() {
                 }, onFailure = { snackbar.showSnackbar(it.message ?: string(R.string.could_not_load_liked_songs)) })
             AppShortcut.Resume -> if (playback.state.queue.isNotEmpty()) playback.resume() else playback.restoreSavedQueue { if (it) playback.resume() }
             AppShortcut.Encore -> model.push(Route.Encore)
+            AppShortcut.Settings -> model.push(Route.Settings())
         }
     } }
     // One-Tap Wi-Fi Sync QR deep link: opens Settings -> Devices -> Wi-Fi sync and starts pairing immediately.

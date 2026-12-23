@@ -133,5 +133,8 @@ internal fun reachedVideoFill(before: Float, after: Float, fill: Float): Boolean
         return reachedVideoFill(before, next, fillAt)
     }
 
+    /** Straight to full screen, and held there. */
+    fun fillNow() { if (fill > 1f + EPSILON) { scale = fill; offset = Offset.Zero; locked = true; spread = 0f } }
+
     fun reset() { scale = 1f; offset = Offset.Zero; locked = false; spread = 0f }
 }
