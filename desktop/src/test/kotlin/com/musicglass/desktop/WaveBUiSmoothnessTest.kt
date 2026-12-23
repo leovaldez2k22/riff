@@ -202,18 +202,6 @@ class WaveBUiSmoothnessTest {
             "different mesh pixels are a different song")
     }
 
-    /** UI-16, then owner 10 December 2026 (no glass on desktop): the thumb never uses Kyant's lens. */
-    @Test fun theLiquidThumbNeverUsesKyant() {
-        assertFalse(usesLightweightGlass(RiffGlassRole.Control, GlassQuality.Full))
-        assertTrue(usesLightweightGlass(RiffGlassRole.Control, GlassQuality.Frost))
-        assertTrue(usesLightweightGlass(RiffGlassRole.Control, GlassQuality.Reduced))
-        assertFalse(usesLightweightGlass(RiffGlassRole.Control, GlassQuality.Solid))
-        assertFalse(liquidThumbUsesKyant(GlassQuality.Full))
-        assertFalse(liquidThumbUsesKyant(GlassQuality.Frost))
-        assertFalse(liquidThumbUsesKyant(GlassQuality.Reduced))
-        assertFalse(liquidThumbUsesKyant(GlassQuality.Solid))
-    }
-
     /** UI-16: the switch and slider draw their white face at Full, Frost and Reduced. */
     @Test fun liquidControlsRenderAtEveryGlassQuality() = withOffscreenUi { ui ->
         for (quality in listOf(GlassQuality.Full, GlassQuality.Frost, GlassQuality.Reduced)) {

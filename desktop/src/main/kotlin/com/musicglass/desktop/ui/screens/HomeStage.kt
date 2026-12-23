@@ -37,8 +37,6 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -53,7 +51,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import com.musicglass.data.PageState
 import java.time.LocalTime
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 internal data class HomeScreenState(
@@ -264,10 +261,6 @@ internal fun HomeStage(
             listState.scrollBy(scrollTarget.toFloat())
         }
     }
-    val isScrolled by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
-    }
-    ReportPageScrolled(isScrolled)
 
     // Mood ground: cover-derived tone with 30% black bottom gradient eased over 500 ms.
     val moodCover = remember(activeMood, shelves) {
@@ -1384,13 +1377,6 @@ internal fun homeGreetingPart(hour: Int): String = when (hour) {
     else -> "Good evening"
 }
 
-/** "Good evening, Leo": the part of the day and the first word of the account's name (Android `homeGreeting`). */
-internal fun homeGreeting(hour: Int, name: String?): String {
-    val first = name?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() }
-    val part = homeGreetingPart(hour)
-    return if (first == null) part else "$part, $first"
-}
-
 /** YouTube shouts a shelf's line ("SNUG MUSIC THAT FEELS LIKE A HUG"); Home reads it as a sentence, as the phone does. */
 internal fun homeShelfLine(line: String): String {
     val trimmed = line.trim()
@@ -1449,7 +1435,6 @@ internal fun stableAppendHomeShelves(
 internal const val HOME_LOOK = .60f
 internal fun shelfLookLine(viewportEnd: Int) = viewportEnd * HOME_LOOK
 internal fun shelfReachedAt(itemOffset: Int, viewportEnd: Int) = itemOffset < shelfLookLine(viewportEnd)
-internal fun forgottenMuted(reached: Boolean) = !reached
 
 private data class ResolvedHomeShelf(val index: Int, val shelf: ProviderHomeSection, val picks: Boolean)
 

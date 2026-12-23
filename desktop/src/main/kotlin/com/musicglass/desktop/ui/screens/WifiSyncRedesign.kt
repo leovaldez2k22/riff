@@ -1,7 +1,6 @@
 package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Canvas
@@ -136,8 +135,6 @@ internal fun WifiSyncRedesignPage(
 ) {
     val gallery = LocalWifiSyncGalleryOverride.current
     val scroll = rememberScrollState()
-    val pageScrolled by remember(scroll) { derivedStateOf { scroll.value > 0 } }
-    ReportPageScrolled(pageScrolled)
 
     LaunchedEffect(state.enabled) {
         if (state.enabled) dispatch(DesktopCommand.WifiSync(WifiSyncAction.RefreshNetwork))
@@ -1407,7 +1404,7 @@ internal fun WifiSyncPairDialogOverlay(
                 .width(RiffRedesignWifiSync.dialogWidth.coerceAtMost(maxWidth - RiffRedesignShell.edge))
                 .onGloballyPositioned { dialogH = it.size.height }
                 .shadow(RiffRedesignWifiSync.dialogShadow, shape)
-                .riffGlass(RiffGlassRole.Popup, shape, tint = RiffRedesignWifiSync.dialogSurface, readPage = true)
+                .riffGlass(RiffGlassRole.Popup, shape, tint = RiffRedesignWifiSync.dialogSurface)
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignWifiSync.dialogRimAlpha), shape)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                 .padding(RiffRedesignWifiSync.dialogPad)
@@ -1662,7 +1659,6 @@ internal fun RedesignRemotePlayerBar(
                 .fillMaxSize()
                 .border(RiffRedesignWifiSync.rbarRimWidth, accent.copy(alpha = RiffRedesignWifiSync.rbarRimAlpha), barShape),
             barShape,
-            readPage = true,
         ) {
             Box(Modifier.matchParentSize().background(RiffRedesignWifiSync.remoteBarSurface))
             Row(

@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,14 +50,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-
-/** The queue's time left, e.g. "18 min left", for the panel's subtitle; null when it cannot be told. */
-@Composable internal fun queueTimeLeftText(queueEntries:List<QueueEntry>,currentEntryId:String?,currentTrack:SongItem,position:State<Long>?):String? {
-    val minute by remember(position){derivedStateOf{(position?.value?:0L)/60_000}}
-    val index=queueEntries.indexOfFirst{it.queueId==currentEntryId}
-    return remember(queueEntries,index,currentTrack.durationMs,minute){
-        queueTimeLeft(queueEntries,index,currentTrack.durationMs,minute*60_000)?.let(::queueTimeLeftLabel) }
-}
 
 /** T6.1: the playback facts the queue's real-time start times need, read once per state change rather than per row. */
 private data class QueuePlaybackSlice(val playing:Boolean,val speed:Float,val repeat:RepeatMode,val live:Boolean,val shuffle:Boolean=false)
@@ -410,7 +401,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                                             else -> Color.Transparent
                                         }
                                     )
-                                    .riffHover(HoverKind.Row).riffFocusRing().pointerHoverIcon(PointerIcon.Hand)
+                                    .riffFocusRing().pointerHoverIcon(PointerIcon.Hand)
                                     .semantics {role=Role.Button;selected=isSelected;contentDescription=track.title+", "+track.artist}
                                     .onFocusChanged { isRowFocused = it.isFocused }
                                     .focusable()
@@ -802,14 +793,4 @@ internal fun queueDropTargetAtViewportY(
     val target = rows.firstOrNull { it.height > 0 && draggedCentreY >= it.top && draggedCentreY < it.top + it.height }
         ?: rows.minByOrNull { abs(it.top + it.height / 2f - draggedCentreY) }
     return target?.id?.takeIf { it != draggedId }
-}
-
-/**
- * Audit F6 (owner, 20 November): where a dragged queue row lands. Its centre, moved by the drag, picks the row it is
- * over, or the nearest row past either end. Null when it stays on itself or is not on screen.
- */
-internal fun queueDropTarget(draggedId: String, dragOffsetPx: Float, rows: List<QueueRowPlace>): String? {
-    val dragged = rows.firstOrNull { it.id == draggedId } ?: return null
-    val centre = dragged.top + dragged.height / 2f + dragOffsetPx
-    return queueDropTargetAtViewportY(draggedId, centre, rows)
 }

@@ -59,7 +59,6 @@ internal fun RiffRailAndSearch(
     activeSection: RailSection?,
     onNavigate: (WorkspaceRoute) -> Unit,
     modifier: Modifier = Modifier,
-    readsPage: Boolean = true,
     requestStartFocus: Boolean = true,
 ) {
     recompositionProbe("sidebar")
@@ -87,14 +86,12 @@ internal fun RiffRailAndSearch(
             activeSection = activeSection,
             onNavigate = onNavigate,
             modifier = Modifier.offset(x = RiffRedesignShell.railLeft, y = railTop),
-            readsPage = readsPage,
             firstEntryFocus = firstEntryFocus,
         )
         RiffSearchButton(
             selected = activeSection == RailSection.Search,
             onClick = { onNavigate(WorkspaceRoute.Search) },
             modifier = Modifier.offset(x = RiffRedesignShell.railLeft, y = searchTop),
-            readsPage = readsPage,
         )
     }
 }
@@ -108,7 +105,6 @@ internal fun RiffRail(
     activeSection: RailSection?,
     onNavigate: (WorkspaceRoute) -> Unit,
     modifier: Modifier = Modifier,
-    readsPage: Boolean = true,
     firstEntryFocus: FocusRequester? = null,
 ) {
     val railShape = RoundedCornerShape(RiffRedesignShell.railCorner)
@@ -127,7 +123,6 @@ internal fun RiffRail(
             .testTag("riff_rail"),
         shape = railShape,
         tint = glassTint,
-        readPage = readsPage,
     ) {
         Box(Modifier.fillMaxSize().padding(RiffRedesignShell.railPadding)) {
             if (selectedIndex >= 0) {
@@ -300,7 +295,6 @@ internal fun RiffSearchButton(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    readsPage: Boolean = true,
 ) {
     val motion = LocalMotionPolicy.current
     val accent = LocalAccent.current
@@ -350,7 +344,6 @@ internal fun RiffSearchButton(
                     .testTag("rail_search"),
                 shape = CircleShape,
                 tint = glassTint,
-                readPage = readsPage,
             ) {
                 if (selected) {
                     Box(Modifier.matchParentSize().background(activeOverlay, CircleShape))

@@ -43,7 +43,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -79,10 +78,6 @@ internal fun downloadSizeText(bytes: Long): String = when {
     bytes >= 1024 -> "${bytes / 1024} KB"
     else -> "$bytes B"
 }
-
-/** The header line under Downloads: how many songs, their size and where they are kept. */
-internal fun downloadsHeaderLine(songs: Int, bytes: Long, folder: String): String =
-    listOf(counted(songs, "song"), downloadSizeText(bytes), folder).filter { it.isNotBlank() }.joinToString(" \u00b7 ")
 
 internal enum class DownloadsKind(val label: String) {
     Songs("Songs"),
@@ -693,7 +688,6 @@ private fun DownloadsCoverPane(
                     role = RiffGlassRole.Chip,
                     shape = CircleShape,
                     tint = RiffColors.white.copy(alpha = RiffRedesignDownloads.roundBgAlpha),
-                    readPage = false,
                 )
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignDownloads.menuRimAlpha), CircleShape)
                 .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More download options") {
@@ -2072,7 +2066,6 @@ private fun DownloadsSongMenuPopup(
                     role = RiffGlassRole.Popup,
                     shape = shape,
                     tint = RiffRedesignDownloads.menuSurface.copy(alpha = RiffRedesignDownloads.menuBgAlpha),
-                    readPage = true,
                 )
                 .border(
                     RiffRedesignShell.hairline,

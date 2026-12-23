@@ -83,47 +83,6 @@ class WaveCRadioPodcastsTheaterTest {
         assertEquals(WindowPlace(2, 0, 2, 2), windowPlaces(1, 4, large = true, right = true).single())
     }
 
-    /** The cached building: it round-trips, keeps its `at`, and a station the reader cannot trust is dropped. */
-    @Test fun theCachedBuildingRoundTripsAndDropsUnplayableRows() {
-        val answers = mapOf(lofi.handle to listOf(
-            RadioStation("aaaaaaaaaaa", "lofi beats", lofi.name, lofi.handle, LOFI, 4_200),
-            RadioStation("bbbbbbbbbbb", "rainy jazz", lofi.name, lofi.handle, JAZZ, 300),
-        ))
-        val text = writeRadioBuilding(answers, 1_700_000_000_000L)
-        val (read, at) = readRadioBuilding(text)
-        assertEquals(1_700_000_000_000L, at)
-        assertEquals(2, read.getValue(lofi.handle).size)
-        assertEquals("lofi beats", read.getValue(lofi.handle).first().title)
-        assertEquals(4_200L, read.getValue(lofi.handle).first().listeners)
-
-        // A hand-written payload with a bad id and an unknown floor keeps neither.
-        val bad = """{"at":5,"channels":{"${lofi.handle}":[
-            {"id":"not-an-id","title":"Bad","floor":"$LOFI","listeners":1},
-            {"id":"ccccccccccc","title":"Bad floor","floor":"Attic","listeners":1},
-            {"id":"ddddddddddd","title":"Good","floor":"$JAZZ","listeners":9}]}}"""
-        val (kept, whenRead) = readRadioBuilding(bad)
-        assertEquals(5L, whenRead)
-        assertEquals(listOf("ddddddddddd"), kept.getValue(lofi.handle).map { it.id })
-    }
-
-    /** The snapshot is bounded (~2 MB against the phone's ~11 MB cold open) however large the answer was. */
-    @Test fun theCachedBuildingStaysWithinItsTwoMegabyteBudget() {
-        val channels = (1..40).map { RadioChannel(LOFI, "Channel $it", "Channel$it") }
-        val answers = channels.associate { channel ->
-            channel.handle to (1..400).map { n ->
-                RadioStation("%011d".format(n).takeLast(11), "A very long station title $n " + "x".repeat(150),
-                    channel.name, channel.handle, LOFI, n.toLong())
-            }
-        }
-        val text = writeRadioBuilding(answers, 7L)
-        assertTrue(text.toByteArray(Charsets.UTF_8).size <= MAX_BUILDING_BYTES, "the snapshot is ${text.length} chars")
-        val (read, at) = readRadioBuilding(text, channels)
-        assertEquals(7L, at)
-        assertTrue(read.values.all { it.size <= 24 }, "each channel keeps at most the loudest 24")
-        assertEquals(400L, read.getValue("Channel1").first().listeners, "the loudest are the ones kept")
-        assertTrue(readRadioBuilding("x".repeat(MAX_BUILDING_BYTES + 1)).first.isEmpty(), "an oversized payload is refused")
-    }
-
     /** `Your rooms` is the Track 2 repository: re-adding refreshes the title and keeps the first-added order. */
     @Test fun radioRoomsPersistThroughTheRepository() {
         val directory = folder.newFolder()
@@ -161,31 +120,6 @@ class WaveCRadioPodcastsTheaterTest {
         }
     }
 
-    /** The LIVE badge's `Go live` is offered only more than 30 s past the station's intentional 30 s offset. */
-    @Test fun goLiveNeedsMoreThanThirtySecondsBeyondTheStationOffset() {
-        assertFalse(shouldGoLive(0))
-        assertFalse(shouldGoLive(LIVE_TARGET_OFFSET_MS), "at the normal live offset")
-        assertFalse(shouldGoLive(LIVE_TARGET_OFFSET_MS + GO_LIVE_THRESHOLD_MS), "exactly 30 s further is still fine")
-        assertTrue(shouldGoLive(LIVE_TARGET_OFFSET_MS + GO_LIVE_THRESHOLD_MS + 1))
-        assertEquals(15_000L, extraBehindLiveMs(45_000))
-        assertEquals(0L, extraBehindLiveMs(10_000))
-        assertEquals(5_000L, clampLiveSeekMs(5_000, 60_000))
-        assertEquals(60_000L, clampLiveSeekMs(99_000, 60_000))
-        assertEquals(0L, clampLiveSeekMs(-1, 60_000))
-    }
-
-    /** The room's Listen picture drifts at the phone's 0.0425 rad/s and the title strips its decorations. */
-    @Test fun theRoomsDriftKeepsThePhonesSpeed() {
-        assertEquals(.0425f, RADIO_DRIFT_SPEED)
-        assertEquals(.0425f, advanceDriftPhase(0f, 1_000_000_000), 1e-6f)
-        assertEquals("lofi beats", radioTitle("🔴 lofi beats #lofi"))
-        assertEquals("12K", listenersShort(12_000))
-        assertEquals("1.5K", listenersShort(1_500))
-        assertEquals("337", listenersShort(337))
-        assertEquals(0f, windowDim(50_000), "a very loud station is not dimmed")
-        assertTrue(windowDim(1) > windowDim(50_000))
-    }
-
     // ---------------------------------------------------------------- T7.2 Podcasts
 
     private val episode = Episode("episode0001", "Why we hum", "Night Owls", "MPSPshow0001", null, 3_600, "12K views", "2d ago",
@@ -210,24 +144,6 @@ class WaveCRadioPodcastsTheaterTest {
         val about = "Our third season about humming.\n\nChapters:\n00:00 Cold open\n02:30 The first hum"
         assertEquals("Our third season about humming.", aboutWithout(about, chapters(about, 3_600_000)))
         assertEquals(about.trim(), aboutWithout(about, emptyList()), "with no chapters, the whole description stays")
-    }
-
-    @Test fun storyboardFrameIndexMathFindsTheSheetAndTheTile() {
-        val base = "https://i.ytimg.com/sb/abcdefghijk/storyboard3_L\$L/\$N.jpg?sqp=abc"
-        val level = assertNotNull(frameLevels("$base|120#68#100#10#10#1000#M0#sig0|120#68#100#10#10#1000#M1#sig1").firstOrNull())
-        assertEquals(10, level.columns)
-        assertEquals(1, level.sheets, "100 tiles at 10x10 are one sheet")
-        assertEquals(120, level.width)
-        // 1000 ms a tile: 0:00 is the first tile; 12.3 s is the 13th, on the first sheet's second row.
-        assertEquals(FrameSpot("https://i.ytimg.com/sb/abcdefghijk/storyboard3_L0/M0.jpg?sqp=abc&sigh=sig0", 0, 0), level.at(0, 60_000))
-        val at12 = level.at(12_300, 60_000)
-        assertEquals("https://i.ytimg.com/sb/abcdefghijk/storyboard3_L0/M0.jpg?sqp=abc&sigh=sig0", at12.sheet)
-        assertEquals(120 * 2, at12.x)
-        assertEquals(68, at12.y)
-        assertEquals(12, level.indexAt(12_300, 60_000))
-        assertTrue(frameSpotInside(level, at12, 1200, 680))
-        assertFalse(frameSpotInside(level, FrameSpot("s", 1_190, 0), 1200, 680))
-        assertEquals(listOf(100), framesOnSheets(level).toList())
     }
 
     @Test fun aStoryboardSpecIsOnlyReadFromYouTubeAndOtherSpecsAreIgnored() {
@@ -388,54 +304,6 @@ class WaveCRadioPodcastsTheaterTest {
         assertTrue(hide.visible, "a click brings them back")
         hide.toggle(nowMs = 50_100)
         assertFalse(hide.visible)
-    }
-
-    @Test fun listenWatchAndSoundOnlyFollowThePlayersRules() {
-        var flushes = 0
-        val modes = PlaybackModeController(onFlush = { flushes++ })
-        assertEquals(PlaybackMode.Listen, modes.mode)
-        modes.start(chosenWatch = true, metered = false, still = false)
-        assertEquals(PlaybackMode.Watch, modes.mode)
-        modes.start(chosenWatch = true, metered = true, still = false)
-        assertEquals(PlaybackMode.Listen, modes.mode, "a metered connection starts in Listen")
-        modes.start(chosenWatch = false, metered = false, still = false)
-        assertEquals(PlaybackMode.Listen, modes.mode)
-        modes.start(chosenWatch = true, metered = false, still = true)
-        assertEquals(PlaybackMode.SoundOnly, modes.mode, "a still film says Sound only")
-        modes.watchPicture()
-        assertEquals(PlaybackMode.SoundOnly, modes.mode, "Sound only cannot become Watch by itself")
-        modes.markSoundOnly(); assertEquals(PlaybackMode.SoundOnly, modes.mode)
-        modes.failed()
-        assertEquals(PlaybackMode.Listen, modes.mode)
-        assertEquals(1, modes.failures)
-        assertTrue(takesPicture(live = true, music = true))
-        assertTrue(takesPicture(live = false, music = false))
-        assertFalse(takesPicture(live = false, music = true))
-        assertTrue(startsWatching(true, metered = false))
-        assertFalse(startsWatching(true, metered = true))
-        assertEquals(0, flushes)
-    }
-
-    @Test fun aQualityChangeFlushesTheBufferedPictureAtOnce() {
-        var flushes = 0
-        val modes = PlaybackModeController(quality = VideoQuality.P1080, onFlush = { flushes++ })
-        assertEquals(QualitySwitchAction.None, modes.setQuality(VideoQuality.P1080, has = true), "the same quality changes nothing")
-        assertEquals(0, flushes)
-        // Listening: nothing is flushed, because there is no picture to flush.
-        assertEquals(QualitySwitchAction.None, modes.setQuality(VideoQuality.P720, has = true))
-        assertEquals(0, flushes)
-        modes.watchPicture()
-        assertEquals(QualitySwitchAction.ReloadStream, modes.setQuality(VideoQuality.P480, has = true, hls = false))
-        assertEquals(1, flushes, "a visible picture flushes its buffer on a progressive stream")
-        assertEquals(QualitySwitchAction.FlushSeek, modes.setQuality(VideoQuality.P360, has = true, hls = true))
-        assertEquals(2, flushes, "and seeks in place on HLS")
-        assertEquals(QualitySwitchAction.None, modes.setQuality(VideoQuality.P144, has = false))
-        assertEquals(2, flushes, "a stream with no picture is not flushed")
-        assertEquals(VideoQuality.P144, modes.quality)
-        assertEquals(QualitySwitchAction.None, qualitySwitchAction(wanted = true, able = true, has = true, qualityChanged = false, hls = true))
-        assertEquals(QualitySwitchAction.FlushSeek, qualitySwitchAction(wanted = true, able = true, has = true, qualityChanged = true, hls = true))
-        assertEquals(QualitySwitchAction.ReloadStream, qualitySwitchAction(wanted = true, able = true, has = true, qualityChanged = true, hls = false))
-        assertEquals(QualitySwitchAction.None, qualitySwitchAction(wanted = false, able = true, has = true, qualityChanged = true, hls = true))
     }
 
     @Test fun theQualitySettingIs1080pByDefaultAndIsClampedToTheKnownChoices() {

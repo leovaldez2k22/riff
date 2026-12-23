@@ -269,13 +269,7 @@ internal fun rulerFits(episodes: List<Episode>, minutes: Int): Int = episodes.co
 internal fun rulerPicks(episodes: List<Episode>, minutes: Int, limit: Int = 4): List<Episode> =
     episodes.filter { it.seconds in 1..minutes * 60 }.sortedByDescending { it.seconds }.take(limit)
 
-/** The ruler's least and most minutes, and its first position (the phone's `PodcastRuler`). */
-internal const val RULER_LEAST = 10
-internal const val RULER_MOST = 120
 internal const val RULER_FIRST = 45
-
-/** Whether [episode] belongs to the "Carry on" shelf for at least one stored place. */
-internal fun carriesOn(place: EpisodePlace?) = place != null && place.resumeMs > 0
 
 /** The one episode per show that the endless carousel shows: the first (newest) the feed names. */
 internal fun newestPerShow(episodes: List<Episode>): List<Episode> {
@@ -290,29 +284,9 @@ internal fun newestPerShow(episodes: List<Episode>): List<Episode> {
 internal fun episodeCards(sections: List<ProviderHomeSection>): List<Episode> =
     sections.flatMap { it.cards }.mapNotNull { it.episode() }.distinctBy { it.id }
 
-/** The storyboard levels a manifest's spec names, the smallest first (the film strip's own choice). */
-internal fun stripLevel(levels: List<FrameLevel>): FrameLevel? = levels.firstOrNull { it.width >= STRIP_WIDTH } ?: levels.lastOrNull()
-private const val STRIP_WIDTH = 160
-
-/** The largest level, for the scrub preview's card. */
-internal fun previewLevel(levels: List<FrameLevel>): FrameLevel? = levels.lastOrNull()
-
 /** Which picture of [level] is closest to [ms]; the identity YouTube's sheets are indexed by. */
 internal fun FrameLevel.indexAt(ms: Long, lengthMs: Long): Int =
     (if (everyMs > 0) ms / everyMs else if (lengthMs > 0) ms * count / lengthMs else 0L).coerceIn(0L, count - 1L).toInt()
-
-/** The level's picture as an ARGB read of the sheet, given the sheet's size; null when the spot falls outside it. */
-internal fun frameSpotInside(level: FrameLevel, spot: FrameSpot, sheetWidth: Int, sheetHeight: Int): Boolean =
-    spot.x >= 0 && spot.y >= 0 && spot.x + level.width <= sheetWidth && spot.y + level.height <= sheetHeight
-
-/** Counts the frames of [level] that stand on its sheets. */
-internal fun framesOnSheets(level: FrameLevel): IntArray = (0 until level.sheets).map { n -> minOf(level.perSheet, level.count - n * level.perSheet) }.toIntArray()
-
-/** An episode's chapters and film index for a scrubbed position: what the seek bar's hover preview names. */
-internal data class EpisodeMoment(val chapter: Chapter?, val frame: Int, val clock: String)
-
-internal fun episodeMoment(episode: Episode, chapters: List<Chapter>, ms: Long): EpisodeMoment =
-    EpisodeMoment(chapterFor(chapters, ms), frameAt(ms, episode.lengthMs), episodeClock(ms))
 
 /** A JSON array is a row's runs; a show's second title is the first run's browse id. */
 internal fun runs(node: JsonElement?): List<JsonObject> =

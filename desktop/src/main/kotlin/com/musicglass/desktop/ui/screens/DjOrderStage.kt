@@ -1,7 +1,6 @@
 package com.musicglass.desktop
 
 import com.musicglass.desktop.automix.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -9,17 +8,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 
 internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
     if(stays||facts?.bpm==null)return "Stays in place"
     return listOfNotNull("${Math.round(facts.bpm)} BPM",facts.key?.let{"${it.noteName} ${if(it.minor)"minor"else"major"} (${it.camelotLabel})"}).joinToString(" · ")
-}
-@Composable internal fun DjOrderStage(view:DjView,mode:DjMode,dispatch:HostCommandSink){
-    if(!view.open)return
-    Popup(alignment=Alignment.Center,onDismissRequest={dispatch(DesktopCommand.Dj(DjAction.Close))},properties=PopupProperties(focusable=true)){
-        androidx.compose.foundation.layout.Box(Modifier.comesAndGoes(sheet=true)){DjOrderPanel(view,mode,dispatch)}
-    }
 }
 /**
  * [embedded]: inside the full player's panel, which has its own "DJ order" heading and close button and sits on the player's
@@ -29,7 +21,7 @@ internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
     fun act(action:DjAction)=dispatch(DesktopCommand.Dj(action))
     val frame=if(embedded)Modifier.fillMaxWidth().padding(top=RiffSpace.item)
         else Modifier.widthIn(max=RiffDesktop.dialogWidth).fillMaxWidth().heightIn(max=RiffDesktop.dialogMaximumHeight+RiffSpace.screenEdge*4)
-            .riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.panelRadius),readPage=true).padding(RiffSpace.screenEdge)
+            .riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.panelRadius)).padding(RiffSpace.screenEdge)
     Column(frame.testTag("dj_order"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
         if(!embedded)RiffText("DJ order",style=RiffText.sectionHeading,color=RiffColors.white)
         // Each chip as wide as its label: three equal thirds cut "Wind down" short in the player's column.

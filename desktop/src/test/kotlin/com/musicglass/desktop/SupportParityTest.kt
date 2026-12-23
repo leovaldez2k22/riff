@@ -71,16 +71,4 @@ class SupportParityTest {
         assertNull(result.raw,"Artist fallback must not cache a raw first response that lacks its returned songs")
     }
 
-    @Test fun encoreArtistFallbackKeepsLocalContentKeysDistinctFromPhotoUrls() {
-        val artist=com.musicglass.data.encore.EncoreItem("artist","id:channel","ABBA","",null,1,5000)
-        val hash="a".repeat(64)
-        val song=com.musicglass.data.encore.EncoreItem("song","song","Song","ABBA",hash,1,5000)
-        val fallback=listOf(artist).withArtistPhotos(emptyMap(),listOf(song)).single()
-        assertEquals(hash,encoreArtworkSong(fallback,checkNotNull(fallback.artwork)).artworkKey)
-        assertNull(encoreArtworkSong(fallback,hash).artworkUrl)
-        val photo=listOf(artist).withArtistPhotos(mapOf("abba" to "https://yt3.ggpht.com/photo.jpg"),listOf(song)).single()
-        assertNull(encoreArtworkSong(photo,checkNotNull(photo.artwork)).artworkKey)
-        assertEquals(photo.artwork,encoreArtworkSong(photo,photo.artwork!!).artworkUrl)
-    }
-
 }

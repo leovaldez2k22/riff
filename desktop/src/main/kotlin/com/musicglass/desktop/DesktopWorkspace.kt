@@ -2,44 +2,14 @@
 
 package com.musicglass.desktop
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.platform.Font
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.*
-import androidx.compose.foundation.window.WindowDraggableArea
-import java.awt.Dimension
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 
 /**
  * The main window's workspace below the title bar: sidebar, stage and inspector over the dock, or the mini player.
@@ -100,7 +70,6 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                         host.dispatch(DesktopCommand.SetRoute(route))
                     },
                     modifier = Modifier.zIndex(RiffRedesignShell.railZIndex),
-                    readsPage = true,
                 )
             }
             ShellPart(showChrome && frame.currentRoute in BACK_BUTTON_ROUTES && !frame.playerOpen && !radioRoomOpen,
@@ -108,20 +77,17 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                 BackButton(
                     onClick = { host.dispatch(DesktopCommand.NavigateBack) },
                     icon = RiffIcons.Back,
-                    readPage = true,
                     modifier = Modifier.zIndex(RiffRedesignShell.playerBarZIndex),
                 )
             }
             // Center Main Stage
             val pageGroundHost = remember { ShellPageGroundHost() }
-            val pageScrollHost = remember { PageScrollHost() }
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.TopCenter
             ) {
                 CompositionLocalProvider(
                     LocalShellPageGround provides pageGroundHost,
-                    LocalPageScrollHost provides pageScrollHost,
                 ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // R4.3: the stage records itself for glass pop-ups (and the dock), only while one reads it.
@@ -509,7 +475,6 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostState: State<Ho
                     }
                     }
                     PageEdgeFades(
-                        scrolled = pageScrollHost.scrolled,
                         showBottomFade = showPlayerBar && !frame.playerOpen,
                     )
                     }
@@ -776,18 +741,6 @@ internal fun StagePageFrame(
         }
     }
 }
-
-/** The width the dock's button asks for: the rail, or back to the last wide width (the default if there was none). */
-internal fun dockToggleWidth(collapsed:Boolean,lastWide:androidx.compose.ui.unit.Dp):androidx.compose.ui.unit.Dp=when {
-    !collapsed -> WorkspaceLayoutCalculator.RAIL_WIDTH.dp
-    lastWide.value > WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH -> lastWide
-    else -> WorkspaceLayoutCalculator.SIDEBAR_DEFAULT_WIDTH.dp
-}
-
-/** Audit S4: the sidebar's width [progress] of the way from [wide] to the 72 dp rail. */
-internal fun sidebarWidthAt(wide:androidx.compose.ui.unit.Dp,progress:Float):androidx.compose.ui.unit.Dp=
-    androidx.compose.ui.unit.lerp(maxOf(wide,RiffSidebar.narrowWidth),RiffSidebar.narrowWidth,progress.coerceIn(0f,1f))
-
 
 /** State split step 1: the expired-session banner over Home and Library, in its own scope. */
 @Composable

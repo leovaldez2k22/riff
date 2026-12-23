@@ -108,7 +108,7 @@ internal fun RemotePhoneBanner(snapshot: HostSnapshot, dispatch: HostCommandSink
     val (peer, now) = phone
     val track = now.phoneTrack() ?: return
     RiffGlassSurface(RiffGlassRole.Dock, modifier.comesAndGoes(MENU_FROM_END).testTag("linked_phone_banner"),
-        RoundedCornerShape(RiffPlayerBar.corner), readPage = true) {
+        RoundedCornerShape(RiffPlayerBar.corner)) {
         Row(Modifier.padding(horizontal = RiffSpace.item, vertical = RiffSpace.tight),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             Row(Modifier.riffClickable(role = Role.Button, label = "Open player for ${peer.name}") {

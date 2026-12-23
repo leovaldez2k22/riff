@@ -8,7 +8,6 @@ internal const val SPEED_DIAL_SIZE=27
 internal fun ProviderHomeCard.podcastLike()=kind in setOf(CatalogKind.Podcast,CatalogKind.Episode)||subtitle.contains("podcast",true)
 internal fun podcastShelf(shelf:ProviderHomeSection)=shelf.title.contains("podcast",true)||shelf.cards.count{it.podcastLike()}>shelf.cards.size/2
 internal fun listenAgainShelf(shelf:ProviderHomeSection)=shelf.title.contains("listen again",true)
-internal fun homeDiscoveryShelves(shelves:List<ProviderHomeSection>)=shelves.filterNot(::listenAgainShelf)
 internal fun withSpeedDialPins(pins:List<ProviderHomeCard>,candidates:List<ProviderHomeCard>)=(pins+candidates).distinctBy{it.key()}.take(SPEED_DIAL_SIZE)
 internal fun homeSpeedDialCandidates(recent:List<ProviderHomeCard>,shelves:List<ProviderHomeSection>):List<ProviderHomeCard> {
     fun ProviderHomeCard.playableSong()=kind==CatalogKind.Song&&videoId!=null&&!podcastLike()

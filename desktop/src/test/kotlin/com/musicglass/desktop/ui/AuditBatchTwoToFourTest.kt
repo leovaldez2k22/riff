@@ -8,8 +8,6 @@ import org.junit.Test
 import java.awt.Rectangle
 import java.nio.file.Files
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -49,22 +47,6 @@ class AuditBatchTwoToFourTest {
         }
     }
 
-    @Test fun a3TheSplitPlayerKeepsAUsableControlsColumn() {
-        val cover = assertNotNull(playerCoverWidth(1000f, 800f), "1000 x 800 still splits")
-        assertTrue(1000f - cover >= RiffImmersive.minPlayerWidth.value, "the controls get at least 456 dp, not 160 dp")
-        assertEquals(1440f * RiffRedesignPlayer.coverWidthShare, playerCoverWidth(1440f, 800f)!!, eps, "a wide window's cover uses the half-and-half split")
-        assertNull(playerCoverWidth(840f, 600f), "too little room for a 400 dp cover stacks")
-        assertTrue(playerStacks(900f, 900f))
-    }
-
-    @Test fun s9TheSearchFieldIsMeasuredFirstAndCentred() {
-        assertEquals(RiffTopBar.searchMax, titleSearchWidth(2000.dp), "capped at 600 dp; the drag areas split the rest")
-        assertEquals(RiffTopBar.searchMin, titleSearchWidth(300.dp), "never below 240 dp while there is room")
-        assertEquals(200.dp, titleSearchWidth(200.dp), "never wider than its region")
-        val mid = titleSearchWidth(700.dp)
-        assertTrue(mid > RiffTopBar.searchMin && mid < RiffTopBar.searchMax)
-    }
-
     @Test fun t1T2TheCaptionGlyphsShareOneCentreAndTheArrowsOneShape() {
         fun ys(icon: androidx.compose.ui.graphics.vector.ImageVector): List<Float> {
             val path = (icon.root.first() as androidx.compose.ui.graphics.vector.VectorPath).pathData
@@ -86,13 +68,6 @@ class AuditBatchTwoToFourTest {
 
     @Test fun a7TheHoverActionsHaveTwoTargetsAndTheirGap() {
         assertEquals(RiffDesktop.iconTarget * 2 + RiffDesktop.microInset, RiffLibrary.actionColumn)
-    }
-
-    @Test fun s4TheSidebarWidthFollowsTheSameFractionAsItsLabels() {
-        assertEquals(240.dp, sidebarWidthAt(240.dp, 0f))
-        assertEquals(RiffSidebar.narrowWidth, sidebarWidthAt(240.dp, 1f))
-        val half = sidebarWidthAt(240.dp, .5f)
-        assertEquals((240f + RiffSidebar.narrowWidth.value) / 2, half.value, eps, "half way is half as wide")
     }
 
     @Test fun f17TheDragPreviewStaysInTheWindow() {

@@ -1,7 +1,5 @@
 package com.musicglass.desktop
 
-import kotlinx.coroutines.flow.distinctUntilChanged
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.scrollBy
@@ -245,12 +243,6 @@ internal fun BrowseStage(
         if (galleryScroll > 0) {
             listState.scrollBy(galleryScroll.toFloat())
         }
-    }
-    val pageScroll = LocalPageScrollHost.current
-    LaunchedEffect(listState, pageScroll) {
-        snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
-            .distinctUntilChanged()
-            .collect { pageScroll?.scrolled = it }
     }
 
     var selectedSubKind by remember(state.title) { mutableStateOf(state.subKinds.firstOrNull()?.label ?: "All") }

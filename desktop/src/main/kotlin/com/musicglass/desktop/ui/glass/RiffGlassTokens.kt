@@ -139,31 +139,6 @@ internal object RiffGlassRoles {
         of(role).corner?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(50)
 }
 
-/**
- * The lens a role draws at, in dp, or null for none (Field, Frost and Solid). Chrome follows the user's Glass
- * intensity; Card takes six tenths of it; Pill, Chip and Control use the phone's control sizes; Popup uses the look's
- * full bend. [RiffGlassKitTest] pins these numbers against the phone's tokens.
- */
-internal fun glassLensFor(role: RiffGlassRole, style: GlassStyle): Pair<Float, Float>? {
-    if (style.quality != GlassQuality.Full) return null
-    val spec = RiffGlassRoles.of(role)
-    if (spec.lensScale <= 0f) return null
-    spec.fixedLens?.let { return it.first.value to it.second.value }
-    val look = kyantGlassLook(style.intensity, style.frosted, style.frostedIntensity)
-    return look.heightDp * spec.lensScale to look.amountDp * spec.lensScale
-}
-
-/** A role's blur in dp: its fixed size (the phone scales it from the base with the user's frost), or the look plus the role's extra. */
-internal fun glassBlurFor(role: RiffGlassRole, style: GlassStyle): Float {
-    val spec = RiffGlassRoles.of(role)
-    val look = kyantGlassLook(style.intensity, style.frosted, style.frostedIntensity)
-    spec.absoluteBlurDp?.let { absolute ->
-        val reach = if (style.frosted) (style.frostedIntensity / .10f).coerceIn(0f, 3f) else 0f
-        return KyantLook.BLUR_BASE + (absolute - KyantLook.BLUR_BASE) * reach
-    }
-    return look.blurDp + spec.extraBlurDp
-}
-
 /** Owner, 24 November 2026: compact player-menu sizing so all rows fit without scrolling. */
 internal object RiffCompactMenu {
     val row = 36.dp
@@ -207,13 +182,4 @@ internal object RiffSolidSurface {
     val rim = Color.White.copy(alpha = .07f)
     val lift = 10.dp
     val popupLift = 16.dp
-}
-
-internal object RiffGlassShadows {
-    val dockRadius = 8.dp
-    val dockColor = Color.Black.copy(alpha = 0.22f)
-    val controlRadius = 4.dp
-    val controlColor = Color.Black.copy(alpha = 0.10f)
-    val cardInnerRadius = 3.dp
-    const val cardInnerAlpha = 0.18f
 }

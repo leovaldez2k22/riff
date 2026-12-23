@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * 0.50.0 Phase 2.3 (T4.3), ported from `app/src/main/java/com/musicglass/personal/ProviderCardFacts.kt`: what YouTube
@@ -116,8 +115,3 @@ internal fun playShares(cards: List<ProviderHomeCard>): List<Float>? {
     val most = counts.maxOrNull()?.takeIf { it > 0 && counts.size > 1 } ?: return null
     return counts.map { it.toFloat() / most }
 }
-
-/** "4.8K watching" of a live stream on a channel's page: the first part of its second line that starts with a number. */
-internal fun watchingCount(meta: JsonObject?): String? = (((meta?.get("metadata") as? JsonObject)?.get("contentMetadataViewModel") as? JsonObject)?.get("metadataRows") as? JsonArray).orEmpty()
-    .flatMap { ((it as? JsonObject)?.get("metadataParts") as? JsonArray).orEmpty() }.mapNotNull { (((it as? JsonObject)?.get("text") as? JsonObject)?.get("content") as? JsonPrimitive)?.content }
-    .firstOrNull { it.firstOrNull()?.isDigit() == true }

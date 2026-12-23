@@ -1,13 +1,9 @@
 @file:OptIn(androidx.compose.ui.InternalComposeUiApi::class)
 package com.musicglass.desktop
 
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsNode
@@ -17,7 +13,6 @@ import androidx.compose.ui.unit.Density
 import com.musicglass.data.PageState
 import kotlinx.coroutines.yield
 import org.junit.Test
-import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -27,7 +22,6 @@ import kotlin.test.assertTrue
  */
 class CatalogPageTest {
     private val podcast = ProviderHomeCard("The Daily", "Show", null, browseId = "UC-pod", kind = CatalogKind.Podcast)
-    private val episode = ProviderHomeCard("An episode", "The Daily", null, videoId = "pod-ep", kind = CatalogKind.Episode)
     private val live = ProviderHomeCard("Lofi Girl", "Live", null, videoId = "live-1", kind = CatalogKind.Live)
     private val video = ProviderHomeCard("A video", "Artist", null, videoId = "vid-1", kind = CatalogKind.Song)
 
@@ -49,65 +43,6 @@ class CatalogPageTest {
                 buttons = PointerButtons(isPrimaryPressed = true))
             scene.sendPointerEvent(PointerEventType.Release, node.boundsInRoot.center, buttons = PointerButtons())
         }
-    }
-
-    private fun compose(title: String, subtitle: String, chips: List<String>, selected: Int,
-        feed: PageState<ProviderHomeSection>, endLink: String = "End link",
-        onChip: (Int) -> Unit = {}, onEnd: () -> Unit = {}, block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
-        assertTrue(java.awt.Window.getWindows().isEmpty())
-        val calls = mutableListOf<DesktopCommand>()
-        val scene = ImageComposeScene(1200, 900, Density(1f), ui) {
-            RiffTheme(true) {
-                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
-                    LocalArtworkRepository provides null) {
-                    CatalogPage(title, subtitle, chips, selected, onChip, feed,
-                        { command -> calls += command }, DesktopCommand.LoadPublicFeed(true, chips.firstOrNull() ?: "Featured"),
-                        endLink, onEnd)
-                }
-            }
-        }
-        try { block(Rig(scene, calls)) } finally { scene.close() }
-        assertTrue(java.awt.Window.getWindows().isEmpty())
-    }
-
-    @Test fun podcastsShowThePhonesChipsSubtitleAndEndLink() = compose("Podcasts", "Shows and episodes for you",
-        podcastChips, 0, PageState.Ready(listOf(ProviderHomeSection("Shows for you", listOf(podcast)))),
-        endLink = "Find a podcast") { r ->
-        r.settle()
-        assertTrue(r.text("Shows and episodes for you").isEmpty(), "the subtitle repeated the title (markup, change 1)")
-        val positions = podcastChips.map { label ->
-            label to (r.text(label).firstOrNull() ?: error("missing chip $label: ${r.scene.renderedText()}"))
-        }
-        positions.zipWithNext().forEach { (a, b) ->
-            assertTrue(a.second.boundsInRoot.left < b.second.boundsInRoot.left, "${a.first} before ${b.first}")
-        }
-        assertTrue(r.text("The Daily").isNotEmpty(), "the shelf's tile")
-        assertTrue(r.text("Find a podcast").isNotEmpty(), "the end link")
-    }
-
-    @Test fun radioChipsAreFeaturedAllThenTheCatalogsOrder() = compose("Radio", "Live now on YouTube",
-        radioCategories, 0, PageState.Empty) { r ->
-        r.settle()
-        assertTrue(r.text("Live now on YouTube").isEmpty(), "no subtitle")
-        assertTrue(r.text("No items yet").isNotEmpty(), "the empty card: ${r.scene.renderedText()}")
-        assertEquals(listOf("Featured", "All"), radioCategories.take(2))
-        val positions = radioCategories.map { label ->
-            label to (r.text(label).firstOrNull() ?: error("missing chip $label"))
-        }
-        // Chips past the viewport are clipped to zero bounds; the visible ones still run in order.
-        val visible = positions.filter { it.second.boundsInRoot.width > 0f }
-        visible.zipWithNext().forEach { (a, b) ->
-            assertTrue(a.second.boundsInRoot.left < b.second.boundsInRoot.left,
-                "${a.first} runs before ${b.first}: ${a.second.boundsInRoot} / ${b.second.boundsInRoot}")
-        }
-    }
-
-    @Test fun liveTilesCarryTheBadgeAndOthersDoNot() = compose("Radio", "Live now on YouTube", radioCategories, 0,
-        PageState.Ready(listOf(ProviderHomeSection("Live now", listOf(live, video))))) { r ->
-        r.settle()
-        assertTrue(r.tagged("live_badge:Lofi Girl") != null, "the live station has its badge: ${r.scene.renderedText()}")
-        assertTrue(r.tagged("live_badge:A video") == null, "a normal video has none")
-        assertTrue(r.text("LIVE").isNotEmpty(), "the badge reads LIVE")
     }
 
     @Test fun thePodcastEndLinkOpensSearchForPodcasts() = withOffscreenUi { ui ->
@@ -133,17 +68,6 @@ class CatalogPageTest {
                 "and searches for podcasts: $calls")
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
-    }
-
-    /** Owner, 21 November 2026 (Podcasts and Radio markup): episodes as rows, Radio's On air card, and the empty wording. */
-    @Test fun episodeShelvesShowAsRowsInTwoColumns() = compose("Podcasts", "", podcastChips, 0,
-        PageState.Ready(listOf(ProviderHomeSection("Latest episodes", (1..6).map { episode.copy(title = "Ep $it", videoId = "ep-$it") })))) { r ->
-        r.settle()
-        assertEquals(2, r.nodes().count { it.config.getOrNull(SemanticsProperties.TestTag) == "episode_column" })
-        assertTrue(r.tagged("pick:Ep 1") != null, "an episode row")
-        assertTrue(r.tagged("tile:Ep 1") == null, "not a square tile")
-        assertTrue(isEpisodeShelf(listOf(episode, episode, podcast)))
-        assertTrue(!isEpisodeShelf(listOf(podcast, episode)))
     }
 
     @Test fun theEmptyCardNamesTheCategory() {

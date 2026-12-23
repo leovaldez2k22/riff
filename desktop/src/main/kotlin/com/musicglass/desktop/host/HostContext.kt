@@ -509,7 +509,6 @@ internal class HostContext(
     internal val cacheStore=DesktopCacheStore(File(directory,"audio-cache/verified-blocks"))
     internal val notInterested=NotInterestedStore(File(directory,"not-interested.json"))
     internal val songEmbeddings=com.musicglass.desktop.automix.SongEmbeddingStore(File(directory,"audio-tags"))
-    internal val timedLyrics=com.musicglass.desktop.lyrics.TimedLyricsCache(File(directory,"timed-lyrics"))
     internal val downloadAnalysis=com.musicglass.desktop.automix.DownloadAnalysis(File(directory,"automix"),{snapshot.blendMode to snapshot.skipEndSilence},analyseAhead={snapshot.analyseAhead})
     internal val sing=SingController(this,singModelFactory,singDecoder,singSource,singPollMs,singWorkPriority)
     internal val blend=BlendController(this,blendLookup?:{id->publicCatalogProvider.value.recommendations(id).cards.firstOrNull{it.videoId==id&&it.title.isNotBlank()}},blendWaitMs)

@@ -76,9 +76,6 @@ class WaveCHomeSearchLibraryTest {
     private fun song(index: Int, title: String = "Song $index") =
         ProviderHomeCard(title, "Artist $index", "https://example.invalid/cover$index.jpg",
             videoId = "vid${index.toString().padStart(8, '0')}")
-    private fun album(index: Int, title: String = "Album $index") =
-        ProviderHomeCard(title, "Artist $index", "https://example.invalid/cover$index.jpg",
-            browseId = "MPRE$index", kind = CatalogKind.Album)
     private fun section(title: String, cards: List<ProviderHomeCard>) = ProviderHomeSection(title, cards)
     private fun homeState(shelves: List<ProviderHomeSection> = emptyList(), mood: HomeMood? = null,
         moods: List<HomeMood> = this.moods) =
@@ -200,38 +197,6 @@ class WaveCHomeSearchLibraryTest {
             rig.settle()
             assertTrue(calls.any { it is DesktopCommand.PlayCollection && it.tracks.size == 9 }, "Play all plays every pick: $calls")
         } finally { scene.close() }
-    }
-
-    @Test fun forgottenFavouritesStayMutedUntilThePageReachesThem() = withOffscreenUi { ui ->
-        assertFalse(forgottenMuted(true))
-        assertTrue(forgottenMuted(false))
-        assertTrue(shelfReachedAt(10, 800), "an item at the top of the viewport is looked at")
-        assertFalse(shelfReachedAt(600, 800), "an item below 49 % is not yet looked at")
-
-        val forgottenFirst = homeScene(ui, homeState(shelves = listOf(section("Forgotten favourites", (1..4).map(::album)))))
-        val shown = Rig(forgottenFirst)
-        try {
-            shown.settle()
-            val shelf = assertNotNull(shown.tagged("home_forgotten"), "the Forgotten favourites shelf")
-            assertEquals("shown", shelf.config.getOrNull(SemanticsProperties.StateDescription))
-        } finally { forgottenFirst.close() }
-
-        // A taller Mixes fan-card band (410 dp) above it pushes Forgotten favourites (~664 dp) below the 49 % line (392 dp) of an 800 dp window.
-        val below = ImageComposeScene(1200, 800, Density(1f), ui) {
-            RiffTheme(true) {
-                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
-                    LocalArtworkRepository provides null) {
-                    HomeStage(homeState(shelves = listOf(section("Mixes for you", (1..12).map(::album)),
-                        section("Forgotten favourites", (1..4).map(::album)))), {}, null)
-                }
-            }
-        }
-        val muted = Rig(below)
-        try {
-            muted.settle()
-            val shelf = assertNotNull(muted.tagged("home_forgotten"), "the shelf is composed below the fold")
-            assertEquals("muted", shelf.config.getOrNull(SemanticsProperties.StateDescription), "still grey until reached")
-        } finally { below.close() }
     }
 
     // --- T6.6: Search ---------------------------------------------------------------------------------------------
@@ -392,35 +357,6 @@ class WaveCHomeSearchLibraryTest {
         listOf(PlaylistItem("pl-one", "Morning mix", "A local playlist", RiffColors.pink, FixtureTracks.all)))
     private fun libraryState(account: AccountLibraryView = AccountLibraryView(), available: Boolean = account.owner != null) =
         LibraryScreenState(libraryCatalog, emptyList(), null, table, null, account, available)
-
-    @Test fun libraryOffersDriftFieldAndListSwitch() { withOffscreenUi { ui ->
-        assertEquals(listOf(LibraryViewMode.List, LibraryViewMode.Table, LibraryViewMode.Drift), libraryViewModes(true))
-        assertEquals(listOf(LibraryViewMode.List, LibraryViewMode.Drift), libraryViewModes(false))
-
-        val played = mutableListOf<Any>()
-        val scene = ImageComposeScene(1280, 900, Density(1f), ui) {
-            RiffTheme(true) {
-                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
-                    LocalArtworkRepository provides null) {
-                    // Owner, 11 December 2026: the Library holds albums, artists and playlists; an album's cover plays it.
-                    LibraryStage(libraryState(), { if (it is DesktopCommand.PlayCollection) played += it }, onPlayTrack = { played += it }, modifier = Modifier.fillMaxSize(), initialTab = "Albums")
-                }
-            }
-        }
-        val rig = Rig(scene)
-        try {
-            rig.settle()
-            assertNotNull(rig.tagged("library_view_field"), "Field switch button stays")
-            assertNotNull(rig.tagged("library_view_list"), "List switch button stays")
-            val field = assertNotNull(rig.tagged("drift_field"), "Library opens in widened DriftField: ${scene.renderedText()}")
-            rig.activate(field)
-            rig.settle()
-            assertTrue(played.isNotEmpty(), "the front cover plays: $played")
-            rig.activate(assertNotNull(rig.tagged("library_view_list"), "List switch"))
-            rig.settle()
-            assertNotNull(rig.tagged("library_list"), "List view opens cleanly")
-        } finally { scene.close() }
-    } }
 
     @Test fun likedSongsAreDeduplicatedAndTheLikedPlaylistIsNotRepeated() = withOffscreenUi { ui ->
         val owner = "account_" + "a".repeat(64)

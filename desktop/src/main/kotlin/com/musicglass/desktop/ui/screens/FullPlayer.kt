@@ -5,14 +5,8 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -22,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -32,22 +25,15 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -57,10 +43,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.round
 import com.musicglass.desktop.sync.WifiSyncAction
 import com.musicglass.desktop.sync.desktopRepeatFromSync
 import com.musicglass.desktop.sync.toSyncSong
@@ -69,8 +53,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
-
-internal fun playerStacks(width: Float, height: Float): Boolean = playerCoverWidth(width, height) == null
 
 /**
  * Audit A3 (owner, 20 November): the split's cover width, in dp, or null when the player stacks. The cover is as tall
@@ -1041,167 +1023,6 @@ internal fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: (
     }
 }
 
-@Composable
-private fun currentLyricRow(trackId: String, position: State<Long>): Pair<PlayerLyricRow?, Long> {
-    val host = LocalDesktopHost.current ?: return null to 0L
-    val loaded by host.collectSlice(trackId) { state ->
-        (state.lyricsState as? LyricsLoadState.Loaded)?.takeIf { state.lyricsTrackId == trackId }
-    }
-    val prepared = remember(loaded?.document) { PlayerLyrics.of(loaded?.document) } ?: return null to 0L
-    // Only a change of row recomposes what shows it.
-    val row by remember(prepared, loaded?.offsetMs) { derivedStateOf { prepared.rowAt(position.value + (loaded?.offsetMs ?: 0L)) } }
-    return row to (loaded?.offsetMs ?: 0L)
-}
-
-/**
- * Owner, 21 November 2026: lays the controls out at the phone's column width and scales the whole block, as a picture
- * would scale, to fit: no wider than the column, about [heightShare] of its height and its full width, between the phone zoom limits (the
- * width always wins). The block is centred across the column.
- */
-internal fun Modifier.phoneScaled(heightShare: Float): Modifier = layout { measurable, constraints ->
-    val base = RiffImmersive.phoneColumn.roundToPx()
-    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else base
-    val rawZoom = phoneZoom(width.toFloat(), if (constraints.hasBoundedHeight) constraints.maxHeight.toFloat() else Float.POSITIVE_INFINITY,
-        base.toFloat(), measurable.maxIntrinsicHeight(base).toFloat(), heightShare)
-    // Snap near-1.0 zoom to exact 1.0 so Full Player text isn't blurred by fractional graphicsLayer bitmap resampling.
-    val zoom = if (kotlin.math.abs(rawZoom - 1f) < 0.05f) 1f else rawZoom
-    // Owner, 21 November 2026: the block is stretched across the whole column; it is laid out that much wider than the
-    // phone's column so, once scaled, it spans the column edge to edge.
-    val wide = (width / zoom).roundToInt().coerceAtLeast(base)
-    val natural = measurable.measure(androidx.compose.ui.unit.Constraints(minWidth = wide, maxWidth = wide))
-    val height = (natural.height * zoom).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
-    layout(width, height) {
-        if (zoom == 1f) {
-            natural.place(((width - natural.width) / 2f).roundToInt(), 0)
-        } else {
-            natural.placeWithLayer(((width - natural.width * zoom) / 2f).roundToInt(), 0) {
-                scaleX = zoom; scaleY = zoom; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-            }
-        }
-    }
-}
-
-/** The block's scale for a column [width] by [height] when it is [base] wide and [natural] tall at the phone's size. */
-internal fun phoneZoom(width: Float, height: Float, base: Float, natural: Float, heightShare: Float): Float {
-    val byHeight = height * heightShare / natural.coerceAtLeast(1f)
-    return byHeight.coerceIn(RiffImmersive.minPhoneZoom, RiffImmersive.maxPhoneZoom).coerceAtMost(width / base.coerceAtLeast(1f))
-}
-
-/** Owner, 21 November 2026: elapsed on the left, the quality in the middle and the time left on the right, as on the phone. */
-@Composable
-private fun PlayerTimes(position: State<Long>, durationMs: Long, zoom: Float, live: Boolean = false) {
-    recompositionProbe("player-times")
-    // Lag audit Fix 6: quantise displayed time to whole seconds (1 Hz instead of 10 Hz).
-    val ms by remember(position) { derivedStateOf { position.value / 1000L * 1000L } }
-    val tone = RiffColors.white.copy(alpha = RiffImmersive.timeAlpha)
-    val style = RiffText.subtitle.copy(fontSize = RiffImmersive.timeSize * zoom,
-        fontFeatureSettings = "tnum")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        // Night 27 November 2026: a live station has no length, so LIVE replaces "0:00" and "-0:00".
-        RiffText(if (live) LIVE_TIME_LABEL else formatDuration(ms.coerceIn(0L, durationMs.coerceAtLeast(0L))), style = style, color = tone, maxLines = 1)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RiffIcon(RiffIcons.Headphones, tint = tone, modifier = Modifier.size(RiffImmersive.qualityIcon * zoom))
-            Spacer(Modifier.width(RiffDesktop.microInset))
-            RiffText("High quality", style = style.copy(fontSize = RiffImmersive.qualitySize * zoom), color = tone, maxLines = 1)
-        }
-        RiffText(if (live) "" else "\u2212" + formatDuration((durationMs - ms).coerceAtLeast(0L)), style = style, color = tone, maxLines = 1)
-    }
-}
-
-/**
- * Owner, 21 November 2026: the phone's volume row. The quiet and loud speakers at the ends, and between them the same
- * thin bar as the seek bar: no thumb at rest, thicker and a glass thumb while held, following the pointer at once.
- */
-@Composable
-private fun PlayerVolumeRow(value: Float, zoom: Float, onChange: (Float) -> Unit) {
-    val tone = RiffColors.white.copy(alpha = RiffImmersive.volumeIconAlpha)
-    Row(Modifier.fillMaxWidth().height(RiffImmersive.volumeRow * zoom), verticalAlignment = Alignment.CenterVertically) {
-        RiffIcon(RiffIcons.VolumeDown, tint = tone, modifier = Modifier.size(RiffImmersive.volumeIcon * zoom))
-        PlayerThinBar(value, onChange, RiffImmersive.volumeIdle * zoom, RiffImmersive.volumeHeld * zoom, "Volume",
-            Modifier.weight(1f).fillMaxHeight().padding(horizontal = RiffImmersive.volumeInset))
-        RiffIcon(RiffIcons.Volume, tint = tone, modifier = Modifier.size(RiffImmersive.volumeIcon * zoom))
-    }
-}
-
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-@Composable
-private fun PlayerThinBar(value: Float, onChange: (Float) -> Unit, idle: Dp, held: Dp, label: String, modifier: Modifier) {
-    var holding by remember { mutableStateOf(false) }
-    val follow = rememberSliderFollow(value, holding)
-    val shown = (follow.value ?: value).coerceIn(0f, 1f)
-    val motion = LocalMotionPolicy.current
-    val thickness by androidx.compose.animation.core.animateDpAsState(if (holding) held else idle,
-        GlassMotion.timed(GlassMotion.pressMs, motion), label = "$label bar")
-    fun set(next: Float) { val v = next.coerceIn(0f, 1f); follow.value = v; onChange(v) }
-    Box(modifier
-        .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll) { event ->
-            val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
-            if (delta != 0f) { set(shown - (if (delta < 0f) -1f else 1f) * RiffPlayerBar.WHEEL_STEP); event.changes.forEach { it.consume() } }
-        }
-        .pointerInput(Unit) {
-            awaitEachGesture {
-                val down = awaitFirstDown(); down.consume()
-                fun at(x: Float) = x / size.width.coerceAtLeast(1)
-                holding = true; set(at(down.position.x))
-                try {
-                    while (true) {
-                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        change.consume(); set(at(change.position.x))
-                    }
-                } finally { holding = false }
-            }
-        }
-        .semantics { contentDescription = label
-            stateDescription = "${(shown * 100).roundToInt()} percent"
-            progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(shown, 0f..1f) },
-        contentAlignment = Alignment.CenterStart) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(thickness)) {
-            val corner = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
-            drawRoundRect(RiffColors.white.copy(alpha = RiffImmersive.restAlpha), cornerRadius = corner)
-            if (shown > 0f) drawRoundRect(RiffColors.white.copy(alpha = RiffImmersive.playedAlpha),
-                size = androidx.compose.ui.geometry.Size(size.width * shown, size.height), cornerRadius = corner)
-        }
-        SeekThumb(holding, shown)
-    }
-}
-
-@Composable
-private fun PlayerFlatIcon(label: String, tint: Color, target: Dp, modifier: Modifier = Modifier, onClick: () -> Unit,
-    content: @Composable (Color) -> Unit) {
-    Box(modifier.size(target).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content(tint) }
-}
-
-@Composable
-private fun PlayerFlatLabel(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    RiffTooltip(label) {
-        Row(Modifier.height(RiffImmersive.pillHeight)
-            .riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
-            .semantics { contentDescription = label }.padding(horizontal = RiffSpace.item),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
-            RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffDesktop.rowInset))
-            RiffText(label, style = RiffText.subtitle, color = RiffColors.white, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun PlayerIconToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean,
-     modifier: Modifier, glyph: Dp, onClick: () -> Unit, dot: Dp? = null) {
-    // Owner, 21 November 2026: the phone's toggles. Shuffle and repeat ([dot] given) are white at 50 % when off and full
-    // white with a dot under them when on; previous and next are plain white.
-    val motion = LocalMotionPolicy.current
-    val strength by androidx.compose.animation.core.animateFloatAsState(if (on || dot == null) 1f else 0f,
-        GlassMotion.timed(GlassMotion.selectionMs, motion), label = "$label state")
-    Box(modifier.riffClickable(role = Role.Button, label = label,
-        hover = HoverKind.Icon, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(glyph).graphicsLayer {
-            alpha = RiffImmersive.toggleOffAlpha + (1f - RiffImmersive.toggleOffAlpha) * strength })
-        if (dot != null) ActiveDot(strength, Modifier.align(Alignment.BottomCenter), dot)
-    }
-}
-
 private data class PlaylistChooserSlice(
     val libraryPlaylists: List<PlaylistItem>,
     val accountToken: AccountToken?,
@@ -1252,29 +1073,6 @@ private fun RiffMenuGroupLabel(text: String, compact: Boolean = false) {
             bottom = if (compact) RiffCompactMenu.groupBottom else RiffDesktop.microInset,
         ))
 }
-
-/** Feather only the sharp cover; the blurred artwork stays continuous underneath it. [strength] eases 0 -> 1 cleanly. */
-internal fun Modifier.playerArtworkEdgeFade(strength: () -> Float = { 1f }): Modifier =
-    graphicsLayer {
-        // The flying cover can draw directly until its edge actually starts fading.
-        compositingStrategy = if (strength() > 0.001f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-    }.drawWithCache {
-        val fadeStart = size.width * (1f - RiffImmersive.sideFade)
-        val fadeWidth = (size.width - fadeStart).coerceAtLeast(1f)
-        val stops = Array(EDGE_FADE_STOPS) { index ->
-            val x = index / (EDGE_FADE_STOPS - 1f)
-            x to Color.Black.copy(alpha = RiffOpacity.opaque - smoothFade(x))
-        }
-        val mask = Brush.horizontalGradient(*stops, startX = fadeStart, endX = size.width)
-        onDrawWithContent {
-            drawContent()
-            val amount = strength().coerceIn(0f, 1f)
-            if (amount > 0.001f) {
-                drawRect(mask, topLeft = Offset(fadeStart, 0f), size = Size(fadeWidth, size.height),
-                    alpha = amount, blendMode = BlendMode.DstOut)
-            }
-        }
-    }
 
 /** The artwork rect at [progress]: the bar's on 0, the player's square on 1, interpolated between (M23). */
 internal fun playerArtworkRect(from: Rect, to: Rect, progress: Float): Rect {
@@ -1600,9 +1398,6 @@ internal class PlayerSwap(private var kind: Int) {
     fun settle() { entering = 1f; leavingAlpha = 0f; leaving = 0; songUnder = false }
 }
 
-/** Smoothstep from opaque at 0 to clear at 1. */
-private fun smoothFade(x: Float): Float = 1f - x * x * (3f - 2f * x)
-
 /**
  * Owner, 20 November: the corner buttons stay visible on a white cover, with a shadow and a dark halo. Since the same
  * day they are Kyant liquid glass bending the player's own cover and colour, with the halo as the glass's tint.
@@ -1855,7 +1650,7 @@ private val GHOST_WARM_TRACK = EmptyDesktopTrack.copy(
     durationMs = 180_000L,
 )
 
-/** Once per session: coordinates [RiffPlayerGhost] so [RouteHost] and [ScreenWarmup] never contend with its GPU pass. */
+/** Once per session: coordinates [RiffPlayerGhost] so [RouteHost] never contends with its GPU pass. */
 internal object PlayerGhostDraw {
     private val claimed = java.util.concurrent.atomic.AtomicBoolean(false)
     private val completed = kotlinx.coroutines.flow.MutableStateFlow(false)

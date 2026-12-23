@@ -93,10 +93,6 @@ internal fun ChartsStage(
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
     }
-    val pageScrolled by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
-    }
-    ReportPageScrolled(pageScrolled)
     ProvidePageGround(PageGroundSpec.DarkGlow)
 
     val sectionOrder = remember(charts) {
@@ -958,7 +954,6 @@ private fun ChartsCountryMenuPopup(
                     role = RiffGlassRole.Popup,
                     shape = shape,
                     tint = RiffRedesignCharts.menuSurface.copy(alpha = RiffRedesignCharts.menuBgAlpha),
-                    readPage = true,
                 )
                 .border(
                     RiffRedesignShell.hairline,

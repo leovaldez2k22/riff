@@ -1,21 +1,16 @@
 package com.musicglass.desktop
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +92,6 @@ internal fun BackButton(
     icon: ImageVector = RiffIcons.Back,
     label: String = "Back",
     positioned: Boolean = true,
-    readPage: Boolean = false,
 ) {
     val placed = if (positioned) {
         modifier.offset(x = RiffRedesignShell.backLeft, y = RiffRedesignShell.backTop)
@@ -108,7 +102,7 @@ internal fun BackButton(
     Box(
         placed
             .size(RiffRedesignShell.backSize)
-            .riffGlass(RiffGlassRole.Control, shape, tint = RiffPageColour.button, readPage = readPage)
+            .riffGlass(RiffGlassRole.Control, shape, tint = RiffPageColour.button)
             .border(
                 RiffRedesignShell.hairline,
                 RiffColors.white.copy(alpha = RiffRedesignShell.glassRimAlpha),
@@ -177,164 +171,4 @@ internal fun ShelfHeading(
     }
 }
 
-/**
- * Redesign v2 §10 `DayDivider` (`15-history.html .dh`):
- * Day heading with optional play count, hairline rule, and optional "Play this day" action pill.
- */
-@Composable
-internal fun DayDivider(
-    dayLabel: String,
-    modifier: Modifier = Modifier,
-    meta: String? = null,
-    onPlayDay: (() -> Unit)? = null,
-    playLabel: String = "Play this day",
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = RiffRedesignShell.dayDividerTop)
-            .height(RiffRedesignShell.dayDividerHeight)
-            .testTag("redesign_day_divider"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RiffRedesignShell.dayDividerGap),
-    ) {
-        RiffText(
-            text = dayLabel,
-            style = RiffRedesignShell.dividerHeadingStyle,
-            color = RiffColors.white,
-            tracked = false,
-            isHeading = true,
-        )
-        if (meta != null) {
-            RiffText(
-                text = meta,
-                style = RiffRedesignShell.dividerMetaStyle,
-                color = RiffColors.muted,
-                tracked = false,
-            )
-        }
-        Box(
-            Modifier
-                .weight(RiffRedesignShell.fullFraction)
-                .height(RiffRedesignShell.hairline)
-                .background(RiffColors.white.copy(alpha = RiffRedesignShell.dividerRuleAlpha)),
-        )
-        if (onPlayDay != null) {
-            val shape = RoundedCornerShape(RiffRedesignShell.dayDividerPlayCorner)
-            Row(
-                Modifier
-                    .height(RiffRedesignShell.dayDividerPlayHeight)
-                    .riffGlass(RiffGlassRole.Pill, shape, tint = RiffPageColour.button)
-                    .border(
-                        RiffRedesignShell.hairline,
-                        RiffColors.white.copy(alpha = RiffRedesignShell.pillRimAlpha),
-                        shape,
-                    )
-                    .riffClickable(focusShape = shape, role = Role.Button, label = "$playLabel ($dayLabel)", onClick = onPlayDay)
-                    .padding(horizontal = RiffRedesignShell.dayDividerPlayPadX),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RiffRedesignShell.pillButtonGap),
-            ) {
-                RiffIcon(
-                    icon = RiffIcons.Play,
-                    tint = RiffColors.white,
-                    modifier = Modifier.size(RiffRedesignShell.sortChipIcon),
-                )
-                RiffText(
-                    text = playLabel,
-                    style = RiffRedesignShell.sortLabelStyle,
-                    color = RiffColors.white,
-                    tracked = false,
-                )
-            }
-        }
-    }
-}
-
-/**
- * Redesign v2 §10 `YearDivider` (`18-see-all.html .yr`):
- * Bold year label with horizontal hairline rule.
- */
-@Composable
-internal fun YearDivider(
-    year: String,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = RiffRedesignShell.yearDividerTop)
-            .testTag("redesign_year_divider"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RiffRedesignShell.yearDividerGap),
-    ) {
-        RiffText(
-            text = year,
-            style = RiffRedesignShell.dividerHeadingStyle,
-            color = RiffColors.white,
-            tracked = false,
-            isHeading = true,
-        )
-        Box(
-            Modifier
-                .weight(RiffRedesignShell.fullFraction)
-                .height(RiffRedesignShell.hairline)
-                .background(RiffColors.white.copy(alpha = RiffRedesignShell.dividerRuleAlpha)),
-        )
-    }
-}
-
 internal val AZ_RAIL_LETTERS: List<String> = listOf("#") + ('A'..'Z').map { it.toString() }
-
-/**
- * Redesign v2 §10 `AzRail` (`14-this-pc.html .az`, `05-library.html` list view):
- * Vertical A–Z jump rail pinned 2 dp from the right edge, 28 dp wide.
- */
-@Composable
-internal fun AzRail(
-    activeLetter: String?,
-    availableLetters: Set<String>,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    letters: List<String> = AZ_RAIL_LETTERS,
-) {
-    val accent = LocalAccent.current
-    Column(
-        modifier = modifier
-            .padding(end = RiffRedesignShell.azRailRight)
-            .width(RiffRedesignShell.azRailWidth)
-            .testTag("redesign_az_rail"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(RiffRedesignShell.azRailGap),
-    ) {
-        for (letter in letters) {
-            val active = letter == activeLetter
-            val available = letter in availableLetters
-            val tint = when {
-                active -> accent
-                available -> RiffColors.white
-                else -> RiffColors.muted.copy(alpha = RiffRedesignShell.azRailMutedAlpha)
-            }
-            Box(
-                Modifier
-                    .width(RiffRedesignShell.azRailWidth)
-                    .height(RiffRedesignShell.azLetterHeight)
-                    .then(
-                        if (available) {
-                            Modifier.riffClickable(role = Role.Button, label = "Jump to $letter") { onSelect(letter) }
-                        } else {
-                            Modifier
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                RiffText(
-                    text = letter,
-                    style = RiffRedesignShell.azLetterStyle,
-                    color = tint,
-                    tracked = false,
-                )
-            }
-        }
-    }
-}

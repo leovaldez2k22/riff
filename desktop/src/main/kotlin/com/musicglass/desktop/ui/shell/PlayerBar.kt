@@ -126,7 +126,7 @@ internal fun PlayerBar(
     // The sidebar card's glass: its lens, extra blur and dark film keep the page behind as colour, not words.
     val barShape = RoundedCornerShape(RiffPlayerBar.corner)
     RiffGlassSurface(RiffGlassRole.Dock, Modifier.fillMaxSize()
-        .border(RiffDesktop.hairline, RiffGlassRoles.of(RiffGlassRole.Dock).rim, barShape), barShape, readPage = true) {
+        .border(RiffDesktop.hairline, RiffGlassRoles.of(RiffGlassRole.Dock).rim, barShape), barShape) {
         // Owner, 21 November 2026 (Home markup, change 5, keeping the glass): a film of its own over the Dock glass, so
         // a page heading passing behind reads as colour, not as ghost words; the rim still bends the page.
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = RiffPlayerBar.FILM)))
@@ -292,7 +292,7 @@ internal fun PlayerBar(
                 .graphicsLayer { alpha = if (bubbleWidth > 0f) RiffOpacity.opaque else 0f }
                 .height(RiffPlayerBar.lyricBubbleHeight).widthIn(max = RiffPlayerBar.lyricBubbleMaxWidth)
                 .onGloballyPositioned { bubbleWidth = it.size.width.toFloat() }
-                .clip(RoundedCornerShape(50)).riffGlass(RiffGlassRole.Chrome, RoundedCornerShape(50), readPage = true)
+                .clip(RoundedCornerShape(50)).riffGlass(RiffGlassRole.Chrome, RoundedCornerShape(50))
                 .padding(horizontal = RiffDesktop.rowInset), contentAlignment = Alignment.Center) {
                 RiffText(line, style = RiffText.subtitle, color = RiffColors.white, maxLines = 1)
             }

@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +13,7 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -245,13 +245,11 @@ internal fun RiffGlassPopup(
     LaunchedEffect(Unit) { if (takeFocus) focus.requestFocus() }
 }
 
-/** A menu row: a 24 dp icon 20 dp from the edge, 16 dp before the words, the row 48 dp tall (or compact 36 dp / 13.5 sp). Hover is the M13 wash. */
+/** A menu row: a 24 dp icon 20 dp from the edge, 16 dp before the words, the row 48 dp tall (or compact 36 dp / 13.5 sp). */
 @Composable
 internal fun RiffGlassMenuRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     detail: String? = null, enabled: Boolean = true, reserveIcon: Boolean = false, compact: Boolean = false,
     onClick: () -> Unit) {
-    val wash = remember { MutableInteractionSource() }
-    val alpha by rememberHoverWash(wash)
     val rowHeight = if (compact) RiffCompactMenu.row else RiffMenu.row
     val edgePad = if (compact) RiffCompactMenu.edge else RiffMenu.edge
     val iconSize = if (compact) RiffCompactMenu.icon else RiffMenu.icon
@@ -261,8 +259,7 @@ internal fun RiffGlassMenuRow(label: String, icon: androidx.compose.ui.graphics.
     } else {
         RiffMenu.text
     }
-    Row(Modifier.fillMaxWidth().height(rowHeight).hoverWash({ alpha }, RoundedCornerShape(RiffDesktop.controlRadius))
-        .hoverable(wash)
+    Row(Modifier.fillMaxWidth().height(rowHeight).clip(RoundedCornerShape(RiffDesktop.controlRadius))
         .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null,
             role = Role.Button, onClick = onClick)
         .padding(horizontal = edgePad), verticalAlignment = Alignment.CenterVertically,

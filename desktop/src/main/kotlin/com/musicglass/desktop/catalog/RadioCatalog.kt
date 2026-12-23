@@ -2,13 +2,8 @@ package com.musicglass.desktop
 
 import androidx.compose.runtime.Immutable
 import com.musicglass.data.RadioRoomRecord
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -102,7 +97,6 @@ internal val radioChannels = listOf(
 
 /** The Radio page's chips, unchanged: Featured and All, then each floor in the channels' own order. */
 internal val radioCategories = listOf("Featured", "All") + radioChannels.map { it.category }.distinct()
-internal fun radioFeedKey(category: String) = if (category == "Featured") "radio" else "radio:$category"
 internal fun channelsForRadio(category: String): List<RadioChannel> = when (category) {
     "All" -> radioChannels
     "Featured" -> radioChannels.groupBy { it.category }.values.map { it.first() }
@@ -248,9 +242,6 @@ internal fun listenersShort(count: Long): String = when {
     else -> count.toString()
 }
 
-/** How dark the glass of a window is: fewer listeners, less light. */
-internal fun windowDim(listeners: Long): Float = (.42f - kotlin.math.log10(listeners + 1f) * .13f).coerceIn(0f, .4f)
-
 /** Where each window of a floor stands: the first may take two columns and two rows, on the left or the right, the others fill up. */
 @Immutable internal data class WindowPlace(val column: Int, val row: Int, val across: Int = 1, val down: Int = 1)
 internal fun windowPlaces(count: Int, columns: Int, large: Boolean, right: Boolean): List<WindowPlace> {
@@ -268,13 +259,6 @@ internal fun windowPlaces(count: Int, columns: Int, large: Boolean, right: Boole
 internal enum class RadioSky { Night, Dusk, Day }
 internal fun radioSky(hour: Int): RadioSky = when (hour) { in 8..16 -> RadioSky.Day; 6, 7, 17, 18 -> RadioSky.Dusk; else -> RadioSky.Night }
 
-/** How far from side to side a listened station's picture drifts, and how fast (75 % slower than 0.17). */
-internal const val RADIO_DRIFT_SPEED = .0425f
-/** The plan's own name for the room's drift; the phone calls it `RADIO_DRIFT_SPEED` in `RadioRoom.kt`. */
-internal const val DRIFT_SPEED = RADIO_DRIFT_SPEED
-/** Advances the Listen-mode drift phase by [elapsedNs] nanoseconds. */
-internal fun advanceDriftPhase(phase: Float, elapsedNs: Long): Float = phase + (elapsedNs / 1e9f) * RADIO_DRIFT_SPEED
-
 /**
  * A station plays about 30 s behind the live edge so a slow playlist part does not stop the sound. "Behind live" means
  * more than a further 30 s past that; only then does the room offer `Go live`.
@@ -283,66 +267,6 @@ internal const val LIVE_TARGET_OFFSET_MS = 30_000L
 internal const val GO_LIVE_THRESHOLD_MS = 30_000L
 internal fun extraBehindLiveMs(liveOffsetMs: Long): Long = (liveOffsetMs - LIVE_TARGET_OFFSET_MS).coerceAtLeast(0L)
 internal fun shouldGoLive(liveOffsetMs: Long): Boolean = extraBehindLiveMs(liveOffsetMs) > GO_LIVE_THRESHOLD_MS
-
-/** Clamps a radio DVR scrub or seek target to the station's retained window `[0, windowMs]`. */
-internal fun clampLiveSeekMs(targetMs: Long, windowMs: Long): Long = targetMs.coerceIn(0L, windowMs.coerceAtLeast(0L))
-
-/** The largest `radio-building.json` this build writes or reads: the phone's ~2 MB snapshot against an ~11 MB cold open. */
-internal const val MAX_BUILDING_BYTES = 2 * 1024 * 1024
-private const val STATIONS_PER_CHANNEL = 24
-private const val MAX_BUILDING_CHANNELS = 256
-
-/**
- * The last building, so that it is there before the first channel answers. Bounded to [MAX_BUILDING_BYTES]: stations
- * are dropped from the quietest end of each channel until the text fits, so a huge day can never grow the cache
- * without limit. The format is the phone's: `{"at":…,"channels":{"handle":[{"id","title","floor","listeners"}]}}`.
- */
-internal fun writeRadioBuilding(answers: Map<String, List<RadioStation>>, at: Long): String {
-    var most = STATIONS_PER_CHANNEL
-    while (true) {
-        val text = buildJsonObject {
-            put("at", at)
-            put("channels", buildJsonObject {
-                answers.entries.take(MAX_BUILDING_CHANNELS).forEach { (handle, stations) ->
-                    put(handle, JsonArray(stations.distinctBy { it.id }.sortedByDescending { it.listeners }.take(most).map { station ->
-                        buildJsonObject {
-                            put("id", station.id); put("title", station.title.take(180))
-                            put("floor", station.category); put("listeners", station.listeners)
-                        }
-                    }))
-                }
-            })
-        }.toString()
-        if (text.toByteArray(Charsets.UTF_8).size <= MAX_BUILDING_BYTES || most == 1) return text.take(MAX_BUILDING_BYTES)
-        most = (most / 2).coerceAtLeast(1)
-    }
-}
-
-/**
- * Reads what [writeRadioBuilding] wrote. Ids must be playable and floors must exist; a station that fails either is
- * dropped, and a payload that is not this shape returns the empty building at 0. Nothing here throws.
- */
-internal fun readRadioBuilding(text: String, channels: List<RadioChannel> = radioChannels): Pair<Map<String, List<RadioStation>>, Long> {
-    if (text.toByteArray(Charsets.UTF_8).size > MAX_BUILDING_BYTES) return emptyMap<String, List<RadioStation>>() to 0L
-    val parsed = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return emptyMap<String, List<RadioStation>>() to 0L
-    val at = runCatching { parsed["at"]?.jsonPrimitive?.longOrNull }.getOrNull() ?: 0L
-    val saved = parsed["channels"] as? JsonObject ?: return emptyMap<String, List<RadioStation>>() to 0L
-    val answer = LinkedHashMap<String, List<RadioStation>>()
-    channels.forEach { channel ->
-        if (!saved.containsKey(channel.handle)) return@forEach
-        val rows = saved[channel.handle] as? JsonArray ?: return@forEach
-        val stations = rows.mapNotNull { element ->
-            val row = runCatching { element.jsonObject }.getOrNull() ?: return@mapNotNull null
-            fun value(key: String) = runCatching { row[key]?.jsonPrimitive?.content }.getOrNull().orEmpty()
-            val id = value("id"); val floor = value("floor")
-            if (!PLAYABLE_ID.matches(id) || floor !in radioFloorOrder) return@mapNotNull null
-            val listeners = runCatching { row["listeners"]?.jsonPrimitive?.longOrNull }.getOrNull() ?: 0L
-            RadioStation(id, value("title").take(180), channel.name, channel.handle, floor, listeners.coerceAtLeast(0L))
-        }
-        answer[channel.handle] = stations
-    }
-    return answer to at
-}
 
 /** What a channel has under "Live", from YouTube itself: the list alone, as its page has it (phone YouTubeLyricsRequest.kt). */
 internal fun channelStreamsBody(channelId: String): kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.buildJsonObject {

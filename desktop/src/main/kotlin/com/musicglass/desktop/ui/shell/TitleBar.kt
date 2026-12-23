@@ -150,7 +150,3 @@ private fun CaptionButton(
         ) { RiffIcon(icon) }
     }
 }
-
-/** Kept for legacy search width calculation tests until Track 3/T12.1 removes unused helpers. */
-internal fun titleSearchWidth(region: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
-    (region * RiffTopBar.searchShare).coerceIn(RiffTopBar.searchMin, RiffTopBar.searchMax).coerceAtMost(region)

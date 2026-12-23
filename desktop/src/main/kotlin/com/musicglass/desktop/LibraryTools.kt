@@ -7,24 +7,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import com.musicglass.data.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -221,28 +211,4 @@ internal fun <T> collectHostSlice(key1:Any?,default:T,selector:(HostSnapshot)->T
             valueText={val s=kotlin.math.round(it).toInt();if(s==0)"Off"else "${s}s"},
         )
     }
-}
-
-@Composable internal fun DownloadLibraryRow(item:DesktopDownloadItem, dispatch:HostCommandSink, onPlay:(SongItem)->Unit){
-    val job=item.job
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffDesktop.rowInset)).background(RiffColors.white.copy(alpha=RiffOpacity.faint)).padding(RiffDesktop.rowInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-        RiffText(item.song.title, style=RiffText.body, color=RiffColors.white)
-        RiffText("${item.song.artist} · ${downloadStatus(job)}", style=RiffText.subtitle, color=RiffColors.muted)
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-            if(job.state==DownloadState.Complete)RiffButton("Play offline",{onPlay(item.song)})
-            if(job.state in setOf(DownloadState.Paused,DownloadState.Failed))RiffButton(if(job.state==DownloadState.Failed)"Retry"else"Resume",{dispatch(DesktopCommand.PauseDownload(job.scope,job.trackId,false))})
-            if(job.state in setOf(DownloadState.Queued,DownloadState.Resolving,DownloadState.Transferring,DownloadState.Verifying))RiffButton("Pause",{dispatch(DesktopCommand.PauseDownload(job.scope,job.trackId,true))})
-            if(job.state!=DownloadState.Removing)RiffButton("Remove",{dispatch(DesktopCommand.RemoveDownload(job.scope,job.trackId))})
-        }
-    }
-}
-private fun downloadStatus(job:DownloadJob):String=when(job.state){
-    DownloadState.Queued->"Queued"
-    DownloadState.Resolving->"Finding audio"
-    DownloadState.Transferring->if(job.total>0)"${job.bytes*100/job.total}% saved"else"${job.bytes/1024} KB saved"
-    DownloadState.Paused->"Paused"
-    DownloadState.Verifying->"Checking audio"
-    DownloadState.Complete->"Available offline · ${job.bytes/1024} KB"
-    DownloadState.Removing->"Waiting to remove files in use"
-    DownloadState.Failed->when(job.errorCode){"STORAGE_LIMIT"->"Free some disk space, then retry";"TRACK_TOO_LARGE","DURATION_LIMIT"->"Track exceeds the download limit";"REPRESENTATION_CHANGED"->"The source changed. Retry to start a fresh copy";"INTEGRITY_FAILED","CORRUPT_AUDIO"->"Saved audio failed its check. Retry to replace it";else->"Download stopped. Check the connection and retry"}
 }

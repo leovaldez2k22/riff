@@ -568,7 +568,6 @@ internal fun FullPlayerRedesignLyricsPanel(
                         else -> {
                             RiffLazyColumn(
                                 state = listState,
-                                edgeFade = false,
                                 onUserScroll = follow::onUserScroll,
                                 contentPadding = PaddingValues(top = RiffRedesignPlayer.lyricsTopPad, bottom = RiffRedesignPlayer.lyricsTopPad),
                                 modifier = Modifier.weight(RiffRedesignShell.fullFraction).fillMaxWidth().nestedScroll(userScroll),
@@ -1052,7 +1051,6 @@ internal fun FullPlayerRedesignQueuePanel(
                         Modifier.fillMaxSize(),
                         state = remoteListState,
                         userScrollEnabled = draggingId == null,
-                        edgeFade = false,
                     ) {
                         itemsIndexed(rUpcoming, key = { _, e -> e.entryId }) { idx, entry ->
                             val startMs = remoteStartTimes.getOrNull(idx)
@@ -1199,7 +1197,6 @@ internal fun FullPlayerRedesignQueuePanel(
                                 Modifier.fillMaxSize(),
                                 state = queueListState,
                                 userScrollEnabled = draggingId == null,
-                                edgeFade = false,
                             ) {
                                 if (showPlayed && earlierEntries.isNotEmpty()) {
                                     item(key = "played_heading") {
@@ -2301,7 +2298,7 @@ internal fun RedesignDeviceSheetCard(
         modifier
             .width(RiffRedesignPlayer.sheetWidth)
             .shadow(RiffRedesignPlayer.sheetShadow, sheetShape)
-            .riffGlass(RiffGlassRole.Popup, sheetShape, tint = RiffRedesignPlayer.sheetSurface, readPage = true)
+            .riffGlass(RiffGlassRole.Popup, sheetShape, tint = RiffRedesignPlayer.sheetSurface)
             .border(RiffRedesignShell.hairline, RiffRedesignPlayer.menuRim, sheetShape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
             .padding(RiffRedesignPlayer.sheetPad)

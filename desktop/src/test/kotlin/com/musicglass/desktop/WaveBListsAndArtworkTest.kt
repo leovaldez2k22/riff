@@ -1,17 +1,6 @@
 @file:OptIn(androidx.compose.ui.InternalComposeUiApi::class)
 package com.musicglass.desktop
 
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerButtons
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -19,7 +8,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -49,67 +37,6 @@ class WaveBListsAndArtworkTest {
         val image=BufferedImage(width,height,type)
         for(y in 0 until height)for(x in 0 until width)image.setRGB(x,y,argb(x,y))
         return ByteArrayOutputStream().also{ImageIO.write(image,"png",it)}.toByteArray()
-    }
-
-    @Test fun duplicateBrowseAndVideoIdsProduceUniqueDeterministicKeys() {
-        val cards=listOf(
-            ProviderHomeCard("Album","Artist",null,browseId="MPREduplicate",kind=CatalogKind.Album),
-            ProviderHomeCard("Album","Artist",null,browseId="MPREduplicate",kind=CatalogKind.Album),
-            ProviderHomeCard("Video","Artist",null,videoId="AbCdEfGhIjK"),
-            ProviderHomeCard("Video","Artist",null,videoId="AbCdEfGhIjK"),
-            ProviderHomeCard("Playlist","Artist",null,browseId="VLduplicate",kind=CatalogKind.Playlist))
-        // The catalog page composes these as "card key + its position"; both repeats stay one key each.
-        val composite=cards.mapIndexed{index,card->"${card.key()}:$index"}
-        assertEquals(composite.size,composite.toSet().size,"duplicate ids at different positions are distinct")
-        assertEquals(composite,cards.mapIndexed{index,card->"${card.key()}:$index"},"the keys are deterministic")
-        // The Library tables and shelves use occurrence keys, which are unique too and keep a single row's key unchanged.
-        val occurrences=occurrenceKeys(cards.map{it.key()})
-        assertEquals(occurrences.size,occurrences.toSet().size)
-        assertEquals(occurrences,occurrenceKeys(cards.map{it.key()}))
-        assertEquals(listOf("a","b","a#2","a#3"),occurrenceKeys(listOf("a","b","a","a")))
-    }
-
-    @Test fun sortingFortyRowsKeepsOneCleanListWhenSourceIdsRepeat()=withOffscreenUi{ui->
-        val rows=List(40){index->
-            LibraryRow(key=if(index<2)"duplicate" else "row-$index",title=if(index<2)"Repeated ${index+1}" else "Row ${index+1}",
-                type="Song",by="Artist ${40-index}",values=mapOf("artist" to "Artist ${40-index}"))
-        }
-        val columns=listOf(
-            LibraryColumn("Title",2f,{it.title}),
-            LibraryColumn("Artist",1.2f,{it.values["artist"]},{it.values["artist"]}))
-        // Sorting the same rows twice yields the same unique keys (a repeat never collides with its first occurrence).
-        val sortedOnce=sortLibraryRows(rows,columns,1,false)
-        val sortedTwice=sortLibraryRows(rows,columns,1,false)
-        assertEquals(sortedOnce.map{it.key},sortedTwice.map{it.key})
-        val sortedKeys=occurrenceKeys(sortedOnce.map{it.key})
-        assertEquals(sortedKeys.size,sortedKeys.toSet().size,"40 sorted rows have 40 distinct keys")
-        val scene=ImageComposeScene(1000,600,Density(1f),ui){
-            RiffTheme(true){
-                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
-                    LocalArtworkRepository provides null){
-                    LibraryDataTable(rows,columns,Modifier.fillMaxSize(),onOpen={},onPlay={})
-                }
-            }
-        }
-        try {
-            var frame=0L
-            suspend fun settle(frames:Int=30){repeat(frames){Snapshot.sendApplyNotifications();yield();scene.render(++frame*16_666_667).close()}}
-            settle()
-            // Two rows with the same source key compose without "Key ... was already used".
-            assertEquals(1,scene.renderedText().count{it=="Repeated 1"})
-            assertEquals(1,scene.renderedText().count{it=="Repeated 2"})
-            fun walk(node:SemanticsNode):List<SemanticsNode> = listOf(node)+node.children.flatMap(::walk)
-            val header=scene.semanticsOwners.flatMap{walk(it.unmergedRootSemanticsNode)}.first{node->
-                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any{it.toString().startsWith("Sort by Artist")}
-            }
-            scene.sendPointerEvent(PointerEventType.Move,header.boundsInRoot.center)
-            scene.sendPointerEvent(PointerEventType.Press,header.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true))
-            scene.sendPointerEvent(PointerEventType.Release,header.boundsInRoot.center,buttons=PointerButtons())
-            settle()
-            // The same single list reordered in place: rows previously off-screen (e.g. Row 37 / Artist 4) now sit beside the anchored row, with no second list left behind.
-            assertTrue(scene.renderedText().contains("Row 37"),"the rows reordered in place: ${scene.renderedText()}")
-            assertEquals(1,scene.renderedText().count{it=="Title"})
-        } finally { scene.close() }
     }
 
     @Test fun artworkCacheSnapsToBucketsAndReusesALargerBitmap()=runBlocking {

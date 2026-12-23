@@ -9,8 +9,6 @@ import androidx.compose.ui.unit.dp
 internal object RiffMotionTokens {
     /** How far a page's sections rise as they arrive (the phone's `RiffSettings.enterRise`). */
     val enterRise = 18.dp
-    /** The white hover wash on rows and tiles, 6 %. */
-    const val hoverWash = 0.06f
     /** A pressed surface's scale (phone bento squeeze). */
     const val pressScale = 0.97f
     /** Subtle interactive lift when hovering clickable controls/cards (no glow wash). */

@@ -24,18 +24,6 @@ class DataTransferStageTest {
             assertEquals(1,picked);assertTrue(commands.isEmpty());assertTrue(java.awt.Window.getWindows().isEmpty())
         }finally{scene.close()}
     }
-    @Test fun settingsDataTransferSectionReachesTheImportScreen()=withOffscreenUi{ui->
-        val scene=ImageComposeScene(1280,800,Density(1f),ui){RiffTheme(true){SettingsStage(DesktopSettings(),{})}}
-        try{
-            repeat(4){Snapshot.sendApplyNotifications();scene.render(it*16_000_000L).close()}
-            fun find(node:SemanticsNode):SemanticsNode?=if(node.config.getOrNull(SemanticsProperties.Text).orEmpty().any{it.text=="Data transfer"})node else node.children.firstNotNullOfOrNull(::find)
-            val node=scene.semanticsOwners.firstNotNullOf{find(it.rootSemanticsNode)}
-            scene.sendPointerEvent(PointerEventType.Press,node.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true))
-            scene.sendPointerEvent(PointerEventType.Release,node.boundsInRoot.center,buttons=PointerButtons())
-            repeat(6){Snapshot.sendApplyNotifications();scene.render((it+4)*16_000_000L).close()}
-            assertTrue(scene.renderedText().contains("Import Android backup"));assertTrue(java.awt.Window.getWindows().isEmpty())
-        }finally{scene.close()}
-    }
 
     @Test fun exportPickerDispatchesOnlyForAChosenFileAndCancellationIsSilent()=withOffscreenUi{ui->
         val destination=java.io.File("test-export.jsonl");var selected:java.io.File?=null;var picked=0

@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,9 +37,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -396,185 +392,6 @@ internal fun <T> CoverShelf(
                 for (item in items.take(count)) {
                     itemContent(item, tileWidth)
                 }
-            }
-        }
-    }
-}
-
-/**
- * Redesign v2 §10 `CollectionPicture` (`06-album.html`, `07-playlist.html`, `13-downloads.html`):
- * Left split picture (1 cover, 2×2 mosaic, or 3×3 mosaic) fading smoothly into [pageColor] along its
- * right and bottom edges.
- */
-@Composable
-internal fun CollectionPicture(
-    pageColor: Color,
-    modifier: Modifier = Modifier,
-    gridColumns: Int = 1,
-    tiles: List<@Composable () -> Unit>,
-) {
-    Box(
-        modifier = modifier
-            .background(pageColor)
-            .testTag("redesign_collection_picture"),
-    ) {
-        if (gridColumns <= 1) {
-            Box(Modifier.fillMaxSize()) { tiles.firstOrNull()?.invoke() }
-        } else {
-            Column(
-                Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(RiffRedesignShell.mosaicGap),
-            ) {
-                for (row in 0 until gridColumns) {
-                    Row(
-                        Modifier.weight(RiffRedesignShell.fullFraction).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(RiffRedesignShell.mosaicGap),
-                    ) {
-                        for (col in 0 until gridColumns) {
-                            val idx = row * gridColumns + col
-                            Box(
-                                Modifier
-                                    .weight(RiffRedesignShell.fullFraction)
-                                    .fillMaxHeight()
-                                    .background(RiffPageColour.slot),
-                            ) {
-                                tiles.getOrNull(idx)?.invoke()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // Right fade into pageColor
-        Box(
-            Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawRect(
-                        Brush.horizontalGradient(
-                            RiffRedesignShell.collectionRightFadeStart to Color.Transparent,
-                            RiffOpacity.opaque to pageColor,
-                        ),
-                    )
-                },
-        )
-        // Bottom fade into pageColor
-        Box(
-            Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawRect(
-                        Brush.verticalGradient(
-                            RiffRedesignShell.collectionBottomFadeStart to Color.Transparent,
-                            RiffOpacity.opaque to pageColor,
-                        ),
-                    )
-                },
-        )
-    }
-}
-
-/**
- * Redesign v2 §10 `CollectionHeader` (`06-album.html`, `07-playlist.html`, `13-downloads.html`):
- * Centred block over the picture's foot: optional badge, 56 px title, 26 px artist line, 16 px meta lines,
- * and Shuffle (56 dp round) + wide white Play pill (300 × 60 dp, text in [pageColor]) + trailing round button.
- */
-@Composable
-internal fun CollectionHeader(
-    title: String,
-    pageColor: Color,
-    onPlay: () -> Unit,
-    onShuffle: () -> Unit,
-    modifier: Modifier = Modifier,
-    badge: (@Composable () -> Unit)? = null,
-    artist: String? = null,
-    onArtist: (() -> Unit)? = null,
-    metaLines: List<String> = emptyList(),
-    playLabel: String = "Play",
-    trailingIcon: ImageVector = RiffIcons.Add,
-    trailingLabel: String = "Save",
-    onTrailing: (() -> Unit)? = null,
-) {
-    val playShape = RoundedCornerShape(RiffRedesignShell.collectionPlayCorner)
-    Column(
-        modifier = modifier.fillMaxWidth().testTag("redesign_collection_header"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(RiffRedesignShell.collectionHeaderGap),
-    ) {
-        badge?.invoke()
-        RiffText(
-            text = title,
-            style = RiffRedesignShell.collectionTitleStyle.copy(textAlign = TextAlign.Center),
-            color = RiffColors.white,
-            tracked = false,
-            isPageTitle = true,
-            maxLines = 2,
-            modifier = Modifier.pageTitleFocus(),
-        )
-        if (artist != null) {
-            RiffText(
-                text = artist,
-                style = RiffRedesignShell.collectionArtistStyle.copy(textAlign = TextAlign.Center),
-                color = RiffColors.white,
-                tracked = false,
-                modifier = if (onArtist != null) {
-                    Modifier.riffClickable(role = Role.Button, label = artist, onClick = onArtist)
-                } else Modifier,
-            )
-        }
-        for (line in metaLines) {
-            RiffText(
-                text = line,
-                style = RiffRedesignShell.collectionMetaStyle.copy(textAlign = TextAlign.Center),
-                color = RiffPageColour.dim,
-                tracked = false,
-            )
-        }
-        Spacer(Modifier.height(RiffRedesignShell.collectionActionsTopGap - RiffRedesignShell.collectionHeaderGap))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RiffRedesignShell.collectionActionsGap),
-        ) {
-            RoundIconButton(
-                icon = RiffIcons.Shuffle,
-                label = "Shuffle",
-                onClick = onShuffle,
-                size = RiffRedesignShell.collectionRoundSize,
-                iconSize = RiffRedesignShell.collectionRoundGlyph,
-                translucentFill = true,
-            )
-            Row(
-                Modifier
-                    .width(RiffRedesignShell.collectionPlayWidth)
-                    .height(RiffRedesignShell.collectionPlayHeight)
-                    .clip(playShape)
-                    .background(RiffColors.white)
-                    .riffClickable(focusShape = playShape, role = Role.Button, label = playLabel, onClick = onPlay)
-                    .testTag("redesign_collection_play"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RiffRedesignShell.collectionPlayIconGap, Alignment.CenterHorizontally),
-            ) {
-                RiffIcon(
-                    icon = RiffIcons.Play,
-                    tint = pageColor,
-                    modifier = Modifier.size(RiffRedesignShell.collectionPlayIcon),
-                )
-                RiffText(
-                    text = playLabel,
-                    style = RiffRedesignShell.collectionPlayStyle,
-                    color = pageColor,
-                    tracked = false,
-                )
-            }
-            if (onTrailing != null) {
-                RoundIconButton(
-                    icon = trailingIcon,
-                    label = trailingLabel,
-                    onClick = onTrailing,
-                    size = RiffRedesignShell.collectionRoundSize,
-                    iconSize = RiffRedesignShell.collectionRoundGlyph,
-                    translucentFill = true,
-                )
             }
         }
     }

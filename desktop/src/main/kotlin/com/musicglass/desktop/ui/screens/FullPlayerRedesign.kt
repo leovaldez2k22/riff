@@ -1028,7 +1028,7 @@ internal fun FullPlayerRedesignMoreOverlay(
                     .width(RiffRedesignPlayer.menuWidth)
                     .onGloballyPositioned { menuHeightPx = it.size.height }
                     .shadow(RiffRedesignPlayer.menuShadow, menuShape)
-                    .riffGlass(RiffGlassRole.Popup, menuShape, tint = RiffRedesignPlayer.menuSurface, readPage = true)
+                    .riffGlass(RiffGlassRole.Popup, menuShape, tint = RiffRedesignPlayer.menuSurface)
                     .border(RiffRedesignShell.hairline, RiffRedesignPlayer.menuRim, menuShape)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                     .padding(vertical = RiffRedesignPlayer.menuPadY)
@@ -1158,7 +1158,7 @@ internal fun FullPlayerRedesignMoreOverlay(
                         .offset { IntOffset(subLeftPx.roundToInt(), subTopPx.roundToInt()) }
                         .width(RiffRedesignPlayer.subMenuWidth)
                         .shadow(RiffRedesignPlayer.menuShadow, menuShape)
-                        .riffGlass(RiffGlassRole.Popup, menuShape, tint = RiffRedesignPlayer.menuSurface, readPage = true)
+                        .riffGlass(RiffGlassRole.Popup, menuShape, tint = RiffRedesignPlayer.menuSurface)
                         .border(RiffRedesignShell.hairline, RiffRedesignPlayer.menuRim, menuShape)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                         .padding(vertical = RiffRedesignPlayer.menuPadY)

@@ -7,7 +7,6 @@ internal fun checkedTransitionHints(value:TransitionHints):TransitionHints{
     return value.copy(vocals=value.vocals.toList())
 }
 internal enum class TransitionKind{Plain,Smart,BeatAligned,Echo}
-internal enum class TransitionPhase{Waiting,Prepared,Playing,Bypassed}
 
 /** Android Crossfade.kt; desktop has a single shared hardware clock, not a duplicated outgoing player. */
 internal fun shouldStartCrossfade(fadeMs:Long,positionMs:Long,durationMs:Long,playing:Boolean,hasNext:Boolean,repeatOne:Boolean,skipItem:Boolean,sleepActive:Boolean):Boolean {

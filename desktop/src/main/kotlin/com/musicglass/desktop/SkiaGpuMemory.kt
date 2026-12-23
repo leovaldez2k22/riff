@@ -10,7 +10,6 @@ import org.jetbrains.skiko.SkiaLayer
 
 internal const val ACTIVE_SKIA_GPU_CACHE_BYTES = 128L * 1024L * 1024L
 internal const val MINIMIZED_SKIA_GPU_CACHE_BYTES = 16L * 1024L * 1024L
-internal const val PLAYER_CLOSE_SKIA_TRIM_BYTES = 64L * 1024L * 1024L
 
 /** True while the main window is visible and not minimized; animated covers and living backdrops pause when false. */
 internal val LocalWindowVisible = compositionLocalOf { true }
@@ -79,27 +78,4 @@ internal fun applySkiaGpuCacheLimit(
     }
     if (SwingUtilities.isEventDispatchThread()) task.run() else SwingUtilities.invokeLater(task)
     return applied
-}
-
-/**
- * Temporarily lowers the Skia GPU cache limit to evict unlocked textures (such as retired animated-cover or full-player
- * surfaces) and immediately restores [restoreBytes] so active rendering retains full headroom.
- */
-internal fun trimSkiaGpuCache(
-    window: Window,
-    trimToBytes: Long = PLAYER_CLOSE_SKIA_TRIM_BYTES,
-    restoreBytes: Long = ACTIVE_SKIA_GPU_CACHE_BYTES,
-) {
-    require(trimToBytes >= 0L && restoreBytes >= trimToBytes)
-    val task = Runnable {
-        val context = findDirectContext(findSkiaLayer(window)) ?: return@Runnable
-        runCatching {
-            if (!context.isClosed) {
-                context.resourceCacheLimit = trimToBytes
-                context.flush()
-                context.resourceCacheLimit = restoreBytes
-            }
-        }
-    }
-    if (SwingUtilities.isEventDispatchThread()) task.run() else SwingUtilities.invokeLater(task)
 }

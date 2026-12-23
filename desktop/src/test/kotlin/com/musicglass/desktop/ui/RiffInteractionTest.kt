@@ -22,7 +22,7 @@ class RiffInteractionTest {
         val scene=ImageComposeScene(200,100,Density(1f),Dispatchers.Unconfined) {
             CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(true,1f)) {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    Box(Modifier.size(100.dp,40.dp).riffHover(HoverKind.Row)){SideEffect{compositions++}}
+                    Box(Modifier.size(100.dp,40.dp).riffClickable {}){SideEffect{compositions++}}
                 }
             }
         }
@@ -67,10 +67,4 @@ class RiffInteractionTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    @Test fun dividerConvertsPhysicalPixelsToDpAndClampsBothAnchors() {
-        val drag=DividerDragState();drag.begin(224f)
-        assertEquals(284f,drag.move(90f,1.5f,true,180f,320f))
-        assertEquals(320f,drag.move(10000f,1.5f,true,180f,320f))
-        drag.begin(360f);assertEquals(300f,drag.move(90f,1.5f,false,280f,480f))
-    }
 }

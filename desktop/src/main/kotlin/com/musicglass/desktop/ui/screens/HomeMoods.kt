@@ -56,29 +56,6 @@ internal fun HomeMoodsSheet(moods: List<HomeMood>, mood: HomeMood?, covers: Map<
     }
 }
 
-/**
- * The header's mood pill: "Moods" while the feed is unfiltered, or the mood's name and a Close to leave it, as the
- * phone's MoodButton. It is a full 48 dp target on the desktop's dense header.
- */
-@Composable
-internal fun HomeMoodButton(mood: HomeMood?, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(RiffRadius.pill)
-    val spoken = mood?.let { "Leave ${it.title}" } ?: "Moods"
-    Row(Modifier.heightIn(min = RiffSpace.touch).clip(shape)
-        .background(if (mood == null) RiffColors.white.copy(alpha = RiffHome.softFill) else RiffColors.white)
-        .riffClickable(focusShape = shape, role = Role.Button, label = spoken, onClick = onClick)
-        .semantics { contentDescription = spoken }
-        .testTag("home_moods")
-        .padding(horizontal = RiffSpace.block), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
-        RiffText(mood?.title ?: "Moods", style = RiffText.subtitle,
-            color = if (mood == null) RiffColors.white else RiffColors.ink)
-        RiffIcon(if (mood == null) RiffIcons.ExpandUp else RiffIcons.Close,
-            tint = if (mood == null) RiffColors.white else RiffColors.ink,
-            modifier = Modifier.size(HomeMoodGlyph).graphicsLayer { if (mood == null) rotationZ = 180f })
-    }
-}
-
 @Composable
 private fun HomeMoodTile(title: String, tag: String, chosen: Boolean, coverUrl: String?, onClick: () -> Unit) {
     val shape = RoundedCornerShape(RiffRadius.card)
@@ -114,4 +91,3 @@ private val HomeMoodTileHeight = Riff050.HomeMoods.tileHeight
 private val HomeMoodCover = Riff050.HomeMoods.cover
 private val HomeMoodCoverInset = Riff050.HomeMoods.coverInset
 private val HomeMoodRing = Riff050.HomeMoods.ring
-private val HomeMoodGlyph = Riff050.HomeMoods.glyph

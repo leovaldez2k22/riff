@@ -1,8 +1,5 @@
 package com.musicglass.desktop
 
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -30,24 +27,6 @@ class LiveAuditFixesTest {
             assertEquals(listOf(false, false, true, true, true), refs.map(File::isFile), "the two oldest go")
             assertTrue(File(directory, "keep.png").isFile)
         } finally { directory.deleteRecursively() }
-    }
-
-    @Test fun artistShelvesEndWhereTheNameDoes() {
-        // A shelf's › arrow sat on the window's right edge, half cut, because the shelves had a start inset only.
-        val lead = 72.dp
-        val padding = artistShelfPadding(lead)
-        assertEquals(lead + RiffCollection.overPad, padding.calculateStartPadding(LayoutDirection.Ltr))
-        // Artist markup (owner, 21 November 2026): the shelves now run to the edge with More pills, as on Home, and
-        // each shelf carries its own end inset; the page padding has none.
-        assertEquals(0.dp, padding.calculateEndPadding(LayoutDirection.Ltr))
-        assertTrue(RiffCollection.overPad > 0.dp)
-    }
-
-    @Test fun encoreEndsClearOfThePlayerBar() {
-        // Its last row of cards sat under the player bar and could not be scrolled into view.
-        val source = File("src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt").readText()
-        val list = source.lines().single { it.trimStart().startsWith("RiffLazyColumn(modifier.fillMaxSize()") }
-        assertTrue("contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)" in list, list)
     }
 
     @Test fun theTopResultNamesItsKindOnce() {
@@ -123,18 +102,6 @@ class LiveAuditFixesTest {
         val popup = File("src/main/kotlin/com/musicglass/desktop/ui/glass/RiffGlassPopup.kt").readText()
         val row = popup.substringAfter("internal fun RiffGlassMenuRow(").substringBefore("detail?.let")
         assertTrue("TextOverflow.Ellipsis" in row, row)
-    }
-
-    @Test fun theQueuesDjOrderPillOpensThePlayersDjPanel() {
-        // Inside the full player the pill only sent Dj(Open), which nothing there shows; the ⋮ menu also switched panels.
-        val sent = mutableListOf<DesktopCommand>()
-        val panels = mutableListOf<PlayerPanel>()
-        openPlayerDj({ sent += it }, { panels += it })
-        assertEquals(listOf<DesktopCommand>(DesktopCommand.Dj(DjAction.Open)), sent)
-        assertEquals(listOf(PlayerPanel.DjOrder), panels)
-        val panel = File("src/main/kotlin/com/musicglass/desktop/ui/player/PlayerPanels.kt").readText()
-        // Queue markup (owner, 21 November 2026): the queue's waveform button opens it now.
-        assertTrue("QueuePill(RiffIcons.GraphicEq, \"DJ order\", false, Modifier.weight(1f)) { openPlayerDj(dispatch, onPanel) }" in panel)
     }
 
     @Test fun filesSortOldestFirst() {

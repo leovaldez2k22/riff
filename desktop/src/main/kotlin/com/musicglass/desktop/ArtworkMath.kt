@@ -2,17 +2,10 @@ package com.musicglass.desktop
 import kotlin.math.pow
 
 internal const val BACKDROP_GRID = 6
-internal const val BACKDROP_SAMPLE_PX = 128
 internal const val BACKDROP_VIBRANCE = 1.12f
 internal const val BACKDROP_FLOOR = .045f
-/** Where the sharp art ends, as a share of the panel's height. */
-internal const val BACKDROP_SEAM = .5f
 private const val BACKDROP_BLUR_RADIUS = 6
 private const val BACKDROP_BLUR_PASSES = 3
-/** The blurred copy's opacity over the mesh. */
-private const val BACKDROP_BLUR_ALPHA = .6f
-/** How far down the panel below the seam the blurred copy takes to come in fully. */
-private const val BACKDROP_BLUR_FADE = .35f
 
 /** The average colour of each cell of a [grid] × [grid] split of [pixels] ([width] × [height]), row by row. */
 internal fun meshColors(pixels: IntArray, width: Int, height: Int, grid: Int = BACKDROP_GRID): IntArray {
@@ -76,12 +69,9 @@ internal fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int = BA
     return source
 }
 
-
-
 internal const val BACKDROP_SCRIM_FROM=.35f
 internal const val BACKDROP_SCRIM_FULL=.6f
 internal const val BACKDROP_INK_LIGHT=.10f
-internal const val BACKDROP_DECK_SCRIM_SHARE=.75f
 internal const val BACKDROP_WHITE_LIGHT=.70f
 internal const val BACKDROP_WHITE_COLOUR=.16f
 
@@ -112,10 +102,3 @@ internal fun backdropIsWhite(cells: List<Int>): Boolean {
     val top = maxOf(r, g, b); val bottom = minOf(r, g, b)
     return backdropLight((r shl 16) or (g shl 8) or b) >= BACKDROP_WHITE_LIGHT && top > 0 && (top - bottom).toFloat() / top <= BACKDROP_WHITE_COLOUR
 }
-
-/** The scrims for a [grid] × [grid] mesh: the player's only on a white lower half, the queue's from its lightest cell. */
-internal fun backdropScrims(deck: IntArray, grid: Int = BACKDROP_GRID): Pair<Float, Float> {
-    val lower = deck.drop(grid * (grid / 2))
-    return (if (backdropIsWhite(lower)) backdropScrimAlpha(lower.maxOf(::backdropLight)) * BACKDROP_DECK_SCRIM_SHARE else 0f) to backdropScrimAlpha(deck.maxOf(::backdropLight))
-}
-

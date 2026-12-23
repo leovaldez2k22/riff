@@ -15,7 +15,6 @@ import org.junit.Test
 import java.awt.Rectangle
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -90,16 +89,4 @@ class AuditBatchOneTest {
             WorkspaceLayoutCalculator.sidebarCommit(120.dp, collapsed = false)).isCompactRail, "the release collapses it")
     }
 
-    @Test fun f6TheQueueDropUsesTheRowsMeasuredPlaces() {
-        // Rows of 64 px with 8 px gaps, and one taller row with the "Earlier in queue" heading on top.
-        val rows = listOf(QueueRowPlace("a", 0, 64), QueueRowPlace("b", 72, 64), QueueRowPlace("c", 144, 96),
-            QueueRowPlace("d", 248, 64), QueueRowPlace("e", 320, 64))
-        assertNull(queueDropTarget("a", 20f, rows), "a short drag stays put")
-        assertEquals("b", queueDropTarget("a", 72f, rows), "one row down")
-        assertEquals("d", queueDropTarget("a", 250f, rows), "past the tall row onto d, not three 48 dp rows on")
-        assertEquals("e", queueDropTarget("a", 2000f, rows), "past the end lands on the last row")
-        assertEquals("a", queueDropTarget("e", -2000f, rows), "past the top lands on the first row")
-        assertEquals("c", queueDropTarget("a", 140f, rows), "into the gap above c picks the nearest row")
-        assertNull(queueDropTarget("z", 100f, rows), "a row scrolled away does nothing")
-    }
 }

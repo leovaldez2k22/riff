@@ -191,10 +191,6 @@ internal fun ThisPcStage(
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
     }
-    val pageScrolled by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
-    }
-    ReportPageScrolled(pageScrolled)
 
     val letterIndexMap = remember(filteredSongs) {
         val map = LinkedHashMap<String, Int>()
@@ -1556,7 +1552,6 @@ private fun ThisPcSongMenuPopup(
                     role = RiffGlassRole.Popup,
                     shape = shape,
                     tint = RiffRedesignThisPc.menuSurface.copy(alpha = RiffRedesignThisPc.menuBgAlpha),
-                    readPage = true,
                 )
                 .border(
                     RiffRedesignShell.hairline,

@@ -9,7 +9,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -44,7 +43,7 @@ internal object PhaseFourGallery {
         try {
             var clock=0L
             // Settle the resting layout first, then start the moment. The clock is advanced in 8 ms steps in real time,
-            // because `riseIn`'s stagger and the animations' delays run on the scene's dispatcher.
+            // because the animations' delays run on the scene's dispatcher.
             repeat(3) { Snapshot.sendApplyNotifications(); scene.render(clock).close(); clock+=16_000_000L; kotlinx.coroutines.delay(8) }
             trigger=true
             var elapsed=0L
@@ -95,28 +94,6 @@ internal object PhaseFourGallery {
                 Row(Modifier.fillMaxWidth().height(56.dp).riffPressFeedback(source).background(RiffColors.raised, RoundedCornerShape(14.dp))
                     .padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
                     RiffText("Cinnamon Girl",style=RiffText.body)
-                }
-            }
-        }
-        files+=renderMotionStrip("M13-hover",IntSize(220,220),durationMs=GlassMotion.pressMs){trigger->
-            val wash=remember{androidx.compose.animation.core.Animatable(0f)}
-            LaunchedEffect(trigger){
-                if(trigger)wash.animateTo(1f,GlassMotion.timed(GlassMotion.pressMs,policy))
-            }
-            Box(Modifier.fillMaxSize().padding(12.dp)) {
-                Box(Modifier.size(196.dp).clip(RoundedCornerShape(14.dp)).background(RiffColors.raised)
-                    .hoverWash({RiffMotionTokens.hoverWash*wash.value},RoundedCornerShape(14.dp))) {
-                    RiffText("Evening rotation",modifier=Modifier.align(Alignment.BottomStart).padding(12.dp))
-                }
-            }
-        }
-        files+=renderMotionStrip("M35-rise",IntSize(520,300),durationMs=700){trigger->
-            if(trigger) Column(Modifier.fillMaxSize().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                repeat(4){index->
-                    Box(Modifier.fillMaxWidth().height(56.dp).riseIn(index,"rise-$index").background(RiffColors.raised,RoundedCornerShape(14.dp)),
-                        contentAlignment=Alignment.CenterStart) {
-                        RiffText("Card ${index+1}",modifier=Modifier.padding(horizontal=16.dp))
-                    }
                 }
             }
         }

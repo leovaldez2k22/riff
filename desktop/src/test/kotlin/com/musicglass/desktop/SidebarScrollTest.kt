@@ -26,7 +26,7 @@ class SidebarScrollTest {
         val scene = ImageComposeScene(1280, 800, Density(1f), ui) {
             RiffTheme(true) {
                 Box(Modifier.fillMaxSize()) {
-                    RiffRailAndSearch(activeSection = section.value, onNavigate = {}, readsPage = false)
+                    RiffRailAndSearch(activeSection = section.value, onNavigate = {})
                 }
             }
         }

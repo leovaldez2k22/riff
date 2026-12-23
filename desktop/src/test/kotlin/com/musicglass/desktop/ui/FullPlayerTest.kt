@@ -3,22 +3,17 @@ package com.musicglass.desktop
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Test
@@ -178,13 +173,6 @@ class FullPlayerTest {
             androidx.compose.ui.input.key.KeyEventType.KeyDown))
         r.settle(2)
         assertEquals(listOf(true, true), r.closed, "Escape closes the player")
-    }
-
-    @Test fun theStackThresholdSplitsAtAspectOnePointTwoFive() {
-        assertTrue(playerStacks(900f, 900f), "900 x 900 stacks as on the phone")
-        assertTrue(playerStacks(960f, 900f), "960 x 900 is still narrower than the split")
-        assertFalse(playerStacks(1440f, 900f), "1440 x 900 is the 9 : 7 split")
-        assertFalse(playerStacks(1000f, 800f), "1000 x 800 is exactly at the threshold and splits")
     }
 
     @get:org.junit.Rule internal val hosts = DesktopHostTestFixture()

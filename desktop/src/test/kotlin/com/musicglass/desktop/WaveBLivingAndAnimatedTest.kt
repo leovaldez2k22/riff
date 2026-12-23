@@ -16,8 +16,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -141,26 +139,6 @@ class WaveBLivingAndAnimatedTest {
             visualizer.release()
             assertFalse(visualizer.tap.active)
         }
-    }
-
-    @Test fun bassPulseFollowsLowFrequencyEnergyAndRejectsTreble() {
-        val bass = BassPulseReader()
-        val treble = BassPulseReader()
-        val bassWave = FloatArray(1024) { i -> (sin(2 * PI * 100 * (i / 48_000.0)) * .8).toFloat() }
-        val trebleWave = FloatArray(1024) { i -> (sin(2 * PI * 5_000 * (i / 48_000.0)) * .8).toFloat() }
-        repeat(20) {
-            bass.process(bassWave, 48_000)
-            treble.process(trebleWave, 48_000)
-        }
-        assertTrue(bass.value > .5f, "100 Hz is inside the 45–160 Hz pulse: ${bass.value}")
-        assertTrue(treble.value < bass.value * .5f, "5 kHz is outside it: ${treble.value} vs ${bass.value}")
-        assertEquals(0f, bassBandRms(FloatArray(24)))
-        val lowBands = FloatArray(24).also { it[0] = 1f; it[1] = 1f }
-        val highBands = FloatArray(24).also { it[20] = 1f; it[21] = 1f }
-        assertTrue(bassBandRms(lowBands) > bassBandRms(highBands))
-        val smoother = SpectralPulseSmoother()
-        repeat(20) { smoother.process(lowBands) }
-        assertTrue(smoother.value > .5f)
     }
 
     private fun contextOf(host: DesktopHost): HostContext =

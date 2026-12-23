@@ -1,7 +1,5 @@
 package com.musicglass.desktop.automix
 
-import com.musicglass.desktop.SingChain
-import com.musicglass.desktop.SpectrogramMask
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.log10
@@ -13,13 +11,9 @@ import kotlin.math.roundToInt
  * Ported from Android 0.40.0 settled BlendStems.kt (owner accepted 23 November 2026; STEM_INCOMING = false).
  */
 
-internal const val STEM_PAD_MS = 1_000L
-internal const val STEM_MAX_BLEND_MS = 24_000L
 internal const val STEM_OUT_GONE = .4
 internal const val STEM_IN_FROM = .5
 internal const val STEM_IN_FULL = .9
-/** Owner's blind listen (22 Nov): incoming song keeps its vocals; outgoing vocals fade out early. */
-internal const val STEM_INCOMING = false
 internal const val STEM_SETTLE_MS = 200L
 internal const val STEM_ALIGN_REACH_MS = 5
 internal const val STEM_MATCH_DB = -20.0
@@ -150,91 +144,4 @@ internal class StemArm(val window: StemWindow, val outgoing: Boolean, val startU
         }
         heardE = .0; residualE = .0; heardFrames = 0
     }
-}
-
-/** A growable array of 16-bit samples. */
-internal class ShortList {
-    private var data = ShortArray(1 shl 16)
-    var size = 0; private set
-    operator fun get(i: Int) = data[i]
-    private fun room(n: Int) { if (size + n > data.size) data = data.copyOf(maxOf(data.size * 2, size + n)) }
-    fun add(samples: ShortArray, count: Int) { room(count); System.arraycopy(samples, 0, data, size, count); size += count }
-    fun addFloats(samples: FloatArray, count: Int) {
-        room(count)
-        for (i in 0 until count) data[size + i] = (samples[i] * 32768f).roundToInt().coerceIn(-32768, 32767).toShort()
-        size += count
-    }
-    fun toArray(n: Int = size): ShortArray = data.copyOf(n)
-}
-
-/** Separates interleaved 16-bit PCM into a [StemWindow] via desktop's Spleeter [SpectrogramMask]. */
-internal fun separateStemWindow(
-    mediaId: String,
-    rate: Int,
-    channels: Int,
-    startMs: Long,
-    original: ShortArray,
-    model: SpectrogramMask,
-): StemWindow? {
-    if (original.isEmpty() || channels !in 1..2) return null
-    val instrumental = ShortList()
-    val chain = SingChain(model, rate, channels) { pcm, n -> instrumental.addFloats(pcm, n) }
-    val chunk = 8_192 * channels
-    var off = 0
-    while (off < original.size) {
-        val take = minOf(chunk, original.size - off)
-        val slice = if (off == 0 && take == original.size) original else original.copyOfRange(off, off + take)
-        chain.feed(slice, take)
-        off += take
-    }
-    chain.finish()
-    val n = minOf(original.size, instrumental.size) / channels * channels
-    if (n == 0) return null
-    val samples = if (n == original.size) original else original.copyOf(n)
-    val vocals = ShortArray(n) { i -> (samples[i] - instrumental[i]).coerceIn(-32768, 32767).toShort() }
-    return StemWindow(mediaId, rate, channels, startMs, samples, vocals)
-}
-
-/**
- * Automix plan 2.6: reads per-block vocal levels by subtracting a pre-separated instrumental PCM array (from Sing)
- * from the song's decoded samples, on [TrackEnvelope.loudnessDb]'s mono scale.
- */
-internal class SingVocalReader(
-    private val sampleRate: Int,
-    private val channels: Int,
-    private val instrumental: ShortArray,
-) : VocalReader {
-    private val blockFrames = (sampleRate * ENVELOPE_BLOCK_MS / 1_000).coerceAtLeast(1)
-    private var frames = 0; private var sum = 0.0; private var pos = 0
-    private val levels = ArrayList<Float>()
-
-    override fun add(samples: ShortArray, count: Int) {
-        var i = 0
-        while (i + channels <= count) {
-            var mono = 0f
-            for (c in 0 until channels) {
-                val orig = samples[i + c].toInt()
-                val inst = if (pos < instrumental.size) instrumental[pos].toInt() else 0
-                pos++
-                mono += (orig - inst) / 32768f
-            }
-            mono /= channels; i += channels
-            sum += mono * mono
-            if (++frames == blockFrames) {
-                levels += if (sum / frames <= 1e-12) -120f else (10 * log10(sum / frames)).toFloat()
-                frames = 0; sum = 0.0
-            }
-        }
-    }
-
-    override fun levelsDb(): FloatArray = levels.toFloatArray()
-}
-
-/** Checks whether a prepared [StemWindow] covers [lane] within 50 ms tolerance and constructs a [StemArm]. */
-internal fun armStemWindow(window: StemWindow?, lane: BlendLanes?, outgoing: Boolean): StemArm? {
-    if (window == null || lane == null) return null
-    val length = (lane.gain.size - 1) * lane.stepUs
-    val needed = lane.startUs + if (outgoing) length else (length * STEM_IN_FULL).toLong()
-    if (lane.startUs < window.startUs || needed > window.endUs + 50_000) return null
-    return StemArm(window, outgoing, lane.startUs, length)
 }

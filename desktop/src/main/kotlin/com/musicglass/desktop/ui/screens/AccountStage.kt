@@ -41,7 +41,7 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
             RiffText("Sign-in needs Microsoft WebView2",color=RiffColors.muted,modifier=Modifier.weight(1f,fill=false),maxLines=1)
             RiffLink("How to fix",{runCatching{java.awt.Desktop.getDesktop().browse(java.net.URI(WEBVIEW2_HELP))}})
         }}
-        item{Column(Modifier.fillMaxWidth().riseIn(1).riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
+        item{Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
             if(account is AccountState.SignedIn) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)) {
                 AccountPortrait(account,Modifier.size(RiffRevamp.accountPortrait))
@@ -74,7 +74,7 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
         if (savedAccounts.isNotEmpty()) {
             item {
                 Column(
-                    Modifier.fillMaxWidth().riseIn(2)
+                    Modifier.fillMaxWidth()
                         .riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card))
                         .padding(RiffSignIn.cardPad)
                         .testTag("saved_accounts_card"),

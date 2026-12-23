@@ -54,11 +54,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * PLAN.md Task 14.1: explanation shown in Settings before Windows raises its first Firewall prompt when Wi-Fi sync
- * is turned on.
- */
-internal const val SYNC_FIREWALL_TITLE = "Local network access"
 internal const val SYNC_FIREWALL_NOTICE =
     "Windows will ask whether Riff can accept connections on your local network so your phone can sync with this PC. " +
         "You can refuse it — your phone can still connect by address over Tailscale, or you can leave Wi-Fi sync off."

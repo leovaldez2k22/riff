@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
-import com.musicglass.data.PageState
 import kotlinx.coroutines.yield
 import org.junit.Test
 import kotlin.test.assertTrue
@@ -85,23 +84,6 @@ class RiffStatesTest {
         r.settle()
         assertTrue(r.text("Retry") != null, "an ordinary failure offers Retry")
         assertTrue(r.text("Sign in") != null, "an account problem offers Sign in")
-    }
-
-    @Test fun loadingShowsTheSkeletonThenTheContent() = withContent({
-        RiffPageState(PageState.Loading as PageState<String>, { HomeSkeleton() }, { RiffText("Empty") }) { items ->
-            items.forEach { RiffText(it) }
-        }
-    }) { r ->
-        r.settle()
-        assertTrue(r.text("Empty") == null, "the skeleton is shown, not the empty state")
-        // Android ShelfSkeleton: announced once, politely; the placeholder blocks are not separate nodes.
-        val loading = r.nodes().filter { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Loading Home") }
-        assertTrue(loading.size == 1, "one Loading Home announcement")
-        assertTrue(loading.single().config.getOrNull(SemanticsProperties.LiveRegion) == androidx.compose.ui.semantics.LiveRegionMode.Polite)
-        fun merged(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::merged)
-        val spoken = r.scene.semanticsOwners.flatMap { merged(it.rootSemanticsNode) }
-            .single { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Loading Home") }
-        assertTrue(spoken.children.isEmpty(), "the blocks are hidden from screen readers")
     }
 
     /** Night plan 5B: the empty queue is the shared empty state, and its button opens History. */

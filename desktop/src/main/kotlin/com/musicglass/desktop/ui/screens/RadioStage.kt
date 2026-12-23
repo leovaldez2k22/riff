@@ -10,7 +10,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -66,18 +64,14 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import com.musicglass.data.PageState
 import com.musicglass.data.RadioRoomRecord
 import com.musicglass.data.Scopes
@@ -258,10 +252,6 @@ internal fun RadioStage(
         onDispose { onRoomOpenChanged(false) }
     }
 
-    val pageScroll = LocalPageScrollHost.current
-    LaunchedEffect(pageHidden) {
-        if (!pageHidden) pageScroll?.scrolled = false
-    }
     ProvidePageGround(PageGroundSpec.FixedTone(wallColor))
 
     fun keep(station: RadioStation) {
@@ -1386,23 +1376,6 @@ private fun RoomRoundControl(
     }
 }
 
-/** The deep-pink LIVE badge, shared by the room and the Theater. */
-@Composable
-internal fun LiveBadge(modifier: Modifier = Modifier, tag: String = "live_badge") {
-    Row(
-        modifier
-            .clip(CircleShape)
-            .background(Riff050.Radio.liveBadge)
-            .padding(horizontal = Riff050.Radio.badgePadX, vertical = Riff050.Radio.badgePadY)
-            .testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Riff050.Radio.badgeGap),
-    ) {
-        Box(Modifier.size(Riff050.Radio.badgeDot).clip(CircleShape).background(RiffColors.white))
-        RiffText("LIVE", style = RiffText.subtitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = RiffColors.white)
-    }
-}
-
 /**
  * Draggable glass `Listen / Watch` pill (`04-radio.html .lw`): active half has a bright translucent capsule and pink
  * icon/text; supports drag and click.
@@ -1474,20 +1447,5 @@ private fun ListenWatchPill(mode: PlaybackMode, onChoose: (Boolean) -> Unit) {
                 }
             }
         }
-    }
-}
-
-/** A small round glass button for the room and the Theater. */
-@Composable
-internal fun RoomButton(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(Riff050.Radio.roomButton)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = Riff050.Radio.buttonVeil))
-            .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        RiffIcon(RiffIcons.Back, tint = RiffColors.white, modifier = Modifier.size(Riff050.Radio.roomButtonGlyph))
     }
 }

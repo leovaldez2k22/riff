@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -24,14 +23,6 @@ private val LIGHTWEIGHT_GLASS_ROLES = setOf(
     RiffGlassRole.Field,
     RiffGlassRole.Control,
 )
-
-
-/**
- * Lag fix #8: under Frost / Reduced, high-count cards, chips, pills, fields and controls use lightweight
- * tinted + rimmed surfaces instead of per-node backdrop blur/lens shaders. Dock, Popup and Chrome keep backdrop glass.
- */
-internal fun usesLightweightGlass(role: RiffGlassRole, quality: GlassQuality): Boolean =
-    (quality == GlassQuality.Frost || quality == GlassQuality.Reduced) && role in LIGHTWEIGHT_GLASS_ROLES
 
 /**
  * UI-16: the liquid switch/slider thumb's Kyant lens. Owner, 10 December 2026: no glass on desktop, so never; Solid
@@ -71,15 +62,13 @@ internal fun rememberSurfaceTint(cover: Color): State<Color> =
  * - Dock, Chrome and Popup float over moving content, so they are opaque: [RiffSolidSurface.floating] (or
  *   [RiffSolidSurface.popup]) tinted by the playing cover, with a hairline rim and a soft shadow.
  *
- * A caller's [tint] still shows: on the film it replaces the fill, on an opaque surface it is laid over it. [readPage]
- * is kept for the callers' sake and no longer does anything.
+ * A caller's [tint] still shows: on the film it replaces the fill, on an opaque surface it is laid over it.
  *
  * Faces are drawn ABOVE the surface by the caller: this modifier only paints the surface.
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
-internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRoles.shape(role), tint: Color? = null,
-    readPage: Boolean = false): Modifier {
+internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRoles.shape(role), tint: Color? = null): Modifier {
     if (role in LIGHTWEIGHT_GLASS_ROLES) {
         // High contrast (Solid) keeps every surface opaque.
         if (LocalGlassStyle.current.quality == GlassQuality.Solid) return this.clip(shape).background(tint ?: RiffGlassRoles.of(role).solid, shape)
@@ -101,13 +90,6 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
  */
 @Composable
 internal fun RiffGlassSurface(role: RiffGlassRole, modifier: Modifier = Modifier, shape: Shape = RiffGlassRoles.shape(role),
-    tint: Color? = null, readPage: Boolean = false, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.riffGlass(role, shape, tint, readPage), content = content)
-}
-
-/** A full-size glass surface, for a pop-up host that covers the window. */
-@Composable
-internal fun RiffGlassSurfaceFill(role: RiffGlassRole, modifier: Modifier = Modifier, tint: Color? = null,
-    content: @Composable BoxScope.() -> Unit) {
-    RiffGlassSurface(role, modifier.fillMaxSize(), tint = tint, content = content)
+    tint: Color? = null, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.riffGlass(role, shape, tint), content = content)
 }

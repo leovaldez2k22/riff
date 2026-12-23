@@ -49,7 +49,7 @@ class GlassFollowsBackgroundTest {
                                 Box(Modifier.offset(blockX.value.dp, 100.dp).size(120.dp).background(Color.White))
                             }
                             Box(Modifier.offset(220.dp, 100.dp).size(140.dp, 120.dp)
-                                .riffGlass(RiffGlassRole.Chrome, readPage = true))
+                                .riffGlass(RiffGlassRole.Chrome))
                         }
                     }
                 }

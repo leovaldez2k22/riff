@@ -111,11 +111,6 @@ class SettingsHomeTest {
         assertTrue(r.text("Keep this mood") != null, "Keep current asks for a name")
     }
 
-    @Test fun eachTileHasItsOwnIcon() {
-        assertEquals(8, SettingsTile.entries.size)
-        assertEquals(SettingsTile.entries.size, SettingsTile.entries.map(::settingsTileIcon).toSet().size, "eight different icons")
-    }
-
     @Test fun everyTileOpensItsOwnSectionPage() {
         for (tile in SettingsTile.entries) {
             withPage { r ->

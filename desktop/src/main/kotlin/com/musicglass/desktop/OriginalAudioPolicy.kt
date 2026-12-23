@@ -19,27 +19,12 @@ internal fun originalAudioPlayerResponse(raw:String,onCompressed:(present:Int,re
     return JsonObject(root.toMutableMap().apply {put("streamingData",edited)}).toString()
 }
 
-/** Q18-091: how many compressed audio copies a player answer offered and how many were dropped. Counts only. */
-internal fun compressedAudioEvent(present:Int,removed:Int)="audio_drc present=$present removed=$removed"
-
 private fun audioFormat(f:JsonObject)=f["mimeType"]?.textOrNull?.startsWith("audio/")==true || f["audioQuality"]!=null || f["audioTrack"]!=null
 private fun formatTags(f:JsonObject):String {
     val tag=f["xtags"]?.textOrNull.orEmpty()
     val url=f["url"]?.textOrNull.orEmpty()
     val encoded=Regex("[?&]xtags=([^&]+)").find(url)?.groupValues?.get(1).orEmpty()
     return runCatching {URLDecoder.decode("$tag:$encoded","UTF-8")}.getOrDefault(tag).lowercase()
-}
-
-/**
- * Q18-091: YouTube can offer a dynamic-range-compressed copy of a format beside the normal one (isDrc, or drc=1 in its
- * tags); the compressed copy squashes a song's loud and quiet parts. It is dropped whenever a normal copy is offered.
- */
-internal fun withoutCompressedAudio(raw:String,onCompressed:(present:Int,removed:Int)->Unit={_,_->}):String {
-    if(!raw.contains("isDrc") && !raw.contains("drc")) return raw
-    val root=Json.parseToJsonElement(raw) as? JsonObject ?: return raw
-    val data=root["streamingData"] as? JsonObject ?: return raw
-    val edited=compressedFiltered(data,onCompressed) ?: return raw
-    return JsonObject(root.toMutableMap().apply {put("streamingData",edited)}).toString()
 }
 
 /** The streaming data without compressed copies, or null when nothing is dropped. */

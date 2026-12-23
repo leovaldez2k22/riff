@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.*
 import org.junit.Test
-import java.io.File
 import kotlin.test.*
 
 /** The overnight wireframes of 22 November 2026, built on the owner's word the same day. */
@@ -68,57 +67,6 @@ class WireframeBuildTest {
         val all=listOf(list("new","Imported playlist · kept on this device"),list("mine","Made here"),
             list("b","Imported playlist · kept on this device"),list("c","Imported playlist · kept on this device"),list("d","Imported playlist · kept on this device"))
         assertEquals(listOf("new","b","c"),recentImports(all).map{it.id})
-    }
-
-    private fun settingsText(state:DesktopSettings,section:SettingsSection,scrobbling:ScrobblingState=ScrobblingState(),shot:String?=null):List<String> = withOffscreenUi{ui->
-        val scene=ImageComposeScene(1200,1800,Density(1f),ui){RiffTheme(true){RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
-            SettingsStage(state,{},scrobbling=scrobbling,initialSection=section)}}}
-        try {
-            repeat(6){Snapshot.sendApplyNotifications();scene.render(it*16_000_000L).close();yield()}
-            shot?.let{name->val file=File("../artifacts/desktop/wireframe-build/$name.png").apply{parentFile.mkdirs()}
-                scene.render(96_000_000L).use{image->image.encodeToData()!!.use{file.writeBytes(it.bytes)}}}
-            scene.renderedText()
-        } finally { scene.close() }
-    }
-
-    @Test fun soundShowsTheBlendsChoicesOnlyWhileItIsOn() {
-        // Task 13.17 (phone Phase S): transitions, silence, speed, sleep timer and mute behaviour moved from Sound to Playback.
-        val sound=settingsText(DesktopSettings(crossfadeEnabled=false),SettingsSection.Sound,shot="sound-off")
-        assertTrue("Audio output" in sound&&"Equalizer" in sound&&"Volume boost" in sound,"Sound holds output, equalizer and volume: $sound")
-        listOf("Between songs","All silence","End silence","Playback speed","Sleep timer").forEach{assertFalse(it in sound,"$it moved to Playback: $sound")}
-        val off=settingsText(DesktopSettings(crossfadeEnabled=false),SettingsSection.Playback,shot="playback-off")
-        assertTrue("Between songs" in off)
-        listOf("Crossfade","Smart","Automix (beta)","No crossfade").forEach{assertFalse(it in off,"$it shows while the blend is off: $off")}
-        assertTrue("All silence" in off&&"End silence" in off&&"Streaming" in off&&"Playback speed" in off&&"Sleep timer" in off,"Playback holds transitions, silence, speed and sleep timer: $off")
-        assertFalse(off.any{it.contains("Only the same device")},"misc plan M1: the explanation is a tooltip")
-        val on=settingsText(DesktopSettings(crossfadeEnabled=true),SettingsSection.Playback)
-        assertTrue("Smart" in on&&"6 s between songs" in on,"the choices while on: $on")
-    }
-
-    @Test fun lookAndFeelSaysBackgroundOnceAndPreviewsTheGlass() {
-        val text=settingsText(DesktopSettings(),SettingsSection.Appearance,shot="look")
-        assertEquals(1,text.count{it=="Background"},"Background once: $text")
-        assertTrue("Glass quality" in text && "Full" in text && "Frost" in text && "Solid" in text,"Glass quality picker shown: $text")
-        assertFalse(text.any{it.contains("Frosted glass")||it.contains("Frost intensity")},"old frost slider/switch stay gone: $text")
-        assertTrue("Glass intensity" in text)
-        assertFalse(text.any{it.contains("artwork wash spreads")||it.contains("How much the glass")||it.contains("Colours actions")})
-    }
-
-    @Test fun libraryAndPrivacyGivesScrobblingACard() {
-        val text=settingsText(DesktopSettings(),SettingsSection.Privacy,shot="privacy")
-        assertTrue("Blocked songs" in text&&"None" in text,"blocked songs card: $text")
-        assertTrue("Scrobbling" in text&&"Off" in text,"scrobbling card: $text")
-        assertFalse("Provider suggestions" in text,"the second suggestions switch went: $text")
-        val connected=settingsText(DesktopSettings(),SettingsSection.Privacy,ScrobblingState(listOf(ScrobbleServiceView(ScrobbleService.ListenBrainz,connected=true,enabled=true))))
-        assertTrue("ListenBrainz" in connected,"a connected service names itself: $connected")
-    }
-
-    @Test fun aboutLeadsWithRiffAndShowsTheDesktopsNotes() {
-        val text=settingsText(DesktopSettings(),SettingsSection.About,shot="about")
-        assertTrue(text.any{it.startsWith(DesktopBuildIdentity.displayName)},"the Riff card: $text")
-        assertTrue("Check for updates" in text&&"Keyboard shortcuts" in text&&"Diagnostics" in text,"$text")
-        assertTrue(text.any{it.startsWith("What’s new in ")},"the notes: $text")
-        assertFalse(text.any{it.contains("Release candidates")},"the phone's changelog is gone: $text")
     }
 
     @Test fun diagnosticsOpensOnTheAudioFacts():Unit=withOffscreenUi{ui->

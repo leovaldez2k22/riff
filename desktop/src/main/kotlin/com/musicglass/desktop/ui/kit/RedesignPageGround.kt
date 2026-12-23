@@ -238,37 +238,15 @@ internal fun PageGround(
     }
 }
 
-/** Shell-level scroll indicator so the 96 dp top fade appears only once the active page has scrolled. */
-internal class PageScrollHost {
-    var scrolled by mutableStateOf(false)
-}
-
-internal val LocalPageScrollHost = staticCompositionLocalOf<PageScrollHost?> { null }
-
-/** Reports whether the current page has scrolled away from its top edge so [PageEdgeFades] can show the top fade. */
-@Composable
-internal fun ReportPageScrolled(scrolled: Boolean) {
-    val host = LocalPageScrollHost.current ?: return
-    if (LocalPageHidden.current) return // a kept section off screen keeps its scroll but does not report it
-    SideEffect { host.scrolled = scrolled }
-    DisposableEffect(host) {
-        onDispose { host.scrolled = false }
-    }
-}
-
 /**
- * Redesign v2 §6 top and bottom scroll fades drawn directly as vertical gradients (no `CompositingStrategy.Offscreen`):
- * - Top fade (`01-home.html .fade-top`): 96 dp, 72% black down to clear, visible only when [scrolled] is true.
- * - Bottom fade (`shell.css .fade-bottom`): 150 dp, 62% black up to clear, visible whenever [showBottomFade] is true.
+ * Redesign v2 §6 bottom fade (`shell.css .fade-bottom`), drawn as a gradient: 150 dp, 62% black up to clear, visible whenever
+ * [showBottomFade] is true. The top fade was removed at the owner's request.
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 internal fun PageEdgeFades(
-    scrolled: Boolean,
     showBottomFade: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    // Track 13: top black scroll gradient removed per owner feedback; bottom fade kept for PlayerBar legibility.
     if (!showBottomFade) return
     Box(
         modifier

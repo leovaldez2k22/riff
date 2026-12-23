@@ -1,6 +1,5 @@
 package com.musicglass.desktop
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
@@ -15,11 +14,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.roundToInt
 
@@ -40,6 +34,9 @@ internal val KEPT_ROUTES = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, 
 internal val KEPT_VISITED_ROUTES = listOf(WorkspaceRoute.Settings, WorkspaceRoute.ThisPc, WorkspaceRoute.Downloads, WorkspaceRoute.Charts)
 internal const val KEPT_VISITED_MOST = 2
 private const val PLAYER_GHOST_WAIT_LIMIT_MS = 4_000L
+/** The sidebar's main sections are built this long after the window opens, one every [KEEP_PREBUILD_GAP_MS]. */
+private const val KEEP_PREBUILD_DELAY_MS = 400L
+private const val KEEP_PREBUILD_GAP_MS = 200L
 private const val KEEP_PREBUILD_IDLE_MS = 1_200L
 private const val KEEP_VISITED_SETTLE_MS = 600L
 /** Under this a page that leaves is no longer seen. */
@@ -71,13 +68,6 @@ private val NO_SNAPSHOT=HostSnapshot()
 /** [RouteHost] given the state as a plain value (tests and galleries). */
 @Composable internal fun RouteHost(entry:NavEntry,snapshot:HostSnapshot,content:@Composable (NavEntry,HostSnapshot)->Unit)=
     RouteHost(entry,rememberUpdatedState(snapshot)){page,state->content(page,state.value)}
-
-/** Coordinates [RouteHost] kept-page prebuild completion with [startScreenWarmup] so they never contend. */
-internal object RouteHostPrebuild {
-    private val completed = kotlinx.coroutines.flow.MutableStateFlow(false)
-    fun finished(): Boolean = completed.value
-    fun markFinished() { completed.value = true }
-}
 
 /**
  * State split step 1 (11 December 2026): the host state arrives as a [State], so a change does not rerun this host; each
@@ -124,25 +114,21 @@ internal object RouteHostPrebuild {
         snapshotFlow { startupCoveringState.value }.first { !it }
         withTimeoutOrNull(PLAYER_GHOST_WAIT_LIMIT_MS) { PlayerGhostDraw.finishedFlow.first { it } }
         delay(KEEP_PREBUILD_DELAY_MS)
-        try {
-            for(route in KEPT_ROUTES){
-                if(route !in kept){
-                    while (true) {
-                        snapshotFlow { !snapshot.value.playerOpen && playerCover.value <= 0.001f }.first { it }
-                        val sinceClick = System.currentTimeMillis() - lastInteractionAtMs.get()
-                        if (sinceClick >= KEEP_PREBUILD_IDLE_MS) break
-                        delay((KEEP_PREBUILD_IDLE_MS - sinceClick).coerceAtLeast(KEEP_PREBUILD_GAP_MS))
-                    }
-                    if(route !in kept && !snapshot.value.playerOpen && playerCover.value <= 0.001f){
-                        prebuiltRoutes += route
-                        kept += route
-                        repeat(2) { withFrameNanos {} }
-                        delay(KEEP_PREBUILD_GAP_MS)
-                    }
+        for(route in KEPT_ROUTES){
+            if(route !in kept){
+                while (true) {
+                    snapshotFlow { !snapshot.value.playerOpen && playerCover.value <= 0.001f }.first { it }
+                    val sinceClick = System.currentTimeMillis() - lastInteractionAtMs.get()
+                    if (sinceClick >= KEEP_PREBUILD_IDLE_MS) break
+                    delay((KEEP_PREBUILD_IDLE_MS - sinceClick).coerceAtLeast(KEEP_PREBUILD_GAP_MS))
+                }
+                if(route !in kept && !snapshot.value.playerOpen && playerCover.value <= 0.001f){
+                    prebuiltRoutes += route
+                    kept += route
+                    repeat(2) { withFrameNanos {} }
+                    delay(KEEP_PREBUILD_GAP_MS)
                 }
             }
-        } finally {
-            RouteHostPrebuild.markFinished()
         }
     }
     // A section clicked before it was built shows its empty ground for one frame and is built on the next, so the rail
@@ -251,22 +237,7 @@ internal fun pageDirection(move: NavMove): Int = when (move) {
     NavMove.Deeper -> 1
     NavMove.Back -> -1
 }
-/** Android EdgeFade.kt's twelve-stop smoothstep ramp, without phone system-bar insets. */
-internal const val EDGE_FADE_STOPS=12
-internal fun edgeFadeStops(peak:Float,color:Color=Color.Black):Array<Pair<Float,Color>> = Array(EDGE_FADE_STOPS) {index->
-    val x=index/(EDGE_FADE_STOPS-1f);val left=1f-x
-    x to color.copy(alpha=peak*left*left*(3f-2f*left))
-}
-private val TOP_EDGE_FADE_STOPS: Array<Pair<Float, Color>> = edgeFadeStops(RiffEdgeFade.topPeak)
-private val BOTTOM_EDGE_FADE_STOPS: Array<Pair<Float, Color>> =
-    edgeFadeStops(RiffEdgeFade.bottomPeak).map { (x, color) -> (1f - x) to color }.reversed().toTypedArray()
 
-/**
- * No-op on desktop: wrapping every scrolling stage in `CompositingStrategy.Offscreen` allocated a full-viewport
- * offscreen render target and blitted it on every scroll/hover frame. Stages now render directly over the ambient
- * backdrop without offscreen-buffer churn.
- */
-internal fun Modifier.riffEdgeFade():Modifier=this
 
 /**
  * Lag audit (11 December 2026): a kept page's first-visit row ramp, read in its own scope. Read in [RouteHost]'s content,

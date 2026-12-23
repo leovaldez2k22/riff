@@ -117,27 +117,6 @@ internal fun preparePlayerBackdrop(image: ImageBitmap, side: Int = 96, radius: I
     return PreparedPlayerBackdrop(blurred, lightness, dominantColor, tonedDeck)
 }
 
-@Composable
-internal fun rememberBlurredPlayerArtwork(image: ImageBitmap?): ImageBitmap? =
-    rememberPreparedPlayerBackdrop(image)?.blurred
-
-internal fun preblurArtworkBitmap(image: ImageBitmap, side: Int = 128, radius: Int = 11): ImageBitmap {
-    val w = side.coerceAtLeast(16)
-    val h = side.coerceAtLeast(16)
-    val src = image.toPixelMap()
-    val sw = src.width.coerceAtLeast(1)
-    val sh = src.height.coerceAtLeast(1)
-    val buf = IntArray(w * h)
-    for (y in 0 until h) {
-        val sy = ((y + 0.5f) * sh / h).toInt().coerceIn(0, sh - 1)
-        for (x in 0 until w) {
-            val sx = ((x + 0.5f) * sw / w).toInt().coerceIn(0, sw - 1)
-            buf[y * w + x] = src[sx, sy].toArgb()
-        }
-    }
-    return boxBlurOpaqueBuffer(buf, w, h, radius)
-}
-
 private fun boxBlurOpaqueBuffer(buf: IntArray, w: Int, h: Int, radius: Int): ImageBitmap {
     val tmp = IntArray(w * h)
     val r = radius.coerceIn(1, minOf(w, h) / 3)
@@ -514,53 +493,6 @@ internal fun Modifier.playerCoverWithEdgeFade(
             )
         }
     }
-}
-
-/** Draw the pre-blurred cover crop and its reflected continuation so both sides inherit the same edge colors at 120fps. */
-internal fun Modifier.playerArtworkBackdrop(image: ImageBitmap?, opacity: State<Float>, splitPx: Float?): Modifier {
-    if (image == null) return this
-    return drawWithCache {
-        val width = size.width.roundToInt()
-        val height = size.height.roundToInt()
-        if (width <= 0 || height <= 0) return@drawWithCache onDrawBehind {}
-        val split = splitPx?.roundToInt()?.takeIf { it in 1 until width }
-        val coverWidth = split ?: width
-        val crop = image.artworkCrop(coverWidth.toFloat() / height)
-        val stripWidth = (crop.width * RiffImmersive.backdropEdgeShare).roundToInt().coerceIn(1, crop.width)
-        onDrawBehind {
-            val alpha = opacity.value
-            drawImage(image, srcOffset = crop.topLeft, srcSize = crop.size,
-                dstSize = IntSize(coverWidth, height), alpha = alpha, filterQuality = FilterQuality.High)
-            if (split != null) {
-                val rightWidth = width - split
-                // Reflect the edge so the same pixels meet seamlessly at the split.
-                scale(scaleX = -1f, scaleY = 1f, pivot = Offset(split + rightWidth / 2f, 0f)) {
-                    drawImage(image, srcOffset = IntOffset(crop.right - stripWidth, crop.top),
-                        srcSize = IntSize(stripWidth, crop.height), dstOffset = IntOffset(split, 0),
-                        dstSize = IntSize(rightWidth, height), alpha = alpha, filterQuality = FilterQuality.High)
-                }
-            }
-        }
-    }
-}
-
-/**
- * Darken the cover under the controls without introducing a tinted strip at the split. Owner, 22 November 2026: the
- * ramp used to start at the split itself, so over a light cover a dark band rose within a few dozen pixels of the
- * cover's edge. It now starts where the cover's own edge fade starts ([RiffImmersive.sideFade] of the cover's width)
- * and eases in, so the cover dissolves into the darkening backdrop.
- */
-internal fun Modifier.playerArtworkScrim(splitPx: Float?, opacity: State<Float>, light: Float = 0f): Modifier = drawWithCache {
-    val darkness = scrimDarkening(light)
-    val span = scrimSpan(light)
-    val stops = scrimStops(darkness)
-    val scrim = if (splitPx != null && splitPx < size.width) {
-        Brush.horizontalGradient(*stops, startX = splitPx * (1f - RiffImmersive.sideFade),
-            endX = splitPx + (size.width - splitPx) * span)
-    } else {
-        Brush.verticalGradient(*stops, endY = size.height * span)
-    }
-    onDrawBehind { drawRect(scrim, alpha = opacity.value) }
 }
 
 /** Black at [darkness], eased in along the ramp (smoothstep), so the ramp has no visible start or end. */

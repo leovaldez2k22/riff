@@ -4,18 +4,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import java.awt.image.BufferedImage
 import kotlinx.coroutines.Dispatchers
 import org.junit.Test
@@ -26,18 +21,7 @@ import kotlin.test.assertTrue
 /** Recovery R4.1: the motion helpers every later step reads, and the transitions they build. */
 class RiffMotionTest {
     private val calm = MotionPolicy(reduced = false, scale = 1f)
-    private val quick = MotionPolicy(reduced = false, scale = .7f)
     private val still = MotionPolicy(reduced = true, scale = 1f)
-
-    @Test fun staggerWaitsAVisibleMomentBetweenSectionsAndCapsOut() {
-        assertEquals(0L, stagger(0, calm))
-        assertEquals(35L, stagger(1, calm))
-        assertEquals(70L, stagger(2, calm))
-        assertEquals(280L, stagger(20, calm), "a long list never waits more than 280 ms")
-        assertEquals(24L, stagger(1, quick), "Quick is 70 % of the wait")
-        assertEquals(196L, stagger(20, quick))
-        assertEquals(0L, stagger(3, still), "reduced motion arrives at once")
-    }
 
     @Test fun motionRampIsThePhonesSmoothstep() {
         assertEquals(0f, motionRamp(0f, 0f, 1f))

@@ -2,11 +2,9 @@ package com.musicglass.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,8 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -35,7 +31,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.musicglass.data.DownloadState
 import com.musicglass.data.PageState
 import com.musicglass.data.Scopes
@@ -76,10 +71,6 @@ internal const val LIKED_SONGS_VIEW = "Liked songs"
  * T6.6 / T4.2: the local library's three ways to look at this PC's songs (used on On this PC / LibraryTable).
  */
 internal enum class LibraryViewMode(val label: String) { List("List"), Table("Table"), Drift("Drift") }
-
-internal fun libraryViewModes(hasTable: Boolean): List<LibraryViewMode> =
-    if (hasTable) listOf(LibraryViewMode.List, LibraryViewMode.Table, LibraryViewMode.Drift)
-    else listOf(LibraryViewMode.List, LibraryViewMode.Drift)
 
 /**
  * Redesign v2 Library page (`LOCKED.md` "Library", `05-library.html`):
@@ -387,7 +378,6 @@ internal fun LibraryStage(
 
     Box(modifier.fillMaxSize().testTag("library_stage")) {
         if (!listMode) {
-            ReportPageScrolled(false)
             if (currentItems.isEmpty()) {
                 Column(Modifier.fillMaxSize()) {
                     headerContent()
@@ -846,10 +836,6 @@ private fun LibraryListView(
     LaunchedEffect(scrollOffset) {
         if (scrollOffset > 0) listState.scrollToItem(0, scrollOffset)
     }
-    val pageScrolled by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
-    }
-    ReportPageScrolled(pageScrolled)
 
     val showAutoCards = (selectedCategory == "All" || selectedCategory == "Playlists") &&
         query.isBlank() &&
@@ -1461,18 +1447,6 @@ private fun formatHoursMinutes(ms: Long): String {
     }
 }
 
-/** A song as the drift field's card: the real cover when there is a URL, its own id so the field can tell them apart. */
-internal fun libraryDriftCard(song: SongItem) = ProviderHomeCard(
-    song.title,
-    song.artist,
-    song.artworkUrl ?: song.artworkKey,
-    browseId = song.id,
-    kind = CatalogKind.Song,
-    album = song.album,
-    artistId = song.artistId,
-    albumId = song.albumId,
-)
-
 /** The field holds a bounded slice; the paged table remains the way to all 50k rows. */
 internal const val LIBRARY_DRIFT_LIMIT = 2_000
 
@@ -1487,9 +1461,6 @@ internal fun deduplicatedLikedSongs(account: AccountLibraryView, kind: AccountLi
 /** YouTube Music's own "Liked songs" playlist is the chip, not a playlist: it is not repeated in the playlists shelves. */
 internal const val LIKED_SONGS_PLAYLIST_ID = "VLLM"
 internal fun libraryPlaylistTiles(tiles: List<LibraryTile>) = tiles.filterNot { it.key == LIKED_SONGS_PLAYLIST_ID }.distinctBy { it.key }
-
-/** Kept for compatibility with legacy callers until T12.1 cleanup. */
-internal const val LIBRARY_ALL_SONGS = 8
 
 // ---- Rows and columns (used by LibraryTablesTest and ThisPcStage) -----------------------------------------------
 
@@ -1508,22 +1479,6 @@ internal fun songRow(song: SongItem, type: String? = null, by: String = song.art
         "added" to "",
     ),
 )
-
-internal fun playlistRows(catalog: DesktopCatalog) = catalog.playlists.map { playlist ->
-    LibraryRow(
-        playlist.id,
-        playlist.name,
-        type = "Playlist",
-        by = playlist.description,
-        artwork = playlist.tracks.firstOrNull(),
-        values = mapOf(
-            "songs" to "${playlist.tracks.size}",
-            "length" to formatDuration(playlist.tracks.sumOf { it.durationMs }),
-            "by" to playlist.description,
-            "updated" to "",
-        ),
-    )
-}
 
 internal fun albumRows(catalog: DesktopCatalog) = catalog.albums.map { album ->
     LibraryRow(
@@ -1552,9 +1507,6 @@ internal fun artistRows(catalog: DesktopCatalog) = catalog.artists.map { artist 
         values = mapOf("songs" to "${catalog.all.count { it.artist == artist.name }}", "followed" to ""),
     )
 }
-
-internal fun allRows(catalog: DesktopCatalog): List<LibraryRow> =
-    catalog.all.map { songRow(it, type = "Song") } + playlistRows(catalog) + albumRows(catalog) + artistRows(catalog)
 
 /** The account's library main page as field items, in its order; null-free and without repeats. */
 internal fun libraryLandingItems(

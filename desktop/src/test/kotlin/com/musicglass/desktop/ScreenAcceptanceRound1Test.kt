@@ -6,7 +6,6 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class ScreenAcceptanceRound1Test {
 
@@ -156,14 +155,4 @@ class ScreenAcceptanceRound1Test {
         assertEquals(720, crop.height)
     }
 
-    @Test
-    fun preblurredPlayerArtworkProducesSmoothCachedBitmap() {
-        val source = opaqueArtworkBitmap(IntArray(64 * 64) { i ->
-            if ((i % 64) < 32) 0xFFFF2060.toInt() else 0xFF1040C0.toInt()
-        }, 64, 64)
-        val blurred = preblurArtworkBitmap(source, side = 64, radius = 8)
-        assertEquals(64, blurred.width)
-        assertEquals(64, blurred.height)
-        assertTrue(blurred !== source)
-    }
 }

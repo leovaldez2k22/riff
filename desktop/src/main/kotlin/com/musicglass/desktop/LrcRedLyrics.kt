@@ -37,12 +37,3 @@ internal fun lrcRedBestIsrc(answer: JsonElement?, track: LyricsTrack): String? {
         (isrc to score).takeIf { score > 0 }
     }.maxByOrNull { it.second }?.first
 }
-
-/** Search, then the best hit's TTML, read by the same parser as Better Lyrics (word timing and background vocals). */
-internal suspend fun lrcRedLyrics(track: LyricsTrack, title: String, artist: String,
-    request: suspend (url: String, params: Map<String, String>, raw: Boolean) -> JsonElement?): LyricsDocument? {
-    val search = request("${LRC_RED_BASE}search.json", mapOf("q" to "$title $artist".trim()), false)
-    val url = lrcRedDocumentUrl(lrcRedBestIsrc(search, track)) ?: return null
-    val ttml = request(url, emptyMap(), true)?.jsonPrimitive?.contentOrNull ?: return null
-    return parseTtml(ttml, track.durationMs, LRC_RED_SOURCE)?.copy(sourceUrl = url)
-}

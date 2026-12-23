@@ -1,16 +1,7 @@
 package com.musicglass.desktop
 
-import com.musicglass.desktop.audio.CalmCandidate
 import com.musicglass.desktop.audio.FloatNightMode
-import com.musicglass.desktop.audio.FloatVocalPresence
 import com.musicglass.desktop.audio.NightModePreset
-import com.musicglass.desktop.audio.SleepFadeBreak
-import com.musicglass.desktop.audio.VocalClarityLevel
-import com.musicglass.desktop.audio.applySingVocalClarity
-import com.musicglass.desktop.audio.calmScore
-import com.musicglass.desktop.audio.mixStemVocalClarityFloat
-import com.musicglass.desktop.audio.naturalSleepFadeEndMs
-import com.musicglass.desktop.audio.rankCalmSongs
 import com.musicglass.desktop.automix.SongCue
 import com.musicglass.desktop.automix.SongStructure
 import org.junit.Rule
@@ -84,82 +75,7 @@ class Phase15WaveDTest {
 
     // --- Task 15.12: Vocal clarity ---
 
-    @Test
-    fun task15_12_vocalClarityBoostsStemsAndFallbackMidPresence() {
-        val rate = 48_000
-        val frames = rate / 2
-        val vocal = FloatArray(frames * 2) { idx -> (0.12 * sin(2.0 * PI * 1_000.0 * (idx / 2) / rate)).toFloat() }
-        val inst = FloatArray(frames * 2) { idx -> (0.20 * sin(2.0 * PI * 250.0 * (idx / 2) / rate)).toFloat() }
-        val song = FloatArray(frames * 2) { vocal[it] + inst[it] }
-
-        // Stem mix raises (song - inst) by +6 dB (~2x) while instrumental-only residual stays unchanged
-        val boosted = song.copyOf()
-        applySingVocalClarity(boosted, inst, frames, 2, VocalClarityLevel.Plus6, mix = 1f)
-        val vocalExtracted = FloatArray(frames * 2) { boosted[it] - inst[it] }
-        val gainRatio = rms(vocalExtracted) / rms(vocal)
-        assertTrue(gainRatio in 1.85..2.10, "Expected ~2.0x (+6 dB) vocal stem boost, got $gainRatio")
-        assertEquals(0.25f, mixStemVocalClarityFloat(0.25f, 0.25f, VocalClarityLevel.Plus9.linearVocalGain, 1f), 1e-5f)
-
-        // Fallback mid-channel presence raises 2.4 kHz mono mid while preserving stereo side signal
-        val mid2400 = FloatArray(frames * 2) { idx -> (0.15 * sin(2.0 * PI * 2_400.0 * (idx / 2) / rate)).toFloat() }
-        val side2400 = FloatArray(frames * 2) { idx ->
-            val v = (0.15 * sin(2.0 * PI * 2_400.0 * (idx / 2) / rate)).toFloat()
-            if (idx % 2 == 0) v else -v
-        }
-        val midBefore = rms(mid2400)
-        val sideBefore = rms(side2400)
-        val presence = FloatVocalPresence(rate).apply { level = VocalClarityLevel.Plus9; reset(rate) }
-        presence.process(mid2400, frames, 2, active = true, rate = rate)
-        presence.reset(rate)
-        presence.process(side2400, frames, 2, active = true, rate = rate)
-
-        assertTrue(rms(mid2400) > midBefore * 1.6, "2.4 kHz mid signal should be boosted by Vocal clarity presence")
-        assertEquals(sideBefore, rms(side2400), 1e-3, "Pure stereo side signal should pass untouched")
-    }
-
     // --- Task 15.13: Sleep queue ---
-
-    @Test
-    fun task15_13_sleepQueueRanksCalmSongsAndPicksNaturalFadePoints() {
-        val base = FixtureTracks.all.first()
-        val calm = CalmCandidate(base.copy(id = "calm"), bpm = 74.0, loudnessDb = -19.0, energy = 0.2f, playCount = 15, moodTags = setOf("calm", "sleep"))
-        val loud = CalmCandidate(base.copy(id = "loud"), bpm = 132.0, loudnessDb = -6.0, energy = 0.9f, playCount = 30, moodTags = setOf("energetic", "workout"))
-        val live = CalmCandidate(base.copy(id = "live", isLive = true), bpm = 72.0, loudnessDb = -20.0, energy = 0.1f, moodTags = setOf("calm"))
-
-        assertTrue(calmScore(calm) > calmScore(loud) + 50.0)
-        val ranked = rankCalmSongs(listOf(loud, live, calm))
-        assertEquals(listOf("calm", "loud"), ranked.map { it.track.id }, "Calm song must rank first and live streams excluded")
-
-        // Fade point priority: 1) PhraseEnd > 2) LyricGap > 3) SongEnd
-        val structure = SongStructure(
-            durationMs = 240_000L,
-            bpm = 80.0,
-            phraseLinesMs = longArrayOf(90_000L, 150_000L),
-            longLinesMs = longArrayOf(60_000L, 120_000L, 180_000L),
-            cues = emptyList(),
-            outroStartMs = 210_000L,
-            entryMs = 8_000L,
-        )
-        val lyrics = LyricsDocument(
-            source = "test",
-            sourceUrl = "",
-            lines = listOf(
-                LyricLine(100_000L, 103_000L, "First verse line", knownEnd = true),
-                LyricLine(112_000L, 115_000L, "After a long instrumental gap", knownEnd = true),
-            ),
-        )
-        val phraseHit = naturalSleepFadeEndMs(positionMs = 80_000L, durationMs = 240_000L, earliestEndMs = 100_000L, structure = structure, lyrics = lyrics)
-        assertEquals(SleepFadeBreak.PhraseEnd, phraseHit.source)
-        assertEquals(120_000L, phraseHit.endMs)
-
-        val lyricHit = naturalSleepFadeEndMs(positionMs = 80_000L, durationMs = 240_000L, earliestEndMs = 100_000L, structure = null, lyrics = lyrics)
-        assertEquals(SleepFadeBreak.LyricGap, lyricHit.source)
-        assertTrue(lyricHit.endMs in 103_000L..112_000L)
-
-        val endHit = naturalSleepFadeEndMs(positionMs = 230_000L, durationMs = 240_000L, earliestEndMs = 235_000L, structure = structure, lyrics = lyrics)
-        assertEquals(SleepFadeBreak.SongEnd, endHit.source)
-        assertEquals(240_000L, endHit.endMs)
-    }
 
     // --- Task 15.14: Save a clip ---
 

@@ -759,7 +759,6 @@ private fun CollectionCoverPane(
                     role = RiffGlassRole.Chip,
                     shape = CircleShape,
                     tint = RiffColors.white.copy(alpha = RiffRedesignCollection.roundBgAlpha),
-                    readPage = false,
                 )
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignCollection.menuRimAlpha), CircleShape)
                 .riffClickable(focusShape = CircleShape, role = Role.Button, label = "More") {
@@ -1680,7 +1679,6 @@ private fun CollectionSongMenuPopup(
                     role = RiffGlassRole.Popup,
                     shape = shape,
                     tint = RiffRedesignCollection.menuSurface.copy(alpha = RiffRedesignCollection.menuBgAlpha),
-                    readPage = true,
                 )
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignCollection.menuRimAlpha), shape)
                 .padding(vertical = RiffRedesignCollection.menuPadY)
@@ -1759,7 +1757,6 @@ private fun CollectionSortMenuPopup(
                     role = RiffGlassRole.Popup,
                     shape = shape,
                     tint = RiffRedesignCollection.menuSurface.copy(alpha = RiffRedesignCollection.menuBgAlpha),
-                    readPage = true,
                 )
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignCollection.menuRimAlpha), shape)
                 .padding(vertical = RiffRedesignCollection.menuPadY)
@@ -1857,7 +1854,6 @@ private fun CollectionMoreMenuPopup(
                     role = RiffGlassRole.Popup,
                     shape = shape,
                     tint = RiffRedesignCollection.menuSurface.copy(alpha = RiffRedesignCollection.menuBgAlpha),
-                    readPage = true,
                 )
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignCollection.menuRimAlpha), shape)
                 .padding(vertical = RiffRedesignCollection.menuPadY)

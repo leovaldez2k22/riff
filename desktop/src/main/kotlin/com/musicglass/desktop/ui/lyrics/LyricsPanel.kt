@@ -228,7 +228,7 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
         if(onChooseSource!=null && track.title.isNotBlank() && track.artist.isNotBlank() && track.durationMs>0)
             LyricsSourceControl(track,document?.source,sourceSelection,onChooseSource,document?.sourceUrl)
         }
-        RiffLazyColumn(state=listState,edgeFade=false,onUserScroll=follow::onUserScroll,modifier=Modifier.weight(1f).fillMaxWidth().nestedScroll(userScroll).lyricsEdgeFade(),contentPadding=PaddingValues(vertical=topPad)){
+        RiffLazyColumn(state=listState,onUserScroll=follow::onUserScroll,modifier=Modifier.weight(1f).fillMaxWidth().nestedScroll(userScroll).lyricsEdgeFade(),contentPadding=PaddingValues(vertical=topPad)){
             // Audit F10: each sung line carries its own gap below, so a collapsed instrumental gap takes no room at all.
             itemsIndexed(lyrics,key={index,line->"$index-${line.startMs}"}){index,line->
                 val selectedIndex=shareableIndices.indexOf(index);val chosen=sharing&&selection?.contains(selectedIndex)==true

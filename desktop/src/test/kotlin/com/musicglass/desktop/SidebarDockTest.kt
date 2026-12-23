@@ -60,7 +60,7 @@ class SidebarDockTest {
         val scene = ImageComposeScene(1920, 1080, Density(1f), ui) {
             RiffTheme(true) {
                 Box(Modifier.fillMaxSize()) {
-                    RiffRailAndSearch(activeSection = RailSection.Home, onNavigate = {}, readsPage = false)
+                    RiffRailAndSearch(activeSection = RailSection.Home, onNavigate = {})
                 }
             }
         }
@@ -88,7 +88,7 @@ class SidebarDockTest {
         val scene = ImageComposeScene(800, 600, Density(1f), ui) {
             RiffTheme(true) {
                 Box(Modifier.fillMaxSize()) {
-                    RiffRailAndSearch(activeSection = RailSection.Home, onNavigate = {}, readsPage = false)
+                    RiffRailAndSearch(activeSection = RailSection.Home, onNavigate = {})
                 }
             }
         }

@@ -1152,7 +1152,6 @@ private fun HistoryClearDialogPopup(
                     role = RiffGlassRole.Popup,
                     shape = shape,
                     tint = RiffRedesignHistory.dialogSurface.copy(alpha = RiffRedesignHistory.dialogBgAlpha),
-                    readPage = true,
                 )
                 .border(
                     RiffRedesignShell.hairline,

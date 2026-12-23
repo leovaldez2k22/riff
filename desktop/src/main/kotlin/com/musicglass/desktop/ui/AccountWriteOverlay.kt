@@ -28,7 +28,7 @@ import androidx.compose.ui.window.PopupProperties
         return
     }
         val shape=RoundedCornerShape(RiffDesktop.panelRadius)
-        RiffLazyColumn(Modifier.widthIn(max=RiffDesktop.dialogWidth).fillMaxWidth().heightIn(max=RiffDesktop.dialogMaximumHeight).riffGlass(RiffGlassRole.Popup,shape,readPage=true).padding(RiffSpace.screenEdge).testTag("account_write_overlay"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+        RiffLazyColumn(Modifier.widthIn(max=RiffDesktop.dialogWidth).fillMaxWidth().heightIn(max=RiffDesktop.dialogMaximumHeight).riffGlass(RiffGlassRole.Popup,shape).padding(RiffSpace.screenEdge).testTag("account_write_overlay"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
             item{RiffText(when(view.phase){AccountWritePhase.Sources->"Copy a device playlist";AccountWritePhase.ConfirmCopy->"Copy to YouTube Music?";else->"YouTube Music"},style=RiffText.sectionHeading,color=RiffColors.white)}
             if(view.accountName.isNotBlank())item{RiffText("Account: ${view.accountName}",color=RiffColors.muted,maxLines=2)}
             view.message?.let{item{RiffText(it,color=RiffColors.muted,maxLines=7)}}
@@ -66,7 +66,7 @@ private fun AccountPlaylistPicker(
     Column(
         Modifier.widthIn(max = RiffDesktop.dialogWidth).fillMaxWidth()
             .heightIn(max = RiffDesktop.dialogMaximumHeight)
-            .riffGlass(RiffGlassRole.Popup, readPage = true)
+            .riffGlass(RiffGlassRole.Popup)
             .padding(RiffSpace.screenEdge)
             .testTag("account_write_overlay"),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.item),

@@ -9,7 +9,6 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
-import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -236,5 +235,3 @@ internal fun decodeStructure(bytes: ByteArray, mediaId: String): SongStructure? 
         SongStructure(duration, bpm, phrase, long, cues, outro, entry)
     }
 } catch (_: IOException) { null }
-
-internal fun nearestCueMs(cues: List<SongCue>, atMs: Long): Long? = cues.minOfOrNull { abs(it.atMs - atMs) }

@@ -2,7 +2,6 @@ package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import kotlin.math.cbrt
 import kotlin.math.pow
 
@@ -152,5 +151,3 @@ internal fun parseCustomAccentHex(input: String): Long? {
 internal fun formatAccentHex(argb: Long): String = "#%06X".format(argb.toInt() and 0xFFFFFF)
 
 internal fun checkedCustomAccentColor(argb: Long): Long = 0xFF000000L or (argb and 0x00FFFFFFL)
-
-internal fun Color.toOpaqueArgbLong(): Long = (toArgb().toLong() and 0x00FFFFFFL) or 0xFF000000L

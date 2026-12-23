@@ -69,12 +69,4 @@ internal enum class MotionPace(val key: String, val factor: Float) { Calm("calm"
 
 internal fun motionPaceFrom(key: String?): MotionPace = MotionPace.entries.firstOrNull { it.key == key } ?: MotionPace.Calm
 
-/** Pure release rule shared by mini and expanded player gestures. */
-internal fun playerReleaseOpens(progress: Float, upwardVelocityPxPerSecond: Float): Boolean =
-    when {
-        upwardVelocityPxPerSecond > 650f -> true
-        upwardVelocityPxPerSecond < -650f -> false
-        else -> progress >= .5f
-    }
-
 internal val LocalMotionPolicy = androidx.compose.runtime.staticCompositionLocalOf { MotionPolicy(false,1f) }

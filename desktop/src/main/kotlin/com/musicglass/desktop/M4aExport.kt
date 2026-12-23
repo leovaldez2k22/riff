@@ -8,7 +8,6 @@ import kotlinx.coroutines.sync.Mutex
 import javax.imageio.ImageIO
 import java.awt.image.BufferedImage
 
-internal const val M4A_CONVERT_BITRATE=256000
 internal fun interface M4aProgress { fun update(progress:Float):Boolean }
 internal enum class M4aMode { CopyAac, ConvertAac, Unsupported }
 internal data class M4aInfo(val mode:M4aMode,val durationMs:Long)

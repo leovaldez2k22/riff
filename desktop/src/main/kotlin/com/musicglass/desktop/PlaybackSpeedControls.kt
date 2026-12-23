@@ -59,7 +59,7 @@ private data class SpeedSlice(val currentEntryId:String?,val currentTrack:SongIt
                 anchorBounds.left.coerceIn(8,(windowSize.width-popupContentSize.width-8).coerceAtLeast(8)),
                 (anchorBounds.top-popupContentSize.height-8).coerceIn(8,(windowSize.height-popupContentSize.height-8).coerceAtLeast(8)))
         }},onDismissRequest={open=false},properties=PopupProperties(focusable=true)){
-            Column(Modifier.comesAndGoes(TransformOrigin(0f,1f)).widthIn(max=RiffDesktop.dialogWidth).riffGlass(RiffGlassRole.Popup,RoundedCornerShape(RiffDesktop.panelRadius),readPage=true).onPreviewKeyEvent{if(it.type==KeyEventType.KeyDown&&it.key==Key.Escape){open=false;true}else false}.padding(RiffDesktop.largeArtworkRadius)){
+            Column(Modifier.comesAndGoes(TransformOrigin(0f,1f)).widthIn(max=RiffDesktop.dialogWidth).riffGlass(RiffGlassRole.Popup,RoundedCornerShape(RiffDesktop.panelRadius)).onPreviewKeyEvent{if(it.type==KeyEventType.KeyDown&&it.key==Key.Escape){open=false;true}else false}.padding(RiffDesktop.largeArtworkRadius)){
                 PlaybackSpeedControls()
             }
         }

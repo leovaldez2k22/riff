@@ -310,7 +310,6 @@ internal fun LibraryDriftField(
                     .riffGlass(
                         role = RiffGlassRole.Chrome,
                         shape = captionShape,
-                        readPage = false,
                     )
                     .border(
                         RiffRedesignShell.hairline,

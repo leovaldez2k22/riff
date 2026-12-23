@@ -1,12 +1,8 @@
 package com.musicglass.desktop
 
-import kotlinx.coroutines.flow.distinctUntilChanged
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -26,7 +22,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,17 +79,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
-import kotlin.math.min
-
-/** How many songs Top songs lists in the full view. */
-internal const val ARTIST_TOP_SONGS = 10
 
 /** The five most played songs carry the play-share bars on the Artist page (`08-artist.html`). */
 internal const val ARTIST_PLAY_BARS = 5
-
-private const val ARTIST_BAR_TOP_ALPHA = .56f
-private const val ARTIST_BAR_MIDDLE_ALPHA = .44f
-private const val ARTIST_BAR_BOTTOM_ALPHA = .34f
 
 /** Optional gallery override for deterministic Artist offscreen renders (`08-artist-top`, `turned`, `scroll`). */
 internal data class ArtistGalleryOverride(
@@ -202,12 +189,6 @@ internal fun ArtistPage(
         if (galleryScroll > 0) {
             listState.scrollBy(galleryScroll.toFloat())
         }
-    }
-    val pageScroll = LocalPageScrollHost.current
-    LaunchedEffect(listState, pageScroll) {
-        snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
-            .distinctUntilChanged()
-            .collect { pageScroll?.scrolled = it }
     }
 
     CompositionLocalProvider(LocalPageTint provides tone) {
@@ -1895,40 +1876,16 @@ internal fun artistSongsShelf(shelves: List<ProviderHomeSection>): ProviderHomeS
     shelf.title.contains("song", ignoreCase = true) && shelf.cards.any { it.videoId != null }
 }
 
-/** The artist page's shelf padding helper (kept for LiveAuditFixesTest compatibility). */
-internal fun artistShelfPadding(lead: Dp): PaddingValues =
-    PaddingValues(start = lead + RiffCollection.overPad, top = RiffCollection.overPad)
-
 /** 0 while the picture is in view, 1 once the name has gone under the bar. */
 internal fun barShown(item: Int, offset: Int, hero: Float, bar: Float): Float =
     if (item > 0) 1f else ((offset - (hero - bar * 4f)) / bar).coerceIn(0f, 1f)
 
-/** Crossfade curve for the large hero artist name: fades out over the first 75% of the bar transition. */
-internal fun heroNameAlpha(shown: Float): Float = (1f - (shown / .75f)).coerceIn(0f, 1f)
-
 /** Crossfade curve for the sticky bar title: fades in from 20% to 100%, overlapping the hero name with no blank gap. */
 internal fun stickyTitleAlpha(shown: Float): Float = ((shown - .2f) / .8f).coerceIn(0f, 1f)
-
-/** Logarithmic monthly-audience ratio helper. */
-internal fun audienceShare(text: String): Float? {
-    val number = countNumber(text) ?: return null
-    if (number <= 0) return null
-    return (kotlin.math.log10(number.toDouble()) / 9.0).toFloat().coerceIn(.08f, 1f)
-}
 
 /** Width of an artist top-song colour bar starting at [startX] for play share [share] in 0..1. */
 internal fun artistSongBarWidth(totalWidth: Float, startX: Float, share: Float): Float =
     (totalWidth - startX).coerceAtLeast(0f) * share.coerceIn(0f, 1f)
-
-/** Smooth vertical gradient stops derived from a song's cover colour for anti-aliased round-rect bars. */
-internal fun artistSongBarColors(cover: Color): List<Color> {
-    val base = coverTint(cover)
-    return listOf(
-        lerp(base, RiffColors.white, .16f).copy(alpha = ARTIST_BAR_TOP_ALPHA),
-        base.copy(alpha = ARTIST_BAR_MIDDLE_ALPHA),
-        lerp(base, Color.Black, .18f).copy(alpha = ARTIST_BAR_BOTTOM_ALPHA),
-    )
-}
 
 /** A cover colour pulled towards ink so a row's text stays readable; the phone's .38 shade. */
 private fun coverTint(cover: Color): Color = lerp(cover, RiffColors.ink, .38f)

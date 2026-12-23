@@ -50,11 +50,6 @@ internal object RiffScrolling {
     val rowCacheBehind = 200.dp
 }
 
-internal object RiffCardGrid {
-    val maxWidth = 1040.dp
-    val rowGap = 14.dp
-}
-
 internal object RiffStartup {
     val backdrop = Color(0xFF080A12)
     val maxMarkSize = 272.dp

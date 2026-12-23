@@ -11,17 +11,12 @@ import com.musicglass.desktop.FullPlayerRedesignControlsColumn
 import com.musicglass.desktop.FullPlayerState
 import com.musicglass.desktop.HostSnapshot
 import com.musicglass.desktop.fullPlayerState
-import com.musicglass.desktop.LyricLine
-import com.musicglass.desktop.LyricsDocument
-import com.musicglass.desktop.PhoneLyricsStage
 import com.musicglass.desktop.QueueEntry as DesktopQueueEntry
 import com.musicglass.desktop.RepeatMode
 import com.musicglass.desktop.RiffColors
 import com.musicglass.desktop.RiffTheme
 import com.musicglass.desktop.SleepMode
 import com.musicglass.desktop.SongItem
-import com.musicglass.desktop.phoneLyricsActiveLine
-import com.musicglass.desktop.phoneLyricsPositionMs
 import com.musicglass.desktop.renderedText
 import com.musicglass.desktop.songActions
 import com.musicglass.desktop.withOffscreenUi
@@ -322,59 +317,6 @@ class DesktopSyncPlaybackTest {
         } finally {
             controller.close()
             scheduler.shutdownNow()
-        }
-    }
-
-    @Test fun phoneLyricsScreenFollowsMessageAgeWithoutPlayingAudio() = withOffscreenUi { ui ->
-        val sentAt = 1_700_000_000_000L
-        val nowPlaying = NowPlaying(
-            songId = "33333333333",
-            title = "Midnight Lyrics",
-            artist = "Singer",
-            artworkUrl = "https://i.ytimg.com/vi/33333333333/hqdefault.jpg",
-            positionMs = 10_000L,
-            durationMs = 180_000L,
-            playing = true,
-            sentAt = sentAt,
-        )
-        val doc = LyricsDocument(
-            source = "LRCLIB",
-            sourceUrl = "https://lrclib.net",
-            lines = listOf(
-                LyricLine(0L, 9_999L, "Line zero"),
-                LyricLine(10_000L, 14_999L, "Line ten"),
-                LyricLine(15_000L, 24_999L, "Line fifteen"),
-                LyricLine(25_000L, 35_000L, "Line twenty five"),
-            ),
-        )
-        // Age-corrected position: +6.5 s after sentAt -> 16.5 s -> active line index 2 ("Line fifteen").
-        assertEquals(16_500L, phoneLyricsPositionMs(nowPlaying, sentAt + 6_500L))
-        assertEquals(2, phoneLyricsActiveLine(doc, nowPlaying, sentAt + 6_500L))
-        // Paused does not advance with wall clock.
-        assertEquals(10_000L, phoneLyricsPositionMs(nowPlaying.copy(playing = false), sentAt + 20_000L))
-        assertEquals(1, phoneLyricsActiveLine(doc, nowPlaying.copy(playing = false), sentAt + 20_000L))
-
-        val scene = ImageComposeScene(1000, 800, Density(1f), ui) {
-            RiffTheme(true) {
-                PhoneLyricsStage(
-                    nowPlaying = nowPlaying,
-                    peerName = "Pixel 9",
-                    loadLyrics = { doc },
-                    onClose = {},
-                    nowProvider = { sentAt + 6_500L },
-                    preloadedDocument = doc,
-                )
-            }
-        }
-        try {
-            repeat(4) { Snapshot.sendApplyNotifications(); scene.render(it * 16_000_000L).close() }
-            val text = scene.renderedText().joinToString("\n")
-            assertTrue(text.contains("Midnight Lyrics"))
-            assertTrue(text.contains("Playing on Pixel 9"))
-            assertTrue(text.contains("Line fifteen"))
-            assertTrue(java.awt.Window.getWindows().isEmpty())
-        } finally {
-            scene.close()
         }
     }
 

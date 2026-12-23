@@ -27,17 +27,6 @@ class PointerContractsTest {
         scene.sendPointerEvent(PointerEventType.Release,to,buttons=PointerButtons())
         frames(scene,200_000_000L)
     }
-    // Owner, 20 November 2026: no scrollbars, so the two thumb-drag contracts went with them.
-    @Test fun dividerGesturePreviewsThenPersistsOnce() {
-        for(scale in listOf(1f,1.5f)) {
-            val commits=mutableListOf<Float>();val previews=mutableListOf<Float?>()
-            val scene=scene(scale){WorkspaceDivider("Sidebar",224.dp,180.dp,320.dp,224.dp,true,{commits+=it.value},onPreviewWidthChange={previews+=it?.value})}
-            try {frames(scene);drag(scene,Offset(4f,50f)*scale,Offset(64f,50f)*scale)
-                assertEquals(1,commits.size);assertTrue(commits.single() in 250f..284f,"$scale: $commits")
-                assertTrue(previews.filterNotNull().size>1);assertNull(previews.last())
-            }finally{scene.close()}
-        }
-    }
     @Test fun artworkSeekClampsFiveAndThirtySecondSteps() {
         assertEquals(0L,artworkSeekPosition(1000,100000,false))
         assertEquals(100000L,artworkSeekPosition(98000,100000,true))

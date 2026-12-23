@@ -3,12 +3,6 @@ package com.musicglass.desktop
 import java.text.Normalizer
 import java.util.Locale
 
-/**
- * Feature 7 (owner, Q7): search by a remembered phrase in the lyrics Riff already holds: those saved with the
- * current account's downloads. Nothing is sent anywhere, and the phrase stays out of search history and suggestions.
- * This is not a search of the whole catalog: no online provider has shown coverage of unknown songs by their words.
- */
-internal const val LYRICS_SEARCH_FILTER = "Lyrics"
 internal const val LYRICS_SEARCH_MAX_HITS = 50
 internal const val LYRICS_SEARCH_MAX_SONGS = 2000
 

@@ -33,23 +33,3 @@ internal fun chooseTransition(
     tempoGap <= ECHO_TEMPO_GAP -> Transition.BEAT
     else -> Transition.SHORT
 }
-
-/**
- * 2.3's narrower echo row, measured and not yet applied (owner's Q1: listen first): the outgoing song is loud at the
- * cut (the bar before it within 3 dB of its body) and percussive there (its low band swings 6 dB or more within each
- * beat, on average over that bar).
- */
-internal fun echoLoudAndPercussive(outgoing: TrackEnvelope, cutMs: Long): Boolean {
-    val grid = outgoing.beats ?: return false
-    val body = outgoing.bodyDb ?: return false
-    val bar = grid.beatMs.toLong() * 4
-    val level = outgoing.meanDb(outgoing.loudnessDb, cutMs - bar, cutMs) ?: return false
-    val beats = grid.beatsMs.filter { it >= cutMs - bar && it < cutMs }
-    if (beats.isEmpty()) return false
-    val swing = beats.map { at ->
-        val from = ((at - outgoing.startMs) / ENVELOPE_BLOCK_MS).toInt().coerceAtLeast(0)
-        val to = ((at + grid.beatMs.toLong() - outgoing.startMs) / ENVELOPE_BLOCK_MS).toInt().coerceAtMost(outgoing.lowDb.size)
-        if (to - from < 2) 0f else outgoing.lowDb.slice(from until to).let { it.max() - it.min() }
-    }.average()
-    return level >= body - 3f && swing >= 6.0
-}

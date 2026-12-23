@@ -3,9 +3,7 @@ package com.musicglass.desktop.audio
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
-import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.math.tanh
 
 /**
  * PLAN.md Task 15.12 (Riff+ feature 9): desktop port of the phone's Vocal clarity
@@ -28,46 +26,6 @@ internal enum class VocalClarityLevel(
 
     companion object {
         fun of(key: String?): VocalClarityLevel = entries.firstOrNull { it.key == key } ?: Off
-    }
-}
-
-/**
- * Frame-level float stem mix: given original sample [song] and kept Sing [instrumental] sample in `[-1, 1]`,
- * boosts `(song - instrumental)` by [vocalGain] smoothly via [mix] in `0..1`, soft-limiting above 0.90 FS.
- */
-internal fun mixStemVocalClarityFloat(song: Float, instrumental: Float, vocalGain: Float, mix: Float): Float {
-    if (mix <= 0f || vocalGain <= 1f) return song
-    val vocals = song - instrumental
-    val boosted = instrumental + vocals * (1f + (vocalGain - 1f) * mix)
-    val limit = 0.90f
-    return when {
-        boosted > limit -> limit + (0.999f - limit) * tanh(((boosted - limit) / 0.183f).toDouble()).toFloat()
-        boosted < -limit -> -limit + (0.999f - limit) * tanh(((boosted + limit) / 0.183f).toDouble()).toFloat()
-        else -> boosted
-    }.coerceIn(-1f, 1f)
-}
-
-/** 16-bit PCM overload matching phone `mixStemVocalClarity`. */
-internal fun mixStemVocalClarity(song: Short, instrumental: Short, vocalGain: Float, mix: Float): Short {
-    if (mix <= 0f || vocalGain <= 1f) return song
-    val out = mixStemVocalClarityFloat(song / 32768f, instrumental / 32768f, vocalGain, mix)
-    return (out * 32768f).roundToInt().coerceIn(-32768, 32767).toShort()
-}
-
-/** Applies stem-based vocal clarity in place over interleaved float frames when a Sing instrumental is present. */
-internal fun applySingVocalClarity(
-    songBuffer: FloatArray,
-    instrumentalBuffer: FloatArray,
-    frames: Int,
-    channels: Int,
-    level: VocalClarityLevel,
-    mix: Float = 1f,
-) {
-    if (level == VocalClarityLevel.Off || mix <= 0f || frames <= 0 || channels <= 0) return
-    val gain = level.linearVocalGain
-    val count = minOf(frames * channels, songBuffer.size, instrumentalBuffer.size)
-    for (i in 0 until count) {
-        songBuffer[i] = mixStemVocalClarityFloat(songBuffer[i], instrumentalBuffer[i], gain, mix)
     }
 }
 

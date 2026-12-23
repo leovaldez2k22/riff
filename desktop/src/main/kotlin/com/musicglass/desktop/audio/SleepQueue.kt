@@ -1,8 +1,6 @@
 package com.musicglass.desktop.audio
 
-import com.musicglass.desktop.LyricsDocument
 import com.musicglass.desktop.SongItem
-import com.musicglass.desktop.automix.SongStructure
 import kotlin.math.abs
 import kotlin.math.ln
 
@@ -21,11 +19,6 @@ internal data class CalmCandidate(
     val moodTags: Set<String> = emptySet(),
 )
 
-internal enum class SleepFadeBreak { PhraseEnd, LyricGap, SongEnd }
-
-internal data class SleepFadeTarget(val endMs: Long, val source: SleepFadeBreak)
-
-internal const val SLEEP_FADE_DEFAULT_MS = 15_000L
 private val CALM_MOOD_TAGS = setOf("calm", "sleep", "chill", "ambient", "acoustic", "soft")
 private val ENERGETIC_MOOD_TAGS = setOf("energetic", "workout", "party", "intense", "hype")
 
@@ -63,47 +56,3 @@ internal fun rankCalmSongs(candidates: List<CalmCandidate>, limit: Int = 30): Li
             }.thenByDescending { calmScore(it) }.thenByDescending { it.playCount },
         )
         .take(limit)
-
-/**
- * Finds the best natural fade-out endpoint at or after [earliestEndMs] inside a song of [durationMs]:
- * 1. Phrase end from [structure] (`longLinesMs` / `phraseLinesMs` / `outroStartMs`).
- * 2. Next gap in synced [lyrics] (end of a line followed by >= 1,200 ms silence, or last line end).
- * 3. Song end ([durationMs]).
- */
-internal fun naturalSleepFadeEndMs(
-    positionMs: Long,
-    durationMs: Long,
-    earliestEndMs: Long,
-    fadeMs: Long = SLEEP_FADE_DEFAULT_MS,
-    structure: SongStructure? = null,
-    lyrics: LyricsDocument? = null,
-): SleepFadeTarget {
-    val safeDuration = durationMs.coerceAtLeast(positionMs)
-    val floor = maxOf(earliestEndMs, positionMs + fadeMs.coerceAtLeast(2_000L))
-    if (safeDuration <= floor) return SleepFadeTarget(safeDuration, SleepFadeBreak.SongEnd)
-
-    if (structure != null) {
-        val phraseCandidates = buildList {
-            structure.longLinesMs.forEach { add(it) }
-            structure.phraseLinesMs.forEach { add(it) }
-            structure.outroStartMs?.let { add(it) }
-        }.filter { it in floor..safeDuration }.sorted()
-        phraseCandidates.firstOrNull()?.let { return SleepFadeTarget(it, SleepFadeBreak.PhraseEnd) }
-    }
-
-    val timed = lyrics?.lines?.filter { it.startMs >= 0L }?.sortedBy { it.startMs }.orEmpty()
-    if (timed.isNotEmpty()) {
-        for (i in timed.indices) {
-            val line = timed[i]
-            val lineEnd = line.endMs.takeIf { it > line.startMs } ?: (line.startMs + 2_500L)
-            val nextStart = timed.getOrNull(i + 1)?.startMs ?: safeDuration
-            val gap = nextStart - lineEnd
-            if (gap >= 1_200L) {
-                val breakPoint = (lineEnd + minOf(gap / 2L, 1_500L)).coerceAtMost(safeDuration)
-                if (breakPoint >= floor) return SleepFadeTarget(breakPoint, SleepFadeBreak.LyricGap)
-            }
-        }
-    }
-
-    return SleepFadeTarget(safeDuration, SleepFadeBreak.SongEnd)
-}

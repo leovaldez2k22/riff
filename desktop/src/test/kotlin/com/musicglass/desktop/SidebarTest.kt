@@ -74,7 +74,6 @@ class SidebarTest {
                             navigated += route
                             section.value = topLevelRailSection(route)
                         },
-                        readsPage = false,
                     )
                 }
             }

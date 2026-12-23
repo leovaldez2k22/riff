@@ -55,14 +55,9 @@ internal fun analysisRetryDue(attempts: Int, failedAtMs: Long, nowMs: Long): Boo
 internal const val ANALYSIS_LOCAL_TAIL_MS = 64_000L
 internal const val ANALYSIS_HEAD_MS = 30_000L
 
-/** Automix plan 1.7: true when a local tail was read with the older 45 s window on a song long enough for 64 s. */
-internal fun shortLocalTail(e: TrackEnvelope): Boolean =
-    e.durationMs > 55_000L && e.endMs - e.startMs < 55_000L
-
 /** Automix plan 2.1: unbroken cached stream prefix thresholds for early head analysis. */
 internal const val PARTIAL_HEAD_MIN_MS = 8_000L
 internal const val PARTIAL_HEAD_BEATS_MS = 12_000L
-internal const val PARTIAL_HEAD_GROWTH = 1.25
 internal const val PARTIAL_HEAD_FULL_MS = 29_000L
 
 /** Automix plan 0.1: measures how long the incoming song took to be heard after the seek/start, in ms. */

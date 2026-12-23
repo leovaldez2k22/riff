@@ -15,35 +15,19 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import kotlin.math.min
 
 /**
  * Recovery R4.1: the phone's motion helpers, ported so every later step animates through them. Every animation reads
  * [LocalMotionPolicy]: reduced motion snaps, and the user's pace scales every duration.
  */
-
-/** How long a section at [index] waits before it arrives: 35 ms a step, at most 280, and nothing when reduced. */
-internal fun stagger(index: Int, policy: MotionPolicy): Long =
-    if (policy.reduced) 0L
-    else (min(index * GlassMotion.staggerMs, GlassMotion.staggerMaxMs) * policy.scale).toLong()
 
 /** Spring for the artist page's record shelf; snaps when reduced motion is enabled. */
 internal fun shelfSpring(policy: MotionPolicy): AnimationSpec<Float> =
@@ -55,13 +39,6 @@ internal fun motionRamp(progress: Float, start: Float, end: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-/**
- * Desktop pages already animate via [RouteHost] / `AnimatedContent`; stacking per-item `riseIn` stagger coroutines
- * and `graphicsLayer` passes on top of page transitions added latency and GPU churn, so `riseIn` is a no-op here.
- */
-@Suppress("UNUSED_PARAMETER")
-@Composable internal fun Modifier.riseIn(order: Int, key: Any = Unit): Modifier = this
-
 /** A counting number for Encore (M39): 0 → [target] over the ambient duration, once per [key], instantly when reduced. */
 @Composable internal fun animateCountUp(target: Long, key: Any): State<Long> {
     val motion = LocalMotionPolicy.current
@@ -72,19 +49,6 @@ internal fun motionRamp(progress: Float, start: Float, end: Float): Float {
     }
     return remember(anim) { derivedStateOf { anim.value.toLong() } }
 }
-
-/** A hover wash's alpha: 0 → 6 % over `pressMs`, back over the quicker exit. */
-@Suppress("UNUSED_PARAMETER")
-@Composable internal fun rememberHoverWash(source: MutableInteractionSource): State<Float> =
-    remember { mutableStateOf(0f) } // Owner, 20 November 2026: no hover glow anywhere.
-
-/** Draws the white wash behind the content, reading the alpha in the draw phase only (no recomposition per frame). */
-internal fun Modifier.hoverWash(alpha: () -> Float, shape: Shape): Modifier =
-    clip(shape).drawWithContent {
-        val value = alpha()
-        if (value > 0f) drawRect(Color.White.copy(alpha = value))
-        drawContent()
-    }
 
 /**
  * The catalogue's page, settings and tab transitions, with the phone's numbers from `ShellScene.kt`. Reduced motion is

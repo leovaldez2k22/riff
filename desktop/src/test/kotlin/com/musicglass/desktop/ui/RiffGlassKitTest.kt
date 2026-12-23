@@ -2,7 +2,6 @@ package com.musicglass.desktop
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -12,8 +11,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import org.junit.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -21,26 +18,6 @@ import kotlin.test.assertTrue
  * follows the quality, and the tokens are the phone's numbers.
  */
 class RiffGlassKitTest {
-    private fun style(quality: GlassQuality = GlassQuality.Full, intensity: Float = 1.5f, frosted: Boolean = true,
-        frost: Float = .1f) = GlassStyle(intensity, frosted, frost, quality)
-
-    /** The reader counts while a role is composed, as (shell readers, page readers); both are 0 after it leaves. */
-    private fun readersAfterComposing(role: RiffGlassRole, quality: GlassQuality, readPage: Boolean = false): Pair<Int, Int> {
-        var backdrop: RiffBackdrop? = null
-        val scene = ImageComposeScene(200, 200, Density(1f), Dispatchers.Unconfined) {
-            RiffTheme(false) {
-                val b = rememberRiffBackdrop()
-                backdrop = b
-                CompositionLocalProvider(LocalRiffBackdrop provides b, LocalGlassStyle provides desktopGlassStyle(quality)) {
-                    RiffGlassSurface(role, Modifier.size(100.dp), readPage = readPage, content = {})
-                }
-            }
-        }
-        val during = try { scene.render(0L).close(); backdrop!!.kyantReaders to backdrop!!.pageReaders } finally { scene.close() }
-        assertEquals(0, backdrop!!.kyantReaders, "the shell reader count returns to 0 after the surface leaves")
-        assertEquals(0, backdrop!!.pageReaders, "the page reader count returns to 0 after the surface leaves")
-        return during
-    }
 
     @Test fun glassKeepsTheSameContentSizeAcrossQualitiesAndAppliesCallerPaddingOnce() {
         for(quality in GlassQuality.entries) {
@@ -59,42 +36,6 @@ class RiffGlassKitTest {
             try { scene.render(0L).close();assertEquals(androidx.compose.ui.unit.IntSize(80,80),measured,"$quality") }
             finally { scene.close() }
         }
-    }
-
-    /** Owner, 10 December 2026: no glass on desktop. No surface reads a backdrop, at any quality, so no layer records. */
-    @Test fun noRoleReadsABackdropAtAnyQuality() {
-        for (role in RiffGlassRole.entries) for (quality in GlassQuality.entries) for (readPage in listOf(false, true)) {
-            assertEquals(0 to 0, readersAfterComposing(role, quality, readPage = readPage), "$role at $quality (readPage=$readPage) reads nothing")
-        }
-        for (role in listOf(RiffGlassRole.Card, RiffGlassRole.Chip, RiffGlassRole.Pill, RiffGlassRole.Field, RiffGlassRole.Control)) {
-            assertTrue(usesLightweightGlass(role, GlassQuality.Frost), "$role keeps the lightweight film")
-        }
-    }
-
-    @Test fun theLensFollowsTheRoleAndTheQuality() {
-        val full = style()
-        assertEquals(1.5f * 16f to 1.5f * 32f, glassLensFor(RiffGlassRole.Chrome, full), "Chrome is the user's own bend")
-        assertEquals(24f * .6f to 48f * .6f, glassLensFor(RiffGlassRole.Card, full), "Card is six tenths of it")
-        assertEquals(RiffLiquidTabs.lensHeight.value to RiffLiquidTabs.lensAmount.value, glassLensFor(RiffGlassRole.Pill, full))
-        assertEquals(RiffLiquidTabs.lensHeight.value to RiffLiquidTabs.lensAmount.value, glassLensFor(RiffGlassRole.Chip, full))
-        assertNull(glassLensFor(RiffGlassRole.Field, full), "a field is flat")
-        assertNotNull(glassLensFor(RiffGlassRole.Popup, full), "a pop-up bends")
-        assertEquals(RiffLiquidSwitch.lensHeight.value to RiffLiquidSwitch.lensAmount.value, glassLensFor(RiffGlassRole.Control, full))
-        for (role in RiffGlassRole.entries) {
-            assertNull(glassLensFor(role, style(GlassQuality.Frost)), "$role has no lens at Frost")
-            assertNull(glassLensFor(role, style(GlassQuality.Reduced)), "$role has no lens when reduced")
-            assertNull(glassLensFor(role, style(GlassQuality.Solid)), "$role has no lens at Solid")
-        }
-    }
-
-    @Test fun thePopupBlurFollowsTheUsersFrost() {
-        // DesignTokens.kt in kyant-phase6: RiffMenu.blur = 22.dp at 100 % Frost, KyantProof.BLUR_BASE = 2f.
-        assertEquals(RiffGlassRoles.menuBlur.value, glassBlurFor(RiffGlassRole.Popup, style(frost = .1f)), "default frost is 22 dp")
-        assertEquals(KyantLook.BLUR_BASE, glassBlurFor(RiffGlassRole.Popup, style(frost = 0f)), "no frost is the base blur")
-        assertEquals(4f, glassBlurFor(RiffGlassRole.Card, style(intensity = 0f, frost = 0f)), "Card is the base 2 plus 2")
-        assertEquals(4.4f, glassBlurFor(RiffGlassRole.Chrome, style()), "the look is base 4.4")
-        assertEquals(6.4f, glassBlurFor(RiffGlassRole.Card, style()), "base 4.4 plus 2")
-        assertEquals(8.4f, glassBlurFor(RiffGlassRole.Field, style()), "base 4.4 plus 4")
     }
 
     @Test fun theTokensAreThePhonesNumbers() {

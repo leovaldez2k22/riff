@@ -35,36 +35,4 @@ class OriginalAudioPolicyTest {
         val audio=Json.parseToJsonElement(originalAudioPlayerResponse(raw)).jsonObject["streamingData"]!!.jsonObject["adaptiveFormats"]!!.jsonArray
         assertEquals(1,audio.size)
     }
-    /** Q18-091: of 251 and its compressed copy, the normal one is kept; a song offered only compressed still plays. */
-    @Test fun aCompressedCopyIsDroppedWhenTheNormalOneIsOffered() {
-        val normal="""{"itag":251,"mimeType":"audio/webm","url":"normal","bitrate":140000}"""
-        for(drc in listOf("""{"itag":251,"mimeType":"audio/webm","url":"drc","bitrate":150000,"isDrc":true}""",
-            """{"itag":251,"mimeType":"audio/webm","url":"drc","bitrate":150000,"xtags":"drc=1"}""",
-            """{"itag":251,"mimeType":"audio/webm","url":"https://example.test/a?xtags=drc%3D1&sig=x","bitrate":150000}""")) {
-            val data=Json.parseToJsonElement(originalAudioPlayerResponse(response("$drc,$normal"))).jsonObject["streamingData"]!!.jsonObject
-            assertEquals(listOf("normal"),data["adaptiveFormats"]!!.jsonArray.map {it.jsonObject["url"]!!.jsonPrimitive.content})
-            assertEquals("the video format stays",1,data["formats"]!!.jsonArray.size)
-        }
-        val only=response("""{"itag":251,"mimeType":"audio/webm","url":"drc","isDrc":true}""")
-        assertEquals(only,originalAudioPlayerResponse(only))
-        val plain=response(normal+""","""+"""{"itag":140,"mimeType":"audio/mp4","url":"x","xtags":"lang=en"}""")
-        assertEquals("no compressed copy: unchanged",plain,originalAudioPlayerResponse(plain))
-        // The phone check needs to see whether YouTube offers compressed copies at all: counts, written only when there are some.
-        val seen=mutableListOf<String>()
-        originalAudioPlayerResponse(response("""{"itag":251,"mimeType":"audio/webm","url":"drc","isDrc":true},$normal""")) {p,r->seen+=compressedAudioEvent(p,r)}
-        originalAudioPlayerResponse(only) {p,r->seen+=compressedAudioEvent(p,r)}
-        originalAudioPlayerResponse(plain) {p,r->seen+=compressedAudioEvent(p,r)}
-        assertEquals(listOf("audio_drc present=1 removed=1","audio_drc present=1 removed=0"),seen)
-    }
-    /** Startup speed plan Phase 1: a compressed copy and a dub in one answer are filtered in one pass, as the two passes did. */
-    @Test fun compressedCopiesAndDubsAreFilteredInOnePassAsTheTwoPassesDid() {
-        val raw=response(listOf(format("ja.0","Japanese (original)",tags="acont=original"),
-            format("ja.0","Japanese (original)",tags="acont=original:drc=1"),format("en.1","English",default=true,tags="acont=dubbed")).joinToString(","))
-        val seen=mutableListOf<String>()
-        val once=originalAudioPlayerResponse(raw) {p,r->seen+=compressedAudioEvent(p,r)}
-        assertEquals(originalAudioPlayerResponse(withoutCompressedAudio(raw)),once)
-        val audio=Json.parseToJsonElement(once).jsonObject["streamingData"]!!.jsonObject["adaptiveFormats"]!!.jsonArray
-        assertEquals(listOf("acont=original"),audio.map {it.jsonObject["xtags"]!!.jsonPrimitive.content})
-        assertEquals(listOf("audio_drc present=1 removed=1"),seen)
-    }
 }

@@ -4,8 +4,6 @@ package com.musicglass.desktop
 import com.musicglass.data.RecentSearchRecord
 import com.musicglass.data.RecentSearchRepository
 import com.musicglass.data.Scopes
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -18,12 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -70,10 +63,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
@@ -368,11 +359,6 @@ internal fun SearchPage(
  * (`LocalRecentSearches provides RecentSearchRepository(store)`); nothing here opens the database itself.
  */
 internal val LocalRecentSearches=androidx.compose.runtime.staticCompositionLocalOf<RecentSearchRepository?>{null}
-/** Search draws no cover-extracted background: the shell's Dark glow is the page (review 5.3 / G6c). */
-internal const val SEARCH_USES_COVER_BACKGROUND=false
-
-/** The page's right margin; shelves run past it to the window's edge and fade, as Home's do. */
-private val searchPageEnd get()=RiffSpace.screenEdge+RiffHome.pageEnd
 
 /** Redesign v2 Search glass field (`02-search.html .field`): 960 max width, 56 high, 28 corners. */
 @Composable
@@ -652,10 +638,6 @@ private fun SearchLanding(
             .distinctUntilChanged()
             .collect { latestHeaderScroll(it) }
     }
-    val pageScrolled by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
-    }
-    ReportPageScrolled(pageScrolled)
 
     val moodTiles = remember(state.exploreMoods, state.moods) {
         if (state.exploreMoods.isNotEmpty()) {
@@ -794,7 +776,6 @@ internal fun SearchSuggestionsDropPanel(
                 role = RiffGlassRole.Popup,
                 shape = shape,
                 tint = RiffRedesignSearch.dropSurface.copy(alpha = RiffRedesignSearch.dropBgAlpha),
-                readPage = true,
             )
             .border(
                 RiffRedesignShell.hairline,
@@ -1424,26 +1405,6 @@ internal fun ChartMoveIndicator(move: ChartMove, modifier: Modifier = Modifier) 
     }
 }
 
-/** Legacy chip helper retained for SearchStage until T3.3 rebuilds Search results. */
-@Composable private fun SearchChips(filters:List<String>,chosen:Int,lyrics:Boolean,onFilter:(Int)->Unit,onLyrics:()->Unit) {
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        RiffChipGroup(filters,if(lyrics)-1 else chosen,onFilter,soft=true)
-        Box(Modifier.width(RiffSearch.divider).height(RiffSearch.dividerHeight)
-            .background(RiffColors.white.copy(alpha=RiffSearch.dividerAlpha)))
-        val shape=RoundedCornerShape(RiffRadius.pill)
-        Box(Modifier.height(RiffDesktop.iconTarget).clip(shape)
-            .then(if(lyrics)Modifier.background(RiffColors.white)
-                else Modifier.border(RiffSearch.divider,RiffColors.white.copy(alpha=RiffSearch.outlineAlpha),shape))
-            .riffClickable(focusShape=shape,role=Role.RadioButton,label="Lyrics",onClick=onLyrics)
-            .semantics{selected=lyrics;role=Role.RadioButton}
-            .padding(horizontal=RiffDesktop.compactInset),contentAlignment=Alignment.Center) {
-            RiffText("Lyrics",style=RiffText.subtitle,color=if(lyrics)RiffColors.ink else RiffColors.white)
-        }
-    }
-}
-
-internal fun searchKindLine(kind:String):String = CatalogKind.entries.firstOrNull{it.name==kind}?.let(::kindLabel) ?: kind
-
 /** T6.6: the scope rich finds belong to: the signed-in account's, or the guest's. */
 internal fun searchRecentScope(host:DesktopHost?):String = host?.snapshot?.accountToken?.scope ?: Scopes.GUEST
 
@@ -1483,26 +1444,6 @@ internal fun openSearchArtist(name:String,id:String?,dispatch:HostCommandSink) {
     if(clean.isEmpty())return
     if(!id.isNullOrBlank())dispatch(DesktopCommand.OpenArtistDetail(id))
     else { dispatch(DesktopCommand.SetSearchQuery(clean)); dispatch(DesktopCommand.SubmitSearch(clean)) }
-}
-
-/**
- * The top bar's search field (owner, 19 November 2026). Typing opens the Search page; Ctrl+K ([focusGeneration])
- * focuses it. The suggestions drop-down is the one the Search page used to carry.
- */
-@Composable internal fun TopBarSearch(state:SearchScreenState,route:WorkspaceRoute,dispatch:HostCommandSink,
-    focus:FocusRequester,focusGeneration:Int,modifier:Modifier=Modifier) {
-    LaunchedEffect(focusGeneration) { if(focusGeneration>0){ withFrameNanos{}; focus.requestFocus() } }
-    val owner = searchRecentScope(LocalDesktopHost.current)
-    fun showPage(){ if(route!=WorkspaceRoute.Search)dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search)) }
-    SearchInput(state.query,{dispatch(DesktopCommand.SetSearchQuery(it));if(it.isNotBlank())showPage()},
-        {query->if(query.isNotBlank()){dispatch(DesktopCommand.SubmitSearch(query));showPage()}},
-        modifier,focus,state.suggestions,state.top,state.recent,
-        onRemoveRecentSearch={dispatch(DesktopCommand.RemoveRecentSearch(it))},
-        onOpenSearchResult={card->
-            if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song(owner)))
-            else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it,accountScope=owner.takeIf{s->s.startsWith("account_")}))}
-        },onPlaySearchResult={dispatch(DesktopCommand.PlayTrack(it.song(owner)))},
-        placeholder="Search songs, albums, artists, podcasts")
 }
 
 /**
@@ -1607,10 +1548,6 @@ internal fun SearchStage(
     LaunchedEffect(Unit) { latestHeaderScroll(0f) }
     // SE1: a category with nothing in these results says so and leaves the results as they are.
     var missingKind by remember(query) { mutableStateOf<String?>(null) }
-    val pageScrolled by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
-    }
-    ReportPageScrolled(pageScrolled)
 
     fun pickFilter(label: String, narrow: Boolean = false) {
         if (label == "Lyrics in downloads" || label == "Lyrics") {
@@ -2286,26 +2223,6 @@ private fun SearchArtistLine(
                 .semantics { contentDescription = "Open $artistName" },
         )
         if (after.isNotEmpty()) RiffText(after, style = style, color = color, tracked = false, maxLines = 1)
-    }
-}
-
-/** Two-column song list kept for LibraryStage until T4.1 rebuilds Library. */
-@Composable
-internal fun SearchSongColumns(
-    songs: List<SongItem>,
-    dispatch: HostCommandSink,
-    onRecord: (ProviderHomeCard) -> Unit = {},
-    onArtist: (String, String?) -> Unit = { _, _ -> },
-) {
-    val perColumn = (songs.size + RiffSearch.SONG_COLUMNS - 1) / RiffSearch.SONG_COLUMNS
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffSearch.songColumnGap)) {
-        songs.chunked(perColumn.coerceAtLeast(1))
-            .let { cols -> cols + List(RiffSearch.SONG_COLUMNS - cols.size) { emptyList() } }
-            .forEach { column ->
-                Column(Modifier.weight(RiffRedesignShell.fullFraction).testTag("song_column")) {
-                    column.forEach { SearchResultSongRow(it, playing = false, dispatch = dispatch, onRecord = onRecord, onArtist = onArtist) }
-                }
-            }
     }
 }
 

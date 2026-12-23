@@ -1,6 +1,5 @@
 package com.musicglass.desktop
 
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -264,8 +263,6 @@ internal fun EncoreRedesignPage(
 ) {
     val gallery = LocalEncoreGalleryOverride.current
     val scroll = rememberScrollState()
-    val pageScrolled by remember(scroll) { derivedStateOf { scroll.value > 0 } }
-    ReportPageScrolled(pageScrolled)
 
     var settingsOpen by remember { mutableStateOf(false) }
     var chosenKind by remember { mutableStateOf(EncoreKind.ALBUM) }

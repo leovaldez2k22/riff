@@ -73,12 +73,12 @@ class PageGroundAndFadesTest {
         assertEquals(0.53f, RiffRedesignShell.glowVerticalEnd)
     }
 
-    @Test fun noTopBlackFadeWhenScrolledAndBottomFadeDarkensLower150Dp() {
-        fun sampleChannel(scrolled: Boolean, showBottom: Boolean, y: Int): Int {
+    @Test fun noTopBlackFadeAndBottomFadeDarkensLower150Dp() {
+        fun sampleChannel(showBottom: Boolean, y: Int): Int {
             val scene = ImageComposeScene(400, 400, Density(1f), Dispatchers.Unconfined) {
                 RiffTheme(true) {
                     Box(Modifier.fillMaxSize().background(Color.White)) {
-                        PageEdgeFades(scrolled = scrolled, showBottomFade = showBottom)
+                        PageEdgeFades(showBottomFade = showBottom)
                     }
                 }
             }
@@ -92,14 +92,11 @@ class PageGroundAndFadesTest {
             }
         }
 
-        // At top (not scrolled), y = 2 stays pure white (no top fade); bottom y = 398 is darkened ~62% (~97/255).
-        assertEquals(255, sampleChannel(scrolled = false, showBottom = true, y = 2), "no top fade at scroll 0")
-        val bottomAtEdge = sampleChannel(scrolled = false, showBottom = true, y = 398)
+        // There is no top fade; the bottom edge (y = 398) is darkened ~62% (~97/255).
+        assertEquals(255, sampleChannel(showBottom = true, y = 2), "no top fade")
+        assertEquals(255, sampleChannel(showBottom = true, y = 120), "the upper area stays untouched")
+        val bottomAtEdge = sampleChannel(showBottom = true, y = 398)
         assertTrue(bottomAtEdge in 85..115, "bottom fade darkens lower edge by ~62%: got $bottomAtEdge")
-        assertEquals(255, sampleChannel(scrolled = false, showBottom = false, y = 398), "bottom fade hides when off")
-
-        // Track 13: no sudden black top gradient appears when scrolled down.
-        assertEquals(255, sampleChannel(scrolled = true, showBottom = false, y = 2), "no top black fade when scrolled")
-        assertEquals(255, sampleChannel(scrolled = true, showBottom = false, y = 120), "upper area stays untouched when scrolled")
+        assertEquals(255, sampleChannel(showBottom = false, y = 398), "bottom fade hides when off")
     }
 }

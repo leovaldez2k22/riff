@@ -37,11 +37,8 @@ internal data class ArtistFacts(val name: String, val disambiguation: String?, v
 internal enum class BackgroundStatus { Found, NotFound, Ambiguous, Unavailable }
 internal data class SongBackground(val status: BackgroundStatus, val song: SongFacts? = null, val artist: ArtistFacts? = null)
 
-/** The hosts the panel may contact or open; anything else in an answer is ignored. */
-internal val BACKGROUND_HOSTS = listOf("musicbrainz.org", "www.wikidata.org", "wikipedia.org")
 private const val MB = "https://musicbrainz.org/ws/2/"
 private const val EXTRACT_MAX = 1_500
-private const val BODY_MAX = 512 * 1024
 
 /** A song title without what YouTube adds: "(feat. …)", "[Official Video]", "- Remastered 2011" and the like. */
 internal fun backgroundTitle(title: String): String = title

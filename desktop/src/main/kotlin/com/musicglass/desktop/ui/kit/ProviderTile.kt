@@ -1,7 +1,6 @@
 package com.musicglass.desktop
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,7 +15,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -25,10 +23,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-
-/** The tile's shape: artists are round, everything else is the artwork's rounded square (vision 2.1). */
-internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "circle" else "rounded"
 
 /**
  * Recovery R4.11 (vision 2.1, G18-G20, M41): a tile with its name INSIDE the artwork on the phone's black gradient, the

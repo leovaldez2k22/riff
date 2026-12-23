@@ -3,7 +3,6 @@ package com.musicglass.desktop
 import com.musicglass.desktop.automix.SILENCE_DBFS
 import kotlin.math.pow
 
-internal const val SILENCE_BLOCK_MS=50
 internal const val SILENCE_SKIP_AFTER_MS=1500L
 internal const val SILENCE_WINDOW_MS=60000L
 internal const val SILENCE_MIN_SAVED_MS=1000L

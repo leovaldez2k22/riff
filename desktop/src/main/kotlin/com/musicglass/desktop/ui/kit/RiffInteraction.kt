@@ -27,17 +27,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 
-/** R4.1: how a surface answers the pointer. Rows and tiles get the wash, icons light up, None is for plain content. */
+/** What kind of surface it is: icons get a round focus ring. Nothing glows under the pointer (owner, 20 November 2026). */
 internal enum class HoverKind { Row, Tile, Icon, None }
-
-/**
- * Recovery R4.1 (M13): hover feedback through the motion kit. Rows and tiles get a white wash 0 → 6 % over `pressMs`
- * and back over the quicker exit; an icon rests at 72 % and lifts to full. Read in the draw phase only, so entering a
- * row does not recompose its content.
- */
-@Suppress("UNUSED_PARAMETER")
-internal fun Modifier.riffHover(kind:HoverKind=HoverKind.Row):Modifier=this // Owner, 20 November 2026: no hover glow anywhere. Rows, tiles and icons no
-// longer wash or brighten under the pointer; icons stay at full strength. The pointer still turns to a hand.
 
 /** M34: the keyboard focus ring fades in over `pressMs`, and is not drawn for pointer input. */
 /** Audit S17: the ring follows [shape] and sits inside the bounds, so a round clip cannot cut it into fragments. */
@@ -79,7 +70,7 @@ internal fun Modifier.riffClickable(
     val source=remember{MutableInteractionSource()}
     sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget).riffPressFeedback(source)
         .riffFocusRing(focusShape?:if(hover==HoverKind.Icon)androidx.compose.foundation.shape.CircleShape else androidx.compose.ui.graphics.RectangleShape)
-        .pointerHoverIcon(PointerIcon.Hand).riffHover(hover)
+        .pointerHoverIcon(PointerIcon.Hand)
         .semantics {if(label!=null)contentDescription=label}
         .combinedClickable(interactionSource=source,indication=null,enabled=enabled,role=role,onClickLabel=onClickLabel,
             onDoubleClick=onDoubleClick,onLongClick=onLongClick,onClick=onClick)

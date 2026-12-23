@@ -4,9 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
-import kotlin.math.sin
 import kotlin.test.*
 
 class AudioEngineContractTest {
@@ -39,28 +37,6 @@ class AudioEngineContractTest {
         assertEquals(2000L, updatedAnchor.contentPositionMs)
 
         bridge.close()
-    }
-
-    @Test
-    fun streamResolverDeduplicatesAndCaches() = runBlocking {
-        val resolver = DesktopStreamResolver(StreamResolverBackend { request ->
-            StreamHandle(request.trackId, "https://media.example.test/resolved", "audio/ogg",
-                System.currentTimeMillis() + 120_000, request.transport, request.sessionScope)
-        })
-        val result1 = resolver.resolveStream("track-1")
-        assertTrue(result1.isSuccess)
-        val handle1 = result1.getOrThrow()
-        assertEquals("track-1", handle1.trackId)
-
-        // Second resolve hits memory cache
-        val result2 = resolver.resolveStream("track-1")
-        assertTrue(result2.isSuccess)
-        assertSame(handle1, result2.getOrThrow())
-
-        // Invalidate clears cache
-        resolver.invalidate(trackId = "track-1")
-        val result3 = resolver.resolveStream("track-1")
-        assertTrue(result3.isSuccess)
     }
 
     @Test

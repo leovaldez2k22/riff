@@ -562,8 +562,6 @@ internal fun loudnessTrim(
     }
 }
 
-internal class SmartBlend(val plan: SmartPlan?)
-
 /** Automix plan 1.4: memoises the last plan against its input tuple so repeated polls avoid replanning. */
 internal class PlanMemo {
     private var inputs: Any? = null
@@ -575,8 +573,6 @@ internal class PlanMemo {
         return compute().also { plan = it }
     }
 }
-
-internal data class AutomixNote(val mode: BlendMode, val blendMs: Long, val onBeat: Boolean)
 
 internal fun classicalGenres(genres: List<String>): Boolean =
     genres.any { it.contains("classical", ignoreCase = true) || it.equals("opera", ignoreCase = true) }

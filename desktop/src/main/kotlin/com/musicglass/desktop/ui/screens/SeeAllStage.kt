@@ -1,7 +1,5 @@
 package com.musicglass.desktop
 
-import kotlinx.coroutines.flow.distinctUntilChanged
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -275,12 +273,6 @@ internal fun SeeAllStage(
     var songMenuTarget by remember { mutableStateOf<Pair<SongItem, Rect>?>(null) }
     var liftedRecord by remember { mutableStateOf<ProviderHomeCard?>(null) }
     val listState = rememberRiffLazyListState()
-    val pageScroll = LocalPageScrollHost.current
-    LaunchedEffect(listState, pageScroll) {
-        snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
-            .distinctUntilChanged()
-            .collect { pageScroll?.scrolled = it }
-    }
 
     val filteredItems = remember(state.items, state.kind, artistFilter, sort) {
         val base = if (state.kind == SeeAllKind.ArtistRecords) {
@@ -1534,7 +1526,6 @@ private fun SeeAllSortMenuPopup(
                     role = RiffGlassRole.Popup,
                     shape = shape,
                     tint = RiffRedesignSeeAll.menuSurface.copy(alpha = RiffRedesignSeeAll.menuBgAlpha),
-                    readPage = true,
                 )
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignSeeAll.menuRimAlpha), shape)
                 .padding(vertical = RiffRedesignSeeAll.menuPadY)
@@ -1604,7 +1595,6 @@ private fun SeeAllSongMenuPopup(
                     role = RiffGlassRole.Popup,
                     shape = shape,
                     tint = RiffRedesignSeeAll.menuSurface.copy(alpha = RiffRedesignSeeAll.menuBgAlpha),
-                    readPage = true,
                 )
                 .border(RiffRedesignShell.hairline, RiffColors.white.copy(alpha = RiffRedesignSeeAll.menuRimAlpha), shape)
                 .padding(vertical = RiffRedesignSeeAll.menuPadY)

@@ -59,7 +59,6 @@ internal object OffscreenGallery {
     @JvmStatic fun main(args:Array<String>) {
         output=File(args.first());output.mkdirs()
         require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay","playlist-import","scrobbling","autoeq","account","signed-in-feeds","account-library","account-writes","encore-mixes","m4a-export","blend","dj-order","output-routes","pitch","visualizer","sing","all-silence","phase4","phase4-selection","phase4-shell","phase4-player","phase4-mini","phase4-home","phase4-search","phase4-encore","mockup-revamp","redesign-v2","review","feature28")))
-        if(args.getOrNull(1)=="all-silence"){finish(AllSilenceGallery.render());return}
         if(args.getOrNull(1)=="redesign-v2"){
             val target=if(output.name=="current")File(output.parentFile,"redesign-v2").apply{mkdirs()} else output
             output=target
@@ -78,26 +77,9 @@ internal object OffscreenGallery {
             }finally{fixtures.after()}
             return
         }
-        if(args.getOrNull(1)=="mockup-revamp"){
-            val fixtures=DesktopHostTestFixture();fixtures.before()
-            try {
-                MockupRevampGallery.output=output
-                finish(MockupRevampGallery.render(fixtures.create(enableDataLayer=true)))
-            }finally{fixtures.after()}
-            return
-        }
-        if(args.getOrNull(1)=="feature28"){Feature28StatesGallery.output=output;finish(Feature28StatesGallery.render());return}
-        if(args.getOrNull(1)=="phase4-search"){
-            PhaseFourSearchGallery.output=output
-            finish(PhaseFourSearchGallery.render());return
-        }
         if(args.getOrNull(1)=="phase4-encore"){
             PhaseFourEncoreGallery.output=output
             finish(PhaseFourEncoreGallery.render());return
-        }
-        if(args.getOrNull(1)=="phase4-home"){
-            PhaseFourHomeGallery.output=output
-            finish(PhaseFourHomeGallery.render());return
         }
         if(args.getOrNull(1)=="phase4-selection"){
             PhaseFourDialogsGallery.output=output
@@ -122,8 +104,8 @@ internal object OffscreenGallery {
         }
         if(args.getOrNull(1)=="phase4"){
             val fixtures=DesktopHostTestFixture();fixtures.before()
-            PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;PhaseFourControlsGallery.output=output
-            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output;PhaseFourMiniGallery.output=output;PhaseFourHomeGallery.output=output;PhaseFourSearchGallery.output=output;PhaseFourCatalogGallery.output=output;PhaseFourLibraryGallery.output=output;PhaseFourCollectionGallery.output=output;PhaseFourArtistGallery.output=output;PhaseFourDownloadsGallery.output=output;PhaseFourEncoreGallery.output=output;PhaseFourSettingsGallery.output=output;PhaseFourMenusGallery.output=output;PhaseFourDialogsGallery.output=output;PhaseFourStatesGallery.output=output
+            PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;
+            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output;PhaseFourMiniGallery.output=output;PhaseFourLibraryGallery.output=output;PhaseFourCollectionGallery.output=output;PhaseFourArtistGallery.output=output;PhaseFourDownloadsGallery.output=output;PhaseFourEncoreGallery.output=output;PhaseFourSettingsGallery.output=output;PhaseFourMenusGallery.output=output;PhaseFourDialogsGallery.output=output;
             // R4.6: the data layer gives the sidebar real playlists to list.
             val host=fixtures.create(enableDataLayer=true)
             val files=mutableListOf<File>()
@@ -132,19 +114,12 @@ internal object OffscreenGallery {
             files+=listOf(PhaseFourGlassGallery.renderPopupSpike()).also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}
             files+=PhaseFourGlassGallery.renderPopupImages().also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}
             files+=PhaseFourGlassGallery.renderPopupStrips().also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}
-            files+=PhaseFourControlsGallery.renderControls().also{renderTimes.putAll(PhaseFourControlsGallery.renderTimes)}
-            files+=PhaseFourControlsGallery.renderStrips().also{renderTimes.putAll(PhaseFourControlsGallery.renderTimes)}
-            files+=listOf(PhaseFourControlsGallery.renderSettingsToday()).also{renderTimes.putAll(PhaseFourControlsGallery.renderTimes)}
             files+=PhaseFourShellGallery.render(host).also{renderTimes.putAll(PhaseFourShellGallery.renderTimes)}
             files+=PhaseFourGlowGallery.render(host).also{renderTimes.putAll(PhaseFourGlowGallery.renderTimes)}
-            files+=PhaseFourSidebarGallery.render(host).also{renderTimes.putAll(PhaseFourSidebarGallery.renderTimes)}
             files+=PhaseFourPlayerBarGallery.render(host).also{renderTimes.putAll(PhaseFourPlayerBarGallery.renderTimes)}
             files+=PhaseFourFullPlayerGallery.render(host).also{renderTimes.putAll(PhaseFourFullPlayerGallery.renderTimes)}
             files+=PhaseFourPlayerPanelsGallery.render(host).also{renderTimes.putAll(PhaseFourPlayerPanelsGallery.renderTimes)}
             files+=PhaseFourMiniGallery.render(host).also{renderTimes.putAll(PhaseFourMiniGallery.renderTimes)}
-            files+=PhaseFourHomeGallery.render().also{renderTimes.putAll(PhaseFourHomeGallery.renderTimes)}
-            files+=PhaseFourSearchGallery.render().also{renderTimes.putAll(PhaseFourSearchGallery.renderTimes)}
-            files+=PhaseFourCatalogGallery.render().also{renderTimes.putAll(PhaseFourCatalogGallery.renderTimes)}
             files+=PhaseFourLibraryGallery.render().also{renderTimes.putAll(PhaseFourLibraryGallery.renderTimes)}
             files+=PhaseFourCollectionGallery.render().also{renderTimes.putAll(PhaseFourCollectionGallery.renderTimes)}
             files+=PhaseFourArtistGallery.render().also{renderTimes.putAll(PhaseFourArtistGallery.renderTimes)}
@@ -153,19 +128,16 @@ internal object OffscreenGallery {
             files+=PhaseFourSettingsGallery.render().also{renderTimes.putAll(PhaseFourSettingsGallery.renderTimes)}
             files+=PhaseFourMenusGallery.render().also{renderTimes.putAll(PhaseFourMenusGallery.renderTimes)}
             files+=PhaseFourDialogsGallery.render().also{renderTimes.putAll(PhaseFourDialogsGallery.renderTimes)}
-            files+=PhaseFourStatesGallery.render().also{renderTimes.putAll(PhaseFourStatesGallery.renderTimes)}
             finish(files);fixtures.after();return
         }
         if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}
         if(args.getOrNull(1)=="visualizer"){finish(VisualizerGallery.render());return}
         if(args.getOrNull(1)=="pitch"){finish(PitchGallery.render());return}
-        if(args.getOrNull(1)=="output-routes"){finish(RouteGallery.render());return}
         if(args.getOrNull(1)=="dj-order"){finish(DjGallery.render());return}
         if(args.getOrNull(1)=="blend"){finish(BlendGallery.render());return}
         if(args.getOrNull(1)=="m4a-export"){finish(M4aExportGallery.render());return}
         if(args.getOrNull(1)=="encore-mixes"){finish(EncoreMixGallery.render());return}
         if(args.getOrNull(1)=="account-writes"){finish(AccountWriteGallery.render());return}
-        if(args.getOrNull(1)=="account-library"){finish(AccountLibraryGallery.render());return}
         if(args.getOrNull(1)=="signed-in-feeds"){finish(SignedInFeedGallery.render());return}
         if(args.getOrNull(1)=="account"){finish(AccountGallery.render());return}
         if(args.getOrNull(1)=="autoeq"){finish(AutoEqGallery.render());return}
@@ -175,7 +147,6 @@ internal object OffscreenGallery {
         if(args.getOrNull(1)=="lyrics-search"){finish(LyricsSearchGallery.render());return}
         if(args.getOrNull(1)=="lyrics-translations"){finish(LyricsTranslationGallery.render());return}
         if(args.getOrNull(1)=="background"){finish(BackgroundGallery.render());return}
-        if(args.getOrNull(1)=="never-play"){finish(NeverPlayGallery.render());return}
         if(args.getOrNull(1)=="selection"){finish(SelectionGallery.render());return}
         if(args.getOrNull(1)=="data-transfer"){finish(DataTransferGallery.render());return}
         val fixtures=DesktopHostTestFixture();fixtures.before()
@@ -298,73 +269,6 @@ internal object OffscreenGallery {
                     }
                 }}
             }
-            for(section in listOf(SettingsSection.Appearance,SettingsSection.Sound,SettingsSection.Playback,SettingsSection.Privacy,SettingsSection.Desktop))files+=renderScreen("Settings-${section.label}",IntSize(1280,800),1f) {
-                val settings=DesktopSettings.from(host.state.value)
-                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
-                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
-                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
-                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
-                        SettingsStage(settings,host::dispatch,initialSection=section)
-                    }
-                }}
-            }
-            val libraryTable=object:LibraryPageSource {
-                override val revisions=kotlinx.coroutines.flow.MutableStateFlow(0L)
-                override fun identities(sort:com.musicglass.data.TrackSort,descending:Boolean)=FixtureTracks.all.map{it.id}
-                override fun page(sort:com.musicglass.data.TrackSort,descending:Boolean,offset:Int,limit:Int)=FixtureTracks.all.drop(offset).take(limit).mapIndexed{index,song->
-                    // R3.7: recent stamps so the friendly "Added" column shows Today, a weekday and a date.
-                    LibraryTableRecord(song,System.currentTimeMillis()-(offset+index+1)*86_400_000L)
-                }
-                override fun tracks(ids:List<String>)=FixtureTracks.all.filter{it.id in ids}
-            }
-            val libraryState=LibraryScreenState(galleryCatalog,emptyList(),null,libraryTable,null,AccountLibraryView(),accountAvailable=false)
-            for((tab,name,size) in listOf(Triple("Playlists","Library-Playlists",IntSize(1280,800)),Triple("Songs","Library-Songs",IntSize(1280,800)),
-                Triple("Albums","Library-Albums",IntSize(1280,800)),Triple("Songs","Library-Songs-narrow",IntSize(900,700))))files+=renderScreen(name,size,1f) {
-                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
-                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
-                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
-                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
-                        LibraryStage(libraryState,host::dispatch,{},{},initialTab=tab,modifier=Modifier.fillMaxSize())
-                    }
-                }}
-            }
-            files+=renderScreen("Library-Songs-hover",IntSize(1280,800),1f) {
-                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
-                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
-                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
-                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
-                        Column(Modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge,vertical=RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                            RiffText("Library",style=RiffText.largeTitle)
-                            LibraryTable(libraryTable,host::dispatch,Modifier.weight(1f),hoveredKey=songSelectionKey(FixtureTracks.all[1]))
-                        }
-                    }
-                }}
-            }
-            // R3.9: a shelf long enough to need paging, and a tile hovered through ProviderTile's gallery flag.
-            val shelfCards=(1..12).map{index->ProviderHomeCard("Song $index","Riff fixtures",null,videoId="fixture%04d".format(index))}
-            files+=renderScreen("Home-shelves",IntSize(1280,800),1f) {
-                val shelfState=HomeScreenState(com.musicglass.data.PageState.Ready(listOf(ProviderHomeSection("Made for you",shelfCards))),emptyList(),null,emptyList(),false,emptyList(),"guest")
-                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
-                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
-                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
-                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
-                        HomeStage(shelfState,host::dispatch,null)
-                    }
-                }}
-            }
-            files+=renderScreen("Home-tile-hover",IntSize(1280,800),1f) {
-                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
-                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
-                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
-                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
-                        Box(Modifier.fillMaxSize().padding(RiffSpace.screenEdge)) {
-                            RiffShelf("Listen again") {
-                                items(4){index->ProviderTile(shelfCards[index],false,host::dispatch,forcedHover=index==1)}
-                            }
-                        }
-                    }
-                }}
-            }
             files+=renderScreen("TitleBar-back-forward",IntSize(1280,80),1f) {
                 RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalMotionPolicy provides MotionPolicy(true,1f),
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
@@ -424,7 +328,6 @@ internal object OffscreenGallery {
             }
             files+=LyricsTranslationGallery.render()
             files+=BackgroundGallery.render()
-            files+=PhaseSixGallery.render()
             files+=PhaseFourGallery.render()
             renderTimes.putAll(PhaseFourGallery.renderTimes)
             files+=PhaseFourGlassGallery.renderRoles()
@@ -432,7 +335,6 @@ internal object OffscreenGallery {
             files+=PhaseEightGallery.render(host)
             files+=DataTransferGallery.render()
             files+=SelectionGallery.render()
-            files+=NeverPlayGallery.render().filter{it !in files}
         }finally {fixtures.after()}
         finish(files)
     }

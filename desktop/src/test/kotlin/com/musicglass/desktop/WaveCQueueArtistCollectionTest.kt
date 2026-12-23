@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.Density
 import com.musicglass.data.PageState
 import kotlinx.coroutines.yield
 import org.junit.Test
-import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -91,30 +90,6 @@ class WaveCQueueArtistCollectionTest {
     }
 
     @Test
-    fun progressiveRowsAndUnequalHeightsPickTheRecordUnderThePointer() {
-        assertEquals(156, queueCoverDp(0))
-        assertEquals(112, queueCoverDp(1))
-        assertEquals(88, queueCoverDp(2))
-        assertEquals(72, queueCoverDp(3))
-        assertEquals(60, queueCoverDp(9))
-        assertEquals(3, queueRowAway(queueIndex = 8, currentIndex = 5))
-
-        val rows = listOf(
-            QueueRowPlace("a", 0, 120),
-            QueueRowPlace("b", 120, 80),
-            QueueRowPlace("c", 200, 56),
-        )
-        assertEquals("a", queueDropTargetAtViewportY("x", 10f, rows))
-        assertEquals("b", queueDropTargetAtViewportY("x", 120f, rows))
-        assertEquals("b", queueDropTargetAtViewportY("x", 199f, rows))
-        assertEquals("c", queueDropTargetAtViewportY("x", 201f, rows))
-        assertEquals("a", queueDropTargetAtViewportY("x", -100f, rows), "above the top: the nearest row")
-        assertEquals("c", queueDropTargetAtViewportY("x", 900f, rows), "below the bottom: the nearest row")
-        assertNull(queueDropTargetAtViewportY("a", 40f, rows), "a row over itself is not a move")
-        assertEquals("c", queueDropTarget("b", 90f, rows), "the dragged row's own height moves its centre")
-    }
-
-    @Test
     fun autoplayHeadingSitsBeforeTheFirstSongAutoplayAdded() {
         val rows = listOf(entry("mine1"), entry("mine2"), entry("auto1", automatic = true), entry("auto2", automatic = true))
         assertEquals(2, queueAutoplayAt(rows))
@@ -148,25 +123,6 @@ class WaveCQueueArtistCollectionTest {
     }
 
     // ---------------------------------------------------------------- T6.2 Artist
-
-    @Test
-    fun playSharesSizeTheTopFiveBarsAgainstTheMostPlayed() {
-        fun card(title: String, plays: Long) = ProviderHomeCard(title, "Artist", null, videoId = "abcdefghij$title".take(11),
-            kind = CatalogKind.Song, facts = CardFacts(count = "$plays plays", number = plays))
-        val cards = listOf(card("0", 100), card("1", 50), card("2", 25), card("3", 10), card("4", 5), card("5", 2))
-        val shares = assertNotNull(playShares(cards))
-        assertEquals(1f, shares[0], .0001f)
-        assertEquals(.5f, shares[1], .0001f)
-        assertEquals(.25f, shares[2], .0001f)
-        assertEquals(6, shares.size)
-        assertNull(playShares(cards.take(1)), "one song has nothing to compare with")
-        assertNull(playShares(cards.map { it.copy(facts = null) }), "a missing count means no bar at all")
-
-        assertEquals(450f, artistSongBarWidth(totalWidth = 1000f, startX = 100f, share = .5f), .0001f)
-        assertEquals(0f, artistSongBarWidth(100f, 100f, 1f), .0001f)
-        assertEquals(3, artistSongBarColors(Color(0xFFC75D78)).size)
-        assertTrue(artistSongBarColors(Color(0xFFC75D78))[0].alpha < 1f)
-    }
 
     @Test
     fun topSongsShowTheMostPlayedBadgeAndOnlyTheFirstFiveBars() = withOffscreenUi { ui ->

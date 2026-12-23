@@ -1,8 +1,6 @@
 package com.musicglass.desktop.automix
 
 import com.musicglass.desktop.CanonicalFloatEqualizer
-import com.musicglass.desktop.LyricLine
-import com.musicglass.desktop.SpectrogramMask
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -177,45 +175,6 @@ class AutomixOverhaulTest {
         assertEquals(env.loudnessDb.size, back.vocalDb!!.size)
     }
 
-    @Test fun phase2GatesBassCheckChoiceEndingsKeysVocals() {
-        // 2.2: bassChecked halves downbeatConfidence when another bar phase is >2 dB louder
-        val beats = grid(120.0, 0, 8, confidence = .95f, downbeat = .8f)
-        val low = FloatArray(160) { block -> if ((block % 20) in 5..6) -5f else -25f } // beat 2 louder than beat 1
-        val env = TrackEnvelope(0, FloatArray(160) { -10f }, low, 16_000, beats)
-        val checked = bassChecked(beats, env)
-        assertEquals(.4f, checked.downbeatConfidence, 1e-5f)
-        // 2.3: chooseTransition table
-        assertEquals(Transition.SMART, chooseTransition(false, false, Ending.Plain, 0.0, true))
-        assertEquals(Transition.ECHO, chooseTransition(true, true, Ending.Plain, .2, true))
-        assertEquals(Transition.FADE, chooseTransition(true, false, Ending.FadeOut(180_000), 0.0, true))
-        assertEquals(Transition.SWEEP, chooseTransition(true, false, Ending.Plain, 0.0, true, canSweep = true, keysClash = true))
-        assertEquals(Transition.BEAT, chooseTransition(true, false, Ending.Plain, .02, true))
-        assertEquals(Transition.SHORT, chooseTransition(true, false, Ending.Plain, .15, true))
-        // 2.4: endings
-        val fadeLevels = FloatArray(300) { i -> if (i < 220) -10f else -10f - (i - 220) * 0.25f }
-        assertTrue(TrackEnvelope(170_000, fadeLevels, fadeLevels.copyOf(), 200_000).ending() is Ending.FadeOut)
-        val cold = envelope(170_000, 200_000, -10f to 250, -70f to 50)
-        assertEquals(Ending.Cold, cold.ending())
-        // 2.5: clashing keys shorten blend to <= 6 s and sweeps remain off by default
-        val tail = envelope(155_000, 200_000, -10f to 340, -20f to 100, -80f to 10)
-        val head = envelope(0, 180_000, -30f to 120, -10f to 180)
-        val c = KeyGuess(0, false, .8f); val fSharp = KeyGuess(6, false, .8f)
-        val clashTail = TrackEnvelope(tail.startMs, tail.loudnessDb, tail.lowDb, tail.durationMs, key = c)
-        val clashHead = TrackEnvelope(head.startMs, head.loudnessDb, head.lowDb, head.durationMs, key = fSharp)
-        val clashPlan = planSmartTransition(clashTail, clashHead, onBeat = true, shelved = true)!!
-        assertTrue("clashing keys <= 6 s: ${clashPlan.blendMs}", clashPlan.blendMs <= SMART_MAX_BLEND_MS / 2)
-        assertFalse("3.3: SWEEPS_PLAYED is false", clashPlan.sweep)
-        assertTrue("3.3: sweep still available when explicitly requested", planSmartTransition(clashTail, clashHead, onBeat = true, shelved = true, sweeps = true)!!.sweep)
-        // 2.6: SingVocalReader + sungSpans()
-        val orig = sinePcm(500.0, 2_000, -10.0)
-        val inst = ShortArray(orig.size) // silence instrumental -> all vocal
-        val vr = SingVocalReader(rate, 2, inst).apply { add(orig, orig.size) }
-        val vocalEnv = TrackEnvelope(0, FloatArray(20) { -10f }, FloatArray(20) { -20f }, 2_000, vocalDb = vr.levelsDb())
-        val spans = vocalEnv.sungSpans()!!
-        assertEquals(1, spans.size)
-        assertEquals(0L..2_000L, spans.single())
-    }
-
     @Test fun phase2SongStructureAndStoreRoundTrip() {
         val sr = 22_050; val barMs = 2_000L
         val cMaj = doubleArrayOf(261.63, 329.63, 392.0)
@@ -297,43 +256,4 @@ class AutomixOverhaulTest {
 
     // --- Task 13.5 (Phase 4): 60-blend single-output long run & transition-window stems ---
 
-    @Test fun phase4SixtyBlendSingleOutputLongRunAndStems() {
-        // 4.2: 60 consecutive single-output blends through DesktopTransitionRenderer with zero NaNs/late/missing frames
-        val aNoise = noisePcm(10, 4_000, -8.0)
-        val bNoise = noisePcm(11, 4_000, -8.0)
-        val envA = buildEnv(aNoise, 196_000, 200_000)
-        val envB = buildEnv(bNoise, 0, 200_000)
-        val basePlan = SmartPlan(197_000, 200_000, 0, swap = BassSwap(198_500, 0))
-        val plan = basePlan.copy(peaks = blendPeaks(basePlan, envA, envB, 0f, 0f))
-        repeat(60) {
-            val mixed = renderDesktopBlend(aNoise, 196_000, bNoise, 0, plan, smart = true)
-            assertTrue("blend $it finite", mixed.all { s -> s.isFinite() })
-            val peakDb = 20 * log10(mixed.maxOf { abs(it) }.toDouble())
-            assertTrue("blend $it under -0.1 dBFS: $peakDb", peakDb <= -0.1)
-        }
-
-        // 4.4: stems fade outgoing vocals by 40 %, keep incoming vocals when STEM_INCOMING = false
-        assertFalse(STEM_INCOMING)
-        assertEquals(1f, stemVocalGain(true, 0.0, 0, 10_000_000), 1e-5f)
-        assertEquals(0f, stemVocalGain(true, 4_000_000.0, 0, 10_000_000), 1e-5f)
-        assertEquals(0f, stemVocalGain(false, 5_000_000.0, 0, 10_000_000), 1e-5f)
-        assertEquals(1f, stemVocalGain(false, 9_000_000.0, 0, 10_000_000), 1e-5f)
-
-        // Separate a 3 s non-periodic window with a mock SpectrogramMask that zeroes accompaniment (so vocal == original)
-        val vocalTone = noisePcm(42, 3_000, -12.0)
-        val window = separateStemWindow("song-out", rate, 2, 196_000, vocalTone, SpectrogramMask { FloatArray(it.size) })!!
-        val stemPlan = SmartPlan(197_000, 199_000, 0)
-        val lanes = blendLanes(199_000, 2_000, 0, stemPlan, shelved = true)
-        val outArm = armStemWindow(window, lanes.outgoing, outgoing = true)!!
-        val rendered = renderDesktopBlend(vocalTone, 196_000, ShortArray(vocalTone.size), 0, stemPlan, smart = true, outStem = outArm)
-        assertEquals("aligned at shift 0", 0, outArm.shiftFrames)
-        assertNull("no alignment/drift failure", outArm.failed)
-        assertTrue("stem vocals applied", outArm.appliedFrames > rate / 2)
-        // After 40 % (800 ms) of the 2 s blend, the vocal-only outgoing signal is nearly gone.
-        var tailEnergy = 0.0
-        val from = (1_200 * 48) * 2
-        for (i in from until rendered.size) tailEnergy += rendered[i].toDouble() * rendered[i]
-        val tailRms = sqrt(tailEnergy / (rendered.size - from))
-        assertTrue("outgoing vocal suppressed past 40 %: rms=$tailRms", tailRms < 0.03)
-    }
 }

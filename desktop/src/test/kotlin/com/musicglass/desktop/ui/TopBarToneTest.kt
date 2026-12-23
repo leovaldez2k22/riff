@@ -25,9 +25,4 @@ class TopBarToneTest {
         } finally { scene.close() }
     }
 
-    @Test fun theBandFadesInTheGivenColour() {
-        val stops = edgeFadeStops(.8f, Color.Red)
-        assertEquals(Color.Red.copy(alpha = .8f), stops.first().second)
-        assertEquals(0f, stops.last().second.alpha)
-    }
 }

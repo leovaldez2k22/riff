@@ -70,45 +70,4 @@ class StartupSpeedPiecesTest {
         assertTrue(StartupTrace.printOnce()); assertFalse(StartupTrace.printOnce())
         StartupTrace.clearForTest()
     }
-
-    @Test fun commandsFromTheOffScreenWarmUpAreDroppedAndOthersAreNot() {
-        val host = hosts.create()
-        val before = host.snapshot.currentRoute
-        val warming = Thread {
-            ScreenWarmupGate.enter()
-            host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings))
-        }.apply { start(); join() }
-        assertFalse(warming.isAlive)
-        assertEquals(before, host.snapshot.currentRoute, "a warmed page must never move the app")
-        // The flag follows the warm-up's coroutines to other threads.
-        kotlinx.coroutines.runBlocking(ScreenWarmupGate.element()) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Encore)) }
-        }
-        assertEquals(before, host.snapshot.currentRoute)
-        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings))
-        assertEquals(WorkspaceRoute.Settings, host.snapshot.currentRoute, "the window's own commands still arrive")
-        assertFalse(ScreenWarmupGate.active)
-    }
-
-    @Test fun everyWarmedPageIsOneTheWorkspaceDrawsWithoutArguments() {
-        assertTrue(WARM_PAGE_ROUTES.none { it in KEPT_ROUTES }, "kept pages are built in the window")
-        assertEquals(WARM_PAGE_ROUTES.distinct(), WARM_PAGE_ROUTES)
-        assertTrue(WARM_PAGE_ROUTES.none { it in setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.ArtistDetail, WorkspaceRoute.PlaylistDetail,
-            WorkspaceRoute.VideoPlayer, WorkspaceRoute.SignIn, WorkspaceRoute.SeeAll, WorkspaceRoute.Browse) })
-    }
-
-    @Test fun theWarmUpDrawsEveryPageOffScreenWithoutChangingTheApp() {
-        val host = hosts.create()
-        val before = host.snapshot
-        val constraints = WorkspaceLayoutCalculator.calculate(androidx.compose.ui.unit.Dp(1280f), androidx.compose.ui.unit.Dp(800f), before.inspectorTab)
-        var ms = -1L
-        Thread {
-            ScreenWarmupGate.enter()
-            ms = warmPages(host, androidx.compose.runtime.mutableLongStateOf(0L), constraints, 1280, 800, androidx.compose.ui.unit.Density(1f))
-        }.apply { start(); join(120_000) }
-        assertTrue(ms >= 0)
-        assertEquals(before.currentRoute, host.snapshot.currentRoute)
-        assertEquals(before.navigationEntry, host.snapshot.navigationEntry)
-    }
-
 }

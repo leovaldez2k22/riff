@@ -17,7 +17,6 @@ internal const val ANALYSIS_VERSION = 5
 /** Automix plan 2.1: the key suffix of a head read from part of a stream, kept in memory only. */
 internal const val PARTIAL_KEY_SUFFIX = ":partial"
 internal const val ANALYSIS_VERSION_MODEL = 6
-internal const val ANALYSIS_VERSION_MODEL_FRAMES = 2
 internal const val ANALYSIS_KEEP = 3_000
 
 internal class AnalysisStore(

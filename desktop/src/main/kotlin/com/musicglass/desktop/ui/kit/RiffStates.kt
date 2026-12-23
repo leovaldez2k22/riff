@@ -1,6 +1,5 @@
 package com.musicglass.desktop
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -15,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -25,7 +23,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.unit.dp
 import com.musicglass.data.PageState
 
 /**
@@ -112,23 +109,6 @@ internal fun RiffFailedPage(failure: PageState.Failed, what: String, onRetry: ()
     if (failure.offline) RiffOfflineState(onDownloads, modifier) else RiffFailedState(what, false, onRetry, onSignIn, modifier)
 }
 
-/** R4.22 (M59): one of loading, empty or the real content, cross-fading from the skeleton. */
-@Composable
-internal fun <T> RiffPageState(state: PageState<T>, loading: @Composable () -> Unit, empty: @Composable () -> Unit,
-    modifier: Modifier = Modifier, content: @Composable (List<T>) -> Unit) {
-    val motion = LocalMotionPolicy.current
-    Crossfade(targetState = state::class to (state as? PageState.Ready)?.items?.size,
-        animationSpec = GlassMotion.timed(GlassMotion.selectionMs, motion), label = "page state") {
-        when (state) {
-            PageState.Loading -> loading()
-            PageState.Empty, PageState.NotFound -> empty()
-            is PageState.Failed -> if (state.offline) RiffOfflineState({}, modifier) else RiffFailedState("this page", accountProblem = false, {}, {}, modifier)
-            is PageState.Unsupported -> RiffFailedState("this page", false, {}, {}, modifier)
-            is PageState.Ready -> content(state.items)
-        }
-    }
-}
-
 /**
  * Android ShelfSkeleton: a page's placeholder is announced once ("Loading Home"), politely, and its blocks are hidden
  * from screen readers.
@@ -170,19 +150,6 @@ internal fun HomeSkeleton(modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-internal fun LibrarySkeleton(modifier: Modifier = Modifier) {
-    val phase = rememberPagePhase("library shimmer")
-    CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.riffLoading("Loading your library").fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-                repeat(3) { RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.weight(1f).height(RiffLibrary.shortcutHeight)) }
-            }
-            repeat(8) { RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffLibrary.row)) }
-        }
-    }
-}
-
 /** R4.22: a collection page's cover square and rows, in the real split. */
 @Composable
 internal fun CollectionSkeleton(modifier: Modifier = Modifier) {
@@ -198,36 +165,6 @@ internal fun CollectionSkeleton(modifier: Modifier = Modifier) {
     }
 }
 
-/** R4.22: search results' top card and four rows. */
-@Composable
-internal fun SearchSkeleton(modifier: Modifier = Modifier) {
-    val phase = rememberPagePhase("search shimmer")
-    CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.riffLoading("Loading results").fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
-                RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.width(RiffSearch.topCardArtwork).height(RiffSearch.topCardArtwork))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                    repeat(4) { RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffLibrary.row)) }
-                }
-            }
-        }
-    }
-}
-
-/** R4.22: a catalogue page's chips and two shelves. */
-@Composable
-internal fun CatalogSkeleton(modifier: Modifier = Modifier) {
-    val phase = rememberPagePhase("catalog shimmer")
-    CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.riffLoading("Loading").fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                repeat(5) { RiffPlaceholder(RoundedCornerShape(RiffRadius.pill), Modifier.width(RiffStates.chipHint).height(RiffDesktop.iconTarget)) }
-            }
-            repeat(2) { RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffDesktop.providerTileWidth)) }
-        }
-    }
-}
-
 /** R4.22: Encore's number block and two cards. */
 @Composable
 internal fun EncoreSkeleton(modifier: Modifier = Modifier) {
@@ -238,17 +175,6 @@ internal fun EncoreSkeleton(modifier: Modifier = Modifier) {
             Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                 repeat(2) { RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.weight(1f).height(RiffHome.speedTile)) }
             }
-        }
-    }
-}
-
-/** R4.22: a downloads table's eight rows. */
-@Composable
-internal fun DownloadsSkeleton(modifier: Modifier = Modifier) {
-    val phase = rememberPagePhase("downloads shimmer")
-    CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.riffLoading("Loading downloads").fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            repeat(8) { RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffLibrary.row)) }
         }
     }
 }

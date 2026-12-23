@@ -18,12 +18,6 @@ import androidx.compose.ui.input.key.Key
 /** Whether what plays is listened to, watched, or has no picture worth watching (a cover with sound). */
 internal enum class PlaybackMode { Listen, Watch, SoundOnly }
 
-/** Only live streams and what is not music can have a picture. */
-internal fun takesPicture(live: Boolean, music: Boolean) = live || !music
-
-/** A station or episode on a metered connection starts in Listen even when Watch was chosen last time. */
-internal fun startsWatching(chosen: Boolean, metered: Boolean) = chosen && !metered
-
 /**
  * The visual quality cap, the phone's `VideoQuality`. `Auto` lets the decoder pick; everything else caps the height.
  * 1080p is the default, as on mobile.
@@ -59,69 +53,6 @@ internal fun allowedQualities(): List<VideoQuality> = VideoQuality.entries
 /** Effective (width, height) a decoder is capped to. */
 internal fun effectiveVideoSize(choice: VideoQuality): Pair<Int, Int> = choice.maxWidth to choice.maxHeight
 
-internal enum class QualitySwitchAction { None, FlushSeek, ReloadStream }
-
-/**
- * What a manual quality change must do immediately so old-resolution frames are not shown: flush the decoder and seek
- * in place for an HLS stream, reload the stream for a progressive one. [wanted] is whether a picture is shown at all;
- * nothing is flushed for a listener.
- */
-internal fun qualitySwitchAction(wanted: Boolean, able: Boolean, has: Boolean, qualityChanged: Boolean, hls: Boolean): QualitySwitchAction = when {
-    !qualityChanged || !wanted || !able || !has -> QualitySwitchAction.None
-    hls -> QualitySwitchAction.FlushSeek
-    else -> QualitySwitchAction.ReloadStream
-}
-
-/**
- * The shared Listen/Watch/Sound only choice plus the quality cap and captions. [onFlush] is the decoder's buffer-flush
- * hook: it runs exactly when a visible picture's quality changed, never while listening.
- */
-internal class PlaybackModeController(
-    initial: PlaybackMode = PlaybackMode.Listen,
-    quality: VideoQuality = DEFAULT_VIDEO_QUALITY,
-    captions: Boolean = false,
-    private val onFlush: () -> Unit = {},
-) {
-    var mode by mutableStateOf(initial); private set
-    var quality by mutableStateOf(quality); private set
-    var captions by mutableStateOf(captions); private set
-    /** Rises when a picture was asked for and could not be had; Listen goes on. */
-    var failures by mutableStateOf(0); private set
-
-    val watch: Boolean get() = mode == PlaybackMode.Watch
-    val soundOnly: Boolean get() = mode == PlaybackMode.SoundOnly
-
-    fun listen() { mode = PlaybackMode.Listen }
-    fun watchPicture() { if (mode != PlaybackMode.SoundOnly) mode = PlaybackMode.Watch }
-    /** An episode whose frames do not vary: Watch is not offered, and the player says "Sound only". */
-    fun markSoundOnly() { mode = PlaybackMode.SoundOnly }
-    fun failed() { mode = PlaybackMode.Listen; failures++ }
-    fun toggleCaptions() { captions = !captions }
-
-    /** A new item: the last choice for its kind, and never Watch for a still film. */
-    fun start(chosenWatch: Boolean, metered: Boolean, still: Boolean) {
-        mode = when {
-            still -> PlaybackMode.SoundOnly
-            !takesPictureFor(chosenWatch, metered) -> PlaybackMode.Listen
-            else -> PlaybackMode.Watch
-        }
-    }
-
-    /**
-     * Chooses a new cap. Returns the immediate flush action and, when a visible picture changed quality, runs
-     * [onFlush] once, so no old-resolution frame survives the switch.
-     */
-    fun setQuality(next: VideoQuality, able: Boolean = true, has: Boolean = true, hls: Boolean = false): QualitySwitchAction {
-        if (next == quality) return QualitySwitchAction.None
-        quality = next
-        val action = qualitySwitchAction(watch, able, has, true, hls)
-        if (action != QualitySwitchAction.None) onFlush()
-        return action
-    }
-}
-
-private fun takesPictureFor(chosenWatch: Boolean, metered: Boolean) = chosenWatch && !metered
-
 /** What a key does in the Theater. */
 internal enum class TheaterAction {
     ToggleControls, PlayPause, SeekBack, SeekForward, Exit, ToggleFill, ToggleCaptions, ToggleSoundOnly, NextSpeed, SleepTimer, VolumeUp, VolumeDown,
@@ -149,7 +80,6 @@ internal fun theaterAction(key: Key): TheaterAction? = when (key) {
 
 /** The phone's constants, shared by the Theater and its tests. */
 internal const val FS_HIDE_DELAY_MS = 3_000L
-internal const val FS_SINGLE_TAP_DELAY_MS = 250L
 internal const val FS_DOUBLE_TAP_CHAIN_MS = 750L
 internal const val FS_BACK_SECONDS = 15
 internal const val FS_FORWARD_SECONDS = 30
