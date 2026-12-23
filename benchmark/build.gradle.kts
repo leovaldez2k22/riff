@@ -12,7 +12,7 @@ plugins {
 android {
     // Not ".benchmark": that is the package id of the app variants this module measures.
     namespace = "com.musicglass.personal.macrobenchmark"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         val edition = providers.gradleProperty("riffBenchmarkEdition").orNull ?: "riff"

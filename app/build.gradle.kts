@@ -10,7 +10,7 @@ plugins {
 
 android {
     namespace = "com.musicglass.personal"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     // Device UI tests (W7.4) run against the stress build: -PriffTestBuildType=stress.
     testBuildType = if (providers.gradleProperty("releaseSmoke").orNull == "true") "release"
         else providers.gradleProperty("riffTestBuildType").orNull ?: "debug"

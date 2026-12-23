@@ -28,11 +28,11 @@ import androidx.compose.ui.unit.dp
     val pressed by interaction.collectIsPressedAsState()
     // 7.2.2: Kyant's slider drawing on Material's slider. The thumb is glass while held, bending the track recorded here.
     val track=com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-    Slider(value=value.coerceIn(valueRange.start,valueRange.endInclusive),onValueChange={feedback.change(it,valueRange)?.let(::uiHaptic);onValueChange(it)},
-        valueRange=valueRange,steps=steps,interactionSource=interaction,onValueChangeFinished={onValueChangeFinished?.invoke();feedback.finish()?.let(::uiHaptic)},enabled=enabled,
+    Slider(state=heldSliderState(value,valueRange,steps),onValueChange={feedback.change(it,valueRange)?.let(::uiHaptic);onValueChange(it)},
+        interactionSource=interaction,onValueChangeFinished={onValueChangeFinished?.invoke();feedback.finish()?.let(::uiHaptic)},enabled=enabled,
         thumb={ LiquidSliderThumb(dragged || pressed, track) },track={ state ->
-            val span=(state.valueRange.endInclusive-state.valueRange.start).coerceAtLeast(.001f)
-            LiquidSliderTrack((state.value-state.valueRange.start)/span, enabled, track)
+            val span=(state.trackRange.endInclusive-state.trackRange.start).coerceAtLeast(.001f)
+            LiquidSliderTrack((state.value-state.trackRange.start)/span, enabled, track)
         },modifier=modifier.heightIn(min=48.dp).then(if(label==null && spokenValue==null) Modifier else Modifier.semantics {
             label?.let {contentDescription=it};spokenValue?.let {stateDescription=it}
         }))
