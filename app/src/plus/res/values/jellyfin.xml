@@ -63,7 +63,7 @@
     <string name="jf_options">Options for %1$s</string>
     <string name="keep_add">Download</string>
     <string name="keep_again">Try again</string>
-    <string name="keep_channel">Downloads from your server</string>
+    <string name="keep_channel">Downloads</string>
     <string name="keep_done">Downloaded</string>
     <string name="keep_failed">The download did not finish.</string>
     <string name="keep_here">Downloaded from your servers</string>
@@ -81,7 +81,7 @@
     <string name="keep_starting">Getting ready</string>
     <string name="keep_stop">Stop download</string>
     <string name="keep_waiting">Waiting</string>
-    <string name="keep_wifi_only">Download films only on Wi-Fi</string>
+    <string name="keep_wifi_only">Download films and videos only on Wi-Fi</string>
     <string name="keep_x_of_x">%1$d of %2$d</string>
     <string name="jf_guide_x">What %1$s shows</string>
     <string name="jf_would_not">Your server would not do that.</string>
@@ -158,4 +158,15 @@
     <string name="jf_x_came">%1$s joined</string>
     <string name="jf_x_left">%1$s left</string>
     <plurals name="jf_group_n"><item quantity="one">%1$d person</item><item quantity="other">%1$d people</item></plurals>
+    <string name="keep_began">Downloading. You can go on watching.</string>
+    <string name="keep_remove_video_help">The file is deleted from this phone.</string>
+    <string name="watch_ask_each">Ask each time</string>
+    <string name="watch_downloads">Downloads</string>
+    <string name="watch_downloads_size">%1$s on this phone</string>
+    <string name="watch_no_downloads">Videos you download are here, also without internet.</string>
+    <string name="watch_set_keep_quality">Quality</string>
+    <string name="watch_set_until_seen">Delete by itself</string>
+    <string name="watch_set_until_seen_help">Once it was watched to the end</string>
+    <string name="watch_set_wifi">Only on Wi-Fi</string>
+    <string name="watch_your_downloads">Your downloads</string>
 </resources>

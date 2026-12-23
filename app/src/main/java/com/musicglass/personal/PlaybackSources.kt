@@ -164,6 +164,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                 val entry = item.entryId()
                 preparationGate.await(entry)
                 if (ownServer(item.mediaId)) return@DeferredProviderSource Edition.ownSource(context, item) ?: throw java.io.IOException("No server for this song")
+                if (isWatch(item)) Edition.ownSource(context, item)?.let { return@DeferredProviderSource it }
                 resolving.add(entry); scope.launch { resolvingChanged() }
                 // Which entry is not kept, only whether it is one seen before: a small number, new for each new entry.
                 events.append("stream_resolve_start lookup=${lookupNumber(entry)}")

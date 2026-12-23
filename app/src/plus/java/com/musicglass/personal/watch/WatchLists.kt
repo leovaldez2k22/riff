@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.material.icons.rounded.Download
 import com.musicglass.personal.CatalogKind
 import com.musicglass.personal.DriftField
 import com.musicglass.personal.DriftLayout
@@ -203,6 +204,7 @@ internal fun ageOf(text: String): Long = AGE.find(text.lowercase())?.destructure
         if (places.isNotEmpty()) item("recent") { WatchHeading(string(R.string.history), "watch_you_history") { nav.open(WatchRoute.History) }
             LazyRow(contentPadding = PaddingValues(horizontal = WatchLook.edge), horizontalArrangement = Arrangement.spacedBy(WatchLook.badgeEdge), modifier = Modifier.padding(bottom = WatchLook.badgeEdge)) { items(places, { it.video.key }) { WatchContinueCard(it.video, model::play, onMenu) } } }
         item("history") { Way(Icons.Rounded.History, string(R.string.history), "watch_open_history") { nav.open(WatchRoute.History) } }
+        item("kept") { Way(Icons.Rounded.Download, string(R.string.watch_downloads), "watch_open_kept") { nav.open(WatchRoute.Server("kept")) } }
         if (model.signedIn) { item("later") { Way(Icons.Rounded.WatchLater, string(R.string.watch_later), "watch_open_later") { nav.open(WatchRoute.Playlist("WL", string(R.string.watch_later))) } }
             item("liked") { Way(Icons.Rounded.ThumbUp, string(R.string.watch_liked), "watch_open_liked") { nav.open(WatchRoute.Playlist("LL", string(R.string.watch_liked))) } }
             val lists = own.lists()

@@ -50,7 +50,7 @@ internal object Keeping {
         if (!one.tryLock()) return true
         try {
             val store = KeepStore.get(context); val links = context.getSystemService(ConnectivityManager::class.java); val conditions = AppContainer.get(context).runtime.networkConditions
-            return KeepRun(store, KeepRun.client(JellyfinAccounts.api(context).streaming), { jellyfinKeepPlan(context, it) }, { context.noBackupFilesDir.usableSpace }, { links.activeNetwork != null }, { !it.film || !KeepStore.wifiOnly(context) || conditions().unmetered }).run(onNow)
+            return KeepRun(store, KeepRun.client(JellyfinAccounts.api(context).streaming), { if (it.id.startsWith("yt:")) com.musicglass.personal.watch.videoKeepPlan(context, it) else jellyfinKeepPlan(context, it) }, { context.noBackupFilesDir.usableSpace }, { links.activeNetwork != null }, { !it.film || !KeepStore.wifiOnly(context) || conditions().unmetered }).run(onNow)
         } finally { one.unlock() }
     }
 }

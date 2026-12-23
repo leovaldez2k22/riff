@@ -112,7 +112,7 @@ internal fun JellyfinTrouble.said() = when (this) { JellyfinTrouble.Address -> R
     fun welcome(name: String) { uiHaptic(HapticCue.Confirm); address = ""; onNotice(string(R.string.jf_welcome, name)) }
     fun find(what: String) { scope.launch { join.find(what); if (join.trouble != null) uiHaptic(HapticCue.Reject) } }
 
-    val keptHere = kept(); var wifiOnly by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; var clearing by remember { mutableStateOf(false) }
+    val keptAll = kept(); val keptHere = remember(keptAll) { keptAll.filterKeys { com.musicglass.personal.ownServer(it) } }; var wifiOnly by remember { mutableStateOf(KeepStore.wifiOnly(context)) }; var clearing by remember { mutableStateOf(false) }
     if (clearing) FrostedAlertDialog({ clearing = false }, { Text(string(R.string.keep_remove_all_ask)) }, { Text(string(R.string.keep_remove_help)) },
         { TextButton({ clearing = false; uiHaptic(HapticCue.Confirm); KeepStore.get(context).remove(keptHere.keys) }, Modifier.testTag("keep_remove_all_yes")) { Text(string(R.string.keep_remove)) } }, { TextButton({ clearing = false }) { Text(string(R.string.cancel)) } })
     join.server?.let { server -> JellyfinSignIn(server, join) { welcome(server.name) } }

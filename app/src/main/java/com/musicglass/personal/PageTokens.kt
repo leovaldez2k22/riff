@@ -538,7 +538,12 @@ internal object RiffEncorePage {
 internal object RiffWords {
     val box = Color.Black.copy(alpha = .72f)
     val corner = 6.dp; val side = 8.dp; val above = 3.dp; val rise = 14.dp
-    val wideFrom = 560.dp; const val PART = .86f
+    val wideFrom = 560.dp; const val PART = .86f; const val SECOND = .78f
+    /** In a small floating window the words shrink with it, down to a readable least. */
+    val tinyUnder = 320.dp; const val LEAST = .6f
+    /** White, yellow, green and blue. */
+    val colours = listOf(Color.White, Color(0xFFFFE066), Color(0xFF8CF09A), Color(0xFF8FD0FF))
+    val shadow = androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 2f), 8f)
     val small = TextStyle(fontFamily = InterFamily, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
     val wide = TextStyle(fontFamily = InterFamily, fontSize = 20.sp, lineHeight = 27.sp, fontWeight = FontWeight.Medium)
 }

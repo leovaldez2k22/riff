@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.first
     fill: Boolean = false,
     zoom: VideoZoom? = null,
     scale: Float = 1f,
+    words: Boolean = true,
 ) {
     val context = LocalContext.current
     val frosted = LocalFrostedBackdrop.current
@@ -68,7 +69,7 @@ import kotlinx.coroutines.flow.first
                 }
             },
         )
-        WordsLine()
+        if (words) WordsLine()
     }
 }
 

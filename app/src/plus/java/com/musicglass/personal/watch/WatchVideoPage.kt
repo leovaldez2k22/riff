@@ -167,7 +167,7 @@ private const val CONTROLS_MS = 3_000L
         .pointerInput(video.id) { var moved = 0f; detectVerticalDragGestures(onDragStart = { moved = 0f }, onDragEnd = { if (moved < -WatchLook.flick.toPx()) { if (model.choices.on(WatchSwitch.UpOpens)) model.full = true } else if (moved > WatchLook.flick.toPx()) model.open = false }) { change, by -> moved += by; change.consume() } }
         .pointerInput(video.id, length, step) { detectTapGestures(onTap = { controls = !controls; touched++ }, onDoubleTap = { at -> if (video.live) Unit else if (at.x < size.width / 3f) skip(-step) else if (at.x > size.width * 2 / 3f) skip(step) else { playback.toggle() } },
             onLongPress = { if (!video.live && playback.state.playing) { fast = true; uiHaptic(HapticCue.Threshold) } }, onPress = { tryAwaitRelease(); fast = false }) }) {
-        if (mine && PlaybackModes.watch) NativeSongVideo(playback, Modifier.fillMaxSize())
+        if (mine && PlaybackModes.watch && !LocalFloats.current) NativeSongVideo(playback, Modifier.fillMaxSize())
         if (!came) WatchStill(video.id, Modifier.fillMaxSize())
         FastWhile(fast, playback, model.choices.pick(WatchPick.Fast) / 100f)
         AnimatedVisibility(controls || ended || !wants && !waiting, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)), exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))) {
@@ -252,6 +252,7 @@ private const val CONTROLS_MS = 3_000L
         details?.likes?.takeIf { it.isNotBlank() }?.let { likes -> Action(Icons.Rounded.ThumbUp, likes, "watch_likes", spoken = string(R.string.watch_likes_x, likes), onClick = null) }
         model.dislikes?.let { count -> val about = details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: ("~" + shortNumber(count)); Action(Icons.Rounded.ThumbDown, about, "watch_dislikes", spoken = string(R.string.watch_dislikes_x, shortNumber(count)), onClick = null) }
         Action(Icons.Rounded.Share, string(R.string.share), "watch_share") { shareVideo(context, video.id, video.title) }
+        if (!video.live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(icon, words, tag, onClick = onClick) }
         Action(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_sound", chosen = !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
         Action(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_timer") { timer = true }
         Action(Icons.Rounded.Tune, string(R.string.watch_options), "watch_more_options", onClick = onOptions)
@@ -276,16 +277,17 @@ private const val CONTROLS_MS = 3_000L
 
 /** Quality, speed, captions, sleep timer, sound only and repeat, in one place. */
 @Composable private fun OptionsSheet(model: WatchModel, video: WatchVideo, onClose: () -> Unit) {
-    val playback = model.playback; var speed by remember { mutableStateOf(false) }; var timer by remember { mutableStateOf(false) }; var quality by remember { mutableStateOf(false) }
+    val playback = model.playback; var speed by remember { mutableStateOf(false) }; var timer by remember { mutableStateOf(false) }; var quality by remember { mutableStateOf(false) }; var words by remember { mutableStateOf(false) }
     if (speed) { PlaybackSpeedDialog(playback) { speed = false; onClose() }; return }
     if (timer) { SleepTimerDialog(playback) { timer = false; onClose() }; return }
     GlassSheet(onClose) {
         if (quality) VideoQuality.entries.forEach { one -> WatchMenuRow(Icons.Rounded.HighQuality, string(one.labelRes), "watch_quality:${one.key}", if (PlaybackModes.quality == one) "✓" else "") { PlaybackModes.quality = one; onClose() } }
+        else if (words) WordChoices(video, model, onClose)
         else {
             // The file of the user's own server plays as it is.
             if (!ownServer(video.id)) WatchMenuRow(Icons.Rounded.HighQuality, string(R.string.fs_quality), "watch_option_quality", string(PlaybackModes.quality.labelRes)) { quality = true }
             if (!video.live) WatchMenuRow(Icons.Rounded.Speed, string(R.string.playback_speed), "watch_option_speed", playbackSpeedLabel(playback.state.speed)) { speed = true }
-            WatchMenuRow(Icons.Rounded.ClosedCaption, string(R.string.fs_captions), "watch_option_captions", string(if (PlaybackModes.captions) R.string.watch_on else R.string.watch_off)) { PlaybackModes.captions = !PlaybackModes.captions }
+            WatchMenuRow(Icons.Rounded.ClosedCaption, string(R.string.fs_captions), "watch_option_captions", string(if (PlaybackModes.captions) R.string.watch_on else R.string.watch_off)) { words = true }
             WatchMenuRow(Icons.Rounded.Bedtime, string(R.string.sleep_timer), "watch_option_timer") { timer = true }
             WatchMenuRow(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_option_sound", string(if (PlaybackModes.watch) R.string.watch_off else R.string.watch_on)) { PlaybackModes.watch = !PlaybackModes.watch; onClose() }
             val repeats = playback.state.repeat

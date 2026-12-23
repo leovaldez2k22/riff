@@ -1,5 +1,6 @@
 package com.musicglass.personal.watch
 
+import com.metrolist.innertubex.fetchCaptionText
 import com.metrolist.innertubex.models.YouTubeClient
 import com.musicglass.personal.ProviderHttpException
 import com.musicglass.personal.ProviderSessionManager
@@ -7,6 +8,7 @@ import com.musicglass.personal.R
 import com.musicglass.personal.providerEnvelopeError
 import com.musicglass.personal.string
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -83,6 +85,13 @@ internal class WatchCatalog(private val session: ProviderSessionManager) {
         }
         session.http.post("https://www.youtube.com/youtubei/v1/reel/reel_watch_sequence?prettyPrint=false") { setBody(TextContent(body.toString(), ContentType.Application.Json)) }
     }, ::readShorts)
+
+    /** The captions of a video. The site itself hides them from others; the client for headsets is still told. It does not know who asks. */
+    suspend fun words(videoId: String): Result<List<WordTrack>> = ask({ val headset = YouTubeClient.ANDROID_VR_1_65_10
+        val body = buildJsonObject { put("context", session.json.encodeToJsonElement(headset.toContext(session.innerTube.locale, session.innerTube.visitorData, null))); put("videoId", videoId); put("contentCheckOk", true); put("racyCheckOk", true) }
+        session.http.post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false") { header("User-Agent", headset.userAgent); session.innerTube.visitorData?.let { header("X-Goog-Visitor-Id", it) }; setBody(TextContent(body.toString(), ContentType.Application.Json)) }
+    }, ::readWordTracks)
+    suspend fun spoken(track: WordTrack, to: String?): Result<List<SpokenLine>> = session.providerResult { readSpoken(session.json.parseToJsonElement(session.innerTube.fetchCaptionText(track.asked(to)))) }
 
     /** What YouTube would finish [typed] with. Asked for without any account; nothing is said when it fails. */
     suspend fun suggestions(typed: String): List<String> {

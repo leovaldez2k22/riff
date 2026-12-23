@@ -11,6 +11,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import com.musicglass.personal.OkHttpStreamDataSource
 import com.musicglass.personal.isWatch
@@ -23,7 +24,6 @@ import kotlinx.coroutines.withContext
 @OptIn(UnstableApi::class)
 internal suspend fun jellyfinSource(context: Context, item: MediaItem): MediaSource? {
     val id = JellyfinId.of(item.mediaId) ?: return null
-    KeepStore.get(context).media(item.mediaId)?.let { return keptSource(context, item, it) }
     if (isWatch(item)) {
         val (film, data) = withContext(Dispatchers.IO) { val (api, account, data) = way(context, id)
             (if (item.mediaMetadata.extras?.getBoolean("live") == true) JellyfinLive(api, account).open(id.item, jellyfinProfile(live = true)) else JellyfinVideos(api, account).stream(id.item, jellyfinProfile())) to data }
@@ -43,9 +43,12 @@ internal suspend fun jellyfinSource(context: Context, item: MediaItem): MediaSou
 
 /** The file on the phone; a converted one has no list of places to jump to, so those are worked out. */
 @OptIn(UnstableApi::class)
-private suspend fun keptSource(context: Context, item: MediaItem, file: File): MediaSource { val store = KeepStore.get(context); store.settled(); val words = store.of(item.mediaId)?.words.orEmpty(); val first = words.firstOrNull { it.first } ?: words.firstOrNull()
+internal suspend fun keptSource(context: Context, item: MediaItem): MediaSource? { val store = KeepStore.get(context); val file = withContext(Dispatchers.IO) { store.media(item.mediaId) } ?: return null; store.settled(); val words = store.of(item.mediaId)?.words.orEmpty(); val first = words.firstOrNull { it.first } ?: words.firstOrNull()
     val subs = words.mapNotNull { one -> val at = store.beside(item.mediaId, one.file) ?: return@mapNotNull null; MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(at)).setMimeType(MimeTypes.TEXT_VTT).setLanguage(one.language).setLabel(one.name).setSelectionFlags(if (one === first) C.SELECTION_FLAG_DEFAULT else 0).build() }
-    return DefaultMediaSourceFactory(context, DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)).createMediaSource(item.buildUpon().setUri(Uri.fromFile(file)).setCustomCacheKey(null).setSubtitleConfigurations(subs).build()) }
+    val make = DefaultMediaSourceFactory(context, DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)); val shown = make.createMediaSource(item.buildUpon().setUri(Uri.fromFile(file)).setCustomCacheKey(null).setSubtitleConfigurations(subs).build())
+    // YouTube hands out the picture and the sound apart.
+    val sound = store.beside(item.mediaId, KeepStore.SOUND) ?: return shown
+    return MergingMediaSource(shown, make.createMediaSource(MediaItem.fromUri(Uri.fromFile(sound)))) }
 
 private data class Way(val api: JellyfinApi, val account: JellyfinAccount, val data: DataSource.Factory)
 /** The server [id] is on, and how its files are read: with the sign-in in a header, never in an address. */

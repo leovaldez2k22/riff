@@ -257,4 +257,12 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 
 **J10 (23 December).** Photos and Books stand greyed out on the server's page.
 
-**Still open.** Dragging along Watch's tab bar; silent previews; search, translate and menu in comments; writing in live chat; downloads and offline in Watch; the moving picture in the small bar and the floating video; DeArrow; counting skips; separate quality for Wi-Fi and mobile data; one Settings page for both sides; second launcher icon; Lite's one-time message; smart playlists; Sing's model as a download; measuring on slower phones and the Baseline Profile; everything that writes to a YouTube account. The signed-in pages need the owner's account.
+**Tried on the emulator (23 December, API 31).** A live channel plays (after asking for TS). A group: the phone joined another viewer, followed play, pause and seek, and its own pause reached the group. A film goes on where it was left right after closing it. The next episode begins by itself; a whole series downloads. Subtitles inside a film show (Riff never drew any before, though it had a captions switch).
+
+**Watch, downloads (23 December).** YouTube's videos are kept in the same store as a server's: picture and sound as two files, played as one, with their captions. A quality is asked for each time unless one is set (2160p to sound only), only on Wi-Fi unless turned off, deleted after watching when wanted. "Downloads" in You lists them all, and Home shows them without internet. Tried: 720p and 1080p, played with Wi-Fi and mobile data off. Not done: copies in the phone's Download/Riff folder, and counting downloads as watched on YouTube.
+
+**Watch, captions (23 December).** Asked for as YouTube's headset app does, for the site hides them from others. The phone's language first, people's before a machine's, translated by YouTube when there is none; a second language under it, size, colour, background, whole sentences, and only when the sound is off. They come along with downloads and into the floating window.
+
+**Watch, floating window and moving bar (23 December).** Leaving Riff while a video plays lets it float over other apps (Android's own window; closing it pauses). The small bar shows the moving picture.
+
+**Still open.** Dragging along Watch's tab bar; silent previews; search, translate and menu in comments; writing in live chat; DeArrow; counting skips; separate quality for Wi-Fi and mobile data; one Settings page for both sides; second launcher icon; Lite's one-time message; smart playlists; Sing's model as a download; measuring on slower phones and the Baseline Profile; everything that writes to a YouTube account. The signed-in pages need the owner's account.

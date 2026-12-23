@@ -45,6 +45,8 @@ import com.musicglass.personal.LocalMotionPolicy
 import com.musicglass.personal.PillAction
 import com.musicglass.personal.R
 import com.musicglass.personal.White
+import com.musicglass.personal.keep.KeepState
+import com.musicglass.personal.keep.kept
 import com.musicglass.personal.rememberPageTone
 import com.musicglass.personal.string
 import kotlinx.coroutines.Dispatchers
@@ -92,7 +94,9 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
     var topic by rememberSaveable { mutableStateOf<String?>(null) }
     val home = remember(model, model.topicsChosen) { model.home() }
     val feed = topic?.let { chosen -> topicFeed(model, home, chosen) } ?: home
-    val list = rememberLazyListState()
+    val list = rememberLazyListState(); val all = kept()
+    // Without internet Home has nothing of its own, but what is kept on the phone still plays.
+    val here = remember(all) { all.values.filter { it.film && it.state == KeepState.Done }.sortedByDescending { it.at }.map { it.asKeptVideo() } }
     LaunchedEffect(feed, choosing) { if (!choosing) feed.start() }
     LoadsMore(list, feed); TapAgain(nav, list) { feed.start(again = true) }
     val hidden = model.kept(emptySet()) { hidden(model.owner) }
@@ -108,7 +112,7 @@ internal fun LazyListScope.watchFirst(feed: WatchFeed, small: Boolean = false): 
                 item("top") { WatchTop(string(R.string.home), "watch_home_title") { WatchToListen("watch_listen", onListen); WatchYouFace(model) { nav.choose(WatchRoot.You) } } }
                 if (choosing) { item("topics") { TopicPicker(model) }; return@LazyColumn }
                 if (topics.isNotEmpty()) item("chips") { val all = string(R.string.all); WatchChips(listOf(all) + topics.filter { it != all }, topic ?: all, "watch_topic", { it }) { topic = it.takeIf { it != all } } }
-                if (watchFirst(feed)) return@LazyColumn
+                if (watchFirst(feed)) { if (feed.failure != null && here.isNotEmpty()) { item("kept") { WatchHeading(string(R.string.watch_downloads), "watch_home_kept") { nav.open(WatchRoute.Server("kept")) } }; items(here, { "kept:${it.id}" }) { WatchRow(it, model::play, onMenu) } }; return@LazyColumn }
                 if (videos.isEmpty() && shorts.isEmpty()) item("empty") { ContentEmpty(string(R.string.watch_nothing), Modifier.padding(horizontal = WatchLook.edge)) }
                 @Composable fun card(video: WatchVideo) = WatchCard(video, model::play, onMenu, { it.openChannel(nav) })
                 videos.take(1).forEach { item(it.key, "card") { card(it) } }

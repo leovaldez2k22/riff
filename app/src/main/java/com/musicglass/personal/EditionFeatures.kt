@@ -77,6 +77,7 @@ internal interface EditionFeatures {
     /** The user's own Jellyfin servers, opened from Library and privacy; Lite has none. */
     val jellyfin: Boolean get() = false
     /** What plays a song of the user's own server; null where there is none. */
+    fun keptHere(mediaId: String): Boolean = false
     suspend fun ownSource(context: Context, item: androidx.media3.common.MediaItem): androidx.media3.exoplayer.source.MediaSource? = null
     /** The app's main process has started; before anything is shown. */
     fun appStarted(context: Context) = Unit

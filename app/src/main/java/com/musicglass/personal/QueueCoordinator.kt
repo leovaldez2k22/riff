@@ -552,7 +552,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     suspend fun reloadPicture(entry: String, picture: Boolean, forceFresh: Boolean = false): Boolean {
         val player = player() ?: return false; val item = player.currentMediaItem?.takeIf { it.entryId() == entry } ?: return false
         // The one file of the user's own server has both; there is nothing else to ask for.
-        if (ownServer(item.mediaId)) return true
+        if (ownServer(item.mediaId) || Edition.keptHere(item.mediaId)) return true
         val track = trackFromItem(item); val started = generation
         val sourceId = if (track.isLive) track.videoId else item.mediaMetadata.extras?.getString("sourceVideoId") ?: track.videoId
         if (forceFresh) provider.invalidateStream(sourceId)

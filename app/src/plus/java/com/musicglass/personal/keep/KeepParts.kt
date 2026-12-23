@@ -44,7 +44,7 @@ internal fun KeepTrouble.said() = when (this) { KeepTrouble.Space -> R.string.ke
 internal fun sizeOf(context: android.content.Context, all: Collection<Kept>) = Formatter.formatShortFileSize(context, all.sumOf { it.got })
 
 /** What one button for [sum] says and does: download, stop, try again, or remove after asking. [draw] draws it in the page's own look. */
-@Composable internal fun KeepAction(name: String, ids: List<String>, sum: KeepSum, onAdd: () -> Unit, draw: @Composable (icon: ImageVector, words: String, tag: String, onClick: () -> Unit) -> Unit) {
+@Composable internal fun KeepAction(name: String, ids: List<String>, sum: KeepSum, onAdd: () -> Unit, help: Int = R.string.keep_remove_help, draw: @Composable (icon: ImageVector, words: String, tag: String, onClick: () -> Unit) -> Unit) {
     val context = LocalContext.current; var asks by remember { mutableStateOf(false) }; fun remove() = KeepStore.get(context).remove(ids)
     when {
         sum.whole -> draw(Icons.Rounded.DownloadDone, string(R.string.keep_done), "keep_done") { asks = true }
@@ -53,6 +53,6 @@ internal fun sizeOf(context: android.content.Context, all: Collection<Kept>) = F
         sum.trouble != null -> draw(Icons.Rounded.Refresh, string(R.string.keep_again), "keep_again") { uiHaptic(HapticCue.Confirm); onAdd() }
         else -> draw(Icons.Rounded.Download, string(R.string.keep_add), "keep_add") { uiHaptic(HapticCue.Confirm); onAdd() }
     }
-    if (asks) FrostedAlertDialog({ asks = false }, { Text(string(R.string.keep_remove_x, name)) }, { Text(string(R.string.keep_remove_help)) },
+    if (asks) FrostedAlertDialog({ asks = false }, { Text(string(R.string.keep_remove_x, name)) }, { Text(string(help)) },
         { TextButton({ asks = false; uiHaptic(HapticCue.Confirm); remove() }, Modifier.testTag("keep_remove_yes")) { Text(string(R.string.keep_remove)) } }, { TextButton({ asks = false }) { Text(string(R.string.cancel)) } })
 }

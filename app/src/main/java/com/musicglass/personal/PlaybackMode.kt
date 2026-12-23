@@ -40,6 +40,9 @@ internal object PlaybackModes {
     var quality by mutableStateOf(DEFAULT_VIDEO_QUALITY)
     /** Whether closed captions/subtitles are enabled on video playback. */
     var captions by mutableStateOf(false)
+    /** The phone is silent and captions are wanted then. */
+    var quiet by mutableStateOf(false)
+    val words get() = captions || quiet
     val picture get() = watch && seen
 
     fun loadDefaultQuality(context: Context) { quality = defaultVideoQuality(context); captions = prefs(context).getBoolean("captions", captions) }
@@ -87,18 +90,19 @@ internal class PictureSwitch(scope: CoroutineScope, private val player: ExoPlaye
                 if (PlaybackModes.picture && mediaItem != null && takesPicture(mediaItem) && mediaItem.mediaMetadata.extras?.getBoolean("video") == true) {
                     player.showPicture(true, context)
                 }
-                VideoWords.line = ""; moved++
+                VideoWords.over(); moved++
             }
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) = VideoWords.say(cueGroup)
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = player.chooseWords(tracks)
         })
-        scope.launch { snapshotFlow { listOf(PlaybackModes.picture, PlaybackModes.seen, moved, PlaybackModes.quality, PlaybackModes.captions) }.collectLatest {
+        scope.launch { snapshotFlow { listOf(PlaybackModes.picture, PlaybackModes.seen, moved, PlaybackModes.quality, PlaybackModes.words) }.collectLatest {
             val wanted = PlaybackModes.picture; val seen = PlaybackModes.seen
             // A glance at another app should not cost a station two gaps.
             if (!wanted && !seen && PlaybackModes.watch) delay(LEAVE_MS)
-            follow(wanted)
+            follow(wanted); player.chooseWords()
         } }
         scope.launch { snapshotFlow { PlaybackModes.captions }.collectLatest { PlaybackModes.keepCaptions(context) } }
+        scope.launch { snapshotFlow { VideoWords.picked to VideoWords.language }.collectLatest { player.chooseWords() } }
     }
     private suspend fun follow(wanted: Boolean) {
         val item = player.currentMediaItem ?: return; val extras = item.mediaMetadata.extras
@@ -137,7 +141,7 @@ private fun Player.showPicture(on: Boolean, context: Context) {
     val (maxW, maxH) = effectiveVideoSize(PlaybackModes.quality, MeteredNetwork.metered(context))
     trackSelectionParameters = trackSelectionParameters.buildUpon()
         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on)
-        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !on || !PlaybackModes.captions)
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !on || !PlaybackModes.words)
         .setMaxVideoSize(maxW, maxH).build()
 }
 /** The player as songs need it: decoded sound only (amplification needs it), and no picture until one is asked for. */

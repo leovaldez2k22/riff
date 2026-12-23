@@ -148,7 +148,7 @@ private suspend fun playFrom(film: JellyfinFilm, videos: JellyfinVideos, model: 
     val others = remember(videos) { shelf { videos.all(JellyfinKind.Video, limit = SHELF, newest = true).items } }; val tv = rememberChannels(serverTv())
     val all = listOf(going, next, films, series, others); all.forEach { one -> LaunchedEffect(one) { if (one.items == null) one.more() } }
     LaunchedEffect(model.told) { if (model.told > 0) { going.again(); next.again() } }
-    val kept = kept(); val mine = remember(kept) { kept.values.filter { it.film && it.state == KeepState.Done }.sortedWith(compareBy({ it.by }, { it.order }, { it.title })).map { it.asFilm() } }
+    val kept = kept(); val mine = remember(kept) { kept.values.filter { it.film && it.state == KeepState.Done && com.musicglass.personal.ownServer(it.id) }.sortedWith(compareBy({ it.by }, { it.order }, { it.title })).map { it.asFilm() } }
     var picture by rememberSaveable { mutableStateOf<String?>(null) }; (going.items?.firstOrNull() ?: films.items?.firstOrNull())?.let { picture = watchPicture(it.id, large = false) }
     WatchGround(picture) { LazyColumn(Modifier.fillMaxSize().testTag("watch_server"), contentPadding = padding) {
         item("top") { WatchTop(string(R.string.jf_name), "watch_server_title", nav::back) { WatchRound(Icons.Rounded.Groups, string(R.string.jf_together), "server_together") { nav.open(WatchRoute.Server("together")) } } }

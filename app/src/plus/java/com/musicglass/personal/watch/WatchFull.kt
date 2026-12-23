@@ -166,7 +166,7 @@ private const val MORE_AT = .1f
     DisposableEffect(slides) { slides.show(); onDispose { slides.leave() } }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent) { FullScreenPlayer(title = shownTitle(video.title), subtitle = video.channel, isLive = video.live, playback = playback, film = null, chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
-            onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty()) { zoom -> NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom) } }
+            onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty()) { zoom -> if (!LocalFloats.current) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom) } }
         SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.levelIn, bottom = WatchLook.levelWide * 2))
         if (more) { BackHandler { more = false }
             Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = string(R.string.close)) { more = false }.testTag("watch_more_scrim")) }

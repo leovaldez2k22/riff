@@ -19,6 +19,7 @@ import com.musicglass.personal.jellyfin.JellyfinAccounts
 import com.musicglass.personal.jellyfin.JellyfinId
 import com.musicglass.personal.jellyfin.JellyfinTogether
 import com.musicglass.personal.jellyfin.JellyfinVideos
+import com.musicglass.personal.keep.KeepStore
 import com.musicglass.personal.mediaIdOf
 import com.musicglass.personal.ownServer
 import com.musicglass.personal.YouTubeMusicProvider
@@ -81,6 +82,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     val signedIn = provider.signedIn
     val owner: String = provider.storageScopeKey()
     val choices = WatchChoices(context)
+    val words = WatchWords(context, catalog, choices) { playback.state.mediaId to playback.currentPositionMs() }
     private val feeds = HashMap<String, WatchFeed>()
     fun feed(key: String, load: suspend (String?) -> Result<WatchPage>): WatchFeed = feeds.getOrPut(key) { WatchFeed(scope, load) }
 
@@ -101,7 +103,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun playLine(videos: List<WatchVideo>, first: WatchVideo) { play(first); line = videos }
     /** The video is over. True when another begins. */
     fun goOn(): Boolean {
-        val now = video ?: return false; val rest = line; val at = rest.indexOfFirst { it.id == now.id }
+        val now = video ?: return false; if (choices.on(WatchSwitch.KeepUntilSeen)) KeepStore.get(context).let { if (it.of(mediaIdOf(now.id)) != null) it.remove(listOf(mediaIdOf(now.id))) }; val rest = line; val at = rest.indexOfFirst { it.id == now.id }
         val after = rest.getOrNull(at + 1)?.takeIf { at >= 0 && choices.on(WatchSwitch.ListsGoOn) }
         val next = after ?: suggested.firstOrNull { !it.live && !it.upcoming && it.id != now.id }?.takeIf { choices.on(WatchSwitch.Autoplay) } ?: return false
         val shown = open; play(next); open = shown; if (after != null) line = rest
@@ -126,6 +128,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
                 return@launch
             }
             val from = if (chosen.live) 0L else if (startMs > 0) startMs else withContext(Dispatchers.IO) { runCatching { store.place(owner, chosen.id) }.getOrDefault(0L) }
+            if (!chosen.live && withContext(Dispatchers.IO) { KeepStore.get(context).media(mediaIdOf(chosen.id)) != null }) { if (video?.id == chosen.id) { starting = false; handOver(chosen, from) }; return@launch }
             val stream = provider.resolve(chosen.id, chosen.live, video = true)
             if (video?.id != chosen.id) return@launch
             starting = false

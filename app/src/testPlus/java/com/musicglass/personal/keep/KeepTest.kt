@@ -63,6 +63,24 @@ class KeepTest {
         store.add(listOf(song, song.copy(id = "jf:t:c"))); assertTrue(run()); store.removeOf("jf:s:"); assertNull(store.media(song.id)); assertFalse(store.folder(song.id).exists()); assertEquals(listOf("jf:t:c"), store.all.value.map { it.id })
         store.change("jf:t:c") { it.copy(placeMs = 5_000, unsent = true) }; val again = KeepStore(files.root, here).all.value.single(); assertEquals(5_000L, again.placeMs); assertTrue(again.unsent); store.remove(listOf("jf:t:c")); assertTrue(files.root.listFiles()!!.isEmpty())
     }
+    /** YouTube: the picture in pieces of a certain length, the sound poured out, and new addresses once one is refused. */
+    @Test fun aVideoIsKeptAsPictureAndSoundAndAnOldAddressIsAskedForAgain() {
+        val plans = mutableListOf<String>(); var broken = 0; val at = { "http://den/v${plans.size}" }
+        answer = { if (it.url.encodedPath == "/v1") said(it, 403, "") else { val (from, to) = it.url.queryParameter("range")!!.split("-").map(String::toInt); said(it, 200, WHOLE.substring(from, minOf(to + 1, WHOLE.length))) } }
+        val video = song.copy(id = "yt:a", film = true, high = 720, source = "UC1"); store.add(listOf(video))
+        assertTrue(runBlocking { KeepRun(store, http, { plans += it.id; KeepPlan(listOf(KeepFile(KeepStore.SOUND, "", length = 4) { kotlinx.coroutines.flow.flowOf("so".toByteArray(), "nd".toByteArray()) }, KeepFile(KeepStore.MEDIA, at(), headers = mapOf("User-Agent" to "x"), ranged = true, length = 10))) { broken++ } }, { room }, { online }, retryMs = 1).run() })
+        assertEquals(2, plans.size); assertEquals(1, broken); assertEquals(WHOLE, store.media(video.id)!!.readText()); assertEquals("sond", store.beside(video.id, KeepStore.SOUND)!!.readText())
+        val now = KeepStore(files.root, here).all.value.single(); assertEquals(14L, now.size); assertEquals(720, now.high); assertEquals("UC1", now.source)
+    }
+    @Test fun aPouredFileCutShortIsNotKept() {
+        store.add(listOf(song)); assertTrue(runBlocking { KeepRun(store, http, { KeepPlan(listOf(KeepFile(KeepStore.MEDIA, "", length = 9) { kotlinx.coroutines.flow.flowOf("four".toByteArray()) })) }, { room }, { online }, retryMs = 1).run() })
+        assertEquals(KeepState.Failed, store.of(song.id)!!.state); assertNull(store.media(song.id))
+    }
+    /** The phone may be switched off while the note of a file is written: what nobody can name any more must not stay behind. */
+    @Test fun aFileWithoutItsNoteIsCleared() {
+        store.add(listOf(song, song.copy(id = "jf:s:b"))); assertTrue(run()); java.io.File(store.folder(song.id), "about.json").writeText("")
+        assertEquals(listOf("jf:s:b"), KeepStore(files.root, here).all.value.map { it.id }); assertFalse(store.folder(song.id).exists())
+    }
     @Test fun oneButtonStandsForAWholeAlbum() {
         val kept = listOf(song.copy(state = KeepState.Done), song.copy(id = "b", state = KeepState.Running, got = 5, size = 10)).associateBy { it.id }
         KeepSum.of(listOf(song.id, "b", "c"), kept).let { assertEquals(1, it.done); assertEquals(1, it.moving); assertEquals(3, it.of); assertFalse(it.whole) }

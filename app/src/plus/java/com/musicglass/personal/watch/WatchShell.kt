@@ -88,7 +88,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.musicglass.personal.*
+import com.musicglass.personal.NativeSongVideo
+import com.musicglass.personal.PlaybackModes
 import com.musicglass.personal.R
+import com.musicglass.personal.mediaIdOf
+import com.musicglass.personal.pictureCame
 import kotlinx.coroutines.launch
 
 /** Watch, from its own tabs to the video that plays. [onListen] goes back to the music side. */
@@ -128,6 +132,8 @@ import kotlinx.coroutines.launch
     LaunchedEffect(model, playback.state.mediaId, playback.state.watch) { model.adopt() }
     LaunchedEffect(playback.state.error) { playback.state.error?.let { if (playback.state.watch) snackbar.showSnackbar(it) } }
     LaunchedEffect(model, model.video?.id) { model.video?.let { model.askAround(it) } }
+    LaunchedEffect(model, model.video?.id, PlaybackModes.words, model.words.chosen, model.choices.revision) { model.video?.let { model.words.follow(it) } }
+    val whenQuiet = model.choices.on(WatchSwitch.WordsQuiet); LaunchedEffect(whenQuiet) { if (whenQuiet) watchQuiet(context) }
     LaunchedEffect(model) { drainInbox(WatchInbox) { link -> when (link) {
         is WatchLink.Video -> model.play(WatchVideo(link.id, string(R.string.watch_video)), link.startMs)
         is WatchLink.List -> { model.open = false; nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist))) }
@@ -137,7 +143,9 @@ import kotlinx.coroutines.launch
     SkipsParts(model.skipper, playback, mediaIdOf(model.video?.id.orEmpty()))
     BackHandler(nav.canGoBack && !model.open) { nav.back() }
     BackHandler(model.open && !model.full) { model.open = false }
-    CompositionLocalProvider(LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalGlassStyle provides glass,
+    val floating = floats(model)
+    LaunchedEffect(PlaybackModes.seen) { if (!PlaybackModes.seen && model.video != null && playback.state.watch && !model.choices.on(WatchSwitch.GoesOn)) playback.pause() }
+    CompositionLocalProvider(LocalFloats provides floating, LocalMotionPolicy provides motion, LocalAccessibilitySettings provides accessibility, LocalWatchChoices provides model.choices, LocalWatchPlaces provides watched, LocalRiffBackdrop provides backdrop, LocalPageBackdrop provides null, LocalGlassStyle provides glass,
         LocalFrostedIntensity provides if (accessibility.solidControls) -1f else accessibility.frostedIntensity) { RiffTheme {
         val density = LocalDensity.current; val keyboard = WindowInsets.ime.getBottom(density) > 0
         val shrunk = model.video != null && !model.open
@@ -153,7 +161,8 @@ import kotlinx.coroutines.launch
                 WatchVideoPage(model, nav, onMenu = { menu = it }) }
             menu?.let { video -> WatchMenu(video, model, nav, context, { message, undo -> scope.launch { snackbar.currentSnackbarData?.dismiss()
                 if (snackbar.showSnackbar(message, string(R.string.undo), duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) undo() } }) { menu = null } }
-            SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = WatchLook.badgeEdge)) { GlassNotice(it) }
+            if (floating) FloatingPicture(model)
+            else SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(WindowInsets.safeDrawing.asPaddingValues()).padding(top = WatchLook.badgeEdge)) { GlassNotice(it) }
         }
     } }
 }
@@ -174,7 +183,7 @@ import kotlinx.coroutines.launch
                 WatchRoute.History -> WatchHistoryScreen(model, nav, padding, onMenu)
                 WatchRoute.Settings -> WatchSettingsScreen(model, nav, padding)
                 WatchRoute.Playlists -> WatchPlaylistWall(model, nav, padding)
-                is WatchRoute.Server -> WatchServerScreen(route, model, nav, padding)
+                is WatchRoute.Server -> if (route.kind == "kept") WatchKeptScreen(model, nav, padding) else WatchServerScreen(route, model, nav, padding)
                 null -> when (root) {
                     WatchRoot.Home -> WatchHomeScreen(model, nav, padding, onListen, onMenu)
                     WatchRoot.Shorts -> WatchShortsScreen(model, nav, padding, onMenu)
@@ -221,13 +230,14 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
 @Composable private fun WatchMini(model: WatchModel) {
     val video = model.video ?: return; val playback = model.playback
     val playing by remember(playback) { derivedStateOf { playback.state.watch && playback.state.wantsPlayback } }
+    val mine = playback.state.mediaId == mediaIdOf(video.id) && PlaybackModes.watch && !LocalFloats.current; val came = pictureCame(playback, mediaIdOf(video.id), mine && PlaybackModes.picture)
     Surface(shape = RoundedCornerShape(WatchLook.miniCorner), color = Color.Transparent, modifier = Modifier.fillMaxWidth().height(WatchLook.mini).riffGlass(GlassRole.Bar, kyant = true, cornerRadius = WatchLook.miniCorner).testTag("watch_mini")) {
         Box(Modifier.fillMaxSize().drawBehind {
             val length = playback.state.durationMs; if (length <= 0) return@drawBehind
             val high = WatchLook.badgePadV.toPx(); drawRect(WatchLook.accent, Offset(0f, size.height - high), Size(size.width * (playback.positionMs.toFloat() / length).coerceIn(0f, 1f), high))
         }) {
             Row(Modifier.fillMaxSize().clickable(onClickLabel = string(R.string.watch_open_video)) { uiHaptic(HapticCue.PlayerOpen); model.open = true }.padding(start = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(WatchLook.miniPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.miniPictureCorner))) { WatchStill(video.id, Modifier.fillMaxSize(), large = false) }
+                Box(Modifier.width(WatchLook.miniPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.miniPictureCorner))) { if (mine) NativeSongVideo(playback, Modifier.fillMaxSize(), fill = true, words = false); if (!came) WatchStill(video.id, Modifier.fillMaxSize(), large = false) }
                 Column(Modifier.weight(1f).padding(start = WatchLook.badgeEdge)) { Text(video.title, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (video.channel.isNotEmpty()) Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); playback.toggle() }.testTag("watch_mini_play"), contentAlignment = Alignment.Center) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), tint = White) }
@@ -244,6 +254,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
         Column(Modifier.weight(1f)) { Text(video.title, color = White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis); Text(watchLine(video), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
     fun hide(id: String, said: Int) { onClose(); model.change { hide(model.owner, id, true) }; onUndoable(string(said)) { model.change { hide(model.owner, id, false) } } }
+    if (!video.live && !video.upcoming) WatchKeepAction(video, model) { icon, words, tag, onClick -> WatchMenuRow(icon, words, tag, onClick = onClick) }
     WatchMenuRow(Icons.Rounded.Share, string(R.string.share), "watch_menu_share") { onClose(); shareVideo(context, video.id, video.title) }
     video.channelId?.let { id ->
         WatchMenuRow(Icons.Rounded.Subscriptions, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); model.open = false; nav.open(WatchRoute.Channel(id, video.channel)) } }
