@@ -88,8 +88,9 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         return true
     }
 
-    fun play(chosen: WatchVideo, startMs: Long = 0L) {
-        open = true
+    fun play(asked: WatchVideo, startMs: Long = 0L) {
+        // The same one again, after it could not be played for instance, keeps its name too.
+        open = true; val chosen = video?.takeIf { it.id == asked.id } ?: asked
         // The one that plays goes on, and keeps what is known of it: a link names no title. A time asked for is still gone to.
         if (video?.id == chosen.id && playback.state.mediaId == "yt:${chosen.id}") { if (startMs > 0) playback.seekTo(startMs); playback.resume(); return }
         if (chosen.upcoming) { open = video != null; notice(string(R.string.watch_not_started)); return }
