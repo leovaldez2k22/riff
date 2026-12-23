@@ -1,6 +1,7 @@
 package com.musicglass.personal.watch
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -47,4 +48,9 @@ internal val LocalWatchChoices = staticCompositionLocalOf<WatchChoices?> { null 
 /** How far each video was watched on this phone, in hundredths. */
 internal val LocalWatchPlaces = compositionLocalOf<Map<String, Int>> { emptyMap() }
 /** A title as the user wants titles. */
-@Composable @ReadOnlyComposable internal fun shownTitle(title: String): String = if (LocalWatchChoices.current?.on(WatchSwitch.Calm) == true) calmed(title) else title
+@Composable internal fun shownTitle(id: String, title: String): String { val choices = LocalWatchChoices.current ?: return title
+    val theirs = if (choices.on(WatchSwitch.ViewerTitles) && isVideoId(id)) { LaunchedEffect(id) { ViewerTitles.shared.learn(id) }; ViewerTitles.shared.of(id) } else null
+    return theirs ?: if (choices.on(WatchSwitch.Calm)) calmed(title) else title }
+private val MUSIC = Regex("official (music |lyrics? |hd |4k )?(video|audio|visuali[sz]er)|lyrics? video|\\(audio\\)", RegexOption.IGNORE_CASE)
+/** YouTube does not say here what is music, but its channels and titles nearly always do. */
+internal fun soundsLikeMusic(video: WatchVideo) = video.channel.endsWith(" - Topic") || video.channel.endsWith("VEVO") || MUSIC.containsMatchIn(video.title)

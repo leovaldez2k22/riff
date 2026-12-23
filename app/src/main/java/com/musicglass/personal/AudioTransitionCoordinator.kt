@@ -335,7 +335,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             var ticks = 0
             while (true) {
                 runtime.wait(if (main.isPlaying) 250 else 2_000)
-                val skipAll = boostPrefs.getBoolean(SKIP_ALL_SILENCE_KEY, false)
+                val skipAll = if (PlaybackModes.watches(main.currentMediaItem)) PlaybackModes.watchSkipsSilence else boostPrefs.getBoolean(SKIP_ALL_SILENCE_KEY, false)
                 if (main.skipSilenceEnabled != skipAll) main.skipSilenceEnabled = skipAll
                 val skipEnd = boostPrefs.getBoolean(SKIP_END_SILENCE_KEY, false)
                 silenceWatch.enabled = skipEnd

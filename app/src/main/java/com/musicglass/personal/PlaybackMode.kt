@@ -43,9 +43,16 @@ internal object PlaybackModes {
     /** The phone is silent and captions are wanted then. */
     var quiet by mutableStateOf(false)
     val words get() = captions || quiet
+    /** The speed the next video of Watch starts at; songs and episodes keep their own ([PlaybackSpeeds]). */
+    @Volatile var watchSpeed = 1f
+    /** Whether Watch passes over silence, whatever the setting for songs says. */
+    @Volatile var watchSkipsSilence = false
+    fun watches(item: MediaItem?) = item?.mediaMetadata?.extras?.getBoolean(WATCH_ITEM) == true
     val picture get() = watch && seen
 
-    fun loadDefaultQuality(context: Context) { quality = defaultVideoQuality(context); captions = prefs(context).getBoolean("captions", captions) }
+    /** True while Watch is shown: its own quality holds, also when the service starts after it. */
+    @Volatile var watchDecides = false
+    fun loadDefaultQuality(context: Context) { if (!watchDecides) quality = defaultVideoQuality(context); captions = prefs(context).getBoolean("captions", captions) }
     fun keepCaptions(context: Context) = prefs(context).edit().putBoolean("captions", captions).apply()
 
     private fun prefs(context: Context) = context.getSharedPreferences("playback_mode", Context.MODE_PRIVATE)

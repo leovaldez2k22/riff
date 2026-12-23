@@ -102,7 +102,7 @@ private const val SETTLE_MS = 150L
             Column(Modifier.weight(1f).padding(bottom = WatchLook.gap), verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                 details?.channel?.let { channel -> Row(Modifier.heightIn(min = WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(); nav.open(WatchRoute.Channel(channel.id, channel.name)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                     WatchFace(channel.avatar, channel.name, WatchLook.avatar); Text(channel.name, color = Color.White, style = WatchLook.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); if (!choices.on(WatchSwitch.ShortsNoSubscribe)) FollowButton(channel, model) } }
-                Text(shownTitle(details?.video?.title ?: short.title), color = Color.White, style = WatchLook.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(shownTitle(short.id, details?.video?.title ?: short.title), color = Color.White, style = WatchLook.body, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
                 details?.likes?.takeIf { it.isNotBlank() }?.let { Side(Icons.Rounded.ThumbUp, if (numbers) it else "", string(R.string.watch_likes_x, it), "watch_short_likes", null) }

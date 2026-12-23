@@ -219,7 +219,7 @@ private const val CONTROLS_MS = 3_000L
 @Composable private fun About(video: WatchVideo, details: WatchDetails?, onSeek: (Int) -> Unit) {
     var shown by remember(video.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().animateContentSize().clickable(enabled = details != null, onClickLabel = string(R.string.watch_description), role = Role.Button) { uiHaptic(); shown = !shown }.padding(horizontal = WatchLook.edge, vertical = WatchLook.badgeEdge).testTag("watch_about")) {
-        Text(shownTitle(video.title), color = White, style = WatchLook.page, maxLines = if (shown) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_title"))
+        Text(shownTitle(video.id, video.title), color = White, style = WatchLook.page, maxLines = if (shown) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }.testTag("watch_title"))
         val line = listOf(video.views, details?.date?.takeIf { shown && it.isNotBlank() } ?: video.age).filter { it.isNotBlank() }.joinToString(" · ")
         Row(Modifier.padding(top = WatchLook.badgePadV)) { Text(line, color = WatchLook.dim, style = WatchLook.small); if (details != null && !shown) Text("  " + string(R.string.watch_more), color = White, style = WatchLook.small) }
         if (shown && details != null) {
@@ -249,8 +249,9 @@ private const val CONTROLS_MS = 3_000L
     if (timer) SleepTimerDialog(model.playback) { timer = false }
     // A plain row, for a lazy one would leave the likes, which come later, out of sight to the left.
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = WatchLook.edge).padding(bottom = WatchLook.badgeEdge), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
-        details?.likes?.takeIf { it.isNotBlank() }?.let { likes -> Action(Icons.Rounded.ThumbUp, likes, "watch_likes", spoken = string(R.string.watch_likes_x, likes), onClick = null) }
-        model.dislikes?.let { count -> val about = details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: ("~" + shortNumber(count)); Action(Icons.Rounded.ThumbDown, about, "watch_dislikes", spoken = string(R.string.watch_dislikes_x, shortNumber(count)), onClick = null) }
+        val votes = model.votes
+        (details?.likes?.ifBlank { null } ?: votes?.likes?.takeIf { details != null && it > 0 && model.choices.on(WatchSwitch.LikesGuessed) }?.let { "~" + shortNumber(it) })?.let { likes -> Action(Icons.Rounded.ThumbUp, likes, "watch_likes", spoken = string(R.string.watch_likes_x, likes), onClick = null) }
+        votes?.dislikes?.let { count -> val about = details?.likes?.takeIf { model.choices.on(WatchSwitch.DislikesPart) }?.let { dislikedPart(it, count) } ?: ("~" + shortNumber(count)); Action(Icons.Rounded.ThumbDown, about, "watch_dislikes", spoken = string(R.string.watch_dislikes_x, shortNumber(count)), onClick = null) }
         Action(Icons.Rounded.Share, string(R.string.share), "watch_share") { shareVideo(context, video.id, video.title) }
         if (!video.live) WatchKeepAction(video, model) { icon, words, tag, onClick -> Action(icon, words, tag, onClick = onClick) }
         Action(Icons.Rounded.Headphones, string(R.string.watch_sound_only), "watch_sound", chosen = !PlaybackModes.watch) { PlaybackModes.watch = !PlaybackModes.watch }
@@ -278,7 +279,7 @@ private const val CONTROLS_MS = 3_000L
 /** Quality, speed, captions, sleep timer, sound only and repeat, in one place. */
 @Composable private fun OptionsSheet(model: WatchModel, video: WatchVideo, onClose: () -> Unit) {
     val playback = model.playback; var speed by remember { mutableStateOf(false) }; var timer by remember { mutableStateOf(false) }; var quality by remember { mutableStateOf(false) }; var words by remember { mutableStateOf(false) }
-    if (speed) { PlaybackSpeedDialog(playback) { speed = false; onClose() }; return }
+    if (speed) { PlaybackSpeedDialog(playback) { model.pickedSpeed(playback.state.speed); speed = false; onClose() }; return }
     if (timer) { SleepTimerDialog(playback) { timer = false; onClose() }; return }
     GlassSheet(onClose) {
         if (quality) VideoQuality.entries.forEach { one -> WatchMenuRow(Icons.Rounded.HighQuality, string(one.labelRes), "watch_quality:${one.key}", if (PlaybackModes.quality == one) "✓" else "") { PlaybackModes.quality = one; onClose() } }

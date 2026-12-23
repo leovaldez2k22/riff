@@ -134,7 +134,8 @@ internal fun shareVideo(context: Context, id: String, title: String) =
 /** A video's still: the sharp one, or the small one that every video has. */
 @Composable internal fun WatchStill(id: String, modifier: Modifier = Modifier, large: Boolean = true) {
     var sharp by remember(id) { mutableStateOf(large) }
-    AsyncImage(watchPicture(id, sharp), null, modifier.background(WatchLook.slot), contentScale = ContentScale.Crop, onError = { sharp = false })
+    val real = LocalWatchChoices.current?.on(WatchSwitch.RealPictures) == true && isVideoId(id)
+    AsyncImage(if (real) realPicture(id, sharp) else watchPicture(id, sharp), null, modifier.background(WatchLook.slot), contentScale = ContentScale.Crop, onError = { sharp = false })
 }
 @Composable internal fun WatchFace(url: String?, name: String, size: Dp, modifier: Modifier = Modifier) {
     Box(modifier.size(size).clip(CircleShape).background(WatchLook.soft), contentAlignment = Alignment.Center) {
@@ -169,7 +170,7 @@ private fun spoken(video: WatchVideo) = listOf(video.title, watchLine(video), if
             val faced = onChannel != null && video.channelId != null
             if (video.channel.isNotBlank()) WatchFace(video.avatar, video.channel, WatchLook.avatar, if (faced) Modifier.clip(CircleShape).clickable(onClickLabel = video.channel, role = Role.Button) { uiHaptic(); onChannel!!(video) } else Modifier)
             Column(Modifier.weight(1f)) {
-                Text(shownTitle(video.title), color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(shownTitle(video.id, video.title), color = White, style = WatchLook.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(watchLine(video), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV))
             }
             Dots(video, onMenu)
@@ -185,7 +186,7 @@ private fun spoken(video: WatchVideo) = listOf(video.title, watchLine(video), if
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.padding(start = WatchLook.edge, top = WatchLook.headingTop, bottom = WatchLook.headingTop).testTag("watch_row:${video.id}"), horizontalArrangement = Arrangement.spacedBy(WatchLook.rowGap)) {
         Box(Modifier.width(WatchLook.rowPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.rowCorner))) { WatchStill(video.id, Modifier.fillMaxSize().seen(video), large = false); StillMarks(video) }
         Column(Modifier.weight(1f)) {
-            Text(shownTitle(video.title), color = White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.badgePadV))
             Text(watchLine(video, channel = false), color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -197,7 +198,7 @@ private fun spoken(video: WatchVideo) = listOf(video.title, watchLine(video), if
     Column(Modifier.width(WatchLook.continueCard).combinedClickable(onLongClick = { uiHaptic(HapticCue.Peek); onMenu(video) }, onLongClickLabel = string(R.string.watch_options), role = Role.Button) { uiHaptic(); onOpen(video) }
         .semantics(mergeDescendants = true) { contentDescription = spoken(video) }.testTag("watch_continue:${video.id}")) {
         Box(Modifier.fillMaxWidth().aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.rowCorner))) { WatchStill(video.id, Modifier.fillMaxSize().seen(video), large = false); StillMarks(video) }
-        Text(shownTitle(video.title), color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.gap))
+        Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = WatchLook.gap))
         Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -209,7 +210,7 @@ private fun spoken(video: WatchVideo) = listOf(video.title, watchLine(video), if
         AsyncImage(if (upright) short.picture else watchPicture(short.id, large = false), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { upright = false })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .85f))))
         Column(Modifier.align(Alignment.BottomStart).padding(WatchLook.badgeRise)) {
-            Text(shownTitle(short.title), color = Color.White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(shownTitle(short.id, short.title), color = Color.White, style = WatchLook.button, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (short.views.isNotBlank()) Text(short.views, color = Color.White, style = WatchLook.small, maxLines = 1)
         }
     }

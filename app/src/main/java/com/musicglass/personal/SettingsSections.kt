@@ -178,7 +178,7 @@ internal val PinkInk = Color(0xFF4B1528)
                 Icon(Icons.Rounded.KeyboardArrowDown, null, tint = Muted, modifier = Modifier.size(RiffSpace.icon))
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                VideoQuality.entries.forEach { quality ->
+                allowedQualities(false).forEach { quality ->
                     val selected = dataSaver.videoQuality == quality
                     DropdownMenuItem(
                         text = { Text(string(quality.labelRes), color = if (selected) Pink else White) },

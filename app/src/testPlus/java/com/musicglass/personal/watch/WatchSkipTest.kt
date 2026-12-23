@@ -35,6 +35,15 @@ class WatchSkipTest {
         val skipper = WatchSkipper(listOf(sponsor)) { PartWay.Always }
         assertEquals(40_000L, skipper.at(11_000, 0)); skipper.at(41_000, 100); assertEquals(40_000L, skipper.at(11_000, 200)); skipper.undo(); assertNull(skipper.at(11_000, 300))
     }
+    @Test fun aPartIsCountedOnce() {
+        val counted = ArrayList<String>(); val skipper = WatchSkipper(listOf(sponsor, best), passed = { counted += it.id }) { if (it == PartKind.Best) PartWay.Button else PartWay.Always }
+        skipper.at(200, 0); skipper.take(); skipper.at(11_000, 100); skipper.at(41_000, 200); skipper.at(11_000, 300); assertEquals(listOf("a"), counted)
+    }
+    @Test fun viewersTitlesCountUnlessVotedDown() {
+        fun title(more: String) = readTitle(Json.parseToJsonElement("""{"dQw4w9WgXcQ":{"titles":[{"title":">NASA found a >iPhone case",$more}]},"other":{"titles":[]}}"""), "dQw4w9WgXcQ")
+        assertEquals("NASA found a iPhone case", title(""""original":false,"votes":0,"locked":false""")); assertEquals("", title(""""original":true,"votes":5,"locked":false""")); assertEquals("", title(""""original":false,"votes":-1,"locked":false""")); assertEquals("NASA found a iPhone case", title(""""original":false,"votes":-1,"locked":true"""))
+        assertEquals("", readTitle(Json.parseToJsonElement("{}"), "dQw4w9WgXcQ"))
+    }
     @Test fun aButtonIsOfferedForFourSeconds() {
         val skipper = WatchSkipper(listOf(intro)) { it.first }
         assertNull(skipper.at(60_000, 0)); assertEquals(intro, skipper.offered); skipper.at(63_000, 3_900); assertEquals(intro, skipper.offered); skipper.at(64_100, 4_100); assertNull(skipper.offered)
@@ -54,8 +63,10 @@ class WatchSkipTest {
         val client = OkHttpClient.Builder().addInterceptor { chain -> asked += chain.request()
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("").body((if (chain.request().url.encodedPath == "/votes") """{"dislikes":524370}""" else "[]").toResponseBody()).build() }.build()
         val extras = WatchExtras(client = client)
-        assertTrue(extras.parts("dQw4w9WgXcQ").isEmpty()); assertEquals("/api/skipSegments/" + prefixOf("dQw4w9WgXcQ"), asked.single().url.encodedPath); assertEquals(4, prefixOf("dQw4w9WgXcQ").length)
+        assertTrue(extras.parts("dQw4w9WgXcQ")!!.isEmpty()); assertEquals("/api/skipSegments/" + prefixOf("dQw4w9WgXcQ"), asked.single().url.encodedPath); assertEquals(4, prefixOf("dQw4w9WgXcQ").length)
         assertFalse(asked.single().url.toString().contains("dQw4w9WgXcQ")); assertNull(asked.single().header("Cookie")); assertNull(asked.single().header("Authorization"))
-        assertEquals(524_370L, extras.dislikes("dQw4w9WgXcQ")); code = 503; assertTrue(extras.parts("dQw4w9WgXcQ").isEmpty()); assertNull(extras.dislikes("dQw4w9WgXcQ"))
+        assertEquals(524_370L, extras.votes("dQw4w9WgXcQ")?.dislikes); code = 503; assertNull(extras.parts("dQw4w9WgXcQ")); assertNull(extras.votes("dQw4w9WgXcQ"))
+        asked.clear(); extras.passed(sponsor); assertTrue("A part of the server's own is not told of", asked.isEmpty())
+        extras.passed(sponsor.copy(id = "0123456789abcdef0123")); assertEquals("POST /api/viewedVideoSponsorTime?UUID=0123456789abcdef0123", asked.single().run { "$method ${url.encodedPath}?${url.encodedQuery}" })
     }
 }

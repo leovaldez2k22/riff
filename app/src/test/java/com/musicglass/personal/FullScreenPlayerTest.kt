@@ -34,8 +34,8 @@ class FullScreenPlayerTest {
     }
 
     @Test fun allVideoQualitiesAvailableOnMobileDataWithNo480pCap() {
-        assertEquals(VideoQuality.entries, allowedQualities(metered = true))
-        assertEquals(VideoQuality.entries, allowedQualities(metered = false))
+        assertEquals(VideoQuality.entries, allowedQualities(metered = true, sharper = true))
+        assertEquals(VideoQuality.entries - setOf(VideoQuality.P2160, VideoQuality.P1440), allowedQualities(metered = false))
         assertEquals(1920 to 1080, effectiveVideoSize(VideoQuality.P1080, metered = true))
         assertEquals(1280 to 720, effectiveVideoSize(VideoQuality.P720, metered = true))
         assertEquals(640 to 360, effectiveVideoSize(VideoQuality.P360, metered = true))

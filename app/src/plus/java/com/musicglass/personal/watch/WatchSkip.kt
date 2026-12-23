@@ -59,7 +59,7 @@ internal data class VideoPart(val id: String, val kind: PartKind, val startMs: L
 internal fun shortNumber(count: Long, locale: Locale = Locale.getDefault()): String = CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT).format(count)
 
 /** Which part is played now and what to do about it. Kept apart from the clock, so it can be tested. */
-@Stable internal class WatchSkipper(val parts: List<VideoPart>, private val brief: Boolean = true, private val told: Boolean = true, private val way: (PartKind) -> PartWay) {
+@Stable internal class WatchSkipper(val parts: List<VideoPart>, private val brief: Boolean = true, private val told: Boolean = true, private val passed: (VideoPart) -> Unit = {}, private val way: (PartKind) -> PartWay) {
     private val done = HashSet<String>(); private var entered: String? = null; private var enteredAt = 0L
     /** The part a button is offered for. */
     var offered by mutableStateOf<VideoPart?>(null); private set
@@ -81,12 +81,13 @@ internal fun shortNumber(count: Long, locale: Locale = Locale.getDefault()): Str
         if (part == null) { offered = null; return null }
         val wanted = way(part.kind)
         val alone = part.kind != PartKind.Best && part.id !in undone && (wanted == PartWay.Always || wanted == PartWay.Once && part.id !in done)
-        if (alone) { done += part.id; skipped = part.takeIf { told }; skippedAt = now; offered = null; return part.endMs }
+        if (alone) { pass(part); skipped = part.takeIf { told }; skippedAt = now; offered = null; return part.endMs }
         offered = part.takeIf { (!brief || now - enteredAt < BUTTON_MS) && it.id !in undone }
         return null
     }
+    private fun pass(part: VideoPart) { if (done.add(part.id) && part.kind != PartKind.Best) passed(part) }
     private val undone = HashSet<String>(); private var skippedAt = 0L
-    fun take(): Long? = offered?.let { part -> done += part.id; offered = null; if (part.kind == PartKind.Best) part.startMs else part.endMs }
+    fun take(): Long? = offered?.let { part -> pass(part); offered = null; if (part.kind == PartKind.Best) part.startMs else part.endMs }
     fun undo(): Long? = skipped?.let { part -> undone += part.id; skipped = null; part.startMs }
 
     private companion object { const val NEARLY_MS = 400L; const val BUTTON_MS = 4_000L; const val UNDO_MS = 4_000L; const val BEGINNING_MS = 5_000L; val ACTS = setOf(PartWay.Always, PartWay.Once, PartWay.Button) }

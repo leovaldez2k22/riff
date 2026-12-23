@@ -1,5 +1,8 @@
 package com.musicglass.personal.watch
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.runtime.snapshotFlow
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -75,8 +78,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -84,6 +89,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -91,6 +97,7 @@ import com.musicglass.personal.*
 import com.musicglass.personal.NativeSongVideo
 import com.musicglass.personal.PlaybackModes
 import com.musicglass.personal.R
+import com.musicglass.personal.defaultVideoQuality
 import com.musicglass.personal.mediaIdOf
 import com.musicglass.personal.pictureCame
 import kotlinx.coroutines.launch
@@ -139,6 +146,9 @@ import kotlinx.coroutines.launch
         is WatchLink.List -> { model.open = false; nav.open(WatchRoute.Playlist(link.id, string(R.string.watch_playlist))) }
         is WatchLink.Channel -> { model.open = false; nav.open(WatchRoute.Channel(link.id, "")) } } } }
     LaunchedEffect(model) { snapshotFlow { model.video?.id != null && playback.state.mediaId == mediaIdOf(model.video?.id.orEmpty()) && playback.state.playback.status == PlaybackStatus.Ended }.collect { if (it) model.goOn() } }
+    // Listen's own quality comes back when Watch is left.
+    DisposableEffect(model) { model.ready(model.video, short = false); onDispose { PlaybackModes.watchDecides = false; PlaybackModes.quality = defaultVideoQuality(context) } }
+    LaunchedEffect(model) { snapshotFlow { PlaybackModes.quality }.collect { model.picked(it) } }
     val watched = model.kept(emptyMap()) { places(model.owner).associate { it.video.id to it.video.watched } }
     SkipsParts(model.skipper, playback, mediaIdOf(model.video?.id.orEmpty()))
     BackHandler(nav.canGoBack && !model.open) { nav.back() }
@@ -205,14 +215,23 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
     LaunchedEffect(shorts, nav.root) { if (!shorts && nav.root == WatchRoot.Shorts) nav.choose(WatchRoot.Home) }
     val motion = LocalMotionPolicy.current; val solid = LocalAccessibilitySettings.current.solidControls
     val at = tabs.indexOfFirst { it.root == nav.root }
-    val pill by animateFloatAsState((if (at < 0) tabs.lastIndex else at).toFloat(), GlassMotion.settle(motion), label = "watch tab"); val lit by animateFloatAsState(if (at < 0) 0f else 1f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "watch tab light")
+    val pill = remember { Animatable((if (at < 0) tabs.lastIndex else at).toFloat()) }; var held by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
+    LaunchedEffect(at, held, tabs.size) { if (!held) pill.animateTo((if (at < 0) tabs.lastIndex else at).toFloat(), GlassMotion.settle(motion)) }
+    val lift by animateFloatAsState(if (held) 1f else 0f, GlassMotion.settle(motion), label = "watch tab lift"); val lit by animateFloatAsState(if (at < 0 && !held) 0f else 1f, GlassMotion.timed(GlassMotion.selectionMs, motion), label = "watch tab light")
     val large = LocalDensity.current.fontScale >= 1.6f
-    Row(Modifier.fillMaxWidth().height(WatchLook.nav), horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // A finger drawn along the bar takes the light with it; where it is let go is chosen, Search included.
+    Row(Modifier.fillMaxWidth().height(WatchLook.nav).pointerInput(tabs, rtl) {
+        val slot = (size.width - size.height - WatchLook.gap.toPx()) / tabs.size; fun place(x: Float) = (if (rtl) size.width - x else x) / slot
+        var over = -1; fun end(choose: Boolean) { held = false; if (choose && over >= 0) nav.choose(tabs.getOrNull(over)?.root ?: WatchRoot.Search); over = -1 }
+        detectHorizontalDragGestures(onDragStart = { held = true }, onDragEnd = { end(true) }, onDragCancel = { end(false) }) { change, _ -> change.consume(); val x = place(change.position.x); val now = x.toInt().coerceIn(0, tabs.size)
+            if (now != over) { if (over >= 0) uiHaptic(HapticCue.Selection); over = now }; scope.launch { pill.snapTo((x - .5f).coerceIn(0f, tabs.lastIndex.toFloat())) } }
+    }, horizontalArrangement = Arrangement.spacedBy(WatchLook.gap)) {
         Surface(shape = RoundedCornerShape(WatchLook.nav / 2), color = Color.Transparent, modifier = Modifier.weight(1f).fillMaxHeight().riffGlass(GlassRole.Bar, kyant = true).testTag("watch_tabs")) {
             Row(Modifier.fillMaxSize().drawBehind {
-                val slot = size.width / tabs.size; val inset = RiffLiquidTabs.pillInset.toPx(); val high = size.height - inset * 2
-                val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - slot * (pill + 1) else slot * pill
-                drawRoundRect(Color.White.copy(alpha = .14f * lit), Offset(left + inset, inset), Size(slot - inset * 2, high), CornerRadius(high / 2))
+                val slot = size.width / tabs.size; val inset = RiffLiquidTabs.pillInset.toPx() * (1f - lift); val high = size.height - inset * 2
+                val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - slot * (pill.value + 1) else slot * pill.value
+                drawRoundRect(Color.White.copy(alpha = (.14f + .08f * lift) * lit), Offset(left + inset, inset), Size(slot - inset * 2, high), CornerRadius(high / 2))
             }) { tabs.forEach { tab -> WatchTabItem(tab.icon, string(tab.label), nav.root == tab.root, !large, solid, "watch_tab:${tab.root.name}", Modifier.weight(1f)) { nav.choose(tab.root) } } }
         }
         Surface(shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(WatchLook.nav).riffGlass(GlassRole.Button, kyant = true)) {
@@ -238,7 +257,7 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
         }) {
             Row(Modifier.fillMaxSize().clickable(onClickLabel = string(R.string.watch_open_video)) { uiHaptic(HapticCue.PlayerOpen); model.open = true }.padding(start = WatchLook.gap), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(WatchLook.miniPicture).aspectRatio(WIDE).clip(RoundedCornerShape(WatchLook.miniPictureCorner))) { if (mine) NativeSongVideo(playback, Modifier.fillMaxSize(), fill = true, words = false); if (!came) WatchStill(video.id, Modifier.fillMaxSize(), large = false) }
-                Column(Modifier.weight(1f).padding(start = WatchLook.badgeEdge)) { Text(video.title, color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f).padding(start = WatchLook.badgeEdge)) { Text(shownTitle(video.id, video.title), color = White, style = WatchLook.button, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (video.channel.isNotEmpty()) Text(video.channel, color = WatchLook.dim, style = WatchLook.small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(if (playing) HapticCue.Pause else HapticCue.Play); playback.toggle() }.testTag("watch_mini_play"), contentAlignment = Alignment.Center) { Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, string(if (playing) R.string.pause else R.string.play), tint = White) }
                 Box(Modifier.size(WatchLook.touch).clip(CircleShape).clickable(role = Role.Button) { uiHaptic(HapticCue.Dismiss); model.close() }.testTag("watch_mini_close"), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, string(R.string.close), tint = White) }
@@ -258,6 +277,8 @@ private val allTabs = listOf(WatchTabLook(WatchRoot.Home, R.string.home, NavIcon
     WatchMenuRow(Icons.Rounded.Share, string(R.string.share), "watch_menu_share") { onClose(); shareVideo(context, video.id, video.title) }
     video.channelId?.let { id ->
         WatchMenuRow(Icons.Rounded.Subscriptions, string(R.string.watch_open_channel), "watch_menu_channel") { onClose(); model.open = false; nav.open(WatchRoute.Channel(id, video.channel)) } }
+    if (model.choices.on(WatchSwitch.Parts) && !ownServer(video.id)) video.channelId?.let { id -> val alone = id in model.choices.alone
+        WatchMenuRow(Icons.Rounded.SkipNext, string(if (alone) R.string.watch_menu_skip_again else R.string.watch_menu_skip_never), "watch_menu_alone") { model.choices.leaveAlone(id, if (alone) null else video.channel); onClose() } }
     WatchMenuRow(Icons.Rounded.Block, string(R.string.not_interested), "watch_menu_hide") { hide(video.id, R.string.watch_video_hidden) }
     video.channelId?.let { id -> WatchMenuRow(Icons.Rounded.PersonOff, string(R.string.watch_hide_channel), "watch_menu_hide_channel") { hide(id, R.string.watch_channel_hidden) } }
     Box(Modifier.height(WatchLook.gap))

@@ -36,6 +36,8 @@ internal suspend fun videoKeepPlan(context: Context, kept: Kept): KeepPlan {
     val catalog = WatchCatalog(provider.sessionManager); val choices = WatchChoices(context); val language = wordLanguage(choices.pick(WatchPick.WordsLanguage))
     val words = if (pictured) catalog.words(id).getOrNull()?.let { chooseTrack(it, language, choices.pick(WatchPick.WordsAuto)) } else null
     val text = words?.let { (track, to) -> KeptWords("words-0.vtt", to ?: track.language, if (to == null) track.name else languageName(to), true) to KeepFile("words-0.vtt", track.asked(to, "vtt"), needed = false, whole = false) }
-    return KeepPlan(listOfNotNull(sound, picture, KeepFile(KeepStore.PICTURE, watchStill(id), needed = false), text?.second), words = listOfNotNull(text?.first)) { provider.invalidateStream(id); stream.profileId?.let { gone -> refused.merge(id, setOf(gone)) { a, b -> if (a.size > 3) b else a + b } } }
+    return KeepPlan(listOfNotNull(sound, picture, KeepFile(KeepStore.PICTURE, watchStill(id), needed = false), text?.second,
+        // What to pass over comes along too, for when there is no internet.
+        if (choices.on(WatchSwitch.Parts) && choices.on(WatchSwitch.PartsKept)) KeepFile(PARTS_FILE, WatchExtras.shared.partsAddress(id).toString(), needed = false, whole = false) else null), words = listOfNotNull(text?.first)) { provider.invalidateStream(id); stream.profileId?.let { gone -> refused.merge(id, setOf(gone)) { a, b -> if (a.size > 3) b else a + b } } }
 }
 private fun watchStill(id: String) = "https://i.ytimg.com/vi/$id/hqdefault.jpg"

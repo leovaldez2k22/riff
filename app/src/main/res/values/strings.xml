@@ -1713,6 +1713,8 @@
     <string name="fs_chapters">Chapters</string>
     <string name="fs_quality">Quality</string>
     <string name="fs_quality_auto">Auto</string>
+    <string name="fs_quality_2160p">2160p (4K)</string>
+    <string name="fs_quality_1440p">1440p</string>
     <string name="fs_quality_1080p">1080p</string>
     <string name="fs_quality_720p">720p</string>
     <string name="fs_quality_480p">480p</string>

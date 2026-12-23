@@ -283,7 +283,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
                     // Feature 15: the speed asked for is remembered for this kind of item. The crossfade's own small
                     // corrections are made on its tail player, never here.
-                    speeds.remember(isMusic(this@apply.currentMediaItem),playbackParameters.speed)
+                    if(!PlaybackModes.watches(this@apply.currentMediaItem)) speeds.remember(isMusic(this@apply.currentMediaItem),playbackParameters.speed)
                     // Feature 23: pitch is Riff+'s, for songs; anything else asking for it gets its own pitch back.
                     val music=isMusic(this@apply.currentMediaItem) && !this@apply.isCurrentMediaItemLive
                     if(playbackParameters.pitch!=1f && (!Edition.plus || !music)) this@apply.playbackParameters=androidx.media3.common.PlaybackParameters(playbackParameters.speed,1f)
@@ -292,7 +292,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     CacheProtection.hold("player",playerSongs(this@apply) {queue.trackFromItem(it).videoId})
                     sources.selected(mediaItem?.entryId())
-                    val wanted=speeds.forKind(isMusic(mediaItem))
+                    val wanted=if(PlaybackModes.watches(mediaItem)) PlaybackModes.watchSpeed else speeds.forKind(isMusic(mediaItem))
                     val pitch=speeds.pitchFor(isMusic(mediaItem))
                     if(kotlin.math.abs(this@apply.playbackParameters.speed-wanted)>.001f || kotlin.math.abs(this@apply.playbackParameters.pitch-pitch)>.0001f)
                         this@apply.playbackParameters=androidx.media3.common.PlaybackParameters(wanted,pitch)

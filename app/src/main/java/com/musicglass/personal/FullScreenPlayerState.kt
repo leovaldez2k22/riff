@@ -6,6 +6,8 @@ package com.musicglass.personal
 
 internal enum class VideoQuality(val key: String, val maxHeight: Int, val maxWidth: Int, val labelRes: Int) {
     Auto("auto", 1080, 1920, R.string.fs_quality_auto),
+    P2160("2160", 2160, 3840, R.string.fs_quality_2160p),
+    P1440("1440", 1440, 2560, R.string.fs_quality_1440p),
     P1080("1080", 1080, 1920, R.string.fs_quality_1080p),
     P720("720", 720, 1280, R.string.fs_quality_720p),
     P480("480", 480, 854, R.string.fs_quality_480p),
@@ -15,7 +17,8 @@ internal enum class VideoQuality(val key: String, val maxHeight: Int, val maxWid
 }
 
 /** All video qualities are available on both Wi-Fi and mobile data (no hardcoded 480p cellular cap). */
-internal fun allowedQualities(metered: Boolean): List<VideoQuality> = VideoQuality.entries
+/** Listen's podcasts and stations stop at 1080p; Watch ([sharper]) goes on. */
+internal fun allowedQualities(metered: Boolean, sharper: Boolean = false): List<VideoQuality> = VideoQuality.entries.filter { sharper || it.maxHeight <= 1080 }
 
 /** Effective (width, height) passed to ExoPlayer track selection with no cellular resolution cap. */
 internal fun effectiveVideoSize(choice: VideoQuality, metered: Boolean): Pair<Int, Int> =

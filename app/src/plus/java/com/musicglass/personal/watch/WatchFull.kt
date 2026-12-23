@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import com.musicglass.personal.*
+import com.musicglass.personal.PlaybackGateway
 import com.musicglass.personal.R
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -165,7 +166,7 @@ private const val MORE_AT = .1f
     val slides = remember(window, playback) { WatchFullSlides(context, window, playback, model.choices, { model.video?.live == true }) { more = true } }
     DisposableEffect(slides) { slides.show(); onDispose { slides.leave() } }
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent) { FullScreenPlayer(title = shownTitle(video.title), subtitle = video.channel, isLive = video.live, playback = playback, film = null, chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
+        CompositionLocalProvider(LocalFullScreenTint provides WatchLook.accent) { FullScreenPlayer(title = shownTitle(video.id, video.title), subtitle = video.channel, isLive = video.live, playback = remember(playback, model) { object : PlaybackGateway by playback { override fun setPlaybackSpeed(speed: Float) = model.pickSpeed(speed) } }, film = null, chapters = remember(details) { details?.chapters.orEmpty().map { Chapter(it.startSeconds * 1000L, it.title) } },
             onSoundOnly = { PlaybackModes.watch = false; model.full = false }, onNotice = model.notice, onClose = { model.full = false }, backSeconds = model.choices.pick(WatchPick.DoubleTap), forwardSeconds = model.choices.pick(WatchPick.DoubleTap), slides = slides, marks = model.skipper?.marks.orEmpty()) { zoom -> if (!LocalFloats.current) NativeSongVideo(playback, Modifier.fillMaxSize(), zoom = zoom) } }
         SkipButton(model.skipper, playback, Modifier.align(Alignment.BottomEnd).padding(end = WatchLook.levelIn, bottom = WatchLook.levelWide * 2))
         if (more) { BackHandler { more = false }

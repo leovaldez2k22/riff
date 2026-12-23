@@ -174,7 +174,7 @@ import kotlin.math.roundToInt
     modifier: Modifier = Modifier,
 ) {
     val speed by remember(playback) { derivedStateOf { playback.state.speed } }
-    val qualities = remember(metered) { allowedQualities(metered) }
+    val watching = playback.state.watch; val qualities = remember(metered, watching) { allowedQualities(metered, watching) }
     Column(modifier.width(RiffFullPlayer.panelWidth).fillMaxHeight().background(RiffFullPlayer.panel)
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))
         .padding(RiffSpace.block).verticalScroll(rememberScrollState()).testTag("fs_settings_panel")) {

@@ -9,11 +9,13 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.Player
+import com.musicglass.personal.MeteredNetwork
 import com.musicglass.personal.PlaybackGateway
 import com.musicglass.personal.PlaybackModes
 import com.musicglass.personal.PlaybackStatus
 import com.musicglass.personal.ProviderTrack
 import com.musicglass.personal.R
+import com.musicglass.personal.VideoQuality
 import com.musicglass.personal.jellyfin.GroupPlayer
 import com.musicglass.personal.jellyfin.JellyfinAccounts
 import com.musicglass.personal.jellyfin.JellyfinId
@@ -117,7 +119,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
         if (video?.id == chosen.id && playback.state.mediaId == mediaIdOf(chosen.id)) { if (startMs > 0) playback.seekTo(startMs); playback.resume(); return }
         if (chosen.upcoming) { open = video != null; notice(string(R.string.watch_not_started)); return }
         line = emptyList(); suggested = emptyList(); video = chosen; starting = true; failed = false; playback.pause(); job?.cancel()
-        PlaybackModes.watch = true
+        PlaybackModes.watch = true; ready(chosen, short = false)
         job = scope.launch {
             if (ownServer(chosen.id)) {
                 val place = if (chosen.live) 0L else if (startMs > 0) startMs else left[chosen.id] ?: serverPlace(context, chosen.id)
@@ -132,10 +134,22 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
             val stream = provider.resolve(chosen.id, chosen.live, video = true)
             if (video?.id != chosen.id) return@launch
             starting = false
-            stream.fold({ playback.playProvider(watchTrack(chosen), it, from) }, { failed = true })
+            stream.fold({ playback.playProvider(watchTrack(chosen), it, from); round() }, { failed = true })
         }
     }
-    private fun handOver(chosen: WatchVideo, place: Long) = playback.playHandoff(listOf(watchTrack(chosen)), 0, chosen.title, place, false, Player.REPEAT_MODE_OFF)
+    private fun handOver(chosen: WatchVideo, place: Long) = playback.playHandoff(listOf(watchTrack(chosen)), 0, chosen.title, place, false, if (choices.on(WatchSwitch.RepeatAll) && !chosen.live) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF)
+    private fun round() { if (choices.on(WatchSwitch.RepeatAll) && playback.state.repeat == Player.REPEAT_MODE_OFF) playback.cycleRepeat() }
+
+    /** The quality for this network and the speed for [chosen], before it is asked for. */
+    fun ready(chosen: WatchVideo?, short: Boolean) {
+        shortQuality = short; set = qualityOf(choices.pick(qualityPick(MeteredNetwork.metered(context), short))); PlaybackModes.watchDecides = true; PlaybackModes.quality = set
+        PlaybackModes.watchSpeed = if (short || chosen == null || chosen.live) 1f else choices.speedFor(soundsLikeMusic(chosen)); PlaybackModes.watchSkipsSilence = !short && choices.on(WatchSwitch.NoSilence)
+    }
+    private var set = PlaybackModes.quality; private var shortQuality = false
+    /** Another quality was picked while something played. */
+    fun picked(quality: VideoQuality) { if (quality == set) return; set = quality; if (choices.on(WatchSwitch.KeepsQuality) && quality.lines in WatchPick.QualityWifi.answers) choices.set(qualityPick(MeteredNetwork.metered(context), shortQuality), quality.lines) }
+    fun pickSpeed(speed: Float) { playback.setPlaybackSpeed(speed); pickedSpeed(speed) }
+    fun pickedSpeed(speed: Float) { choices.keptSpeed = speed }
 
     /** Where films of the user's own server were left just now, until the server says so itself. */
     val left = mutableStateMapOf<String, Long>()
@@ -166,7 +180,7 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     /** A Short plays round until another takes its place, and takes the place of a shrunk video. */
     fun playShort(short: WatchShort) {
         if (playback.state.mediaId == "yt:${short.id}" && shortId == short.id) { playback.resume(); return }
-        shortId = short.id; video = null; open = false; failed = false; screenGain.value = 1f; job?.cancel(); playback.pause(); PlaybackModes.watch = true
+        shortId = short.id; video = null; open = false; failed = false; screenGain.value = 1f; job?.cancel(); playback.pause(); PlaybackModes.watch = true; ready(short.asVideo(), short = true)
         job = scope.launch {
             val stream = provider.resolve(short.id, false, video = true)
             if (shortId != short.id) return@launch
@@ -192,14 +206,22 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     fun close() { leftHere(); if (video?.let { ownServer(it.id) } == true) together.leave(); job?.cancel(); starting = false; failed = false; screenGain.value = 1f; playback.pause(); if (playback.state.watch) playback.clearProviderPlayback(); video = null; open = false; full = false }
 
     /** The marked parts of the video, and how many disliked it: both an outside guess, both there only when they answer. */
-    var skipper by mutableStateOf<WatchSkipper?>(null); private set
-    var dislikes by mutableStateOf<Long?>(null); private set
+    private var parts by mutableStateOf<WatchSkipper?>(null)
+    /** Nothing on a channel the user leaves alone. */
+    val skipper: WatchSkipper? get() = parts?.takeUnless { video?.channelId in choices.alone }
+    var votes by mutableStateOf<VideoVotes?>(null); private set
+    private fun skipperOf(found: List<VideoPart>, count: Boolean) = WatchSkipper(found, brief = choices.on(WatchSwitch.PartsBrief), told = choices.on(WatchSwitch.PartsTold), passed = { part -> if (count && choices.on(WatchSwitch.PartsCounted)) scope.launch { extras.passed(part) } }) { choices.way(it) }
+    /** What came along with a download, for when there is no internet. */
+    private suspend fun keptParts(id: String): List<VideoPart> = withContext(Dispatchers.IO) { try { readParts(kotlinx.serialization.json.Json.parseToJsonElement(java.io.File(KeepStore.get(context).folder(mediaIdOf(id)), PARTS_FILE).readText()), id) } catch (_: java.io.IOException) { emptyList() } catch (_: IllegalArgumentException) { emptyList() } }
     suspend fun askAround(chosen: WatchVideo) = coroutineScope {
-        skipper = null; dislikes = null
+        parts = null; votes = null
         if (chosen.live) return@coroutineScope
-        if (ownServer(chosen.id)) { if (choices.on(WatchSwitch.Parts)) serverParts(context, chosen.id).takeIf { it.isNotEmpty() }?.let { found -> skipper = WatchSkipper(found, brief = choices.on(WatchSwitch.PartsBrief), told = choices.on(WatchSwitch.PartsTold)) { choices.way(it) } }; return@coroutineScope }
-        if (choices.on(WatchSwitch.Dislikes)) launch { dislikes = extras.dislikes(chosen.id) }
-        if (choices.on(WatchSwitch.Parts)) launch { extras.parts(chosen.id).takeIf { it.isNotEmpty() }?.let { found -> skipper = WatchSkipper(found.filter { it.kind == PartKind.Best || it.endMs - it.startMs >= choices.pick(WatchPick.ShortParts) * 1000L }, brief = choices.on(WatchSwitch.PartsBrief), told = choices.on(WatchSwitch.PartsTold)) { choices.way(it) } } }
+        if (ownServer(chosen.id)) { if (choices.on(WatchSwitch.Parts)) serverParts(context, chosen.id).takeIf { it.isNotEmpty() }?.let { found -> parts = skipperOf(found, count = false) }; return@coroutineScope }
+        if (choices.on(WatchSwitch.Dislikes)) launch { votes = extras.votes(chosen.id) }
+        if (choices.on(WatchSwitch.Parts)) launch {
+            val here = withContext(Dispatchers.IO) { KeepStore.get(context).media(mediaIdOf(chosen.id)) != null }; if (here && !choices.on(WatchSwitch.PartsKept)) return@launch
+            val found = extras.parts(chosen.id) ?: if (here) keptParts(chosen.id) else return@launch
+            found.filter { it.kind == PartKind.Best || it.endMs - it.startMs >= choices.pick(WatchPick.ShortParts) * 1000L }.takeIf { it.isNotEmpty() }?.let { parts = skipperOf(it, count = true) } }
         Unit
     }
 
@@ -225,6 +247,9 @@ private fun routeOf(saved: String): WatchRoute? = saved.split(PART).let { p -> w
     }
     private companion object { const val FOLLOWED_ASKED = 8; const val EACH_CHANNEL = 5; const val TOLD_MS = 6_500L }
 }
+
+/** What SponsorBlock said, beside a kept video. */
+internal const val PARTS_FILE = "parts.json"
 
 internal fun watchTrack(video: WatchVideo) = ProviderTrack(video.id, video.title, video.channel, watchPicture(video.id, large = false), video.channelId, isLive = video.live, isMusic = false,
     durationMs = (video.seconds * 1000L).takeIf { it > 0 }, watch = true)
