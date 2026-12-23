@@ -205,9 +205,8 @@ class WaveCRadioPodcastsTheaterTest {
     @Test fun theRulerKeepsTheLongestEpisodesThatFitTheTimeYouHave() {
         val episodes = listOf(episode.copy(id = "e1", seconds = 1_200), episode.copy(id = "e2", seconds = 600),
             episode.copy(id = "e3", seconds = 5_400))
-        assertEquals(2, rulerFits(episodes, 25))
         assertEquals(listOf("e1", "e2"), rulerPicks(episodes, 25).map { it.id })
-        assertEquals(0, rulerFits(episodes, 5))
+        assertEquals(emptyList(), rulerPicks(episodes, 5).map { it.id })
         assertEquals(.25f, lengthShare(1_200, 4_800), 1e-6f)
         assertEquals(.04f, lengthShare(0, 4_800), 1e-6f)
     }

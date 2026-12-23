@@ -4,11 +4,8 @@ package com.musicglass.desktop
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -72,23 +69,6 @@ class ControlKitTest {
         r.frames()
         assertEquals(true,r.tag("chip").config.getOrNull(SemanticsProperties.Selected))
         assertEquals(Role.Checkbox,r.tag("chip").config.getOrNull(SemanticsProperties.Role))
-    }
-
-    @Test fun theChipGroupHasOneRadioAndTheRightArrowMovesIt() {
-        var moved=-1
-        withRig({
-            var selected by mutableStateOf(0)
-            val focus=remember{FocusRequester()}
-            RiffChipGroup(listOf("One","Two","Three"),selected,{moved=it;selected=it},Modifier.testTag("group").focusRequester(focus))
-            LaunchedEffect(Unit){focus.requestFocus()}
-        }){r->
-            r.frames()
-            assertEquals(1,r.nodes().count{it.config.getOrNull(SemanticsProperties.Role)==Role.RadioButton&&it.config.getOrNull(SemanticsProperties.Selected)==true})
-            r.key(Key.Tab);r.frames()
-            r.key(Key.DirectionRight);r.frames()
-            assertEquals(1,moved,"the next chip was chosen")
-            assertEquals(1,r.nodes().count{it.config.getOrNull(SemanticsProperties.Selected)==true&&it.config.getOrNull(SemanticsProperties.Role)==Role.RadioButton},"exactly one stays selected")
-        }
     }
 
     @Test fun theSwitchRowIsTheOnlySwitchAndToggles() {

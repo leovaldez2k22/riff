@@ -262,9 +262,6 @@ internal fun carryOn(places: Map<String, EpisodePlace>, episodes: List<Episode>)
 internal fun lengthShare(seconds: Int, longest: Int, minimum: Float = .04f): Float =
     if (longest <= 0 || seconds <= 0) minimum else (seconds.toFloat() / longest).coerceIn(minimum, 1f)
 
-/** "How long have you got?": episodes whose length is at most [minutes], the closest to it first. */
-internal fun rulerFits(episodes: List<Episode>, minutes: Int): Int = episodes.count { it.seconds in 1..minutes * 60 }
-
 /** The episodes shown under the ruler: the longest that still fits, the closest to [minutes] first. */
 internal fun rulerPicks(episodes: List<Episode>, minutes: Int, limit: Int = 4): List<Episode> =
     episodes.filter { it.seconds in 1..minutes * 60 }.sortedByDescending { it.seconds }.take(limit)

@@ -42,9 +42,6 @@ class PageGroundAndFadesTest {
             maxOf(liftedBlack.red, liftedBlack.green, liftedBlack.blue) > 0.05f,
             "black cover lifts to dark grey via Oklab lerp so buttons stand out: $liftedBlack",
         )
-        val shade = coverShade(Color.White)
-        val grounded = Color.Black.copy(alpha = shade.alpha).compositeOver(Color.White)
-        assertTrue(pageContrastRatio(RiffPageColour.dim.compositeOver(grounded), grounded) >= RiffPageColour.CONTRAST)
     }
 
     @Test fun resolvePageGroundHandlesAllFourGroundModes() {

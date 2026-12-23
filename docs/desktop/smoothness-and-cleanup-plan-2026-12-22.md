@@ -1,6 +1,6 @@
 # Riff for Windows: smoothness and cleanup, full change list
 
-22 December 2026, seven more passes added the same day (sections G, H, J, K, L, M and N). It began as a review. **Fixing started on 22 December: 132 of the original 139 problems, and nine more found on 23 December (section O), are done.** What is left is mainly the dead code (section E) and the guards (section F). See [Progress](#progress).
+22 December 2026, seven more passes added the same day (sections G, H, J, K, L, M and N). It began as a review. **Fixing started on 22 December: 134 of the original 139 problems, and nine of the eleven found on 23 December (section O), are done.** The dead code (section E) went on 23 December too. What is left is mainly the guards (section F). See [Progress](#progress).
 
 Paths are under `desktop/src/main/kotlin/com/musicglass/desktop/` unless they start with `docs/` or `desktop/`.
 
@@ -49,9 +49,28 @@ The full run after the second batch found five more faults, all fixed in the thi
 - Where the queue's songs come from was saved only at the first pause. It is now saved once, when it is known.
 - The picture that follows the hand in the video player used a value outside the shared list.
 
-**How this was tested.** The app and its tests now build with the project's own Gradle build. The tests ran without a window, sound or internet. In a full run on the second batch, 2,337 passed. Of the 25 that failed or ran out of time, 22 pass now on the third batch. The other three: a sync speed limit of 150 ms (the code from before the second batch is just as slow on this laptop today, 258 to 476 ms), a phone-sync test that needs the real network code, which is switched off here for safety, and a benchmark with 100,000 songs that ran out of time. A second full run, on the third batch, was stopped because the laptop was too busy, so that batch has only the tests closest to it. The 11 test classes that need native parts, updater code or long timings were not run. The PR lane was not run.
+**How this was tested.** The app and its tests now build with the project's own Gradle build. The tests ran without a window, sound or internet. In a full run on the second batch, 2,337 passed. Of the 25 that failed or ran out of time, 22 pass now on the third batch. The other three: a sync speed limit of 150 ms (the code from before the second batch is just as slow on this laptop today, 258 to 476 ms), a phone-sync test that needs the real network code, which is switched off here for safety, and a benchmark with 100,000 songs that ran out of time. A full run on the third batch, later that morning: 2,369 passed and 10 did not. Three are the same ones as before. The other seven failed or ran out of time only because the laptop was busy, and pass on a quieter run. The 11 test classes that need native parts, updater code or long timings were not run. The PR lane was not run.
 
-Still open: C6, D5, D6, D7, D13, all of E (dead code), F, N17, and most of N16 (only `/live/` and `/embed/` links work now).
+### Dead code removed, 23 December
+
+On the same branch, in two commits of their own. Not released, and not looked at in the running app.
+
+- **Gone:** 12,800 lines of app code and 5,700 lines of tests, including 63 whole files. This covers E1, E2, E3 and most of E5, and with them C6 and the unused warm-up (D5).
+- **How it was chosen:** only code that nothing in the app can reach. Most of it is also missing from the shipped 0.50.0 app, because the release build had already dropped it. So the app should look and behave as before.
+- **Tests:** a test went only when the code it checked went. Tests that also covered live code were kept and trimmed.
+- **Also gone:** the scroll report that every page sent to the window frame. It redrew the frame for a top fade that no longer exists.
+- **The 5 MB sound-tagging model** under `desktop/models` is gone. Riff+ on Android keeps its own copy.
+
+Kept on purpose:
+
+- The parked updater (E6).
+- About 25 small helpers that tests use to check live code.
+- Leftover glass (E4) and the tidying in E7: not looked at.
+- The code behind the two half-working features found on the way (O10 and O11).
+
+**How this was tested.** Built with the project's Gradle build, then every test ran again without a window, sound or internet. 2,212 passed and 5 did not. Three of those pass when run alone and failed only because the laptop was busy, including the 150 ms sync limit from before. The other two cannot pass here: the phone-sync test that needs the real network code, and the benchmark with 100,000 songs, which runs out of time. The 11 test classes that need native parts, the updater or long timings were not run. No installer was built and the app was not opened.
+
+Still open: D6, D7, D13, E4, E7, F, N17, O10, O11, and most of N16 (only `/live/` and `/embed/` links work now).
 
 ## The short version
 
@@ -158,6 +177,8 @@ The shared pop-up has a good open and close animation. It is mostly used in a wa
 | D13 | Memory | About 80 to 96 garbage collections in 45 s were recorded. | Re-measure after D1 to D3 and D8, then look at what remains. | M | Recorded |
 
 ## E. Dead code
+
+**Done on 23 December, except E4, E6 and E7.** See [Progress](#progress). What follows is the original finding.
 
 **How it was counted.** The release build removes anything the app cannot reach, so I compared every top-level declaration in the source with the shipped `desktop.jar`. Constants that the compiler copies in place were left out. The figure is a floor: unused parameters and unused methods inside live classes are not counted.
 
@@ -438,7 +459,7 @@ This pass covered skipping inside a song, music folders, lyrics timing and lyric
 
 ## O. Ninth pass: kept songs that vanish, and pages that lose their rows
 
-Found by reading the code on 23 December. All nine are fixed in the third batch, each with a test. None was reproduced in the running app.
+Found by reading the code on 23 December. The first nine are fixed in the third batch, each with a test. O10 and O11 turned up while the dead code was removed, and are open. None was reproduced in the running app.
 
 | # | Where | Problem | Change |
 |---|---|---|---|
@@ -451,6 +472,8 @@ Found by reading the code on 23 December. All nine are fixed in the third batch,
 | O7 ✓ | `host/RadioContinuation.kt` `refresh` | Refreshing the queue offline removes the suggested songs and says nothing. | Put them back and say so. |
 | O8 ✓ | `host/QueueCommands.kt` `AddTracksToQueue` | One unavailable song makes the whole album fail to queue. | Add the ones that can play and say how many. |
 | O9 ✓ | `host/LibraryCommands.kt` `RemoveAllDownloads` | Removing all downloads saves once per song on the thread that also handles play and pause. | One save for all. |
+| O10 | `ui/SongActions.kt`, `host/ShellCommands.kt` | "Sounds like this" in the song menu can never find a song. Nothing on the desktop records the sound profiles it reads, so it always says "Analyse more songs on this PC". | Take it out of the menu, or finish the feature. |
+| O11 | `ui/kit/RiffDragAndDrop.kt` | Some song rows (search and catalogue lists) can be picked up and dragged, but nowhere accepts the drop. Only the old queue list did. | Let the new queue accept it, or stop the rows from being dragged. |
 
 ## F. Stopping it from coming back
 

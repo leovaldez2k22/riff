@@ -11,16 +11,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
@@ -37,17 +32,6 @@ internal fun shelfSpring(policy: MotionPolicy): AnimationSpec<Float> =
 internal fun motionRamp(progress: Float, start: Float, end: Float): Float {
     val t = ((progress - start) / (end - start)).coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
-}
-
-/** A counting number for Encore (M39): 0 → [target] over the ambient duration, once per [key], instantly when reduced. */
-@Composable internal fun animateCountUp(target: Long, key: Any): State<Long> {
-    val motion = LocalMotionPolicy.current
-    val anim = remember(key) { Animatable(if (motion.reduced) target.toFloat() else 0f) }
-    LaunchedEffect(key, target) {
-        if (motion.reduced) anim.snapTo(target.toFloat())
-        else anim.animateTo(target.toFloat(), GlassMotion.timed(GlassMotion.ambientMs, motion))
-    }
-    return remember(anim) { derivedStateOf { anim.value.toLong() } }
 }
 
 /**

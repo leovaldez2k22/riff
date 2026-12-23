@@ -2,10 +2,8 @@ package com.musicglass.desktop
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.IntSize
 import java.io.File
@@ -65,8 +63,6 @@ internal object PhaseFourPlayerPanelsGallery {
         }
         files += PhaseFourGallery.renderMotionStrip("M25-queue", IntSize(1000, 760), durationMs = 420,
             folder = "09-player-panels") { trigger -> QueueSwapDemo(host, trigger) }
-        files += PhaseFourGallery.renderMotionStrip("M27-reorder", IntSize(640, 520), durationMs = 1200,
-            frames = listOf(0f, .1f, .2f, .35f, .6f, 1f), folder = "09-player-panels") { trigger -> QueueReorderDemo(trigger) }
         // R4.9: the inspector column is gone, so Library uses the whole width to the window edge.
         files += OffscreenGallery.renderScreen("09-player-panels/Frame-NoInspector", size, 1f, settled = waitFrames()) {
             OffscreenGallery.Shell(host, host.state.value.copy(
@@ -101,33 +97,6 @@ internal object PhaseFourPlayerPanelsGallery {
                 onPrevious = {}, onToggleShuffle = {}, onToggleRepeat = {}, onVolume = {}, onLike = {},
                 onLyrics = {}, onQueue = {}, onMiniPlayer = {}, panel = panel, onPanel = { panel = it })
         }
-        }
-    }
-
-    /** M27: a row moved down two places in the real queue view, with its animateItem specs. */
-    @androidx.compose.runtime.Composable
-    private fun QueueReorderDemo(trigger: Boolean) {
-        var entries by androidx.compose.runtime.remember {
-            androidx.compose.runtime.mutableStateOf(FixtureTracks.all.take(4).map { QueueEntry(song = it) })
-        }
-        androidx.compose.runtime.LaunchedEffect(trigger) {
-            if (trigger && entries.size > 3) {
-                // A new list instance, so the queue's projection recomputes.
-                val next = entries.toMutableList()
-                val moved = next.removeAt(1)
-                next.add(3, moved)
-                entries = next
-            }
-        }
-        Box(androidx.compose.ui.Modifier.fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.Black)
-            .padding(RiffSpace.screenEdge)) {
-            QueueView(currentTrack = entries.first().song, queueEntries = entries, queueRevision = 1,
-                currentEntryId = entries.first().queueId, lastRemovedItem = null,
-                position = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0L) },
-                onPlayQueueEntry = { _, _ -> }, onReorder = { _, _ -> }, onReorderEntry = { _, _, _ -> },
-                onMoveEntryToPosition = { _, _, _ -> }, onRemoveEntry = {}, onUndoRemove = {},
-                onOpenAlbum = {}, onOpenArtist = {})
         }
     }
 }

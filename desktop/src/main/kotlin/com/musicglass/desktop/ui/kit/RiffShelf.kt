@@ -14,14 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 
 /**
@@ -87,18 +79,6 @@ import kotlinx.coroutines.launch
             .semantics{if(!enabled)disabled()},contentAlignment=Alignment.Center) {
             RiffIcon(icon,label,tint=if(enabled)RiffColors.white else RiffColors.muted.copy(alpha=RiffOpacity.quiet))
         }
-    }
-}
-
-/** The rail's last [RiffHome.railFade] fades to nothing, so tiles that run on past the window's edge melt away. */
-@Composable private fun Modifier.railFade():Modifier {
-    // Drop the D3D12 offscreen FBO whenever the parent kept page is hidden so inactive tabs hold zero shelf FBOs.
-    if (LocalPageHidden.current) return this
-    return graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}.drawWithContent{
-        drawContent()
-        val width=RiffHome.railFade.toPx().coerceAtMost(size.width)
-        drawRect(Brush.horizontalGradient(listOf(Color.Black,Color.Transparent),startX=size.width-width,endX=size.width),
-            topLeft=Offset(size.width-width,0f),size=Size(width,size.height),blendMode=BlendMode.DstIn)
     }
 }
 

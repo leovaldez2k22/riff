@@ -78,18 +78,6 @@ internal fun pageTone(cover: Color, contrast: Double = RiffPageColour.CONTRAST):
     return tone
 }
 
-/** How much black a ground in [cover]'s own colours needs under white words, with [light] more white on it. */
-internal fun coverShade(cover: Color, light: Float = 0f): Color {
-    var shade = 0.10f
-    while (shade < 0.80f) {
-        val ground = Color.White.copy(alpha = light)
-            .compositeOver(Color.Black.copy(alpha = shade).compositeOver(cover.copy(alpha = 1f)))
-        if (pageContrastRatio(RiffPageColour.dim.compositeOver(ground), ground) >= RiffPageColour.CONTRAST) break
-        shade += 0.04f
-    }
-    return Color.Black.copy(alpha = shade)
-}
-
 /**
  * Recovery R4.8 (M9): the page colour the full player fills itself with. The phone's `readableArtworkTone` was 48 % of
  * the artwork's dominant colour since the owner's 24 October decision; it moves to a new song over `artworkMs`.

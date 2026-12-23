@@ -1,11 +1,6 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -14,16 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -65,52 +55,6 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
 /** A choice that stays chosen: shows a check when selected; a checkbox alone, a radio button inside [RiffChipGroup]. */
 @Composable internal fun RiffChip(text:String,selected:Boolean,onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true) {
     ChipControl(text,selected,enabled,Role.Checkbox,onClick,modifier)
-}
-
-/**
- * Several chips where at most one is selected (radio semantics; arrow keys move while the group has focus). [soft] is
- * Home's look (owner, 21 November 2026, Home markup change 3): softly filled chips with no glass lens and no check slot,
- * the chosen one white with dark text. A [selected] outside the labels chooses none.
- */
-@Composable internal fun RiffChipGroup(labels:List<String>,selected:Int,onSelect:(Int)->Unit,modifier:Modifier=Modifier,soft:Boolean=false) {
-    // R4.4: one Control lens glides behind the chips, carrying the selected chip's white face; the chips keep their own
-    // Chip glass, and the chosen one skips its face so the lens shows through it.
-    val bounds=remember{androidx.compose.runtime.mutableStateMapOf<Int,androidx.compose.ui.geometry.Rect>()}
-    val chosen=if(soft)selected else selected.coerceIn(0,labels.lastIndex.coerceAtLeast(0))
-    Box(modifier.onPreviewKeyEvent{event->
-            if(event.type!=KeyEventType.KeyDown||labels.isEmpty())false else when(event.key){
-                Key.DirectionRight,Key.DirectionDown->{onSelect((selected+1)%labels.size);true}
-                Key.DirectionLeft,Key.DirectionUp->{onSelect(if(selected<0)labels.lastIndex else (selected-1+labels.size)%labels.size);true}
-                else->false
-            }
-        }.focusable()) {
-        // R4.11/13: one row that scrolls when the chips outgrow the width, as the phone's does.
-        Box(Modifier.horizontalScroll(rememberScrollState())) {
-        if(!soft)RiffChipLens(bounds[chosen])
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset),verticalAlignment=Alignment.CenterVertically) {
-            labels.forEachIndexed{index,label->
-                val on=index==chosen
-                Box(Modifier.height(RiffDesktop.iconTarget).clip(RoundedCornerShape(RiffRadius.pill))
-                    .onGloballyPositioned{coords->bounds[index]=coords.boundsInParent()}
-                    .riffClickable(role=Role.RadioButton,label=label){onSelect(index)}
-                    .semantics{this.selected=on;role=Role.RadioButton}) {
-                    if(soft)Box(Modifier.riffGlass(RiffGlassRole.Chip,RoundedCornerShape(RiffRadius.pill),
-                        tint=if(on)RiffColors.white else RiffColors.white.copy(alpha=RiffHome.softFill))
-                        .padding(horizontal=RiffDesktop.compactInset).fillMaxHeight(),contentAlignment=Alignment.Center) {
-                        RiffText(label,style=RiffText.subtitle,color=if(on)RiffColors.ink else RiffColors.white)
-                    } else ChipFace(on,hovered=false) {
-                        Row(Modifier.padding(horizontal=RiffDesktop.compactInset),verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
-                            // Audit S14: every chip keeps the check slot, so selecting one never moves its neighbours.
-                            Box(Modifier.size(RiffDesktop.rowInset)){if(on)RiffIcon(RiffIcons.Check,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.rowInset))}
-                            RiffText(label,style=RiffText.subtitle,color=if(on)RiffColors.ink else RiffColors.white)
-                        }
-                    }
-                }
-            }
-        }
-        }
-    }
 }
 
 /** Section tabs (Library's Songs/Albums/…). Wraps the glass segmented control for now. */
@@ -164,8 +108,6 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
     }
     Box(Modifier.fillMaxHeight().clip(RiffGlassButton.shape).then(glass),contentAlignment=Alignment.Center){content()}
 }
-
-
 
 @Composable internal fun SwitchFace(checked:Boolean,onCheckedChange:((Boolean)->Unit)?=null)=RiffLiquidSwitch(checked,onCheckedChange=onCheckedChange)
 

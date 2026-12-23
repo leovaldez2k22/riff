@@ -55,11 +55,6 @@ internal fun parseNetEaseYrc(raw: String, durationMs: Long, url: String): Lyrics
         ?.let { LyricsDocument("NetEase Cloud Music",url,it) }
 }
 
-internal fun plainLyrics(raw: String, source: String, url: String): LyricsDocument? = raw.trim()
-    .takeIf { it.isNotBlank() }?.let { text ->
-        LyricsDocument(source,url,text.lineSequence().take(2000).map { LyricLine(-1,-1,it) }.toList())
-    }
-
 internal fun lyricsProviderPriority(source: String): Int = when(source) {
     "Better Lyrics" -> 0
     "Better Lyrics · QQ" -> 1

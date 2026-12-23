@@ -164,17 +164,3 @@ internal fun CollectionSkeleton(modifier: Modifier = Modifier) {
         }
     }
 }
-
-/** R4.22: Encore's number block and two cards. */
-@Composable
-internal fun EncoreSkeleton(modifier: Modifier = Modifier) {
-    val phase = rememberPagePhase("encore shimmer")
-    CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.riffLoading("Loading Encore").fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
-            RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.fillMaxWidth().height(RiffStates.headingHint))
-            Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-                repeat(2) { RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.weight(1f).height(RiffHome.speedTile)) }
-            }
-        }
-    }
-}

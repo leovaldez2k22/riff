@@ -163,12 +163,6 @@ internal fun radioTitle(title: String): String =
     title.replace(pictures, " ").replace(hashtags, " ").replace(multiSpace, " ").replace(" ~ ", " ").trim()
         .trim('-', '|', '•', '·', '~', ' ').ifBlank { title.trim() }
 
-/** A channel's page as stations: live ones only, the most listened to first, at most [RadioChannel.most] to a floor. */
-internal fun radioStations(cards: List<ProviderHomeCard>, channel: RadioChannel): List<RadioStation> =
-    cards.filter { it.kind == CatalogKind.Live && it.videoId != null }.distinctBy { it.videoId }
-        .map { RadioStation(it.videoId!!, radioTitle(it.title), channel.name, channel.handle, radioFloorOf(it.title, channel), it.facts?.number ?: 0) }
-        .groupBy { it.category }.values.flatMap { same -> same.sortedByDescending { it.listeners }.take(channel.most) }
-
 /** The channel a live catalogue card belongs to, by the name YouTube prints under its title; null when it says none. */
 internal fun channelFor(card: ProviderHomeCard, channels: List<RadioChannel> = radioChannels): RadioChannel? {
     val line = (card.subtitle + " " + card.title).lowercase()

@@ -1464,50 +1464,6 @@ internal fun libraryPlaylistTiles(tiles: List<LibraryTile>) = tiles.filterNot { 
 
 // ---- Rows and columns (used by LibraryTablesTest and ThisPcStage) -----------------------------------------------
 
-internal fun songRow(song: SongItem, type: String? = null, by: String = song.artist) = LibraryRow(
-    songSelectionKey(song),
-    song.title,
-    type = type,
-    by = by,
-    artwork = song,
-    round = false,
-    song = song,
-    values = mapOf(
-        "artist" to song.artist,
-        "album" to song.album,
-        "length" to formatDuration(song.durationMs),
-        "added" to "",
-    ),
-)
-
-internal fun albumRows(catalog: DesktopCatalog) = catalog.albums.map { album ->
-    LibraryRow(
-        album.id,
-        album.title,
-        type = "Album",
-        by = album.artist,
-        artwork = album.tracks.firstOrNull(),
-        values = mapOf(
-            "artist" to album.artist,
-            "year" to album.year.takeIf { it > 0 }?.toString().orEmpty(),
-            "songs" to "${album.tracks.size}",
-            "added" to "",
-        ),
-    )
-}
-
-internal fun artistRows(catalog: DesktopCatalog) = catalog.artists.map { artist ->
-    LibraryRow(
-        artist.id,
-        artist.name,
-        type = "Artist",
-        by = "",
-        artwork = artist.topTracks.firstOrNull(),
-        round = true,
-        values = mapOf("songs" to "${catalog.all.count { it.artist == artist.name }}", "followed" to ""),
-    )
-}
-
 /** The account's library main page as field items, in its order; null-free and without repeats. */
 internal fun libraryLandingItems(
     account: AccountLibraryView,

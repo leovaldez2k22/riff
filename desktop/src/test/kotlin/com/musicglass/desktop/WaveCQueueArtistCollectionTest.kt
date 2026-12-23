@@ -4,8 +4,6 @@ package com.musicglass.desktop
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -22,7 +20,6 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -32,8 +29,6 @@ import kotlin.test.assertTrue
  */
 class WaveCQueueArtistCollectionTest {
     private val base = FixtureTracks.all.first()
-    private fun entry(id: String, ms: Long = 180_000, automatic: Boolean = false, live: Boolean = false) =
-        QueueEntry(id, base.copy(id = "youtube:$id", title = "Track $id", artist = "Artist $id", durationMs = ms, isLive = live), automatic)
 
     private class Rig(val scene: ImageComposeScene) {
         private var frame = 0L
@@ -59,68 +54,6 @@ class WaveCQueueArtistCollectionTest {
     }
 
     // ---------------------------------------------------------------- T6.1 Queue
-
-    @Test
-    fun queueStartTimesFollowThePlaybackSpeedAndHideWhenNothingIsHonest() {
-        val after = listOf(entry("a", 100_000), entry("b", 200_000))
-        val normal = queueStartTimes(after, endsAt = 1_000_000, speed = 1f)
-        assertEquals(listOf(1_000_000L, 1_100_000L), normal)
-        assertEquals(listOf(1_000_000L, 1_050_000L), queueStartTimes(after, 1_000_000, 2f))
-        assertEquals(listOf(1_000_000L, 1_200_000L), queueStartTimes(after, 1_000_000, .5f))
-        // A song with no length makes every later time unknown; nothing is guessed.
-        assertEquals(listOf(1_000_000L, 1_100_000L, 1_300_000L, null),
-            queueStartTimes(after + entry("c", 0) + entry("d", 90_000), 1_000_000, 1f))
-
-        // Paused, repeat-one and an unknown duration each mean no wall-clock window at all.
-        assertNull(queuePlaybackEndsAt(isPlaying = false, repeatOne = false, durationMs = 200_000, positionMs = 0,
-            nowMs = 5_000, speed = 1f))
-        assertNull(queuePlaybackEndsAt(isPlaying = true, repeatOne = true, durationMs = 200_000, positionMs = 0,
-            nowMs = 5_000, speed = 1f))
-        assertNull(queuePlaybackEndsAt(isPlaying = true, repeatOne = false, durationMs = 0, positionMs = 0,
-            nowMs = 5_000, speed = 1f))
-        assertEquals(80_000L, queuePlaybackEndsAt(true, false, 200_000, 50_000, 5_000, 2f))
-
-        // The queue's end needs every length known, nothing repeating and autoplay adding nothing.
-        assertEquals(1_300_000L, queueEndsAt(after, 1_000_000, 1f, repeats = false))
-        assertNull(queueEndsAt(after, 1_000_000, 1f, repeats = true))
-        assertNull(queueEndsAt(after + entry("auto", 100_000, automatic = true), 1_000_000, 1f, false))
-        assertNull(queueEndsAt(listOf(entry("x", 0)), 1_000_000, 1f, false))
-        assertEquals("in 2 min", queueInLabel(nowMs = 1_000_000, startMs = 1_100_000))
-        assertNull(queueInLabel(null, 1_000_000))
-    }
-
-    @Test
-    fun autoplayHeadingSitsBeforeTheFirstSongAutoplayAdded() {
-        val rows = listOf(entry("mine1"), entry("mine2"), entry("auto1", automatic = true), entry("auto2", automatic = true))
-        assertEquals(2, queueAutoplayAt(rows))
-        assertEquals(2, queueAutoplayAt(rows, held = 2, heldStays = true))
-        assertEquals(3, queueAutoplayAt(rows, held = 2, heldStays = false), "moved below its neighbour, the heading follows")
-        assertNull(queueAutoplayAt(listOf(entry("mine1"), entry("mine2"))))
-    }
-
-    @Test
-    fun aThousandRowQueueComposesWithoutGivingUpItsList() = withOffscreenUi { ui ->
-        val entries = (0 until 1_000).map { entry(it.toString()) }
-        val scene = ImageComposeScene(600, 700, Density(1f), ui) {
-            RiffTheme(true) {
-                CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null,
-                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
-                    QueueView(currentTrack = entries.first().song, queueEntries = entries, queueRevision = 1,
-                        currentEntryId = entries.first().queueId, lastRemovedItem = null,
-                        position = remember { mutableStateOf(0L) },
-                        onPlayQueueEntry = { _, _ -> }, onReorder = { _, _ -> }, onReorderEntry = { _, _, _ -> },
-                        onMoveEntryToPosition = { _, _, _ -> }, onRemoveEntry = {}, onUndoRemove = {},
-                        onOpenAlbum = {}, onOpenArtist = {})
-                }
-            }
-        }
-        try {
-            val rig = Rig(scene)
-            rig.settle(12)
-            assertTrue(rig.scene.renderedText().any { it == "Track 1" }, "the first up-next row is drawn")
-            assertTrue(rig.tagged("queue_footer").isNotEmpty(), "the footer stays under a thousand rows")
-        } finally { scene.close() }
-    }
 
     // ---------------------------------------------------------------- T6.2 Artist
 

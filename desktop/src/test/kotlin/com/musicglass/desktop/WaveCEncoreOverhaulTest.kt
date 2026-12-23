@@ -1,13 +1,6 @@
 @file:OptIn(androidx.compose.ui.InternalComposeUiApi::class)
 package com.musicglass.desktop
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.unit.Density
 import com.musicglass.data.HistoryRepository
 import com.musicglass.data.ListeningSpan
 import com.musicglass.data.PrivacyPreferences
@@ -19,9 +12,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import kotlin.math.hypot
 import kotlin.test.*
-import kotlinx.coroutines.yield
 import org.junit.Test
 
 /**
@@ -30,35 +21,6 @@ import org.junit.Test
  */
 class WaveCEncoreOverhaulTest {
     // ---- the heap solver ---------------------------------------------------
-
-    @Test fun theSolverSettlesToIdleInsideItsStepBudget() {
-        val sizes = heapSizes(List(14) { (it + 1) * 90_000L }, 900f, 480f, false)
-        assertEquals(14, sizes.size)
-        val world = heapFalling(sizes, 900f, 480f, false)
-        val steps = world.stepsToSettle(HeapWorld.SETTLE_STEPS)
-        assertNotNull(steps, "a fresh 14-body heap must settle inside its budget")
-        assertTrue(steps <= HeapWorld.SETTLE_STEPS, "settled after $steps steps")
-        assertTrue(world.settled, "settled exposes the sleep threshold")
-        val before = world.bodies.map { it.x to it.y }
-        world.step()
-        assertEquals(before, world.bodies.map { it.x to it.y }, "a resting heap takes no step")
-    }
-
-    @Test fun theMousePicksUpDragsThrowsAndTheHeapRestsAgain() {
-        val world = heapFalling(List(14) { 110f }, 900f, 480f, false)
-        assertTrue(world.settle(), "the resting heap")
-        val picked = assertNotNull(world.at(world.bodies.first().x, world.bodies.first().y), "a cover under the pointer")
-        world.grab(picked, picked.x, picked.y)
-        world.drag(picked.x + 220f, picked.y - 140f)
-        repeat(24) { world.step() }
-        assertFalse(world.settled, "a held cover keeps the world awake")
-        world.release()
-        assertNull(world.grabbed, "letting go lets go")
-        val speed = hypot(picked.vx, picked.vy)
-        assertTrue(speed > 0f, "a throw keeps its speed")
-        assertTrue(speed <= HeapWorld.THROW + 1f, "the throw is capped at the world's limit")
-        assertTrue(world.settle(), "a thrown heap comes back to rest")
-    }
 
     // ---- the repository ---------------------------------------------------
 
@@ -119,18 +81,13 @@ class WaveCEncoreOverhaulTest {
         fun coin(kind: CoinKind, mark: Int) = assertNotNull(coins.firstOrNull { it.kind == kind && it.mark == mark })
         listOf(100, 1_000, 10_000).forEach { mark ->
             assertTrue(coin(CoinKind.Plays, mark).reached, "$mark plays reached")
-            assertEquals("%,d plays".format(mark), encoreCoinLabel(coin(CoinKind.Plays, mark)))
         }
         assertTrue(coin(CoinKind.Artists, 10).reached)
-        assertEquals("10 artists", encoreCoinLabel(coin(CoinKind.Artists, 10)))
         assertFalse(coin(CoinKind.Artists, 100).reached)
         assertTrue(coin(CoinKind.Days, 3).reached)
         assertTrue(coin(CoinKind.Days, 7).reached)
         assertFalse(coin(CoinKind.Days, 30).reached)
-        assertEquals("3 day streak", encoreCoinLabel(coin(CoinKind.Days, 3)))
-        assertEquals("7 day streak", encoreCoinLabel(coin(CoinKind.Days, 7)))
         assertTrue(coin(CoinKind.Hours, 10).reached)
-        assertEquals("10 hours listened", encoreCoinLabel(coin(CoinKind.Hours, 10)))
         assertTrue(encoreMilestones(Lifetime(0, 0, 0), Lifetime(10 * 3_600_000L, 1_000, 100), 30)
             .containsAll(listOf(EncoreMilestone.Hours10, EncoreMilestone.Play1000, EncoreMilestone.Artists100, EncoreMilestone.Streak30)))
     }
@@ -158,46 +115,4 @@ class WaveCEncoreOverhaulTest {
         calendarCovers = mapOf(LocalDate.of(2026, 11, 10) to songs.first()),
         onThisDay = songs.take(2))
 
-    @Test fun thePageDrawsWithNoYearInReviewLayerAndKeepsItsSections() = withOffscreenUi { ui ->
-        assertTrue(java.awt.Window.getWindows().isEmpty())
-        val scene = ImageComposeScene(1440, 3000, Density(1f), ui) {
-            RiffTheme(true) {
-                CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null,
-                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
-                    EncorePage(summary, EncoreRange.Week, {}, "9 Nov \u2013 15 Nov", null, null, {})
-                }
-            }
-        }
-        try {
-            var frame = 0L
-            repeat(40) {
-                Snapshot.sendApplyNotifications()
-                yield()
-                scene.render(++frame * 16_666_667).close()
-            }
-            val text = scene.renderedText()
-            val joined = text.joinToString("\n").lowercase()
-            listOf("wrapped", "toybox", "recap", "story ring").forEach { absent ->
-                assertFalse(joined.contains(absent), "the page must not name $absent: $joined")
-            }
-            listOf("Biggest day", "Only you did this", "On this day", "Peak at 22:00", "Top songs",
-                "Listening habits", "Milestones", "Where it played from", "10 hours listened", "10,000 plays",
-                "7 day streak").forEach { expected ->
-                assertTrue(text.contains(expected), "missing $expected in $joined")
-            }
-            val nodes = nodes(scene)
-            assertTrue(nodes.any { it.config.getOrNull(SemanticsProperties.TestTag) == "encore_heap" }, "the heap hero")
-            assertTrue(nodes.any { it.config.getOrNull(SemanticsProperties.TestTag) == "encore_dial" }, "the 24-hour clock")
-            assertTrue(nodes.any { it.config.getOrNull(SemanticsProperties.TestTag) == "encore_biggest" }, "the biggest day")
-            assertTrue(nodes.none { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("toybox") == true })
-            assertTrue(java.awt.Window.getWindows().isEmpty())
-        } finally {
-            scene.close()
-        }
-    }
-
-    private fun nodes(scene: ImageComposeScene): List<SemanticsNode> {
-        fun walk(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
-        return scene.semanticsOwners.flatMap { walk(it.unmergedRootSemanticsNode) }
-    }
 }

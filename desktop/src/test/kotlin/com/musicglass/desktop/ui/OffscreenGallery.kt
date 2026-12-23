@@ -77,10 +77,6 @@ internal object OffscreenGallery {
             }finally{fixtures.after()}
             return
         }
-        if(args.getOrNull(1)=="phase4-encore"){
-            PhaseFourEncoreGallery.output=output
-            finish(PhaseFourEncoreGallery.render());return
-        }
         if(args.getOrNull(1)=="phase4-selection"){
             PhaseFourDialogsGallery.output=output
             finish(PhaseFourDialogsGallery.renderSelection());return
@@ -105,7 +101,7 @@ internal object OffscreenGallery {
         if(args.getOrNull(1)=="phase4"){
             val fixtures=DesktopHostTestFixture();fixtures.before()
             PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;
-            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output;PhaseFourMiniGallery.output=output;PhaseFourLibraryGallery.output=output;PhaseFourCollectionGallery.output=output;PhaseFourArtistGallery.output=output;PhaseFourDownloadsGallery.output=output;PhaseFourEncoreGallery.output=output;PhaseFourSettingsGallery.output=output;PhaseFourMenusGallery.output=output;PhaseFourDialogsGallery.output=output;
+            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output;PhaseFourMiniGallery.output=output;PhaseFourLibraryGallery.output=output;PhaseFourCollectionGallery.output=output;PhaseFourArtistGallery.output=output;PhaseFourDownloadsGallery.output=output;PhaseFourSettingsGallery.output=output;PhaseFourMenusGallery.output=output;PhaseFourDialogsGallery.output=output;
             // R4.6: the data layer gives the sidebar real playlists to list.
             val host=fixtures.create(enableDataLayer=true)
             val files=mutableListOf<File>()
@@ -124,7 +120,6 @@ internal object OffscreenGallery {
             files+=PhaseFourCollectionGallery.render().also{renderTimes.putAll(PhaseFourCollectionGallery.renderTimes)}
             files+=PhaseFourArtistGallery.render().also{renderTimes.putAll(PhaseFourArtistGallery.renderTimes)}
             files+=PhaseFourDownloadsGallery.render().also{renderTimes.putAll(PhaseFourDownloadsGallery.renderTimes)}
-            files+=PhaseFourEncoreGallery.render().also{renderTimes.putAll(PhaseFourEncoreGallery.renderTimes)}
             files+=PhaseFourSettingsGallery.render().also{renderTimes.putAll(PhaseFourSettingsGallery.renderTimes)}
             files+=PhaseFourMenusGallery.render().also{renderTimes.putAll(PhaseFourMenusGallery.renderTimes)}
             files+=PhaseFourDialogsGallery.render().also{renderTimes.putAll(PhaseFourDialogsGallery.renderTimes)}
@@ -257,7 +252,6 @@ internal object OffscreenGallery {
                                     RiffChip("Unchosen",false,{})
                                     RiffChip("Chosen",true,{})
                                 }
-                                RiffChipGroup(listOf("One","Two","Three"),1,{})
                                 RiffTabs(listOf("Songs","Albums","Artists","Playlists"),0,{},"kit_controls_tabs")
                                 RiffLink("See all",{})
                                 RiffSwitchRow("Switch on",true,{})

@@ -191,7 +191,7 @@ class LiquidControlsTest {
     }
 
     /** Owner, 10 December 2026: no glass on desktop, so chips read no backdrop at any quality. */
-    @Test fun theChipGroupReadsNoBackdropAtAnyQuality() {
+    @Test fun chipsReadNoBackdropAtAnyQuality() {
         fun readers(quality: GlassQuality): Int {
             var backdrop: RiffBackdrop? = null
             val scene = ImageComposeScene(400, 120, Density(1f), kotlinx.coroutines.Dispatchers.Unconfined) {
@@ -199,7 +199,7 @@ class LiquidControlsTest {
                     val b = rememberRiffBackdrop()
                     backdrop = b
                     CompositionLocalProvider(LocalRiffBackdrop provides b, LocalGlassStyle provides desktopGlassStyle(quality)) {
-                        RiffChipGroup(listOf("All", "Chill", "Focus"), 0, {})
+                        RiffChip("All", true, {}); RiffChip("Chill", false, {})
                     }
                 }
             }
