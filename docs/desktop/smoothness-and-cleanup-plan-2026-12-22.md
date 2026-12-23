@@ -88,7 +88,28 @@ On the same branch. Not released, and not looked at in the running app.
 
 **Not checked:** the app on screen, and installing or updating with a new installer. A small trial installer was built, and its new step sits after the files are copied; it was not run.
 
-Still open: E4, E7 and F.
+### Opening a page for the first time (D5), 23 December
+
+The second batch deleted the unused warm-up but did not say what was left of the pause. Riff already builds Home, Podcasts, Radio, Library and Search out of sight after it starts. The other pages were measured off screen in a fresh process, longest single frame on the first visit:
+
+| Page | Without the quick-start file | With it (D6) | Now |
+|---|---|---|---|
+| Settings | 1,074 ms | 191 to 249 ms | 79 ms |
+| Album | 451 ms | 113 to 118 ms | unchanged |
+| Downloads | 414 ms | 39 to 52 ms | unchanged |
+| History | 372 ms | 40 ms | unchanged |
+| This PC | 183 ms | 77 to 87 ms | unchanged |
+| Encore | 112 ms | 46 to 61 ms | unchanged |
+
+- **Settings** is now also built out of sight, last, while Riff is idle. That work still takes one long frame (about 0.3 s on the busy laptop), only at a time when nobody is clicking or scrolling.
+- **Scrolling** now puts off that idle work, as clicking already did. Before, a page could be built in the middle of a scroll.
+- **Albums:** building one once out of sight with made-up songs was tried and gained nothing (98 to 119 ms either way), so it was left out.
+
+The first column was measured while the laptop was busier, so the real gain is somewhat smaller. Drawing here is done by the processor, not the graphics chip. The numbers in the running app are not measured.
+
+**Tests:** 2,244 passed in one run of the whole desktop suite, among them two new ones and the 100,000-song benchmark. Three failed. `PlayingBarsTest` and the 150 ms sync limit passed when rerun alone. `WifiSyncUiTest.refreshNetworkBinding…` cannot pass in the off-network runner.
+
+Still open: disc numbers on local albums (left over from N3), E4, E7 and F.
 
 ## The short version
 
@@ -184,7 +205,7 @@ The shared pop-up has a good open and close animation. It is mostly used in a wa
 | D2 ✓ | `Main.kt:148` | The window reads the entire app state, so any change re-runs about 75 pieces of UI. | Read only the fields it needs. | M | Recorded |
 | D3 ✓ | `DesktopWorkspace.kt:329,331,333,484,535` and the player host | Album, artist, now-playing, video and the dock listen to **every** state change. The dock also rebuilds the full player's state each time. | Give each one its own slice of state. | M | Read |
 | D4 ✓ | Settings, This PC, Wi-Fi sync, Diagnostics, Charts, Downloads, History | They are rebuilt from nothing on every visit. Worst frames on the second visit were 254 ms for Settings and 69 to 115 ms for the others, on a busy laptop. | Split each into lazy sections. Keep the two or three most recent pages built, with a memory limit. | L | Recorded |
-| D5 | `ui/shell/ScreenWarmup.kt` | The background warm-up is no longer started by anything. While it ran, it cut first-visit stalls sharply (Settings 952 to 186 ms, Search 673 to 92 ms). | Do not simply switch it back on. Prebuild likely pages while idle, one small piece per frame, then delete this file. | L | Recorded, Shipped app |
+| D5 ✓ | `ui/shell/ScreenWarmup.kt` | The background warm-up is no longer started by anything. While it ran, it cut first-visit stalls sharply (Settings 952 to 186 ms, Search 673 to 92 ms). | Do not simply switch it back on. Prebuild likely pages while idle, one small piece per frame, then delete this file. | L | Recorded, Shipped app |
 | D6 ✓ | First launch after install or update | The app starts without its prepared class file and only writes one when it first closes. On the busy laptop that meant 34 to 74 s against 8 to 12 s. | Create the file during installation or ship it in the MSI. Test the upgrade path. | M | Recorded |
 | D7 ✓ | First Home draw | Creating graphics pipelines costs about 1 s. | Draw the common shapes once behind the start-up logo, and keep the graphics cache between runs if Skia allows it here. | M | Recorded, Check first |
 | D8 ✓ | `ui/theme/RiffText.kt:40-41` | Every text item builds sets of 7, 4 and 4 styles just to ask whether it is a heading. | Make the sets fixed values. | S | Read |

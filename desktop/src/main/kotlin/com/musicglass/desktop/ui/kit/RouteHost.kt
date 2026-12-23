@@ -15,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.roundToInt
 
 /**
@@ -29,10 +32,16 @@ import kotlin.math.roundToInt
 internal val KEPT_ROUTES = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library, WorkspaceRoute.Search)
 /**
  * D4 (23 December 2026): pages that were built from nothing on every visit (Settings took 254 ms the second time). The last
- * [KEPT_VISITED_MOST] of them stay built, out of sight, as the main sections do; they are never built ahead of a visit.
+ * [KEPT_VISITED_MOST] of them stay built, out of sight, as the main sections do. Only Settings is built ahead of a visit.
  */
 internal val KEPT_VISITED_ROUTES = listOf(WorkspaceRoute.Settings, WorkspaceRoute.ThisPc, WorkspaceRoute.Downloads, WorkspaceRoute.Charts)
 internal const val KEPT_VISITED_MOST = 2
+/**
+ * D5 (23 December 2026): the pages built out of sight while Riff is idle, in this order. Settings is last: of the pages that
+ * were left, it took the longest to open the first time (191-249 ms in one frame with the quick-start archive, 79 ms once
+ * prepared). An album built once out of sight with made-up songs was tried too and gained nothing (98-119 ms either way).
+ */
+internal val PREPARED_ROUTES = KEPT_ROUTES + WorkspaceRoute.Settings
 private const val PLAYER_GHOST_WAIT_LIMIT_MS = 4_000L
 /** The sidebar's main sections are built this long after the window opens, one every [KEEP_PREBUILD_GAP_MS]. */
 private const val KEEP_PREBUILD_DELAY_MS = 400L
@@ -114,14 +123,17 @@ private val NO_SNAPSHOT=HostSnapshot()
         snapshotFlow { startupCoveringState.value }.first { !it }
         withTimeoutOrNull(PLAYER_GHOST_WAIT_LIMIT_MS) { PlayerGhostDraw.finishedFlow.first { it } }
         delay(KEEP_PREBUILD_DELAY_MS)
-        for(route in KEPT_ROUTES){
+        suspend fun awaitIdle() {
+            while (true) {
+                snapshotFlow { !snapshot.value.playerOpen && playerCover.value <= 0.001f }.first { it }
+                val sinceInput = System.currentTimeMillis() - lastInteractionAtMs.get()
+                if (sinceInput >= KEEP_PREBUILD_IDLE_MS) break
+                delay((KEEP_PREBUILD_IDLE_MS - sinceInput).coerceAtLeast(KEEP_PREBUILD_GAP_MS))
+            }
+        }
+        for(route in PREPARED_ROUTES){
             if(route !in kept){
-                while (true) {
-                    snapshotFlow { !snapshot.value.playerOpen && playerCover.value <= 0.001f }.first { it }
-                    val sinceClick = System.currentTimeMillis() - lastInteractionAtMs.get()
-                    if (sinceClick >= KEEP_PREBUILD_IDLE_MS) break
-                    delay((KEEP_PREBUILD_IDLE_MS - sinceClick).coerceAtLeast(KEEP_PREBUILD_GAP_MS))
-                }
+                awaitIdle()
                 if(route !in kept && !snapshot.value.playerOpen && playerCover.value <= 0.001f){
                     prebuiltRoutes += route
                     kept += route
@@ -210,7 +222,12 @@ private val NO_SNAPSHOT=HostSnapshot()
                 RiffTransitions.page(pageDirection((targetState?:entry).move), policy)
             },label="route") {page->if(page!=null)content(page,snapshot) else Box(Modifier.fillMaxSize())}
         }
-    }) {measurables,constraints->
+    },
+        // Scrolling and clicking anywhere on a page put off the building done while idle (it only ever watches).
+        modifier=Modifier.pointerInput(Unit){awaitPointerEventScope{while(true){
+            val type=awaitPointerEvent(PointerEventPass.Initial).type
+            if(type==PointerEventType.Scroll||type==PointerEventType.Press)lastInteractionAtMs.set(System.currentTimeMillis())
+        }}}) {measurables,constraints->
         // D1: a page that is out of sight keeps the size it was last seen at, so resizing the window lays out one page, not six.
         val still=leavingNow.value
         val placeables=measurables.mapIndexed{index,measurable->
