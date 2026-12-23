@@ -126,7 +126,7 @@ private fun DrawScope.drawGrounds(grounds: List<ShownGround>) {
         var alpha = shown.alpha.value
         for (above in index + 1 until grounds.size) if (grounds[above].ground.color == null) alpha *= 1f - grounds[above].alpha.value
         if (alpha <= RiffRedesignShell.alphaMinVisible) return@forEachIndexed
-        if (alpha >= 1f) drawGround(shown.ground)
+        if (alpha >= 1f || shown.ground.fadesAsOneRect) drawGround(shown.ground, alpha)
         else {
             groundPaint.alpha = alpha
             drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), groundPaint)
@@ -138,13 +138,25 @@ private fun DrawScope.drawGrounds(grounds: List<ShownGround>) {
 
 private val groundPaint = androidx.compose.ui.graphics.Paint()
 
-private fun DrawScope.drawGround(ground: ResolvedPageGround) {
+/**
+ * Whether this ground is a single rectangle, which can fade by its own alpha. One made of several would show what is under it
+ * through each of them, so it fades as a layer; a layer the size of the window costs too much to use on every page switch.
+ */
+internal val ResolvedPageGround.fadesAsOneRect: Boolean
+    get() = !moodWash && !podcastNeedsFloor && bottomShadeAlpha <= RiffRedesignShell.alphaMinVisible
+
+private val ResolvedPageGround.podcastNeedsFloor: Boolean
+    get() = podcastMid != null && (color?.alpha != 1f || podcastMid.alpha != 1f)
+
+/** [alpha] is for a ground that [fadesAsOneRect]; any other is drawn whole. */
+private fun DrawScope.drawGround(ground: ResolvedPageGround, alpha: Float = 1f) {
     val base = ground.color
     if (base != null) {
         if (ground.podcastMid != null) {
-            drawRect(RiffRedesignPodcasts.groundFloor)
+            if (ground.podcastNeedsFloor) drawRect(RiffRedesignPodcasts.groundFloor)
             drawRect(
-                Brush.verticalGradient(
+                alpha = alpha,
+                brush = Brush.verticalGradient(
                     RiffOpacity.transparent to base,
                     ground.podcastMidStop to ground.podcastMid,
                     ground.podcastFloorStop to RiffRedesignPodcasts.groundFloor,
@@ -171,7 +183,7 @@ private fun DrawScope.drawGround(ground: ResolvedPageGround) {
                 ),
             )
         } else {
-            drawRect(base)
+            drawRect(base, alpha = alpha)
         }
     }
     if (ground.bottomShadeAlpha > RiffRedesignShell.alphaMinVisible) {

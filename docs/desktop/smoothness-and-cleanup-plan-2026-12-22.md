@@ -119,22 +119,23 @@ The first column was measured while the laptop was busier, so the real gain is s
 
 **Tests:** the whole desktop suite ran with five new tests: 2,249 passed, 3 failed. `RouteHostTest.accountSwitch…` passes alone. The 150 ms sync limit was missed alone too (177 ms at best), as on earlier busy runs. `WifiSyncUiTest.refreshNetworkBinding…` cannot pass in the off-network runner. The app was not opened.
 
-### Switching between the main pages, 23 December (open)
+### Switching between the main pages, 23 December (two causes fixed, lag not gone)
 
-The owner reports lag between Home, Radio, Podcasts and the like. Switching among the five prepared pages was timed off screen, with drawing done by the processor. Building the page is no longer the slow part; about 86% of the time is drawing. Two causes, tried on a scratch copy and not in the code yet:
+The owner reports lag between Home, Radio, Podcasts and the like. Building the page is no longer the slow part; about 80% or more of the time is drawing. Two causes were fixed on the owner's word:
 
-- **The background fade** (`ui/kit/RedesignPageGround.kt`, from A7) paints a full-window layer on every frame. Radio's and Podcasts' backgrounds can be faded without it and look the same.
-- **Radio's red tower lamp** (`ui/screens/RadioStage.kt:508`) pulses for ever, so the whole window is redrawn all the time Radio is open.
+- **The background fade** (`ui/kit/RedesignPageGround.kt`, from A7) painted a full-window layer on every frame. A background made of one rectangle (Radio and Podcasts) now fades by itself and looks the same. Mood pages still use the layer, because theirs is made of several.
+- **Radio's red tower lamp** (`ui/screens/RadioStage.kt`) pulsed for ever, so the whole window was redrawn all the time Radio was open. It now stays lit.
 
-| Slowest frame, last two rounds | Now | Trial copy |
+| 1440 by 900, off screen, drawn by the processor | Before | After |
 |---|---|---|
-| Radio to Podcasts | 38 to 52 ms | 29 to 30 ms |
-| Podcasts to Radio | 42 to 43 ms | 27 ms |
-| Podcasts to Home | 27 to 31 ms | 21 to 26 ms |
-| Home to Radio | 24 to 38 ms | 19 to 29 ms |
-| Home to Podcasts | 23 to 25 ms | 17 to 28 ms |
+| One frame of a background fade (median) | 15.9 ms | 9.9 ms |
+| Radio at rest | 57 redraws a second | 0 |
 
-A smooth frame takes 16 ms. The laptop was in use, so small differences mean nothing. How the running app behaves, where the graphics chip draws, is not measured.
+**Correction:** an earlier version of this section said a trial made whole page switches up to a third faster. That came from one run each. In three alternating runs each, whole switches were not measurably faster: the laptop was in use, and the runs differed by more than the change.
+
+What is left is the pages themselves. One full drawing takes, at best, about 13 to 16 ms for Radio, 9 to 13 ms for Podcasts and 10 to 13 ms for Library, against 3 to 5 ms for Home and Search, and a switch draws two pages at once. A smooth frame takes 16 ms in all. The running app draws with the graphics chip, which is not measured, so time it there before making these pages cheaper.
+
+New tests: a podcast background fades in evenly from top to bottom, and Radio asks for no frames once it has settled (30 of 30 with the old code). Only focused tests were run, at the owner's word; the full desktop suite waits until all features are finalized.
 
 Still open: the page switching above, E4, E7 and F, and building `riff_audio.dll` with the disc tag.
 

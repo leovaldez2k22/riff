@@ -85,6 +85,38 @@ class RadioStageTest {
         }
     }
 
+    /** Desktop list, page switching (23 December 2026): the tower lamp's pulse redrew the whole window while Radio was open. */
+    @Test
+    fun radioStopsDrawingOnceItHasSettled() {
+        val station = RadioStation("st-1", "Evening Beats", "Deck FM", "DeckFM", LOFI, 9200L)
+        val override = RadioGalleryOverride(
+            sky = RadioSky.Dusk,
+            totalOnAir = 1,
+            pillNames = listOf(LOFI),
+            floors = listOf(RadioBuildingFloorData(LOFI, 1, listOf(RadioWindowEntry(station.id, station.title, "Deck FM", station = station)))),
+        )
+        val scene = ImageComposeScene(width = 1600, height = 1000) {
+            RiffTheme(true) {
+                CompositionLocalProvider(
+                    LocalRadioGalleryOverride provides override,
+                    LocalMotionPolicy provides MotionPolicy(reduced = false, scale = 1f),
+                ) {
+                    RadioStage(feed = PageState.Ready(emptyList()), category = "Featured", dispatch = {}, onRoomOpenChanged = {})
+                }
+            }
+        }
+        try {
+            var clock = 0L
+            fun frame() { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); scene.render(clock).close(); clock += 16_000_000L }
+            repeat(200) { frame() }
+            assertNotNull(findTag(scene, "radio_building"))
+            val busy = (0 until 30).count { frame(); scene.hasInvalidations() }
+            assertEquals("frames Radio asked for while nothing was going on", 0, busy)
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test
     fun radioRoomHidesPlayerBarAndExposesControlsOutputAndVolume() {
         val sent = mutableListOf<DesktopCommand>()

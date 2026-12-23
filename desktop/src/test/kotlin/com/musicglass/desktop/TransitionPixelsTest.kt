@@ -101,6 +101,29 @@ class TransitionPixelsTest {
         }
     }
 
+    /** Desktop list, page switching (23 December 2026): the grounds of the main pages fade without a layer, and look the same. */
+    @Test fun aPodcastGroundFadesInEvenlyFromTopToBottom() {
+        val podcast = PageGroundSpec.PodcastGround(Color(0xFFC080C0), Color(0xFF804060))
+        assertTrue(resolvePageGround(podcast).fadesAsOneRect)
+        assertTrue(resolvePageGround(PageGroundSpec.FixedTone(Color.Red)).fadesAsOneRect)
+        assertTrue(!resolvePageGround(PageGroundSpec.MoodWash(Color.Red)).fadesAsOneRect, "two rectangles")
+        assertTrue(!resolvePageGround(PageGroundSpec.MoodTint(Color.Red)).fadesAsOneRect, "a shade over the colour")
+        assertTrue(!resolvePageGround(podcast.copy(mid = Color.Red.copy(alpha = 0.5f))).fadesAsOneRect, "the floor shows through")
+        val spec = mutableStateOf<PageGroundSpec>(PageGroundSpec.FixedTone(Color.White))
+        Rig { Box(Modifier.fillMaxSize().background(Color.Black)) { PageGround(spec.value, Modifier.fillMaxSize()) } }.use { rig ->
+            assertEquals(listOf(255, 255, 255), rig.after(50))
+            spec.value = podcast
+            rig.after(100)
+            val heights = listOf(2, 30, 60, 90, 117)
+            val middle = heights.map { rig.after(0, y = it) }
+            val end = rig.after(600).let { heights.map { y -> rig.after(0, y = y) } }
+            // How far each height has come from white; one fade gives the same share at every height and in every colour.
+            val shares = middle.zip(end).flatMap { (m, e) -> m.zip(e).map { (now, last) -> (255f - now) / (255f - last) } }
+            assertTrue(shares.average() in 0.05..0.95, "part of the way in: $middle")
+            assertTrue(shares.max() - shares.min() < 0.04f, "an even fade: $shares")
+        }
+    }
+
     @Test fun aMenuThatIsTakenAwayFadesOut() {
         for (popup in listOf(false, true)) {
             val open = mutableStateOf(true)

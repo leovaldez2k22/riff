@@ -2,10 +2,8 @@ package com.musicglass.desktop
 
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -497,19 +495,6 @@ private fun RadioSkyHeader(
     onPickFloor: (String) -> Unit,
     onAccount: () -> Unit,
 ) {
-    val motion = LocalMotionPolicy.current
-    // Lag audit (11 December 2026): the beacon's pulse is read only where the sky is drawn, so it redraws the canvas
-    // instead of recomposing the header every frame, and it stops while Radio is kept off screen (it ran for good once
-    // Radio had been built, at the display's refresh rate).
-    val lamp = remember { Animatable(1f) }
-    val pageHidden = LocalPageHidden.current
-    if (!motion.reduced) LaunchedEffect(pageHidden) {
-        if (pageHidden) return@LaunchedEffect
-        while (true) {
-            lamp.animateTo(0.35f, tween(1400)) // motion: loop
-            lamp.animateTo(1f, tween(1400)) // motion: loop
-        }
-    }
     val topColor = when (sky) {
         RadioSky.Dusk -> RiffRedesignRadio.skyDuskTop
         RadioSky.Night -> RiffRedesignRadio.skyNightTop
@@ -532,8 +517,8 @@ private fun RadioSkyHeader(
     }
 
     Box(Modifier.fillMaxWidth().height(RiffRedesignRadio.skyHeight)) {
-        // Static sky gradient, stars, sun/moon, and 29-vertex roofline cached once per size/sky change so the beacon
-        // lamp's 60 Hz pulse never reallocates Brushes or re-tessellates the roof Path on every frame.
+        // Sky gradient, stars, sun/moon, roofline and the red tower lamp, cached once per size/sky change. The lamp stays lit:
+        // its pulse redrew the whole window for as long as Radio was open (owner, 23 December 2026).
         Box(
             Modifier.fillMaxSize().drawWithCache {
                 val skyBrush = Brush.verticalGradient(
@@ -586,6 +571,10 @@ private fun RadioSkyHeader(
                     }
                     close()
                 }
+                val lampR = RiffRedesignRadio.lampSize.toPx() / 2f
+                val lampCenter = Offset(size.width * RiffRedesignRadio.lampXFraction + lampR, RiffRedesignRadio.lampTop.toPx() + lampR)
+                val lampGlowR = RiffRedesignRadio.lampGlowRadius.toPx()
+                val lampGlowColor = RiffRedesignRadio.lampColor.copy(alpha = RiffRedesignRadio.lampGlowAlpha)
                 onDrawBehind {
                     drawRect(skyBrush)
                     for ((sxPos, syPos, sr) in starPositions) drawCircle(starColor, sr, Offset(sxPos, syPos))
@@ -593,18 +582,11 @@ private fun RadioSkyHeader(
                     drawCircle(sunRingColor, radius = sunRingR, center = sunCenter)
                     drawCircle(orbColor, radius = sunR, center = sunCenter)
                     drawPath(roofPath, wallColor)
+                    drawCircle(lampGlowColor, radius = lampGlowR, center = lampCenter)
+                    drawCircle(RiffRedesignRadio.lampColor, radius = lampR, center = lampCenter)
                 }
             },
         )
-        // Red tower beacon lamp isolated in its own lightweight draw pass.
-        Canvas(Modifier.fillMaxSize()) {
-            val lampAlpha = if (motion.reduced) 1f else lamp.value
-            val lampR = RiffRedesignRadio.lampSize.toPx() / 2f
-            val lampCenter = Offset(size.width * RiffRedesignRadio.lampXFraction + lampR, RiffRedesignRadio.lampTop.toPx() + lampR)
-            val lampGlow = RiffRedesignRadio.lampGlowRadius.toPx()
-            drawCircle(RiffRedesignRadio.lampColor.copy(alpha = lampAlpha * RiffRedesignRadio.lampGlowAlpha), radius = lampGlow, center = lampCenter)
-            drawCircle(RiffRedesignRadio.lampColor.copy(alpha = lampAlpha), radius = lampR, center = lampCenter)
-        }
 
         // Title & count (.words: left 140, top 34).
         Column(
