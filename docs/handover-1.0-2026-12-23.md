@@ -4,7 +4,7 @@ Written 23 December 2026, evening, at `18cbdee4`. For whoever goes on with 1.0. 
 
 ## In short
 
-- Nearly everything in 1.0 is built. **Three things are left to build:** the Riff island, Riff Lite's one-time message, and measuring and tuning on slower phones.
+- Nearly everything in 1.0 is built. **Two things are left to build:** Riff Lite's one-time message, and measuring and tuning on slower phones. The Riff island is set aside for later.
 - **Work has stopped. Start on the next piece only when the owner says so.**
 - Everything is committed on the local branch `feature/riff-1.0`. Nothing is pushed, tagged or published.
 - Focused tests pass. The full check has not passed on this branch as it is now, and nothing has been tried on a real phone.
@@ -34,7 +34,7 @@ The version is still 0.50.1 (code 40). It becomes `1.0.0`, with a new code, when
 
 ## Left to build
 
-1. **Riff island.** It works inside Riff and over other apps. The owner will send demo videos of how it should behave; design and build nothing before they arrive.
+1. **Riff island.** It works inside Riff and over other apps. **Set aside by the owner on 23 December, after the demo video was assessed** ([assessment](riff-island-assessment-2026-12-23.md)). Do not start on it until the owner says so.
 2. **Riff Lite's message**, shown once: "Riff is now Riff Lite. Everything you have stays." with a button to get the full Riff.
 3. **Slower phones** (plan, phase 3, steps 3 and 4). The "Visual effects" setting and the choice for phones with 4 GB or less are built. Measuring, fixing what that shows and a new Baseline Profile are not. The owner has no slower phone and is looking for some.
 

@@ -18,7 +18,7 @@ One release holding everything below. It is not split (owner). Version name `1.0
 
 **Jellyfin ships in 1.0 (owner, 23 December).** Music goes in Listen's Library, films and TV in Watch (owner, 23 December). All its picks are answered: see phase J.
 
-**The Riff island** works inside Riff and over other apps (owner, 23 December). It waits for the owner's demo videos of how it should behave; nothing is designed or built before those arrive.
+**The Riff island** works inside Riff and over other apps (owner, 23 December). The owner's demo video arrived the same evening and was assessed; the owner then set the island aside for later ([assessment](riff-island-assessment-2026-12-23.md)). Do not start on it until the owner says so.
 
 ### Never without the owner
 
@@ -281,4 +281,4 @@ The PR lane has not been run on any of this. An accident: `gradlew --stop` at 01
 
 **Queue mixes (owner, 23 December; full Riff only).** YouTube Music's chips ("All", "Popular", "Discover" and, signed in, "Familiar") stand under Autoplay in the queue, named and chosen by YouTube Music for the song the queue started from (`QueueMixes.kt`, `QueueCoordinator.chooseMix`). A chip changes only what autoplay added after the song playing, and only once the new songs are here; the user's own stay. "New ones" goes on in the same mix, and the mix is kept over a restart. Queues made from an album or a playlist have none. Seen on the emulator (API 31, signed out): a restored queue, a switch while playing, no network, the list growing at its end. "Familiar" itself was not seen: it needs an account.
 
-**Still open.** The Riff island (waits for the owner's videos); Lite's one-time message; measuring on slower phones and the Baseline Profile; account changes tried by the owner; the `models-1` release; then the full check, the emulator lanes (API 30, 31, 33, 36), the upgrades from 0.50.1 and from Lite to the full Riff, licences and release notes. By the owner's word (23 December) no full check runs before every feature is final.
+**Still open.** The Riff island (set aside by the owner, 23 December: [assessment](riff-island-assessment-2026-12-23.md)); Lite's one-time message; measuring on slower phones and the Baseline Profile; account changes tried by the owner; the `models-1` release; then the full check, the emulator lanes (API 30, 31, 33, 36), the upgrades from 0.50.1 and from Lite to the full Riff, licences and release notes. By the owner's word (23 December) no full check runs before every feature is final.
